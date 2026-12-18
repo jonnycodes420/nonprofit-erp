@@ -1,6 +1,6 @@
 // SEND-GATE-1 (27 Oct 2026) · THE ONE GATE FOR MAIL TO A DONOR.
 //
-// On 27 Oct a real import into Justin's Place partly landed through a page
+// On 27 Oct a real import into a pilot equine center partly landed through a page
 // that timed out. Nothing went out, because Donor mail was off, but that one
 // org switch was the only lock. Now the org decides, person by person, who
 // gets automatic email: `donors.auto_email`, off for everyone until a person

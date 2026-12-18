@@ -1,6 +1,6 @@
 ## 9 · Your other accounts
 
-- **Resend → Suppressions → Add:** `hello@justinsplaceky.com`. The code already
+- **Resend → Suppressions → Add:** `hello@pilot-equine.example`. The code already
   refuses it everywhere (`mailBlock.js`); this is the provider-side copy. The
   production sending key is send-only (correctly), so the API refused the
   add with `restricted_api_key` on 2026-09-24.

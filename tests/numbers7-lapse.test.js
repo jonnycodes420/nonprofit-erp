@@ -2,7 +2,7 @@
 //
 // The one test this build earns (it guards donor data: who is told they are
 // lapsing, and who Communications' "Lapsing or lapsed" segment mails). The
-// nightly check read Justin's Place's two people one way and the tags another,
+// nightly check read a pilot equine center's two people one way and the tags another,
 // three nights running, after the recompute: two code paths answered the same
 // question differently for some shape of history.
 //

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // DEVBOARD-1 · the board by hand (ops/board.json). Dry run unless --write.
 //
-//   node scripts/ops/board.js add C-Allie-grant-payment --source customer --customer "Justin's Place" --words "…" [--build GIFTS-1]
+//   node scripts/ops/board.js add C-Allie-grant-payment --source customer --customer "a pilot equine center" --words "…" [--build GIFTS-1]
 //   node scripts/ops/board.js assign W-1105-Prof4 PEOPLE-2
 //   node scripts/ops/board.js close <BRIEF> <report.md>     the report's "Closes: W-…, C-…" line
 //

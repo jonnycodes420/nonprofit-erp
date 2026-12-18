@@ -274,7 +274,7 @@ async function pledgesFor(query, orgId, donorId, today) {
 // linked_last, POLISH-4), their pledges and their unit's (pledgesFor), and their
 // stored on-time date (ON_TIME_THROUGH). The nightly check read only the person's
 // own gifts and pledges, and counted a gift refunded in full, so it called two of
-// Justin's Place's people lapsed whom the tags held (three nights running).
+// a pilot equine center's people lapsed whom the tags held (three nights running).
 async function inputsFor(query, orgId, today) {
   const u = unitSetsSql(orgId, today);
   // A civil date as text (to_char): a DATE read into a JS Date is a moment, and its day moves with the zone.

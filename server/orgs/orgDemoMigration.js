@@ -1,4 +1,4 @@
-// FIX-50 (Justin's Place, 26 Oct): AN ORG IS A DEMO ONLY IF ITS KIND IS DEMO.
+// FIX-50 (a pilot equine center, 26 Oct): AN ORG IS A DEMO ONLY IF ITS KIND IS DEMO.
 //
 // Kind (org_kind) is the one answer (orgKind.isDemoOrg). is_demo_org stays as
 // a copy of it for the seeds and readers that name the column, and the trigger

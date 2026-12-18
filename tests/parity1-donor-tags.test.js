@@ -245,7 +245,7 @@ const id = k => `d_par1t_${k}`;
   ok("§11 a user from no org of theirs is refused", (await api("PATCH", `/donors/${id("refused")}/assign`, tok, { assignedTo: "u_nobody" })).status === 400);
 
   // ── PROFILE-2 Part 4 · ONE YEAR ON THE PROFILE: THE ORG'S FISCAL YEAR ─────
-  // Justin's Place: "Cooling: gave once this year" sat over "Nothing yet this
+  // a pilot equine center: "Cooling: gave once this year" sat over "Nothing yet this
   // year" (one the calendar year, one the fiscal). An org whose fiscal year
   // starts on the 1st of this month, one gift on Jan 15 this year: in the
   // calendar year, before the fiscal year. Nothing on the profile may say it

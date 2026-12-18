@@ -94,7 +94,7 @@ async function decide(orgId, a, g, b = {}) {
     g.donor_id, { before: g, after: { finance_line: finId, as: type } });
 }
 
-// PARTLY A GIFT (HOME-3, Justin's Place, 27 Oct). A logo sponsorship with two
+// PARTLY A GIFT (HOME-3, a pilot equine center, 27 Oct). A logo sponsorship with two
 // tickets, a table for ten, an auction item bought above its value: mostly a
 // gift. She enters the value received; only that part leaves giving. The gift
 // row stays, at the rest, edited the way PUT /gifts/:id edits an amount (the

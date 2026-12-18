@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/once/ckrh-provision.js — CKRH-1. PROVISION ONE REAL ORGANISATION.
 //
-// Central Kentucky Riding for Hope (Lexington, KY), Steward's first customer.
+// a pilot riding center (Lexington, KY), Steward's first customer.
 //
 // THIS IS NOT A SEED SCRIPT AND IT MUST NEVER BECOME ONE. It writes no donors,
 // no gifts, no tasks and no sample anything: a real organisation's account is
@@ -41,15 +41,15 @@ const API = DRY ? "http://localhost:5601" : writerBase("http://localhost:5601");
 
 // ── WHO THEY ARE. Every value below is from ckrh.org or from Jonathan, and
 //    nothing here is inferred, rounded or improved upon.
-const ORG_NAME = "Central Kentucky Riding for Hope";
+const ORG_NAME = "a pilot riding center";
 const TIMEZONE = "America/New_York";
 const WEBSITE  = "https://ckrh.org";
 const MISSION  =
-  "Central Kentucky Riding for Hope is dedicated to enriching the community by improving " +
+  "a pilot riding center is dedicated to enriching the community by improving " +
   "the quality of life and the health of children and adults with special physical, cognitive, " +
   "emotional and social needs through therapeutic activities with the horse.";
 
-const OWNER_NAME  = "Sarah Fishback";
+const OWNER_NAME  = "the first customer's director";
 const OWNER_EMAIL = "develop@ckrh.org";
 
 // Their own blue, read out of their own logo file (#215AA8 fills the CKRH
@@ -155,7 +155,7 @@ function logoDataUri() {
     console.log("");
   } else if (reg.status === 409) {
     // Already provisioned — sign in and update in place. Re-running this
-    // script must never produce a second Central Kentucky Riding for Hope.
+    // script must never produce a second a pilot riding center.
     if (!process.env.OWNER_PASSWORD)
       throw new Error("org already exists — re-run with OWNER_PASSWORD=<her password> to update it in place");
     const login = await api("POST", "/auth/login", null, { email: OWNER_EMAIL, password: process.env.OWNER_PASSWORD });

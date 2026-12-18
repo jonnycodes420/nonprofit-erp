@@ -1,6 +1,6 @@
 // FIX-50 · AN ORG IS A DEMO ONLY IF ITS KIND IS DEMO.
 //
-// Justin's Place (prod, 26 Oct): Kind = Customer, yet the super-admin Email
+// a pilot equine center (prod, 26 Oct): Kind = Customer, yet the super-admin Email
 // section said "This is a demonstration organization, so it never sends email"
 // for every family and the org's app showed the demo banner. It was created as
 // a demo (is_demo_org) and set to Customer before #234, and #234 only cleared
@@ -35,7 +35,7 @@ async function reset() {
   await q(`DELETE FROM orgs WHERE id = ANY($1)`, [ORGS]).catch(() => {});
 }
 
-// The Justin's Place shape, written the way it happened: created as a demo by
+// The a pilot equine center shape, written the way it happened: created as a demo by
 // the flag, then Kind set to Customer by a write that never touched the flag.
 // The user triggers are off only for that one write, so the old shape exists.
 async function createdAsDemoThenCustomer(id, name) {

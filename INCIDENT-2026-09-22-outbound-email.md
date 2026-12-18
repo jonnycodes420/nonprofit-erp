@@ -16,8 +16,8 @@ recent sending history of the account.
 | To | Subject | Status |
 |---|---|---|
 | `levi.johnson88@yahoo.com` | A quick reminder about your pledge to F… | **Delivered** |
-| `hello@justinsplaceky.com` | You just made a great decision for your mission | **Delivered** |
-| `hello@justinsplaceky.com` | Week in Review — Justin's Place | **Delivered** |
+| `hello@pilot-equine.example` | You just made a great decision for your mission | **Delivered** |
+| `hello@pilot-equine.example` | Week in Review — a pilot equine center | **Delivered** |
 
 **Attempted and caught by Resend's own suppression list** (not by Steward):
 `dmitri.green27@icloud.com`, `denise.nolasco72@aol.com`,
@@ -29,8 +29,8 @@ That is luck, not a control, and it is the reason this reads as three delivered
 messages rather than eight.
 
 The pledge-reminder subject renders `{{org_name}}`, and the truncated subject
-begins **"…pledge to F"** — so those reminders did **not** come from Justin's
-Place. They came from another org whose name begins with F, which does not
+begins **"…pledge to F"** — so those reminders did **not** come from a pilot
+equine center. They came from another org whose name begins with F, which does not
 exist in this repo and was therefore created directly on production.
 
 ---
@@ -47,11 +47,11 @@ pledge past its due date. Step 2 selects `pledges JOIN donors` with **no
 ### 2 · "You just made a great decision for your mission" — `sendOnboardingSequence()`
 
 Fired from **`POST /auth/register-org`**. Step 0 of the founder drip has
-`delay_days: 0`, so it goes immediately. Allie's organisation was *provisioned*
+`delay_days: 0`, so it goes immediately. the pilot director's organisation was *provisioned*
 through the same door a member of the public would use to *sign up*, and the
 route could not tell the two apart.
 
-### 3 · "Week in Review — Justin's Place" — `processDigests()`
+### 3 · "Week in Review — a pilot equine center" — `processDigests()`
 
 Tick every **five minutes**, thirty seconds after boot. There is a suppression
 for an empty week — but the org had 122 invented gifts in it, so the week was
@@ -189,17 +189,17 @@ The incident was **twelve days old**, not one evening.
 `levi.johnson88@yahoo.com`. Steward was dunning invented people for invented
 five-figure pledges at real addresses for twelve days.
 
-**`org_justinsplace` does not exist.** There are two orgs named *Justin's
-Place*, created three seconds apart: `org_a69dbc4f` (the real one — one user,
-`hello@justinsplaceky.com`, 53 donors, 122 gifts) and `org_35a1e5f3` (an
-accidental duplicate: no users, no donors). Allie's 53 donors are **all at
+**`the pilot equine org` does not exist.** There are two orgs named *a pilot
+equine center*, created three seconds apart: `org_a69dbc4f` (the real one — one user,
+`hello@pilot-equine.example`, 53 donors, 122 gifts) and `org_35a1e5f3` (an
+accidental duplicate: no users, no donors). the pilot director's 53 donors are **all at
 `@example.com`** — the two emails that reached her went to the *user*, never to
 a donor.
 
 ### Marked 23 Sep (mail off + demo)
 
 `org_52c91560` ("f"), `org_375ffb10` ("s"), `org_creo`, `org_a69dbc4f` and
-`org_35a1e5f3`. Justin's Place's onboarding drip was **deleted** — 1 enrolment,
+`org_35a1e5f3`. a pilot equine center's onboarding drip was **deleted** — 1 enrolment,
 7 steps, 1 sequence — so no dormant row can fire when mail returns.
 
 "s" was not on the original list. Disabling one twin and leaving the other

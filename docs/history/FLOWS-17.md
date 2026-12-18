@@ -1,6 +1,6 @@
-# FLOWS-17 · Justin's Place: one thank-you per gift, and tasks you can finish where you see them (16 Nov 2026)
+# FLOWS-17 · a pilot equine center: one thank-you per gift, and tasks you can finish where you see them (16 Nov 2026)
 
-Two items from a paying customer (Justin's Place, by email on 16 Nov). Both reproduced first on a
+Two items from a paying customer (a pilot equine center, by email on 16 Nov). Both reproduced first on a
 local production build (NODE_ENV=production, the built client) with a fixture shaped like her org: a
 fresh signup through `/auth/register-org`, gifts entered by hand on the profile, with and without the
 "New donor, first year" journey running and receipts on or off. Prod data was never read.

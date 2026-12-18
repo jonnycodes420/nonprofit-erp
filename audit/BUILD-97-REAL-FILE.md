@@ -9,7 +9,7 @@ human reads off the file by hand and writes down — not a number the product
 computed and this document copied. A reconciliation where both sides come from
 the same code proves nothing.
 
-**What is waiting:** the Justin's Place Salesforce reports (Contacts and
+**What is waiting:** the a pilot equine center Salesforce reports (Contacts and
 Opportunities). Jonathan's own 444-row prospect org is a rehearsal and is
 recorded as such if it is used first — see `BLOCKED-build97.md` §2.
 

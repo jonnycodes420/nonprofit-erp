@@ -14,7 +14,7 @@
 - **Where the welcome-screen horse came from.** It is traced from a reference
   bitmap you supplied that was never committed, so nobody can inspect it, and a
   silhouette traced from a photograph is a derivative of the photograph.
-  `welcome_motif='horse'` is set on `org_justinsplace` — a **real** organisation
+  `welcome_motif='horse'` is set on `the pilot equine org` — a **real** organisation
   whose greeting is armed and will draw the herd the first time Allie signs in.
   One question: **was that image yours, or from a stock library or a web
   search?** Row stays open in `docs/ASSETS.md` until it has your initials.

@@ -65,7 +65,7 @@ async function seed() {
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_acm_empty',$1,'office@hillcrest-choir.org',$2,'Hal','admin')`, [EMPTY, hash]);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan)
            VALUES ($1,'ACM-9 Walk (fixture)','acm-walk',1,'trialing','trial')`, [JUNK]);
-  // Justin's Place on prod (23 Oct): a real org carrying the old demo flag,
+  // a pilot equine center on prod (23 Oct): a real org carrying the old demo flag,
   // donor mail on, onboarded. Kind is the one control the console shows.
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,is_demo_org,org_kind,emails_enabled,onboarded_at)
            VALUES ($1,'Corner House Ministries','acm-corner',1,'trialing','trial',true,'demo',true,NOW())`, [FLAG]);

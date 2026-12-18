@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FLOWS-17 item 1 (Justin's Place) · A SECOND THANK-YOU TASK BESIDE A GIFT'S OWN.
+// FLOWS-17 item 1 (a pilot equine center) · A SECOND THANK-YOU TASK BESIDE A GIFT'S OWN.
 //
 // Before FLOWS-17 the "Gift received → notify the team" workflow (on for every new org) wrote
 // "Thank <name> · $<amount> just came in" straight into tasks, beside the gift's own "Send
