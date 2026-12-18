@@ -145,7 +145,8 @@ async function checkOrg(orgId, opts = {}) {
   // NUMBERS-6 · TRUTH-6: a scheduled gift (dated after today) is money on its day, not
   // before: no person's figure, stored or shown, counts it yet (shared/numbers/money.js DUE).
   // FIX-66: and a gift dated after today is not received yet, whatever door wrote it (countsInTotals.js).
-  const due = g => !(g.scheduled_on && day(g.scheduled_on) > today) && !(g.date && day(g.date) > today);
+  const due = g => !(g.scheduled_on && day(g.scheduled_on) > today) && !(g.date && day(g.date) > today)
+    && !(g.amount_asked_at && !g.amount_confirmed_at);   // FIX-66: and a gift nobody has confirmed counts nowhere yet
   const one = async d => {
     const gs = (byDonor.get(d.id) || []).filter(due);
     // FIX-49: soft and matching credit rows are not money: not in Lifetime or the count.
