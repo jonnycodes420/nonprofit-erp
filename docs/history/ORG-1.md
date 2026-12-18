@@ -21,3 +21,9 @@
 **The words, by area (69 lines, no change needed):** mail and outreach 27 (why a message waits or is refused, merge fields, whose voice a draft used), giving 11 (`org_form`, `org_list`, `org_default`), billing and the console 10 (`org_not_found` and the like), brand and letters 7 (merge-field keys), the wrong-organization guard 5 (`org_changed`, the 409 when a page belongs to another sign-in), boot, AI and the rest 9. File by file: `git show 6430f4d00:docs/architecture/baseline/org-specific.json`.
 
 **Left alone on purpose.** `server/mail/mailBlock.js` holds addresses never mailed from any org; only Jonathan edits it, and it is a rule about an address. Sample text in previews says "Harborlight Youth Collective" until the org's own name replaces it. Comments that say which org a finding came from are history, not a code path.
+
+**The rule is hard now.** `arch-check` fails an org id or slug in app code with no baseline. The ids live in `scripts/lib/fixtureOrgs.js`, for the seeds and the repair scripts. The word list refuses a word with a digit in it, or a made-up org's id, so an id can't be waved through as a word.
+
+**No new setting was needed.** Each difference already had one: Kind (FIX-50) and the background-work switch (BGWORK-1) were built after the ids were written in, and the ids stayed beside them. On staging only the walk org needed its switch turned on (`scripts/ops/org1-settings.js`); on prod, CREO's Kind has to be read before Ship.
+
+**One thing changes for other orgs.** The delete guard in /admin refuses any org whose Kind is Demo, not only the four. Deleting one takes changing its Kind first.
