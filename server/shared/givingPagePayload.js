@@ -25,6 +25,7 @@ const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein,
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
+          o.full_gift_line, ps.brand_ground, ps.logo_light_url,   -- DONOR-1: the looks' wording, ground and light logo
           ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
 const gpPageSql = where => `SELECT gp.*, f.name AS fund_name, c.name AS campaign_name, c.goal_amount AS campaign_goal,
        to_char(c.end_date,'YYYY-MM-DD') AS campaign_end_date, c.match_cents AS campaign_match_cents,
@@ -113,7 +114,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   const p2pToday = orgToday(await orgTz(org.id));                 // ORG_TZ_SEAM_OK: a countdown is the org's own day
   const shownDonors = page.campaign_id && page.campaign_donors != null ? Number(page.campaign_donors) : Number(page.page_donors || 0);
 
-  return {
+  const out = {
     org: { name: org.donor_facing_name, mission: org.mission, slug: req.params.orgSlug, coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!(await givingAccountEntry({ id: org.id, org_slug: req.params.orgSlug })), theme: giveThemePayload(org), portalSignIn: org.portal_enabled === true,
       // GIVE-3: the org's own facts the trust panel and "other ways to give"
       // may state (shared/givingPageDesign.js decides which lines show).
@@ -228,6 +229,16 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       leaderboardSentence: P2Pm.LEADERBOARD_SENTENCE,
     } : null,
   };
+  // DONOR-1 · THE LOOK. The donor count the bar's sentence uses (the same rows
+  // the bar sums), and everything Evening, Morning, Editorial and Bold draw:
+  // tokens after the org's colours, and the truth of every line.
+  out.givingPage.donorCount = shownDonors;
+  out.givingPage.look = await require("../give/lookPayload").lookPayload(org, out.givingPage, out.givingPage.design, {
+    legalName: org.legal_name || "", ein: out.org.facts.ein, receiptAddress: org.receipt_address || "",
+    receiptsEmailed: out.org.receiptsEmailed === true, coverFeesEnabled: out.org.coverFeesEnabled === true,
+    feeRate: out.org.feeRate, contactEmail: org.give_contact || "",
+  });
+  return out;
 }
 
 // ── PARITY-2 Part 2 · THE PUBLIC LEADERBOARDS ────────────────────────────

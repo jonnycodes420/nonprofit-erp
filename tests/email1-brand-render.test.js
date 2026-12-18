@@ -83,7 +83,7 @@ async function sendAndWait(tok, id) {
 
   // ── §2 · a real send: footer, one unsubscribe, alt on every image ──────
   console.log("\n§2 a real send");
-  const photo = await api("POST", "/media/photos", tok, { file: JPEG, title: "A photo", alt: "Students on the dock at sunset" });
+  const photo = await api("POST", "/media/photos", tok, { file: JPEG, title: "A photo", alt: "Students on the dock at sunset", facesOk: true });
   ok("§2 a photo with alt text is in the library", photo.status === 201 || photo.status === 200, photo.body);
   const purl = photo.body.url || (photo.body.item && photo.body.item.url);
   const mine = tpl.body;

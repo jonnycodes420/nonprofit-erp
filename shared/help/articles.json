@@ -1622,5 +1622,41 @@
     ]
    }
   ]
+ },
+ {
+  "slug": "public-pages",
+  "title": "Public pages",
+  "screens": [
+   "publicpages"
+  ],
+  "summary": "Public pages holds every page your donors, members and volunteers see, the looks a giving page can wear, and the brand every page shares.",
+  "sections": [
+   {
+    "h": "What you see",
+    "p": [
+     "Public pages is in the sidebar under Raise. The switch at the top has three parts: Your pages, Templates, and Brand and photos.",
+     "Your pages has a tab for each kind of page: Giving, Membership, Volunteers, Events and Peer to peer, each with how many there are. Each tab opens with one sentence about the page that matters most and what to do next. Each page shows whether it is Live or a Draft, its one number (click it to see the gifts or sign-ups behind it), and Edit, Preview and Copy link.",
+     "Thank-you emails live in Communications. Each page says \"Thank-you email: on\" or \"off\", and clicking it opens that email there."
+    ]
+   },
+   {
+    "h": "Give a page a new look",
+    "steps": [
+     "Open Templates. Giving pages shows the four looks, Evening, Morning, Editorial and Bold, in your own words and photo.",
+     "Use Style and Made for to narrow the list, or search.",
+     "Click \"Use this look\". From the page editor, it changes that page; from here, it starts a new draft page. The page's words, fund, amounts and photos stay as they are."
+    ]
+   },
+   {
+    "h": "Your brand and photos",
+    "p": [
+     "Brand and photos holds your logo and a light version for the dark looks, your four colours, who signs, and your photos.",
+     "Steward checks every colour against every look. When one is hard to read, donor pages adjust it there and this screen says so. Your colour is kept as you set it.",
+     "With no logo, pages show your name. With no photos, they show a calm wash of your colours. Steward never adds a stranger's photo.",
+     "Uploading a photo asks you to confirm you have permission to post the faces in it.",
+     "Pages say gifts are tax-deductible, with your EIN, only once your legal name, EIN and receipt address are in Settings, under Tax receipts."
+    ]
+   }
+  ]
  }
 ]

@@ -12,6 +12,8 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 
 import * as AddPhotos from "../../client/src/components/settings/AddPhotos.jsx";
+import LookPage from "../../client/src/pages/looks/LookPage.jsx";   // DONOR-1
+import { resolveLookTokens, pageTruth } from "../../shared/looks.js";   // DONOR-1
 import * as AuditLog from "../../client/src/components/settings/AuditLog.jsx";
 import * as BccAddressCard from "../../client/src/components/settings/BccAddressCard.jsx";
 import * as BoardPackRecipientsCard from "../../client/src/components/settings/BoardPackRecipientsCard.jsx";
@@ -108,6 +110,8 @@ import * as HomeLater from "../../client/src/components/home/HomeLater.js";
 import * as DriftList from "../../client/src/components/home/DriftList.jsx";
 import { HomeMailLine } from "../../client/src/components/home/HomeMailLine.jsx";   // HONEST-16
 import HandledMoves from "../../client/src/components/home/HandledMoves.jsx";   // NUMBERS-13 item 4
+import YourPages from "../../client/src/components/publicPages/YourPages.jsx";   // DONOR-1
+import BrandPhotos from "../../client/src/components/publicPages/BrandPhotos.jsx";   // DONOR-1
 import * as ReadoutPanel from "../../client/src/components/home/ReadoutPanel.jsx";
 import * as homeGrid from "../../client/src/components/home/homeGrid.js";
 import * as PortfolioCard from "../../client/src/components/home/PortfolioCard.jsx";   // ACCESS-3
@@ -266,7 +270,20 @@ export const CASES = [
   ["home/HomePanel", () => <HomePanel.HomePanel userId="u1" today="2026-11-27" threads={[{ id: "t1", donorId: "d1", donorName: "Odessa Penwright", overdue: true, overdueDays: 2, nextStep: { label: "Send the photos", due: "2026-11-25" } }]} threadOpen={9} finishRow={noop} onSeeThread={noop} cards={null} drift={null} openProfile={noop}/>, /The Thread · 9[\s\S]*2 days late[\s\S]*Odessa Penwright[\s\S]*See all 9 in the Thread/],
   ["home/YearEndReadyCard", () => <YearEndReadyCard.default onNavigate={noop} style={{}} eyebrow={{}}/>, /Year-end statements[\s\S]*41 donors get a 2026 statement[\s\S]*Fill in the EIN/],
   ["home/HomeCards", () => <HomeCards.MajorPlanned cards={null} planned={{ count: 4, bequests: 0, definition: "A sign is something in their own record.", top: [{ donorId: "d2", name: "Harlan Quist", sign: "Stock" }] }} onNavigate={noop} openProfile={noop} onSeePlanned={noop}/>, /Planned giving[\s\S]*See all 4[\s\S]*Harlan Quist/],
+  // DONOR-1: Public pages: a giving row with its figure, its decision and its thank-you link; the brand screen with a colour some looks adjust.
+  ["publicPages/YourPages", () => <YourPages data={{ tabs: [{ key: "giving", label: "Giving", count: 1, rows: [{ id: "gp1", kind: "giving", title: "Spring supper", status: "live", statusWords: "Live", look: "evening", lookLabel: "Evening", thumb: null, edit: "/portal-editor?page=gp1", preview: "/give/zz/spring", link: "https://example.test/give/zz/spring", figure: { label: "raised", value: 1200, measure: "money", source: { key: "page-raised", params: { gpage: "gp1" } } }, note: "", thankYou: { on: true, templateId: "et1", starterKey: "thank_you", label: "Thank-you email: on" } }], sentence: { text: "Spring supper is doing the most: $1,200 raised so far.", parts: [{ text: "Spring supper is doing the most: " }, { figure: { label: "raised", value: 1200, measure: "money", source: { key: "page-raised", params: { gpage: "gp1" } } } }, { text: " raised so far." }] } }] }} brand={{ colours: {} }} orgName="Zzwren Valley Arts Trust" isReadOnly={false} onNavigate={noop} onStartNew={noop}/>, /Spring supper is doing the most[\s\S]*LIVE[\s\S]*Evening look[\s\S]*Copy link[\s\S]*Thank-you email: on/],
+  ["publicPages/BrandPhotos", () => <BrandPhotos data={{ logo: null, logoLight: null, colours: { ground: "", accent: "#FFFF00", button: "", paper: "" }, signer: { name: "", title: "" }, replyTo: "", tax: { ready: false, line: null, missingSentence: "Your pages print no tax line or EIN until Settings, Tax receipts has an EIN." }, fullGiftLine: "", photos: [], photoCount: 0 }} setData={noop} reload={noop} orgName="Zzwren Valley Arts Trust" isAdmin isReadOnly={false} onNavigate={noop}/>, /Zzwren Valley Arts Trust[\s\S]*Accent #FFFF00 is hard to read[\s\S]*print no tax line[\s\S]*No photos yet/],
   ["home/homeWeek", () => homeWeek.homeWork(ctx({ auth: { user: { id: "u1" } }, today: "2026-11-27", threadList: [], threadStat: { open: 0 }, threadsData: {}, finishRow: noop, setRailView: noop, railReads: { cards: null }, weekData: null, thankYouSection: null, onNavigate: noop, openProfile: noop, isReadOnly: false })), /The Thread · 0[\s\S]*Nothing is waiting on you/],
+  // DONOR-1: each of the four looks draws the org's wordmark, its headline, the true lines only, and the give button's total to the cent.
+  ...["evening", "morning", "editorial", "bold"].map(k => [`looks/LookPage ${k}`, () => <LookPage org={{ name: "Wrenfield Commons Trust" }}
+    givingPage={{ id: "gp1", title: "Every child gets a warm coat this winter", story: "Forty families asked for help last year.", fundName: "Coat Fund" }}
+    look={{ key: k, tokens: resolveLookTokens(k, {}).tokens, words: { portraitTitle: "Maya, age 9" }, hero: null, photos: [], contactEmail: "",
+      mark: { name: "Wrenfield Commons Trust", logo: null, town: "Salem, MA" },
+      truth: pageTruth({ coverFeesEnabled: true, feeRate: { pct: 0.022, flatCents: 30, capCents: null }, raised: 4200, goal: 10000, donorCount: 38 }) }}
+    spec={{ amount: { amountsCents: [2500, 5000, 10000], frequencies: ["once", "monthly"], allowOther: true } }}
+    impacts={[[5000, "One warm coat"]]} impactFor={() => ""} headline="Every child gets a warm coat this winter" lede="Forty families asked for help last year."
+    submitting={false} submitErr="" onSubmit={noop} preview={null}/>,
+    /Wrenfield Commons Trust[\s\S]*Give to Coat Fund[\s\S]*38 neighbors have given so far[\s\S]*Add \$1\.44 so the card fee[\s\S]*Give \$51\.44[\s\S]*One warm coat/i]),
 ];
 
 class Boundary extends React.Component {

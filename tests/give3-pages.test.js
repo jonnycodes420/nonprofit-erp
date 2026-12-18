@@ -31,6 +31,12 @@
 //      affordances are marked data-editor-*, and with them out the preview is
 //      still the live page byte for byte → §5/§7. Planted: an editor-only
 //      element left unmarked turns §5's markup comparison red.
+//   9. DONOR-1: every line a look prints is true, on every look → §9. Planted
+//      and watched go red: the EIN line printed with no real EIN (a placeholder
+//      EIN, or the taxReady gate dropped from pageTruth); the fee rounded on
+//      its own instead of through grossUpCents (the button's total and the
+//      charge part by a cent); a #FFFF00 button left as she set it on a light
+//      look (unreadable). Each line is asserted with its setting and without.
 // On main the whole suite is red: the preview route, the design field and the
 // layouts do not exist. 1, 3 and 6 were planted and watched go red.
 //
@@ -388,6 +394,87 @@ async function reset() {
     ok("§8 and no console error", errs.length === 0, errs);
     await anon.close();
     await browser.close();
+  }
+
+  // ── §9 · DONOR-1: every line a look prints is true ────────────────────────
+  console.log("\n— §9 · the four looks: words kept, lines true, the fee foots, colours readable —");
+  {
+    const L = await import("../shared/looks.js");
+    const PT = await import("../shared/pageTheme.js");
+    const look = async slug => { const b = (await pub(slug)).body; return { b, gp: b.givingPage, lk: b.givingPage && b.givingPage.look }; };
+    const wear = async (id, key) => { await setDraft(id, { design: { look: key } }); return publish(id); };
+    // An untouched page is Classic, and Classic carries no look tokens.
+    let c0 = await look("story-page");
+    ok("§9 a page never given a look is Classic", c0.lk && c0.lk.key === "classic" && c0.lk.tokens === null, c0.lk && c0.lk.key);
+    // Switching looks keeps the words, fund, amounts and photos.
+    const keep = gp => JSON.stringify([gp.title, gp.story, gp.fundId, gp.form, gp.imageUrl, (gp.design || {}).impact, (gp.design || {}).photos]);
+    const base = keep((await look("simple-page")).gp);
+    const seenKeys = [];
+    for (const k of ["evening", "morning", "editorial", "bold"]) {
+      const pr = await wear(PAGES.simple, k);
+      const now = await look("simple-page");
+      seenKeys.push(now.lk && now.lk.key);
+      ok(`§9 ${k}: publishes and keeps the words, fund, amounts and photos`, pr.status === 200 && keep(now.gp) === base, { status: pr.status, k });
+    }
+    ok("§9 the page wore each look in turn", JSON.stringify(seenKeys) === JSON.stringify(["evening", "morning", "editorial", "bold"]), seenKeys);
+    await wear(PAGES.simple, "morning");
+
+    // The tax line and EIN: only with legal name, a real EIN and the receipt address.
+    let t = (await look("simple-page")).lk.truth;
+    ok("§9 no EIN: no tax line and no deductible line", t.taxLine === null && t.deductibleLine === null && !t.taxReady, t);
+    await q(`UPDATE orgs SET ein='00-0000000' WHERE id=$1`, [ORG]);
+    t = (await look("simple-page")).lk.truth;
+    ok("§9 a placeholder EIN is no EIN: still no tax line", t.taxLine === null && t.deductibleLine === null, t);
+    await q(`UPDATE orgs SET ein='04-3123456', receipt_address=NULL WHERE id=$1`, [ORG]);
+    t = (await look("simple-page")).lk.truth;
+    ok("§9 a real EIN with no receipt address: still no tax line", t.taxLine === null, t);
+    await q(`UPDATE orgs SET receipt_address='4 Pier Road, Salem, MA 01970' WHERE id=$1`, [ORG]);
+    t = (await look("simple-page")).lk.truth;
+    ok("§9 legal name, EIN and address: the tax line names the EIN, never 501(c)(3)", t.taxLine === "Give3 Harbor Trust, Inc. · EIN 04-3123456" && !!t.deductibleLine && !/501/.test(JSON.stringify(t)), t);
+    await q(`UPDATE orgs SET ein=NULL WHERE id=$1`, [ORG]);
+    t = (await look("simple-page")).lk.truth;
+    ok("§9 the EIN removed: the line goes", t.taxLine === null, t);
+
+    // "100% goes to…" only in the org's own words.
+    ok("§9 no wording in Settings: no full-gift line", t.fullGiftLine === null, t.fullGiftLine);
+    await q(`UPDATE orgs SET full_gift_line='Every dollar goes to the boats.' WHERE id=$1`, [ORG]);
+    t = (await look("simple-page")).lk.truth;
+    ok("§9 her wording: her line, word for word", t.fullGiftLine === "Every dollar goes to the boats.", t.fullGiftLine);
+    await q(`UPDATE orgs SET full_gift_line=NULL WHERE id=$1`, [ORG]);
+
+    // The fee line: only with fee coverage on, at the real rate, and the button total is the charge.
+    ok("§9 fee coverage off: no fee line", t.fee === null, t.fee);
+    await q(`UPDATE orgs SET cover_fees_enabled=true WHERE id=$1`, [ORG]);
+    const on = await look("simple-page");
+    t = on.lk.truth;
+    ok("§9 fee coverage on: the fee line at the org's own rate", t.fee && JSON.stringify(t.fee.rate) === JSON.stringify(on.b.org.feeRate), t.fee);
+    const fee60 = L.lookFeeCents(6000, t), total60 = L.lookTotalCents(6000, t, true);
+    ok("§9 $60: the button total is $60 plus the fee shown, to the cent", fee60 > 0 && total60 === 6000 + fee60, { fee60, total60 });
+    const before = seen.length;
+    const r = await fetch(`${BASE}/donate/${SLUG}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: 60, frequency: "one-time", coverFees: true, firstName: "Fee", lastName: "Foots", email: "fee.foots@give3.test", givingPageId: on.gp.id }) });
+    ok("§9 and Stripe is asked for exactly that total", r.ok && seen[before] && seen[before].amount === total60, { status: r.status, asked: seen[before] && seen[before].amount, total60 });
+    await q(`UPDATE orgs SET cover_fees_enabled=false WHERE id=$1`, [ORG]);
+    t = (await look("simple-page")).lk.truth;
+    ok("§9 fee coverage off again: no fee line, and the button is the plain amount", t.fee === null && L.lookTotalCents(6000, t, true) === 6000, t.fee);
+
+    // The bar and "N neighbors" from the fund's real figures.
+    await wear(PAGES.campaign, "evening");
+    const cp = await look("campaign-page");
+    ok("§9 the bar is the campaign's own raised and goal", cp.lk.truth.bar && cents(cp.lk.truth.bar.raised) === cents(cp.gp.campaignRaised) && Number(cp.lk.truth.bar.goal) === 10000, cp.lk.truth.bar);
+    ok("§9 the donors line counts the bar's own donors", cp.lk.truth.donorsLine === `${cp.gp.campaignDonors} neighbors have given so far`, cp.lk.truth.donorsLine);
+    ok("§9 a page with no goal has no bar", (await look("simple-page")).lk.truth.bar === null);
+
+    // A colour she set that can't be read is adjusted on the page, and Brand says so.
+    await q(`INSERT INTO portal_settings (org_id) VALUES ($1) ON CONFLICT (org_id) DO NOTHING`, [ORG]);
+    await q(`UPDATE portal_settings SET button_color='#FFFF00' WHERE org_id=$1`, [ORG]);
+    const y = (await look("simple-page")).lk;
+    ok("§9 #FFFF00 on Morning is adjusted to a readable button", y.tokens.act.toUpperCase() !== "#FFFF00" && PT.contrastRatio(y.tokens.act, y.tokens.bg) >= 3
+      && PT.contrastRatio(y.tokens.actText, y.tokens.act) >= 4.5 && y.adjusted.some(a => a.slot === "act" && a.from.toUpperCase() === "#FFFF00"), { act: y.tokens.act, adjusted: y.adjusted });
+    const brand = await api("GET", "/public-pages/brand", TOK);
+    const said = brand.body && brand.body.check && brand.body.check.changes.find(c => c.slot === "button");
+    ok("§9 and Brand and photos says so", brand.status === 200 && !!said && /adjust/.test(said.sentence) && brand.body.colours.button === "#FFFF00", said || brand.body);
+    await q(`UPDATE portal_settings SET button_color=NULL WHERE org_id=$1`, [ORG]);
   }
 
   if (mock) mock.close();

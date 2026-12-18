@@ -25,6 +25,8 @@
     "client/src/components/merge/": "core",
     "client/src/components/onboarding/": "core",
     "client/src/components/profile/": "core",
+    "client/src/components/publicPages/": "money",
+    "client/src/pages/looks/": "money",
     "client/src/components/qbo/": "money",
     "client/src/components/reports/": "core",
     "client/src/components/settings/": "core",
@@ -531,6 +533,7 @@
       "shared/giftStartWords.js",
       "shared/givingPageDesign.js",
       "shared/givingSources.js",
+      "shared/looks.js",
       "shared/p2p.js",
       "shared/payoutReconcile.js",
       "shared/paypalWebhook.js",
@@ -539,6 +542,7 @@
       "shared/posItems.js",
       "shared/pricing.js",
       "shared/processingRates.js",
+      "shared/publicTemplates.js",
       "shared/receiptsReady.js",
       "shared/smartAmounts.js",
       "shared/sourcePresets.js"
@@ -938,7 +942,8 @@
     "reports": "core",
     "finance": "money",
     "settings": "core",
-    "agent": "atlas"
+    "agent": "atlas",
+    "publicpages": "money"
   },
   "tables": {
     "core": [
@@ -1188,6 +1193,7 @@
       "statement_mappings",
       "statement_run_items",
       "statement_runs",
+      "template_folders",
       "tribute_notices"
     ],
     "outreach": [
@@ -1865,6 +1871,14 @@
       "tables": [
         "lost_and_found_leads",
         "lost_and_found_benchmarks"
+      ]
+    },
+    {
+      "as": "function",
+      "name": "core.media",
+      "says": "the org's photo and video library, and which pages use each photo",
+      "tables": [
+        "media_items"
       ]
     }
   ],

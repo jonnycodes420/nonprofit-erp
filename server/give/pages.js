@@ -187,6 +187,13 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
     if (pic) await run(`UPDATE giving_pages SET image_url = ?, image_meta = ?::jsonb WHERE id = ? AND org_id = ?`,
       [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, stock: true }), id, req.user.orgId]);
   }
+  // DONOR-1: a page started from a look in Templates is born wearing it. A look
+  // is part of the page's design, drafted and published like the rest of it.
+  if (req.body.look !== undefined && req.body.look !== "classic") {
+    const LK = await import("../../shared/looks.js");
+    if (!LK.isNewLook(req.body.look)) return res.status(400).json({ error: "unknown_look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
+    await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look: req.body.look }), id, req.user.orgId]);
+  }
   // MONEY-5 item 2: a peer-to-peer campaign is a row in the one campaigns list too.
   if (p2pEnabled === true && !campaignId) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, id);
   const rows = await query("SELECT *, 0 AS raised_amount FROM giving_pages WHERE id=?", [id]);

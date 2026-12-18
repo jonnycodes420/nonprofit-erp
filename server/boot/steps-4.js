@@ -1042,6 +1042,10 @@ require("../../routes/give").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 803
 require("../../routes/crm").mount({ buildSha: BUILD_SHA,
+  // DONOR-1: what Public pages (Money) reads of Programs and Outreach, handed over here so Money names none of their tables
+  publicPagesReaders: () => ({ events: require("../events/publicPageRows").eventPageRows,
+    membership: require("../memberships/publicPageRows").membershipPageRow, thankYou: require("../outreach/pageThankYou").pageThankYou,
+    emailStarters: require("../outreach/pageThankYou").emailStarterEntries, campaignNames: require("../outreach/pageThankYou").campaignNames }),
   sendStaffWrittenEmail, orgSendClock,   // AUTO-1: the one sender, and the org's clock for the send window
   openAdminTask,   // WIRE-1: a peer-to-peer page waiting for approval is a task for an admin
   registerDraftSender: fn => { _sendDraft = fn; __share({ _sendDraft }); },

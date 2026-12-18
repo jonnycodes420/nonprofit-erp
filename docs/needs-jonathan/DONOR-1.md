@@ -1,0 +1,1 @@
+- Re-seed the prod demo (`node scripts/ci/seed-demo.js`, the prod recipe) after Ship, so Harborlight gets its Evening page (After-school studio) and its Morning page (Saturday mornings).

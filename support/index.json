@@ -1,7 +1,7 @@
 {
  "about": "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.",
  "counts": {
-  "help": 204,
+  "help": 208,
   "helpdoc": 130,
   "faq": 16,
   "feature": 40,
@@ -2050,6 +2050,46 @@
    "route": null,
    "screen": null,
    "text": "Removed for good: their name, contact details, notes, tags, photo, custom fields, and every logged email, meeting and conversation, along with their tasks, drafts and journey steps. Their name is scrubbed from gift notes and from receipts already made.\nKept: their gifts, as anonymous gifts, so your books, issued receipts and every total still match to the cent. Lists, counts and Atlas leave the person out. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. The audit log notes that an erasure happened, not what was erased.\nThis cannot be undone. Export first if the person asked for a copy."
+  },
+  {
+   "id": "help:public-pages:0",
+   "source": "help",
+   "title": "Public pages",
+   "heading": "",
+   "link": "/help/public-pages",
+   "route": "/app/publicpages",
+   "screen": "publicpages",
+   "text": "Public pages holds every page your donors, members and volunteers see, the looks a giving page can wear, and the brand every page shares."
+  },
+  {
+   "id": "help:public-pages:1",
+   "source": "help",
+   "title": "Public pages",
+   "heading": "What you see",
+   "link": "/help/public-pages",
+   "route": "/app/publicpages",
+   "screen": "publicpages",
+   "text": "Public pages is in the sidebar under Raise. The switch at the top has three parts: Your pages, Templates, and Brand and photos.\nYour pages has a tab for each kind of page: Giving, Membership, Volunteers, Events and Peer to peer, each with how many there are. Each tab opens with one sentence about the page that matters most and what to do next. Each page shows whether it is Live or a Draft, its one number (click it to see the gifts or sign-ups behind it), and Edit, Preview and Copy link.\nThank-you emails live in Communications. Each page says \"Thank-you email: on\" or \"off\", and clicking it opens that email there."
+  },
+  {
+   "id": "help:public-pages:2",
+   "source": "help",
+   "title": "Public pages",
+   "heading": "Give a page a new look",
+   "link": "/help/public-pages",
+   "route": "/app/publicpages",
+   "screen": "publicpages",
+   "text": "1. Open Templates. Giving pages shows the four looks, Evening, Morning, Editorial and Bold, in your own words and photo.\n2. Use Style and Made for to narrow the list, or search.\n3. Click \"Use this look\". From the page editor, it changes that page; from here, it starts a new draft page. The page's words, fund, amounts and photos stay as they are."
+  },
+  {
+   "id": "help:public-pages:3",
+   "source": "help",
+   "title": "Public pages",
+   "heading": "Your brand and photos",
+   "link": "/help/public-pages",
+   "route": "/app/publicpages",
+   "screen": "publicpages",
+   "text": "Brand and photos holds your logo and a light version for the dark looks, your four colours, who signs, and your photos.\nSteward checks every colour against every look. When one is hard to read, donor pages adjust it there and this screen says so. Your colour is kept as you set it.\nWith no logo, pages show your name. With no photos, they show a calm wash of your colours. Steward never adds a stranger's photo.\nUploading a photo asks you to confirm you have permission to post the faces in it.\nPages say gifts are tax-deductible, with your EIN, only once your legal name, EIN and receipt address are in Settings, under Tax receipts."
   },
   {
    "id": "helpdoc:ask:0",

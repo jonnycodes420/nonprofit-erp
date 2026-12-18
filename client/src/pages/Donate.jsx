@@ -36,6 +36,7 @@ import { resolvePageTheme } from "../../../shared/pageTheme.js";
 import { PageNotOpen } from "./OrgBrandHeader";   // FLOWS-13 item 2: "Not open yet" still says whose page it is
 import { GiftConfirmation } from "./GiftConfirmation";
 import JoinedWelcome from "./JoinedWelcome";   // MEMBERS-3 item 3: the membership, the card and Your page   // HONEST-9 item 1: the amount, the org and a reference
+import LookPage from "./looks/LookPage";   // DONOR-1: Evening, Morning, Editorial and Bold
 import { ProgressBar, ExampleNote } from "./giveParts";   // HONEST-3: the bar moved out; the demo's example line
 import { layoutFor, storyParagraphs, impactFor as designImpact, trustLines, waysLines, READ_MORE_AFTER } from "../../../shared/givingPageDesign.js";
 
@@ -1679,6 +1680,10 @@ export default function Donate({ preview = null }) {
       e.preventDefault();
       preview.onPick(field);
     } : undefined;
+    // DONOR-1 — one of the four looks; Classic (no look) falls through to the page below, byte for byte as it was.
+    if (givingPage.look && givingPage.look.key !== "classic" && givingPage.look.tokens) return (<LookPage givingPage={givingPage} org={org} look={givingPage.look}
+      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim()} submitting={submitting}
+      submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick} />);
     const ptv = th.pageTheme || null;
     const vars = {
       ...(ptv ? { "--g3-radius": ptv.radius + "px", "--g3-btn-radius": ptv.buttonRadius + "px" } : {}),

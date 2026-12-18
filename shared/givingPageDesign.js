@@ -10,6 +10,8 @@
 // Pure: no database, no network, no DOM. The server loads it with import()
 // like the other shared modules; the client imports it directly.
 import { normalizeTheme, validateTheme } from "./pageTheme.js";
+// DONOR-1: the look, the look's own words and the page's own photos (shared/looks.js).
+import { normalizeLook, normalizeLookWords, normalizeLookPhotos, LOOK_KEYS, taxReady } from "./looks.js";
 
 export const LAYOUTS = [
   { key: "story", label: "Story", hint: "A photo and the story beside the form." },
@@ -54,6 +56,11 @@ export function normalizeDesign(raw) {
     ways: { check: w.check === true, phone: w.phone === true, daf: w.daf === true, stock: w.stock === true },
     // PAGES-1: the page's own theme over the org's brand (shared/pageTheme.js).
     theme: normalizeTheme(d.theme),
+    // DONOR-1: Classic unless the page chose a look. Switching looks writes this
+    // key alone, so the words, fund, amounts and photos stay as they were.
+    look: normalizeLook(d.look),
+    lookWords: normalizeLookWords(d.lookWords),
+    photos: normalizeLookPhotos(d.photos),
   };
 }
 
@@ -74,6 +81,10 @@ export function validateDesign(raw) {
   if (d.phone && !/^[0-9+().\-\s]{7,40}$/.test(String(d.phone).trim()))
     errors.push({ field: "design.phone", message: "A phone number is digits, spaces and + ( ) - only." });
   if (d.theme != null) errors.push(...validateTheme(d.theme).errors);
+  if (d.look != null && d.look !== "" && !LOOK_KEYS.includes(d.look))
+    errors.push({ field: "design.look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
+  if (d.photos != null && !Array.isArray(d.photos))
+    errors.push({ field: "design.photos", message: "The page's photos are a list from your photo library." });
   return { ok: errors.length === 0, errors, design: errors.length ? null : normalizeDesign(d) };
 }
 
@@ -113,8 +124,13 @@ export function trustLines(facts, design) {
   const ein = str(f.ein, 20);
   const out = [];
   if (f.stripe) out.push({ key: "stripe", text: `Secure payment through Stripe. ${name} never sees or stores your card number.` });
-  if (legal || ein) out.push({ key: "legal", text: [legal, ein ? `EIN ${ein}` : ""].filter(Boolean).join(" · ") });
-  if (ein) out.push({ key: "tax", text: "Your gift is tax-deductible as allowed by law." });
+  // DONOR-1: the EIN and the tax-deductible line are YEAREND-2's gate on every
+  // look: the legal name, a real EIN and the receipt address, or neither line.
+  // The legal name alone is a fact the record holds, and stays.
+  const ready = taxReady({ legalName: legal, ein, receiptAddress: f.address });
+  if (ready) out.push({ key: "legal", text: `${legal} · EIN ${ein}` });
+  else if (legal) out.push({ key: "legal", text: legal });
+  if (ready) out.push({ key: "tax", text: "Your gift is tax-deductible as allowed by law." });
   out.push({ key: "privacy", text: "How your information is used", href: d.privacyUrl || "/privacy" });
   const email = str(f.contactEmail, 200);
   if (email || d.phone) out.push({ key: "contact", text: "Questions? " + [email, d.phone].filter(Boolean).join(" · "), href: email ? "mailto:" + email : null });
@@ -135,7 +151,7 @@ export function waysLines(facts, design) {
   const out = [];
   if (d.ways.check && address) out.push({ key: "check", text: `Mail a check to ${payee}, ${address}.` });
   if (d.ways.phone && d.phone) out.push({ key: "phone", text: `Give by phone: ${d.phone}.` });
-  if (d.ways.daf && ein) out.push({ key: "daf", text: `From a donor-advised fund: recommend a grant to ${payee}, EIN ${ein}.` });
+  if (d.ways.daf && taxReady({ legalName: f.legalName, ein, receiptAddress: address })) out.push({ key: "daf", text: `From a donor-advised fund: recommend a grant to ${payee}, EIN ${ein}.` });
   if (d.ways.stock && email) out.push({ key: "stock", text: `Stock or other securities: write to ${email} for transfer details.` });
   return out;
 }
@@ -147,7 +163,7 @@ export function wayNeeds(facts, design) {
   return {
     check: str(f.address, 300) ? "" : "Add a mailing address in Settings, under receipts, first.",
     phone: d.phone ? "" : "Add the phone number below first.",
-    daf: str(f.ein, 20) ? "" : "Add your EIN in Settings first.",
+    daf: taxReady({ legalName: f.legalName, ein: f.ein, receiptAddress: f.address }) ? "" : "Add your legal name, EIN and receipt address in Settings, under Tax receipts, first.",
     stock: str(f.contactEmail, 200) ? "" : "Add a contact email in Design first.",
   };
 }

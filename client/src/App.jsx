@@ -87,6 +87,7 @@ const GroupsPage = lazy(() => retryImport(() => import("./components/Groups")));
 const CalendarPage = lazy(() => retryImport(() => import("./components/Calendar")));
 const DonorPortalHub = named(() => import("./components/DonorPortalHub"), "DonorPortalHub");
 const Events = named(() => import("./components/Events"), "Events");
+const PublicPages = named(() => import("./components/publicPages/PublicPages"), "PublicPages");   // DONOR-1
 // The Help panel (Support chat and every help article) exists only while open.
 const HelpPanel = named(() => import("./components/HelpPanel"), "HelpPanel");
 // Written once: the same due-count badge now rides a nav item AND the "More"
@@ -1138,6 +1139,7 @@ function AppShell() {
       {tab==="groups"&&<GroupsPage key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo}/>}
       {tab==="events"&&<AtlasNote place="event" onNavigate={navigateTo}/>}
       {tab==="events"&&<Events key={navNonce} data={data} isReadOnly={isReadOnly}/>}
+      {tab==="publicpages"&&<PublicPages key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo}/>}
       {/* FIX-1 C — the volunteer coordinator's hub, over person_types and
           volunteer_shifts. The old Volunteers.jsx (its own table) is not
           revived: the file stays, unimported, like Events and Board. */}

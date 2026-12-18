@@ -78,6 +78,8 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
+  // DONOR-1: a saved folder of templates shows only in the Templates list, which drops it itself.
+  { method: "DELETE", re: /^\/public-pages\/folders\/[^/]+$/, why: "only the Templates list shows a folder, and it drops the folder itself" },
   // MIGRATE-1: starting or widening a move opens its sheet, a page of its own that reads itself. No gift or person changes.
   { method: "POST", re: /^\/migrations$/, why: "it goes straight to the new sheet, which reads itself" },
   { method: "PATCH", re: /^\/migrations\/[^/]+$/, why: "the sheet re-reads itself; no other screen shows a move's files" },

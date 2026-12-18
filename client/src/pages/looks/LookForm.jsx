@@ -1,0 +1,131 @@
+// client/src/pages/looks/LookForm.jsx · DONOR-1. THE GIVE FORM, AS THE FOUR LOOKS DRAW IT.
+//
+// One form for Evening, Morning, Editorial and Bold. It takes no gift itself:
+// it hands Donate.jsx's `postDonation` the same fields the three-step form
+// does (amount in dollars, frequency, fund, names, email, coverFees), and the
+// server re-prices and re-checks everything, as it does for every form.
+//
+// EVERY LINE IS TRUE (shared/looks.js pageTruth, computed on the server):
+//   · the bar and "N neighbors have given" only from the page's real figures;
+//   · the fee box only with fee coverage on, at the org's real card rate, and
+//     the button total is amount + fee to the cent (lookTotalCents, the same
+//     gross-up the server charges);
+//   · "Your tax receipt comes by email" only when a receipt really would.
+import { useState } from "react";
+import { lookFeeCents, lookTotalCents } from "../../../../shared/looks.js";
+import AMOUNT from "../../../../shared/numbers/amount.js";
+
+const DEFAULT_AMOUNTS = [2500, 5000, 10000];
+const money = c => {
+  const d = (Number.isInteger(c) ? c : 0) / 100;   // integer cents in, dollars to print
+  return "$" + (Number.isInteger(d) ? d.toLocaleString("en-US") : d.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+};
+const FREQ_WORD = { once: "One time", monthly: "Monthly", annual: "Yearly" };
+const FREQ_TAIL = { once: "", monthly: " monthly", annual: " yearly" };
+
+export default function LookForm({ look, spec, impactFor, fundName, heading, words, submitting, submitErr, onSubmit, preview, onText, InlineText, title = true }) {
+  const truth = look.truth || {};
+  const amount = (spec && spec.amount) || {};
+  const ladder = (Array.isArray(amount.amountsCents) && amount.amountsCents.length ? amount.amountsCents : DEFAULT_AMOUNTS).slice(0, 5);
+  const freqs = Array.isArray(amount.frequencies) && amount.frequencies.length ? amount.frequencies : ["once"];
+  const allowOther = amount.allowOther !== false;
+  const designation = (spec && spec.designation) || { mode: "none" };
+  const choices = designation.mode === "choice" && Array.isArray(designation.options) ? designation.options : [];
+
+  const [freq, setFreq] = useState(freqs.includes(amount.defaultFrequency) ? amount.defaultFrequency : freqs[0]);
+  const [picked, setPicked] = useState(ladder[Math.min(1, ladder.length - 1)]);
+  const [other, setOther] = useState(null);   // a string while "Other" is open
+  const [cover, setCover] = useState(!!truth.fee);
+  const [fundId, setFundId] = useState("");
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const [email, setEmail] = useState("");
+  const [err, setErr] = useState("");
+
+  const cents = other != null ? (AMOUNT.readAmount(String(other).replace(/[^0-9.,]/g, "")).cents || 0) : picked;   // MONEY-1: the one amount reader
+  const fee = lookFeeCents(cents, truth);
+  const total = lookTotalCents(cents, truth, cover && !!truth.fee);
+
+  const submit = e => {
+    e.preventDefault();
+    setErr("");
+    if (!(cents >= 100)) { setErr("Choose an amount of at least $1."); return; }
+    if (!first.trim() || !last.trim()) { setErr("Please give your name."); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr("Please give your email, so your receipt has somewhere to go."); return; }
+    if (choices.length && !fundId) { setErr("Choose where your gift goes."); return; }
+    onSubmit({
+      amount: cents / 100,
+      frequency: freq === "once" ? "once" : freq,
+      fundId: fundId || "",
+      firstName: first.trim(), lastName: last.trim(), email: email.trim(),
+      coverFees: !!truth.fee && cover,
+    });
+  };
+
+  const formTitle = words.formTitle || "";
+  const editTitle = preview && onText && InlineText;
+  return (
+    <form className="lk-form" data-testid="look-form" onSubmit={submit} noValidate>
+      <div className="lk-eyebrow">{fundName ? `Give to ${fundName}` : heading}</div>
+      {title && (editTitle
+        ? <InlineText as="h2" field="look.formTitle" testid="inline-look-formTitle" value={formTitle} placeholder="A line above the form (optional)" onChange={t => onText("look.formTitle", t)} />
+        : formTitle ? <h2>{formTitle}</h2> : null)}
+      {(truth.bar || truth.donorsLine) && (
+        <div data-testid="look-progress">
+          {truth.bar && <>
+            <div className="lk-raised">{money(Math.round(truth.bar.raised * 100))} <span>raised of {money(Math.round(truth.bar.goal * 100))}</span></div>
+            <div className="lk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={truth.bar.pct} aria-label="Raised toward the goal"><b style={{ width: truth.bar.pct + "%" }} /></div>
+          </>}
+          {truth.donorsLine && <div className="lk-meta" data-testid="look-donors-line">{truth.donorsLine}</div>}
+        </div>
+      )}
+      {freqs.length > 1 && (
+        <div className="lk-toggle" role="group" aria-label="How often">
+          {freqs.map(f => <button key={f} type="button" aria-pressed={freq === f} onClick={() => setFreq(f)}>{FREQ_WORD[f] || f}</button>)}
+        </div>
+      )}
+      <div className="lk-amts" role="group" aria-label="Amount">
+        {ladder.map(c => {
+          const line = impactFor ? impactFor(c) : "";
+          return (
+            <button key={c} type="button" className="lk-amt" aria-pressed={other == null && picked === c} onClick={() => { setOther(null); setPicked(c); }}>
+              {money(c)}{line ? <small>{line}</small> : null}
+            </button>
+          );
+        })}
+        {allowOther && (
+          <button type="button" className="lk-amt" aria-pressed={other != null} onClick={() => setOther(other == null ? "" : other)}>Other<small>any amount</small></button>
+        )}
+      </div>
+      {other != null && (
+        <input className="lk-other" inputMode="decimal" autoFocus aria-label="Your amount in dollars" placeholder="Amount in dollars"
+          value={other} onChange={e => setOther(e.target.value)} />
+      )}
+      {choices.length > 0 && (
+        <label className="lk-field">Where your gift goes
+          <select value={fundId} onChange={e => setFundId(e.target.value)}>
+            <option value="">Choose…</option>
+            {choices.map(o => <option key={o.fundId} value={o.fundId}>{o.fundName}</option>)}
+          </select>
+        </label>
+      )}
+      {truth.fee && cents >= 100 && (
+        <label className="lk-check" data-testid="look-fee">
+          <input type="checkbox" checked={cover} onChange={e => setCover(e.target.checked)} />
+          <span>Add {money(fee)} so the card fee doesn't come out of your gift.</span>
+        </label>
+      )}
+      <div className="lk-row2">
+        <label className="lk-field">First name<input autoComplete="given-name" value={first} onChange={e => setFirst(e.target.value)} /></label>
+        <label className="lk-field">Last name<input autoComplete="family-name" value={last} onChange={e => setLast(e.target.value)} /></label>
+      </div>
+      <label className="lk-field">Email<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+      {(err || submitErr) && <div className="lk-err" role="alert">{err || submitErr}</div>}
+      <button type="submit" className="lk-btn lk-block" data-testid="look-give" disabled={submitting} data-total-cents={total}>
+        {submitting ? "One moment…" : cents >= 100 ? `Give ${money(total)}${FREQ_TAIL[freq] || ""}` : "Give"}
+      </button>
+      {truth.fullGiftLine && <div className="lk-fine" data-testid="look-full-gift">{truth.fullGiftLine}</div>}
+      <div className="lk-fine" data-testid="look-receipt-line">{truth.receiptLine || "Secure checkout."}</div>
+    </form>
+  );
+}
