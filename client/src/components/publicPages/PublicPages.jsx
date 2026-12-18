@@ -48,9 +48,9 @@ export function PublicPages({ isReadOnly, onNavigate }) {
     const s = qs.toString();
     window.history.replaceState(window.history.state, "", window.location.pathname + (s ? "?" + s : ""));
   };
-  const [pages, reloadPages] = useRead(view === "pages" ? "/public-pages" : null);
-  const [templates, reloadTemplates] = useRead(view === "templates" ? "/public-pages/templates" : null);
-  const [brand, reloadBrand, setBrand] = useRead("/public-pages/brand");
+  const [pages, reloadPages] = useRead(view === "pages" ? "/public-pages" : null, ["org", "gift", "event", "person", "volunteer"]);
+  const [templates, reloadTemplates] = useRead(view === "templates" ? "/public-pages/templates" : null, ["org"]);
+  const [brand, reloadBrand, setBrand] = useRead("/public-pages/brand", ["org"]);
   const brandData = brand.data || { colours: {} };
 
   let body;

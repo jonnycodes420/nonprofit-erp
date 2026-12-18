@@ -8,6 +8,7 @@
 // a stock picture; no logo is the org's name set in the look's serif.
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "../../api";
+import { useChanged } from "../../lib/changes";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { resolveAssetUrl } from "../../lib/assetUrl";
@@ -28,8 +29,10 @@ export const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.
 export const put = (path, body) => apiFetch(path, { method: "PUT", body: JSON.stringify(body || {}) });
 export const said = (e, fallback) => (e && e.sentence) || errorMessage(e, fallback);
 
-// One read, with its loading and its sentence when it fails.
-export function useRead(path) {
+// One read, with its loading and its sentence when it fails. It reads again when a
+// change that reaches `topics` lands (a gift, a guest, a page saved here or in the editor),
+// so what Public pages shows never stays as it was when the screen opened.
+export function useRead(path, topics) {
   const [state, setState] = useState({ loading: true, data: null, err: "" });
   const load = useCallback(() => {
     if (!path) return;
@@ -38,6 +41,7 @@ export function useRead(path) {
       .catch(e => setState({ loading: false, data: null, err: said(e, "This could not be read. Try again in a moment.") }));
   }, [path]);
   useEffect(() => { load(); }, [load]);
+  useChanged(topics, load);
   return [state, load, setState];
 }
 
