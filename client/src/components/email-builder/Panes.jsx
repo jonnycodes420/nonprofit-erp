@@ -1,10 +1,12 @@
 // email-builder/Panes.jsx · BUILDER-1. THE LEFT PANE AND THE RIGHT PANE.
 //
-// Left:  Elements (a tile for every block an email may hold), Blocks (saved
-//        sections: BUILDER-2), Fields (every personal field with what it
-//        holds for the person previewed).
-// Right: the whole email, small, then the selected block's Edit and Style,
-//        or, with nothing selected, the email's own settings.
+// Left:  Layers (DONOR-3: the email as a tree), Add (a tile for every block an
+//        email may hold, then saved and ready-made blocks: BUILDER-2), Fields
+//        (every personal field with what it holds for the person previewed).
+// Right: the whole email, small, then the selected layer's settings (DONOR-3:
+//        the headline's own when it is the headline), or, with nothing selected,
+//        the email's own settings; and below either, always, This email, Who it
+//        goes to and Before it sends (EmailPanel.jsx).
 import { T } from "../shared";
 import { PaneTabs, Sec, paneNote, paneLabel } from "./controls";
 import { Thumbnail } from "./Thumbnail";
@@ -13,6 +15,8 @@ import { StyleSettings } from "./StyleSettings";
 import { DRAG_TYPE } from "./frameDnD";
 import { BlocksTab } from "./BlocksTab";   // BUILDER-2B
 import { SaveAsBlock } from "./SaveAsBlock";   // BUILDER-2B
+import { LayersTab } from "./LayersTab";   // DONOR-3 item 1
+import { HeadlineSettings } from "./EmailPanel";   // DONOR-3 item 2
 
 // The tiles, in the order the mockup reads, each named as a person would.
 // `list` is the List tile: a text block that starts as a list.
@@ -41,15 +45,16 @@ export { DRAG_TYPE };   // BUILDER-2B: the frame (frameDnD.js) drops what this c
 // BUILDER-2B: role is the signed-in person's; a block the registry keeps for
 // some roles (Code: admins) is offered only to them. onUseBlock(payload) adds
 // a saved or ready-made block; blocksRefresh reloads the Blocks tab.
-export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asName, onField, readOnly, role = null, onUseBlock, blocksRefresh = 0, say, stylesTab = null }) {
+export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asName, onField, readOnly, role = null, onUseBlock, blocksRefresh = 0, say, stylesTab = null, layers = null }) {
   const tiles = tilesFor(blockTypes, role);
   const info = Object.fromEntries((fieldInfo || []).map(f => [f.key, f]));
   const who = asName ? String(asName).split(/\s+/)[0] : "this person";
   return (
     <>
-      <PaneTabs testid="builder-left-tabs" on={tab} onPick={onTab} tabs={[{ id: "elements", label: "Elements" }, { id: "blocks", label: "Blocks" }, { id: "fields", label: "Fields" }, ...(stylesTab ? [{ id: "styles", label: "Styles" }] : [])]} />
+      <PaneTabs testid="builder-left-tabs" on={tab} onPick={onTab} tabs={[{ id: "layers", label: "Layers" }, { id: "elements", label: "Add" }, { id: "fields", label: "Fields" }, ...(stylesTab ? [{ id: "styles", label: "Styles" }] : [])]} />
       <div style={SCROLL}>
-      {tab === "elements" && (
+      {tab === "layers" && layers && <LayersTab {...layers} readOnly={readOnly} say={say} />}
+      {(tab === "elements" || tab === "blocks") && (
         <div data-testid="builder-elements" style={{ padding: 14 }}>
           <div style={{ ...paneNote, marginBottom: 10 }}>Click one to add it under the selected part of the email.</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 9 }}>
@@ -70,7 +75,9 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
         </div>
       )}
       {tab === "styles" && stylesTab}
-      {tab === "blocks" && <BlocksTab onUse={onUseBlock} readOnly={readOnly} refresh={blocksRefresh} say={say} />}
+      {/* DONOR-3: Add holds today's Elements and, under them, the Blocks. */}
+      {(tab === "elements" || tab === "blocks") && <div style={{ borderTop: "1px solid " + T.bg2 }}><div style={{ ...paneLabel, padding: "14px 14px 0" }}>Blocks</div>
+        <BlocksTab onUse={onUseBlock} readOnly={readOnly} refresh={blocksRefresh} say={say} /></div>}
       {tab === "fields" && (
         <div data-testid="builder-fields" style={{ padding: 14 }}>
           <div style={{ ...paneNote, marginBottom: 8 }}>Click one to add it where you were typing, or at the end of the selected text. Each shows what it holds for {who}.</div>
@@ -100,14 +107,26 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
 
 // sel: the selected block or null. tab: "edit" | "style". emailSettings: the
 // email's own settings, shown when nothing is selected.
-export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labels, settingsProps, emailSettings, readOnly }) {
+// DONOR-3: part = the selected layer's part ("heading", a paragraph's index…); path = its
+// name as the Layers tab says it ("Opening › Headline"); thisEmail = the always part.
+export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labels, settingsProps, emailSettings, readOnly, part = null, path = null, thisEmail = null }) {
+  const headline = sel && sel.type === "hero" && part === "heading";
   return (
     <>
       <Thumbnail html={html} selected={selectedIndex} frameRef={frameRef} />
-      <div style={SCROLL} key={sel ? "b" + sel._k : "email"}>
-      {sel ? (
+      <div style={SCROLL} key={sel ? "b" + sel._k + ":" + (part == null ? "" : part) : "email"}>
+      {sel && headline ? (
+        <div data-testid="rail-block" data-block-type={sel.type} data-part="heading">
+          <div style={{ ...paneLabel, padding: "12px 16px 0" }}>Selected</div>
+          <div data-testid="rail-layer-name" style={{ padding: "2px 16px 0", fontSize: 13, fontWeight: 700, color: T.ink }}>{(path && path.length ? path : ["Opening", "Headline"]).join(" › ")}</div>
+          <fieldset disabled={readOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+            <HeadlineSettings b={sel} set={settingsProps.set} say={settingsProps.say || (() => {})} readOnly={readOnly} />
+          </fieldset>
+        </div>
+      ) : sel ? (
         <div data-testid="rail-block" data-block-type={sel.type} style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-          <div style={{ padding: "11px 16px 0", fontSize: 13, fontWeight: 700, color: T.ink }}>{sel.locked ? "Tax lines" : blockName(sel.type, labels)}</div>
+          <div style={{ ...paneLabel, padding: "12px 16px 0" }}>Selected</div>
+          <div data-testid="rail-layer-name" style={{ padding: "2px 16px 0", fontSize: 13, fontWeight: 700, color: T.ink }}>{path && path.length ? path.join(" › ") : sel.locked ? "Tax lines" : blockName(sel.type, labels)}</div>
           <PaneTabs testid="builder-right-tabs" on={tab} onPick={onTab} tabs={[{ id: "edit", label: "Edit" }, { id: "style", label: "Style" }]} />
           <fieldset disabled={readOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
             {tab === "edit" ? <BlockSettings b={sel} {...settingsProps} /> : <StyleSettings b={sel} setStyle={settingsProps.setStyle} brand={settingsProps.brand} />}
@@ -118,10 +137,11 @@ export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labe
       ) : (
         <div data-testid="builder-email-settings">
           <div style={{ padding: "11px 16px 2px", fontSize: 13, fontWeight: 700, color: T.ink }}>This email</div>
-          <div style={{ padding: "0 16px 6px", ...paneNote }}>Click any part of the email to change it.</div>
+          <div style={{ padding: "0 16px 6px", ...paneNote }}>Click any part of the email, or a layer, to change it.</div>
           {emailSettings}
         </div>
       )}
+      {thisEmail}
       </div>
     </>
   );

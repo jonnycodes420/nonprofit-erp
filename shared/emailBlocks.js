@@ -37,6 +37,8 @@ import { hasFirstGiftVersion, firstGiftParagraphs, claimIn } from "./pastGiving.
 import { cleanStyle, cleanOptions, styledRow, spacerRow, hideRow, HIDE_CSS_PHONE } from "./emailBlockStyle.js";   // BUILDER-1
 import { drawMore, validateMore, countBlocks } from "./emailMoreBlocks.js";   // BUILDER-2A: Columns, Box, Social, Code
 import { styleForRender } from "./emailStyle.js";   // BUILDER-3: the house style, read at render time
+import { lookOf, lookPalette, lookHeadline, bodyInSerif, withGeorgia, accentOn, isLook } from "./emailLooks.js";   // DONOR-3 item 3: the looks
+import { isLockedBlock } from "./emailLayers.js";   // DONOR-3 item 1: a hidden layer is drawn nowhere; a locked one always is
 
 export const FOOTER_SLOT = "<!--steward:footer-->";
 
@@ -89,10 +91,7 @@ export const VIDEO_PROVIDERS = ["youtube", "vimeo"];
 
 // Neutral email chrome. These are the email's own surface (like the portal),
 // not Steward's app chrome.
-const C = {
-  page: "#f0ede6", card: "#ffffff", ink: "#0f1a12", body: "#3a3a35", muted: "#6b6b64",
-  hair: "#e7e4dc", placeholder: "#e7e4dc", darkPage: "#121412", darkCard: "#1d201d", darkInk: "#f0ede6", darkMuted: "#b9b5ac",
-};
+// DONOR-3: the email's own colours are its look's (shared/emailLooks.js lookPalette; Classic is the old C here).
 const W = 600, PAD = 32, INNER = W - PAD * 2;
 
 const esc = s => String(s == null ? "" : s)
@@ -217,7 +216,13 @@ export function renderSubject(subject, fields, extraFields) {
 // EDITOR-1: `editable` (preview only) marks every typed field of a block with
 // data-st-edit="<block>.<field>" and draws fields as chips, so the editor can
 // be typed in where the words show and read them back. A send never carries it.
-export function renderEmail({ blocks, brand, fields, preheader, subject, links, mode, extraFields, editable } = {}) {
+export function renderEmail({ blocks, brand, fields, preheader, subject, links, mode, extraFields, editable, defaultLook } = {}) {
+  // DONOR-3 item 3: the look the email wears (its own on the footer block, else the
+  // page that took the gift, else Classic) sets the email's colours and headline.
+  // Classic is the renderer's own palette, so a Classic email is byte-identical.
+  const LOOK = lookOf(blocks, defaultLook);
+  const C = lookPalette(LOOK);
+  const HEAD = lookHeadline(LOOK);
   const defs = fieldDefs(extraFields), keys = keysOf(defs);
   const ED = mode === "preview" && editable === true;
   const problems = [];
@@ -231,7 +236,9 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
   const btnBg = color(B.buttonColor, band), btnFg = color(B.buttonFg, bandFg);
   // BUILDER-3 item 6: the house style (brand.emailStyle) under every block's own settings.
   const HS = styleForRender(B.emailStyle, EMAIL_FONT_STACKS[B.typePairing] || EMAIL_FONT_STACKS.dm, EMAIL_FONT_STACKS);
-  const fonts = { serif: HS.serif, sans: HS.sans };
+  // DONOR-3: every look but Classic sets its serif to end in Georgia; Editorial sets the letter in it.
+  const fonts = LOOK === "classic" ? { serif: HS.serif, sans: HS.sans }
+    : { serif: withGeorgia(HS.serif), sans: bodyInSerif(LOOK) ? withGeorgia(HS.serif) : HS.sans };
   const linkColor = HS.linkColor === "accent" ? accent : HS.linkColor === "button" ? btnBg : HS.linkColor === "ink" ? "#0f1a12" : band;
   const orgName = String(B.displayName || F.org_name || "").trim();
   const list = Array.isArray(blocks) ? blocks : [];
@@ -334,6 +341,8 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
   // Box), which the editor's paths and the preview's data-st-block carry.
   function draw(w, i, where, rows) {
     if (!w || typeof w !== "object") return;
+    // DONOR-3 item 1: a hidden layer is drawn nowhere (preview, test, send); a locked one never hides.
+    if (w.hidden === true && !isLockedBlock(w)) return;
     const firstRow = rows.length;
     S = cleanStyle(w.style, w.type);
     switch (w.type) {
@@ -364,9 +373,23 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
           if (parts.length) rows.push(row(parts.join(""), `28px ${HP}px 8px`));
           break;
         }
-        if (has(w.heading)) { parts.push(H(T(w.heading || "", where, `${i}.heading`), w.size === "tall" ? 34 : 28)); if (w.heading) text.push(plain(w.heading).toUpperCase()); }
-        if (has(w.sub)) { parts.push(P(T(w.sub || "", where, `${i}.sub`), "font-size:17px;")); if (w.sub) text.push(plain(w.sub)); }
-        if (parts.length) rows.push(row(parts.join(""), `28px ${HP}px 8px`));
+        // DONOR-3 item 2: the headline's own size (S/M/L), alignment and gold italic part, and the
+        // look's place for it. A hero that sets none of them, in Classic, draws as it always did.
+        const own = !!(w.headSize || w.headAlign || w.accent) || LOOK !== "classic";
+        const hSize = w.headSize ? HEAD.size[w.headSize] : LOOK === "classic" ? (w.size === "tall" ? 34 : 28) : HEAD.size[w.size === "tall" ? "L" : "M"];
+        const hAlign = w.headAlign || HEAD.align;
+        const bandGround = LOOK === "bold";
+        const ink = bandGround ? bandFg : C.ink;
+        const gold = String(w.accent || "").trim()
+          ? ` <em style="font-style:italic;color:${accentOn(bandGround ? band : C.card, accent, bandGround ? null : band, ink)};">${T(w.accent, where)}</em>` : "";
+        if (has(w.heading) || gold) {
+          parts.push(own ? H(T(w.heading || "", where, `${i}.heading`) + gold, hSize, `${hAlign ? `text-align:${hAlign};` : ""}${bandGround ? `color:${ink};` : ""}`)
+            : H(T(w.heading || "", where, `${i}.heading`), hSize));
+          if (w.heading || w.accent) text.push(plain(`${w.heading || ""}${w.accent ? " " + w.accent : ""}`).toUpperCase());
+        }
+        if (has(w.sub)) { parts.push(P(T(w.sub || "", where, `${i}.sub`), `font-size:17px;${own && hAlign ? `text-align:${hAlign};` : ""}${bandGround ? `color:${ink};` : ""}`)); if (w.sub) text.push(plain(w.sub)); }
+        if (parts.length && bandGround && !BARE) rows.push(`<tr><td class="st-band" bgcolor="${band}" style="background:${band};padding:32px ${HP}px 18px;">${parts.join("")}</td></tr>`);
+        else if (parts.length) rows.push(row(parts.join(""), `28px ${HP}px 8px`));
         break;
       }
       case "richtext": {
@@ -377,11 +400,14 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
         const firstGift = !w.locked && !giftFacts(F).hasGift && hasFirstGiftVersion(w);
         // Her version takes the place of the paragraphs that thank them for giving; the
         // rest of the block ("Hi {{first_name}},") stays. With no such paragraph, the whole block.
-        const own = Array.isArray(w.blocks) ? w.blocks : [];
+        const own = (Array.isArray(w.blocks) ? w.blocks : []).filter(p => !(p && p.hidden === true && !w.locked));   // DONOR-3: a hidden paragraph is drawn nowhere
         const version = firstGift ? firstGiftParagraphs(w).map(text => ({ type: "p", text })) : [];
         const claims = p => p && p.type !== "ul" && !!claimIn(p.text);
         const paras = !firstGift ? own : !own.some(claims) ? version
           : own.flatMap((p, k) => (!claims(p) ? [p] : own.findIndex(claims) === k ? version : []));
+        // DONOR-3 item 4: a receipt's tax lines are a receipt line too: printed only when true.
+        if (w.locked && B.receipt && B.receipt.missing && B.receipt.missing.length && own.some(p => p && /\{\{\s*tax_language\s*\}\}/.test(String(p.text || ""))))
+          problems.push(`${where}: the tax lines can't be true yet: ${B.receipt.missing.join(" ")} Fill it in under Settings, Tax receipts.`);
         const ts = textLook(w);   // BUILDER-1: her size and line spacing
         for (const b of paras) {
           if (!b) continue;
@@ -471,7 +497,10 @@ ${has(w.caption) ? `<p class="st-muted" style="margin:0;padding:8px ${HP}px 0;fo
       }
       case "button": {
         const action = BUTTON_ACTIONS.includes(w.action) ? w.action : "readmore";
-        const raw = String(w.url || "").trim() || (action === "give" ? "{{give_link}}" : "");
+        // DONOR-3 item 2: "Button goes to" a real giving page, read live (its address follows the page).
+        const pg = w.pageId && typeof L.givingPage === "function" ? L.givingPage(w.pageId) : null;
+        if (w.pageId && !pg) problems.push(`${where}: the giving page this button goes to is gone. Choose another under Button goes to.`);
+        const raw = (pg && pg.url) || String(w.url || "").trim() || (action === "give" ? "{{give_link}}" : "");
         const look = { color: w.color, fullPhone: w.fullPhone === true, align: S && S.align, width: S && S.width };
         const S0 = S; if (S) S = { ...S, width: undefined, align: undefined };   // the button carries its own width and alignment
         rows.push(row(button(w.label || BUTTON_ACTION_LABEL[action], raw, where, `${i}.label`, look), `12px ${HP}px 20px`));
@@ -513,6 +542,10 @@ ${button("Give", gp.url || "", where)}</td></tr></table>`;
         const amount = F.gift_amount || F.last_gift_amount || "";
         const day = F.gift_date || F.last_gift_date || "";
         const fund = F.fund || "";
+        // DONOR-3 item 4: a receipt line that can't be true holds the send for everyone,
+        // with or without a gift on their record.
+        const RL = w.receiptLine === true ? (B.receipt || null) : null;
+        if (RL && RL.missing && RL.missing.length) problems.push(`${where}: the receipt line can't be true yet: ${RL.missing.join(" ")} Fill it in under Settings, Tax receipts, or turn the receipt line off.`);
         if (!String(amount).trim()) {
           if (mode === "preview") rows.push(row(`<p class="st-muted" style="margin:0;font-family:${fonts.sans};font-size:13px;color:${C.muted};">Their gift shows here: amount, date and fund. Somebody with no gift sees nothing here.</p>`, `8px ${HP}px`));
           break;
@@ -523,6 +556,14 @@ ${button("Give", gp.url || "", where)}</td></tr></table>`;
 <div class="st-ink" style="font-family:${fonts.serif};font-size:28px;line-height:1.3;color:${C.ink};">${esc(amount)}</div>
 ${meta ? `<div class="st-muted" style="font-family:${fonts.sans};font-size:14px;color:${C.muted};">${meta}</div>` : ""}</td></tr></table>`, `12px ${HP}px`));
         text.push(`${plain(w.heading || "Your gift")}: ${amount}${day ? `, ${day}` : ""}${fund ? `, ${fund}` : ""}`);
+        // DONOR-3 item 4: the receipt line. It is printed only when it is true: the legal name,
+        // a real EIN and the receipt address on file (the YEAREND-2 gate, B.receipt). When it
+        // can't be true it is a problem, so a send throws and nothing goes out.
+        if (RL && !(RL.missing && RL.missing.length)) {
+          const line = `No goods or services were provided in exchange for this gift. ${RL.legalName} is a 501(c)(3) nonprofit, EIN ${RL.ein}.`;
+          rows.push(row(`<p class="st-muted" data-st-receipt="1" style="margin:0;font-family:${fonts.sans};font-size:12px;line-height:1.5;color:${C.muted};">${esc(line)}</p>`, `0 ${HP}px 12px`));
+          text.push(line);
+        }
         break;
       }
       case "signature": {
@@ -655,6 +696,27 @@ function imageRef(v) {
   if (/^https:\/\/[^\s"'<>]+$/i.test(s) && s.length <= 1000) return { ok: true, v: s };
   return { ok: false };
 }
+// DONOR-3 · WHAT A LAYER CARRIES, kept only when set (so an email that sets none
+// validates byte for byte as before): `hidden` (never on the locked header, footer
+// or tax lines), the `section` it sits in, the headline's gold italic part, size and
+// alignment, the page a button goes to, a gift box's receipt line, and the look
+// (on the footer block, beside its background).
+const HEAD_SIZES = ["S", "M", "L"], HEAD_ALIGNS = ["left", "center"];
+function layerOptions(w) {
+  const o = {};
+  if (w.hidden === true && w.type !== "header" && w.type !== "footer" && w.locked !== true) o.hidden = true;
+  const sec = typeof w.section === "string" ? w.section.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  if (sec && w.type !== "header" && w.type !== "footer") o.section = sec;
+  if (w.type === "hero") {
+    if (typeof w.accent === "string" && w.accent.trim()) o.accent = str(w.accent, 120);
+    if (HEAD_SIZES.includes(w.headSize)) o.headSize = w.headSize;
+    if (HEAD_ALIGNS.includes(w.headAlign)) o.headAlign = w.headAlign;
+  }
+  if (w.type === "button" && typeof w.pageId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(w.pageId)) o.pageId = w.pageId;
+  if (w.type === "giftsummary" && w.receiptLine === true) o.receiptLine = true;
+  if (w.type === "footer" && isLook(w.look)) o.look = w.look;   // "classic" kept when chosen: it overrides a thank-you's page look
+  return o;
+}
 // BUILDER-2A: a block may carry an `id` (the editor's handle on it; a saved
 // block used again gets fresh ones); it is kept, never added. A Box's
 // children are validated the same way, one level down.
@@ -683,8 +745,8 @@ function validateOne(w, at, allowed) {
             ...(typeof w.firstGiftHeading === "string" && w.firstGiftHeading.trim() ? { firstGiftHeading: str(w.firstGiftHeading, 200), ...(typeof w.firstGiftSub === "string" && w.firstGiftSub.trim() ? { firstGiftSub: str(w.firstGiftSub, 600) } : {}) } : {}) }); break;   // FLOWS-15
         case "richtext": {
           const bl = (Array.isArray(w.blocks) ? w.blocks : []).slice(0, 40).map(b => {
-            if (b && b.type === "ul") return { type: "ul", items: (Array.isArray(b.items) ? b.items : []).slice(0, 30).map(x => str(x, 600)) };
-            return { type: b && b.type === "h2" ? "h2" : "p", text: str(b && b.text, 4000) };
+            if (b && b.type === "ul") return { type: "ul", items: (Array.isArray(b.items) ? b.items : []).slice(0, 30).map(x => str(x, 600)), ...(b.hidden === true && w.locked !== true ? { hidden: true } : {}) };
+            return { type: b && b.type === "h2" ? "h2" : "p", text: str(b && b.text, 4000), ...(b && b.hidden === true && w.locked !== true ? { hidden: true } : {}) };   // DONOR-3
           });
           out.push({ type: "richtext", blocks: bl, ...(w.locked === true ? { locked: true } : {}),
             ...(w.locked !== true && typeof w.firstGift === "string" && w.firstGift.trim() ? { firstGift: str(w.firstGift, 4000) } : {}) }); break;   // FLOWS-12
@@ -714,7 +776,7 @@ function validateOne(w, at, allowed) {
         case "givingpage": out.push({ type: "givingpage", givingPageId: str(w.givingPageId, 80) }); break;
         case "signature": out.push({ type: "signature", name: str(w.name, 120), title: str(w.title, 120), photo: img1(w.photo, "the signature photo") }); break;
         case "divider": out.push({ type: "divider" }); break;
-        case "giftsummary": out.push({ type: "giftsummary", heading: str(w.heading, 80) }); break;
+        case "giftsummary": out.push({ type: "giftsummary", heading: str(w.heading, 80) }); break;   // DONOR-3: its receipt line, in layerOptions
         default: {
           const url1 = (v, label) => { const u = str(v, 1000).trim(); if (u && !/^https?:\/\/[^\s"'<>]+$/i.test(u)) throw new Error(`${at}: ${label} must start with https://.`); return u || null; };
           const more = validateMore(w, { str, img1, url1, at, child: (c, cat) => validateOne(c, cat, allowed) });
@@ -725,5 +787,5 @@ function validateOne(w, at, allowed) {
     }
     // BUILDER-1: its look (style) and its own settings, clamped to what the renderer draws.
     const id = typeof w.id === "string" && BLOCK_ID.test(w.id) ? w.id : null;
-    return { ...(id ? { id } : {}), ...out.v, ...cleanOptions(w, at, imageRef) };
+    return { ...(id ? { id } : {}), ...out.v, ...cleanOptions(w, at, imageRef), ...layerOptions(w) };
 }

@@ -207,6 +207,64 @@ async function sendAndWait(tok, id) {
   const tk3 = await api("POST", `/campaigns/${camp.body.id}/take-template`, tok);
   ok("§5 a sent campaign keeps the words it was sent with", tk3.status === 409, tk3.status);
 
+  // ── §6 · DONOR-3: layers, the locked footer, a receipt line that must be true ──
+  // Three things a donor's inbox gets, through the real send:
+  //   · the layers as saved: paragraphs reordered, one paragraph and one block hidden,
+  //     and the email carries those and only those, in that order;
+  //   · the footer is locked: a footer saved as "hidden" still arrives with the
+  //     address and one unsubscribe link;
+  //   · a receipt line with no EIN on file holds the send, named, and nothing goes;
+  //     with the EIN on file the same send goes and prints the line.
+  // How it goes red (planted, see the PR): the renderer drawing a hidden block or
+  // paragraph → "only those"; the validator keeping `hidden` on a footer and the
+  // renderer honouring it → "the locked footer"; the receipt check living only in the
+  // editor (or only for people with a gift) → "held, with the reason named".
+  console.log("\n§6 DONOR-3 layers, footer, receipt line");
+  const l6r = await api("POST", "/email-templates", tok, { copyOf: tpl.body.id });
+  const l6 = l6r.body.template || l6r.body;
+  const LETTER = [{ type: "p", text: "Dear {{first_name}}," }, { type: "p", text: "Layer one stays first." }, { type: "p", text: "Layer two moves last." },
+    { type: "p", text: "Layer three moves up." }, { type: "p", text: "Layer hidden never arrives.", hidden: true }];
+  const base6 = (l6.blocks || []).filter(b => b.type !== "richtext" && b.type !== "footer" && b.type !== "quote");
+  const at6 = Math.max(1, base6.findIndex(b => b.type === "button"));
+  const layered = [...base6.slice(0, at6), { type: "richtext", section: "Letter", blocks: [LETTER[0], LETTER[1], LETTER[3], LETTER[2], LETTER[4]] },
+    { type: "quote", text: "A hidden quote never arrives", attribution: "Nobody", hidden: true }, ...base6.slice(at6), { type: "footer", hidden: true }];
+  const put6 = await api("PUT", `/email-templates/${l6.id}`, tok, { blocks: layered });
+  const got6 = (await api("GET", `/email-templates`, tok)).body.templates.find(t => t.id === l6.id) || {};
+  const foot6 = (got6.blocks || []).find(b => b.type === "footer");
+  ok("§6 the layers saved: a paragraph and a block hidden, the footer never", put6.status === 200 && foot6 && !foot6.hidden
+    && (got6.blocks || []).some(b => b.type === "quote" && b.hidden === true) && (got6.blocks || []).some(b => b.type === "richtext" && (b.blocks || []).some(p => p.hidden === true)), [put6.status, put6.body, foot6]);
+  const c6 = await api("POST", "/campaigns/from-template", tok, { templateId: l6.id, name: "Layers send" });
+  await api("PUT", `/campaigns/${c6.body.id}`, tok, { name: "Layers send", subject: "Layers", segment: { mode: "all" } });
+  const n6 = captured.length;
+  await sendAndWait(tok, c6.body.id);
+  const s6 = captured.slice(n6).find(e => e.path === "/emails" && (e.body?.to === donorEmail || e.body?.to?.includes?.(donorEmail)));
+  const h6 = (s6 && s6.body.html) || "";
+  const t6 = (s6 && s6.body.text) || "";
+  const ord = ["Layer one stays first.", "Layer three moves up.", "Layer two moves last."].map(w => h6.indexOf(w));
+  ok("§6 the send carries the saved layers in their order", !!s6 && ord.every(i => i > 0) && ord[0] < ord[1] && ord[1] < ord[2], ord);
+  ok("§6 and only those: no hidden paragraph or block, in the html or the text", !!s6 && !/never arrives/.test(h6) && !/never arrives/.test(t6) && (!t6 || /Layer two moves last/.test(t6)), [/never arrives/.test(h6), /never arrives/.test(t6), t6.length]);
+  ok("§6 the locked footer carries the address and exactly one unsubscribe link", /Email One Brand Org Inc\. · 9 Quay Street, Salem, MA 01970/.test(h6) && (h6.match(/Unsubscribe<\/a>/g) || []).length === 1, h6.slice(-600));
+
+  await api("PATCH", `/orgs/${orgId}`, tok, { ein: "" });
+  const r6r = await api("POST", "/email-templates", tok, { copyOf: tpl.body.id });
+  const r6 = r6r.body.template || r6r.body;
+  const withLine = [...(r6.blocks || []).filter(b => b.type !== "footer"), { type: "giftsummary", heading: "Your gift", receiptLine: true }, { type: "footer" }];
+  await api("PUT", `/email-templates/${r6.id}`, tok, { blocks: withLine });
+  const rpv = await api("POST", `/email-templates/${r6.id}/preview`, tok, {});
+  const rcheck = (rpv.body.checks || []).find(c => c.key === "receipt") || {};
+  ok("§6 Before it sends: the receipt line is false and holds Send, with the reason", rcheck.state === "block" && /EIN/.test(rcheck.sentence || "") && (rpv.body.problems || []).some(p => /receipt line can't be true/.test(p)), [rcheck, rpv.body.problems]);
+  const c7 = await api("POST", "/campaigns/from-template", tok, { templateId: r6.id, name: "Receipt line send" });
+  await api("PUT", `/campaigns/${c7.body.id}`, tok, { name: "Receipt line send", subject: "Thank you", segment: { mode: "all" } });
+  const n7 = captured.length;
+  const held = await api("POST", `/campaigns/${c7.body.id}/send`, tok);
+  await new Promise(res => setTimeout(res, 3000));
+  ok("§6 a receipt line with no EIN on file: the send is held, with the reason named", held.status === 400 && /receipt line can't be true/.test(JSON.stringify(held.body)) && /EIN/.test(JSON.stringify(held.body)), held.body);
+  ok("§6 and nothing was sent", captured.length === n7, captured.slice(n7).map(c => c.path));
+  await api("PATCH", `/orgs/${orgId}`, tok, { ein: "84-2716395" });
+  await sendAndWait(tok, c7.body.id);
+  const s7 = captured.slice(n7).find(e => e.path === "/emails" && (e.body?.to === donorEmail || e.body?.to?.includes?.(donorEmail)));
+  ok("§6 with the EIN on file the same send goes", !!s7, captured.slice(n7).map(c => c.path));
+
   for (const t of ["campaign_recipients", "campaigns", "email_templates", "media_items", "giving_pages", "interactions", "milestone_drafts", "message_templates"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [orgId]).catch(() => {});
   mock.close();
   await closeDb();

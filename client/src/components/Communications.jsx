@@ -1254,7 +1254,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   }, []);
 
   // Sidebar nav
-  const [nav, setNav] = useState(() => commsNavOf(initialNav));
+  // DONOR-3 item 3: Public pages › Templates opens an email here (?start=<starter key>), as a draft of her own.
+  const [startKey] = useState(() => { const k = urlParam("communications", "start"); return k && /^[a-z0-9_]{1,60}$/.test(k) ? k : null; });
+  const [nav, setNav] = useState(() => (startKey ? "templates" : commsNavOf(initialNav)));
   // CHECK-2: the draft a link names is held here, because the intent that
   // carried it is cleared on mount, before the drafts panel has loaded.
   const [heldDraftId] = useState(highlightDraftId || null);
@@ -2275,7 +2277,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         {nav === "templates" && (
           <EmailTemplates isReadOnly={isReadOnly} key={tplOpen ? "open-" + tplOpen.id : "library"}
             openTemplateId={tplOpen ? tplOpen.id : null} openTitle={tplOpen ? tplOpen.title : null} openBackLabel={tplOpen ? tplOpen.backLabel : null} onBackFromOpen={tplOpen ? () => { const b = tplOpen.back; setTplOpen(null); b(); } : null}
-            campaignStarters={templates} previewSubject={s => renderPreview(s)}
+            campaignStarters={templates} previewSubject={s => renderPreview(s)} startKey={tplOpen ? null : startKey}
             onOpenCampaigns={() => setNav("campaigns")} onOpenDrafts={() => setNav("milestones")}
             onOpenCampaign={(c, sentence) => { setTplOpen(null); setNav("campaigns"); openBuilder(c, c.reused ? sentence : null); }} />
         )}

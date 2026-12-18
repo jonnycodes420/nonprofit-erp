@@ -30,6 +30,7 @@ const { publicAppUrl } = require("../server/shared/publicUrl");
 const { aiGate, anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 const mailPolicy = require("../server/mail/mailPolicy");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const EX = require("../server/mail/emailEditorExtras");   // DONOR-3: the receipt line, a thank-you's look, Before it sends, shorter headlines
 
 const routers = { r0: express.Router() };
 
@@ -73,7 +74,7 @@ function videoPageUrl(orgSlug, provider, videoId) {
 async function buildEmailContext(orgId) {
   await READY;
   const { query, resolveOrgBrandTheme, portalCardTheme } = C;
-  const [org] = await query(`SELECT o.id, o.name, o.org_slug, o.website, ps.primary_color, ps.accent_color, ps.button_color, ps.type_pairing, ps.social_links, ps.email_style
+  const [org] = await query(`SELECT o.id, o.name, o.org_slug, o.website, o.legal_name, o.ein, o.receipt_address, ps.primary_color, ps.accent_color, ps.button_color, ps.type_pairing, ps.social_links, ps.email_style
                                 FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id=?`, [orgId]);
   const theme = await resolveOrgBrandTheme(orgId).catch(() => null) || {};
   const card = portalCardTheme(org || {});
@@ -89,11 +90,13 @@ async function buildEmailContext(orgId) {
     displayName: theme.displayName || (org && org.name) || "",
     socialLinks: (org && org.social_links) || {},   // BUILDER-2A: the Social block reads Brand's links
     emailStyle: (org && org.email_style) || null,   // BUILDER-3: the house style (Styles tab), under each block's own
+    // DONOR-3 item 4: the receipt line's facts, and why it can't be true when it can't (YEAREND-2's rule).
+    receipt: EX.receiptFacts(org, C.receiptsReady ? await C.receiptsReady() : null),
   };
   const events = await query(
     `SELECT id, name, date, public_slug FROM events WHERE org_id=? ORDER BY date DESC NULLS LAST LIMIT 500`, [orgId]);
   const pages = await query(
-    `SELECT id, title, slug, image_url FROM giving_pages WHERE org_id=? AND COALESCE(page_kind,'give') = 'give' ORDER BY created_at DESC LIMIT 500`, [orgId]);
+    `SELECT id, title, slug, image_url, design->>'look' AS look FROM giving_pages WHERE org_id=? AND COALESCE(page_kind,'give') = 'give' ORDER BY created_at DESC LIMIT 500`, [orgId]);
   const evMap = new Map(events.map(e => [e.id, e]));
   const gpMap = new Map(pages.map(p => [p.id, p]));
   const slug = org && org.org_slug;
@@ -473,7 +476,7 @@ for (const [path, archived] of [["archive", true], ["restore", false]]) {
 // Margaret"): their own name, last gift and, for a one-person email, the facts
 // their draft would carry. Reading only. `editable` marks the words and
 // fields so the editor can be typed in where they show.
-async function previewHtml(req, row, { as = null, editable = false, audienceNoGift = false } = {}) {
+async function previewHtml(req, row, { as = null, editable = false, audienceNoGift = false, starterKey = null } = {}) {
   const orgId = req.user.orgId;
   const person = await me(req);
   const ectx = await buildEmailContext(orgId);
@@ -504,16 +507,33 @@ async function previewHtml(req, row, { as = null, editable = false, audienceNoGi
     }
   }
   if (audienceNoGift) fields = { ...fields, audience_no_gift: true };   // POLISH-9
+  // DONOR-3 item 3: a thank-you with no look of its own wears the look of the page that took the gift.
+  const defaultLook = EX.isThankYou(personKind) && shownAs && shownAs.id
+    ? await EX.pageLookOf(((await NUMBERS.lastGift.lastGifts(query, orgId, [shownAs.id]).catch(() => new Map())).get(shownAs.id) || {}).pageId, ectx.pages) : null;
   const r = EB.renderEmail({ blocks: row.blocks || [], brand: ectx.brand, fields, links: ectx.links, subject: row.subject || "", preheader: row.preheader || "",
-    mode: "preview", extraFields: personKind ? personFieldDefs() : null, editable });
+    mode: "preview", extraFields: personKind ? personFieldDefs() : null, editable, defaultLook });
   const footer = await unsubscribeEmailFooterHtml((shownAs && shownAs.email) || person.email || "you@example.org", orgId, "campaign");
   const html = noGift ? GP.noticeHtml(noGift) : r.html.replace(EB.FOOTER_SLOT, footer);   // NUMBERS-8 item 6
   const lint = EB.lintEmailHtml(r.html);
   const noAddress = personKind && !String(fields.org_address || "").trim() && /\{\{\s*org_address\s*\}\}/.test(JSON.stringify(row.blocks || []))
     ? ["Your mailing address is not on file yet, so it is left out here. Add it in Settings, Tax Receipts, and it prints under the signature."] : [];
-  return { html, noGift, problems: [...r.problems, ...lint.filter(p => !r.problems.includes(p)), ...noAddress], person, fields, ectx, shownAs,
+  // DONOR-3 items 3 and 4: Before it sends, and Steward's starter words still in it.
+  const facts = await EX.editorFacts({ blocks: row.blocks || [], subject: row.subject || "", brand: ectx.brand, fields, shownAs,
+    defs: personKind ? personFieldDefs() : EB.EMAIL_MERGE_FIELDS, sample: !shownAs, defaultLook,
+    starterBlocks: await starterBlocksOf(req.user.orgId, starterKey || row.starter_key).catch(() => null) });
+  return { html, noGift, problems: [...r.problems, ...lint.filter(p => !r.problems.includes(p)), ...noAddress], person, fields, ectx, shownAs, facts,
     subject: EB.renderSubject(row.subject || "", fields, personKind ? personFieldDefs() : null),
     fieldInfo: fieldInfoOf(fields, personKind ? personFieldDefs() : EB.EMAIL_MERGE_FIELDS), brand: brandSwatches(ectx.brand) };
+}
+// DONOR-3 item 3: the words Steward wrote for this email, to say where they still stand.
+async function starterBlocksOf(orgId, key) {
+  if (!key) return null;
+  const kind = LIB.personKindOf(key);
+  if (kind) { const def = BK.kindDef(kind); return def ? LIB.personBlocksFromText(kind, def.body) : null; }
+  const ck = LIB.campaignKeyOf(key);
+  if (ck) { const s = await campaignStarter(orgId, ck); return s ? LIB.campaignBlocksFromHtml(ck, CS.normalizeMergeFields(s.body)) : null; }
+  const lib = LIB.starterByKey(key);
+  return lib ? lib.blocks : null;
 }
 // BUILDER-1: each field this email can use, with what it holds for the person
 // previewed ("" when it is empty for them) and what the email says instead.
@@ -570,7 +590,7 @@ app.post("/email-templates/:id/preview", requireAuth, wrap(async (req, res) => {
   const p = await previewHtml(req, draft, { as: b.as || null, editable: b.editable === true });
   const html = EB.previewScheme(p.html, b.dark === true);   // BUILDER-2B: light unless Dark mode is pressed
   res.json({ html, problems: p.problems, device: b.device === "phone" ? "phone" : "desktop", width: b.device === "phone" ? 375 : 600,
-    as: p.shownAs || { id: null, name: p.person.name || "" }, noGift: p.noGift || null, subject: p.subject, pastGiving: await pastGivingOf(draft.blocks, p), fieldInfo: p.fieldInfo, brand: p.brand });
+    as: p.shownAs || { id: null, name: p.person.name || "" }, noGift: p.noGift || null, subject: p.subject, pastGiving: await pastGivingOf(draft.blocks, p), fieldInfo: p.fieldInfo, brand: p.brand, ...p.facts });
 }));
 
 // EDITOR-1 · A CAMPAIGN'S EMAIL, PREVIEWED AS IT IS TYPED. The same render as
@@ -582,7 +602,8 @@ app.post("/email-preview", requireAuth, wrap(async (req, res) => {
   const v = EB.validateEmailBlocks(b.blocks || [], PW.typesForSurface("email"));
   if (!v.ok) return res.status(400).json({ error: "invalid_blocks", sentence: v.error });
   const row = { blocks: v.blocks, subject: clip(b.subject || "", 200), preheader: clip(b.preheader || "", 200), starter_key: null };
-  const p = await previewHtml(req, row, { as: b.as || null, editable: b.editable === true, audienceNoGift: b.audienceNoGift === true });
+  const p = await previewHtml(req, row, { as: b.as || null, editable: b.editable === true, audienceNoGift: b.audienceNoGift === true,
+    starterKey: typeof b.starterKey === "string" && /^[a-z0-9_]{1,60}$/.test(b.starterKey) ? b.starterKey : null });   // DONOR-3: the starter-words banner
   if (b.campaignName) p.fields.campaign = clip(b.campaignName, 120);
   const html = EB.previewScheme(p.html, b.dark === true);   // BUILDER-2B: light unless Dark mode is pressed
   const pastGiving = await pastGivingOf(row.blocks, p);
@@ -590,9 +611,9 @@ app.post("/email-preview", requireAuth, wrap(async (req, res) => {
   if (pastGiving.shownNeverGave && b.campaign === true) {
     const PG = await import("../shared/pastGiving.js");
     if (PG.neverGiverOutcome({ blocks: row.blocks, includeNeverGiven: b.includeNeverGiven === true }) === "left_out")
-      return res.json({ html: "", problems: p.problems, as: p.shownAs, subject: p.subject, pastGiving, notSent: PG.notSentSentence(String(p.shownAs.name || "").split(/\s+/)[0]), fieldInfo: fieldInfoOf(p.fields, EB.EMAIL_MERGE_FIELDS), brand: p.brand });
+      return res.json({ html: "", problems: p.problems, as: p.shownAs, subject: p.subject, pastGiving, notSent: PG.notSentSentence(String(p.shownAs.name || "").split(/\s+/)[0]), fieldInfo: fieldInfoOf(p.fields, EB.EMAIL_MERGE_FIELDS), brand: p.brand, ...p.facts });
   }
-  res.json({ html, problems: p.problems, as: p.shownAs || { id: null, name: p.person.name || "" }, subject: p.subject, pastGiving, fieldInfo: fieldInfoOf(p.fields, EB.EMAIL_MERGE_FIELDS), brand: p.brand });
+  res.json({ html, problems: p.problems, as: p.shownAs || { id: null, name: p.person.name || "" }, subject: p.subject, pastGiving, fieldInfo: fieldInfoOf(p.fields, EB.EMAIL_MERGE_FIELDS), brand: p.brand, ...p.facts });
 }));
 
 // BUILDER-2A item 5 · EXPORT. The email as one HTML file, for a chosen person
@@ -770,6 +791,9 @@ app.post("/email-templates/:id/draft-ai", requireAuth, checkWriteAccess, wrap(as
     { recordAiFallback(req.user.orgId, "email_template.draft_ai", "Drafting could not be reached just now."); return templateAnswer("Drafting could not be reached just now."); };
   }
 }));
+
+// DONOR-3 item 2: Ask Steward for three shorter headlines (drafts only).
+EX.mount(app, { requireAuth, checkWriteAccess, wrap, aiGate, anthropicFor, recordAiFallback, whyNot: C.whyNot });
 
 // ── THE STEWARD VIDEO PAGE ─────────────────────────────────────────────────
 // An inbox cannot play video, so an email's video is a thumbnail that links

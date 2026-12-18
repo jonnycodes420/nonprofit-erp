@@ -32,6 +32,7 @@ import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: Preview as your
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1: where Campaign emails are turned on
 import { pastGivingFlag, audienceNeverGivenSentence, openClaims, leftOutSentence, includedSentence, INCLUDE_LABEL } from "../../../shared/pastGiving.js";   // FLOWS-12 item 1, FLOWS-15 item 1
 import { subjectWarning } from "../lib/lengthWords";   // INPUT-1
+import { useSendsFrom, whoOfAudience } from "./email-builder/EmailPanel";   // DONOR-3 item 2
 
 const NOTE_BOX = { background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, color: T.ink, lineHeight: 1.5 };
 // The local wall-clock "now" for a datetime-local's min, in the browser's zone.
@@ -101,7 +102,7 @@ export default function CampaignEditor({
     metaAppend: (which, tok) => wsRef.current.b.changeMeta(() => setForm(x => ({ ...x, [which]: (x[which] ? x[which].replace(/\s*$/, " ") : "") + tok }))),
     previewDeps: [device, dark, as, firstId, segPreview && segPreview.audienceNoGift, includeNeverGiven],
     fetchPreview: blocks => apiFetch("/email-preview", { method: "POST", body: JSON.stringify({ blocks, subject: formNow.current.subject, preheader: formNow.current.preheader || "", dark,
-      editable: !locked, as: previewAsParam(as, firstId), campaignName: formNow.current.name,
+      editable: !locked, as: previewAsParam(as, firstId), campaignName: formNow.current.name, starterKey: formNow.current.starterKey || undefined,   // DONOR-3: the starter-words banner
       audienceNoGift: !!(segPreview && segPreview.audienceNoGift), campaign: true, includeNeverGiven }) }),   // POLISH-9; FLOWS-15 item 1
   });
   wsRef.current = ws;
@@ -138,6 +139,7 @@ export default function CampaignEditor({
       ? { label: "Schedule", onClick: () => onSchedule(email()), disabled: !!sendReason || pastTime, reason: pastTime ? "That time has already gone. Pick a time from now on." : sendReason, testid: "campaign-schedule" }
       : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => onSend(email()), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
   const foot = blocks.find(x => x.type === "footer");
+  const sendsFrom = useSendsFrom(sendingIdentity && sendingIdentity.sentence ? sendingIdentity.sentence : null);   // DONOR-3
   const setMeta = (key, v) => b.changeMeta(() => setForm(f => ({ ...f, [key]: v })), key);
 
   const emailSettings = (
@@ -196,7 +198,7 @@ export default function CampaignEditor({
   const right = (
     <>
       {historyOpen && campaignId && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.bg2 }}><EmailHistory url={`/campaigns/${campaignId}/history`} what="campaign" onClose={() => setHistoryOpen(false)} /></div>}
-      {ws.right(emailSettings)}
+      {ws.right(emailSettings, { sendsFrom, who: whoOfAudience(segPreview) })}
     </>
   );
 
@@ -212,6 +214,7 @@ export default function CampaignEditor({
     <div style={{ padding: "10px 18px 0", display: "flex", flexDirection: "column", gap: 8 }}>
       <div data-testid="email-subject-line" style={{ fontSize: 13, color: T.ink2, textAlign: "center" }}><b style={{ color: T.ink }}>Subject:</b> {preview.subject || form.subject || "No subject yet"}</div>
       {pgFlag && <div data-testid="past-giving-flag" style={NOTE_BOX}>{pgFlag} Click {pgBlocks.length === 1 ? `block ${pgBlocks[0]}` : `blocks ${pgBlocks.join(" and ")}`} and write a first-gift version in its settings; people who have never given read that instead.</div>}
+      {ws.starterBanner && <div data-testid="starter-words-banner" data-layers={ws.starterLeft.join("|")} role="status" style={{ ...NOTE_BOX }}>✨ {ws.starterBanner}</div>}
     </div>
   );
   return (
@@ -226,7 +229,7 @@ export default function CampaignEditor({
           campaignId && { id: "history", label: "History", active: historyOpen, onClick: () => setHistoryOpen(o => !o), testid: "campaign-history" },
           !readOnlySent && { id: "save", label: "Save draft", onClick: () => { onSaveDraft(email()); b.markSaved(); }, testid: "campaign-save-draft", disabled: isReadOnly },
         ]}
-        primary={primary} crumb={ws.crumb} left={ws.left} leftTitle="Elements" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}
+        primary={primary} crumb={ws.crumb} left={ws.left} leftTitle="Layers" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}
         notice={readOnlySent ? <div data-testid="campaign-read-only" style={{ background: T.gold50, color: T.ink, fontSize: 13, padding: "8px 16px", borderBottom: "1px solid " + T.gold300 }}>This campaign has gone out, so it can&rsquo;t change. Duplicate it to send something like it.</div> : null}>
         {ws.canvas(device, above, preview.notSent
           ? <div data-testid="preview-not-sent" style={{ ...NOTE_BOX, margin: "24px auto", maxWidth: 460, alignSelf: "flex-start" }}>{preview.notSent} Write a first-gift version in the block's settings, or tick them in under Who it goes to.</div>

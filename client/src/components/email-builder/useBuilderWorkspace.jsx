@@ -19,6 +19,8 @@ import { EmailFrame, insertChip } from "./EmailFrame";
 import { useEmailBuilder, stripKeys } from "./useEmailBuilder";
 import { LeftPane, RightPane, blockName, fieldName, tilesFor } from "./Panes";
 import { PlusMenu } from "./PlusMenu";   // BUILDER-2B
+import { ThisEmail } from "./EmailPanel";   // DONOR-3 item 2 and 4
+import { layerPath } from "../../../../shared/emailLayers.js";   // DONOR-3 item 1
 
 // BUILDER-2B: who is signed in (a Code block is admins' only) and their org
 // (a copied block pastes only into an email of the same org).
@@ -75,8 +77,9 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
   const reloadFrame = useRef(false);
   const b = useEmailBuilder(initialBlocks, { meta, allowed, onChanged: o => { if (o && o.travel) { reloadFrame.current = true; force(); } } });
   const [preview, setPreview] = useState({ html: "", problems: [], loading: true, as: null, subject: "" });
-  const [leftTab, setLeftTab] = useState("elements");
+  const [leftTab, setLeftTab] = useState("layers");   // DONOR-3: Layers · Add · Fields
   const [rightTab, setRightTab] = useState("edit");
+  const [selPart, setSelPart] = useState(null);   // DONOR-3: the part of the selected block (the headline, a paragraph's index)
   const [picker, setPicker] = useState(null);
   const [toast, setToast] = useState(null);
   const [events, setEvents] = useState([]);
@@ -128,15 +131,23 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
   }, [rev]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const keyAt = i => (b.latest.current[i] ? b.latest.current[i]._k : null);
-  const select = i => {
+  // DONOR-3: part is the part clicked in the email; a paragraph comes as its place among
+  // the paragraphs shown, and is kept as its place in the block (hidden ones counted).
+  const select = (i, part = null) => {
     const k = i == null ? null : keyAt(i);
     if (k !== b.selKey) setRightTab("edit");
+    let p = part;
+    if (p != null && /^\d+$/.test(String(p)) && i != null && b.latest.current[i] && Array.isArray(b.latest.current[i].blocks)) {
+      const shown = b.latest.current[i].blocks.map((x, n) => (x && x.hidden ? -1 : n)).filter(n => n >= 0);
+      p = shown[Number(p)] != null ? String(shown[Number(p)]) : null;
+    }
+    setSelPart(p);
     b.setSelKey(k);
     if (i != null) lastInput.current = "frame";
   };
 
   // The cream around the email, or Escape anywhere: no selection, the email's own settings.
-  const clear = useCallback(() => b.setSelKey(null), [b]);
+  const clear = useCallback(() => { b.setSelKey(null); setSelPart(null); }, [b]);
 
 
   useEffect(() => {
@@ -204,7 +215,7 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
     onSaved: () => setBlocksRefresh(n => n + 1), say,
   } : null;
   const settingsProps = sel ? {
-    set: setOne, setStyle: setStyleOne, events, pages, brand: preview.brand || {}, fieldLabel, onOpenBrand,
+    set: setOne, setStyle: setStyleOne, events, pages, say, brand: preview.brand || {}, fieldLabel, onOpenBrand,
     pick: (kind, onPick) => setPicker({ kind, onPick }), onFieldsTab: () => { setLeftTab("fields"); if (narrow) setSheet({ side: "left", n: Date.now() }); },
     saveBlock, role: me.role,
   } : null;
@@ -286,7 +297,7 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
     },
     focusChange: f => { typing.current = f; if (!f) setTimeout(() => { if (!typing.current && stale.current) { stale.current = false; setRev(r => r + 1); } }, 120); },
     caret: c => { caret.current = c; lastInput.current = "frame"; },
-    select: i => { setPlusAt(null); select(i); },
+    select: (i, part) => { setPlusAt(null); select(i, part); },
     action: (what, i) => { const k = keyAt(i); if (k) { const n = b.act(what, k); force(); if (what === "remove" && n > 1) say(`Taken out, all ${n} parts of that block. Undo puts them back.`); } },   // FRESH-4
     undo: () => b.undo(),
     redo: () => b.redo(),
@@ -302,20 +313,53 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
     paste: e => pasteBlocks(e),
   };
 
+  // DONOR-3 · LAYERS. The tree reads the one list; a move or a hide is one undo step.
+  const path = useMemo(() => (b.selected == null ? [] : layerPath(b.blocks, b.selected, selPart)), [b.blocks, b.selected, selPart]);
+  const layers = {
+    blocks: b.blocks,
+    selected: b.selected == null ? null : { index: b.selected, part: selPart },
+    onSelect: (i, part) => {
+      select(i, null); setSelPart(part == null ? null : String(part));
+      setTimeout(() => {
+        let doc = null;
+        try { doc = frameRef.current && frameRef.current.contentDocument; } catch { doc = null; }
+        const box = doc && doc.querySelector("[data-testid=email-block-selected]");
+        if (box && box.style.display !== "none") scrollEmailTo(frameRef.current, box);
+      }, 60);
+    },
+    onChange: (list, tag) => { const err = b.setAll(list, tag); if (!err) force(); return err; },
+  };
   const left = (
-    <LeftPane tab={leftTab} onTab={setLeftTab} blockTypes={blockTypes} onAdd={add} fields={(mergeFields || []).map(f => ({ token: f.token, label: f.label }))}
+    <LeftPane layers={layers} tab={leftTab} onTab={setLeftTab} blockTypes={blockTypes} onAdd={add} fields={(mergeFields || []).map(f => ({ token: f.token, label: f.label }))}
       fieldInfo={preview.fieldInfo} asName={preview.as && preview.as.name} readOnly={readOnly}
       role={me.role} onUseBlock={p => { addFromBlocks(p); if (narrow) setSheet({ side: null, n: Date.now() }); }} blocksRefresh={blocksRefresh} say={say} stylesTab={stylesTab}
       onField={f => { const r = insertField(f, metaAppend); if (narrow && r) setSheet({ side: null, n: Date.now() }); }} />
   );
-  const right = emailSettings => (
+  // DONOR-3 item 2: below the selection, always: the look, where the button goes, who it
+  // sends from, who it goes to (the owner's: { sendsFrom, who }), and Before it sends.
+  const giveButton = b.blocks.find(x => x.type === "button" && x.action === "give" && !x.hidden) || b.blocks.find(x => x.type === "button" && !x.hidden) || null;
+  const setLook = id => {
+    const foot = b.latest.current.find(x => x.type === "footer");
+    if (!foot) { say("This email has no footer to keep its look on. Add one from Brand first."); return; }
+    const err = b.setBlock(foot._k, { look: id }, "look");
+    if (err) say(err); else { force(); say(`The email now wears ${id.charAt(0).toUpperCase() + id.slice(1)}. The words are unchanged; Undo puts the old look back.`); }
+  };
+  const thisEmail = extra => (
+    <ThisEmail look={preview.look || "classic"} lookFrom={preview.lookFrom} onLook={setLook} pages={pages} readOnly={readOnly}
+      button={giveButton} onButtonPage={id => { const err = b.setBlock(giveButton._k, { pageId: id || undefined }, "pageId"); if (err) say(err); else force(); }}
+      sendsFrom={extra && extra.sendsFrom} who={extra && extra.who} checks={preview.checks} />
+  );
+  const right = (emailSettings, extra = null) => (
     <RightPane html={preview.html} selectedIndex={b.selected} frameRef={frameRef} sel={sel} tab={rightTab} onTab={setRightTab} labels={labels}
-      settingsProps={settingsProps} emailSettings={emailSettings} readOnly={readOnly} />
+      settingsProps={settingsProps} emailSettings={emailSettings} readOnly={readOnly} part={selPart} path={path} thisEmail={thisEmail(extra)} />
   );
   const crumb = (
     <>
       <span>Email</span>
-      {sel && <><span aria-hidden="true">›</span><span>{PART[sel.type] || "Body"}</span><span aria-hidden="true">›</span><b data-testid="editor-crumb-current" style={{ color: T.ink }}>{sel.locked ? "Tax lines" : labels[sel.type] || sel.type}</b></>}
+      {sel && (path.length ? path.map((n, k) => (k === path.length - 1
+        ? <span key={k} style={{ display: "contents" }}><span aria-hidden="true">›</span><b data-testid="editor-crumb-current" style={{ color: T.ink }}>{n}</b></span>
+        : <span key={k} style={{ display: "contents" }}><span aria-hidden="true">›</span><span>{n}</span></span>))
+        : <><span aria-hidden="true">›</span><span>{PART[sel.type] || "Body"}</span><span aria-hidden="true">›</span><b data-testid="editor-crumb-current" style={{ color: T.ink }}>{sel.locked ? "Tax lines" : labels[sel.type] || sel.type}</b></>)}
       {!sel && <span style={{ color: T.ink3 }}>· nothing selected</span>}
       {preview.loading && <span style={{ marginLeft: 6 }}><Spin /></span>}
       <span style={{ flex: 1 }} />
@@ -334,8 +378,8 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
     <div onClick={e => { if (e.target === e.currentTarget) clear(); }} style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}>
       {above}
       <div onClick={e => { if (e.target === e.currentTarget) clear(); }} style={{ flex: 1, display: "flex", minHeight: 0, padding: device === "phone" || narrow ? 0 : "18px 18px 0" }}>
-        <DeviceFrame device={device} narrow={narrow} testid="email-frame-wrap">
-          {override || <EmailFrame html={preview.html} device={device} selected={b.selected} on={on} frameRef={frameRef} labels={labels} testid={frameTestid} readOnly={readOnly} others={others} />}
+        <DeviceFrame device={device} narrow={narrow} testid="email-frame-wrap" soft>
+          {override || <EmailFrame html={preview.html} device={device} selected={b.selected} on={on} frameRef={frameRef} labels={labels} testid={frameTestid} readOnly={readOnly} others={others} selName={path.length ? path.join(" › ") : null} />}
         </DeviceFrame>
       </div>
     </div>
@@ -355,7 +399,8 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
   );
   const workspace = {
     b, preview, setPreview, redraw, force, frameRef, typing, lastInput, labels, sel, say, left, right, crumb, tools, canvas, overlays, clear, insertField,
-    sheet, setLeftTab,
+    sheet, setLeftTab, selPart,
+    starterBanner: preview.starterBanner || "", starterLeft: preview.starterLeft || [],   // DONOR-3 item 3
     openSheet: side => setSheet({ side, n: Date.now() }),   // BUILDER-3: a panel opened from the bar shows on a phone too
   };
   return workspace;

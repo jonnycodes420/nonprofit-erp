@@ -56,14 +56,14 @@ const LAST_DATE = (d = "d") => `GREATEST(${LAST_ON_FILE(d)}, NULLIF(${d}.importe
 async function lastGifts(query, orgId, ids) {
   if (!ids || !ids.length) return new Map();
   const rows = await query(
-    `SELECT DISTINCT ON (d.id) d.id, g.date AS g_date, ROUND(${NET_OF("g")} * 100)::bigint AS g_cents, ROUND(${REFUNDED_ON("g")} * 100)::bigint AS g_refunded,
+    `SELECT DISTINCT ON (d.id) d.id, g.date AS g_date, g.giving_page_id AS g_page, ROUND(${NET_OF("g")} * 100)::bigint AS g_cents, ROUND(${REFUNDED_ON("g")} * 100)::bigint AS g_refunded,
             NULLIF(d.imported_last_gift_date, '') AS imp_date, ROUND(COALESCE(d.imported_last_gift_amount, 0) * 100)::bigint AS imp_cents
        FROM donors d LEFT JOIN gifts g ON g.org_id = d.org_id AND g.donor_id = d.id AND g.date IS NOT NULL AND ${GIFT("g")}
       WHERE d.org_id = ? AND d.id = ANY(?::text[])
       ORDER BY d.id, ${LAST_GIFT_ORDER}`, [orgId, ids]);
   return new Map(rows.map(r => {
     const onFile = r.g_date ? String(r.g_date).slice(0, 10) : null, imp = r.imp_date ? String(r.imp_date).slice(0, 10) : null;
-    const v = onFile && (!imp || onFile >= imp) ? { date: onFile, cents: Number(r.g_cents), refundedCents: Number(r.g_refunded) || 0 }
+    const v = onFile && (!imp || onFile >= imp) ? { date: onFile, cents: Number(r.g_cents), refundedCents: Number(r.g_refunded) || 0, pageId: r.g_page || null }   // DONOR-3: the page that took it
       : imp ? { date: imp, cents: Number(r.imp_cents) } : null;
     return [r.id, v];
   }));

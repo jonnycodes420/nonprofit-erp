@@ -36,6 +36,7 @@ import { PageBackground } from "./email-builder/Panes";
 import { Sec, paneInput, paneBtn, paneNote } from "./email-builder/controls";
 import { useTogether, Faces, CommentsPanel, SharePanel, ExportPanel, StylesTab } from "./email-builder/together";   // BUILDER-3
 import { subjectWarning } from "../lib/lengthWords";   // INPUT-1
+import { useSendsFrom } from "./email-builder/EmailPanel";   // DONOR-3 item 2
 import { useDirtyGuard } from "../lib/dirtyGuard";   // POLISH-15
 // The builder's parts, under the names other screens already import.
 export { EmailFrame, insertChip, setAtPath } from "./email-builder/EmailFrame";
@@ -372,6 +373,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
   const goBack = async () => { if (!dirty || await askConfirm({ title: "Leave without saving?", body: "Your changes to this email have not been saved.", yes: "Leave without saving", no: "Keep editing", danger: true })) { releaseGuard(); onBack(); } };
   const problems = preview.problems || [];
   const foot = blocks.find(x => x.type === "footer");
+  const sendsFrom = useSendsFrom();   // DONOR-3
 
   const emailSettings = (
     <fieldset disabled={isReadOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
@@ -466,7 +468,9 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
       {panel === "export" && <ExportPanel as={shownAs} onClose={() => setPanel(null)} say={ws.say}
         email={() => ({ blocks: stripKeys(b.latest.current), subject, preheader, name })} />}
       {historyOpen && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.bg2 }}><EmailHistory templateId={template.id} onClose={() => setHistoryOpen(false)} /></div>}
-      {ws.right(emailSettings)}
+      {ws.right(emailSettings, { sendsFrom, who: { sentence: template.personKind
+        ? "One person at a time, as a draft you read and send."
+        : "Nobody yet. It goes out only in a campaign or a journey step somebody starts, and each send is a person's." } })}
     </>
   );
   const pgf = preview.pastGiving && pastGivingFlag({ claims: preview.pastGiving.claims, shownName: preview.pastGiving.shownName });
@@ -474,6 +478,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
     <div style={{ padding: "10px 18px 0", display: "flex", flexDirection: "column", gap: 8 }}>
       <div data-testid="email-subject-line" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.4, textAlign: "center" }}><b style={{ color: T.ink }}>Subject:</b> {preview.subject || subject || "No subject yet"}</div>
       {pgf && <div data-testid="past-giving-flag" style={PROBLEM_BOX}>{pgf} Click the block and write a first-gift version in its settings; people who have never given read that instead.</div>}
+      {ws.starterBanner && <div data-testid="starter-words-banner" data-layers={ws.starterLeft.join("|")} role="status" style={{ ...PROBLEM_BOX }}>✨ {ws.starterBanner}</div>}
     </div>
   );
 
@@ -483,7 +488,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         back={{ onClick: goBack, label: backLabel, short: /templates/i.test(backLabel) ? "Templates" : "Back" }}
         name={title || name} badge={emailBadge(template)}
         device={device} onDevice={setDevice}
-        toggles={[{ id: "dark", label: "Dark", on: dark, onClick: () => setDark(v => !v) }]}
+        toggles={[{ id: "dark", label: "Dark mode", on: dark, onClick: () => setDark(v => !v) }]}
         tools={<><Faces people={together.people} me={together.me} /><PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />
           {/* NUMBERS-8 item 6: a gift template previewed as someone who has never given offers the newest giver */}
           {preview.noGift && <span data-testid="preview-no-gift" style={{ fontSize: 12.5, color: T.ink }}>{preview.noGift.sentence}{preview.noGift.lastGiver && <> <button type="button" data-testid="preview-no-gift-giver" onClick={() => setAs({ id: preview.noGift.lastGiver.id, name: preview.noGift.lastGiver.name })} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{`Preview as ${preview.noGift.lastGiver.name}`}</button></>}</span>}
@@ -500,7 +505,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         primary={hasDraft && !dirty
           ? { label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: isReadOnly || publishing, testid: "template-publish" }
           : { label: saving ? "Saving…" : usage && usage.live ? "Save as draft" : "Save", onClick: save, disabled: isReadOnly || saving || !dirty, testid: "email-save" }}
-        crumb={<>{ws.crumb}{ws.tools}</>} left={ws.left} leftTitle="Elements" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}>
+        crumb={<>{ws.crumb}{ws.tools}</>} left={ws.left} leftTitle="Layers" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}>
         {ws.canvas(device, above)}
       </StewardEditor>
       {ws.overlays}

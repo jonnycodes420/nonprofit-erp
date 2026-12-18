@@ -13,6 +13,7 @@ import { validateEmailBlocks } from "../../../../shared/emailBlocks.js";
 import { stockPhotoForBlock } from "../StewardEditor";
 import { setAtPath } from "./EmailFrame";
 import { newBlockId, mergeBlocks, mergeMeta } from "../../../../shared/emailMerge.js";   // BUILDER-3
+import { keepHiddenParas } from "../../../../shared/emailLayers.js";   // DONOR-3
 
 let keySeq = 0;
 const newKey = () => `k${++keySeq}`;
@@ -107,6 +108,8 @@ export function useEmailBuilder(initial, { meta = null, allowed = [], onChanged 
     const i = Number(String(path).split(".")[0]);
     const k = latest.current[i] && latest.current[i]._k;
     if (k && heldBy(k)) return;
+    // DONOR-3: the page shows only the paragraphs not hidden; typing keeps each hidden one where it stood.
+    if (k && /\.blocks$/.test(String(path)) && Array.isArray(value)) value = keepHiddenParas(latest.current[i].blocks, value);
     // A blur commits the same words again: no change, no undo step.
     if (k && JSON.stringify(setAtPath(latest.current, path, value)[i]) === JSON.stringify(latest.current[i])) return;
     change(bs => setAtPath(bs, path, value), "type:" + k + ":" + path.split(".").slice(1).join("."));
@@ -129,6 +132,16 @@ export function useEmailBuilder(initial, { meta = null, allowed = [], onChanged 
     return null;
   };
   const setStyle = (key, patch, tag) => setBlock(key, b => ({ style: { ...(b.style || {}), ...patch } }), tag || "style:" + key + ":" + Object.keys(patch).join(","));
+
+  // DONOR-3 · A LAYER CHANGE (a move or a hide from the Layers tab): the whole list
+  // at once, checked by the validator, one undo step.
+  const setAll = (list, tag = null) => {
+    const probe = list.map(b => { const c = { ...b }; delete c._k; return c; });
+    const v = validateEmailBlocks(probe, allowed);
+    if (!v.ok) return v.error;
+    change(list, tag);
+    return null;
+  };
 
   // The handles: up, down, duplicate, remove. A locked block and the footer
   // are never removed or copied; they may move.
@@ -256,7 +269,7 @@ export function useEmailBuilder(initial, { meta = null, allowed = [], onChanged 
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const setHeld = useCallback(map => { held.current = map instanceof Map ? map : new Map(); }, []);
 
-  return {
+  return { setAll,
     rebase, setHeld, heldBy,
     blocks, latest, selected, selKey, setSelKey, selectIndex, change, changeMeta, reset, markSaved, undo, redo,
     canUndo: hist.current.past.length > 0, canRedo: hist.current.future.length > 0, ver,

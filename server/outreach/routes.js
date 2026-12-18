@@ -154,6 +154,8 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
     // people it would reach are that group. The Send button reads `wouldReach`
     // and is never live while `sendable` is 0, with `blocked` as its reason.
     audience: await audienceLine(orgId, aud, noun, req),
+    // DONOR-3 item 2: what "Who it goes to" opens: the campaign-audience source, asked the same question.
+    whoSource: { key: "campaign-audience", segment: seg, donorOnlyCopy: req.body?.donorOnlyCopy === true },
     // CAMPAIGN-2 item 2: what a giving level means, with this org's cut points.
     ...(seg.mode === "byTier" ? { tierSentence: await require("./campaignTiers").tierSentence(orgId) } : {}),
   });

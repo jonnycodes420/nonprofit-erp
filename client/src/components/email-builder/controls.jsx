@@ -6,7 +6,7 @@
 import { T } from "../shared";
 
 export const paneInput = { width: "100%", boxSizing: "border-box", padding: "7px 9px", fontSize: 13, border: "1px solid " + T.bg3, borderRadius: 7, fontFamily: "inherit", color: T.ink, background: T.white };
-export const paneBtn = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
+export const paneBtn = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };   // DONOR-3: buttons never wrap
 export const paneNote = { fontSize: 12.5, color: T.ink3, lineHeight: 1.5 };
 export const paneLabel = { fontSize: 11, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 700, color: T.ink3 };
 

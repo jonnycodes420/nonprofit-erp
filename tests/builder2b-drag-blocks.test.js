@@ -153,6 +153,7 @@ const lintOf = async html => { const EB = await import("../shared/emailBlocks.js
     }, [FRAME, payload, beforeIndex]);
 
     await open(t1.id);
+    await page.click('[data-testid="builder-left-tabs-elements"]');   // DONOR-3: the tiles live under Add; Layers opens first
     const tiles = await page.$$eval('[data-testid^="element-"]', t => t.map(x => x.getAttribute("data-testid").replace("element-", "")));
     ok("§4 Columns, Box and Social are tiles; Code is not, for someone who is not an admin", ["columns", "box", "social"].every(k => tiles.includes(k)) && !tiles.includes("code"), tiles);
     const o0 = await order();
@@ -220,7 +221,7 @@ const lintOf = async html => { const EB = await import("../shared/emailBlocks.js
     await page.click('[data-testid="save-as-block"]');
     await page.fill('[data-testid="save-as-block-name"]', "Our quote");
     await page.click('[data-testid="save-as-block-save"]');
-    await page.click('[data-testid="builder-left-tabs-blocks"]');
+    await page.click('[data-testid="builder-left-tabs-elements"]');   // DONOR-3: the Blocks sit under Add
     // §2's block is already in the tab, so wait for THIS one: "any saved block" read the list before it had refreshed.
     await page.locator('[data-testid="saved-block"]', { hasText: "Our quote" }).first().waitFor({ timeout: 10000 }).catch(() => {});
     const names = await page.$$eval('[data-testid="saved-block"]', c => c.map(x => x.innerText));

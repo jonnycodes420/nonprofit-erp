@@ -145,7 +145,7 @@ export function RailSection({ id, title, hint, defaultOpen = true, focus = 0, ch
 
 // The preview at the width a donor reads it. Phone is a 390 frame centred on
 // the canvas (on a real phone it is simply the screen); desktop fills the pane.
-export function DeviceFrame({ device, narrow, children, label, testid = "editor-frame" }) {
+export function DeviceFrame({ device, narrow, children, label, testid = "editor-frame", soft = false }) {
   if (device === "phone" && !narrow) {
     return (
       <div style={{ flex: 1, minWidth: 0, overflow: "auto", display: "flex" }}>
@@ -162,7 +162,8 @@ export function DeviceFrame({ device, narrow, children, label, testid = "editor-
     );
   }
   return (
-    <div data-testid={testid} data-device={device} style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", background: T.white }}>
+    <div data-testid={testid} data-device={device} style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", background: T.white,
+      ...(soft && !narrow ? { borderRadius: "10px 10px 0 0", boxShadow: "0 4px 24px rgba(15,26,18,0.10), 0 0 0 1px rgba(15,26,18,0.05)" } : {}) }}>
       {children}
     </div>
   );
