@@ -1939,7 +1939,7 @@
    "link": "/help/year-end-receipts",
    "route": null,
    "screen": null,
-   "text": "Someone marked deceased is left out of a run; if the family asks, make theirs from the profile. Someone erased never gets one, and their gifts stay in your totals as anonymous gifts. Finance has a Year-end statements card that brings you back here."
+   "text": "Someone marked deceased is left out of a run; if the family asks, make theirs from the profile. Someone erased never gets one, and their gifts are on Finance's erased line, in no total. Finance has a Year-end statements card that brings you back here."
   },
   {
    "id": "help:two-factor:0",
@@ -2049,7 +2049,7 @@
    "link": "/help/export-or-erase-a-donor",
    "route": null,
    "screen": null,
-   "text": "Removed for good: their name, contact details, notes, tags, photo, custom fields, and every logged email, meeting and conversation, along with their tasks, drafts and journey steps. Their name is scrubbed from gift notes and from receipts already made.\nKept: their gifts, as anonymous gifts, so your books, issued receipts and every total still match to the cent. Lists, counts and Atlas leave the person out. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. The audit log notes that an erasure happened, not what was erased.\nThis cannot be undone. Export first if the person asked for a copy."
+   "text": "Removed for good: their name, contact details, notes, tags, photo, custom fields, and every logged email, meeting and conversation, along with their tasks, drafts and journey steps. Their name is scrubbed from gift notes and from receipts already made.\nKept: their gifts, as anonymous gifts, on the books and on Finance's named erased line, but in no total. Lists, counts and Atlas leave the person out. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. The audit log notes that an erasure happened, not what was erased.\nThis cannot be undone. Export first if the person asked for a copy."
   },
   {
    "id": "help:public-pages:0",

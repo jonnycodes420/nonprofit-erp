@@ -204,7 +204,7 @@ const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
       await btn.click();
       ok("§2 Coming up's Mark done marks it done through the one complete call (main: PUT /tasks/:id, no Undo)",
         await until(async () => (await doneOf(t2)) === 1) && calls.includes(`POST /tasks/${t2}/complete`) && !calls.some(c => c.startsWith("PUT")), calls);
-      ok("§2 ...with Undo offered", await page.getByRole("button", { name: /^Undo$/ }).count() > 0);
+      ok("§2 ...with Undo offered", await until(async () => (await page.getByRole("button", { name: /^Undo$/ }).count()) > 0));   // FIX-66: waits for the toast, never counts the instant the row reads done
       ok("§2 ...and the timeline's box beside it reads done, no reload",
         await until(async () => (await page.locator(`[data-task-tick="${t2}"]`).first().getAttribute("aria-checked")) === "true"), null);
     });
@@ -228,7 +228,7 @@ const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
       await row.waitFor({ timeout: 20000 });
       await row.getByRole("button", { name: /^(Mark done|Done)$/ }).click();
       ok("§2 Home: Mark done marks the task done in one click", await until(async () => (await doneOf(t4)) === 1), { done: await doneOf(t4) });
-      ok("§2 ...with Undo offered", await page.getByRole("button", { name: /^Undo$/ }).count() > 0);
+      ok("§2 ...with Undo offered", await until(async () => (await page.getByRole("button", { name: /^Undo$/ }).count()) > 0));   // FIX-66: waits for the toast, never counts the instant the row reads done
     });
 
     await step2("§2 Tasks page", async () => {

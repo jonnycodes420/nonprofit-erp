@@ -1,4 +1,11 @@
 {
  "note": "SIGNAL-1. Suites that may fail or pass only on their retry without turning `test` red, each with its cause and the day it gates again (tests/lib/quarantine.js). A quarantined suite still runs and is reported, yellow, in the merge report. At most 28 days; tenant-matrix and security never. Fix it and delete its line; never move a date to keep one.",
- "suites": []
+ "suites": [
+  {
+   "suite": "fix15-two-worktrees",
+   "cause": "Timing: two two-suite batteries run side by side, and whether their databases overlap mid-run (or worktree B finishes inside the outer battery's lock) depends on load. Red on origin/main 26a0acc95 locally 2/2 ('existed side by side mid-run'); red in FIX-66's CI shard 5 ('worktree B's battery passed'). No FIX-66 change touches run-all or the worktree scripts.",
+   "added": "2026-12-18",
+   "until": "2027-01-01"
+  }
+ ]
 }
