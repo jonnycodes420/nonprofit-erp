@@ -120,7 +120,7 @@ function Words({ data, isAdmin, onSave, onNavigate }) {
       </div>
       <div style={lbl}>Replies go to</div>
       <div style={{ fontSize: 13.5, color: T.ink }}>
-        {data.replyTo || "Not set yet."}{" "}
+        {data.replyTo || "Not set yet"}{" "}
         <button type="button" style={{ ...linkBtn, fontSize: 12.5 }} onClick={() => onNavigate("settings", { section: "going-out" })}>Change in Settings</button>
       </div>
       <div style={lbl}>"100% goes to…"</div>
