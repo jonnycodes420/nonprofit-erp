@@ -1048,7 +1048,7 @@ async function main() {
   // EVENTS-2 — Harborlight is a US organisation, so it is "harbor" everywhere
   // and the money is dollars. The old slug is kept as `previous_slug` so every
   // /e/harbour-run link already printed, posted or shared still opens.
-  await q(`UPDATE events SET public_slug='harbor-run', previous_slug='harbour-run' WHERE id=$1 AND org_id=$2`, [run5k.id, ORG]);
+  await q(`UPDATE events SET public_slug='harbor-run', previous_slug='harbour-run', look='editorial' WHERE id=$1 AND org_id=$2`, [run5k.id, ORG]);   // DONOR-2: in a look
   // EVENTS-2 — the 5K is OPEN: two ticket types with a member price, a
   // capacity on the family entry so it can sell out, and a sponsorship.
   const RUN_LEVELS = [

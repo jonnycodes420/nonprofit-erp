@@ -1972,7 +1972,7 @@ async function draftRemindersFor(orgId, today) {
   const due = await query(
     `SELECT su.id, su.person_id, su.slot_id, d.email, d.name, s.date, s.start_time, s.end_time,
             COALESCE(s.name, o.name) AS shift_name, COALESCE(s.venue, o.location) AS venue, s.location_detail,
-            r.name AS role_name
+            r.name AS role_name, s.ask_hours
        FROM volunteer_signups su
        JOIN volunteer_slots s ON s.id=su.slot_id
        JOIN volunteer_opportunities o ON o.id=s.opportunity_id
@@ -1989,7 +1989,9 @@ async function draftRemindersFor(orgId, today) {
       values: { shift_name: `${r.shift_name}${r.role_name ? ` (${r.role_name})` : ""}`,
         shift_when: `${dayWords(r.date)}, ${VS.timeRangeWords(r.start_time, r.end_time)}`,
         shift_where: [r.venue, r.location_detail].filter(Boolean).join(", ") },
-      by: { id: "system:volunteer-reminders", name: "Steward, the day before a shift" } });
+      by: { id: "system:volunteer-reminders", name: "Steward, the day before a shift" },
+      // DONOR-2: a shift that asks for hours carries the volunteer's own link, in the draft staff send.
+      append: r.ask_hours ? `After your shift, log your hours here: ${await require("../server/volunteers/hoursLink").hoursLink(publicAppUrl(), orgId, r.person_id)}` : "" });
     if (id) n++;
   }
   return n;
@@ -2391,7 +2393,7 @@ const SYS_VOLPAGE = { id: "system:volunteer-page", name: "The volunteer, from th
 
 // One drafted volunteer email in the org's own words (their saved template of
 // that kind, else Steward's), on the volunteer drafts list for a person to send.
-async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null, key, values = {}, by }) {
+async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null, key, values = {}, by, append = "" }) {
   const B = await import("../shared/brandKit.js");
   const def = B.kindDef(kind);
   const [tpl] = await query("SELECT subject, body FROM message_templates WHERE org_id=? AND kind=?", [orgId, kind]);
@@ -2405,6 +2407,7 @@ async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null,
   // A shift with no place written down says nothing about where, rather than
   // printing an empty "Where:".
   if (!values.shift_where) body = body.replace(/\n\nWhere: \[shift where\]\.?/g, "");
+  if (append) body += `\n\n${append}`;
   const ins = await query(
     `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,slot_id,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,'pending_review',?,?,?,?)

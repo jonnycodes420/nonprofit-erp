@@ -17,6 +17,7 @@ import { errorMessage } from "../lib/domainError";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import StockPhotoPicker from "./StockPhotoPicker";
 import StewardEditor, { RailSection, DeviceFrame, RailPhoto, useNarrow, railLabel, railInput, railQuietBtn, railNote } from "./StewardEditor";
+import { toggleHidden } from "../../../shared/pageLayers";
 import { suggestEventSlug, parseEventVideo, galleryShows, civil, VIDEO_HOSTS_SENTENCE } from "../../../shared/eventPage";
 
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
@@ -75,6 +76,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
   const [busy, setBusy] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
   const [focusAsk, setFocusAsk] = useState(0);
+  const [lk, setLk] = useState(null);   // DONOR-2: the page's look, drafted, and its check
   const frameRef = useRef(null);
   const typing = useRef(false);
   const live = useRef(null);
@@ -91,6 +93,8 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
     apiFetch(`/events/${eventId}/page/preview`).then(r => setHtml(r.html || "")).catch(e => setMsg(errorMessage(e, "The page could not be drawn.")));
   }, [eventId]);
   useEffect(() => { load().then(redraw).catch(e => setMsg(errorMessage(e, "Could not load this event's page."))); }, [load, redraw]);
+  const loadLook = useCallback(() => apiFetch(`/events/${eventId}/page/look`).then(setLk).catch(() => setLk(null)), [eventId]);
+  useEffect(() => { loadLook(); }, [loadLook]);
 
   const cover = ev && ev.hero_image_url ? { url: ev.hero_image_url, ...(ev.hero_meta || {}) } : null;
   live.current = { form, cover };
@@ -168,6 +172,14 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
     catch (e) { setMsg(errorMessage(e, "That did not come off.")); }
     setBusy(false);
   };
+  // DONOR-2: a look is drafted (the preview shows it) and goes live only with its own Publish.
+  const lookCall = async (path, method, body, ok) => {
+    setBusy(true); setMsg("");
+    try { const r = await apiFetch(`/events/${eventId}/page/${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); setLk(r); redraw(); if (ok) setMsg(ok); }
+    catch (e) { setMsg(errorMessage(e, "That did not save.")); loadLook(); }
+    setBusy(false);
+  };
+  const lookBlocked = !!(lk && lk.look !== "classic" && lk.check && lk.check.blocked);
   const back = async () => { if (!dirty || await askConfirm({ title: "Leave without saving?", body: "Your changes to the page have not been saved.", yes: "Leave" })) onClose(); };
 
   const left = (
@@ -182,6 +194,21 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
           <label style={{ flex: 1 }}><span style={railLabel}>Ends</span><input type="time" value={form.endTime} onChange={e => setForm({ ...form, endTime: e.target.value })} style={railInput} data-testid="event-end-time" /></label>
         </div>
       </RailSection>
+      {lk && <RailSection id="look" title="Look">
+        <div style={railNote}>How the page looks. Your colors, logo and photograph stay yours in every look.</div>
+        <div role="radiogroup" aria-label="Look" style={{ display: "grid", gap: 6, marginTop: 8 }}>
+          {lk.looks.map(o => {
+            const on = lk.look === o.key;
+            return <button key={o.key} type="button" role="radio" aria-checked={on} disabled={busy} data-testid={`event-look-${o.key}`}
+              onClick={() => !on && lookCall("look", "PUT", { look: o.key }, null)}
+              style={{ textAlign: "left", background: on ? T.gold50 : T.white, border: "1px solid " + (on ? T.green : T.bg3), borderRadius: 9, padding: "8px 10px", cursor: "pointer", fontFamily: "inherit", color: T.ink }}>
+              <div style={{ fontSize: 13, fontWeight: 700 }}>{o.label}</div>
+              <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{o.blurb}</div>
+            </button>;
+          })}
+        </div>
+        {lk.drafted && <div style={{ ...railNote, marginTop: 8 }} data-testid="event-look-drafted">The preview shows your draft. The live page keeps {lk.looks.find(o => o.key === lk.live.look)?.label || "its look"} until you publish the look.</div>}
+      </RailSection>}
       <RailSection id="cover" title="Cover photo" focus={focusAsk}>
         <RailPhoto value={cover} name={ev.name} testid="editor-cover-photo" onChange={setCover} onLibrary={() => setStockOpen(true)} />
         {form.heroVideoUrl && video && <div style={{ ...railNote, marginTop: 6 }}>A film is set, so the film shows at the top of the page in place of the photo.</div>}
@@ -224,13 +251,50 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
         ]}
         primary={isReadOnly ? null : { label: busy ? "Saving…" : published ? "Save the page" : "Publish the page", onClick: saveAll, disabled: busy || (published && !dirty), testid: "event-page-save" }}
         notice={msg ? <div role="status" data-testid="event-page-msg" style={{ background: T.gold50, color: T.ink, fontSize: 13, padding: "8px 16px", borderBottom: "1px solid " + T.gold300 }}>{msg}</div> : null}
-        left={left}>
+        left={left}
+        right={lk ? <BeforeYouPublish lk={lk} busy={busy} isReadOnly={isReadOnly} blocked={lookBlocked}
+          onPublish={() => lookCall("look/publish", "POST", null, "The look is live on the page.")}
+          onRevert={() => lookCall("look/revert", "POST", null, "The draft is gone. The page is as it was.")}
+          onHide={id => lookCall("look", "PUT", { layers: toggleHidden(lk.layers, id) }, "Hidden on this page. Publish the look to take it off the live page.")} /> : null}
+        rightTitle="Before you publish">
         <DeviceFrame device={device} narrow={narrow}>
           <iframe ref={frameRef} title="The event page" data-testid="event-page-preview" sandbox="allow-same-origin" srcDoc={html} onLoad={onLoad}
             style={{ display: "block", width: "100%", flex: 1, minHeight: 520, border: 0, background: T.white }} />
         </DeviceFrame>
       </StewardEditor>
       {stockOpen && <StockPhotoPicker current={cover} onClose={() => setStockOpen(false)} onPick={p => { setStockOpen(false); setCover(p); }} />}
+    </div>
+  );
+}
+
+// DONOR-2: every line the page prints, each with what makes it true, and the
+// one Publish for the look. A false line blocks it; a warning never does.
+function BeforeYouPublish({ lk, busy, isReadOnly, blocked, onPublish, onRevert, onHide }) {
+  const c = lk.check || { lines: [], warnings: [] };
+  return (
+    <div data-testid="event-before-publish" style={{ padding: "14px 16px", color: T.ink }}>
+      <div style={head}>Before you publish</div>
+      {lk.look === "classic"
+        ? <div style={railNote}>Classic prints what it always has. Choose a look to see every line it will print.</div>
+        : <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
+          {c.lines.map(l => (
+            <li key={l.id} data-testid="event-check-line" data-ok={l.ok ? "yes" : "no"} style={{ fontSize: 13, lineHeight: 1.45 }}>
+              <div style={{ fontWeight: 700 }}>{l.ok ? "✓ " : "✕ "}{l.says}</div>
+              <div style={{ color: T.ink3 }}>{l.condition}</div>
+              {!l.ok && l.fix && <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+                {l.fix.settings && <a href={l.fix.settings} style={{ color: T.greenDk, fontWeight: 700 }} data-testid="event-check-fix-settings">Open Settings</a>}
+                {l.fix.hide && !isReadOnly && <button type="button" disabled={busy} onClick={() => onHide(l.fix.hide)} data-testid="event-check-fix-hide"
+                  style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>Hide the tax line on this page</button>}
+              </div>}
+            </li>))}
+          {(c.warnings || []).map(w => (
+            <li key={w.id} data-testid="event-check-warning" style={{ fontSize: 13, lineHeight: 1.45, color: T.ink3 }}>{w.text}</li>))}
+        </ul>}
+      {blocked && <div role="alert" data-testid="event-check-blocked" style={{ marginTop: 12, fontSize: 13, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "8px 10px" }}>{c.sentence}</div>}
+      {!isReadOnly && lk.drafted && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+        <button type="button" style={btn(true)} disabled={busy || blocked} title={blocked ? "Waits until every line above is true" : undefined} onClick={onPublish} data-testid="event-look-publish">Publish the look</button>
+        <button type="button" style={btn(false)} disabled={busy} onClick={onRevert} data-testid="event-look-revert">Discard the draft</button>
+      </div>}
     </div>
   );
 }
