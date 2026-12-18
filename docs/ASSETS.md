@@ -38,7 +38,7 @@ library or a web search?**
   a derivative of the photograph.
 
 **The exposure today is not hypothetical.** The motif is drawn by
-`orgs.welcome_motif`, and `horse` is set on `org_justinsplace`, which is a
+`orgs.welcome_motif`, and `horse` is set on `the pilot equine org`, which is a
 REAL organisation, not a demo org. The greeting is armed and will draw the
 herd the first time Allie signs in. BUILD-96 deliberately did not disable it —
 her greeting is hers and this build was told not to touch her org — so the

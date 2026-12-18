@@ -313,7 +313,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   shown): the run's received gifts get `deposited_on` = their date, stock and in-kind excepted, and never a
   `deposit_ref` (QuickBooks' deposit mode groups by it, and would post a made-up deposit). Finance's "Not yet on a
   deposit" leaves out a gift with `deposited_on` (`ON_NO_DEPOSIT` in routes/finance.js).
-- **An event's name keeps the file's punctuation (FIX-59).** "Justin_s" from a download is "Justin's"; a copy's "(1)"
+- **An event's name keeps the file's punctuation (FIX-59).** "Hollow Creek_s" from a download is "Hollow Creek's"; a copy's "(1)"
   is not part of the name.
 - **Couples written as one name, all of them (FIX-59).** The comma reader also takes a second first name off the
   list when nothing else reads ("Josh, Kesi Tanabe": two capitalised words after a known first name that is not a

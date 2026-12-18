@@ -144,13 +144,13 @@ arranging.
 > `depositMod()` convention, never a top-level `.then` assigning a module-scope
 > array — that leaves a window at boot where every widget is refused.
 
-### 7 · The first-run greeting, and Allie's org — `fc4b22e`, `2380a4b`
+### 7 · The first-run greeting, and the pilot director's org — `fc4b22e`, `2380a4b`
 `shared.jsx`, `App.jsx`, `db.js`, `server.js`. **23 assertions**
 (`tests/build94-welcome.test.js`).
 
 A new organisation's first sign-in is the one moment the product gets to say
 "this is yours" before it says anything else. `FirstRunWelcome` carries only the
-org's own record. `org_justinsplace` — Allie's, equine-assisted services — was
+org's own record. `the pilot equine org` — the pilot director's, equine-assisted services — was
 provisioned on prod with the `horse` motif and a first-run welcome armed.
 
 > **Do not break:** **"already welcomed" is the DEFAULT and being greeted is the
@@ -163,7 +163,7 @@ provisioned on prod with the `horse` motif and a first-run welcome armed.
 > DEFAULT` after it is the fix, not belt-and-braces. The test **pins the
 > animation names**, so confetti cannot arrive without changing that line.
 >
-> **Allie's org holds sample data under a real organisation's name.**
+> **the pilot director's org holds sample data under a real organisation's name.**
 > *(BUILD-96 Part 2 is the clearing of it.)*
 
 ---

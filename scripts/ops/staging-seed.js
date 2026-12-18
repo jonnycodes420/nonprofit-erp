@@ -66,7 +66,7 @@ const FIXTURE_FILES = ["jp-gift-history-287.xlsx", "jp-dinner-gifts-106.xlsx", "
 const FIXTURE_ANSWERS = { "jp-dinner-gifts-106.xlsx": { eventName: "Finding Joy Dinner", eventDate: "2026-10-22", useEventDate: false, pledgeDue: "event" } };
 // Twelve made-up people for the walk org. Invented here; .invalid never delivers.
 const WALK_PEOPLE = ["Marisol Vantreese", "Odell Brightwater", "Pernille Ashcombe", "Tobiah Quenneville", "Wrenna Halloway", "Caspian Delacroix-Moor",
-  "Ines Fairweather", "Laszlo Underhill", "Philippa Rookwood", "Desmond Okonkwo-Lisle", "Hester Vanderpool", "Rufus Tallgrass"];
+  "Ines Fairweather", "Laszlo Underhill", "Philippa Rookwood", "Desmond Okonkwo-Lisle", "Hester Valdane", "Rufus Tallgrass"];
 
 const norm = s => String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase();
 
