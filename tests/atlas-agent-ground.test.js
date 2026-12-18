@@ -264,7 +264,7 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(/Retention/.test(said[1].join(" ")) && /Retention/.test(said[2].join(" ")), "and a retention briefing is answered from the Reports figure", said.slice(1, 3));
     ok(none.left.spent === true && SPENT.test(none.left.sentence), "the panel shows the same sentence before she asks", none.left);
     const BUD = require("../server/org/aiBudget"), nearly = Math.round(BUD.DAILY_TOKENS() * 0.95), low = await at(nearly, ["Who gave over $10,000?", "Brief me on Rowena Blackthorn"]);
-    ok(low.out[0].calls.length === 0 && low.out[0].req.lines.some(l => /nearly used up \(5% left, kept for briefings\)/.test(l.line)) && low.out[1].calls.length > 0 && !low.out[1].req.lines.some(l => /budget/.test(l.line)), "nearly spent: the rest is kept for briefings", low.out.map(r => r.req.lines.map(l => l.line)));
+    ok(low.out[0].calls.length === 0 && low.out[0].req.lines.some(l => /nearly used up \(5% left, kept for briefings\)/.test(l.line)) && !low.out[1].req.lines.some(l => /budget/.test(l.line)) && /Rowena Blackthorn .*has given \$850/.test(low.out[1].req.lines.map(l => l.line).join(" ")), "nearly spent: the rest is kept for briefings (ATLAS-27: a person's briefing is code's, whole, and spends none of it)", low.out.map(r => r.req.lines.map(l => l.line)));
     const h = await ask(tok, "Lucius stopped by this morning and seemed well", [() => use("hand_back", { reason: "something happened" })]);
     ok(h.calls.length === 1 && h.status < 300 && !(h.a && h.a.type === "agent"), "something that happened goes to the usual path", h.req.lines);
     const t = await ask(tok, "Log a call with Odessa Varnell, we talked about the reading room", [() => use("hand_back", { reason: "x" })]);
