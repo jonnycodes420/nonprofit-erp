@@ -717,9 +717,10 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
           {isTeam&&<div data-testid="dp-move-stage" style={{marginBottom:12}}>
             <div style={{marginTop:9,fontSize:11.5,color:T.ink3,lineHeight:1.55}} data-testid="dp-ask-suggest">
               {/* FIX-24 2c: The Ask says the same next step as the rail; the
-                  stage's general advice only when there is no open step. */}
+                  stage's general advice only when there is no open step. FIX-66 item 4: it is the open step,
+                  never a second "Next" line (the profile has one, thank first while a gift waits). */}
               {dpItems.length>0&&dpItems[0].nextStep?.label
-                ?`Next step: ${proposalsKnown?stepAgainstProposals(dpItems[0].nextStep.label,openProposals.length).label:dpItems[0].nextStep.label}.`
+                ?`Open step: ${proposalsKnown?stepAgainstProposals(dpItems[0].nextStep.label,openProposals.length).label:dpItems[0].nextStep.label}.`
                 :STAGE_ACTION[donor.stage||"cultivate"]}
             </div>
             {(() => {

@@ -34,6 +34,8 @@ const GRID = COLS.map(c => c.w).join(" ") + " 64px";
 // POLISH-13 item 6: the Name column stays in view while the row scrolls sideways.
 const NAME_STICKY = { position: "sticky", left: 0, zIndex: 1 };
 const STAGES = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapsed"];
+// FIX-66 item 4: what holds the ask, in two words (shared/numbers/nextMove.js).
+const heldWord = m => (m && m.move === "check" ? "Confirm first" : m && m.move === "wait" ? "Note first" : "Thank first");
 const sel = { padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 9, fontSize: 12, background: T.white, color: T.ink };
 const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.white, cursor: "pointer" };
 const quiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12, color: T.ink2, cursor: "pointer" };
@@ -239,7 +241,8 @@ export function Top100View({ isReadOnly, onNavigate }) {
                   options={[...(r.stage ? [] : [{ value: "", label: "Not placed" }]), ...STAGES.map(s => ({ value: s, label: stageName(s) }))]} onSave={saveStage(r)}
                   display={r.stage ? stageName(r.stage) : <span style={{ color: T.ink3 }}>Not placed</span>} />
                 <InlineCell kind="money" label={`${r.name}'s ask`} testid="top100-ask" disabled={isReadOnly} value={r.askCents} placeholder="50,000" onSave={saveAsk(r)}
-                  display={r.askCents != null ? <strong>{fmtFull(r.askCents / 100)}</strong> : <span style={{ color: T.ink3 }}>Not set</span>} />
+                  display={r.askCents != null ? <span title={r.move && r.move.line ? r.move.line : undefined}>{r.move && r.move.askHeld ? <span data-testid="top100-ask-held">{heldWord(r.move)} · <span style={{ color: T.ink3 }}>{fmtFull(r.askCents / 100)} waits</span></span> : <strong>{fmtFull(r.askCents / 100)}</strong>}</span>
+                    : r.move && r.move.askHeld ? <span data-testid="top100-ask-held" style={{ color: T.ink3 }}>{heldWord(r.move)}</span> : <span style={{ color: T.ink3 }}>Not set</span>} />
                 <InlineCell kind="date" label={`${r.name}'s ask-by day`} testid="top100-askby" disabled={isReadOnly} value={r.askBy} onSave={saveAskBy(r)}
                   display={r.askBy ? dayLabel(r.askBy) : <span style={{ color: T.ink3 }}>Not set</span>} />
                 <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>

@@ -46,7 +46,11 @@ async function majorNext(query, orgId, today, limit = 3) {
   });
   rows.sort((a, b) => (a.when && b.when ? (a.when < b.when ? -1 : a.when > b.when ? 1 : 0) : a.when ? -1 : b.when ? 1 : 0)
     || ((b.ask ? b.ask.cents : 0) - (a.ask ? a.ask.cents : 0)) || String(a.name).localeCompare(String(b.name)));
-  return rows.slice(0, limit).map(r => ({
+  // FIX-66 item 4: the person's one next move (shared/numbers/nextMove.js). Thank first holds the ask on this card too.
+  const top = rows.slice(0, limit), NM = require("../../shared/numbers/nextMove");
+  const reads = await NM.readsFor(query, orgId, top.map(r => r.donorId), today);
+  return top.map(r => ({
+    ...(() => { const m = NM.nextMove({ ...(reads.get(r.donorId) || {}), proposalCents: r.ask ? r.ask.cents : null }); return { held: m.askHeld, heldMove: m.askHeld ? m.move : null, moveLine: m.proposalLine }; })(),
     donorId: r.donorId, name: r.name, stage: r.stage,
     askCents: r.ask ? r.ask.cents : null, askStage: r.ask ? r.ask.stageLabel : null, closeOn: r.ask ? r.ask.closeOn : null,
     move: r.move ? r.move.label : null, moveDue: r.move ? r.move.due : null,

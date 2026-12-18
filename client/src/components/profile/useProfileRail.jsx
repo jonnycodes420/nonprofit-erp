@@ -29,7 +29,9 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
   // ── PROFILE-2 Part 3 · three nodes that move on a phone: the next move and
   // the rail's Next step and Open pledge sit above the tabs at 390.
   const railNextNode=<div data-testid="dp-next" style={{display:"flex",flexDirection:"column",gap:10}}>
-              <h4 style={RAIL_LABEL}>Next step</h4>
+              {/* FIX-66 item 4: ONE Next line on the profile. While a gift waits for thanks the main column's line is the
+                  Next (thank first, shared/numbers/nextMove.js); the rail's open step comes after it and says so. */}
+              <h4 style={RAIL_LABEL} data-testid="dp-next-label">{afterMove&&afterMove.thank&&dpItems.length>0?(dpItems.every(thankStep)?"The thank-you":"After the thank-you"):"Next step"}</h4>
               {dpItems.length>0?(
                 <div data-testid="dp-open-items" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+(dpItems.some(x=>x.overdue)?T.gold500:T.greenDk),borderRadius:10,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
                   {dpThread?.snoozedUntil&&<div style={{fontSize:11,color:T.ink3}}>Set aside until {displayDateShort(dpThread.snoozedUntil,new Date())}</div>}
@@ -44,7 +46,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                             {ag.changed&&<div data-testid="dp-step-agree" style={{fontSize:12.5,color:T.ink3,lineHeight:1.5,marginBottom:4}}>{ag.why}</div>}
                           </>;
                         })()}
-                        {it.suggestedAsk&&<SuggestedAskLine ask={it.suggestedAsk} style={{marginBottom:4}}/>}
+                        {it.suggestedAsk&&!(afterMove&&afterMove.thank)&&<SuggestedAskLine ask={it.suggestedAsk} style={{marginBottom:4}}/>}
                         <div style={{fontSize:13,color:T.ink3,lineHeight:1.5}}>
                           {/* POLISH-2: lateness is said once. A late step reads "2 days
                               late", not that plus "day 4" plus "Overdue Oct 10". */}
