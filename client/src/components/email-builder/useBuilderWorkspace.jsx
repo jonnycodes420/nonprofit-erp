@@ -350,7 +350,7 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
       sendsFrom={extra && extra.sendsFrom} who={extra && extra.who} checks={preview.checks} />
   );
   const right = (emailSettings, extra = null) => (
-    <RightPane html={preview.html} selectedIndex={b.selected} frameRef={frameRef} sel={sel} tab={rightTab} onTab={setRightTab} labels={labels}
+    <RightPane look={preview.look || "classic"} html={preview.html} selectedIndex={b.selected} frameRef={frameRef} sel={sel} tab={rightTab} onTab={setRightTab} labels={labels}
       settingsProps={settingsProps} emailSettings={emailSettings} readOnly={readOnly} part={selPart} path={path} thisEmail={thisEmail(extra)} />
   );
   const crumb = (

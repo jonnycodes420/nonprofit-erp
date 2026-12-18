@@ -130,7 +130,9 @@ export default function CampaignEditor({
   const scheduleOn = !!form.scheduledAt;
   const pastTime = scheduleOn && new Date(form.scheduledAt).getTime() <= Date.now();
   const blockers = preview.problems || [];
-  const sendReason = aud == null ? "Counting who it goes to…" : aud.blocked || (blockers.length ? "Fix what the checks list before this can go." : null);
+  // DONOR-3 item 4: a receipt line that can't be true holds Send, and Send says why in its own words.
+  const receiptHold = (preview.checks || []).find(c => c.key === "receipt" && c.state === "block");
+  const sendReason = aud == null ? "Counting who it goes to…" : (receiptHold ? receiptHold.sentence : aud.blocked || (blockers.length ? "Fix what the checks list before this can go." : null));
   const primary = readOnlySent ? { label: "Duplicate to edit", onClick: onDuplicate, testid: "duplicate-to-edit", disabled: isReadOnly }
     : !isAdmin ? (form.status === "awaiting_approval"
         ? { label: "Waiting for approval", disabled: true, reason: "Waiting for an admin to approve it.", onClick: () => {} }

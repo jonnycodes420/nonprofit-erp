@@ -14,7 +14,7 @@ import { T, Spin } from "../shared";
 import { apiFetch } from "../../api";
 import { Figure } from "../Figure";
 import { Sec, Segmented, paneInput, paneBtn, paneNote, paneLabel } from "./controls";
-import { LOOKS, LOOK_LABEL, LOOK_SENTENCE } from "../../../../shared/emailLooks.js";
+import { LOOKS, LOOK_LABEL, LOOK_SENTENCE, lookPalette, lookHeadline } from "../../../../shared/emailLooks.js";
 
 const SIZE = [{ id: "S", label: "S" }, { id: "M", label: "M" }, { id: "L", label: "L" }];
 const ALIGN = [{ id: "left", label: "Left" }, { id: "center", label: "Centre" }];
@@ -24,8 +24,8 @@ const STATE = {
   block: { mark: "✕", color: T.ink, label: "Holds Send" },
   none: { mark: "–", color: T.ink3, label: "Not in this email" },
 };
-// The look swatches: each look's page and card, small.
-const SWATCH = { classic: ["#f0ede6", "#ffffff"], evening: ["#e9e4db", "#1f1714"], morning: ["#f6f2eb", "#fffdf9"], editorial: ["#f3f0ea", "#ffffff"], bold: ["#efece6", "#ffffff"] };
+// The look swatches: each look's page and card, small, read from the one palette the email renders with.
+const SWATCH = Object.fromEntries(LOOKS.map(id => [id, [lookPalette(id).page, lookPalette(id).card]]));
 
 // Who it sends from: the org's sending identity, in its one sentence (FromLine's).
 export function useSendsFrom(given = null) {
@@ -39,11 +39,12 @@ export function whoOfAudience(seg) {
   if (!aud) return null;
   const cannot = aud.total - aud.sendable;
   return { count: aud.sendable, noun: aud.noun, source: seg.whoSource || null, cannotCount: cannot,
-    reasons: aud.groups.map(g => g.sentence.replace(/^[\d,]+ /, "")).join("; ") };
+    reasons: aud.groups.map(g => g.sentence).join(", ") };   // each with its own count: "14 have no email address, 1,105 wait until…"
 }
 
 // THE HEADLINE: its words, its gold italic part, size, alignment, and three shorter ones.
-export function HeadlineSettings({ b, set, say, readOnly }) {
+export function HeadlineSettings({ b, set, say, readOnly, look = "classic" }) {
+  const lookAlign = lookHeadline(look).align || "center";   // what the email does when the headline sets nothing
   const [ask, setAsk] = useState(null);   // { loading } | { options, sentence, source }
   const shorter = async () => {
     setAsk({ loading: true });
@@ -68,12 +69,12 @@ export function HeadlineSettings({ b, set, say, readOnly }) {
           <div><div style={{ ...paneLabel, marginBottom: 5 }}>Size</div>
             <Segmented testid="headline-size" label="Size" options={SIZE} value={b.headSize || "M"} onChange={v => set({ headSize: v === "M" ? undefined : v }, "headSize")} /></div>
           <div><div style={{ ...paneLabel, marginBottom: 5 }}>Align</div>
-            <Segmented testid="headline-align" label="Align" options={ALIGN} value={b.headAlign || "center"} onChange={v => set({ headAlign: v === "center" ? undefined : v }, "headAlign")} /></div>
+            <Segmented testid="headline-align" label="Align" options={ALIGN} value={b.headAlign || lookAlign} onChange={v => set({ headAlign: v === lookAlign ? undefined : v }, "headAlign")} /></div>
         </div>
       </Sec>
       {!readOnly && (
         <Sec>
-          <button type="button" data-testid="headline-ask" style={{ ...paneBtn, width: "100%", whiteSpace: "nowrap" }} onClick={shorter} disabled={!!(ask && ask.loading) || !String(b.heading || "").trim()}
+          <button type="button" data-testid="headline-ask" style={{ ...paneBtn, width: "100%", whiteSpace: "nowrap", fontSize: 12, padding: "8px 8px", overflow: "hidden", textOverflow: "ellipsis", boxSizing: "border-box" }} onClick={shorter} disabled={!!(ask && ask.loading) || !String(b.heading || "").trim()}
             title={!String(b.heading || "").trim() ? "Write a headline first" : ask && ask.loading ? "Steward is drafting" : "Three shorter versions of your headline; nothing changes until you pick one"}>
             ✨ Ask Steward for three shorter headlines
           </button>

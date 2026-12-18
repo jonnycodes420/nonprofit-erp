@@ -26,10 +26,14 @@ const ICON = {
   signature: "sign", divider: "line", stats: "number", giftsummary: "gift", event: "calendar", givingpage: "heart", video: "play",
   columns: "columns", box: "frame", social: "link", code: "code",
 };
-const NAME = {
-  image: "Photo", photos2: "Two photos", quote: "Quote", divider: "Line", stats: "Numbers", giftsummary: "Their gift", event: "Event",
-  givingpage: "Giving page", video: "Video", columns: "Columns", box: "Box", social: "Social links", code: "Code", signature: "Signature",
+// One name per kind of block: the Add tab's tiles and the Layers tab read this same table
+// (client/src/components/email-builder/Panes.jsx), so a block is never called two things.
+export const BLOCK_NAME = {
+  richtext: "Text", image: "Image", photos2: "Two photos", quote: "Quote", divider: "Divider", stats: "Stats", giftsummary: "Gift summary", event: "Event",
+  givingpage: "Giving page", video: "Video", columns: "Columns", box: "Box", social: "Social", code: "Code", signature: "Signature", button: "Button",
+  hero: "Opening", list: "List",
 };
+const NAME = BLOCK_NAME;
 
 // A block's name and its grey detail, as a person would say them.
 export function blockLayerName(b, { firstLetter = false } = {}) {
@@ -46,7 +50,7 @@ export function blockLayerName(b, { firstLetter = false } = {}) {
     case "button": return { name: b.action === "give" ? "Give button" : `${short(b.label, 18) || "Read more"} button`, detail: b.action === "give" ? short(b.label, 22) : "" };
     case "signature": return { name: "Signature", detail: short(b.name) };
     case "quote": return { name: "Quote", detail: short(b.attribution || b.text) };
-    case "image": return { name: "Photo", detail: short(b.alt) };
+    case "image": return { name: NAME.image, detail: short(b.alt) };
     case "box": return { name: "Box", detail: `${(b.children || []).length} part${(b.children || []).length === 1 ? "" : "s"}` };
     case "photos2": return { name: "Two photos", detail: `${(b.images || []).filter(x => x && x.src).length} photos` };
     default: return { name: NAME[b.type] || b.type, detail: "" };

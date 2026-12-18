@@ -218,7 +218,10 @@ export function BlockSettings({ b, set, setStyle, pick, events = [], pages = [],
       <Row label="Spacing"><Slider value={b.spacing == null ? 8 : b.spacing} min={LIMITS.spacing[0]} max={LIMITS.spacing[1]} label="Space above and below" testid="block-divider-spacing" onChange={v => set({ spacing: v == null || v === 8 ? undefined : v }, "sp")} /></Row>
     </Sec>;
     case "giftsummary": return <Sec title="Gift summary">
-      <div style={paneNote}>Each person's own gift: its amount, date and fund, filled when it goes. Somebody with no gift sees nothing here. Type its heading in the email.</div></Sec>;
+      <div style={paneNote}>Each person's own gift: its amount, date and fund, filled when it goes. Somebody with no gift sees nothing here. Type its heading in the email.</div>
+      {/* DONOR-3 item 4: the receipt line prints only when it is true (legal name, a real EIN, the receipt address). */}
+      <Row label="Print the receipt line"><Switch on={b.receiptLine === true} label="Print the receipt line" testid="block-receipt-line" onChange={v => set({ receiptLine: v ? true : undefined }, "receiptLine")} /></Row>
+      <div style={{ ...paneNote, marginTop: 4 }}>&ldquo;No goods or services were provided&hellip;&rdquo; with your legal name and EIN, from Settings, Tax receipts. Until those are filled in, Send waits.</div></Sec>;
     case "signature": return <>
       <Sec title="Signature" testid="block-signature">
         <label style={{ ...paneNote, display: "block" }} htmlFor="blk-sig-name">Signed by</label>

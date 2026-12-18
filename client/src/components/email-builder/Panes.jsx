@@ -17,6 +17,7 @@ import { BlocksTab } from "./BlocksTab";   // BUILDER-2B
 import { SaveAsBlock } from "./SaveAsBlock";   // BUILDER-2B
 import { LayersTab } from "./LayersTab";   // DONOR-3 item 1
 import { HeadlineSettings } from "./EmailPanel";   // DONOR-3 item 2
+import { BLOCK_NAME } from "../../../../shared/emailLayers.js";
 
 // The tiles, in the order the mockup reads, each named as a person would.
 // `list` is the List tile: a text block that starts as a list.
@@ -28,6 +29,8 @@ const TILE = {
   // BUILDER-2B: the full builder's blocks (shared/emailMoreBlocks.js).
   columns: { name: "Columns", ic: "▥" }, box: { name: "Box", ic: "▢" }, social: { name: "Social", ic: "◍" }, code: { name: "Code", ic: "</>" },
 };
+// DONOR-3: one name per kind of block, the same one the Layers tab shows (header stays "Logo": the tile adds the logo band).
+for (const k of Object.keys(TILE)) if (k !== "header" && BLOCK_NAME[k]) TILE[k].name = BLOCK_NAME[k];
 const ORDER = ["richtext", "image", "button", "divider", "columns", "signature", "giftsummary", "social", "box", "event", "givingpage", "video", "stats", "quote", "list", "hero", "photos2", "header", "code"];
 // BUILDER-2B: the tiles a person may add, in that order, for both the
 // Elements tab and the floating "+": [{ k, def, name, list }].
@@ -109,7 +112,7 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
 // email's own settings, shown when nothing is selected.
 // DONOR-3: part = the selected layer's part ("heading", a paragraph's index…); path = its
 // name as the Layers tab says it ("Opening › Headline"); thisEmail = the always part.
-export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labels, settingsProps, emailSettings, readOnly, part = null, path = null, thisEmail = null }) {
+export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labels, settingsProps, emailSettings, readOnly, part = null, path = null, thisEmail = null, look = "classic" }) {
   const headline = sel && sel.type === "hero" && part === "heading";
   return (
     <>
@@ -120,7 +123,7 @@ export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labe
           <div style={{ ...paneLabel, padding: "12px 16px 0" }}>Selected</div>
           <div data-testid="rail-layer-name" style={{ padding: "2px 16px 0", fontSize: 13, fontWeight: 700, color: T.ink }}>{(path && path.length ? path : ["Opening", "Headline"]).join(" › ")}</div>
           <fieldset disabled={readOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-            <HeadlineSettings b={sel} set={settingsProps.set} say={settingsProps.say || (() => {})} readOnly={readOnly} />
+            <HeadlineSettings b={sel} look={look} set={settingsProps.set} say={settingsProps.say || (() => {})} readOnly={readOnly} />
           </fieldset>
         </div>
       ) : sel ? (

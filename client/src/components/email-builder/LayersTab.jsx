@@ -103,8 +103,8 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
             </button>
           ) : <span style={{ width: 12, flexShrink: 0 }} />}
           <span style={{ color: on ? T.green : T.ink3, lineHeight: 0 }}><LayerIcon name={n.icon} /></span>
-          <span style={{ fontWeight: n.kind === "section" || (n.kind === "block" && depth === 0) ? 600 : 500, textDecoration: dim ? "line-through" : "none", overflow: "hidden", textOverflow: "ellipsis" }}>{n.name}</span>
-          {n.detail && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.detail}</span>}
+          <span style={{ fontWeight: n.kind === "section" || (n.kind === "block" && depth === 0) ? 600 : 500, textDecoration: dim ? "line-through" : "none", flexShrink: 0 }}>{n.name}</span>
+          {n.detail && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.detail}</span>}   {/* the name never truncates; the detail gives way */}
           <span style={{ flex: 1 }} />
           {n.locked && <span title="From Brand: changes everywhere at once" aria-label="Locked, from Brand" data-testid="layer-lock" style={{ color: T.gold, lineHeight: 0 }}><LayerIcon name="lock" size={13} /></span>}
           {canHide && !readOnly && (
