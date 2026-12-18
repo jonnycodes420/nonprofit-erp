@@ -71,10 +71,12 @@ async function ask(tok, text, followsId, steps = []) {
 
 // ── THE FIXTURE ─────────────────────────────────────────────────────────────
 const addDays = (d, n) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+// Other organizations on the same Steward whose names are words she types ("Fundraising shows $X"): staging has dozens.
+const OTHERS = [["org_a27_fr", "Fundraising Two"], ["org_a27_fin", "Finance Fixture"]];
 async function clear() {
   const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE column_name='org_id' AND table_schema='public' AND table_name <> 'orgs'`)).map(r => r.table_name);
   for (let pass = 0; pass < 3; pass++) for (const t of tables) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
+  await q(`DELETE FROM orgs WHERE id = ANY($1::text[])`, [[ORG, ...OTHERS.map(o => o[0])]]).catch(() => {});
 }
 async function build() {
   await clear();
@@ -84,6 +86,7 @@ async function build() {
   const sys = "'system:test','test'";
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,onboarded_at,ai_enabled,atlas_agent,vocabulary_json)
            VALUES ($1,'Larkspur Commons','atlas27-fixture',1,'active','team','America/New_York',NOW(),NOW() - INTERVAL '4 years',true,false,$2)`, [ORG, JSON.stringify({ fiscal_year_start_month: 7 })]);
+  for (const [id, name] of OTHERS) await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,$2,$3,1,'active','team')`, [id, name, id.replace(/_/g, "-")]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_atlas27',$1,$2,$3,'Odile Marsh','admin')`, [ORG, ADMIN, bcrypt.hashSync("loadtest1234", 4)]);
   // [id, name, kind, [[cents, date, thanked]], erased]
   const P = [
