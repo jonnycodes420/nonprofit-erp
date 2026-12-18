@@ -27,7 +27,11 @@ FIX-66-F8 · Delete a donor: search, tabs and portfolios drop them with no reloa
   Breakdown names any part not posted to the books yet ("$X not posted yet"); the two are the same gifts.
 - F4: delete the gift (its row › Delete) after Undo on its posting, or with it posted: Money in, the month's bar, the
   Breakdown, FY revenue, the person's Lifetime and Reports drop by $10.00.
-- F5: FLEET5
+- F5: Import › a spreadsheet › `tests/fleet/fixtures/w14-soft-credit.csv` (the brief's file was not on disk; this one is
+  written from the defect, made-up names). The preview's Money part lists "Row N: $X from <giver>, soft credit to <name>
+  (already in Steward)"; the People count leaves out people named only as a credit. Commit: the credit is on the existing
+  person matched by email first, then name; no $0 Prospect. Imports › the run's Undo says "Undo removes N gifts, N soft
+  credits, N people", and Undo takes the credits away.
 - F6: Home's Major gifts card, Fundraising › Proposals, the pipeline board, Top 100 (where shown), the profile, This week's
   five and Atlas ("What should I do next with Margaret Chen?") all say thank first while her gift is owed thanks; a
   proposal keeps its amount and says the ask waits; an ask below her last twelve months of giving says so.
@@ -35,7 +39,10 @@ FIX-66-F8 · Delete a donor: search, tabs and portfolios drop them with no reloa
   back." The same on a profile's + Add Gift with $17.17, and inside the app Back or a rail link asks "Leave without saving?
   Your changes will be kept as a draft." Save, or Cancel › Leave without saving, clears it. Card numbers and passwords are
   never kept.
-- F8: FLEET8
+- F8: two tabs. In one, put a person in Trash (or bulk delete): in the other, ⌘K search, Donors, groups, Fundraising ›
+  Portfolios and Pipeline (`/app/fundraising?fr=portfolios`, `?fr=pipeline`) and Top 100 drop them without a reload; Undo
+  brings them back. Delete a gift on a profile: its status line ("thank them for…", "New, gave once"), the Next line and
+  the facets change at once. Delete a saved report: Reports' rail in the other tab drops it.
 
 **Surfaces changed:**
 - Finance: the **Waiting to confirm · not counted** line; Overview, Unrestricted, each fund, Cash on hand and the ledger
@@ -47,7 +54,9 @@ FIX-66-F8 · Delete a donor: search, tabs and portfolios drop them with no reloa
 - Record a gift › More: **Mark as unconfirmed** (admins). The gift row: "Not confirmed · not in any total".
 - Major Gifts proposals, pipeline cards, Top 100, Home's Major gifts card, the profile's one Next line, This week's five, Atlas.
 - Every form in a dialog or an in-place form: drafts and the Leave question.
-- SURFACES8
+- Import preview's Money part (soft-credit lines), its People count and button, and the run's Undo header.
+- Fundraising (Portfolios, asks, Pipeline, Top 100), the profile's status line, Reports' saved list and saved dashboards
+  now update live; Donors and paged lists keep each person once.
 
 **What could break nearby:**
 - A total that used to include an unconfirmed or erased gift drops by it (HONEST-16's and FIX-63's old rule). Expected.
@@ -56,4 +65,7 @@ FIX-66-F8 · Delete a donor: search, tabs and portfolios drop them with no reloa
 - A gift a door wrote with a date after today and no scheduled day used to count today; it counts from its day now.
 - A form that is not a dialog and not wrapped in LeaveGuarded/GiftForm keeps no draft. Button-group fields (Add a donor's
   stage pills) aren't kept.
-- NEARBY8
+- A soft-credit file whose credit names have no email still matches by name, as before; the old DonorImport mapper's "Soft
+  credit to" still finds by name only.
+- With Pipeline or Top 100 open, any person or gift write in the org re-reads that screen (hidden tabs wait until shown).
+- On staging, stale2's §N timing check (Lapsed within 1,500 ms) runs near its limit on main and here alike.

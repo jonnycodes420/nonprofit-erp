@@ -18,16 +18,27 @@ as $0 Prospects; a half-filled form was lost on Reload; a deleted donor stayed i
    Finance's total): the erased line is outside every total now.
 2. **Mark as unconfirmed.** Admin only, in Record a gift › More, and `POST /gifts/:id/mark-unconfirmed`; the server refuses
    staff (403). The row reads "Not confirmed · not in any total".
-3. **Soft credits.** ITEM3
+3. **Soft credits.** The reader had no role for a soft credit's email: "Soft Credit Email" fell through as a second email
+   and was kept as a custom field on the giver, and the credited person was made from the name alone. `shared/giftExtras.js`
+   gained `softCreditEmail`; a credit matches by email, then id, then name, so "Okafor, Daniel" lands on Dan Okafor. The
+   preview lists each credit under its gift (`server/imports/softCreditLines.js`), people named only as a credit are not
+   the file's people, and the Undo header names the soft credits. The fixture `w14-soft-credit.csv` was named in the
+   brief but was nowhere on disk; it was written from the defect, with made-up names, at `tests/fleet/fixtures/`.
 4. **Thank first.** `shared/numbers/nextMove.js` reads mayAsk's hold: a gift waiting to confirm or owed thanks is the move,
    every ask waits, and an ask is never below the last twelve months (a typed one below it says so). The profile has one
    Next line.
 5. **Drafts.** `client/src/lib/formDraft.js`, hooked once in the shared wrappers (modalGuard, formLeave): per org, form and
    person, cleared by the form's save, by "Leave without saving" and at sign-out. Reload, Back and a rail link ask "Leave
    without saving? Your changes will be kept as a draft."
-6. **After a delete.** ITEM6
+6. **After a delete.** Trashing and restoring a person (one or many) skipped the after-change step, so groups, Home and
+   Insights kept counting them; they now run it (`person_trash`, `person_restore`). Major Gifts' portfolios, asks,
+   pipeline and Top 100, the profile's status line and Reports' saved list read through `useLive`; saved reports and
+   dashboards announce a `report` topic. Paged reads keep each id once (`onceById`). Reads outside live: 181 → 175 files.
+   Gift History at $0 and one person three times in Donors were not reproduced; the dedupe is defensive.
 
 **Learned.** A rule that lives in a predicate is only one rule while every total reaches it through the predicate; four
 files had rebuilt MONEY from its parts, and the parts did not grow when MONEY did. Derived tables (`FROM (SELECT g.donor_id,
 g.amount, …) g`) that project columns by name broke when the rule read two new columns: project `g.*` or the rule's columns.
+A predicate that runs per row pays for every function in it: the first DUE ran a regex and a clock per gift and made
+/finance/summary twice as slow on 30,000 people; a text compare and an InitPlan for the cutoff made it as cheap as main's.
 Two surfaces that disagree by a few dollars are usually reading two tables (gifts and the ledger), not two rules.
