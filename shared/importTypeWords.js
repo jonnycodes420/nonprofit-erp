@@ -57,19 +57,27 @@ const readsAsName = r => /[a-z]/i.test(r) && !/^[a-z]{0,3}[-_ ]?\d+$/i.test(Stri
 
 // columnCredits: [{ giftRowId, sheet, line, refs }]; people: the reader's Map.
 // makePerson(name, credit) returns a person object for the Map. Returns the people added.
+// FIX-66 item 3: a credit with the person's email (a Soft Credit Email column) is that person: someone in the file with
+// the email takes it, else the made person carries the email, so Steward matches the one it already has by email
+// (never a new $0 contact for a name spelled another way), and the email is never a custom field on the giver.
 export function softCreditPeople(columnCredits, people, makePerson) {
-  const known = new Set();
+  const known = new Set(), emails = new Set(), nameEmail = new Map();
   for (const p of people.values()) {
-    if (p.name) known.add(nk(p.name));
+    if (p.name) { known.add(nk(p.name)); nameEmail.set(nk(p.name), p.email ? String(p.email).toLowerCase() : null); }
     for (const q of p.people || []) if (q && q.name) known.add(nk(q.name));
     for (const id of [p.externalId, ...(p.ids || []), ...(p.otherIds || [])].filter(Boolean)) known.add(String(id).toLowerCase());
+    if (p.email) emails.add(String(p.email).toLowerCase());
   }
   const added = [];
-  for (const c of columnCredits) for (const ref of c.refs) {
-    const k = nk(ref);
-    if (!k || known.has(k) || known.has(String(ref).toLowerCase()) || !readsAsName(ref)) continue;
+  for (const c of columnCredits) for (const [i, ref] of c.refs.entries()) {
+    const k = nk(ref), em = String((c.emails || [])[i] || "").toLowerCase();
+    if (em && emails.has(em)) continue;
+    // a name in the file with no other email is that person (the settle step reads the name)
+    const sameName = known.has(k) || known.has(String(ref).toLowerCase());
+    if (!k || (sameName && !(em && nameEmail.get(k))) || !readsAsName(ref)) continue;
     known.add(k);
-    const p = makePerson(String(ref).trim(), c);
+    if (em) emails.add(em);
+    const p = makePerson(String(ref).trim(), c, em || null);
     people.set(p.key, p);
     added.push(p);
   }

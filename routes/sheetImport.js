@@ -585,6 +585,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {}, timeZone: (tz || {}).timezone });
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
+  const softOnly = require("../server/imports/softCreditLines").softCreditLines({ u, matches });   // FIX-66 item 3: a line under its gift, not a new person
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.
   require("../shared/importDepositQuestion.js").syncDepositQuestion(u);
@@ -597,7 +598,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-5 (7b): one count of people, read by the button and the People line
   // alike. A person whose question is unanswered is waiting, never a match.
   let newPeople = 0, matchedPeople = 0, waitingPeople = 0;
-  for (const p of u.people) for (const x of matches.get(p.key).members) {
+  for (const p of u.people) for (const x of softOnly.has(p.key) ? [] : matches.get(p.key).members) {
     if (x.status === "matched") matchedPeople++; else if (x.status === "new") newPeople++; else if (x.status === "ambiguous") waitingPeople++;
   }
   const personsNow = (u.counts && u.counts.persons) || 0;
