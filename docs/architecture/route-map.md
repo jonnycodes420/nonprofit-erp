@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1951 routes · 296 screens · 0 Two sources rows
+1953 routes · 296 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1526,6 +1526,8 @@ None.
 | `GET /onboarding/setup/team` | `server/onboard/setupPageRoutes.js` | `server/onboard/setupData.js` team()<br>→ `shared/numbers/giftPerson.js`, `shared/numbers/householdGiving.js`, `shared/numbers/money.js` |
 | `GET /onboarding/setup/voice` | `server/onboard/setupPageRoutes.js` | `server/onboard/setupData.js` voice()<br>→ `shared/numbers/giftPerson.js`, `shared/numbers/householdGiving.js`, `shared/numbers/money.js` |
 | `POST /onboarding/setup/voice` | `server/onboard/setupPageRoutes.js` | `server/insights/store.js` schedule()<br>`server/onboard/setupData.js` levelsFor(), voice(), wordFor()<br>`shared/numbers/householdGiving.js` validAddresseePattern()<br>→ `shared/numbers/fiscalYear.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/households.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js` |
+| `GET /ops/january` | `server/onboard/januaryRoutes.js` | `server/onboard/january.js` latest()<br>→ `shared/numbers/orgTime.js` |
+| `POST /ops/january/recheck` | `server/onboard/januaryRoutes.js` | `server/onboard/january.js` keep(), nyDay(), run()<br>→ `shared/numbers/orgTime.js` |
 | `GET /ops/onboarding` | `server/onboard/opsBoardRoutes.js` | `server/onboard/board.js` board()<br>`server/onboard/guided.js` progressFor() |
 | `GET /ops/onboarding/:orgId` | `server/onboard/opsBoardRoutes.js` | `server/onboard/board.js` one() |
 | `POST /ops/onboarding/:orgId` | `server/onboard/opsBoardRoutes.js` | `server/onboard/board.js` ensureRow(), one(), recompute() |

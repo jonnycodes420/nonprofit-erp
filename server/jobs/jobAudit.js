@@ -85,6 +85,7 @@ const JOB_READS_ONLY = {
   numberCheckNightly:     "reads every screen's numbers and records which disagree; it changes none",
   opsBoardRefresh:        "recomputes Steward's own /ops board",
   onboardingRecompute:    "recomputes where each new org is in its setup, for Steward's own board",
+  januaryChecks:          "ONBOARD-6: reads each paying org's January 1 readiness and keeps one run for Steward's own /ops card; changes no org's data and sends nothing",
   orgSummaryCheck:        "compares each org's stored summary with a fresh count and stores the fresh one",
   refreshStoredDrift:     "recomputes who is drifting from gifts already on file",
   reengageSnapshot:       "keeps the day's re-engage list, once per org a day",

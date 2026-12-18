@@ -239,19 +239,32 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
 
   // ── §2 · NO BOX, NO NAME, NO SIGNATURE ─────────────────────────────────
   const sha = pageA.body.order.sha256;
-  const noBox = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", sha256: sha });
+  const noBox = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: "Marigold Petrakis", title: "Development Director", sha256: sha });
   // ORDER-5 item 2: each of the three boxes is required; the Agreement box alone missing still refuses.
-  const noAgreement = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", boxes: { renewal: true, charge: true }, sha256: sha });
-  const noCharge = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", boxes: { agreement: true, renewal: true }, sha256: sha });
-  const oldAgree = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "Development Director", agree: true, sha256: sha });
-  const noName = await pub("POST", `/public/start/${tokA}/sign`, { name: " ", title: "Development Director", boxes: ALL, sha256: sha });
-  const noTitle = await pub("POST", `/public/start/${tokA}/sign`, { name: "Marigold Petrakis", title: "", boxes: ALL, sha256: sha });
+  const noAgreement = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: "Marigold Petrakis", title: "Development Director", boxes: { renewal: true, charge: true }, sha256: sha });
+  const noCharge = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: "Marigold Petrakis", title: "Development Director", boxes: { agreement: true, renewal: true }, sha256: sha });
+  const oldAgree = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: "Marigold Petrakis", title: "Development Director", agree: true, sha256: sha });
+  const noName = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: " ", title: "Development Director", boxes: ALL, sha256: sha });
+  const noTitle = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: "Marigold Petrakis", title: "", boxes: ALL, sha256: sha });
+  // ONBOARD-6 item 7: the signer's mobile is required, a 10-digit US number; the billing contact's phone is not asked.
+  const signAs = phone => pub("POST", `/public/start/${tokA}/sign`, { ...(phone === undefined ? {} : { phone }), name: "Marigold Petrakis", title: "Development Director", boxes: ALL, sha256: sha });
+  const noPhone = await signAs(undefined), blankPhone = await signAs("   "), shortPhone = await signAs("555-0142"), wordPhone = await signAs("call the office"), longPhone = await signAs("+44 20 7946 0958");
   const sigs0 = (await q(`SELECT COUNT(*)::int n FROM order_signatures WHERE org_id=$1`, [ORG_A]))[0].n;
   ok("§2 ORDER-5: without the Agreement box (the other two ticked), without the charge box, or with main's one \"agree\" it refuses",
     noAgreement.status === 400 && noAgreement.body.error === "agree_required" && (noAgreement.body.missing || []).join() === "agreement"
     && noCharge.status === 400 && (noCharge.body.missing || []).join() === "charge" && oldAgree.status === 400, { noAgreement: noAgreement.body, noCharge: noCharge.body, oldAgree: oldAgree.status });
   ok("§2 without the box, a name or a title it refuses, and nothing is stored", noBox.status === 400 && noBox.body.error === "agree_required"
     && noName.status === 400 && noName.body.error === "name_required" && noTitle.status === 400 && sigs0 === 0, { noBox: noBox.body, noName: noName.body, sigs0 });
+
+  ok("§2 ONBOARD-6: no mobile, a blank one, seven digits, words or a number from abroad are refused, saying what is wanted, and nothing is stored",
+    [noPhone, blankPhone, shortPhone, wordPhone, longPhone].every(r => r.status === 400 && r.body.error === "phone_required" && r.body.field === "phone")
+    && /Type your mobile number/.test(noPhone.body.message) && /Type your mobile number/.test(blankPhone.body.message)
+    && /10-digit US number/.test(shortPhone.body.message) && /10-digit US number/.test(longPhone.body.message) && sigs0 === 0,
+    { noPhone: noPhone.body, shortPhone: shortPhone.body, longPhone: longPhone.body, sigs0 });
+  const pageSrc = require("fs").readFileSync(require("path").join(__dirname, "../client/src/pages/order/OrderView.jsx"), "utf8");
+  ok("§2 ONBOARD-6: the order page labels it \"Your mobile number\" with the one sentence under it, and the billing contact has no phone box",
+    /label="Your mobile number"/.test(pageSrc) && pageSrc.includes("We'll only use this to reach you about your account, like billing or anything urgent. Never for marketing.")
+    && !/id="order-billingPhone"/.test(pageSrc) && !/label="Phone"/.test(pageSrc));
 
   // ── §3 · THE SIGNATURE IS THE RECORD ───────────────────────────────────
   const from3 = seen.length, mail3 = sink.captured.length;
@@ -297,7 +310,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   ok("§3 ORDER-5: the signed PDF carries the form's fields, the boxes, Steward's signature line and the Agreement's full text after the order",
     text.includes("14 Bridle Path") && text.includes("books@alder-riding.example") && text.includes("[x]") && text.includes("For Steward Software LLC")
     && /CUSTOMER AGREEMENT \(VERSION /.test(text) && text.indexOf("CUSTOMER AGREEMENT (VERSION") > text.indexOf(g.snapshot.total.amount) && /\| ?Up to 2,500/.test(text), { sample: text.slice(-600) });
-  const again = await pub("POST", `/public/start/${tokA}/sign`, { name: "Someone Else", title: "Nobody", boxes: ALL, sha256: sha });
+  const again = await pub("POST", `/public/start/${tokA}/sign`, { phone: "(859) 555-0142", name: "Someone Else", title: "Nobody", boxes: ALL, sha256: sha });
   ok("§3 signing again only re-opens the card step; the record is not replaced", again.status === 200
     && (await q(`SELECT COUNT(*)::int n FROM order_signatures WHERE org_id=$1`, [ORG_A]))[0].n === 1, again.body);
 
@@ -312,7 +325,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   // Cedar: yearly with a $500 setup fee. Sign, then Stripe says the card went in.
   const pageC = await pub("GET", `/public/start/${tokenOf(madeC.body.url)}`);
   const from5 = seen.length;
-  const signedC = await pub("POST", `/public/start/${tokenOf(madeC.body.url)}/sign`, { name: "Tobias Wren", title: "Board Chair", boxes: ALL, sha256: pageC.body.order.sha256, billingName: "Prue Ashdown", billingEmail: "accounts@cedar-hollow.example" });
+  const signedC = await pub("POST", `/public/start/${tokenOf(madeC.body.url)}/sign`, { phone: "(859) 555-0142", name: "Tobias Wren", title: "Board Chair", boxes: ALL, sha256: pageC.body.order.sha256, billingName: "Prue Ashdown", billingEmail: "accounts@cedar-hollow.example" });
   const csC = seen.slice(from5).filter(r => r.url === "/v1/checkout/sessions").pop();
   const [gC] = await q(`SELECT first_charge_at FROM order_signatures WHERE org_id=$1`, [ORG_C]);
   ok("§5 yearly: the price is per year, the trial ends 14 days on, and the setup fee is not on today's Checkout", signedC.status === 200 && csC
@@ -352,12 +365,12 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const seenB = await pub("GET", `/public/start/${tokB}`);   // she opens it: $199
   const edit = await api("PATCH", `/admin/start-links/${madeB.body.id}/order`, sup, { order: { ...ORDER_B, price: "249" } });
   ok("§4 Jonathan edits the open order: version 2, the same link", edit.status === 200 && edit.body.version === 2, edit.body);
-  const stale = await pub("POST", `/public/start/${tokB}/sign`, { name: "Odette Lin", title: "Director", boxes: ALL, sha256: seenB.body.order.sha256 });
+  const stale = await pub("POST", `/public/start/${tokB}/sign`, { phone: "(859) 555-0142", name: "Odette Lin", title: "Director", boxes: ALL, sha256: seenB.body.order.sha256 });
   ok("§4 her page from before the edit can't be signed: \"This order was updated on …\", and the new one comes back",
     stale.status === 409 && stale.body.error === "order_changed" && /^This order was updated on \w{3} \d{1,2}, \d{4} at .+ ET\. Read the new one and sign it\.$/.test(stale.body.message)
     && stale.body.order && stale.body.order.snapshot.lines[0].amount === "$249 / month" && stale.body.order.updatedOn
     && (await q(`SELECT COUNT(*)::int n FROM order_signatures WHERE org_id=$1`, [ORG_B]))[0].n === 0, stale.body);
-  const fresh = await pub("POST", `/public/start/${tokB}/sign`, { name: "Odette Lin", title: "Director", boxes: ALL, sha256: stale.body.order.sha256 });
+  const fresh = await pub("POST", `/public/start/${tokB}/sign`, { phone: "(859) 555-0142", name: "Odette Lin", title: "Director", boxes: ALL, sha256: stale.body.order.sha256 });
   const [gB] = await q(`SELECT order_version, snapshot FROM order_signatures WHERE org_id=$1`, [ORG_B]);
   ok("§4 she signs the new one: version 2 at $249 is what is stored", fresh.status === 200 && gB && gB.order_version === 2 && gB.snapshot.lines[0].cents === 24900 && gB.snapshot.version === 2, gB);
   const editSigned = await api("PATCH", `/admin/start-links/${madeB.body.id}/order`, sup, { order: { ...ORDER_B, price: "99" } });
@@ -389,7 +402,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && sent6[0].html.includes(madeD.body.url), sent6.map(m => ({ to: m.to, subject: m.subject })));
   const pageD = await pub("GET", `/public/start/${tokenOf(madeD.body.url)}`);
   const from6 = seen.length;
-  const signD = await pub("POST", `/public/start/${tokenOf(madeD.body.url)}/sign`, { name: "Rafe Okonkwo", title: "Executive Director", boxes: ALL, sha256: pageD.body.order.sha256 });
+  const signD = await pub("POST", `/public/start/${tokenOf(madeD.body.url)}/sign`, { phone: "(859) 555-0142", name: "Rafe Okonkwo", title: "Executive Director", boxes: ALL, sha256: pageD.body.order.sha256 });
   ok("§6 the paying org signs: no Checkout, no second subscription, the link is done", signD.status === 200 && signD.body.completed === true && !signD.body.checkoutUrl
     && seen.slice(from6).filter(r => r.method === "POST").length === 0
     && (await q(`SELECT status FROM start_links WHERE id=$1`, [madeD.body.id]))[0].status === "completed", signD.body);
@@ -431,7 +444,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     sE && sE.figures.billing === "yearly" && sE.figures.yearlyCents === 178800 && sE.figures.monthlyCents === 14900 && sE.figures.priceCents === 178800 && sE.figures.interval === "year"
     && Date.parse(sE.figures.firstChargeAt) === noonE && new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", hour12: false }).format(new Date(noonE)) === "12", sE && sE.figures);
   const from7 = seen.length;
-  const signE = await pub("POST", `/public/start/${sendE1.body.token}/sign`, { name: "Wilhelmina Fakename", title: "Executive Director", boxes: ALL, sha256: viaOld.body.order.sha256 });
+  const signE = await pub("POST", `/public/start/${sendE1.body.token}/sign`, { phone: "(859) 555-0142", name: "Wilhelmina Fakename", title: "Executive Director", boxes: ALL, sha256: viaOld.body.order.sha256 });
   const csE = seen.slice(from7).filter(r => r.url === "/v1/checkout/sessions").pop();
   ok("§7 Checkout bills it yearly: an inline price of interval year at exactly 178800 cents, trial_end = noon on the start day in the org's zone",
     signE.status === 200 && csE && csE.form.get("mode") === "subscription" && csE.form.get("line_items[0][price_data][recurring][interval]") === "year"
@@ -509,7 +522,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const send8a = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
   const undo8 = await api("POST", `/ops/sales/deals/sde_ord1_f/steward-org/undo`, sup, {});
   const page8a = await pub("GET", `/public/start/${send8a.body.token}`);
-  const sign8a = await pub("POST", `/public/start/${send8a.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", boxes: ALL, sha256: "x" });
+  const sign8a = await pub("POST", `/public/start/${send8a.body.token}/sign`, { phone: "(859) 555-0142", name: "Tobiah Quillfeather", title: "Board Chair", boxes: ALL, sha256: "x" });
   const [afterUndo] = await q(`SELECT o.archived_at, s.steward_org_id FROM orgs o, sales_orgs s WHERE o.id=$1 AND s.id='sor_ord1_f'`, [newOrg]);
   ok("§8 Undo (nothing signed): the org is archived and unlinked, and its open order's link no longer opens or signs",
     send8a.status === 201 && undo8.status === 200 && afterUndo.archived_at && !afterUndo.steward_org_id && page8a.status === 410 && sign8a.status === 410
@@ -524,7 +537,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const send8 = await api("POST", `/ops/sales/deals/sde_ord1_f/send-to-sign`, sup, {});
   const page8 = await pub("GET", `/public/start/${send8.body.token}`);
   const from8 = seen.length;
-  const sign8 = await pub("POST", `/public/start/${send8.body.token}/sign`, { name: "Tobiah Quillfeather", title: "Board Chair", boxes: ALL, sha256: page8.body.order && page8.body.order.sha256 });
+  const sign8 = await pub("POST", `/public/start/${send8.body.token}/sign`, { phone: "(859) 555-0142", name: "Tobiah Quillfeather", title: "Board Chair", boxes: ALL, sha256: page8.body.order && page8.body.order.sha256 });
   const cs8 = seen.slice(from8).filter(r => r.url === "/v1/checkout/sessions").pop();
   const csId = cs8 ? [...sessions.keys()].pop() : null;
   const succ = cs8 ? String(cs8.form.get("success_url") || "") : "";

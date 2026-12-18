@@ -144,6 +144,9 @@ function mount(ctx) {
   // ONBOARD-2: the Onboarding tab, behind this same door, and its worker job.
   require("../onboard/opsBoardRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter });
   require("../onboard/jobs").define(ctx);
+  // ONBOARD-6: the January 1 card and its 6 AM job, behind this same door.
+  require("../onboard/januaryRoutes").mount(app, { query, wrap, opsOnly, opsLimiter, billing: ctx.billing, january: ctx.january });
+  require("../onboard/january").define(ctx);
   // PRICING-2: the Pricing tab (per-org terms, band changes, quote prices), behind this same door.
   require("./opsPricingRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter, withTransaction: ctx.withTransaction, runTx: ctx.runTx, billing: ctx.billing });
   // LANDING-6: Site partners (the website's "In their words"), behind this same door, and its public read.

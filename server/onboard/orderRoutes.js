@@ -14,6 +14,7 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const { usMobile } = require("../shared/phoneNormal");
 const O = require("./order");
 const DEAL = require("../admin/sales/orderDeal");
 
@@ -91,8 +92,11 @@ async function sign(req, link, b) {
     message: missing.includes("agreement") ? "Tick the box to say you've read the Customer Agreement." : missing.includes("renewal") ? "Tick the box about renewal." : "Tick the box that lets Steward charge the card you add next." } };
   // The order form's fields, kept on her signature. The organization's name is the order's; a correction she
   // types is kept as she typed it beside it.
+  // ONBOARD-6 item 7: the signer's mobile is required, a 10-digit US number. The billing contact's stays optional.
+  const mobile = usMobile(b.phone);
+  if (!mobile.ok) return { status: 400, body: { error: "phone_required", field: "phone", message: mobile.sentence } };
   const customer = {
-    orgName: field(b.orgName, 200), address: field(b.address, 400), phone: field(b.phone, 40),
+    orgName: field(b.orgName, 200), address: field(b.address, 400), phone: mobile.value,
     billingName: field(b.billingName, 200), billingEmail: field(b.billingEmail, 320).toLowerCase(),
   };
   if (customer.billingEmail && !EMAIL_RE.test(customer.billingEmail)) return { status: 400, body: { error: "billing_email_invalid", field: "billingEmail", message: "The billing contact's email isn't a valid email. Leave it blank to use yours." } };

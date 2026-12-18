@@ -174,7 +174,7 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   ok("before she signs, the row is the order's: $1,490 on January 1, sent, no card", row.state === "sent" && row.amountCents === 149000 && row.on === JAN1 && row.card.onFile === false && row.source.kind === "order", row);
   const pageR = await pub("GET", `/public/start/${token}`);
   const boxes = { agreement: true, renewal: true, charge: true };
-  const signed = await pub("POST", `/public/start/${token}/sign`, { name: "Odile Marchetti", title: "Director", agree: true, agreed: boxes, boxes, sha256: ((pageR.body.order || {}).sha256) || pageR.body.sha256 });
+  const signed = await pub("POST", `/public/start/${token}/sign`, { phone: "(859) 555-0142", name: "Odile Marchetti", title: "Director", agree: true, agreed: boxes, boxes, sha256: ((pageR.body.order || {}).sha256) || pageR.body.sha256 });
   const cs = [...sessions.values()].pop();
   const trialEnd = cs && Number(((cs.asked.subscription_data || {}).trial_end));
   ok("Checkout holds the first charge on January 1 in New York, $1,490 once a year", signed.status === 200 && orgToday({ timezone: ZONE }, new Date(trialEnd * 1000)) === JAN1

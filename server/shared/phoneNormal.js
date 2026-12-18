@@ -23,4 +23,14 @@ function normalPhone(raw, country = "US") {
   }
   return { ok: true, value: (p.country === "US" ? p.formatNational() : p.formatInternational()) };
 }
-module.exports = { normalPhone };
+// ONBOARD-7 (ONBOARD-6 item 7): the order signer's mobile. Required, and a US number: ten digits, or eleven
+// with a leading 1. Stored "(859) 555-0142". Returns { ok, value } or { ok:false, sentence }.
+function usMobile(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return { ok: false, sentence: "Type your mobile number. We'll only use it to reach you about your account." };
+  let d = s.replace(/\D/g, "");
+  if (d.length === 11 && d[0] === "1") d = d.slice(1);
+  if (/[a-z]/i.test(s) || d.length !== 10) return { ok: false, sentence: "Your mobile number needs to be a 10-digit US number, like (859) 555-0142." };
+  return { ok: true, value: `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` };
+}
+module.exports = { normalPhone, usMobile };

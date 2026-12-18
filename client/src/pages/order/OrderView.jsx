@@ -49,13 +49,14 @@ function Steps({ at }) {
 // the organization, the main contact who signs, a billing contact; the plan table; what is charged today and on
 // the first charge date; three boxes, all required; a typed signature beside Steward's. The Customer Agreement is
 // linked (/agreement), never pasted (item 3).
-function Field({ id, label, value, onChange, type = "text", placeholder, readOnly, full, auto }) {
+function Field({ id, label, value, onChange, type = "text", placeholder, readOnly, full, auto, required, note }) {
   return (
     <div style={full ? { gridColumn: "1 / -1" } : undefined}>
       <label htmlFor={id} style={{ display: "block", fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{label}</label>
-      <input id={id} type={type} value={value} placeholder={placeholder} readOnly={readOnly} autoComplete={auto}
+      <input id={id} type={type} value={value} placeholder={placeholder} readOnly={readOnly} autoComplete={auto} aria-required={required ? "true" : undefined} aria-describedby={note ? `${id}-note` : undefined}
         onChange={onChange ? e => onChange(e.target.value) : undefined} data-order-input={id.replace(/^order-/, "")}
         style={{ ...S.input, ...(readOnly ? { background: C.cream } : {}) }} />
+      {note ? <div id={`${id}-note`} style={{ fontSize: 13, color: DIM, marginTop: 4 }} data-order-note={id.replace(/^order-/, "")}>{note}</div> : null}
     </div>
   );
 }
@@ -167,7 +168,8 @@ export default function OrderView({ token, data, setData, done }) {
               <Field id="order-name" label="Name" value={name} onChange={setName} auto="name" />
               <Field id="order-title" label="Role" value={title} onChange={setTitle} auto="organization-title" />
               <Field id="order-email" label="Email" value={s.signer.email} type="email" readOnly />
-              <Field id="order-phone" label="Phone" value={f.phone} onChange={v => set("phone", v)} type="tel" placeholder="(859) 555-0100" auto="tel" />
+              <Field id="order-phone" label="Your mobile number" value={f.phone} onChange={v => set("phone", v)} type="tel" placeholder="(859) 555-0100" auto="tel" required
+                note="We'll only use this to reach you about your account, like billing or anything urgent. Never for marketing." />
             </div>
             <div style={S.sub}>Billing contact (receipts and renewal notices)</div>
             <div className="order-grid" style={{ display: "grid", gap: 16 }}>
