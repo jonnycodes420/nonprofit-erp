@@ -529,6 +529,18 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   **Why these numbers:** a question costs about 7,600 tokens on staging, so the budget is about 260 questions a day. On
   17 December the fleet and the walks together used 500,000 tokens and 436 calls by 5:17 AM Eastern, which was the old
   limit. Staging sets neither variable, so it has the same limits as production.
-- **The gate is the eval:** `gh workflow run nightly-ai.yml --ref <branch> -f suite=agent`. 95 in 100 exact (52 of 54)
-  and every miss safe. Twelve of them ask what Jarvis asked on 16 December of the walk org's own rows (`walk-rows.json`).
-  Run it after any change to the prompt, the tools or the model.
+- **The gate is the eval:** `gh workflow run nightly-ai.yml --ref <branch> -f suite=agent`. 95 in 100 exact (78 of 82)
+  and every miss safe. Twelve of them ask what Jarvis asked on 16 December of the walk org's own rows (`walk-rows.json`),
+  and 28 are ATLAS-27's arithmetic (`arith-cases.js`). Run it after any change to the prompt, the tools or the model. The
+  same cases run against the stand-in model on every push, as §0 of `tests/atlas27-arithmetic.test.js`: every one exact.
+- **Atlas never does a sum in its head** (ATLAS-27). Arithmetic is `shared/numbers/compute.js`, in whole cents, with its
+  working ("$20,000 − $250"). Amounts she typed are answered by code before the agent (`server/atlas/typedSums.js`); the
+  agent's `compute` tool takes only a figure ref from this turn or an amount written in her question, so its result is
+  grounded by what was read, and the figures it used are drawn under the answer, each opening its rows.
+- **"More than" is strict; "at least" and "or more" include the amount** (`shared/numbers/threshold.js`), and the answer
+  says which it used. A list over a period shows each person's amount for that period, labelled with it, never lifetime.
+- **Every gift total ends with what it includes** (`server/atlas/includes.js`): the erased people's gifts in its days, which
+  are in Finance and not on the Donors tab, or that none are. The erased line itself is answered by `erasedAsk.js`, with
+  no name.
+- **"The other one" is a question back,** with the two or three people the last answer named (`otherOne.js`). Atlas never
+  guesses a person to act on.

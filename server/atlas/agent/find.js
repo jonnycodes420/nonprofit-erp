@@ -25,7 +25,7 @@ const STATUS_SAID = { lapsed: "lapsed, no gift in 12 months or more", lapsing: "
 
 const FIELD_HELP = "Fields and ops: "
   + "one_gift (over | at_least) one single gift of that amount; gave (between) gave at least once in those dates, value 2025-07-01..2026-06-30; not_gave (between) nothing in those dates; "
-  + "gave_total (over) their total, inside the `gave` dates when you also filter by gave; lifetime, last_gift_amount, largest_gift (gte | lte | between, value 500 or 500..1000); "
+  + "gave_total (over: strictly more | at_least: that amount or more) their total, inside the `gave` dates when you also filter by gave; lifetime, last_gift_amount, largest_gift (gte | lte | between, value 500 or 500..1000); "
   + "first_gift_date, last_gift_date, added (after | before | between); gift_count (gte | lte); last_contact (before) no contact on or after that date, people never contacted included; "
   + "status (is) lapsed | lapsing | lybunt | sybunt | new | not_thanked | board_member; monthly, open_pledge, volunteer, household (yes | no); "
   + "name (contains), city (is | in), county (is | in) without the word County, state (is) two letters, zip (is | starts | in), email, phone, employer (contains | blank | not_blank); "
@@ -41,13 +41,18 @@ const money = v => { const a = amount(v); return a == null ? String(v) : usd(toC
 // The filters → { q: the list's query, where: [conditions], said: [each in words], window } or { error }.
 async function compile(filters, ctx) {
   const q = {}, where = [], said = [];
-  let window = null, fields = null;
+  let window = null, fields = null, threshold = null;
   for (const f of filters || []) {
     const field = String(f.field || "").trim(), op = String(f.op || "is").trim(), v = String(f.value ?? "").trim();
     if (field === "one_gift" || field === "gave_total") {
       const a = amount(v); if (a == null) return bad(`${field} needs an amount, like 5000.`);
-      if (field === "one_gift" && op === "at_least") { where.push({ field: "largest_gift", op: "gte", value: a }); said.push(`one gift of at least ${money(a)}`); }
+      // ATLAS-27 item 2: "over" is strictly more; "at_least" keeps the amount itself (shared/numbers/threshold.js), and the
+      // answer says which (reply.js). The Donors list's gaveOver is strict, so "at least" asks for more than one cent less.
+      const inclusive = ["at_least", "gte"].includes(op), cents = toCents(a);
+      threshold = { cents, strict: !inclusive };
+      if (field === "one_gift" && inclusive) { where.push({ field: "largest_gift", op: "gte", value: a }); said.push(`one gift of at least ${money(a)}`); }
       else if (field === "one_gift") { q.giftOver = a; said.push(`one gift over ${money(a)}`); }
+      else if (inclusive) { q.gaveOver = ((cents - 1) / 100).toFixed(2); said.push(`gave ${money(a)} or more in total`); }
       else { q.gaveOver = a; said.push(`gave more than ${money(a)} in total`); }
     } else if (field === "gave" || field === "not_gave") {
       const r = range(v);
@@ -86,7 +91,7 @@ async function compile(filters, ctx) {
         : `${d.label} ${String((d.filter.find(x => x.op === o) || {}).label || o)} ${["blank", "not_blank"].includes(o) ? "" : shown}`.trim());
     }
   }
-  return { q, where, said, window };
+  return { q, where, said, window, threshold };
 }
 const one = a => (a.length === 1 ? a[0] : null);
 
@@ -205,9 +210,10 @@ async function findPeople(input, ctx) {
   }
   const clients = all.ids.length - visible.length;
   if (clients) left.push({ count: clients, why: "kept private as clients" });
-  const result = { filters: c.said, shown: people.length, total_matching: total, ...(total > people.length ? { not_shown: total - people.length } : {}), left_out: left,
+  const fiscal = c.window ? await require("../thisYear").yearSpan(ctx.query, ctx.orgId).catch(() => null) : null;   // ATLAS-27: a fiscal year's amounts say so
+  const result = { filters: c.said, ...(c.threshold ? { threshold: require("../../../shared/numbers/threshold").said(c.threshold) } : {}), shown: people.length, total_matching: total, ...(total > people.length ? { not_shown: total - people.length } : {}), left_out: left,
     ...(loosen ? { fewer_than_asked: "Steward adds what letting go of one filter would give. Do not write about that." } : {}), ...(unplaced ? { match_the_rest_but_have_no_county_on_file: unplaced } : {}), people };
-  return { result, people: people.map((p, i) => ({ ...card(p, rows[i]), ...(c.window ? { windowSaid: spanWords(c.window.from, c.window.to, ctx.today) } : {}) })), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, loosen: loosen || [], short: !!loosen, limit, filters: input.filters, total, purpose, left } };
+  return { result, people: people.map((p, i) => ({ ...card(p, rows[i]), ...(c.window ? { windowSaid: fiscal && fiscal.from === c.window.from ? `this fiscal year (${spanWords(c.window.from, c.window.to, ctx.today)})` : spanWords(c.window.from, c.window.to, ctx.today), window: { from: c.window.from, to: c.window.to > ctx.today ? ctx.today : c.window.to } } : {}) })), list: { ids: folded ? folded.map(x => x.donorId) : visible, said: c.said, threshold: c.threshold, loosen: loosen || [], short: !!loosen, limit, filters: input.filters, total, purpose, left } };
 }
 
 function personRow(d, { donorId, records = 1, big, window, today }) {

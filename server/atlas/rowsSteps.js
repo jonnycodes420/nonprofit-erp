@@ -14,7 +14,7 @@ const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
   "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals", "thanks_sent", "waiting_post", "list_head", "data_changes", "reach_email", "members_count",
-  "campaign_count", "campaign_rank", "events_count"]);   // ATLAS-25   // ATLAS-22   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "campaign_count", "campaign_rank", "events_count", ...require("./firstReaders").KINDS]);   // ATLAS-27   // ATLAS-25   // ATLAS-22   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
@@ -99,6 +99,7 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "members_count") out = await require("./membersAsk").run(st, { get });   // ATLAS-24 item 4: the Memberships page
   else if (st.kind === "campaign_count" || st.kind === "campaign_rank") out = await require("./campaignCount").run(st, { get, query, orgId });   // ATLAS-25
   else if (st.kind === "events_count") out = await require("./eventsCount").run(st, { get, query, orgId });   // ATLAS-25
+  else if (require("./firstReaders").KINDS.includes(st.kind)) out = await require("./firstReaders").run(st, { get, query, orgId, parse });   // ATLAS-27
   else if (st.kind === "closest_figure") out = await require("./closestFigure").run(st, { query, orgId });   // ATLAS-19 item 1
   else if (st.kind === "recurring_trouble") out = await require("./recurringTrouble").run(st, { get });
   else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse });
@@ -181,6 +182,10 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
     }
   }
   if (!out) out = { line: "I couldn't read that just now." };
+  // ATLAS-27 item 3: a total of gifts ends with what it includes (includes.js), over the days it covers.
+  const p27 = out.answer && out.answer.period;
+  if (out.answer && !out.state && ((st.kind === "period_total" && p27 && p27.from) || (st.kind === "lifetime_total" && !/\berased\b/.test(out.line))))
+    out = { ...out, line: `${out.line.trim()} ${await require("./includes").includes(query, orgId, st.kind === "lifetime_total" ? null : { from: p27.from, to: p27.to })}` };
   const id = await log({ kind: "answer", state: out.state || "done", line: out.line, ...(out.link ? { link: out.link } : {}) });
   if (out.answer) await save(id, out.answer);
   return id;
