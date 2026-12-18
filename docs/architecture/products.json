@@ -402,6 +402,7 @@
       "shared/photoMatch.js",
       "shared/placeholderCopy.js",
       "shared/populationWords.js",
+      "shared/retentionWords.js",
       "shared/publicPage.js",
       "shared/reportBuilder.js",
       "shared/reservedDomains.js",

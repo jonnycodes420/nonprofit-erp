@@ -365,6 +365,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/refundUndoState.js": "whether a refund can be undone",
   "shared/numbers/refunds.js": "what has been refunded on a gift",
   "shared/numbers/retained.js": "who gave in both of two fiscal years",
+  "shared/numbers/retention.js": "retention this fiscal year so far: its window and its count (FIX-67)",
   "shared/numbers/retentionFigures.js": "the Retention report's figures",
   "shared/numbers/rhythm.js": "when a person's next gift is due, and whether it is late",
   "shared/numbers/sameGifts.js": "the same gift on two people being merged",

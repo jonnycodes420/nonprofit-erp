@@ -4,6 +4,16 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 
 ## Rules
 
+- **SYBUNT holds nobody from LYBUNT (FIX-67, 18 Dec 2026).** `shared/numbers/bunt.js`: SYBUNT is a gift before the
+  prior year and none in the prior year or this one, in the report, its header, the group page and the Groups starter
+  (which differs from the report only by who may be asked). A LYBUNT or SYBUNT sentence on a screen counted in calendar
+  years reads `populationSentence(id, yearMode)` (`shared/populationWords.js`), never the fiscal-year words.
+- **Retention this fiscal year is one figure (FIX-67).** `shared/numbers/retention.js` holds the window (`fiscalSoFar`)
+  and the count; `shared/retentionWords.js` the sentence (`RETENTION_WORDS`) and the rounding (`retentionPercent`, a
+  whole percent). The Board, the Fundraising dashboard's fiscal choice, Your dashboard's tile, Home and the board pack
+  read the `retention` figure. A surface that shows another year's retention names that year beside it.
+- **A report's name says what it counts (FIX-67).** Annual and Year over year each name their kind of year and dates;
+  a designation's restriction is its fund's setting, said on the row, and "no fund is marked restricted" when none is.
 - **A connection's words are one module** (HONEST-5, `shared/connectionWords.js`). "Silent for N days" is
   `silentDaysOf` from the org's own today; a stored line names the day, never a count. An example connection says
   "Example data" and never "Connected" (`exampleWords`). The Connections header puts every card in exactly one
