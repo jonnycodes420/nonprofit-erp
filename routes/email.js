@@ -766,9 +766,15 @@ function briefSettings(row) {
 async function sendRawEmail(toEmail, subject, html, fromOverride, tag = null) {
   if (!toEmail) return false;
   if (!process.env.RESEND_API_KEY) return true; // no email configured — nothing to deliver
-  const from = fromOverride || DONOR_MAIL_ADDR(); // BUILD-64: org-named From when caller supplies one
+  // FIX-65 · AN ORG'S MAIL GOES OUT UNDER THE ORG'S SENDER. Mail sent for an org (`tag.orgId`: a ticket, a waitlist
+  // offer, a page link, and its retry) takes its From and Reply-To from orgSendingIdentity, the one place that knows
+  // whether the org's own domain is verified, never from a constant a caller passes. A caller reading a constant
+  // here (DONOR_MAIL_ADDR in server/events/routes.js) was undefined, and the waitlist offer threw before it sent.
+  const ident = tag && tag.orgId ? await orgSendingIdentity(tag.orgId).catch(() => null) : null;
+  const from = (ident && ident.from) || fromOverride || DONOR_MAIL_ADDR(); // BUILD-64: org-named From when caller supplies one
   try {
     const { error } = await resend.emails.send({ from, to: toEmail, subject, html,
+      ...(ident && ident.replyTo ? { replyTo: ident.replyTo } : {}),
       ...(tag && tag.orgId ? { _stewardOrgId: tag.orgId, _stewardKind: tag.kind || "supporter" } : {}),
       ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}) });   // SEND-GATE-2: a staff press, for one message
     if (error) {

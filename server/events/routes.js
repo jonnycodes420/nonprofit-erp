@@ -859,7 +859,6 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
   if (!w) return res.status(404).json({ error: "Not found" });
   const who = actor(req);
   await run(`UPDATE event_waitlist SET offered_at=NOW(), offered_by=? WHERE id=?`, [who.id, w.id]);
-  const display = await donorFacingOrgName(orgId, null).catch(() => "");
   const link = `${publicAppUrl()}/e/${encodeURIComponent(event.public_slug || "")}`;
   const html = await brandEmailHeaderHtml(orgId) + `
     <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">
@@ -870,7 +869,7 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
   // FIX-15 Part 3: the provider's answer decides the sentence (a refused
   // offer is queued for retry by the lifecycle helper).
   const offerSent = await sendDonorLifecycleEmail("event_waitlist_offer", w.email, `A place has come free at ${event.name}`,
-    html, fromWithDisplayName(display || event.name, DONOR_MAIL_ADDR()), orgId).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
+    html, null, orgId).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
   // FIX-7 Part 6.2 — the demonstration org sends no ticket email; the screen
   // says what would have gone out and to whom rather than implying it did.
   const demoNote = await demoMailNote(orgId, { what: "the offer of a place, with the event's link", to: w.email });

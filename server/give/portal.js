@@ -21,7 +21,7 @@ const routers = {
 function mount(ctx) {
 const {
   brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, crypto, displayNameCase, donateLimiter,
-  DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR, donorFacingOrgName, donorMailDecision, donorSendOpts,
+  DONOR_ACCOUNTS_ENABLED, donorFacingOrgName, donorMailDecision, donorSendOpts,
   ensureRecurringGiftProduct, escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName, logRecurringChange,
   matchImpactUpdates, notifyUserOnce, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
   parsePortalCookies, PORTAL_COOKIE, portalCardTheme, portalLinkEmailLimiter, portalLinkIpLimiter,
@@ -167,7 +167,7 @@ async function sendPortalMagicLinkEmail(org, email, token, returnTo = null) {
   // (retried on the tick, surfaced on /health) — no more console-only failure.
   // The stored html is final-rendered, so a retry resends it verbatim; a link
   // that expires before a retry lands is harmless (the donor re-requests).
-  await sendDonorLifecycleEmail("magic_link", email, `Your sign-in link · ${theme.displayName}`, html, fromWithDisplayName(theme.displayName, DONOR_MAIL_ADDR())); // BUILD-64: org name in the inbox
+  await sendDonorLifecycleEmail("magic_link", email, `Your sign-in link · ${theme.displayName}`, html, (await orgSendingIdentity(org.id)).from); // FIX-65: the org's sender (sign-in mail has no org gate, so no orgId)
 }
 
 // Donor-facing confirmation for every money mutation (R-8). Transactional —
