@@ -598,7 +598,7 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
     const l12 = (await NM.last12For(q, orgId, [donorId], require("../../shared/numbers/orgTime").orgToday((await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]))[0] || {}))).get(donorId) || 0;   // ORG_TZ_SEAM_OK
     const floor = NM.floorAsk(own.askCents, l12);
     if (floor > own.askCents) own = { ...own, askCents: floor, held: false, floored: true,
-      sentence: `Their last twelve months gave ${"$" + (floor / 100).toLocaleString("en-US")}, and an ask is never below that: ask ${"$" + (floor / 100).toLocaleString("en-US")}.` };
+      sentence: `Their last twelve months gave ${"$" + (l12 / 100).toLocaleString("en-US", l12 % 100 ? { minimumFractionDigits: 2 } : {})}, and an ask is never below that: ask ${"$" + (floor / 100).toLocaleString("en-US")}.` };
   }
   const s = opts.screening;
   if (!own || !s || s.capacityLowCents == null) return own;

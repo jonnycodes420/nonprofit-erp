@@ -153,9 +153,9 @@ const { DIST } = require("./lib/dist");
   const fsum = (await api("GET", "/finance/summary?yearMode=fiscal", tok)).body || {};
   const gsNow = (await api("GET", `/reports/giving-summary?from=${f.fy.from}&to=${f.today}`, tok)).body || {};   // after §4's import
   const b = fsum.basis || {};
-  ok("§7 Finance names each basis", /^Posted to the ledger \(deposit batches\)/.test(b.posted || "") && /^Waiting to post/.test(b.waiting || "") && /^Income in the ledger dated in this period/.test(b.revenue || ""), b);
+  ok("§7 Finance names each basis", /^Posted to the ledger \(deposit batches\)/.test(b.posted || "") && /^Waiting to post/.test(b.waiting || "") && /^Income dated in this period: every gift that counts/.test(b.revenue || ""), b);
   ok("§7 one line goes from Fundraising's FY to Finance's FY revenue, and its parts foot", b.fundraisingCents === Math.round(gsNow.total * 100)
-    && b.fundraisingCents - b.waitingCents + b.otherIncomeCents + b.scheduledCents + b.elsewhereCents === Math.round(fsum.ytdRevenue * 100)
+    && b.fundraisingCents + b.otherIncomeCents + b.scheduledCents + b.elsewhereCents === Math.round(fsum.ytdRevenue * 100)   // FIX-66: revenue holds the gifts not posted yet
     && /^Fundraising \$[\d,.]+ [+−] pledges, grants and other income \$[\d,.]+ = Finance \$[\d,.]+\.$/.test(b.line || ""), { line: b.line, sentence: b.sentence });
 
   // HONEST-8 item 4 (fleet: "Finance Unrestricted carries scheduled (future dated) gifts while Posted excludes them ... and the
@@ -220,7 +220,7 @@ const { DIST } = require("./lib/dist");
     const recon = ((await page.locator('[data-testid="finance-reconcile"]').first().innerText({ timeout: 20000 }).catch(() => "")) || "");
     const revBasis = await page.locator('[data-testid="fin-revenue-basis"]').first().getAttribute("title", { timeout: 20000 }).catch(() => "");
     const posted = ((await page.locator('[data-testid="ledger-status-posted"]').first().innerText({ timeout: 20000 }).catch(() => "")) || "");
-    ok("§8 Finance: the reconciling line, FY revenue's basis on hover, Posted named for its basis", /^Fundraising \$[\d,.]+ [+−] pledges, grants and other income/.test(recon) && /^Income in the ledger dated in this period/.test(revBasis || "") && /Posted to the ledger \(deposit batches\)/.test(posted), { recon, revBasis, posted: posted.slice(0, 80) });
+    ok("§8 Finance: the reconciling line, FY revenue's basis on hover, Posted named for its basis", /^Fundraising \$[\d,.]+ [+−] pledges, grants and other income/.test(recon) && /^Income dated in this period: every gift that counts/.test(revBasis || "") && /Posted to the ledger \(deposit batches\)/.test(posted), { recon, revBasis, posted: posted.slice(0, 80) });
     await shot("finance");
 
     await page.goto(`${APP}/app/communications`, { waitUntil: "networkidle", timeout: 60000 });

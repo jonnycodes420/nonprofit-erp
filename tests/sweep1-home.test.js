@@ -78,11 +78,15 @@ const gift = (k, amount, date) => q(`INSERT INTO gifts (id,org_id,donor_id,amoun
     const ye = (ins.body.cards || []).find(c => c.kind === "year_end") || { items: [] };
     const item = name => ye.items.find(i => i.name === name);
     const found = item("Marrow Family Foundation");
-    ok("§1 the foundation that gave $25,577.60 this fiscal year is asked last December's $50,000 less it, not $50,000",
-      !!found && found.how.ask && found.how.ask.cents < 5000000 && /less the \$25,578 given since/.test(found.how.ask.words), found && found.how.ask);
+    // FIX-66 item 4 (shared/numbers/nextMove.js): an ask is never below the last twelve months of giving. The foundation gave
+    // $50,000 last December and $25,577.60 since Jul 1 ($75,577.60 in twelve months), so its year-end ask is that less what it
+    // has given since: $50,000, not SWEEP-1's $24,000 (last December's $50,000 less it).
+    ok("§1 the foundation that gave $25,577.60 this fiscal year is asked its last twelve months less it ($50,000), never below that",
+      !!found && found.how.ask && found.how.ask.cents === 5000000 && /less the \$25,578 given since/.test(found.how.ask.words) && /never below/.test(found.how.ask.words), found && found.how.ask);
     ok("§1 its card says what it gave this fiscal year", !!found && /\$25,577\.60 since/.test(found.what || found.facts.map(f => f.join(" ")).join(" ")), found && (found.what || found.facts));
-    ok("§6 $50,000 less $25,577.60 ($24,422.40) asks $24,000, and says it was rounded",
-      !!found && found.how.ask.cents === 2400000 && /^Ask \$24,000: .*, rounded\.$/.test(found.how.ask.words), found && found.how.ask);
+    // The floor is the twelve months rounded up to a whole dollar ($75,578), so $75,578 less $25,577.60 is $50,000.40: asked as $50,000, and says so.
+    ok("§6 the floor ($75,578) less $25,577.60 asks $50,000, and says it was rounded",
+      !!found && found.how.ask.cents === 5000000 && /^Ask \$50,000: the suggested \$75,578 \(their last twelve months gave \$75,577\.60, and an ask is never below that\).*, rounded\.$/.test(found.how.ask.words), found && found.how.ask);
     ok("§1 a giver who already gave more than last December this fiscal year is not a year-end move", !item("Lindell Trust") && !item("Pat Okafor") && !!item("Harbor Savings Bank"),
       ye.items.map(i => i.name));
     const say = name => ((item(name) || {}).how || {}).say || "";

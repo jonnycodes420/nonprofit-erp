@@ -237,7 +237,7 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
   }
   ok(`§4 the profile names the next step on the Calendar's day (${soon}), the same on every reload`, seen.size === 1 && seen.has(soon), [...seen].join(","));
 
-  // ── §5 · AN ERASED PERSON IS IN NO COUNT; THEIR GIFTS STAY ─────────────
+  // ── §5 · AN ERASED PERSON IS IN NO COUNT, AND (FIX-66) NOR ARE THEIR GIFTS ─
   const everyone0 = (await api("GET", "/donors?roleCounts=1&limit=1", tok)).body.roleCounts;
   const money0 = (await api("GET", "/reports/giving-summary", tok)).body;
   const ghost = await person("Corvin Ashgrove", { person_types: ["donor", "volunteer"] });
@@ -253,8 +253,9 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
   const roster = await api("GET", "/volunteer-hub/roster", tok);
   ok("§5 the volunteer roster has no erased row", roster.status === 200 && !(roster.body.people || []).some(p => p.id === ghost), JSON.stringify((roster.body.people || []).map(p => p.name)));
   const money1 = (await api("GET", "/reports/giving-summary", tok)).body;
-  ok("§5 their gifts stay in the money, as anonymous gifts: the year's total rose by their $410",
-    Math.round(money1.total * 100) - Math.round(money0.total * 100) === 41000, `${money0.total} → ${money1.total}`);
+  // FIX-66 reverses TRUTH-2's "their gifts stay": an erased person's gifts are in no total, only on Finance's named erased line.
+  ok("§5 their gifts are in no total: the year's total did not move for their $410",
+    Math.round(money1.total * 100) === Math.round(money0.total * 100), `${money0.total} → ${money1.total}`);
   ok("§5 and they are nobody's donor count", money1.figures.uniqueDonors.value === money0.figures.uniqueDonors.value,
     `${money0.figures.uniqueDonors.value} → ${money1.figures.uniqueDonors.value}`);
   const ly = await api("GET", "/reports/lybunt", tok);

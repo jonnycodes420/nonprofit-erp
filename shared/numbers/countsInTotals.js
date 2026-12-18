@@ -33,6 +33,8 @@ const PERSON_COUNTS = (d = "d") => `(${d}.deleted_at IS NULL AND ${d}.erased_at 
 const COUNTS = (g = "g", d = "d", asOf = null) => `(${COUNTS_ROW(g, asOf)} AND ${PERSON_COUNTS(d)})`;
 // SQL: ledger row `t` (fin_transactions) is not the line of a gift that does not count: a gift nobody confirmed, or a
 // gift of an erased person. (The trash and the scheduled day are LEDGER_NOT_TRASHED and LEDGER_DUE in money.js.)
+// SQL on a gift row alone (no donors join in the caller): its person is not erased. For a gift set read without a person.
+const GIFT_PERSON_NOT_ERASED = (g = "g") => `NOT EXISTS (SELECT 1 FROM donors ex WHERE ex.id = ${g}.donor_id AND ex.org_id = ${g}.org_id AND ex.erased_at IS NOT NULL)`;
 const LEDGER_GIFT_COUNTS = (t = "ft") => `NOT EXISTS (SELECT 1 FROM gifts cg LEFT JOIN donors cd ON cd.id = cg.donor_id AND cd.org_id = cg.org_id
     WHERE cg.org_id = ${t}.org_id AND cg.id = ${t}.gift_id AND (${UNCONFIRMED("cg")} OR cd.erased_at IS NOT NULL))`;
 
@@ -72,5 +74,5 @@ async function waitingToConfirm(query, orgId) {
   return { n, cents, amount: cents / 100, label: WAITING_LABEL, sentence: WAITING_SENTENCE };
 }
 
-module.exports = { RECEIVED, RECEIVED_ON, COUNTS_ROW, PERSON_COUNTS, COUNTS, LEDGER_GIFT_COUNTS, countsInTotals, notCountedWords,
+module.exports = { GIFT_PERSON_NOT_ERASED, RECEIVED, RECEIVED_ON, COUNTS_ROW, PERSON_COUNTS, COUNTS, LEDGER_GIFT_COUNTS, countsInTotals, notCountedWords,
   WAITING_LABEL, WAITING_SENTENCE, waitingToConfirm };

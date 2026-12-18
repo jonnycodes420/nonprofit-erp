@@ -45,7 +45,7 @@ function emptyReason(gifts, refunded) {
 }
 
 const REASONS = {
-  erased: "Erased. Their gifts stay in your totals as anonymous gifts, and no statement can be made for them.",
+  erased: "Erased. Their gifts are kept as anonymous gifts on Finance's erased line, in no total, and no statement can be made for them.",
   trash: "In Trash. Nothing of theirs counts until they are brought back.",
   no_name: "Gifts that came with no name, so there is nobody to send one to.",
   deceased: "Marked deceased. If the family asks for one, make it from their profile.",

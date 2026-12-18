@@ -21,7 +21,7 @@ const LABEL = { margin: "0 0 8px", fontSize: 12.5, fontWeight: 700, fontVariantC
 const Section = ({ title, testid, children }) => <section data-testid={testid} style={{ padding: "0 0 16px" }}><h4 style={LABEL}>{title}</h4>{children}</section>;
 
 // The same sentences the server says (server/erasure/erased.js GIFTS_KEPT, NEVER_INCLUDED).
-export const GIFTS_KEPT = "Their gifts stay in your totals because your books must keep them.";
+export const GIFTS_KEPT = "Their gifts stay on your books, on Finance's erased line, and in no total.";
 export const NEVER_INCLUDED = "Never included: this person was erased.";
 
 export function ErasedProfile({ donor, onClose }) {

@@ -69,3 +69,8 @@ FIX-66-F8 · Delete a donor: search, tabs and portfolios drop them with no reloa
   credit to" still finds by name only.
 - With Pipeline or Top 100 open, any person or gift write in the org re-reads that screen (hidden tabs wait until shown).
 - On staging, stale2's §N timing check (Lapsed within 1,500 ms) runs near its limit on main and here alike.
+
+## Nearby, after the erased reversal
+- Erased people's gifts are now out of Year over year, Annual, Not yet on a deposit, the Tax receipts reconciliation
+  (no "erased" line beside the books; "Left out, and why" still says what they gave) and Atlas's largest gift.
+  If a check reads "$X from people since erased: in your totals", it is the old rule.

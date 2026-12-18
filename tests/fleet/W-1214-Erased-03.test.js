@@ -15,7 +15,8 @@ run(async () => {
   const f = await erase2Org(ORG, tok);
   for (const [who, t] of [["admin", tok], ["staff", f.staff]]) {
     const r = await api("POST", "/atlas", t, { text: "What was our largest gift this month?" });
-    ok(`${who}: Atlas says the $70 was an anonymous gift, from someone since erased`, /\$70\b.*an anonymous gift \(from someone since erased\)/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 400));
+    // FIX-66: an erased person's gift is in no total, so the largest gift is the $40 of the person on file, never their $70.
+    ok(`${who}: Atlas's largest gift is the $40 on file, never the erased person's $70`, /largest gift in [A-Z][a-z]+ \d{4} was \$40\b/.test(JSON.stringify(r.body)) && !/\$70\b/.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 400));
     ok(`${who}: and names and links nobody`, !leak(f, r), leak(f, r));
   }
 });

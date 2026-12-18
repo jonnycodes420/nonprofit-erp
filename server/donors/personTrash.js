@@ -146,7 +146,7 @@ async function trashPeople(orgId, ids, who, { client = null, why = { kind: "dele
 // moved to the trash or brought back is a change to that person, so it goes through the one after-change step
 // (afterChange.js, LIVE-1) like every other door: their groups, the org's stored Home figures and Insights counted
 // them. Called by the route AFTER its transaction commits (the step's handler reads what is committed). Never throws.
-async function afterTrashMove(orgId, ids, door) {
+async function afterTrashMove(orgId, ids, { door }) {   // `{ door: "person_trash" }` at each caller, so live1 §4 reads the name
   const list = [...new Set((ids || []).filter(Boolean).map(String))];
   if (!list.length) return null;
   return require("../effects/afterChange").afterChange(orgId, list, { door, recalc: false })

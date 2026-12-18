@@ -22,7 +22,7 @@ const { POSTED } = require("./ledgerStatus");
 const BASIS = {
   posted: "Posted to the ledger (deposit batches): gifts the ledger carries, each posted as revenue to its fund.",
   waiting: "Waiting to post: gifts recorded in Steward that have not posted yet. Each posts with its deposit.",
-  revenue: "Income dated in this period: every gift that counts (posted by the ledger's date, or not posted yet by its own), grants and other income (FIX-66).",
+  revenue: "Income dated in this period: every gift that counts (posted by the ledger's date, or not posted yet by its own), grants and other income.",
   fundraising: "Every gift dated in this period so far, refunds taken off, credits left out: the figure Reports and Fundraising show.",
 };
 

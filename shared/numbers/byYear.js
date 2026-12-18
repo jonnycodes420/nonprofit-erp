@@ -287,7 +287,7 @@ function orgYearsSql(orgId, spans) {
                                    ${COUNTED("g")} AS gift, ${[...chain.map(i => `(g.b = ${i}) AS i${i}`), ...own].join(", ")}
                               FROM (SELECT g.*, ${which} FROM gifts g WHERE g.org_id = ? AND ${MONEY("g")} OFFSET 0) g) g
                      GROUP BY g.donor_id) a
-              JOIN donors d ON d.id = a.donor_id AND d.org_id = ? AND d.deleted_at IS NULL) p`;
+              JOIN donors d ON d.id = a.donor_id AND d.org_id = ? AND ${PERSON_COUNTS("d")}) p`;   // FIX-66: an erased person's gifts are in no year
   const read = (row) => new Map(spans.map((s, i) => [s.k, { k: s.k, s: row[`s${i}`], n: row[`n${i}`], mx: row[`mx${i}`], donors: row[`donors${i}`],
     new: row[`new${i}`], retained: row[`retained${i}`], reactivated: row[`reactivated${i}`] }]));
   return { sql, args, read };

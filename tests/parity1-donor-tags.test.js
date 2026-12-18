@@ -141,8 +141,10 @@ const id = k => `d_par1t_${k}`;
     st.yearly.next.ask && st.yearly.next.ask.monthly === true && st.yearly.next.ask.cents === 1000 && /Suggested ask: \$10 a month\.$/.test(st.yearly.next.text), st.yearly.next);
   // §7 rising, but no Room to give signal: the ask stays at their own level.
   const sc = (await api("GET", `/donors/${id("rising")}/scores`, tok)).body;
-  ok("§7 a rising donor with Room to give not yet known is not stepped up",
-    sc.suggestedAsk && sc.suggestedAsk.askCents === 5000 && /Room to give is not yet known/.test(sc.suggestedAsk.sentence), sc.suggestedAsk);
+  // FIX-66 item 4: an ask is never below the last twelve months of giving ($120 here), so the floor is that, not $50;
+  // nothing steps it above the floor while Room to give is not known.
+  ok("§7 a rising donor with Room to give not yet known is not stepped up: asked their own twelve months, never less",
+    sc.suggestedAsk && sc.suggestedAsk.askCents === 12000 && sc.suggestedAsk.floored === true && /never below/.test(sc.suggestedAsk.sentence), sc.suggestedAsk);
 
   // ── FIX-30 · RECAPTURED IS A RETURN AFTER A WHOLE YEAR WITH NO GIFT ───────
   // Fixed dates, read through the tag's own list with today=2026-10-07, so

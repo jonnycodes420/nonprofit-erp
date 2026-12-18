@@ -352,7 +352,7 @@ app.post("/donors/bulk-delete", requireAuth, requireAdmin, wrap(async (req, res)
   const why = req.body.importId ? { kind: "undo_moved_too", importId: String(req.body.importId) } : { kind: "bulk_delete" };
   const gone = await require("./personTrash").trashPeople(req.user.orgId, trashIds, who, { why, voidReceipts });
   const changes = gone.length, undoIds = gone.map(g => g.undoId);
-  await require("./personTrash").afterTrashMove(req.user.orgId, gone.map(g => g.id), "person_trash");   // FIX-66 item 6
+  await require("./personTrash").afterTrashMove(req.user.orgId, gone.map(g => g.id), { door: "person_trash" });   // FIX-66 item 6
   require("../../routes/dataHealth").recheckSoon(req.user.orgId, "delete");   // FIX-59: Data health is current
   if (req.audit && skippedWithGifts) req.audit.label(`Moved ${changes} ${changes === 1 ? "person" : "people"} to trash; left ${skippedWithGifts} with gifts.`);
   res.json({ deleted: changes, skippedWithGifts, undoIds, undoSeconds: UNDO_SECONDS, voidedReceipts: gone.voidedReceipts || 0 });
@@ -603,7 +603,7 @@ app.post("/deleted-records/restore-people", requireAuth, wrap(async (req, res) =
     await require("./personTrash").bringPeopleBack(orgId, waiting.map(t => t.record_id), { client });
     await runTx(client, "UPDATE deleted_records SET restored_at = NOW() WHERE org_id = ? AND id = ANY(?) AND restored_at IS NULL", [orgId, waiting.map(t => t.id)]);
   });
-  await require("./personTrash").afterTrashMove(orgId, waiting.map(t => t.record_id), "person_restore");   // FIX-66 item 6
+  await require("./personTrash").afterTrashMove(orgId, waiting.map(t => t.record_id), { door: "person_restore" });   // FIX-66 item 6
   if (req.audit) req.audit.entity("donor", waiting.length === 1 ? waiting[0].record_id : null);
   res.json({ restored: rows.length, newlyRestored: waiting.length, alreadyBack: rows.length - waiting.length });
 }));
@@ -622,7 +622,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
       await require("./personTrash").bringPeopleBack(req.user.orgId, [t.record_id], { client });
       await runTx(client, "UPDATE deleted_records SET restored_at = NOW() WHERE id = ? AND restored_at IS NULL", [t.id]);
     });
-    await require("./personTrash").afterTrashMove(req.user.orgId, [t.record_id], "person_restore");   // FIX-66 item 6
+    await require("./personTrash").afterTrashMove(req.user.orgId, [t.record_id], { door: "person_restore" });   // FIX-66 item 6
     const [d] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [t.record_id, req.user.orgId]);
     if (req.audit) { req.audit.entity("donor", t.record_id); req.audit.after(d || null); }
     return res.json({ restored: true, table: "donors", record: d || null });
@@ -721,7 +721,7 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   req.audit.action("erased a person at their request");
   const out = await PD.erasePerson(req.user.orgId, req.params.id, actor(req));
   if (!out) return res.status(404).json({ error: "Not found" });
-  res.json({ ok: true, sentence: "Erased. Their gifts stay as anonymous gifts, so every total still matches. Nothing else about them is left." });
+  res.json({ ok: true, sentence: "Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. Nothing else about them is left." });
 }));
 }
 

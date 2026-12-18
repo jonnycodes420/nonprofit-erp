@@ -42,3 +42,14 @@ g.amount, …) g`) that project columns by name broke when the rule read two new
 A predicate that runs per row pays for every function in it: the first DUE ran a regex and a clock per gift and made
 /finance/summary twice as slow on 30,000 people; a text compare and an InitPlan for the cutoff made it as cheap as main's.
 Two surfaces that disagree by a few dollars are usually reading two tables (gifts and the ledger), not two rules.
+
+## After the first CI run
+- The brief's "erased gifts show only in the named erased line" reverses TRUTH-2/ERASE-2/FIX-63 ("their gifts stay in every
+  total, as anonymous gifts"). Sixteen suites still pinned the old rule, and `npm run affected` picked none of them: the
+  change was in `shared/numbers/`, the suites were about erasure and receipts. Year over year (`byYear.js`), Not yet on a
+  deposit (`notYetDeposited.js`) and the year-end reconciliation (`statementRecon.js`) still counted erased gifts; each
+  now reads the rule, and the words that said "they stay in your totals" say where they are.
+- The ask floor rounds up to a whole dollar, so a floored ask never reads "$375.50"; a household's says "the Okafor
+  household's last twelve months", not "household's their".
+- An erased person's Last contact was "0 days" once a calendar meeting they were on had started: a clock-dependent red
+  on main's code too, found here because CI ran in the evening.

@@ -18,6 +18,9 @@ const { FIRST_ON_FILE_AGG, EARLIER, IMPORTED_FIRST } = R("shared/numbers/firstGi
 const { COUNTED } = R("shared/numbers/giftCount");
 const { NOT_CREDIT } = R("server/money/creditTypes");
 const SCHED_DUE = R("shared/numbers/scheduled").DUE;
+// FIX-66, a deliberate rule change: a gift counts when it is confirmed, received and its person is neither in Trash nor erased
+// (shared/numbers/countsInTotals.js). Each place it changes reads COUNTS_ROW or PERSON_COUNTS below.
+const { COUNTS_ROW, PERSON_COUNTS } = R("shared/numbers/countsInTotals");
 const figureSources = R("server/figures");
 const { yearsSpan, samePoint, changeWords } = R("shared/numbers/byYear");
 // server/boot/helpers-4.js reportYearBounds, verbatim (it is shared through the boot, not exported).
@@ -75,7 +78,7 @@ function main(query) {
       `SELECT y.k, COALESCE(SUM(g.amount), 0)::text AS s, COUNT(g.id) FILTER (WHERE ${COUNTED("g")})::int AS n, MAX(g.amount) FILTER (WHERE g.amount > 0)::text AS mx
          FROM unnest(?::text[], ?::text[], ?::text[]) AS y(k, f, t)
          JOIN gifts g ON g.org_id = ? AND g.date >= y.f AND g.date <= y.t AND ${MONEY("g")}
-         JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
+         JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND ${PERSON_COUNTS("d")}
         GROUP BY y.k`, [spans.map(s => s.k), spans.map(s => s.f), spans.map(s => s.t), orgId]);
     const k = donorKindsSql(orgId, spans);
     const kinds = await query(`SELECT x.k, x.kind, COUNT(*)::int AS n FROM (${k.sql}) x GROUP BY 1, 2`, k.args);
@@ -110,7 +113,7 @@ function main(query) {
     if (sp) {
       const [s] = await query(
         `SELECT COALESCE(SUM(g.amount), 0)::text AS s, COUNT(g.id) FILTER (WHERE ${COUNTED("g")})::int AS n
-           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
+           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND ${PERSON_COUNTS("d")}
           WHERE g.org_id = ? AND g.date >= ? AND g.date <= ? AND ${MONEY("g")}`, [orgId, sp.from, sp.to]);
       const ks = donorKindsSql(orgId, [{ k: "sp", f: sp.from, t: sp.to, pf: years[1] ? years[1].prevFrom : sp.from, pt: years[1] ? years[1].prevTo : sp.to }]);
       const [n] = await query(`SELECT COUNT(*)::int AS n FROM (${ks.sql}) x`, ks.args);
@@ -171,17 +174,17 @@ function main(query) {
               ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors,
               COALESCE(AVG(g.amount) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")}),0) AS avg_gift
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-       WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
+       WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`,
       [orgId, cur.from, cur.to]);
     const [priorT] = await query(
       `SELECT COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, COALESCE(SUM(g.amount),0) AS total,
               ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-       WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
+       WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`,
       [orgId, priorSpan.from, priorSpan.to]);
     const [split] = await query(
       `WITH period_donors AS (SELECT DISTINCT g.donor_id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                              WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}),
+                              WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}),
             -- NUMBERS-3: the one first gift (shared/numbers/firstGift.js), imported history included
             firsts AS (SELECT d.id AS donor_id, ${NUMBERS.firstGift.FIRST_DATE("d")} AS fg FROM donors d WHERE d.org_id = ?)
        SELECT COUNT(*) FILTER (WHERE f.fg >= ? AND f.fg <= ?)::int AS new_donors, COUNT(*)::int AS period_donors
@@ -196,13 +199,13 @@ function main(query) {
        FROM gifts g JOIN donors d ON d.id = g.donor_id
        JOIN ${NUMBERS.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id   -- GIFTS-2: a split gift by its lines
        LEFT JOIN fin_funds x ON x.id = gf.fund_id AND x.org_id = g.org_id
-       WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}
+       WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}
        GROUP BY 1 ORDER BY total DESC`, [orgId, cur.from, cur.to]);
     const byCampaign = await query(
       `SELECT COALESCE(x.name, NULLIF(g.campaign,''), 'No campaign') AS name, MIN(x.id) AS key_id, COUNT(DISTINCT x.id)::int AS key_ids, COALESCE(SUM(g.amount),0) AS total, COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count
        FROM gifts g JOIN donors d ON d.id = g.donor_id
        LEFT JOIN campaigns x ON x.id = g.campaign_id AND x.org_id = g.org_id
-       WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}
+       WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}
        GROUP BY 1 ORDER BY total DESC`, [orgId, cur.from, cur.to]);
     // REPORTS-4: the year's figures through their sources; the page shows them.
     const yw = { from: cur.from, to: cur.to };

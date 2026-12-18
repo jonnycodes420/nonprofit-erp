@@ -44,7 +44,8 @@ function nextMove(person, { thankOverCents = 0 } = {}) {
 }
 
 // The suggested ask raised to the last twelve months: what every ask suggestion reads.
-const floorAsk = (askCents, last12Cents) => (askCents == null ? null : Math.max(Math.round(Number(askCents) || 0), Math.max(0, Math.round(Number(last12Cents) || 0))));
+// The floor is the last twelve months rounded UP to a whole dollar, so an ask never reads "$375.50" and is never below them.
+const floorAsk = (askCents, last12Cents) => (askCents == null ? null : Math.max(Math.round(Number(askCents) || 0), Math.ceil(Math.max(0, Math.round(Number(last12Cents) || 0)) / 100) * 100));
 
 // The last twelve months: gifts that count (money.js MONEY) dated in the 365 days up to `today`, per person.
 async function last12For(query, orgId, ids, today) {
