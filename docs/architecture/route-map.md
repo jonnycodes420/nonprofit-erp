@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1954 routes · 297 screens · 0 Two sources rows
+1961 routes · 298 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1042,6 +1042,13 @@ None.
 | `GET /pos/mapping` | `server/give/sources.js` | the handler itself |
 | `PUT /pos/mapping` | `server/give/sources.js` | the handler itself |
 | `POST /pos/sales` | `server/give/sources.js` | the handler itself |
+| `GET /public-pages` | `server/give/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/give/pageLive.js` isLivePage()<br>`server/shared/publicFacts.js` fundNames(), orgPayState()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /public-pages/brand` | `server/give/publicPages.js` | the handler itself |
+| `PUT /public-pages/brand` | `server/give/publicPages.js` | `server/shared/publicFacts.js` saveOrgPageWords() |
+| `POST /public-pages/folders` | `server/give/publicPages.js` | the handler itself |
+| `DELETE /public-pages/folders/:id` | `server/give/publicPages.js` | the handler itself |
+| `PUT /public-pages/folders/:id` | `server/give/publicPages.js` | the handler itself |
+| `GET /public-pages/templates` | `server/give/publicPages.js` | `server/give/givingPageEdit.js`<br>`server/shared/publicFacts.js` libraryPhotos() |
 | `POST /recurring/:donorId/resend` | `server/give/recurring.js` | `routes/email.js` sendDunningEmail()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
 | `POST /recurring/check-cards` | `server/give/recurring.js` | the handler itself |
 | `GET /recurring/exceptions` | `server/give/recurring.js` | `server/donors/offlineRoster.js` offlinePastDue()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/giftPerson.js` PERSON_ID(), PERSON_NAME()<br>`shared/numbers/orgTime.js` addDays(), daysBetween(), orgToday(), parseCivil()<br>→ `server/figures/registry.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/offlineMrr.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
@@ -2559,6 +2566,7 @@ None.
 | `client/src/components/ProfileStatus.jsx` | `GET /donors/:id/status` |
 | `client/src/components/ProfileTimeline.jsx` | `GET /donors/:id/attachments`, `GET /donors/:id/tasks`, `GET /donors/:id/volunteer-hours`, `POST /donors/:id/volunteer-hours` |
 | `client/src/components/ProfileTimelineParts.jsx` | `DELETE /interactions/:id/attachments`, `POST /interactions/:id/attachments` |
+| `client/src/components/publicPages/TemplatesView.jsx` | `DELETE /public-pages/folders/:id`, `PUT /public-pages/folders/:id` |
 | `client/src/components/qbo/SyncPreview.jsx` | `POST /qbo/sync/preview`, `POST /qbo/sync` |
 | `client/src/components/QboRead.jsx` | `GET /qbo/read/run`, `GET /qbo/read`, `POST /qbo/lists`, `POST /qbo/read/preview`, `POST /qbo/read/save`, `POST /qbo/read/undo`, `PUT /qbo/read/settings` |
 | `client/src/components/QboSync.jsx` | `GET /qbo/pending`, `GET /qbo`, `POST /oauth/:provider/disconnect`, `POST /qbo/lists`, `POST /qbo/preview`, `POST /qbo/skip`, `PUT /qbo/auto-sync`, `PUT /qbo/mapping` |
