@@ -334,6 +334,8 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       return { status: g.status, url: g.body && g.body.url, page: (body.match(/metadata\[giving_page_id\]=([^&]*)/) || [])[1] || null, amount: (body.match(/unit_amount\]=(\d+)/) || [])[1] || null };
     };
     const [org0] = await q(`SELECT legal_name, ein, receipt_address FROM orgs WHERE id=$1`, [ORG]);
+    // The page goes back to Classic afterwards: §13's browser leg reads its Classic cover and form.
+    const [page0] = await q(`SELECT design, draft_settings, published_at FROM giving_pages WHERE id='gp_ge1plain'`);
     try {
       await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL, stripe_charges_enabled=NULL, legal_name=NULL, ein=NULL WHERE id=$1`, [ORG]);
       const before = await pub("spring-paddle");
@@ -367,6 +369,7 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
         && JSON.stringify((await api("GET", "/giving-pages/gp_ge1built/page", tok)).body).includes("Hidden words for DONOR-2"), { status: hb.status, ws });
     } finally {
       await q(`UPDATE orgs SET legal_name=$2, ein=$3, receipt_address=$4 WHERE id=$1`, [ORG, org0.legal_name, org0.ein, org0.receipt_address]);
+      await q(`UPDATE giving_pages SET design=$2, draft_settings=$3, published_at=$4 WHERE id=$1`, ["gp_ge1plain", page0.design, page0.draft_settings, page0.published_at]);
       if (mock) await new Promise(r => mock.close(r));
     }
   }
