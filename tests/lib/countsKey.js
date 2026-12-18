@@ -13,7 +13,8 @@
 //     their record, a note marked as a conversation, a held calendar meeting
 //     with them, or an event they came to (marked attended, or checked in and
 //     not cancelled or declined), dated on or before the org's today; never a
-//     plain note or a newsletter line. Compared, in whole days, to the
+//     plain note or a newsletter line. Nobody erased: they have no Last contact anywhere (ERASE-2, SIGNALS-1).
+//     Compared, in whole days, to the
 //     header's Last contact (GET /donors/:id figures.contact).
 // It returns a list of disagreements, in words; [] when every count agrees.
 "use strict";
@@ -41,7 +42,7 @@ async function countsDiffs({ q, orgId, get, asOf }) {
   // ── Last contact, per person ───────────────────────────────────────────
   const people = await q(
     `SELECT d.id FROM donors d
-      WHERE d.org_id = $1 AND d.deleted_at IS NULL AND COALESCE(d.is_sample, false) = false
+      WHERE d.org_id = $1 AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.is_sample, false) = false
         AND (EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id)
           OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.org_id = d.org_id AND a.donor_id = d.id))
       ORDER BY d.id LIMIT 12`, [orgId]);
