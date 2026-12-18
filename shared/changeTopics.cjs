@@ -59,6 +59,8 @@ const SILENT = [
   /^staging_walk_orders$/,
   // HONOR-1: the gift IDs imports wrote, kept past an undo; only the import preview reads them, and it reads them itself.
   /^import_gift_ids$/,
+  // DONOR-1: Templates' saved folders move no figure; only the Templates list shows them, and it updates itself.
+  /^template_folders$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

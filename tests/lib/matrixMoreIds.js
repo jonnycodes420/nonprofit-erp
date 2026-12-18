@@ -138,6 +138,9 @@ async function seed(q, o, tag) {
   await ins(q, "report_schedules", { id: `rsc_${o}`, org_id: o, target: "board-deck", target_name: `${mark} deck`, frequency: "monthly",
     day: 5, hour: 7, recipients: [`board-${tag}@mx.local`], enabled: true });
   await ins(q, "report_action_batches", { id: `rpb_${o}`, org_id: o, kind: "mailing", report: `${mark} report`, count: 1, made: { groupId: `grp_${o}`, campaignId: `c_${o}` } });
+  // DONOR-1 — a saved folder of templates. Org A renaming, filling or deleting it would
+  // change what org B's team reaches for.
+  await ins(q, "template_folders", { id: `tpf_${o}`, org_id: o, name: `${mark} folder`, items: ["look:evening"] });
 }
 
 // org B's id for one param. Paths are matched by prefix; a param this module
@@ -146,6 +149,7 @@ function resolve(p, n, B) {
   const R = [
     [/^\/going-out\/sent\//, { id: `ams_${B}` }],
     [/^\/report-schedules\/:id/, { id: `rsc_${B}` }],   // REPORTS-6: org B's schedule
+    [/^\/public-pages\/folders\/:id/, { id: `tpf_${B}` }],   // DONOR-1: org B's saved template folder
     [/^\/report-people\/batches\//, { id: `rpb_${B}` }],   // REPORTS-6: org B's mailing-draft press
     [/^\/onboarding\/(concierge\/booking|booking-file)\//, { id: `sbk_${B}` }],   // ONBOARD-4: org B's booking file
     [/^\/going-out\/held\//, { id: `mblk_${B}` }],
