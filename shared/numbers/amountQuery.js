@@ -11,7 +11,7 @@
 
 const NUM = String.raw`\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?`;
 const ONE = new RegExp(`^${NUM}$`);
-const TWO = new RegExp(`^${NUM}\\s*(?:-|–|—|to)\\s*${NUM}$`, "i");
+const TWO = new RegExp(`^${NUM}\\s*(?:-|\u2013|\u2014|to)\\s*${NUM}$`, "i");
 const cents = (whole, frac) => Number(whole.replace(/,/g, "")) * 100 + Number((frac || "").padEnd(2, "0") || 0);
 
 // null when the text is not an amount; else { min, max } in cents.
