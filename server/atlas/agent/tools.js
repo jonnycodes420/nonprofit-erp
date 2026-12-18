@@ -37,11 +37,13 @@ const TOOLS = [
   }),
   tool("reasons", "Why something happened, as groups of people worked out by Steward, worth the most dollars first: giving_change (why giving is up or down this year), who_to_call (who to call this week and why), retention (why donors did not give again), stopped_monthly (monthly gifts that stopped), second_gift (first-time donors with no second gift).", {
     topic: S("Which question.", { enum: L.TOPICS }) }),
+  tool("compute", "Arithmetic, done by Steward in whole cents: add, subtract, difference (larger less smaller), remaining (b is the goal, a is what is in so far), percent (a as a share of b). Each of a and b is a figure ref from this turn (f1) or an amount written in the question ($20,000). Use it for every sum; never work one out yourself.", {
+    op: S("Which sum.", { enum: ["add", "subtract", "difference", "remaining", "percent"] }), a: S("A figure ref like f1, or an amount from the question."), b: S("A figure ref like f2, or an amount from the question.") }),
   tool("definitions", "What Steward means by each word for a kind of donor or a number, and how to look it up. Call it before using a word you are not certain Steward has.", {}),
   tool("screen", "What she has open right now: the page, the person, the list and its picked rows, the figures.", {}),
   tool("org", "The organization's name, today's date, its fiscal year's dates, its major gift amount, and who is asking, their role and portfolio.", {}),
 ];
-const RUN = { find_people: F.findPeople, person: L.person, gifts: L.gifts, figure: L.figure, reasons: L.reasons, definitions: L.definitions, screen: L.screen, org: L.org };
+const RUN = { find_people: F.findPeople, person: L.person, gifts: L.gifts, figure: L.figure, reasons: L.reasons, definitions: L.definitions, compute: (i, ctx) => require("./compute").compute(i, ctx), screen: L.screen, org: L.org };
 
 // What the panel says while one runs.
 const { usd } = require("./words");
@@ -52,7 +54,7 @@ function saying(name, i = {}) {
     if (f.includes("last_contact")) return `${amt ? `Looking at people who gave over ${usd(amt)}, and c` : "C"}hecking last contact`;
     return amt ? `Looking at people who gave over ${usd(amt)}` : "Looking through your people";
   }
-  return { person: "Reading their record", gifts: "Looking at the gifts", figure: "Getting the number from Reports", reasons: "Comparing this year with last", definitions: "Checking what that word means here", screen: "Looking at your screen", org: "Checking your fiscal year" }[name] || "Looking";
+  return { person: "Reading their record", gifts: "Looking at the gifts", figure: "Getting the number from Reports", reasons: "Comparing this year with last", definitions: "Checking what that word means here", compute: "Doing the sum", screen: "Looking at your screen", org: "Checking your fiscal year" }[name] || "Looking";
 }
 // Whoever a look-up names, the model reads what they are marked (do not call, deceased), from the record. A look-up that
 // doesn't read marks itself has them added here, so none can hand over a person as if nothing were marked.

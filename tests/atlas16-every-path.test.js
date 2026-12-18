@@ -817,7 +817,7 @@ function families(S) {
     { const t0 = performance.now(); const r = await ask(F.tok, "Fenwick"); const ms = performance.now() - t0;
       const [lf] = await q(`SELECT ROUND(${LIFE} * 100)::bigint c FROM donors d WHERE d.id=$1`, [F.P.Fenwick]);
       const l = r.lines[0] || "";
-      if (!/^Fenwick Holdings, Inc\. is /.test(l) || centsIn(l) !== Number(lf.c) || !l.includes(yr.label) || !/most recently \$/.test(l) || !/(?:Next|There is no next step)/.test(r.lines.join(" "))) bad.push(`item 4 bare "Fenwick": ${r.lines.join(" | ")} want lifetime ${usd(Number(lf.c))}`);
+      if (!/^Fenwick Holdings, Inc\. is /.test(l) || centsIn(l) !== Number(lf.c) || !l.includes(String(yr.label).replace(/^this year\b/, "this fiscal year")) || !/most recently \$/.test(l) || !/(?:Next|There is no next step)/.test(r.lines.join(" "))) bad.push(`item 4 bare "Fenwick": ${r.lines.join(" | ")} want lifetime ${usd(Number(lf.c))}`);
       if (ms > 5000) bad.push(`item 4 bare "Fenwick" took ${Math.round(ms)}ms`);
       const about = await ask(F.tok, "Tell me about Fenwick Holdings, Inc.");
       if (about.lines[0] !== l) bad.push(`item 4 bare name is not "Tell me about": ${l} — ${about.lines[0]}`); }

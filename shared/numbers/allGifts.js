@@ -76,4 +76,16 @@ function erasedLine(all, where = "finance") {
 }
 const ERASED_SENTENCE = "Gifts of people who have been erased. The name is gone and the money stays on file, on this named line only: it is in no total, not Finance's, Reports' All time, Atlas's or the Donors tab's (FIX-66).";
 
-module.exports = { DATED, UNDATED, ALL, ERASED, ERASED_SENTENCE, erasedLine, SENTENCE, allGifts, undatedWords };
+// ATLAS-27 item 3: the erased people's gifts in a span ({ from, to } civil days, or null for every gift on file):
+// { people, cents }. The clause every Atlas gift total ends with (server/atlas/includes.js).
+async function erasedIn(query, orgId, span = null) {
+  const args = [orgId];
+  let days = "";
+  if (span && span.from) { days = " AND LEFT(g.date::text, 10) >= ? AND LEFT(g.date::text, 10) <= ?"; args.push(span.from, span.to || "9999-12-31"); }
+  const [r] = await query(`SELECT COUNT(DISTINCT d.id)::int AS people, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND ${ERASED("g", "d")}${days}`, args);
+  return { people: Number(r && r.people) || 0, cents: Number(r && r.cents) || 0 };
+}
+
+module.exports = { erasedIn, DATED, UNDATED, ALL, ERASED, ERASED_SENTENCE, erasedLine, SENTENCE, allGifts, undatedWords };

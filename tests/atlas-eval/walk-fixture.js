@@ -25,8 +25,8 @@ async function build() {
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_agent_walk',$1,$2,$3,'Walk Account','admin')`, [ORG, ADMIN, bcrypt.hashSync("loadtest1234", 4)]);
   for (const d of ROWS.donors) {
     const money = GIFTS.filter(g => g.donor === d.id && !CREDIT.test(g.type) && g.date <= today), real = money.filter(g => g.cents > 0).sort((a, b) => (a.date < b.date ? 1 : -1)), l = real[0], f = real[real.length - 1];
-    await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,person_types,total_giving,gift_count,last_gift_amount,last_gift_date,first_gift_date,deceased,deleted_at,erased_at,created_by,created_by_name)
-             VALUES ($1,$2,$3,$4,$5,'active','["donor"]'::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,${sys})`,
+    await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,person_types,total_giving,gift_count,last_gift_amount,last_gift_date,first_gift_date,deceased,deleted_at,erased_at,created_at,created_by,created_by_name)
+             VALUES ($1,$2,$3,$4,$5,'active','["donor"]'::jsonb,$6,$7,$8,$9,$10,$11,$12,$13,'2016-01-01T12:00:00Z',${sys})`,
     [d.id, ORG, d.name, d.email || "", d.kind || null, money.reduce((n, g) => n + g.cents, 0) / 100, real.length, l ? l.cents / 100 : 0, l ? l.date : null, f ? f.date : null, !!d.deceased, d.deleted ? "2026-12-16T05:00:00Z" : null, d.erased ? "2026-12-16T05:00:00Z" : null]);
   }
   for (const p of ROWS.pledges) await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,frequency,installment_count,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,${sys})`, [p.id, ORG, p.donor_id, p.amount, p.due_date || null, p.status, p.frequency || null, p.installment_count || 1]);

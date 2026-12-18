@@ -157,9 +157,10 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   // ATLAS-23 items 3 and 4: what they gave this year, the org's year (thisYear.js) by the Donors list's net (periodAmounts).
   const yr = n ? await require("./thisYear").yearSpan(query, orgId) : null;
   const yrCents = yr ? (await require("../../shared/numbers/periodAmounts").periodCents(query, orgId, [donorId], yr, yr.today)).get(donorId) || 0 : 0;
-  const yrWords = yr ? (yrCents > 0 ? `and ${usd(yrCents)} of it ${yr.label}` : `and nothing yet ${yr.label}`) : "";
+  const yrLabel = yr ? String(yr.label).replace(/^this year\b/, "this fiscal year") : "";   // ATLAS-27 item 2: the period says which
+  const yrWords = yr ? (yrCents > 0 ? `and ${usd(yrCents)} of it ${yrLabel}` : `and nothing yet ${yrLabel}`) : "";
   const giving = n
-    ? `${first} has given ${usd(toCents(d.total_giving))} across ${n} ${n === 1 ? "gift" : "gifts"}, most recently ${usd(toCents(d.last_gift_amount))} on ${day(d.last_gift_date)}, ${yrWords}.${d.donor_since ? ` Donor since ${day(String(d.donor_since).slice(0, 10))}.` : ""}`
+    ? `${first} has given ${usd(toCents(d.total_giving))} across ${n} ${n === 1 ? "gift" : "gifts"}, most recently ${usd(toCents(d.last_gift_amount))} on ${day(d.last_gift_date)}, ${yrWords}. Includes each of their own gifts on file, refunds taken off; soft credits are not in it.${d.donor_since ? ` Donor since ${day(String(d.donor_since).slice(0, 10))}.` : ""}`
     : `${first} has no gifts on record yet.`;
   const about = String(d.about_them || "").trim();
   const TYPE = BR.TYPE;

@@ -59,6 +59,16 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
       link: { tab: "donor", donorId, section: "giving" } });
   }
   if (asks.length > SHOW) out.push({ kind: "open_ask", line: `And ${asks.length - SHOW} more open ${asks.length - SHOW === 1 ? "ask" : "asks"} on ${first}'s record.`, link: { tab: "donor", donorId, section: "giving" } });
+  // ATLAS-27 item 5: a brief always says whether there is an open ask, how many gifts wait for a thank-you, and, when one
+  // does, that the thank-you comes first (shared/numbers/mayAsk.js, the rule Home, Major Gifts and the profile read).
+  if (!asks.length) out.push({ kind: "open_ask", line: `No open ask on ${first}'s record.`, link: { tab: "donor", donorId, section: "giving" } });
+  const MA = require("../../shared/numbers/mayAsk");
+  const hold = (await MA.holdsFor(query, orgId, [donorId], day).catch(e => { console.error("[atlas] brief hold:", e.message); return new Map(); })).get(donorId);
+  if (unthanked.length) out.push({ kind: "unthanked", line: `${unthanked.length.toLocaleString("en-US")} ${unthanked.length === 1 ? "gift is" : "gifts are"} not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });
+  else out.push({ kind: "unthanked", line: "Every gift is thanked.", link: { tab: "donor", donorId, section: "giving" } });
+  // HOLD_WORDS opens "No ask yet:", which briefWhole reads as a fragment: the same words, as whole sentences.
+  if (hold && MA.HOLD_WORDS[hold]) out.push({ kind: "thank_first", line: `${hold === "thank" ? "Thank them first, and hold any ask." : "Hold any ask for now."} ${MA.HOLD_WORDS[hold].replace(/^No ask yet:\s*/, "").replace(/^./, c => c.toUpperCase())}`,
+    fallback: hold === "thank" ? "Thank them first, and hold any ask until the thank-you is done." : "Hold any ask for now.", link: { tab: "donor", donorId, section: "giving" } });
   for (const g of unthanked.slice(0, SHOW))
     out.push({ kind: "unthanked", id: g.id, line: `Not yet thanked: ${usd(cents(g.amount))} on ${dayWords(g.date)}.`, link: { tab: "donor", donorId, section: "giving" } });
   if (unthanked.length > SHOW) out.push({ kind: "unthanked", line: `And ${unthanked.length - SHOW} more. In all, ${TW.countWords(unthanked, since)} are not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });
