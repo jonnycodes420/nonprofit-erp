@@ -59,6 +59,8 @@ import { retryImport } from "../lib/lazyRetry";
 import { isAbort } from "../lib/leaving";   // FLAKE-3
 import { reopenAfterUpdate, REOPENING_WORDS } from "../lib/chunkReload";   // FRESH-1 item 2
 import { NAME_MAX, nameCounter, nameProblem } from "../lib/lengthWords";   // INPUT-1
+import LeaveGuarded from "./inputs/LeaveGuarded";   // FIX-66 item 5
+import { hasDraft } from "../lib/formDraft";   // FIX-66 item 5
 // TRUST-3 item 4 (fleet: "Counts flash wrong while loading (Everyone 64, Donors 64, Contacts 0, settling to 129, 71, 58)").
 // Everyone, Donors and Contacts answer the list's filters, not its page or order: they show only while they answer the
 // filters on screen, and are blank (loading) otherwise, never another question's counts (FRESH-6).
@@ -190,7 +192,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // their own map, keyed the same way, and the panel offers a retry.
   const[aiErr,setAiErr]=useState({});
   const[callList,setCallList]=useState("");const[callLoading,setCallLoading]=useState(false);
-  const[showAdd,setShowAdd]=useState(false);const[showImport,setShowImport]=useState(false);const[showGiftImport,setShowGiftImport]=useState(false);const[showCombinedImport,setShowCombinedImport]=useState(false);const[showMerge,setShowMerge]=useState(false);const[toolsOpen,setToolsOpen]=useState(false);const[showHours,setShowHours]=useState(false);const[showGrantImport,setShowGrantImport]=useState(false);const[showOldReports,setShowOldReports]=useState(false);const[showHistory,setShowHistory]=useState(false);const[showSheetImport,setShowSheetImport]=useState(false);const[droppedFile,setDroppedFile]=useState(null);
+  const[showAdd,setShowAdd]=useState(()=>hasDraft("add-donor","none"));const[showImport,setShowImport]=useState(false);const[showGiftImport,setShowGiftImport]=useState(false);const[showCombinedImport,setShowCombinedImport]=useState(false);const[showMerge,setShowMerge]=useState(false);const[toolsOpen,setToolsOpen]=useState(false);const[showHours,setShowHours]=useState(false);const[showGrantImport,setShowGrantImport]=useState(false);const[showOldReports,setShowOldReports]=useState(false);const[showHistory,setShowHistory]=useState(false);const[showSheetImport,setShowSheetImport]=useState(false);const[droppedFile,setDroppedFile]=useState(null);
   // HONEST-9 item 5: the Import & tools menu closes on Esc wherever the focus is, and its toggle stays above its backdrop.
   useEffect(()=>{if(!toolsOpen)return undefined;const k=e=>{if(e.key==="Escape")setToolsOpen(false);};document.addEventListener("keydown",k);return()=>document.removeEventListener("keydown",k);},[toolsOpen]);
   const[upgradeModal,setUpgradeModal]=useState(null);
@@ -993,7 +995,8 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
 
       {(callLoading||callList)&&<AIPanel text={callList} onClose={()=>setCallList("")}/>}
 
-      {showAdd&&<Card style={{gap:10,display:"flex",flexDirection:"column"}}>
+      {/* FIX-66 item 5: the shared form wrapper: Reload and Back ask, and a draft comes back (lib/formDraft.js) */}
+      {showAdd&&<LeaveGuarded data-draft="add-donor" data-draft-person="none" onClose={()=>{setShowAdd(false);setAddToast(null);}}>{leaveAdd=><Card style={{gap:10,display:"flex",flexDirection:"column"}}>
         <div style={{fontSize:14,fontWeight:700,color:T.ink}}>New Donor</div>
         {addToast&&<div data-testid="add-toast" role="status" style={{display:"flex",alignItems:"center",gap:10,background:T.gold50,border:"1px solid "+T.gold300,borderRadius:8,padding:"7px 10px",fontSize:12.5,color:T.ink}}>
           <span style={{flex:1}}>Added {addToast.name}. <button type="button" data-testid="add-toast-open" onClick={()=>{const t=addToast;setAddToast(null);setShowAdd(false);selectDonor({id:t.id,name:t.name});}} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",textDecoration:"underline",fontSize:12.5}}>Open</button></span>
@@ -1025,9 +1028,9 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           <button onClick={()=>addDonor("open")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
           <button onClick={()=>addDonor("gift")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-gift" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and record a gift</button>
           <button onClick={()=>addDonor("another")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-another" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and add another</button>
-          <button onClick={()=>{setShowAdd(false);setAddToast(null);}} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
+          <button onClick={leaveAdd} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
-      </Card>}
+      </Card>}</LeaveGuarded>}
 
       {addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenDk,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {view==="directory"&&listSetup&&<PinnedTabs userId={userId} LF={LF} setLF={setLF} views={listSetup.views||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} unitsOn={dirUnitsOn} setup={listSetup} reloadKey={dirReloadKey}/>}

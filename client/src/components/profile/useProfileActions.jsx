@@ -15,6 +15,7 @@ import { errorMessage } from "../../lib/domainError";
 import { usePeoplePicker } from "../../lib/people";
 import { useOpenFormDirty } from "../../lib/formDirty";   // SAFE-EDIT-1 item 2
 import { fmtFull } from "../shared";
+import { hasDraft } from "../../lib/formDraft";   // FIX-66 item 5
 
 export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign, reassignId, setReassignLoading, initialAddGift, localInts, rel, loadRailRef, onStageChange }) {
 
@@ -116,7 +117,7 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   // replays the same key and the server records exactly one gift.
   const addGiftIdemRef=useRef(null);
   const addPledgeIdemRef=useRef(null);   // BUILD-72 Part 2 — pledge double-tap guard
-  const [addGiftOpen,setAddGiftOpen]=useState(!!initialAddGift);
+  const [addGiftOpen,setAddGiftOpen]=useState(()=>!!initialAddGift||hasDraft("dp-add-gift-form",donor.id));   // FIX-66 item 5: a draft left by a reload or Back opens its form again
   const [giftSaving,setGiftSaving]=useState(false);
 
   // Planned gifts
@@ -132,7 +133,7 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   // in server.js).
   // (PROFILE-3: pledges is declared above tlCounts, which puts them on the timeline)
   const [pledgeForm,setPledgeForm]=useState({amount:"",dueDate:orgTodayCivil(),notes:"",campaignId:""});
-  const [addPledgeOpen,setAddPledgeOpen]=useState(false);
+  const [addPledgeOpen,setAddPledgeOpen]=useState(()=>hasDraft("dp-add-pledge-form",donor.id));   // FIX-66 item 5
   // SAFE-EDIT-1 item 2: a gift or pledge form with changes asks before Back or a rail link leaves it.
   useOpenFormDirty(addGiftOpen,addGiftForm);
   useOpenFormDirty(!!giftEditId,giftEditForm);

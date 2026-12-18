@@ -18,7 +18,12 @@
 import { useEffect, useRef } from "react";
 // ConfirmDialog (and the shared Modal it pulls in) loads only when there is
 // something unsaved to ask about, so Home's first look stays in its budget (perf-app).
-export const askLeave = () => import("../components/ConfirmDialog").then(m => m.askConfirm({ title: "Leave without saving?", body: "You have changes you haven't saved. If you leave now, they are gone.", yes: "Leave without saving", no: "Keep editing", danger: true }));
+// FIX-66 item 5: leaving the PAGE (a reload, Back, a rail link) keeps her typing as a draft (lib/formDraft.js), and
+// says so; Cancel or the ✕ on a form lets it go. lib/formDraft.js (loaded with the first form) hears each save here.
+export const askLeave = keep => import("../components/ConfirmDialog").then(m => m.askConfirm({ title: "Leave without saving?",
+  body: keep ? "Your changes will be kept as a draft." : "You have changes you haven't saved. If you leave now, they are gone.", yes: keep ? "Leave" : "Leave without saving", no: "Keep editing", danger: !keep }));
+const savedHooks = new Set();
+export const onFormSaved = fn => savedHooks.add(fn);
 
 const holders = new Set();
 
@@ -55,6 +60,7 @@ export function writeStarted() {
 // She chose Leave without saving: every form's typing is let go.
 export function forgetTyping() { if (typedIn.size) { typedIn.clear(); unloadWatch(false); } }
 export function formSaved(box = null) {
+  if (box) savedHooks.forEach(fn => fn(box));
   if (!box || !typedIn.has(box)) return;
   typedIn.delete(box);
   if (!typedIn.size) unloadWatch(false);
@@ -73,6 +79,8 @@ if (typeof document !== "undefined") {
     if (e.type === "keydown" && e.key !== "Enter") return;
     if (e.type === "change" && !(e.target && e.target.type === "file")) return;
     const t = e.target, box = t && t.closest ? t.closest(GUARDED) : null;
+    // FIX-66 item 5: the yes in a question her Save raised ("Save anyway") is still that form's press.
+    if (gesture && t.closest && t.closest("[data-testid^=confirm-y],[data-testid=confirm-alt]")) { gesture.at = Date.now(); return; }
     const ms = e.type === "change" || e.type === "drop" ? FILE_GESTURE_MS : SAVE_GESTURE_MS;
     gesture = box ? { box, at: Date.now(), ms } : null;
   };
@@ -98,7 +106,7 @@ export function confirmIfDirty(message) {
 let asking = null;
 export function leaveIfClean(go, onStay) {
   if (!isDirty()) { go(); return true; }
-  if (!asking) asking = askLeave().then(ok => { asking = null; if (ok === true) { holders.clear(); forgetTyping(); } return ok === true; });
+  if (!asking) asking = askLeave(1).then(ok => { asking = null; if (ok === true) { holders.clear(); forgetTyping(); } return ok === true; });
   asking.then(ok => { if (ok) go(); else if (onStay) onStay(); });
   return false;
 }

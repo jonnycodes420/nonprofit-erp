@@ -9,6 +9,7 @@
 // or Close (or marked data-dismiss) ask "Leave without saving?". Leave closes it; Keep editing leaves it open.
 // Only the topmost dialog answers Escape, so a question over a dialog closes the question, not both.
 import { typedInto, askLeave, formSaved } from "./dirtyGuard";
+import { watchForm } from "./formDraft";   // FIX-66 item 5: every dialog with a form keeps a local draft
 
 const DISMISS_WORDS = /^(cancel|close)$/i;
 // Choosing a file, or typing a name into a box that finds someone (Merge with…, a picker's search), is not work
@@ -23,12 +24,14 @@ export function makeModalGuard({ box, onClose, dirty }) {
   let asking = false, passing = false, left = false;
   const unsaved = () => !left && (!!dirty() || workTyped(box()));
   const leave = () => { left = true; formSaved(box()); };
+  const stop = watchForm(box());
   const ask = then => {
     if (asking) return;
     asking = true;
     askLeave().then(ok => { asking = false; if (ok === true) { leave(); then(); } }, () => { asking = false; });
   };
   return {
+    stop,
     isTop() {
       const all = typeof document === "undefined" ? [] : document.querySelectorAll(".modal-sheet-inner");
       return all.length === 0 || all[all.length - 1] === box();

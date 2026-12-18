@@ -24,7 +24,7 @@ export function useModalGuard({ dialogRef, onCloseRef, dirtyRef }) {
     loadModalGuard().then(m => {
       if (live) loaded.current = m.makeModalGuard({ box: () => dialogRef.current, onClose: () => onCloseRef.current, dirty: () => dirtyRef.current });
     });
-    return () => { live = false; };
+    return () => { live = false; loaded.current?.stop?.(); };   // FIX-66 item 5: the dialog's draft watch (lib/modalGuard.js)
   }, []);
   return handle.current;
 }
