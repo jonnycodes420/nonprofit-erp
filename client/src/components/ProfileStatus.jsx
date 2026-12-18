@@ -11,6 +11,7 @@
 // every number and tag carries the source its rows come from.
 import { useContext, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
+import { useLiveRev } from "../lib/liveRead";   // FIX-66 item 6
 import { T, Modal, fmtFull } from "./shared";
 import { Figure, FigureContext } from "./Figure";
 import MetricBreakdownPanel from "./MetricBreakdownPanel";
@@ -42,6 +43,10 @@ export function useDonorGone(donorId, onGone) {
 }
 export function useDonorStatus(donorId, refreshKey, stepKey) {
   const [status, setStatus] = useState(null);
+  // FIX-66 item 6 (Jarvis, 17-18 Dec: after a gift was deleted the profile still said "thank them for the $18.18 gift"
+  // and "New, gave once"): the status re-reads on any change to this person or a gift, whoever's write it was, not only
+  // when the profile's own refresh moved. The worker's later step (the thank-you closed) arrives the same way.
+  const rev = useLiveRev("profile.status", ["gift", "person", "totals", "draft", "task", "pledge"], donorId ? { person: donorId } : null);
   useEffect(() => {
     let live = true, timer = null, tries = 0;
     if (!donorId) return undefined;
@@ -63,7 +68,7 @@ export function useDonorStatus(donorId, refreshKey, stepKey) {
     });
     read();
     return () => { live = false; clearTimeout(timer); };
-  }, [donorId, refreshKey, stepKey]);
+  }, [donorId, refreshKey, stepKey, rev]);
   return status;
 }
 

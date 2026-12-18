@@ -9,6 +9,7 @@
 // Every figure here is the server's (GET /top100). Nothing is computed here.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../api";
+import { useLive } from "../../lib/liveRead";   // FIX-66 item 6
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, fmtFull, EmptyState, Modal, Spin, stageName } from "../shared";
 import { errorMessage } from "../../lib/domainError";
@@ -70,6 +71,8 @@ export function Top100View({ isReadOnly, onNavigate }) {
   }, [sort, filt]);
   const load = useCallback(() => apiFetch(`/top100?${qs}`).then(r => { setD(r); setRankEdit({}); }).catch(e => setErr(errorMessage(e, "The Top 100 did not load."))), [qs]);
   useEffect(() => { if (can) load(); }, [can, load]);
+  // FIX-66 item 6: a person deleted or put back, or a gift anywhere, re-reads the list; a rank being typed is kept.
+  useLive("major-gifts.top100", ["person", "totals", "gift"], () => { if (can) apiFetch(`/top100?${qs}`).then(setD).catch(() => {}); });
   useEffect(() => {
     if (find.trim().length < 2) { setFound([]); return; }
     const t = setTimeout(() => apiFetch(`/search?q=${encodeURIComponent(find.trim())}`)

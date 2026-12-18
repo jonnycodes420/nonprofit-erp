@@ -6,6 +6,7 @@
 // upgrade state, not a broken tab.
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";   // FIX-66 item 6
 import { T, PageTitle, EmptyState, fmt, fmtFull, interactive, DriftBadge, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { isAbort } from "../lib/leaving";
@@ -168,7 +169,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
 
   useEffect(() => { const t = setTimeout(() => setDSearch(search.trim()), 220); return () => clearTimeout(t); }, [search]);
 
-  const load = () => {
+  const load = (quiet = false) => {
     const qs = new URLSearchParams();
     qs.set("scope", scope);
     if (assignedTo) qs.set("assignedTo", assignedTo);
@@ -176,11 +177,13 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
     if (minGiving) qs.set("minGiving", minGiving);
     if (sort) qs.set("sort", sort);
     if (dSearch) qs.set("search", dSearch);
-    setLoading(true); setFailed("");
-    apiFetch("/pipeline?" + qs).then(d => { setData(d); setShown({}); setLoading(false); })
+    if (!quiet) { setLoading(true); setFailed(""); }
+    apiFetch("/pipeline?" + qs).then(d => { setData(d); if (!quiet) setShown({}); setLoading(false); })
       .catch(e => { if (!isAbort(e)) setFailed(errorMessage(e, "The pipeline didn't load.")); setLoading(false); });
   };
-  useEffect(load, [scope, assignedTo, designation, minGiving, sort, dSearch]);
+  useEffect(() => load(), [scope, assignedTo, designation, minGiving, sort, dSearch]);
+  // FIX-66 item 6: a person deleted or put back, a gift or a stage set anywhere re-reads the board (it waited for a reload).
+  useLive("major-gifts.pipeline", ["person", "totals", "gift", "pledge"], () => load(true));
 
   const colorMap = useMemo(() => Object.fromEntries((data?.officers || []).filter(o => o.color).map(o => [o.id, o.color])), [data]);
   // Apply pending optimistic moves so a dragged card shows in its new column

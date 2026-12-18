@@ -142,4 +142,15 @@ async function trashPeople(orgId, ids, who, { client = null, why = { kind: "dele
   return client ? go(client) : db.withTransaction(go);
 }
 
-module.exports = { bringPeopleBack, trashPeople, STALE_DELETIONS_SQL, STALE_RECORDS_SQL };
+// FIX-66 item 6 (Jarvis, 17-18 Dec: "a deleted donor still appeared in tabs and portfolios until reload"). A person
+// moved to the trash or brought back is a change to that person, so it goes through the one after-change step
+// (afterChange.js, LIVE-1) like every other door: their groups, the org's stored Home figures and Insights counted
+// them. Called by the route AFTER its transaction commits (the step's handler reads what is committed). Never throws.
+async function afterTrashMove(orgId, ids, door) {
+  const list = [...new Set((ids || []).filter(Boolean).map(String))];
+  if (!list.length) return null;
+  return require("../effects/afterChange").afterChange(orgId, list, { door, recalc: false })
+    .catch(e => { console.error(`[${door}] after-change:`, e.message); return null; });
+}
+
+module.exports = { bringPeopleBack, trashPeople, afterTrashMove, STALE_DELETIONS_SQL, STALE_RECORDS_SQL };
