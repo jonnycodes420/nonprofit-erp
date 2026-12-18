@@ -283,7 +283,7 @@ function orgYearsSql(orgId, spans) {
       FROM (SELECT a.*, d.erased_at, d.imported_first_gift_date, d.imported_last_gift_date
               FROM (SELECT g.donor_id, ${FIRST_ON_FILE_AGG("g")} AS first,
                            ${perPerson.join(",\n                           ")}
-                      FROM (SELECT g.donor_id, g.org_id, g.amount, g.type, g.date, g.scheduled_on, g.refunded_in_full, g.b,
+                      FROM (SELECT g.donor_id, g.org_id, g.amount, g.type, g.date, g.scheduled_on, g.amount_asked_at, g.amount_confirmed_at, g.refunded_in_full, g.b,
                                    ${COUNTED("g")} AS gift, ${[...chain.map(i => `(g.b = ${i}) AS i${i}`), ...own].join(", ")}
                               FROM (SELECT g.*, ${which} FROM gifts g WHERE g.org_id = ? AND ${MONEY("g")} OFFSET 0) g) g
                      GROUP BY g.donor_id) a

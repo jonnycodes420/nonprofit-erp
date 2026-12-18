@@ -3,6 +3,20 @@
 Read this when you touch gifts, `recordGift`, funds and methods, attribution, campaigns, the finance ledger, soft credits, tributes, matching gifts, deposits, cheques, pledges, giving sources, fees or refunds.
 
 ## Rules
+- **A gift counts in a total only when it is confirmed, received and not undone (FIX-66, `shared/numbers/countsInTotals.js`).**
+  Four parts, one function (`countsInTotals(gift, asOf)`, SQL `COUNTS_ROW` / `PERSON_COUNTS`), and money.js `MONEY`, `GIFT`,
+  `LIVE` and `LEDGER_LIVE` are built from it, so every total that reads them reads it: confirmed (a gift saved through
+  "Save anyway?" or marked not confirmed waits for "The amount is right" and sits on the named line "Waiting to confirm ·
+  not counted", `waitingToConfirm`, figure `gifts-unconfirmed`); a hard credit, refunds netted; received (the later of its
+  date and `scheduled_on` is on or before the org's today, whatever door wrote it: `scheduled.js DUE`); and its person is
+  neither in the trash nor erased (an erased person's gifts are on the erased line only, never inside a total). The ledger
+  leaves out the line of a gift that does not count. The Monthly Breakdown and the revenue cards hold every counted gift
+  in its month, posted or not (`unpostedGifts.js`), so Overview's money in and the Breakdown agree to the cent; Cash on
+  hand and fund balances stay the books'. This reverses HONEST-16's "money in every total" for unconfirmed gifts and
+  FIX-63's erased gifts inside Finance's total (Jonathan's brief, 18 Dec 2026).
+- **An admin can mark a gift not confirmed (FIX-66 item 2, `server/donors/giftUnconfirm.js`).** Record a gift › More ›
+  "Mark as unconfirmed" (`markUnconfirmed: true`) or `POST /gifts/:id/mark-unconfirmed`; for orgs whose gifts arrive from a
+  sync. Staff never see it and the server answers 403. The row reads "Not confirmed · not in any total".
 - **No gift over $100,000,000, by any door (IMPORT-11).** `money.js` MAX_CENTS is the most `toCents` reads. Input over
   it is refused in one sentence ("This gift is over $100,000,000, the most one gift can be in Steward.",
   `parseMoneyOrThrow` code `over_cap`), and `ck_gifts_amount_within_cap` (NOT VALID, so old rows stay as they are)
@@ -17,8 +31,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   10 times the largest on file. The answer is a 409 `far_outside`: "This is far larger than this organization's usual
   large gift ($24,000). Save anyway?"; `confirmFarOutside: true` saves it. Saving one never stops the next from asking.
 - **A gift saved through that question feeds no ask until a person confirms it (HONEST-16, `shared/numbers/giftCheck.js`).**
-  `recordGift` stamps `gifts.amount_asked_at` (the door passes `amountAsked`, from `giftAsks.savedAnyway`). It is money in
-  every total, the ledger and the receipts. Until "The amount is right" on the Giving tab (`POST /gifts/:id/confirm-amount`)
+  `recordGift` stamps `gifts.amount_asked_at` (the door passes `amountAsked`, from `giftAsks.savedAnyway`). Since FIX-66 it
+  is in no total and no ledger figure either (above). Until "The amount is right" on the Giving tab (`POST /gifts/:id/confirm-amount`)
   nobody in the household is asked for anything (`mayAsk.js`, the hold `check`), it is in no suggested ask, no at-stake
   figure and no usual gift, and it is not a gift the next question compares with. An edit to the amount asks and marks by
   the same rule. Gifts saved before this: `scripts/ops/honest16-mark-big-gifts.js` (dry run by default).
