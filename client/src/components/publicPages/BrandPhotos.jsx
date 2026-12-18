@@ -66,7 +66,7 @@ function Colours({ data, isAdmin, onSave }) {
   const save = async () => { setBusy(true); await onSave({ colours: draft }); setBusy(false); };
   return (
     <div style={card} data-testid="pp-colours">
-      <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Your four colours</div>
+      <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Your four colors</div>
       <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 12px", lineHeight: 1.45 }}>Each look uses them in its own places. Leave one empty and the look uses its own.</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 14 }}>
         {BRAND_SLOTS.map(s => {
@@ -76,7 +76,7 @@ function Colours({ data, isAdmin, onSave }) {
               <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{s.label}</div>
               <div style={{ fontSize: 12, color: T.ink3, margin: "2px 0 6px", lineHeight: 1.4 }}>{s.says}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input type="color" aria-label={`${s.label} colour picker`} disabled={!isAdmin} value={HEX.test(v) ? v : T.white}
+                <input type="color" aria-label={`${s.label} color picker`} disabled={!isAdmin} value={HEX.test(v) ? v : T.white}
                   onChange={e => setDraft(d => ({ ...d, [s.key]: e.target.value.toUpperCase() }))}
                   style={{ width: 40, height: 36, padding: 0, border: "1px solid " + T.bg3, borderRadius: 8, background: T.white }}/>
                 <input style={{ ...inp, fontFamily: "ui-monospace, Menlo, monospace" }} value={v} disabled={!isAdmin} placeholder="The look's own" aria-label={s.label}
@@ -87,13 +87,13 @@ function Colours({ data, isAdmin, onSave }) {
         })}
       </div>
       <div data-testid="pp-contrast" style={{ marginTop: 14, fontSize: 13.5, lineHeight: 1.5, color: T.ink }}>
-        {bad.length > 0 && <div role="alert">{bad.map(s => s.label).join(" and ")} {bad.length === 1 ? "is" : "are"} not a colour yet. Write it like #0D5C3A.</div>}
-        {bad.length === 0 && live.allPass && <div data-contrast="pass">Every colour reads clearly on every look (WCAG AA: 4.5 to 1 for words, 3 to 1 for the button).</div>}
+        {bad.length > 0 && <div role="alert">{bad.map(s => s.label).join(" and ")} {bad.length === 1 ? "is" : "are"} not a color yet. Write it like #0D5C3A.</div>}
+        {bad.length === 0 && live.allPass && <div data-contrast="pass">Every color reads clearly on every look (WCAG AA: 4.5 to 1 for words, 3 to 1 for the button).</div>}
         {bad.length === 0 && live.changes.map(c => <div key={c.slot} data-contrast="adjusted" style={{ borderLeft: "3px solid " + T.gold, paddingLeft: 10, marginTop: 6 }}>{c.sentence}</div>)}
       </div>
       {isAdmin && dirty && (
         <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button type="button" style={{ ...primaryBtn, opacity: busy || bad.length ? 0.6 : 1 }} disabled={busy || bad.length > 0} title={bad.length ? "Write each colour like #0D5C3A first" : busy ? "Saving" : undefined} onClick={save}>{busy ? "Saving…" : "Save colours"}</button>
+          <button type="button" style={{ ...primaryBtn, opacity: busy || bad.length ? 0.6 : 1 }} disabled={busy || bad.length > 0} title={bad.length ? "Write each color like #0D5C3A first" : busy ? "Saving" : undefined} onClick={save}>{busy ? "Saving…" : "Save colors"}</button>
           <button type="button" style={quietBtn} onClick={() => setDraft({ ...data.colours })}>Undo changes</button>
         </div>
       )}
@@ -157,7 +157,7 @@ function Photos({ data, isReadOnly, reload }) {
       {note && <div role="status" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{note}</div>}
       {photos.length === 0
         ? <div data-testid="pp-no-photos" style={{ height: 120, borderRadius: 10, background: `linear-gradient(135deg, ${T.bg}, ${T.bg2})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.ink3, textAlign: "center", padding: 12 }}>
-            No photos yet. Pages show a calm wash of your colours until you add one.
+            No photos yet. Pages show a calm wash of your colors until you add one.
           </div>
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
             {photos.map(p => (

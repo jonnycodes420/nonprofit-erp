@@ -3,7 +3,7 @@
 // givingPagePublicPayload (server/shared/givingPagePayload.js) calls this once,
 // so the live page, the editor's preview and every template thumbnail are
 // handed the same look: its key, its tokens after the org's colours and the
-// contrast check, the truth of every line (shared/looks.js pageTruth), the
+// contrast check, the truth of every line (shared/lookTruth.js pageTruth), the
 // page's own words and photos, and the org's mark.
 //
 // Never a stock photo: a page whose cover is one of Steward's stock photos
@@ -15,6 +15,8 @@
 
 let LK = null;
 async function looksMod() { return LK || (LK = await import("../../shared/looks.js")); }
+let LT = null;
+async function truthMod() { return LT || (LT = await import("../../shared/lookTruth.js")); }
 
 // org: the gpOrgSql row (with the GIVE_THEME_COLS), plus donor_facing_name.
 // page: the payload's own givingPage fields, already built.
@@ -29,7 +31,7 @@ async function lookPayload(org, page, design, facts) {
   const linked = !!page.campaignId;
   const raised = linked && page.campaignRaised != null ? page.campaignRaised : page.raisedAmount;
   const goal = linked ? page.campaignGoal : page.goalAmount;
-  const truth = L.pageTruth({
+  const truth = (await truthMod()).pageTruth({
     legalName: facts.legalName, ein: facts.ein, receiptAddress: facts.receiptAddress,
     receiptsEmailed: facts.receiptsEmailed === true,
     coverFeesEnabled: facts.coverFeesEnabled === true,

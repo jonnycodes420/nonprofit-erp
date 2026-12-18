@@ -47,7 +47,7 @@ export default function LookRail({ design, setDesign }) {
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>Photos for this look ({picked.length} of {MAX_LOOK_PHOTOS})</div>
           {lib.loading ? <div style={{ fontSize: 12, color: T.ink3 }}>Loading your photos…</div>
             : lib.err ? <div style={{ fontSize: 12, color: T.ink3 }}>{lib.err}</div>
-            : !items.length ? <div data-testid="look-photos-empty" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>Your photo library is empty, so this look shows a calm colour wash instead. Add photos in Public pages, under Brand and photos.</div>
+            : !items.length ? <div data-testid="look-photos-empty" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>Your photo library is empty, so this look shows a calm color wash instead. Add photos in Public pages, under Brand and photos.</div>
             : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 6 }}>
                 {items.map(it => {

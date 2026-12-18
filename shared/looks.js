@@ -21,9 +21,9 @@
 //
 // Pure: no database, no network, no DOM. The server loads it with import().
 import { cleanHex, contrastRatio, textOn, INK, PAPER } from "./pageTheme.js";
-import { statementFieldsMissing } from "./receiptsReady.js";
-import { grossUpCents, DEFAULT_RATES } from "./processingRates.js";
-import AMOUNT from "./numbers/amount.js";   // MONEY-1: the one amount reader
+
+// ── THE LOOKS ─────────────────────────────────────────────────────────────
+const str = (v, cap) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, cap);
 
 // ── THE LOOKS ─────────────────────────────────────────────────────────────
 // `tokens` are the look's own palette (gen.py). bg: the page; surf: a card;
@@ -41,7 +41,10 @@ export const LOOKS = Object.freeze({
   bold: { key: "bold", label: "Bold", blurb: "A huge headline, and the form rises over the photo.", dark: true, font: "Lora",
     tokens: { bg: "#0F1A12", surf: "#16251A", text: "#FFFFFF", body: "#E7EDE8", muted: "#A9B8AD", acc: "#C9A84C", line: "#2C3F31", cream: "#F0EDE6", act: "#C9A84C" } },
 });
-export const LOOK_KEYS = Object.keys(LOOKS);
+// ── WHICH LOOK ────────────────────────────────────────────────────────────
+// The names only. Each look's label, blurb and palette are shared/looks.js LOOKS,
+// which a test holds to exactly these keys.
+export const LOOK_KEYS = ["classic", "evening", "morning", "editorial", "bold"];
 // The four the library offers (Classic is what a page already is).
 export const NEW_LOOKS = ["evening", "morning", "editorial", "bold"];
 export const DEFAULT_LOOK = "classic";
@@ -56,7 +59,6 @@ export const isNewLook = v => NEW_LOOKS.includes(v);
 // is invented: a line the org did not write is simply absent from the page.
 export const LOOK_WORD_KEYS = ["cta", "formTitle", "portraitEyebrow", "portraitTitle", "portraitText", "tilesIntro", "quote", "quoteWho"];
 const WORD_CAP = { cta: 40, formTitle: 90, portraitEyebrow: 40, portraitTitle: 120, portraitText: 240, tilesIntro: 200, quote: 320, quoteWho: 80 };
-const str = (v, cap) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, cap);
 
 export function normalizeLookWords(raw) {
   const w = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -85,10 +87,26 @@ export function normalizeLookPhotos(raw) {
   }
   return out;
 }
+// LOOKS and LOOK_KEYS name the same five, in the same order.
+if (Object.keys(LOOKS).join() !== LOOK_KEYS.join()) throw new Error("shared/looks.js LOOKS and LOOK_KEYS disagree");
 
-// ── COLOUR ───────────────────────────────────────────────────────────────
-// WCAG 2.x: words need 4.5:1 against their ground; a control's own shape (the
-// give button against the page) needs 3:1 (1.4.11, non-text contrast).
+// Where a design is saved or served (server/give/pages.js, givingPageEdit.js,
+// server/shared/givingPagePayload.js): the page's normalized design with its look,
+// words and photos normalized here. shared/givingPageDesign.js carries them as given.
+export function withLook(normalized, raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return { ...(normalized || {}), look: normalizeLook(r.look), lookWords: normalizeLookWords(r.lookWords), photos: normalizeLookPhotos(r.photos) };
+}
+export function lookDesignErrors(raw) {
+  const d = raw && typeof raw === "object" ? raw : {};
+  const errors = [];
+  if (d.look != null && d.look !== "" && !LOOK_KEYS.includes(d.look))
+    errors.push({ field: "design.look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
+  if (d.photos != null && !Array.isArray(d.photos))
+    errors.push({ field: "design.photos", message: "The page's photos are a list from your photo library." });
+  return errors;
+}
+
 export const AA_TEXT = 4.5;
 export const AA_SHAPE = 3;
 
@@ -201,7 +219,7 @@ export function brandCheck(brandRaw) {
     bySlot.get(slot).looks.push(a.look);
   }
   const changes = [...bySlot.values()].map(c => ({ ...c,
-    sentence: `${BRAND_SLOTS.find(s => s.key === c.slot).label} ${c.colour} is hard to read on ${andList(c.looks.map(l => LOOKS[l].label))}, so donor pages adjust it there (to ${c.to} on ${LOOKS[c.looks[0]].label}). Your colour is kept as you set it.` }));
+    sentence: `${BRAND_SLOTS.find(s => s.key === c.slot).label} ${c.colour} is hard to read on ${andList(c.looks.map(l => LOOKS[l].label))}, so donor pages adjust it there (to ${c.to} on ${LOOKS[c.looks[0]].label}). Your color is kept as you set it.` }));
   return { brand, changes, allPass: changes.length === 0 };
 }
 
@@ -229,50 +247,5 @@ export function townOf(address) {
   return parts.slice(1).join(", ").replace(/\s+\d{5}(-\d{4})?$/, "").trim();
 }
 
-// ── EVERY LINE IS TRUE ───────────────────────────────────────────────────
-// facts: { legalName, ein (publicEin already applied), receiptAddress,
-//          receiptsEmailed, coverFeesEnabled, showCoverFee, feeRate,
-//          fullGiftLine, raised, goal, showGoal, donorCount }
-export function taxReady(facts) {
-  const f = facts || {};
-  return statementFieldsMissing({ legal_name: f.legalName, ein: f.ein, receipt_address: f.receiptAddress }).length === 0;
-}
-
-export function pageTruth(facts) {
-  const f = facts || {};
-  const tax = taxReady(f);
-  // Raised and goal arrive in dollars; read through the one amount reader, kept in dollars for the bar.
-  const raised = Math.max(0, AMOUNT.readAmount(f.raised).cents || 0) / 100;
-  const goal = Math.max(0, AMOUNT.readAmount(f.goal).cents || 0) / 100;
-  const donors = Number.isInteger(f.donorCount) && f.donorCount > 0 ? f.donorCount : 0;
-  const feeOn = f.coverFeesEnabled === true && f.showCoverFee !== false;
-  return {
-    taxReady: tax,
-    // The footer's tax status. Never "501(c)(3)": Steward does not hold the
-    // org's IRS subsection, so the line says only what the record holds.
-    taxLine: tax ? `${str(f.legalName, 200)} · EIN ${str(f.ein, 20)}` : null,
-    deductibleLine: tax ? "Tax-deductible as allowed by law." : null,
-    // A receipt is promised only when one would really be emailed (receipts
-    // on and the receipt mail gate open) AND the paper has its fields.
-    receiptLine: tax && f.receiptsEmailed === true ? "Secure checkout. Your tax receipt comes by email right away." : "Secure checkout.",
-    fee: feeOn ? { rate: f.feeRate && typeof f.feeRate.pct === "number" && Number.isFinite(f.feeRate.pct) ? f.feeRate : DEFAULT_RATES.card } : null,
-    fullGiftLine: str(f.fullGiftLine, 160) || null,
-    bar: f.showGoal !== false && goal > 0 ? { raised, goal, pct: Math.min(100, Math.round((raised / goal) * 1000) / 10) } : null,
-    donorsLine: donors > 0 ? `${donors.toLocaleString("en-US")} ${donors === 1 ? "neighbor has" : "neighbors have"} given so far` : null,
-  };
-}
-
-// The card fee on a gift of `cents`, and the total the give button shows: the
-// same gross-up the server charges (shared/processingRates.js), so the button
-// and the card statement agree to the cent.
-// `cents` is already integer cents (the amount tile's own value); anything else is no gift.
-const wholeCents = c => (Number.isInteger(c) && c > 0 ? c : 0);
-export function lookFeeCents(cents, truth) {
-  const base = wholeCents(cents);
-  if (!truth || !truth.fee || base < 100) return 0;
-  return grossUpCents(base, truth.fee.rate) - base;
-}
-export function lookTotalCents(cents, truth, coverFee) {
-  const base = wholeCents(cents);
-  return coverFee ? base + lookFeeCents(base, truth) : base;
-}
+// Every line a look prints, and the fee and total its button says, are shared/lookTruth.js:
+// only the donor's page and the server read them, so the Public pages screen downloads none of it.

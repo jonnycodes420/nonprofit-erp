@@ -533,6 +533,7 @@
       "shared/giftStartWords.js",
       "shared/givingPageDesign.js",
       "shared/givingSources.js",
+      "shared/lookTruth.js",
       "shared/looks.js",
       "shared/p2p.js",
       "shared/payoutReconcile.js",

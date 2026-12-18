@@ -300,7 +300,7 @@ async function brandOut(orgId) {
   const o = { ...(words || {}), ...(ps || {}) };
   const colours = L.brandColours(o || {});
   const missing = RRm.statementFieldsMissing(o || {});
-  const ready = L.taxReady({ legalName: o && o.legal_name, ein: PH.publicEin(o && o.ein), receiptAddress: o && o.receipt_address });
+  const ready = (await import("../../shared/lookTruth.js")).taxReady({ legalName: o && o.legal_name, ein: PH.publicEin(o && o.ein), receiptAddress: o && o.receipt_address });
   const photos = await PF.libraryPhotos(orgId, 500);
   // Where a donor's reply really goes: the same identity every donor email is sent with.
   const ident = orgSendingIdentity ? await orgSendingIdentity(orgId).catch(() => null) : null;
@@ -357,7 +357,7 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
       if (b.colours[s.key] === undefined) continue;
       const raw = String(b.colours[s.key] || "").trim();
       const hex = raw ? cleanHex(raw) : "";
-      if (raw && !hex) { errors.push({ field: `colours.${s.key}`, message: `${s.label} is a colour written like #0D5C3A.` }); continue; }
+      if (raw && !hex) { errors.push({ field: `colors.${s.key}`, message: `${s.label} is a color written like #0D5C3A.` }); continue; }
       await run(`UPDATE portal_settings SET ${s.column} = ? WHERE org_id = ?`, [hex || null, orgId]);   // the column is from BRAND_SLOTS, never the body
     }
   }

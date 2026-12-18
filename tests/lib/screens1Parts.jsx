@@ -13,7 +13,8 @@ import { MemoryRouter } from "react-router-dom";
 
 import * as AddPhotos from "../../client/src/components/settings/AddPhotos.jsx";
 import LookPage from "../../client/src/pages/looks/LookPage.jsx";   // DONOR-1
-import { resolveLookTokens, pageTruth } from "../../shared/looks.js";   // DONOR-1
+import { resolveLookTokens } from "../../shared/looks.js";   // DONOR-1
+import { pageTruth } from "../../shared/lookTruth.js";   // DONOR-1
 import * as AuditLog from "../../client/src/components/settings/AuditLog.jsx";
 import * as BccAddressCard from "../../client/src/components/settings/BccAddressCard.jsx";
 import * as BoardPackRecipientsCard from "../../client/src/components/settings/BoardPackRecipientsCard.jsx";

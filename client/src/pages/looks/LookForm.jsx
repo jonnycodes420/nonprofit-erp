@@ -5,14 +5,14 @@
 // does (amount in dollars, frequency, fund, names, email, coverFees), and the
 // server re-prices and re-checks everything, as it does for every form.
 //
-// EVERY LINE IS TRUE (shared/looks.js pageTruth, computed on the server):
+// EVERY LINE IS TRUE (shared/lookTruth.js pageTruth, computed on the server):
 //   · the bar and "N neighbors have given" only from the page's real figures;
 //   · the fee box only with fee coverage on, at the org's real card rate, and
 //     the button total is amount + fee to the cent (lookTotalCents, the same
 //     gross-up the server charges);
 //   · "Your tax receipt comes by email" only when a receipt really would.
 import { useState } from "react";
-import { lookFeeCents, lookTotalCents } from "../../../../shared/looks.js";
+import { lookFeeCents, lookTotalCents } from "../../../../shared/lookTruth.js";
 import AMOUNT from "../../../../shared/numbers/amount.js";
 
 const DEFAULT_AMOUNTS = [2500, 5000, 10000];

@@ -10,8 +10,6 @@
 // Pure: no database, no network, no DOM. The server loads it with import()
 // like the other shared modules; the client imports it directly.
 import { normalizeTheme, validateTheme } from "./pageTheme.js";
-// DONOR-1: the look, the look's own words and the page's own photos (shared/looks.js).
-import { normalizeLook, normalizeLookWords, normalizeLookPhotos, LOOK_KEYS, taxReady } from "./looks.js";
 
 export const LAYOUTS = [
   { key: "story", label: "Story", hint: "A photo and the story beside the form." },
@@ -35,6 +33,11 @@ export const READ_MORE_AFTER = 2;
 
 const str = (v, cap) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, cap);
 
+
+// ── COLOUR ───────────────────────────────────────────────────────────────
+// WCAG 2.x: words need 4.5:1 against their ground; a control's own shape (the
+// give button against the page) needs 3:1 (1.4.11, non-text contrast).
+
 // The stored shape, cleaned. Anything unknown is dropped; nothing throws.
 export function normalizeDesign(raw) {
   const d = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -56,11 +59,12 @@ export function normalizeDesign(raw) {
     ways: { check: w.check === true, phone: w.phone === true, daf: w.daf === true, stock: w.stock === true },
     // PAGES-1: the page's own theme over the org's brand (shared/pageTheme.js).
     theme: normalizeTheme(d.theme),
-    // DONOR-1: Classic unless the page chose a look. Switching looks writes this
-    // key alone, so the words, fund, amounts and photos stay as they were.
-    look: normalizeLook(d.look),
-    lookWords: normalizeLookWords(d.lookWords),
-    photos: normalizeLookPhotos(d.photos),
+    // DONOR-1: the look, its words and its photos ride along as given. The server
+    // normalizes and checks them where a design is saved or served (shared/looks.js
+    // withLook, lookDesignErrors), so a Classic page downloads none of that code.
+    ...(d.look !== undefined ? { look: d.look } : {}),
+    ...(d.lookWords !== undefined ? { lookWords: d.lookWords } : {}),
+    ...(d.photos !== undefined ? { photos: d.photos } : {}),
   };
 }
 
@@ -81,10 +85,6 @@ export function validateDesign(raw) {
   if (d.phone && !/^[0-9+().\-\s]{7,40}$/.test(String(d.phone).trim()))
     errors.push({ field: "design.phone", message: "A phone number is digits, spaces and + ( ) - only." });
   if (d.theme != null) errors.push(...validateTheme(d.theme).errors);
-  if (d.look != null && d.look !== "" && !LOOK_KEYS.includes(d.look))
-    errors.push({ field: "design.look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
-  if (d.photos != null && !Array.isArray(d.photos))
-    errors.push({ field: "design.photos", message: "The page's photos are a list from your photo library." });
   return { ok: errors.length === 0, errors, design: errors.length ? null : normalizeDesign(d) };
 }
 
@@ -127,7 +127,7 @@ export function trustLines(facts, design) {
   // DONOR-1: the EIN and the tax-deductible line are YEAREND-2's gate on every
   // look: the legal name, a real EIN and the receipt address, or neither line.
   // The legal name alone is a fact the record holds, and stays.
-  const ready = taxReady({ legalName: legal, ein, receiptAddress: f.address });
+  const ready = f.taxReady === true && !!legal && !!ein;   // the server applied the gate (shared/lookTruth.js taxReady)
   if (ready) out.push({ key: "legal", text: `${legal} · EIN ${ein}` });
   else if (legal) out.push({ key: "legal", text: legal });
   if (ready) out.push({ key: "tax", text: "Your gift is tax-deductible as allowed by law." });
@@ -151,7 +151,7 @@ export function waysLines(facts, design) {
   const out = [];
   if (d.ways.check && address) out.push({ key: "check", text: `Mail a check to ${payee}, ${address}.` });
   if (d.ways.phone && d.phone) out.push({ key: "phone", text: `Give by phone: ${d.phone}.` });
-  if (d.ways.daf && taxReady({ legalName: f.legalName, ein, receiptAddress: address })) out.push({ key: "daf", text: `From a donor-advised fund: recommend a grant to ${payee}, EIN ${ein}.` });
+  if (d.ways.daf && f.taxReady === true && ein) out.push({ key: "daf", text: `From a donor-advised fund: recommend a grant to ${payee}, EIN ${ein}.` });
   if (d.ways.stock && email) out.push({ key: "stock", text: `Stock or other securities: write to ${email} for transfer details.` });
   return out;
 }
@@ -163,7 +163,7 @@ export function wayNeeds(facts, design) {
   return {
     check: str(f.address, 300) ? "" : "Add a mailing address in Settings, under receipts, first.",
     phone: d.phone ? "" : "Add the phone number below first.",
-    daf: taxReady({ legalName: f.legalName, ein: f.ein, receiptAddress: f.address }) ? "" : "Add your legal name, EIN and receipt address in Settings, under Tax receipts, first.",
+    daf: f.taxReady === true ? "" : "Add your legal name, EIN and receipt address in Settings, under Tax receipts, first.",
     stock: str(f.contactEmail, 200) ? "" : "Add a contact email in Design first.",
   };
 }

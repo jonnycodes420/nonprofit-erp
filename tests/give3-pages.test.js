@@ -399,7 +399,7 @@ async function reset() {
   // ── §9 · DONOR-1: every line a look prints is true ────────────────────────
   console.log("\n— §9 · the four looks: words kept, lines true, the fee foots, colours readable —");
   {
-    const L = await import("../shared/looks.js");
+    const L = await import("../shared/lookTruth.js");
     const PT = await import("../shared/pageTheme.js");
     const look = async slug => { const b = (await pub(slug)).body; return { b, gp: b.givingPage, lk: b.givingPage && b.givingPage.look }; };
     const wear = async (id, key) => { await setDraft(id, { design: { look: key } }); return publish(id); };

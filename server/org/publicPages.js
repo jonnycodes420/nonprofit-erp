@@ -71,6 +71,8 @@ async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
     // GIVE-3's trust panel, on the org's own page too (shared/givingPageDesign.js decides which lines show).
     facts: { orgName: org.donor_facing_name, legalName: org.legal_name || "", ein: (await import("../../shared/placeholderCopy.js")).publicEin(org.ein),
              contactEmail: org.give_contact || "", address: org.receipt_address || "",
+             // DONOR-1: YEAREND-2's gate (server/give/pageLive.js claimsTax): the EIN and tax lines show only when it holds.
+             taxReady: await PL.claimsTax(org),
              // SAFE-2 item 1: Stripe is claimed only when Stripe can take the card (server/give/pageLive.js).
              stripe: await PL.claimsStripeNow({ query, run, stripeChargesEnabled: ctx.stripeChargesEnabled }, org) } }, funds };
 }

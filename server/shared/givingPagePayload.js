@@ -120,6 +120,8 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       // may state (shared/givingPageDesign.js decides which lines show).
       facts: { orgName: org.donor_facing_name, legalName: org.legal_name || "", ein: PH.publicEin(org.ein),
                contactEmail: org.give_contact || "", address: org.receipt_address || "",
+               // DONOR-1: YEAREND-2's gate (server/give/pageLive.js claimsTax): the EIN and tax lines show only when it holds.
+               taxReady: await require("../give/pageLive").claimsTax(org),
                // SAFE-2 item 1: Stripe is claimed only when Stripe can take the card (server/give/pageLive.js).
                stripe: await require("../give/pageLive").claimsStripeNow({ query, run, stripeChargesEnabled: ctx.stripeChargesEnabled }, org) } },
     givingPage: {
@@ -131,7 +133,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       // GIVE-EDIT-1: the goal bar's switch, set in the page editor.
       showGoal: page.show_goal !== false,
       // GIVE-3: how the page looks, and the campaign figures its goal bar draws.
-      design: GD.normalizeDesign(page.design),
+      design: (await import("../../shared/looks.js")).withLook(GD.normalizeDesign(page.design), page.design),   // DONOR-1: the look normalized here
       campaignDonors: page.campaign_id && page.campaign_donors != null ? Number(page.campaign_donors) : null,
       campaignDaysLeft: daysLeft,
       ends: pageEnds,   // FLOWS-18: { endsOn, daysLeft, state: open|last_day|ended|none, words }
