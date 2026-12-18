@@ -40,12 +40,12 @@ async function countsDiffs({ q, orgId, get, asOf }) {
 
   // ── Last contact, per person ───────────────────────────────────────────
   const people = await q(
-    `SELECT d.id FROM donors d
+    `SELECT d.id, (d.erased_at IS NOT NULL) AS erased FROM donors d
       WHERE d.org_id = $1 AND d.deleted_at IS NULL AND COALESCE(d.is_sample, false) = false
         AND (EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id)
           OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.org_id = d.org_id AND a.donor_id = d.id))
       ORDER BY d.id LIMIT 12`, [orgId]);
-  for (const { id } of people) {
+  for (const { id, erased } of people) {
     const [k] = await q(
       `SELECT MAX(x.day) AS last FROM (
          SELECT LEFT(i.date, 10) AS day FROM interactions i
@@ -61,7 +61,9 @@ async function countsDiffs({ q, orgId, get, asOf }) {
            FROM calendar_events c
           WHERE c.org_id = $1 AND $2 = ANY(c.person_ids) AND c.interaction_id IS NULL AND c.starts_at <= NOW()
        ) x WHERE x.day <= $3`, [orgId, id, asOf, TALK]);
-    const keyDays = k && k.last ? daysBetween(k.last, asOf) : null;
+    // ERASE-2 / SIGNALS-1: an erased person has no contact on any surface, whatever rows from before the erasure still sit
+    // in the tables; the key says "none" for them too, or it disagrees with a header that is right.
+    const keyDays = !erased && k && k.last ? daysBetween(k.last, asOf) : null;
     const rec = await get(`/donors/${encodeURIComponent(id)}`).catch(() => null);
     const f = rec && rec.figures && rec.figures.contact;
     const shown = f && f.value != null && f.totalRows !== 0 && !f.blank ? Number(f.value) : null;
