@@ -13,12 +13,18 @@
 //      credit and leaves the gift.
 //   §3 a gift ID after an undo (W-1201-Imports-03): undo keeps the ID's record; the same ID at $999 is "changed",
 //      with the original amount and the undo said; the same ID at the same amount lands again.
+//   §4 a soft-credit column with the credited person's email (FIX-66 F5, tests/fleet/fixtures/w14-soft-credit.csv):
+//      the preview shows each credit as a line under its gift, never a new person; the credit lands on the person
+//      already in Steward, by email even when the file spells the name another way; no $0 contact is made, the email
+//      is no custom field on the giver; Undo's header counts the credits and Undo removes them.
 //   Each step ends on the truth check (assertSurfacesAgree).
 //
 // HOW IT GOES RED (each planted and seen red, 1 Dec):
 //   §1 ignore the deceased column: in shared/importPersonFlags.js make `col` always null (Orla imports with no flag,
 //      and the gate lets her mail through).
 //   §2 create the $0 contact: in server/imports/softCreditsHeld.js make `leave` an empty list (Kit Varley is made).
+//   §4 (FIX-66, 18 Dec) run against origin/main: "Soft Credit Email" is kept as a custom field on the giver and
+//      "Okafor, Daniel" is made a new $0 contact beside Dan Okafor, so §4 is red; with the fix it is green.
 //   §3 drop the ID record on undo: in server/imports/giftIdLedger.js markUndone, DELETE the import's rows instead
 //      (the $999 file asks nothing).
 "use strict";
@@ -176,8 +182,45 @@ Silas Dunmore,silas@honor1.test,60,2026-11-29,ST-002`);
   await agree(ORG, tok, "§3 after the re-import");
 }
 
+// ── §4 a soft-credit column with the credited person's email (FIX-66 F5) ─────────
+const csvGrid = t => t.trim().split("\n").map(l => { const out = []; let cur = "", inQ = false; for (const ch of l) { if (ch === '"') inQ = !inQ; else if (ch === "," && !inQ) { out.push(cur); cur = ""; } else cur += ch; } out.push(cur); return out; });
+async function softCreditEmails() {
+  const ORG = "org_honor1_w14";
+  const tok = await freshOrg(ORG, "Honor One W14");
+  // already here: Mara under the file's own name, Dan under a shorter one than the file's "Okafor, Daniel"
+  await q(`INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_honor1_mara', $1, 'Mara Ellison', 'mara.ellison@example.org', 'u_${ORG}', 'Hollis Tester'),
+             ('d_honor1_dan', $1, 'Dan Okafor', 'dokafor@example.org', 'u_${ORG}', 'Hollis Tester')`, [ORG]);
+  const text = require("fs").readFileSync(require("path").join(__dirname, "fleet", "fixtures", "w14-soft-credit.csv"), "utf8");
+  const FILE = { fileName: "w14-soft-credit.csv", sheets: [{ name: "Sheet1", grid: csvGrid(text) }], answers: {} };
+  const u = (await api("POST", "/sheet-import/understand", tok, FILE)).body;
+  const col = (u.columns || []).find(c => c.header === "Soft Credit Email");
+  ok("§4 the Soft Credit Email column is the credited person's email, never a custom field", col && col.role === "softCreditEmail" && col.disposition === "mapped", JSON.stringify(col));
+  const lines = (u.softCreditLines || []).map(x => [x.line, x.credited, x.status, x.donorId]);
+  ok("§4 the preview shows each credit as a line under its gift, on the person already here (Dan by email)",
+    JSON.stringify(lines) === JSON.stringify([[2, "Mara Ellison", "matched", "d_honor1_mara"], [4, "Dan Okafor", "matched", "d_honor1_dan"]]), JSON.stringify(u.softCreditLines));
+  ok("§4 the credited people are not new people: the button and the People line count the file's three givers",
+    u.button && /^Import 3 people \(3 donors\)/.test(u.button.text) && u.peopleLine && u.peopleLine.new === 3 && u.peopleLine.matched === 0 && u.peopleLine.balanced, JSON.stringify([u.button, u.peopleLine]));
+  const c = await commit(tok, FILE, "imp_honor1_w14");
+  const sc = await q(`SELECT s.donor_id, s.amount::text AS amount, gd.name AS giver FROM gift_soft_credits s JOIN gifts g ON g.id=s.gift_id JOIN donors gd ON gd.id=g.donor_id WHERE s.org_id=$1 ORDER BY 1`, [ORG]);
+  ok("§4 the soft credits land on Mara and Dan, at their gifts' amounts",
+    sc.length === 2 && sc[0].donor_id === "d_honor1_dan" && cents(sc[0].amount) === 100000 && sc[1].donor_id === "d_honor1_mara" && cents(sc[1].amount) === 250000, sc);
+  const people = await q(`SELECT name, total_giving::text AS t, custom_fields FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY name`, [ORG]);
+  ok("§4 no $0 contact is made for a credit (five people: three givers, Mara, Dan), and no giver carries the email as a custom field",
+    people.length === 5 && !people.some(p => p.custom_fields && JSON.stringify(p.custom_fields).includes("@")), people);
+  ok("§4 a soft credit is never money: Mara and Dan stay at $0", people.filter(p => /Mara|Dan/.test(p.name)).every(p => cents(p.t) === 0), people);
+  await agree(ORG, tok, "§4 after the import");
+  const pre = (await api("GET", `/imports/${encodeURIComponent(c.importId || "imp_honor1_w14")}/undo-preview`, tok)).body;
+  ok("§4 Undo's header counts the soft credits it takes", pre.counts && pre.counts.softCredits === 2 && /2 soft credits/.test(pre.sentence || ""), pre.sentence);
+  await undo(tok, c.importId || "imp_honor1_w14");
+  const left = await one(`SELECT (SELECT COUNT(*) FROM gift_soft_credits WHERE org_id=$1)::int sc,
+                                 (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND deleted_at IS NULL)::int people`, [ORG]);
+  const post = (await api("GET", `/imports/${encodeURIComponent(c.importId || "imp_honor1_w14")}/undo-preview`, tok)).body;
+  ok("§4 Undo removes the credits and leaves Mara and Dan; the header then says nothing is left to take", left.sc === 0 && left.people === 2 && post.counts.softCredits === 0 && !!post.reversedAt, [left, post.sentence]);
+  await agree(ORG, tok, "§4 after the undo");
+}
+
 (async () => {
-  for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds]]) {
+  for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails]]) {
     try { await fn(); } catch (e) { ok(`${name} ran to the end`, false, String(e.stack || e).slice(0, 600)); }
   }
   await closeDb();

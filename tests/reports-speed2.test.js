@@ -159,13 +159,13 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
     compared++;
     if (want !== yoy.body) diffs.push(`${o.id} year-over-year ${firstDiff(want, yoy.body)}`);
     // And by hand, from the raw rows (an independent key, ARCHITECTURE.md "Tests"): each year's
-    // money (credit rows out, a gift scheduled after today out, a deleted person's out), its
+    // money (credit rows out, a gift scheduled after today out, a deleted or (FIX-66) erased person's out), its
     // counted gifts (above zero, not refunded in full) and its donors (a row above zero, not refunded in full, not erased).
     const raw = await q(`SELECT g.amount::text AS amount, LEFT(g.date, 10) AS date, LOWER(TRIM(COALESCE(g.type, ''))) AS type, g.refunded_in_full,
                                 g.scheduled_on, g.donor_id, d.deleted_at, d.erased_at
                            FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.org_id = $1`, [o.id]);
     for (const yr of JSON.parse(yoy.body).years) {
-      const rows = raw.filter(r => !r.deleted_at && r.date && r.date >= yr.from && r.date <= yr.to && !CREDIT_TYPES.includes(r.type)
+      const rows = raw.filter(r => !r.deleted_at && !r.erased_at && r.date && r.date >= yr.from && r.date <= yr.to && !CREDIT_TYPES.includes(r.type)
         && (!r.scheduled_on || r.scheduled_on <= today));
       const cents = rows.reduce((n, r) => n + Math.round(Number(r.amount) * 100), 0);
       const count = rows.filter(r => Number(r.amount) > 0 && !r.refunded_in_full).length;

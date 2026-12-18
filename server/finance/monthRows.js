@@ -11,8 +11,9 @@ function monthRows(m, rows) {
   const total = rows.filter(r => NUM.money.isMoney(r)).reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0);
   const counted = rows.filter(r => NUM.giftCount.isCounted(r)).length;
   const other = rows.length - counted;
-  const label = r => (NUM.giftCount.isCounted(r) ? null : r.scheduled ? "Scheduled, not counted yet" : Number(r.amount) < 0 ? "Refund, not counted"
-    : r.refunded_in_full ? "Refunded in full, not counted" : !NUM.money.isMoney(r) ? "Credit, not money" : "$0, not counted");
+  // FIX-66 item 1: a gift that does not count says why in countsInTotals' words (not confirmed, erased, scheduled, credit).
+  const label = r => (NUM.giftCount.isCounted(r) ? null : !NUM.money.isMoney(r) ? NUM.countsInTotals.notCountedWords(r) || "Credit, not money"
+    : Number(r.amount) < 0 ? "Refund, not counted" : r.refunded_in_full ? "Refunded in full, not counted" : "$0, not counted");
   return { month: m, rows: rows.map(r => ({ ...r, amount: Number(r.amount), counted: NUM.giftCount.isCounted(r), label: label(r) })),
     count: counted, totalCents: total, total: total / 100,
     sentence: `${counted} ${counted === 1 ? "gift" : "gifts"} in ${m}, ${money.formatCentsPlain(total)}.${other ? ` Also listed: ${other} ${other === 1 ? "row" : "rows"} that ${other === 1 ? "is" : "are"} not a gift (a refund or a $0 record).` : ""}` };

@@ -25,6 +25,8 @@ const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 export const GIFT_EXTRA_HEADER_ROLES = [
   ["softCredit", ["soft credit", "soft credits", "soft credit name", "soft credit name(s)", "soft credit names", "soft credit contact", "soft credit account number",
     "soft credit to", "soft credited to", "soft credit donor"]],
+  // FIX-66 item 3: the credited person's email, so the credit lands on the person Steward already has (never a custom field on the giver)
+  ["softCreditEmail", ["soft credit email", "soft credit e-mail", "soft credit email address", "soft credit contact email", "soft credited email", "soft credit to email"]],
   ["tributeName", ["honoree", "honoree name", "tribute", "tribute name", "tribute hon./mem. name", "in memory/honor of", "in honor of", "in memory of", "in honor/memory of", "tribute honoree"]],
   ["tributeLast", ["tribute last name", "honoree last name"]],
   ["tributeType", ["tribute type", "tribute dedication", "memory/honor", "honor/memory", "memory honor", "memory_honor"]],
@@ -36,7 +38,7 @@ export const GIFT_EXTRA_HEADER_ROLES = [
   ["recurring", ["recurring donation", "recurring", "is recurring", "recurring gift", "monthly"]],
 ];
 export const GIFT_EXTRA_ROLE_LABELS = {
-  softCredit: "Soft credit (who else is credited)", tributeName: "Tribute: in honor or memory of", tributeLast: "Tribute: the honoree's last name", tributeType: "Tribute type",
+  softCredit: "Soft credit (who else is credited)", softCreditEmail: "Soft credit: their email", tributeName: "Tribute: in honor or memory of", tributeLast: "Tribute: the honoree's last name", tributeType: "Tribute type",
   anonymous: "Anonymous gift", pledgeLink: "Pledge this pays", giftLink: "The gift this row credits", refunded: "Refunded (yes or no)",
   refundDate: "Refund date", recurring: "Part of a recurring series",
 };
@@ -59,6 +61,9 @@ const tributeNameOf = raw => s(raw).replace(/^(imo|iho|in memory of|in hono(u)?r
 export function extrasOf(get, has) {
   const out = {};
   if (has("softCredit")) { const v = s(get("softCredit")); if (v) out.softCredit = v.split(/\s*;\s*/).filter(Boolean); }
+  // FIX-66 item 3: one email per credited name, in the same order ("a@x.org; b@y.org")
+  if (has("softCreditEmail")) { const v = s(get("softCreditEmail")).toLowerCase(); if (v) out.softCreditEmail = v.split(/\s*[;,]\s*/).map(e => (/@/.test(e) ? e : ""));
+    if (!out.softCredit && (out.softCreditEmail || []).some(Boolean)) out.softCredit = out.softCreditEmail = out.softCreditEmail.filter(Boolean); }
   const tn = [has("tributeName") ? s(get("tributeName")) : "", has("tributeLast") ? s(get("tributeLast")) : ""].filter(Boolean).join(" ");
   const tt = has("tributeType") ? s(get("tributeType")) : "";
   // DonorPerfect writes the honoree in two cells (GFNAME first, GLNAME last); the reader joins them as one
@@ -85,7 +90,7 @@ export function takeGiftExtras({ base, isRefund, get, has, refundCands, columnCr
   const at = { sheet: base.sheet, line: base.line, personKey: base.personKey, who: base.who };
   if (isRefund) { refundCands.push({ rowId: "rf:" + base.rowId, ...at, cents: base.cents, date: base.date, ref: s(get("note")) || gx.giftLink || "" }); return true; }
   base.extras = gx;
-  if (gx.softCredit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: gx.softCredit });
+  if (gx.softCredit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: gx.softCredit, emails: gx.softCreditEmail || [] });
   if (gx.refunded) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, ...at, cents: -base.cents, date: (gx.refunded.date && normalizeDate(gx.refunded.date).value) || base.date });
   return false;
 }
@@ -139,7 +144,7 @@ const dollars = c => "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimum
 //     gift of the same amount on the same day.
 // people: the reader's people map values; returns [{ giftRowId, personKey, cents, how }] and the ones it could not place.
 export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) {
-  const byExt = new Map(), byName = new Map();
+  const byExt = new Map(), byName = new Map(), byEmail = new Map();
   // a name as letters and spaces: "Rafferty J. Redfern" is "rafferty j redfern" on both sides
   const nk = v => String(v || "").toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
   for (const p of people) {
@@ -147,6 +152,7 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
     for (const id of p.otherIds || []) byExt.set(String(id).toLowerCase(), p.key);
     if (p.name) { const k = nk(p.name); byName.set(k, byName.has(k) && byName.get(k) !== p.key ? null : p.key); }
     for (const q of p.people || []) if (q && q.name) { const k = nk(q.name); if (!byName.has(k)) byName.set(k, p.key); }
+    if (p.email) { const e = String(p.email).toLowerCase(); byEmail.set(e, byEmail.has(e) && byEmail.get(e) !== p.key ? null : p.key); }
   }
   const giftExt = new Map(gifts.filter(g => g.externalId).map(g => [String(g.externalId).toLowerCase(), g]));
   const out = [], unplaced = [];
@@ -159,8 +165,10 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
   };
   for (const c of columnCredits) {
     const g = gifts.find(x => x.rowId === c.giftRowId);
-    for (const ref of c.refs) {
-      const pk = byExt.get(ref.toLowerCase()) || byName.get(nk(ref)) || null;
+    for (const [i, ref] of c.refs.entries()) {
+      // FIX-66 item 3: the credited person's email decides first, then an ID, then the name
+      const em = (c.emails || [])[i] || (/@/.test(ref) ? ref.toLowerCase() : "");
+      const pk = (em && byEmail.get(em)) || byExt.get(ref.toLowerCase()) || byName.get(nk(ref)) || null;
       if (g && pk) add(g, pk, "column"); else unplaced.push({ ...c, ref });
     }
   }

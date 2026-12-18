@@ -68,7 +68,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   function leftOutRows(left, leftCents, books) {
     const gone = left.filter(x => x.reason === "erased"), line = ((books && books.lines) || []).find(l => l.key === "erased");
     const rows = left.filter(x => x.reason !== "erased").map(x => ({ donorId: x.donorId, name: x.name, cents: leftCents.get(x.donorId) || 0, reason: x.reason, why: PLAN.REASONS[x.reason] }));
-    if (gone.length) rows.push({ donorId: null, name: `${gone.length.toLocaleString("en-US")} erased ${gone.length === 1 ? "person" : "people"}`, cents: line ? line.cents : 0, reason: "erased", why: line ? line.sentence : PLAN.REASONS.erased });
+    if (gone.length) rows.push({ donorId: null, name: `${gone.length.toLocaleString("en-US")} erased ${gone.length === 1 ? "person" : "people"}`, cents: gone.reduce((n, x) => n + (leftCents.get(x.donorId) || 0), 0), reason: "erased", why: line ? line.sentence : PLAN.REASONS.erased });   // FIX-66: what they gave, from the books' rows
     return rows;
   }
 

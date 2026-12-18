@@ -74,11 +74,13 @@ run(async () => {
   const month = f.today.slice(0, 7);
   const file = await api("GET", `/reports/bookkeeper?from=${month}-01&to=${f.today}`, tok);
   const anon = (JSON.stringify(file.body).match(/"Anonymous gift"/g) || []).length;
-  ok("§2 the gift detail keeps both gifts, as anonymous gifts", anon >= 2, JSON.stringify(file.body).slice(0, 500));
+  // FIX-66 reverses ERASE-2's "the money stays": an erased person's gifts are in no total, only on Finance's named erased line.
+  const fileCents = file.body && file.body.figures && file.body.figures.total && file.body.figures.total.cents;
+  ok("§2 the gift detail counts the $40 of the person on file, and no erased person's gift", fileCents === 4000 && anon === 0, JSON.stringify(file.body).slice(0, 500));
   const [money] = await q(`SELECT SUM(amount)::float AS m FROM gifts WHERE org_id=$1 AND date=$2`, [ORG, f.today]);
   ok("§2 the books still hold $115 today", money.m === 115, money);
   const top = await api("POST", "/atlas", tok, { text: "What was our largest gift this month?" });
-  ok("§2 Atlas says whose gift it was, in the one set of words", /\$70\b.*an anonymous gift \(from someone since erased\)/i.test(JSON.stringify(top.body)), JSON.stringify(top.body).slice(0, 500));
+  ok("§2 Atlas's largest gift is the $40 of the person on file, never the erased person's $70", /largest gift in [A-Z][a-z]+ \d{4} was \$40\b/.test(JSON.stringify(top.body)) && !/\$70\b/.test(JSON.stringify(top.body)), JSON.stringify(top.body).slice(0, 500));
 
   // §3
   const asked = async text => { const r = await api("POST", "/ask", tok, { text }); return (r.body.figures && r.body.figures.value || {}).value; };
@@ -92,7 +94,7 @@ run(async () => {
   const props = (await api("GET", "/proposals", tok)).body, mg = (await api("GET", "/major-gifts/dashboard", tok)).body;
   const asks = (props.proposals || props.rows || props).length, jr = ((await api("GET", "/journeys", tok)).body.journeys || []).find(j => j.entered);
   ok("§3 one ask, one journey entry: the totals count the rows their lists show", asks === 1 && mg.proposalCount === 1 && mg.tiles.pipeline.count === 1 && jr && jr.entered === 1, { asks, counted: mg.proposalCount, pipeline: mg.tiles && mg.tiles.pipeline, jr: jr && jr.entered });
-  ok("§3 the comparison lists one giver and keeps every dollar of both years", (three.body.rows || []).filter(r => r.id).length === 1 && /115/.test(JSON.stringify(three.body)), JSON.stringify(three.body).slice(0, 600));
+  ok("§3 the comparison lists one giver and counts their $40, no erased person's dollar", (three.body.rows || []).filter(r => r.id).length === 1 && /\b40\b/.test(JSON.stringify(three.body)) && !/\b115\b/.test(JSON.stringify(three.body)), JSON.stringify(three.body).slice(0, 600));
   const sa = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after two erasures" });
   ok("§3 the truth check: every surface agrees with the key", sa.ok, sa.diffs);
 

@@ -10,7 +10,7 @@
 //   Fundraising FY   every gift dated in the year so far (money.js MONEY), the
 //                    Reports and Fundraising figure
 // and one line goes from Fundraising's to Finance's:
-//   Fundraising $A − gifts not posted yet $W + income that is not a gift $O
+//   Fundraising $A + income that is not a gift $O (FIX-66: a gift not posted yet, $W, is inside both)
 //   ± posted gifts dated in another year $Z = Finance FY revenue $R
 // (HONEST-8: a scheduled gift is in neither side until its day, so the $S term TRUTH-6 had is always nothing.)
 // Every part is computed; Z is what the ledger holds for gifts dated outside
@@ -22,7 +22,7 @@ const { POSTED } = require("./ledgerStatus");
 const BASIS = {
   posted: "Posted to the ledger (deposit batches): gifts the ledger carries, each posted as revenue to its fund.",
   waiting: "Waiting to post: gifts recorded in Steward that have not posted yet. Each posts with its deposit.",
-  revenue: "Income in the ledger dated in this period: posted gifts (by the ledger's date), grants and other income. A gift waiting to post is not in it until it posts.",
+  revenue: "Income dated in this period: every gift that counts (posted by the ledger's date, or not posted yet by its own), grants and other income.",
   fundraising: "Every gift dated in this period so far, refunds taken off, credits left out: the figure Reports and Fundraising show.",
 };
 
@@ -43,13 +43,14 @@ async function financeBasis(query, orgId, { from, to, today, revenueCents }) {
   // HONEST-8 item 4: a scheduled gift's ledger row is in no ledger figure before its day (money.js LEDGER_LIVE), as it is
   // in no gift total, so the line has no scheduled term: one rule on both sides.
   const S = 0;
-  const Z = R - (A - W + O + S);
+  // FIX-66 item 1: revenue now holds the counted gifts not posted yet (unpostedGifts.js), so W is inside both sides.
+  const Z = R - (A + O + S);
   const X = R - A;
   return {
     fundraisingCents: A, waitingCents: W, otherIncomeCents: O, scheduledCents: S, elsewhereCents: Z, revenueCents: R,
     // The line the brief asks for, then each part of X, each computed.
     line: `Fundraising ${usd(A)} ${X < 0 ? "−" : "+"} pledges, grants and other income ${usd(Math.abs(X))} = Finance ${usd(R)}.`,
-    sentence: `Fundraising ${usd(A)} − gifts not posted yet ${usd(W)} + income that is not a gift (grants, pledges paid to the ledger, other income) ${usd(O)}`
+    sentence: `Fundraising ${usd(A)} (of it ${usd(W)} not posted yet) + income that is not a gift (grants, pledges paid to the ledger, other income) ${usd(O)}`
       + (Z ? ` ${Z < 0 ? "−" : "+"} gifts posted in this period dated in another, or at another amount, ${usd(Math.abs(Z))}` : "")
       + ` = Finance ${usd(R)}.`,
   };

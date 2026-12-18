@@ -559,6 +559,11 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   // the window the Board and the giving summary use) and names the days.
   const sp = orgTime.samePointLastYear(cur.start, cur.end, orgToday(_fpTz)) || { from: prior.start, to: prior.end, through: cur.end };
 
+  const spans = [[cur.start, cur.end], [prior.start, prior.end], [sp.from, sp.to]];
+  const UP = NUM.unpostedGifts;   // FIX-66 item 1 (below): read alongside the ledger's, not after it
+  const upDaysP = UP.unpostedByDay(query, orgId, spans.reduce((m, x) => (x[0] < m ? x[0] : m), spans[0][0]), spans.reduce((m, x) => (x[1] > m ? x[1] : m), spans[0][1]));
+  const waitingP = NUM.countsInTotals.waitingToConfirm(query, orgId);
+  upDaysP.catch(() => {}); waitingP.catch(() => {});   // awaited below; never an unhandled rejection if the batch throws first
   const [samePointRows, ytdRows, priorRows, allRows, monthRows, fundRows, activeFundRows, giftHistRows, ledgerGiftRows] = await Promise.all([
     query(`SELECT COALESCE(SUM(amount),0) AS total FROM fin_transactions
            WHERE org_id = ? AND type = 'income' AND date >= ? AND date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}`, [orgId, sp.from, sp.to]),
@@ -589,20 +594,27 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
     query(`SELECT COALESCE(SUM(amount),0) AS total FROM fin_transactions WHERE org_id = ? AND type='income' AND source IN ('gift','import','online','event') AND ${NUM.money.LEDGER_LIVE("fin_transactions")}`, [orgId]),
   ]);
 
+  // FIX-66 item 1: every counted gift is in its month's income, posted or not (shared/numbers/unpostedGifts.js), so the
+  // Monthly Breakdown and Overview's Money in read the same gifts to the cent. Cash on hand and fund balances stay the books'.
+  const upDays = await upDaysP;
+  const [upCur, upPrior, upSame] = spans.map(([f, t]) => UP.byMonth(upDays, f, t));
+  const upDollars = m => UP.totalOf(m) / 100;
   const ytd   = Object.fromEntries(ytdRows.map(r => [r.type, parseFloat(r.total)]));
   const prev  = Object.fromEntries(priorRows.map(r => [r.type, parseFloat(r.total)]));
   const all   = Object.fromEntries(allRows.map(r => [r.type, parseFloat(r.total)]));
 
-  const ytdRevenue    = ytd.income  || 0;
+  const ytdRevenue    = (ytd.income  || 0) + upDollars(upCur);
   const ytdExpenses   = ytd.expense || 0;
-  const priorRevenue  = prev.income  || 0;
+  const priorRevenue  = (prev.income  || 0) + upDollars(upPrior);
   const priorExpenses = prev.expense || 0;
   const cashOnHand    = (all.income || 0) - (all.expense || 0);
 
   // Bucket current-period txns into the basis-ordered month list.
   const monthly = cur.months.map(({ y, m }) => ({
     key: `${y}-${String(m + 1).padStart(2, "0")}`, label: FIN_MONTHS[m], income: 0, expense: 0,
+    unposted: (upCur.get(`${y}-${String(m + 1).padStart(2, "0")}`) || 0) / 100,
   }));
+  for (const mm of monthly) mm.income += mm.unposted;
   const monIdx = Object.fromEntries(monthly.map((mm, i) => [mm.key, i]));
   for (const r of monthRows) {
     const i = monIdx[(r.date || "").slice(0, 7)];
@@ -610,6 +622,8 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
     if (r.type === "income") monthly[i].income += parseFloat(r.amount);
     else if (r.type === "expense") monthly[i].expense += parseFloat(r.amount);
   }
+
+  for (const mm of monthly) { mm.income = Math.round(mm.income * 100) / 100; mm.expense = Math.round(mm.expense * 100) / 100; }
 
   // Giving history vs ledger. `unledgeredGiving` = giving that lives in Reports
   // but NOT in the ledger (imported historical gifts). `hasUnledgeredGiving` tells
@@ -640,7 +654,8 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
     ytdRevenue, ytdExpenses, netSurplus: ytdRevenue - ytdExpenses,
     priorRevenue, priorExpenses, priorNet: priorRevenue - priorExpenses,
     // FIX-60: income over the same days last year, and those days.
-    samePointRevenue: parseFloat(samePointRows[0]?.total) || 0,
+    samePointRevenue: (parseFloat(samePointRows[0]?.total) || 0) + upDollars(upSame),
+    unpostedSentence: UP.SENTENCE,
     samePoint: { from: sp.from, to: sp.to, through: sp.through },
     yearMode,
     periodLabel: cur.periodLabel,
@@ -656,6 +671,8 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
     // SWEEP-5: nothing has ever posted. Overview then says so in one card
     // instead of drawing the ledger's figures as a row of zeros.
     ledgerEmpty: allRows.length === 0,
+    // FIX-66 item 1: the gifts outside every total until someone confirms them, on their own named line.
+    waitingToConfirm: await waitingP,
   });
 }));
 

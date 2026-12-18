@@ -10,7 +10,7 @@ import ErasedGiving from "../ErasedGiving";
 export default function LedgerFoot({ foot }) {
   if (!foot) return null;
   const shown = (foot.parts || []).filter(p => p.n > 0);
-  const total = foot.total ? " All gifts on file come to " : "";   // in the sentence before it, so its space is never lost
+  const total = foot.total ? " The ones that count come to " : "";   // FIX-66: not every gift on file counts (countsInTotals.js)   // in the sentence before it, so its space is never lost
   return (
     <div data-testid="ledger-status-foot" title={foot.sentence} style={{ flex: "1 1 100%", fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>
       {shown.length ? <>

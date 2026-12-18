@@ -8,11 +8,10 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
-const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
+const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTotals");   // FIX-66: a gift counts when confirmed, received and its person counts
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
-const { NOT_CREDIT } = require("../money/creditTypes");   // FIX-49: soft and matching credits are not money
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
@@ -275,8 +274,8 @@ async function goalGiftsBetween(orgId, goal, from, to) {
       `SELECT COALESCE(SUM(g.amount),0) AS total, ${NUMBERS.money.GIVERS("g", "d")}::int AS donors
        FROM gifts g
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-       WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND g.date = d.last_gift_date
-         AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}
+       WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND g.date = d.last_gift_date
+         AND ${COUNTS_ROW("g")}
          AND (SELECT MAX(g2.date) FROM gifts g2 WHERE g2.donor_id = d.id AND g2.org_id = g.org_id AND g2.date < g.date) IS NOT NULL
          AND g.date::date - (SELECT MAX(g2.date) FROM gifts g2 WHERE g2.donor_id = d.id AND g2.org_id = g.org_id AND g2.date < g.date)::date >= ${lapseRule.LAPSED_DAYS}`,
       [orgId, from, to]);
@@ -284,7 +283,7 @@ async function goalGiftsBetween(orgId, goal, from, to) {
   }
   const [r] = await query(
     `SELECT COALESCE(SUM(g.amount),0) AS total, ${NUMBERS.money.GIVERS("g", "d")}::int AS donors FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
+      WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`,
     [orgId, from, to]);
   return { total: parseFloat(r?.total) || 0, donors: Number(r?.donors) || 0 };
 }
@@ -574,7 +573,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7"
          FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
         -- NUMBERS-3 (D-8): a soft credit row is recognition, never a recent gift.
-        WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NUMBERS.money.MONEY("g")} ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 8`,
+        WHERE g.org_id = ? AND ${NUMBERS.money.LIVE("d")} AND ${NUMBERS.money.MONEY("g")} ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 8`,
       [orgId]
     ),
     fundraisingCampaignRows(orgId),
@@ -586,7 +585,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7"
     ),
     periodGiving({ from: l12Start, to: l12End }),
     // LOAD-2: each person's gifts added up first, off the index in person order, then the people.
-    query(`SELECT COALESCE(SUM(x.total),0) AS total, COALESCE(SUM(x.gifts),0) AS gifts FROM (SELECT g.donor_id, SUM(g.amount) AS total, COUNT(*) AS gifts FROM gifts g WHERE g.org_id = ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")} GROUP BY g.donor_id) x JOIN donors d ON d.id = x.donor_id AND d.org_id = ? WHERE d.deleted_at IS NULL`, [orgId, orgId]),
+    query(`SELECT COALESCE(SUM(x.total),0) AS total, COALESCE(SUM(x.gifts),0) AS gifts FROM (SELECT g.donor_id, SUM(g.amount) AS total, COUNT(*) AS gifts FROM gifts g WHERE g.org_id = ? AND ${COUNTS_ROW("g")} GROUP BY g.donor_id) x JOIN donors d ON d.id = x.donor_id AND d.org_id = ? WHERE ${PERSON_COUNTS("d")}`, [orgId, orgId]),
   ]);
 
   // Active org goal with pace (reuses the goal-progress math shape).

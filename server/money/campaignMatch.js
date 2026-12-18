@@ -9,10 +9,9 @@
 // row and counts toward nothing (GivingTuesday 2026, 21 Oct). FIX-49: a soft
 // or matching credit row counts toward no campaign (creditTypes.js), and a
 // gift counts its full amount, a fee the donor covered included (Jonathan,
-// 25 Oct: the gift is what the donor paid). Only creditTypes.js is required,
+// 25 Oct: the gift is what the donor paid). Only the counts rule (countsInTotals.js) is required,
 // so figureSources.js and the routes can all load it.
-const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
-const { NOT_CREDIT } = require("./creditTypes");
+const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTotals");   // FIX-66: a gift counts when confirmed, received and its person counts
 // The SQL that says a gift row `g` counts toward campaign `c`. Both aliases are
 // the caller's; the donor join is inside, so a caller cannot forget it.
 // gifts.date is TEXT (YYYY-MM-DD) and the campaign's dates are DATE, so the
@@ -31,8 +30,8 @@ const CAMPAIGN_GIFT_MATCH = (g = "g", c = "c") =>
   `(${g}.campaign_id = ${c}.id OR (${g}.campaign_id IS NULL AND ${g}.campaign = ${c}.name))
    AND (${c}.start_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date >= ${c}.start_date)
    AND (${c}.end_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date <= ${c}.end_date)
-   AND ${NOT_CREDIT(g)} AND ${SCHED_DUE(g)}
-   AND ${NOT_DELETED(g)}`;
+   AND ${COUNTS_ROW(g)}   -- FIX-66: the one counts rule (countsInTotals.js)
+   AND NOT EXISTS (SELECT 1 FROM donors dx WHERE dx.id = ${g}.donor_id AND dx.org_id = ${g}.org_id AND NOT ${PERSON_COUNTS("dx")})`;
 
 // FIX-49 · GRANTS ON A PUBLIC BAR. A grant awarded toward a campaign counts
 // toward it on the public bar too (Jonathan, 25 Oct), unless the campaign has

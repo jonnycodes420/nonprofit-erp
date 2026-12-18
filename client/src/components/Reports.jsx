@@ -1,6 +1,7 @@
 import { MeetingsByStaffCard } from "./MovesPanels";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the rail hears a saved report saved or deleted in any tab
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, StartHere, activeMark } from "./shared";
@@ -369,6 +370,17 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   }, [list]);
   const loadSavedDashboards = () => apiFetch("/saved-dashboards")
     .then(r => setSavedDashboards(r.dashboards || [])).catch(() => setSavedDashboards([]));
+  // FIX-66 item 6 (Jarvis, 17-18 Dec: "a saved report stayed in the sidebar"). A saved report or dashboard deleted,
+  // put back or saved anywhere (another tab, Recent changes' Undo, Atlas) re-reads the rail; a report on screen that
+  // is gone leaves for the default, as the Delete on this screen does.
+  useLive("reports.saved", ["report"], () => {
+    const had = new Set(((list && list.saved) || []).map(r => r.id));
+    apiFetch("/saved-reports").then(l => {
+      setList(l);
+      if (had.has(active) && !((l && l.saved) || []).some(r => r.id === active)) pick("");
+    }).catch(() => {});
+    loadSavedDashboards();
+  });
   useEffect(() => {
     loadList();
     apiFetch("/dashboards").then(r => setDashboards(r.dashboards || [])).catch(() => {});

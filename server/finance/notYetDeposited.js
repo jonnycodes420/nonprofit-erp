@@ -11,7 +11,9 @@ const NUM = require("../../shared/numbers");
 const orgTime = require("../../shared/numbers/orgTime");
 const TODAY = orgIdSql => orgTime.orgTodaySql(orgTime.orgTzSql(orgIdSql));
 
+// FIX-66: a gift of an erased person is in no total (countsInTotals.js), this line's included: it is on Finance's erased line.
 const SQL = (g = "g") => `${NUM.deposited.BANKED(g)} AND ${NUM.money.MONEY(g)}
-          AND ${g}.date >= (${TODAY(`${g}.org_id`)} - ${NUM.deposited.UNDEPOSITED_DAYS})::text AND ${NUM.deposited.NOT_DEPOSITED(g)}`;
+          AND ${g}.date >= (${TODAY(`${g}.org_id`)} - ${NUM.deposited.UNDEPOSITED_DAYS})::text AND ${NUM.deposited.NOT_DEPOSITED(g)}
+          AND ${require("../../shared/numbers/countsInTotals").GIFT_PERSON_NOT_ERASED(g)}`;
 
 module.exports = { SQL };

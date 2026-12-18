@@ -130,7 +130,7 @@ run(async () => {
     const enabled = await prof.locator("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]").evaluateAll(els =>
       els.filter(e => e.offsetParent).map(e => (e.innerText || e.getAttribute("aria-label") || e.value || "").trim()));
     ok("§5 the profile says the person was erased", /This person was erased on /.test(txt), txt.slice(0, 300));
-    ok("§5 the one line about money is there, and no figure", /Their gifts stay in your totals because your books must keep them\./.test(txt) && !/\$\d/.test(txt), txt);
+    ok("§5 the one line about money is there, and no figure", /Their gifts stay on your books, on Finance's erased line, and in no total\./.test(txt) && !/\$\d/.test(txt), txt);
     ok("§5 no enabled action but Back", enabled.every(t => /^← Donors$/.test(t)), enabled);
     ok("§5 no Always include, and Automatic emails says why", !/Always include/.test(txt) && /Never included: this person was erased\./.test(txt), txt);
     ok("§5 the rail is still there, on its own ground", await page.locator('[data-testid="dp-right-rail"]').count() === 1);
@@ -178,25 +178,24 @@ async function safe8(tok, d, keep, sh) {
   ok("§6 the words are the gift form's own: an erased person's gift is an Anonymous gift", ANON_GIFT === AW.ANON_MARK);
   const from = dayOffset(-3), to = dayOffset(0);
 
-  // §6 · item 1: every gift row says "Anonymous gift" with no link, and every total is what it was.
+  // §6 · item 1, as FIX-66 left it: an erased person's gift is in no list and no total (shared/numbers/countsInTotals.js);
+  // it is on Finance's named erased line only. Every surface leaves the $5 out, and still names and links nobody erased.
   const fig = await api("GET", `/figures/gifts/rows?from=${from}&to=${to}&page=1&pageSize=200`, tok);
-  const five = (fig.body.rows || []).find(r => Number(r.amount) === 5);
-  ok("§6 the gifts figure (Home, every drawer, Atlas's lists): the $5 row is an Anonymous gift with no link",
-    !!five && five.name === ANON_GIFT && !five.donorId && !(fig.body.rows || []).some(r => NAMED.test(r.name) || r.donorId === d), fig.body.rows);
-  ok("§6 and the total keeps the $5 (40 + 5)", Number(fig.body.value) === 45, fig.body.value);
+  ok("§6 the gifts figure (Home, every drawer, Atlas's lists): no $5 row, nobody erased named or linked",
+    !(fig.body.rows || []).some(r => Number(r.amount) === 5 || NAMED.test(r.name) || r.donorId === d), fig.body.rows);
+  ok("§6 and the total leaves the $5 out (40)", Number(fig.body.value) === 40, fig.body.value);
   const home = await api("GET", "/home/cards", tok);
   const rg = ((home.body || {}).recentGifts || {}).rows || [];
-  const h5 = rg.find(r => r.cents === 500);
-  ok("§6 Home Recent gifts: an Anonymous gift, no link, nothing to thank", !!h5 && h5.name === ANON_GIFT && !h5.donorId && !h5.status && !rg.some(r => NAMED.test(r.name) || r.donorId === d), rg);
+  ok("§6 Home Recent gifts: no $5 row, nothing to thank, nobody erased", !rg.some(r => r.cents === 500 || NAMED.test(r.name) || r.donorId === d), rg);
   const tx = await api("GET", `/finance/transactions?year=${to.slice(0, 4)}`, tok);
   const txs = Array.isArray(tx.body) ? tx.body : (tx.body.transactions || tx.body.rows || []);
-  const t5 = txs.filter(t => Number(t.amount) === 5);
-  ok("§6 Finance Transactions: the +$5 line is an Anonymous gift with no person", t5.length >= 1 && t5.every(t => t.vendor_donor === ANON_GIFT && !t.donor_id) && !txs.some(t => NAMED.test(t.vendor_donor || "") || t.donor_id === d), t5);
+  ok("§6 Finance Transactions: no +$5 line, and no person erased named", !txs.some(t => Number(t.amount) === 5 || NAMED.test(t.vendor_donor || "") || t.donor_id === d), txs.filter(t => Number(t.amount) === 5));
+  const fin = (await api("GET", "/finance/summary", tok)).body || {};
+  ok("§6 Finance's erased line carries the $5, with no name", JSON.stringify(fin.erased || fin.erasedLine || (fin.ledgerStatus && fin.ledgerStatus.foot) || {}).includes("erased") && !NAMED.test(JSON.stringify(fin)), fin.erased || (fin.ledgerStatus && fin.ledgerStatus.foot));
   const rb = await api("POST", "/report-builder/run", tok, { definition: { entity: "gifts", columns: ["donor", "amount", "date"] } });
-  const b5 = (rb.body.rows || []).filter(r => /\b5(\.00)?\b/.test(JSON.stringify(r)) && JSON.stringify(r).includes(ANON_GIFT));
-  ok("§6 the report builder's gifts: an Anonymous gift with no row to open, and nothing named", rb.status === 200 && b5.length === 1 && !b5[0]._pid
-    && !(rb.body.rows || []).some(r => NAMED.test(JSON.stringify(r)) || r._pid === d), rb.body.rows);
-  ok("§6 and its total keeps the $5", Math.round(Number(((rb.body.totals || {}).sums || {}).amount ?? (rb.body.totals || {}).amount ?? NaN)) === 45 || JSON.stringify(rb.body.totals).includes("45"), rb.body.totals);
+  ok("§6 the report builder's gifts: no $5 row, nothing named", rb.status === 200
+    && !(rb.body.rows || []).some(r => (/\b5(\.00)?\b/.test(JSON.stringify(r)) && JSON.stringify(r).includes(ANON_GIFT)) || NAMED.test(JSON.stringify(r)) || r._pid === d), rb.body.rows);
+  ok("§6 and its total leaves the $5 out (40)", Math.round(Number(((rb.body.totals || {}).sums || [])[0] ? rb.body.totals.sums[0].cents / 100 : NaN)) === 40, rb.body.totals);
   const atl = await api("POST", "/atlas", tok, { text: "Show me gifts this week" });
   ok("§6 Atlas's gift list names and links no erased person", !NAMED.test(JSON.stringify(atl.body || {})) && !JSON.stringify(atl.body || {}).includes(d), JSON.stringify(atl.body).slice(0, 400));
 

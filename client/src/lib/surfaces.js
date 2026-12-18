@@ -12,6 +12,15 @@
 //     so that write leaves it stale until a reload.
 // Data only: nothing in the app imports this file.
 export const SURFACES = [
+  // FIX-66 item 6 (Jarvis, 17-18 Dec): a deleted donor stayed in Major Gifts' tabs and portfolios, a saved report in
+  // Reports' rail, and the profile's status line kept a deleted gift, each until a reload.
+  { name: "reports.saved", file: "components/Reports.jsx", read: "Reports' rail: the saved reports and saved dashboards", shows: ["saved_reports", "saved_dashboards"] },
+  { name: "reports.saved-dashboard", file: "components/SavedDashboards.jsx", read: "A saved dashboard on screen: its tiles and figures", shows: ["gifts", "donors", "saved_dashboards"] },
+  { name: "major-gifts.proposals", file: "components/MajorGifts.jsx", read: "Major gifts: the asks (proposals) list", shows: ["opportunities", "donors"] },
+  { name: "major-gifts.portfolio", file: "components/MajorGifts.jsx", read: "Major gifts, Portfolios: an officer's people, target and the unassigned prospects", shows: ["donors", "gifts"] },
+  { name: "major-gifts.pipeline", file: "components/Pipeline.jsx", read: "Major gifts, Pipeline: the board's people by stage", shows: ["donors", "gifts", "opportunities"] },
+  { name: "major-gifts.top100", file: "components/majorGifts/Top100.jsx", read: "Major gifts, Top 100: the ranked people", shows: ["donors", "gifts"] },
+  { name: "profile.status", file: "components/ProfileStatus.jsx", read: "The profile's top: tags, the closeness line, First, Largest and Average gift, and the Next line", shows: ["donors", "gifts", "thank_you_drafts", "tasks"] },
   // NUMBERS-13 item 4: the moves browser's "Marked done or set aside this week" (the five's own rows are home_week_five,
   // silent: its POSTs answer with the list; the deck's outcomes announce "insights").
   { name: "home.year-end-statements", file: "components/home/YearEndReadyCard.jsx", read: "Year-end statements, December and January: how many donors get one, who has no email or address, what is missing", shows: ["gifts", "donors", "orgs", "receipts"] },

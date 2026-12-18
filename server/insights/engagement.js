@@ -592,6 +592,14 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
       { cents: Number(st.cents), count: Number(st.count) || 0, lastCents: Number(st.last_cents) || 0, firstDate: st.first_date, lastDate: st.last_date },
       c => SA.naturalAskCents(c));
   }
+  // FIX-66 item 4: an ask is never below the last twelve months of giving (shared/numbers/nextMove.js).
+  if (own) {
+    const NM = require("../../shared/numbers/nextMove");
+    const l12 = (await NM.last12For(q, orgId, [donorId], require("../../shared/numbers/orgTime").orgToday((await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]))[0] || {}))).get(donorId) || 0;   // ORG_TZ_SEAM_OK
+    const floor = NM.floorAsk(own.askCents, l12);
+    if (floor > own.askCents) own = { ...own, askCents: floor, held: false, floored: true,
+      sentence: `Their last twelve months gave ${"$" + (l12 / 100).toLocaleString("en-US", l12 % 100 ? { minimumFractionDigits: 2 } : {})}, and an ask is never below that: ask ${"$" + (floor / 100).toLocaleString("en-US")}.` };
+  }
   const s = opts.screening;
   if (!own || !s || s.capacityLowCents == null) return own;
   const RT = await import("../../shared/roomToGive.js");

@@ -6,6 +6,8 @@
 //     Each part foots to its rows from the rows here too.
 //   · the Annual report's donors for its year = Year over year's donors for the same span, and both = the rows
 //     here (a person not erased with a gift above $0 in the span not refunded in full).
+// FIX-66: "scheduled for a later date" is a gift received after today, by its scheduled day or its own date, whichever
+// door wrote it (shared/numbers/scheduled.js RECEIVED_ON).
 // HOW IT GOES RED ON MAIN: /finance/summary has no `foot`, so the buckets fall short of the rows by every gift
 // refunded in full, scheduled for later, or of a person in Trash; and Year over year counts a person whose only
 // gift in the span was refunded in full, so its donors are one above the Annual report's.
@@ -20,9 +22,9 @@ async function numbers11FinanceChecks({ orgId, get, q, agree, skip }) {
     const [t] = await q(
       `SELECT COUNT(*) FILTER (WHERE g.amount > 0)::int AS on_file,
               COUNT(*) FILTER (WHERE g.amount > 0 AND d.deleted_at IS NOT NULL)::int AS trash,
-              COUNT(*) FILTER (WHERE g.amount > 0 AND d.deleted_at IS NULL AND g.scheduled_on IS NOT NULL AND g.scheduled_on > (NOW() AT TIME ZONE COALESCE(o.timezone, 'America/New_York'))::date::text)::int AS scheduled,
+              COUNT(*) FILTER (WHERE g.amount > 0 AND d.deleted_at IS NULL AND GREATEST(COALESCE(g.scheduled_on, ''), COALESCE(LEFT(g.date, 10), '')) > (NOW() AT TIME ZONE COALESCE(o.timezone, 'America/New_York'))::date::text)::int AS scheduled,
               COUNT(*) FILTER (WHERE g.amount > 0 AND d.deleted_at IS NULL AND g.refunded_in_full IS TRUE
-                               AND NOT (g.scheduled_on IS NOT NULL AND g.scheduled_on > (NOW() AT TIME ZONE COALESCE(o.timezone, 'America/New_York'))::date::text))::int AS refunded
+                               AND NOT (GREATEST(COALESCE(g.scheduled_on, ''), COALESCE(LEFT(g.date, 10), '')) > (NOW() AT TIME ZONE COALESCE(o.timezone, 'America/New_York'))::date::text))::int AS refunded
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id JOIN orgs o ON o.id = g.org_id
         WHERE g.org_id = $1 AND NOT (${CREDIT})`, [orgId]);
     const foot = ls.foot || {};

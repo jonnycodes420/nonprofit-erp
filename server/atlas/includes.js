@@ -1,14 +1,15 @@
 // server/atlas/includes.js · ATLAS-27 item 3. EVERY TOTAL ATLAS GIVES ENDS WITH WHAT IT INCLUDES.
 //
 // Jarvis (17 to 18 Dec): a total read differently on two screens, and nothing Atlas said told her why. A gift total holds
-// the gifts of people since erased (allGifts.js ERASED: their names are gone, their money stays), which the Donors tab
-// does not. So a total of gifts says, in one short clause, whether that is in it: "Includes 2 erased people's gifts
-// ($233)." or "No erased person's gifts are in it." Read by the same rule as the total (allGifts.ALL), over its days.
+// the gifts of people since erased (allGifts.js ERASED: their names are gone, their money stays). Since FIX-66 those are
+// in no total, so a total of gifts says, in one short clause, what it leaves out: "Leaves out 2 erased people's gifts
+// ($233): …" or "No erased person's gifts are in it." Read over the total's own days.
 "use strict";
 const { erasedIn } = require("../../shared/numbers/allGifts");
 const C = require("../../shared/numbers/compute");
 
-const clause = e => (e.people ? `Includes ${e.people.toLocaleString("en-US")} erased ${e.people === 1 ? "person's" : "people's"} gifts (${C.usd(e.cents)}), in Finance and not on the Donors tab.` : "No erased person's gifts are in it.");
+// FIX-66: an erased person's gifts are in no total, Finance's included; the clause says what the total leaves out.
+const clause = e => (e.people ? `Leaves out ${e.people.toLocaleString("en-US")} erased ${e.people === 1 ? "person's" : "people's"} gifts (${C.usd(e.cents)}): they are on Finance's erased line, in no total.` : "No erased person's gifts are in it.");
 const includes = async (query, orgId, span) => clause(await erasedIn(query, orgId, span).catch(() => ({ people: 0, cents: 0 })));
 
 // A figure whose rows are gifts, by its source: the days it covers, or null when it is not a gift total.

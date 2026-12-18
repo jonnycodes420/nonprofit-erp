@@ -23,7 +23,7 @@ const ROWS = 500;   // rows sent for one line; the rest are one row with their s
 // Each reason's sentence. The line's `cents`, shown beside it, is what the giving figure has and the statements don't
 // (negative: the other way round).
 const WORDS = {
-  erased: n => `${gifts(n)} from people since erased: in your totals as anonymous gifts, on no statement.`,
+  erased: n => `${gifts(n)} from people since erased: on Finance's erased line, in no total and on no statement.`,
   no_name: n => `${gifts(n)} that came with no name: in your totals, with nobody to send a statement to.`,
   deceased: n => `${gifts(n)} from people marked deceased: in your totals, left off this run.`,
   sample: n => `${gifts(n)} marked as samples: counted in the totals until you clear them, never on a statement.`,
@@ -61,12 +61,14 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
   let posted = 0, stated = 0;
   for (const r of rows) {
     const c = r.cents;
-    const counts = r.money === true && !r.trashed && r.date <= today;   // as givingBetween counts: never past today
+    const counts = r.money === true && !r.trashed && !r.erased && r.date <= today;   // as givingBetween counts: never past today, never an erased person's (FIX-66)
     const g = counts ? c : 0, s = on.get(r.id) || 0;
     stated += s;
     if (counts && r.posted === true) posted += c; else if (counts && c) { waiting.n++; waiting.cents += c; }
     if (offStatement(r) === "credit" && !r.trashed) { credits.n++; credits.cents += c; }
-    if (left.has(r.donor_id)) leftCents.set(r.donor_id, (leftCents.get(r.donor_id) || 0) + g);
+    // An erased person's row in "Left out" says what they gave (kept on Finance's erased line), though no total counts it.
+    const kept = r.erased && r.money === true && !r.trashed && r.date <= today ? c : g;
+    if (left.has(r.donor_id)) leftCents.set(r.donor_id, (leftCents.get(r.donor_id) || 0) + kept);
     if (g === s) continue;
     const why = s && !g ? "scheduled" : elsewhere.has(r.id) ? "not_chosen" : property.has(r.id) ? "property"
       : ["erased", "no_name", "deceased", "no_description"].includes(left.get(r.donor_id)) ? left.get(r.donor_id)

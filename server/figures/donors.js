@@ -6,7 +6,7 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
-const { SCHED_DUE, query, LAST_GIFT_ORDER, LG9, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, NMONEY, FigureParamError, proposalShapeMod, BOOKKEEPER_EXCLUDED_TYPES, LAPSED_MEMBER_SQL, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, ROUND2, DONOR_GIFT_SELECT, topGiversSql, figure } = require("./engine");
+const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, LAST_GIFT_ORDER, LG9, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, NMONEY, FigureParamError, proposalShapeMod, BOOKKEEPER_EXCLUDED_TYPES, LAPSED_MEMBER_SQL, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, ROUND2, DONOR_GIFT_SELECT, topGiversSql, figure } = require("./engine");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [5, {
@@ -135,7 +135,7 @@ module.exports = [
            FROM donors WHERE org_id = ? AND id = ? AND deleted_at IS NULL`, [orgId, p.donor]);
       if (!d) return [];
       const through = d.imported_total != null && d.imported_through ? String(d.imported_through).slice(0, 10) : null;
-      const rows = await query(`${DONOR_GIFT_SELECT} AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}${through ? " AND (g.date IS NULL OR g.date > ?)" : ""} ORDER BY g.date DESC NULLS LAST, g.id DESC`,
+      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")}${through ? " AND (g.date IS NULL OR g.date > ?)" : ""} ORDER BY g.date DESC NULLS LAST, g.id DESC`,
         through ? [orgId, p.donor, through] : [orgId, p.donor]);
       if (d.imported_total == null) return rows;
       const n = Number(d.imported_gift_count) || 0;
@@ -447,7 +447,7 @@ module.exports = [
     sentence: (p, dd) => `Every gift this person gave from ${dd(p.from)} to ${dd(p.to)}, added up to the cent. A refund comes off the total. Soft and matching credits are not gifts and are shown as Soft credit instead.`,
     // FIX-51: credit rows are not money here either, as in Lifetime.
     sql: (orgId, p) => ({
-      sql: `${DONOR_GIFT_SELECT} AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")} AND g.date >= ? AND g.date <= ?`,
+      sql: `${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")} AND g.date >= ? AND g.date <= ?`,
       args: [orgId, p.donor, p.from, p.to], order: "date DESC NULLS LAST, id",
     }),
   },
@@ -517,7 +517,7 @@ module.exports = [
       // IMPORT-4: the first gift is a dated one; with none, Donor since is unknown.
       // NUMBERS-3: a credit row is never anyone's first gift (shared/numbers/firstGift.js).
       // NUMBERS-5: on a day with two, the one order (firstGift.FIRST_GIFT_ORDER), never a random id.
-      sql: `${DONOR_GIFT_SELECT} AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")} AND g.date IS NOT NULL ORDER BY ${require("../../shared/numbers/firstGift").FIRST_GIFT_ORDER} LIMIT 1`,
+      sql: `${DONOR_GIFT_SELECT} AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${COUNTS_ROW("g")} AND g.date IS NOT NULL ORDER BY ${require("../../shared/numbers/firstGift").FIRST_GIFT_ORDER} LIMIT 1`,
       args: [orgId, p.donor],
     }),
   },
@@ -527,7 +527,7 @@ module.exports = [
     params: { donor: "id:required" },
     sentence: () => "The largest single gift this person has given. When two gifts are the same size, the more recent one.",
     sql: (orgId, p) => ({
-      sql: `${DONOR_GIFT_SELECT} AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${SCHED_DUE("g")} ORDER BY g.amount DESC, g.date DESC NULLS LAST, g.id DESC LIMIT 1`,   // TRUTH-6: a scheduled gift is no one's largest yet
+      sql: `${DONOR_GIFT_SELECT} AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${SCHED_DUE("g")} AND ${CONFIRMED("g")} ORDER BY g.amount DESC, g.date DESC NULLS LAST, g.id DESC LIMIT 1`,   // TRUTH-6: a scheduled gift is no one's largest yet
       args: [orgId, p.donor],
     }),
   },
@@ -544,7 +544,7 @@ module.exports = [
     sentence: () => AVERAGE_WORDS,
     sql: (orgId, p) => ({
       // FLOWS-11 (W-1113-Finance-27X): "of N gifts" is the counted gifts (giftCount.js), never the rows above $0.
-      sql: `${DONOR_GIFT_SELECT.replace(" AS detail", ` AS detail, (${require("../../shared/numbers/giftCount").COUNTED("g")}) AS counted, g.refund_of`)} AND LOWER(TRIM(COALESCE(g.type,''))) <> ALL(?::text[]) AND ${SCHED_DUE("g")}`,   // TRUTH-6
+      sql: `${DONOR_GIFT_SELECT.replace(" AS detail", ` AS detail, (${require("../../shared/numbers/giftCount").COUNTED("g")}) AS counted, g.refund_of`)} AND LOWER(TRIM(COALESCE(g.type,''))) <> ALL(?::text[]) AND ${SCHED_DUE("g")} AND ${CONFIRMED("g")}`,   // TRUTH-6
       args: [orgId, p.donor, BOOKKEEPER_EXCLUDED_TYPES], order: "date DESC NULLS LAST, id", countsGifts: true,
     }),
   },

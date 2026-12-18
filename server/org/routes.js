@@ -412,7 +412,7 @@ app.get("/org/setup-status", requireAuth, OS.cached("setup-status"), wrap(async 
     NUMBERS.households.counts(query, orgId, { where: NUMBERS.everyone.EVERYONE("d") }).then(c => [{ n: c.people }]),
     // NUMBERS-3 (D-7): a soft or matching credit row is not a gift on file.
     query(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE AND ${NUMBERS.money.MONEY("g")}`, [orgId]),
+             WHERE g.org_id = ? AND ${NUMBERS.money.LIVE("d")} AND d.is_sample IS NOT TRUE AND ${NUMBERS.money.MONEY("g")}`, [orgId]),
     query(`SELECT COUNT(*)::int AS n FROM giving_pages WHERE org_id = ? AND status = 'active' AND COALESCE(page_kind,'give') = 'give'`, [orgId]),
     query(`SELECT COUNT(*)::int AS n FROM threads WHERE org_id = ?`, [orgId]),
     query(`SELECT COUNT(*)::int AS n FROM users WHERE org_id = ?`, [orgId]),

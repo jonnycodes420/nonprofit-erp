@@ -30,7 +30,7 @@ const REMARK_IN_FULL_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("g
 // Aggregates over gift alias `g`; the caller's WHERE picks the rows (money.js MONEY for money).
 // `where` (optional SQL) narrows the rows further, e.g. a figure panel's not-counted rows.
 const RETURNED_CENTS = (g = "g", where = null) => `COALESCE(-SUM(ROUND(${g}.amount * 100)) FILTER (WHERE ${where ? `(${where}) AND ` : ""}${g}.amount < 0), 0)::bigint`;
-const GIFTS_AFFECTED = (g = "g") => `(COUNT(DISTINCT COALESCE(${g}.refund_of, ${g}.id)) FILTER (WHERE ${g}.amount < 0))::int`;
+const GIFTS_AFFECTED = (g = "g", where = null) => `(COUNT(DISTINCT COALESCE(${g}.refund_of, ${g}.id)) FILTER (WHERE ${where ? `(${where}) AND ` : ""}${g}.amount < 0))::int`;
 const usd = cents => "$" + (Math.round(Number(cents) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: Math.round(Number(cents) || 0) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const returnedWords = cents => `${usd(cents)} returned`;
 const affectedWords = n => `${Number(n) || 0} ${Number(n) === 1 ? "gift" : "gifts"} refunded`;

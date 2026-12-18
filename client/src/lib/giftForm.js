@@ -59,6 +59,7 @@ export function giftBody(f, { editing = false } = {}) {
     eventId: f.eventId || clear,
     thanked: !!f.thanked,   // THANKS-1: the thank-you, never the receipt's mark
     anonymous: !!f.anonymous,
+    ...(!editing && f.markUnconfirmed ? { markUnconfirmed: true } : {}),   // FIX-66 item 2: admin only; the server checks the role
   };
 }
 

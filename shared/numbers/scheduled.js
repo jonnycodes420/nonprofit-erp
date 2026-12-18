@@ -22,7 +22,16 @@ const orgTime = require("./orgTime");
 const ORG_TODAY = (g = "g") => `to_char(${orgTime.orgTodaySql(orgTime.orgTzSql(`${g}.org_id`))}, 'YYYY-MM-DD')`;
 // SQL: gift row `g` counts today: it is not scheduled, or its day has come.
 // The CASE keeps the org lookup off every ordinary row.
-const DUE = (g = "g") => `(CASE WHEN ${g}.scheduled_on IS NULL THEN TRUE ELSE ${g}.scheduled_on <= ${ORG_TODAY(g)} END)`;
+// FIX-66 item 1: the day is the later of scheduled_on and the gift's own date, so a gift dated after today waits for its
+// day whatever door wrote it (a Dec 31 gift typed on Dec 18 was in December's received total when its door left
+// scheduled_on empty). The first branch keeps the org lookup off every row dated before yesterday in UTC, which is
+// before today in every zone.
+const ISO_DAY = d => `(CASE WHEN ${d} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN LEFT(${d}, 10) ELSE '' END)`;
+const RECEIVED_ON = (g = "g") => `GREATEST(COALESCE(${g}.scheduled_on, ''), ${ISO_DAY(`${g}.date`)})`;
+// The fast path compares the stored text (an ISO day, or one with a time after it, sorts by its day) with no regex:
+// 5x cheaper over every gift; a row near today, scheduled or not ISO takes the exact path below.
+const DUE = (g = "g") => `(CASE WHEN ${g}.scheduled_on IS NULL AND (${g}.date IS NULL OR ${g}.date < (SELECT to_char((NOW() AT TIME ZONE 'UTC')::date - 1, 'YYYY-MM-DD')))
+    THEN TRUE ELSE ${RECEIVED_ON(g)} <= ${ORG_TODAY(g)} END)`;
 // SQL: gift row `g` is scheduled and its day has not come.
 const SCHEDULED = (g = "g") => `(NOT ${DUE(g)})`;
 
@@ -57,7 +66,7 @@ const SENTENCE = "A gift dated after today is scheduled: it is on file and liste
 // { n, cents, sentence } or null.
 async function scheduledLine(query, orgId, { donorId = null } = {}) {
   const rows = await query(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents, MIN(g.scheduled_on)::text AS next, MAX(g.scheduled_on)::text AS last
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents, MIN(${RECEIVED_ON("g")}) AS next, MAX(${RECEIVED_ON("g")}) AS last
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${SCHEDULED("g")}${donorId ? " AND g.donor_id = ?" : ""}`,
     donorId ? [orgId, donorId] : [orgId]);
@@ -89,4 +98,4 @@ async function scheduledOfImport(query, orgId, importId) {
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0 };
 }
 
-module.exports = { scheduledOfImport, spanWords, scheduledByImport, ORG_TODAY, DUE, SCHEDULED, scheduledOn, isScheduled, scheduledLabel, scheduledLine, SENTENCE };
+module.exports = { RECEIVED_ON, ISO_DAY, scheduledOfImport, spanWords, scheduledByImport, ORG_TODAY, DUE, SCHEDULED, scheduledOn, isScheduled, scheduledLabel, scheduledLine, SENTENCE };

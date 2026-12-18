@@ -14,7 +14,7 @@
 // dialog when she has typed (or `dirty` says the form has changed), and closes it at once when she hasn't.
 // Its own Save clears the typing (api.js hands the landed write to formSaved). A click outside one of these
 // forms does not close it, so it loses nothing and asks nothing.
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { typedInto, askLeave, formSaved } from "./dirtyGuard";
 
 export function useFormLeave(onClose, dirty = false) {
@@ -24,6 +24,12 @@ export function useFormLeave(onClose, dirty = false) {
   const changed = useRef(dirty);
   changed.current = !!dirty;
   const asking = useRef(false);
+  // FIX-66 item 5: the form keeps a local draft, and gets it back when it opens again (lib/formDraft.js).
+  useEffect(() => {
+    let live = true, stop = null;
+    import("./formDraft").then(m => { if (live) stop = m.watchForm(box.current); }).catch(() => {});
+    return () => { live = false; if (stop) stop(); };
+  }, []);
   // Cancel and Escape: asks first when there is anything to lose.
   const leave = useCallback(() => {
     const el = box.current;

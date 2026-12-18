@@ -90,6 +90,7 @@ function naturalCents(c) {
 // the person's. A sponsorship renewal (the level's price) and a pledge (as
 // promised) are not suggested asks and keep their own amounts.
 const ASK = require("../../shared/numbers/ask");
+const NM = require("../../shared/numbers/nextMove");   // FIX-66 item 4: the ask floor
 const STATED = require("../../shared/numbers/statedAsk");   // MOPUP-3: an imported history is the ask's base
 const PLEDGES = require("../../shared/numbers/pledges");   // MONEY-3: a pledge's still to come
 const NOTGIFT = require("../../shared/numbers/notGiftGroups");   // ASKS-2: rows that may not be gifts, in groups
@@ -98,8 +99,11 @@ function oneAsk(x) {
   // NUMBERS-5: a rising unit steps up only when Room to give is known for one of its people (the profile's rule).
   const own = ASK.askFor((x.dated || []).map(g => ({ date: g.date, amount_cents: g.amount_cents })), { roomKnown: x.roomKnown });
   // MOPUP-3: a file's stated history is the base when it asks more (shared/numbers/statedAsk.js).
-  const a = x.stated ? STATED.withStated(own, x.stated, naturalCents) : own;
-  if (!a) return null;
+  const a0 = x.stated ? STATED.withStated(own, x.stated, naturalCents) : own;
+  if (!a0) return null;
+  // FIX-66 item 4: an ask is never below the last twelve months of giving (shared/numbers/nextMove.js).
+  const floor = NM.floorAsk(a0.askCents, x.L12);
+  const a = floor > a0.askCents ? { ...a0, askCents: floor, held: false, sentence: `Their last twelve months gave ${money(x.L12)}, and an ask is never below that: ask ${money(floor)}.` } : a0;
   const m = a.sentence.match(/^(.*): ask \$[\d,.]+(?:, ([^.]*))?\.$/);
   const why = m ? m[1] : a.sentence.replace(/\.$/, "");
   // A held ask says why, as the profile does ("held at their own level, because Room to give is not yet known").
@@ -107,7 +111,8 @@ function oneAsk(x) {
   // FLOWS-14 (W-1115-Finance-34X): a household's ask reads every member's gifts, so it says so
   // ("the Okonkwo household's largest gift"); a person's reads only their own.
   const whose = ASK.whoseGifts(x.unit);
-  return { cents: a.askCents, words: `Ask ${money(a.askCents)}: ${whose}${why.charAt(0).toLowerCase()}${why.slice(1)}${held}.`, rule: ASK.RULE, held: !!a.held, household: !!whose };
+  const why1 = whose ? why.replace(/^Their /, "") : why;   // FIX-66: "the Okafor household's last twelve months", never "household's their"
+  return { cents: a.askCents, words: `Ask ${money(a.askCents)}: ${whose}${why1.charAt(0).toLowerCase()}${why1.slice(1)}${held}.`, rule: ASK.RULE, held: !!a.held, household: !!whose };
 }
 // ONE-MOVE-1: "Ask for what they gave last" asks for the last gift, and names it
 // (the move opens it: `gift`). It was oneAsk's largest-gift rule ("Ask $50,000")

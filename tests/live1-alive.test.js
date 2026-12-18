@@ -210,9 +210,9 @@ const runId = tag => `imp_live1${tag}${testNow().toString(36)}`;
   }, { timeout: 8000 }).catch(() => null) || await api("GET", "/after-change-log", tok);
   const ran = new Set((log.body?.runs || []).map(x => x.door));
   const doors = log.body?.doors || [];
-  ok("§4 the door list is the sixteen in the map", doors.length === 16, doors);   // CAPTURE-1 added `capture`, FIX-60 `pledge`, POLISH-4 `relationship` (a person linked to their business)
+  ok("§4 the door list is the nineteen in the map", doors.length === 19, doors);   // CAPTURE-1 added `capture`, FIX-60 `pledge`, POLISH-4 `relationship` (a person linked to their business); FIX-66 item 6 `person_trash`, `person_restore`, `trash_restore`
   const SRC = ["server.js", "server/qbo/qboRead.js", "server/donors/meetingEffects.js", "routes/crm.js", "routes/webhooks.js", "routes/historyImport.js",
-               "routes/oldReports.js", "server/money/capture.js", "routes/capture.js",
+               "routes/oldReports.js", "server/money/capture.js", "routes/capture.js", "server/donors/records.js", "server/donors/routes.js", "server/donors/trashList.js",
                ...require("../scripts/lib/readSource").FILES["server.js"].filter(f => f.startsWith("server/"))].map(f => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
   for (const d of doors) {
     if (ran.has(d)) ok(`§4 ${d}: driven, and the step ran for it`, true);

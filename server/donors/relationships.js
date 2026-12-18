@@ -29,7 +29,8 @@ routers.r1.use(require("./refundUndo").routers.r1);
 routers.r1.use(require("./touchUndo").routers.r1);
 // QUICKADD-1: a new person inside gift entry, and what a gift came from.
 routers.r1.use(require("./quickAdd").routers.r1);
-routers.r1.use(require("./giftConfirm").routers.r1);   // HONEST-16: "The amount is right", and the amount a typed gift asks from
+routers.r1.use(require("./giftConfirm").routers.r1);
+routers.r1.use(require("./giftUnconfirm").routers.r1);   // FIX-66 item 2: an admin marks a gift not confirmed   // HONEST-16: "The amount is right", and the amount a typed gift asks from
 routers.r1.use(require("./giftAttribution").routers.r1);
 routers.r1.use(require("./householdSplit").routers.r1);   // HOUSEHOLD-1 item 5: split a merged couple into a household
 routers.r1.use(require("./materialFile").routers.r1);   // HONEST-11 item 4: a file on the Files tab opens
@@ -42,6 +43,7 @@ require("./refundUndo").mount(ctx);
 require("./touchUndo").mount(ctx);
 require("./quickAdd").mount(ctx);
 require("./giftConfirm").mount(ctx);
+require("./giftUnconfirm").mount(ctx);
 require("./giftAttribution").mount(ctx);
 require("./householdSplit").mount(ctx);
 require("./materialFile").mount(ctx);

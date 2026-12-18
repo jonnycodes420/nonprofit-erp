@@ -17,19 +17,21 @@ const M = require("../../server/money/cents");
 // SQL: gift row `g` is money in a total.
 // TRUTH-6: a scheduled gift (dated after today, scheduled.js) is money on its
 // date, not before: it is in no total until then.
-const { DUE, SCHEDULED } = require("./scheduled");
-const MONEY = (g = "g") => `(${NOT_CREDIT(g)} AND ${DUE(g)})`;
+// FIX-66 item 1: MONEY is countsInTotals' row rule: a hard credit, confirmed (giftCheck.js), received by today.
+const { SCHEDULED } = require("./scheduled");
+const CT = require("./countsInTotals");
+const MONEY = (g = "g") => CT.COUNTS_ROW(g);
 // SQL: gift row `g` is a gift: money above zero (a refund is not a gift).
 // MONEY-4: a gift refunded in full (Record a refund) stays on file, netted to
 // $0 by its refund row, and is no longer a gift: the count drops only then.
-const GIFT = (g = "g") => `(${NOT_CREDIT(g)} AND ${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE AND ${DUE(g)})`;
+const GIFT = (g = "g") => `(${CT.COUNTS_ROW(g)} AND ${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE)`;
 // HOUSE-2 item 2 · SQL: gift row `g` was not refunded in full, and is above $0 and not refunded in full: GIFT's
 // parts, for a read that leaves out credit rows its own way. They live here because they decide which gift rows
 // count; arch-check's `money-predicates` fails a copy written anywhere else.
 const NOT_REFUNDED = (g = "g") => `${g}.refunded_in_full IS NOT TRUE`;
 const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)})`;
-// SQL: person `d` counts (not deleted).
-const LIVE = (d = "d") => `${d}.deleted_at IS NULL`;
+// SQL: person `d` counts: not deleted, and (FIX-66) not erased. An erased person's gifts are on the named erased line only.
+const LIVE = (d = "d") => CT.PERSON_COUNTS(d);
 // TRASH-1 · SQL: ledger row `t` (fin_transactions) is not the money of a person
 // in the trash. The person is the row's gift's donor (a gift moves on merge),
 // else the row's own donor_id; a row naming nobody always counts. Trashing is a
@@ -44,7 +46,8 @@ const LEDGER_NOT_TRASHED = (t = "ft") => `NOT EXISTS (SELECT 1 FROM donors lv WH
 const LEDGER_DUE = (t = "ft") => `NOT EXISTS (SELECT 1 FROM gifts sg WHERE sg.org_id = ${t}.org_id AND sg.id = ${t}.gift_id AND ${SCHEDULED("sg")})`;
 // Every ledger FIGURE reads this: not a trashed person's money, and not a scheduled gift before its day. The org's data
 // export reads LEDGER_NOT_TRASHED, so a scheduled gift's row is still exported.
-const LEDGER_LIVE = (t = "ft") => `(${LEDGER_NOT_TRASHED(t)} AND ${LEDGER_DUE(t)})`;
+// FIX-66 item 1: and not the line of a gift that does not count (nobody confirmed it, or its person was erased).
+const LEDGER_LIVE = (t = "ft") => `(${LEDGER_NOT_TRASHED(t)} AND ${LEDGER_DUE(t)} AND ${CT.LEDGER_GIFT_COUNTS(t)})`;
 // SQL: the money total of gift rows `g`, in dollars (0 when none), with an
 // optional further condition on the row (NUMBERS-5: a report column, a per-person
 // total, a window). The credit rule is inside the sum, so no caller can forget it.
@@ -56,7 +59,7 @@ const MONEY_CENTS = (g = "g", where = "") => `COALESCE(SUM(ROUND(${g}.amount * 1
 // The same rules for rows already read: { amount | cents, type }.
 const centsOf = r => (r.cents != null ? Number(r.cents) : (M.toCents(String(r.amount ?? "0")) ?? 0));
 // A row read with `scheduled: true` (its day has not come, scheduled.js) is not money yet.
-const isMoney = r => !isCredit(r && (r.type ?? r.gift_type)) && !(r && r.scheduled === true);
+const isMoney = r => !isCredit(r && (r.type ?? r.gift_type)) && !(r && r.scheduled === true) && !(r && (r.unconfirmed === true || (r.amount_asked_at && !r.amount_confirmed_at) || r.erased_at || r.donor_erased_at));
 const isGift = r => isMoney(r) && centsOf(r) > 0 && !(r.refunded_in_full === true || r.refundedInFull === true);
 const sumCents = rows => (rows || []).filter(isMoney).reduce((n, r) => n + centsOf(r), 0);
 

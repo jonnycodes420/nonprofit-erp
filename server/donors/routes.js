@@ -936,6 +936,7 @@ app.delete("/donors/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   const [t] = gone;
   if (!t) return res.status(404).json({ error: "Donor not found" });
   const undoId = t.undoId;
+  await require("./personTrash").afterTrashMove(req.user.orgId, [t.id], { door: "person_trash" });   // FIX-66 item 6
   res.json({ success: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS, voidedReceipts: gone.voidedReceipts || 0 });
 }));
 

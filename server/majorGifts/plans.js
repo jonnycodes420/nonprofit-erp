@@ -152,7 +152,7 @@ app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
     `SELECT *, to_char(expected_close,'YYYY-MM-DD') AS expected_close_civil FROM opportunities WHERE org_id=? AND donor_id=?
       ORDER BY (proposal_stage = ANY(?::text[])) DESC, expected_close NULLS LAST, created_at DESC`,
     [req.user.orgId, req.params.id, P.OPEN_STAGE_KEYS]);
-  const proposals = rows.map(r => proposalRow(r, funds));
+  const proposals = await require("./proposalMoves").withMoves(query, req.user.orgId, rows.map(r => proposalRow(r, funds)), P.OPEN_STAGE_KEYS);   // FIX-66 item 4
   const w = P.weightedTotal(proposals);
   res.json({
     proposals,
@@ -447,7 +447,7 @@ app.get("/proposals", requireAuth, wrap(async (req, res) => {
   const funds = await orgFundNames(orgId);
   const all = rows.map(r => proposalRow(r, funds));
   const sort = ["expected", "amount", "stage"].includes(String(req.query.sort)) ? String(req.query.sort) : "expected";
-  const proposals = P.sortProposals(all, sort);
+  const proposals = await require("./proposalMoves").withMoves(query, orgId, P.sortProposals(all, sort), P.OPEN_STAGE_KEYS);   // FIX-66 item 4
   const byStage = P.pipelineByStage(all).map(r => ({
     ...r, amount: toDollars(r.askCents), sentence: P.stageTileSentence(r, money.formatCentsPlain),
   }));

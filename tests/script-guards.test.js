@@ -573,6 +573,9 @@ const PROD_READONLY = [
   "unwired-controls",
   // HOUSE-2 — the silent-downloads scan and arch-check's module for it: a pure SOURCE scan of client/src.
   "silent-downloads",
+  // FIX-66 — arch-check's counts-rule module: a pure SOURCE scan of server/ and shared/ for a gift sum that reads
+  // none of shared/numbers/countsInTotals.js. No server, no database, no network, no writes.
+  "countsRule",
   // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
   // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
   "invariants-check",

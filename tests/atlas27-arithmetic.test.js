@@ -204,7 +204,7 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
     ok(/Open ask: \$50,000/.test(facts) && /3 gifts are not yet thanked/.test(facts) && /Thank them first, and hold any ask/.test(facts), "a brief: open asks, the unthanked count, and thank first", facts);
 
     const t = await ask(tok, "How much did we raise this fiscal year?");
-    ok(/Includes 2 erased people's gifts \(\$233\), in Finance and not on the Donors tab\.$/.test(t.text), "a period total ends with what it includes", t.text);
+    ok(/Leaves out 2 erased people's gifts \(\$233\): they are on Finance's erased line, in no total\.$/.test(t.text), "a period total ends with what it leaves out (FIX-66: erased gifts are in no total)", t.text);
     const bu = await ask(tok, "How are we doing against budget this year?");
     ok(/^There's no budget in Steward yet/.test(bu.text) && (bu.text.match(/no budget/gi) || []).length === 1 && bu.lines.length === 1 && /Finance › Budgets/.test(bu.text), "no budget: one line, where a budget is set, said once", bu.lines.map(l => l.line));
   }
@@ -225,7 +225,7 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
       () => use("figure", { name: "raised", period: "this_year", from: "", to: "", compare_with_last_year: false, group_by: "none", fund: "", campaign: "", event: "", top: 0 }),
       x => { const f = results(x)[0].figures[0]; return use("compute", { op: "remaining", a: f.ref, b: "$50,000" }); },
       x => { const r = results(x); const c = r[r.length - 1].figures[0]; return reply({ sentence: `You need ${c.value} more this fiscal year.`, figure_refs: [c.ref] }); }]);
-    const raised = 1000000 + 1000000 + 617500 + 100000 + 100001 + 150000 + 99900 + 13300 + 10000;
+    const raised = 1000000 + 1000000 + 617500 + 100000 + 100001 + 150000 + 99900;   // FIX-66: the erased people's $133 + $100 are in no total
     const want = C.usd(5000000 - raised);
     const figs = (a.answer && a.answer.figures) || [];
     ok(a.text.includes(`You need ${want} more`) && figs.some(f => f.cents === 5000000 - raised && /−/.test(f.basis || "")) && figs.some(f => f.source && f.source.key && f.cents === raised), "agent: compute on a fetched figure, its working, and the figure it used opens", { text: a.text, figs });
@@ -235,7 +235,7 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
       () => reply({ sentence: "You need $123.45 more." }), () => reply({ sentence: "You need $123.45 more." })]);
     ok(!b.text.includes("$123.45"), "agent: a sum the model made up is never shown", b.text);
     const raisedFig = figs.find(f => f.source && f.source.key && f.cents === raised) || {};
-    ok(/Includes 2 erased people's gifts \(\$233\)/.test(raisedFig.basis || "") && !("span" in raisedFig), "agent: a gift total ends with what it includes", raisedFig);
+    ok(/Leaves out 2 erased people's gifts \(\$233\)/.test(raisedFig.basis || "") && !("span" in raisedFig), "agent: a gift total ends with what it includes", raisedFig);
     // A threshold list: strictly more, Wrenfield's $1,000 left out, each amount the fiscal year's, labelled so.
     const L = await ask(tok, "How many donors gave more than $1,000 this fiscal year?", null, [
       () => use("find_people", { filters: [{ field: "gave", op: "between", value: `${w.fyFrom}..${w.today}` }, { field: "gave_total", op: "over", value: "1000" }], purpose: "look", only_last_list: false, sort: "lifetime", direction: "desc", limit: 50 }),

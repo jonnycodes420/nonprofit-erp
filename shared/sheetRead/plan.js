@@ -783,8 +783,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   }
   // IMPORT-12: a refund nets against its gift; soft credits find their gift and person; payments their pledge
   // IMPORT-14: a soft-credit name nobody in the file carries is a person of their own (matched or created), never text
-  softCreditPeople(columnCredits, people, (name, c) => ({ key: `soft:${name.toLowerCase()}`, name, kind: isOrgName(name) ? "organization" : "person", household: null, people: [],
-    email: null, phone: null, address: null, address2: null, city: null, state: null, zip: null, country: null, externalId: null, lines: [`${c.sheet}:${c.line}`],
+  softCreditPeople(columnCredits, people, (name, c, email) => ({ key: email || `soft:${name.toLowerCase()}`, name, kind: isOrgName(name) ? "organization" : "person", household: null, people: [],
+    email, phone: null, address: null, address2: null, city: null, state: null, zip: null, country: null, externalId: null, lines: [`${c.sheet}:${c.line}`],
     roles: new Set(), attendance: null, comms: {}, kept: {}, flags: [], personNotes: [], rawName: name, firstTable: null, firstSheet: c.sheet, firstLine: c.line, softCredited: true }));
   const { refunds, soft } = settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts, pledges, people: [...people.values()], aside, fmt$ });
   linkTypePayments(gifts, pledges);   // IMPORT-14: "Payment" rows pay the person's pledge in this file

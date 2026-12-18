@@ -6,6 +6,7 @@
 // upgrade state, not a broken tab.
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";   // FIX-66 item 6
 import { T, PageTitle, EmptyState, fmt, fmtFull, interactive, DriftBadge, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { isAbort } from "../lib/leaving";
@@ -124,7 +125,10 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-            {card.askAmount > 0 && <span style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>}
+            {/* FIX-66 item 4: while their move is to thank (or confirm), the card says that first; the ask keeps its amount. */}
+            {card.askAmount > 0 && (card.move && card.move.askHeld
+              ? <span data-testid="pipeline-card-held" title={card.move.line || undefined} style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{card.move.move === "check" ? "Confirm first" : card.move.move === "wait" ? "Note first" : "Thank first"}<span style={{ fontWeight: 600, color: T.ink3 }}>{` · ${fmt(card.askAmount)} ask waits`}</span></span>
+              : <span title={card.move && card.move.line ? card.move.line : undefined} style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>)}
             {card.totalGiving > 0 && <span style={{ fontSize: 11, color: T.ink3 }} data-testid="pipeline-card-lifetime">{`Lifetime ${fmt(card.totalGiving)}`}</span>}{/* POLISH-12: one text node, so no reader loses the space (polish5's seam check) */}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, gap: 6 }}>
@@ -168,7 +172,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
 
   useEffect(() => { const t = setTimeout(() => setDSearch(search.trim()), 220); return () => clearTimeout(t); }, [search]);
 
-  const load = () => {
+  const load = (quiet = false) => {
     const qs = new URLSearchParams();
     qs.set("scope", scope);
     if (assignedTo) qs.set("assignedTo", assignedTo);
@@ -176,11 +180,13 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
     if (minGiving) qs.set("minGiving", minGiving);
     if (sort) qs.set("sort", sort);
     if (dSearch) qs.set("search", dSearch);
-    setLoading(true); setFailed("");
-    apiFetch("/pipeline?" + qs).then(d => { setData(d); setShown({}); setLoading(false); })
+    if (!quiet) { setLoading(true); setFailed(""); }
+    apiFetch("/pipeline?" + qs).then(d => { setData(d); if (!quiet) setShown({}); setLoading(false); })
       .catch(e => { if (!isAbort(e)) setFailed(errorMessage(e, "The pipeline didn't load.")); setLoading(false); });
   };
-  useEffect(load, [scope, assignedTo, designation, minGiving, sort, dSearch]);
+  useEffect(() => load(), [scope, assignedTo, designation, minGiving, sort, dSearch]);
+  // FIX-66 item 6: a person deleted or put back, a gift or a stage set anywhere re-reads the board (it waited for a reload).
+  useLive("major-gifts.pipeline", ["person", "totals", "gift", "pledge"], () => load(true));
 
   const colorMap = useMemo(() => Object.fromEntries((data?.officers || []).filter(o => o.color).map(o => [o.id, o.color])), [data]);
   // Apply pending optimistic moves so a dragged card shows in its new column

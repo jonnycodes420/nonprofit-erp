@@ -28,7 +28,8 @@
 // FRESH-1 (Jarvis, 24 Nov: "Trashing QA Test Zero Person left … Trash (1) … after Empty trash
 // the message said '1 person was deleted for good' but the row … remained"):
 //   §D the census: each write the fleet clicked (a delete, Restore, Empty trash, a cash gift, an
-//      attendee added) answers X-Steward-Changed with the topic its counts listen for
+//      attendee added) answers X-Steward-Changed with the topic its counts listen for; FIX-66 item 6:
+//      a saved report deleted names "report", and a person trashed or put back runs the after-change step
 //   §5 Settings → Trash: Empty trash takes the row, the sentence and "Trash (n)", no reload
 //   §6 a chunk gone with a deploy reopens the page once ("Steward was just updated.
 //      Reopening…"); gone again at once, the error shows with Reload and nothing loops
@@ -444,6 +445,24 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     ok(`§D census: ${what} answers ${r.status} and names "${topic}" (FRESH-1 item 1)`, r.status < 300 && r.topics.includes(topic), r);
   }
 
+  // FIX-66 item 6 (Jarvis, 17-18 Dec: a deleted donor stayed in Major Gifts' tabs and portfolios, a saved report in
+  // Reports' rail, until a reload). A saved report's save and delete were silent ("none"), so no other tab re-read its
+  // rail; a person moved to the trash or put back skipped the one after-change step (LIVE-1), so their groups, Home's
+  // stored figures and Insights kept counting them. Red on main: the report writes say "none", and no donor.changed
+  // event names the trash or its Undo.
+  const rpt = await api("POST", "/saved-reports", tok, { name: "Heron census report", definition: { entity: "people", columns: ["name"], filter: { op: "and", rules: [] } } });
+  const RPT = rpt.body && rpt.body.id;
+  const rptDel = await said("DELETE", `/saved-reports/${RPT}`);
+  ok(`§D census: a saved report deleted answers ${rptDel.status} and names "report", so Reports' rail in every tab re-reads (FIX-66 item 6)`,
+    !!RPT && rptDel.status < 300 && rptDel.topics.includes("report"), { made: rpt.status, ...rptDel });
+  await q(`INSERT INTO donors (id,org_id,name,stage,status,person_types,created_by,created_by_name) VALUES ($1,$2,'Juno Census','prospect','active','["donor"]'::jsonb,'system:test/stale2','FIX-66 test')`, [P("f66juno"), ORG]);
+  const stepFor = async door => Number((await q(`SELECT COUNT(*)::int AS n FROM events_outbox WHERE org_id=$1 AND type='donor.changed' AND payload->>'door'=$2 AND $3 = ANY(donor_ids)`, [ORG, door, P("f66juno")]))[0].n);
+  const junoGone = await api("DELETE", `/donors/${P("f66juno")}`, tok);
+  ok("§D a person moved to the trash goes through the one after-change step (door person_trash, FIX-66 item 6)",
+    junoGone.status === 200 && (await stepFor("person_trash")) === 1, { status: junoGone.status, events: await stepFor("person_trash") });
+  const junoBack = await api("POST", `/deleted-records/${junoGone.body && junoGone.body.undoId}/restore`, tok);
+  ok("§D …and their Undo does too (door person_restore)", junoBack.status === 200 && (await stepFor("person_restore")) === 1, { status: junoBack.status, events: await stepFor("person_restore") });
+
   // FRESH-1 item 3: Notes or tags filters, by whole words, and a nonsense word finds nobody.
   await q(`UPDATE donors SET notes='Met for coffee before the gala' WHERE org_id=$1 AND id=$2`, [ORG, P("cleo")]);
   const textN = async w => { const r = await api("GET", `/donors?limit=5&roleCounts=1&where=${encodeURIComponent(JSON.stringify({ join: "and", conditions: [{ field: "text", op: "contains", value: w }] }))}`, tok); return r.status === 200 ? r.body.total : `status ${r.status}`; };
@@ -801,6 +820,41 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     const bOrg = await tabB.evaluate(() => { try { return JSON.parse(localStorage.getItem("npe_org")).id; } catch { return null; } });
     ok("§11 …and tab B, reloaded, is in the org it switched to", bOrg === ORG + "_two" && !/\/login/.test(tabB.url()), { bOrg, url: tabB.url() });
     await ctx11.close();
+  }
+
+  // ── §12 · FIX-66 item 6: A DELETE IN ONE TAB EMPTIES EVERY LIST IN THE OTHER, NO RELOAD ─────────
+  // Jarvis (17-18 Dec): "a deleted donor still appeared in tabs and portfolios until reload", "a saved report stayed in
+  // the sidebar". Tab A holds Major gifts' Portfolios and Pipeline and Reports' rail; tab B deletes the person and the
+  // report with real clicks. Red on main: the portfolio and the board read once, and the report's delete said "none".
+  {
+    await person("mgpell", "Pell Ardentwhistle");
+    const rp = await api("POST", "/saved-reports", tok, { name: "Heron rail report", definition: { entity: "people", columns: ["name"], filter: { op: "and", rules: [] } } });
+    const lg12 = await api("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD });
+    const ctx12 = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await ctx12.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+      [lg12.body.token, JSON.stringify(lg12.body.user), JSON.stringify(lg12.body.org)]);
+    const open = async url => { const pg = await ctx12.newPage(); await pg.goto(APP + url, { waitUntil: "networkidle", timeout: 60000 }); await pg.waitForTimeout(800); return pg; };
+    const has = async (pg, text) => (await pg.locator("body").innerText().catch(() => "")).includes(text);
+    const portfolio = await open("/app/fundraising?fr=portfolios");
+    const board = await open("/app/fundraising?fr=pipeline");
+    const rail = await open("/app/reports");
+    const before = { portfolio: await has(portfolio, "Pell Ardentwhistle"), board: await has(board, "Pell Ardentwhistle"), rail: await rail.locator("text=Heron rail report").count() };
+    const tabB = await open(`/donors/${P("mgpell")}`);
+    await tabB.click('[data-testid="dp-more"]', { timeout: 20000 }); await tabB.click('[data-testid="dp-delete"]');
+    await tabB.locator('[role="dialog"] button:has-text("Move to trash")').click({ timeout: 10000 });
+    await tabB.goto(`${APP}/app/reports?saved=${rp.body && rp.body.id}`, { waitUntil: "networkidle", timeout: 60000 });
+    await tabB.click('[data-testid="rb-view-delete"]', { timeout: 20000 });
+    await tabB.locator('[role="dialog"] button').filter({ hasText: /^Delete$/ }).last().click({ timeout: 10000 });
+    const gone = async (pg, test) => { await pg.bringToFront(); for (let i = 0; i < 24; i++) { if (await test(pg)) return true; await pg.waitForTimeout(250); } return false; };
+    const after = {
+      portfolio: await gone(portfolio, async pg => !(await has(pg, "Pell Ardentwhistle"))),
+      board: await gone(board, async pg => !(await has(pg, "Pell Ardentwhistle"))),
+      rail: await gone(rail, async pg => (await pg.locator("text=Heron rail report").count()) === 0),
+    };
+    ok("§12 tab A showed the person in Portfolios and Pipeline, and the report in Reports' rail", before.portfolio && before.board && before.rail > 0, before);
+    ok("§12 tab B deletes the person: tab A's Portfolios and Pipeline drop them within 6 s, no reload (FIX-66 item 6)", after.portfolio && after.board, after);
+    ok("§12 tab B deletes the saved report: tab A's Reports rail drops it within 6 s, no reload (FIX-66 item 6)", after.rail, after);
+    await ctx12.close();
   }
 
   // ── §K · FRESH-4 item 5: THE WALK. EACH WRITE THE FLEET SAVED, REAL CLICKS, ON SCREEN IN 1.5 S ──

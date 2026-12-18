@@ -16,7 +16,7 @@ run(async () => {
   const { Y, ids, difference, later } = await yearend2Org(ORG, tok);
   const r = await makeRun(tok, Y), b = r.view.books, sum = a => a.reduce((n, x) => n + x.cents, 0);
   ok(`the difference is the one typed in, $${(difference / 100).toFixed(2)}`, b.givenCents - b.statementsCents === difference && b.unexplainedCents === 0, b);
-  ok("every line has its own rows, and they add up to it", b.lines.length === (later ? 4 : 3) && b.lines.every(l => (l.rows || []).length > 0 && sum(l.rows) + (l.rest ? l.rest.cents : 0) === l.cents), b.lines);
+  ok("every line has its own rows, and they add up to it", b.lines.length === (later ? 3 : 2) && b.lines.every(l => (l.rows || []).length > 0 && sum(l.rows) + (l.rest ? l.rest.cents : 0) === l.cents), b.lines);
   ok("the lines add up to the difference", sum(b.lines) === difference, b.lines.map(l => [l.key, l.cents]));
 
   await onTaxReceipts(`${ORG}@fleet.test`, PASSWORD, async page => {
@@ -31,7 +31,7 @@ run(async () => {
     ok("a line opens the gifts behind it", rows.length === 1 && /Corwin Ashdown/.test(rows[0]) && firstAmount(rows[0]) === 4000, rows);
     await page.locator('[data-testid="year-end-books-open-erased"]').click({ timeout: 3000 }).catch(() => {});
     const er = await page.locator('[data-testid="year-end-books-rows-erased"]').innerText({ timeout: 3000 }).catch(() => "");
-    ok("and the erased line's gift names nobody", /\$96\.00/.test(er) && !/Quickthorn|Ansel/.test(er), er);
+    ok("and there is no erased line: their $96 is in no total (FIX-66), and nobody erased is named", !/\$96\.00/.test(er) && !/Quickthorn|Ansel/.test(text + er), er);
   });
 
   // A gift changed after the run: the line says which way, and still foots.

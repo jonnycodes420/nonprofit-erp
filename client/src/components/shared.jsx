@@ -944,7 +944,7 @@ export function Modal({
   width = 460, align = "center", zIndex = 400,
   backdrop = T.ink+"cc", blur = true,
   padding = "24px 26px", dialogStyle, overlayStyle,
-  className = "", dismissOnBackdrop = true, ariaLabel, dirty = false,
+  className = "", dismissOnBackdrop = true, ariaLabel, dirty = false, draft, draftPerson,   // FIX-66: draft names the record (lib/formDraft.js)
 }) {
   const dialogRef = useRef(null);
   // THE OPENER IS CAPTURED DURING RENDER, NOT IN THE EFFECT. React applies a
@@ -1024,7 +1024,7 @@ export function Modal({
         guard.current.requestClose();
       }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel || title || undefined} onClickCapture={e => guard.current.onClickCapture(e)}
-        tabIndex={-1} className={"modal-anim modal-sheet-inner " + className} style={dialog}>
+        tabIndex={-1} className={"modal-anim modal-sheet-inner " + className} style={dialog} data-draft={draft || undefined} data-draft-person={draftPerson || undefined}>
         {/* A dialog whose header is more than a title and a line of prose
             passes its own node; it still does not scroll with the body. */}
         {header && <div style={{ flexShrink: 0 }}>{header}</div>}

@@ -19,6 +19,7 @@
 //   §1 the step applied to the rounded-up rung (rungAbove(toFriendlyCents(anchor))): $50,000 → $75,000
 //   §2 the label hard-coded "Create tasks for Nov 1"
 //   §3 reviewGroup.rowsOf without the groupKey check: the ticket row is decided too
+//   §4 FIX-66 item 4: against origin/main (no shared/numbers/nextMove.js, no move on a proposal, no twelve-month floor)
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, api, q, login, closeDb, mailTypesOn } = require("./helpers");
@@ -168,6 +169,40 @@ const query = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () =>
     const pr = await api("POST", "/insights/review-group", tok, { groupKey: raffleGrp.key, giftIds: raffleGrp.giftIds, decision: "partly", value: "5" });
     ok("§3 a raffle group is never partly a gift (the raffle rule, unchanged)", pr.status === 400 && pr.body && pr.body.error === "raffle", pr.body);
   } else ok("§3 the two raffle rows are one group", false, rev && rev.groups);
+
+  // ── §4 FIX-66 item 4: thank first everywhere, and an ask never below the last twelve months ───────────────────
+  const NM = require("../shared/numbers/nextMove");
+  // the rule itself: a thank holds any ask; a suggested ask is raised to the floor; her proposal keeps its number
+  const p1 = NM.nextMove({ hold: "thank", askCents: 2500000, proposalCents: 2500000, last12Cents: 4000000 });
+  ok("§4 nextMove: an unthanked gift makes the move thank, and no ask is suggested", p1.move === "thank" && p1.askHeld && p1.askCents === null, p1);
+  const p2 = NM.nextMove({ hold: null, askCents: 2500000, last12Cents: 4000000 });
+  ok("§4 nextMove: a suggested ask below the last twelve months is raised to it", p2.move === "ask" && p2.askCents === 4000000 && p2.raised, p2);
+  const p3 = NM.nextMove({ hold: null, proposalCents: 2500000, last12Cents: 4000000 });
+  ok("§4 nextMove: a proposal below the floor keeps its amount and says so in one sentence",
+    p3.askCents === null && /This ask of \$25,000 is below their last twelve months of giving, \$40,000\./.test(p3.proposalLine || ""), p3);
+  ok("§4 nextMove: thankOverCents lets a small owed gift through (the line, default 0)",
+    NM.nextMove({ hold: "thank", owedCents: 5000 }, { thankOverCents: 10000 }).move !== "thank" && NM.nextMove({ hold: "thank", owedCents: 5000 }).move === "thank");
+  // Major Gifts: a person with an unthanked gift and a $25,000 proposal (Margaret Chen's shape, made-up name)
+  const marla = await person("Marla Fenstock");
+  await gift(marla, 15000, "2026-06-10");   // thanked by the fixture
+  const owed = await api("POST", `/donors/${marla}/gifts`, tok, { amount: 25000, date: "2026-09-04", payment_method: "check" });   // NOT thanked
+  if (!(owed.status === 200 || owed.status === 201)) throw new Error(`fixture owed gift: ${owed.status}`);
+  const pr4 = await api("POST", `/donors/${marla}/proposals`, tok, { purpose: "Studio wing", askAmount: "25000", stage: "asked", expectedClose: "2027-03-31" });
+  if (!(pr4.status === 200 || pr4.status === 201)) throw new Error(`fixture proposal: ${pr4.status} ${JSON.stringify(pr4.body).slice(0, 200)}`);
+  const board = ((await api("GET", "/proposals", tok)).body || {}).proposals || [];
+  const row = board.find(p => p.donorId === marla) || {};
+  ok("§4 Major Gifts proposals: her card says thank first, keeps $25,000, and names the $40,000 floor",
+    row.askCents === 2500000 && row.move && row.move.move === "thank" && row.move.askHeld && /^Thank them first/.test(row.move.line || "") && /below their last twelve months of giving, \$40,000/.test(row.move.line || ""), row);
+  const own4 = ((await api("GET", `/donors/${marla}/proposals`, tok)).body || {}).proposals || [];
+  ok("§4 the profile's proposals panel reads the same move", own4[0] && own4[0].move && own4[0].move.move === "thank", own4[0]);
+  // the floor on a suggested ask: thanked, $10,000 three times this year: never asked below $30,000
+  const quin = await person("Quinlan Ashmere");
+  for (const d of ["2026-03-02", "2026-06-02", "2026-09-02"]) await gift(quin, 10000, d);
+  const sug = await require("../server/insights/engagement").suggestedAsk(query, ORG, quin);
+  ok("§4 a suggested ask is never below the last twelve months ($30,000)", sug && sug.askCents >= 3000000, sug);
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, marla]);
+  const row2 = ((((await api("GET", "/proposals", tok)).body || {}).proposals) || []).find(p => p.donorId === marla) || {};
+  ok("§4 once thanked, the card's move is no longer thank; the below-floor sentence stays", row2.move && !row2.move.askHeld && /below their last twelve months/.test(row2.move.line || ""), row2);
 
   await closeDb();
   summary();

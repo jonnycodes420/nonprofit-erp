@@ -6,7 +6,7 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
-const { SCHED_DUE, query, NOT_CREDIT, orgTime, auctionCore, EVF, EVENT_GIFT_MATCH, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_PLEDGE_OPEN, auctionWinsSql, figure } = require("./engine");
+const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, NOT_CREDIT, orgTime, auctionCore, EVF, EVENT_GIFT_MATCH, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_PLEDGE_OPEN, auctionWinsSql, figure } = require("./engine");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [4, {
@@ -25,7 +25,7 @@ module.exports = [
                    ROUND(g.amount::numeric, 2) AS amount,
                    CASE WHEN COALESCE(g.cover_fee_amount, 0) > 0 THEN 'Gift, fee covered' ELSE 'Gift' END AS detail
               FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND g.giving_page_id = ? AND (d.id IS NULL OR d.deleted_at IS NULL) AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
+             WHERE g.org_id = ? AND g.giving_page_id = ? AND (d.id IS NULL OR ${PERSON_COUNTS("d")}) AND ${COUNTS_ROW("g")}`,
       args: [orgId, p.gpage],
     }),
   },

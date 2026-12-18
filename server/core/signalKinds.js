@@ -18,7 +18,7 @@ const type = v => typeof v === "string" && /^[a-z][a-z0-9_]{0,40}$/.test(v);
 
 const KINDS = {
   "gift.recorded": { from: "core", facts: { cents, date: day, fundId: id, refundOf: id } },
-  "gift.changed": { from: "core", facts: { what: word("edited", "deleted", "restored", "confirmed", "refund_undone"), cents, wasCents: cents, giftDate: day, wasGiftDate: day } },
+  "gift.changed": { from: "core", facts: { what: word("edited", "deleted", "restored", "confirmed", "unconfirmed", "refund_undone"), cents, wasCents: cents, giftDate: day, wasGiftDate: day } },
   "pledge.made": { from: "money", facts: { what: word("made", "changed"), cents, date: day, dueDate: day } },
   "recurring.failed": { from: "money", facts: { cents, date: day, monthly: flag, planId: id } },
   "shift.worked": { from: "programs", facts: { hundredths: count, date: day, opportunityId: id, slotId: id } },

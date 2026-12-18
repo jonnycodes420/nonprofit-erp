@@ -79,7 +79,7 @@ export const ENTITIES = {
   gifts: {
     label: "Gifts",
     from: "gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id",
-    base: ["d.deleted_at IS NULL", "g.is_sample IS NOT TRUE", numbersMoney.MONEY("g")],
+    base: [numbersMoney.LIVE("d"), "g.is_sample IS NOT TRUE", numbersMoney.MONEY("g")],
     // FLOWS-9 (W-1113-Finance-27X): a gifts report's Count is the gifts (giftCount.js COUNTED); a refund row and a gift refunded in full are listed, not counted.
     countSql: `COUNT(*) FILTER (WHERE ${numbersMoney.GIFT("g")})`,
     orgCol: "g.org_id",

@@ -26,7 +26,7 @@ const ONLY = at => `This person was erased${at ? ` on ${erasedDay(at)}` : ""}.`;
 // What a write or send that names them is answered.
 const REFUSAL = at => `${ONLY(at)} Nothing can be added to or sent from their record.`;
 // The profile's one remaining line about money (item 6).
-const GIFTS_KEPT = "Their gifts stay in your totals because your books must keep them.";
+const GIFTS_KEPT = "Their gifts stay on your books, on Finance's erased line, and in no total.";
 // Automatic emails, where the radio was.
 const NEVER_INCLUDED = "Never included: this person was erased.";
 

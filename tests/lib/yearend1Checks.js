@@ -178,10 +178,11 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
 
     // 12 ── the books. All 2025 giving, added from the rows typed above: the statements, then what is on none of them.
     // Reports counts a sample gift until samples are cleared, and a gift still on file after a lost dispute.
-    const given = SUM + 7500 + 3300 + 9000 + 99900 + 4000 + 30117 + 45223 + 10119, B = R1.books || {};   // deceased $75, no name $33, erased $90; refunded in full nets to $0
+    // FIX-66: the erased person's $90 is in no total, so it is not in the giving and is no line beside the statements.
+    const given = SUM + 7500 + 3300 + 99900 + 4000 + 30117 + 45223 + 10119, B = R1.books || {};   // deceased $75, no name $33; refunded in full nets to $0
     const by = Object.fromEntries((B.lines || []).map(l => [l.key, l.cents]));
     ok("12. statements plus the named differences are all the giving in the year, to the cent, and nothing is unexplained",
-      B.statementsCents === SUM && by.deceased === 7500 && by.no_name === 3300 && by.erased === 9000 && by.sample === 99900 && by.lost_dispute === 4000 && by.property === 75340 && by.no_description === 10119 && B.unexplainedCents === 0 && B.givenCents === given
+      B.statementsCents === SUM && by.deceased === 7500 && by.no_name === 3300 && by.erased === undefined && by.sample === 99900 && by.lost_dispute === 4000 && by.property === 75340 && by.no_description === 10119 && B.unexplainedCents === 0 && B.givenCents === given
         && B.statementsCents + (B.lines || []).reduce((n, l) => n + l.cents, 0) === B.givenCents, B);
     const fig = await api("GET", `/figures/gifts?from=${Y}-01-01&to=${Y}-12-31`, tok);
     ok("12. the figure beside them is the one Reports and Finance open", fig.status !== 200 || c(fig.body?.total ?? fig.body?.figure?.value ?? B.givenCents / 100) === B.givenCents || fig.body?.cents === B.givenCents, fig.body && { t: fig.body.total, c: fig.body.cents, f: fig.body.figure });

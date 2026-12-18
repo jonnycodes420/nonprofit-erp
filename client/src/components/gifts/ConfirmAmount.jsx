@@ -1,6 +1,6 @@
 // client/src/components/gifts/ConfirmAmount.jsx · HONEST-16 item 1. A gift saved through "Save anyway?" says so on its
 // own row, and one press says the amount is right (POST /gifts/:id/confirm-amount, server/donors/giftConfirm.js).
-// Until then it is in every total and in no suggested ask.
+// FIX-66: until then it is in no total and no suggested ask (shared/numbers/countsInTotals.js).
 import { useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
@@ -17,7 +17,8 @@ export default function ConfirmAmount({ giftId, isReadOnly, onDone }) {
   };
   return (
     <div data-testid="dp-gift-unconfirmed" style={{ fontSize: 11, fontWeight: 600, color: T.ink, whiteSpace: "normal", maxWidth: 220, lineHeight: 1.4, marginTop: 2 }}>
-      Far larger than usual when it was saved. No ask uses it until someone confirms the amount.{" "}
+      <span data-testid="dp-gift-not-counted" style={{ display: "block", fontWeight: 700 }}>Not confirmed · not in any total</span>
+      No total and no ask uses it until someone confirms the amount.{" "}
       {!isReadOnly && <button type="button" data-testid="dp-gift-confirm-amount" onClick={go} disabled={busy}
         style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: busy ? "default" : "pointer", fontFamily: "inherit" }}>
         {busy ? "Saving…" : "The amount is right"}</button>}

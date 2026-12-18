@@ -75,7 +75,7 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
   const askedMeeting = useAskedMeeting({ donorId: donor.id, rel, loadRel, setDpTab }); const stuckTabs = useStuckTabs({ isPhone, dpTab });   // PROFILE-4: the tab row sticks with the name; FIX-61: a meeting pressed on any tab opens
 
   return(
-    <div className="fade-in page-takeover dp3-frame" data-testid="donor-profile" ref={frameRef} style={{position:"relative",background:T.bg,display:"flex",flexDirection:"column"}}>{finishUi}
+    <div className="fade-in page-takeover dp3-frame" data-testid="donor-profile" data-draft-person={donor.id} ref={frameRef} style={{position:"relative",background:T.bg,display:"flex",flexDirection:"column"}}>{finishUi}
       {/* PROFILE-2 Part 1: the profile is the page, not a fixed panel over it.
           HOTFIX-1 made it position:fixed with overflow:hidden, and once
           INSIGHTS-1 and IMPORT-5 grew the header to 540px nothing over it

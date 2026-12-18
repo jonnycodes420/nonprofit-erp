@@ -665,6 +665,13 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   aside as "No gift in Steward matches this soft credit: $500 on Mar 3, 2026, credited to …", and a person the file names
   only on such rows is not created (`server/imports/softCreditsHeld.js`). Undo removes the credits it put on gifts that
   were already here (`summary_json.giftExtras.heldSoftCreditIds`).
+- **A soft credit's email is the credited person's (FIX-66).** A Soft Credit Email column (`shared/giftExtras.js`
+  `softCreditEmail`, one email per credited name in the same order) is never a custom field on the giver: the credit is
+  matched by that email first (someone in the file, else the person Steward already has), then by ID, then by name, so a
+  name spelled another way ("Okafor, Daniel" for Dan Okafor) never makes a new $0 contact. The preview shows each credit as
+  a line under its gift ("Row 2: $2,500 from …, soft credit to Mara Ellison (already in Steward)"), and someone the file
+  names only as a credit is not one of its people: the People count, the People line and the button leave them out
+  (`server/imports/softCreditLines.js`). Undo's header counts the soft credits it takes ("Undo removes 3 gifts, 2 soft credits").
 - **A gift ID Steward has seen stays known.** `import_gift_ids` keeps every external gift ID an import writes (source, ID,
   amount, date, the import, `undone_at`); Undo marks it undone and never deletes it. The same ID at another amount after an
   undo is "changed since your last import" with the original amount and the undo said; the same amount lands again

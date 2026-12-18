@@ -62,7 +62,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
       params: { kind: "word:required", measure: "measure" },
       sentence: p => LS.OUTSIDE_SENTENCES[p.kind] || "Gifts on file in none of Posted, Waiting to post and History only.",
       sql: async (orgId, p) => {
-        if (!LS.OUTSIDE_KINDS.includes(p.kind)) throw new FigureParamError("kind is refunded, scheduled or trash.");
+        if (!LS.OUTSIDE_KINDS.includes(p.kind)) throw new FigureParamError("kind is refunded, scheduled, unconfirmed, erased or trash.");
         return {
           sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
                        COALESCE(f.name, 'No fund') AS detail
@@ -86,6 +86,20 @@ module.exports = function ledgerSources({ FigureParamError }) {
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND ${AG.ALL("g", "d")}${p.measure === "count" ? ` AND ${GIFT("g")}` : ""}`,
+        args: [orgId],
+      }),
+    },
+    // FIX-66 item 1: the gifts nobody has confirmed, outside every total (shared/numbers/countsInTotals.js).
+    "gifts-unconfirmed": {
+      label: "Waiting to confirm · not counted",
+      measure: () => "sum",
+      params: {},
+      sentence: () => require("../../shared/numbers/countsInTotals").WAITING_SENTENCE,
+      sql: async orgId => ({
+        sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
+                     'Not confirmed · not in any total' AS detail
+                FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+               WHERE g.org_id = ? AND ${LS.OUTSIDE.unconfirmed("g", "d")}`,
         args: [orgId],
       }),
     },

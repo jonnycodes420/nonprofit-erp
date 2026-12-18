@@ -28,7 +28,8 @@ run(async () => {
   ok("No meeting is those two, never more than Everyone", cold.status === 200 && cold.body.totalRows === 2 && !f.erased.some(id => JSON.stringify(cold.body).includes(id)), JSON.stringify(cold.body).slice(0, 300));
   const [m] = await q(`SELECT SUM(amount)::float AS m FROM gifts WHERE org_id=$1 AND date=$2`, [ORG, f.today]);
   const raised = await asked("How much have we raised this month?");
-  ok("their gifts stay in the money: $115 this month", m.m === 115 && raised === 115, { m: m.m, raised });
+  // FIX-66: the books keep the erased people's $75, and no total counts it; Finance names it on its erased line.
+  ok("the books keep $115 this month, and the total counts only the $40 of the person on file", m.m === 115 && raised === 40, { m: m.m, raised });
   const sa = await assertSurfacesAgree(ORG, { token: tok, soft: true });
   ok("the truth check agrees on people and gifts", sa.ok, sa.diffs);
 });

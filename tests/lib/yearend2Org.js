@@ -2,7 +2,8 @@
 //
 // Staging's shape on Dec 16: someone erased who gave $96, someone erased and in Trash who gave $60, someone deceased who
 // gave $40, $20 refunded this year of an older gift, and $11 dated later this year. Two people on file give $50 and $30.
-// Books: $50 + $30 + $96 + $40 - $20 = $196. Statements: $50 + $30 + $11 = $91. Difference $105, in four lines.
+// Books: $50 + $30 + $96 + $40 - $20 = $196; FIX-66 counts $100 of it (no erased person's $96). Statements: $50 + $30 + $11 = $91.
+// Difference $9, in three lines (deceased +$40, nothing left -$20, later this year -$11).
 "use strict";
 const fs = require("fs"), path = require("path");
 const { api, q, waitFor, browserLegOrSkip } = require("../helpers");
@@ -28,7 +29,8 @@ async function yearend2Org(ORG, tok) {
   await q(`UPDATE donors SET deceased=true WHERE id=$1`, [ids.late]);
   for (const k of ["gone", "binned"]) { const r = await api("POST", `/donors/${ids[k]}/erase`, tok, { confirm: "ERASE" }); if (r.status !== 200) throw new Error("not erased: " + JSON.stringify(r.body)); }
   await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [ids.binned]);
-  return { Y, ids, later, difference: 9600 + 4000 - 2000 - (later ? 1100 : 0) };
+  // FIX-66: the erased person's $96 is in no total, so it is neither in the books' giving nor a line between them.
+  return { Y, ids, later, difference: 4000 - 2000 - (later ? 1100 : 0) };
 }
 
 // Make the statements and wait for them. { start, id, view }

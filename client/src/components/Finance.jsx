@@ -30,7 +30,7 @@ import { budgetVarianceText, budgetMonthsElapsed } from "../lib/budgetWords";
 const BEHIND = T.gold700;
 import { orgTodayCivil } from "../lib/orgToday";
 import { RecurringView } from "./RecurringGiving";   // GIFTS-2: recurring giving is findable from Finance
-import MergeFunds from "./finance/MergeFunds";   // TRUTH-3: funds are a managed list
+import MergeFunds from "./finance/MergeFunds"; import WaitingToConfirm from "./finance/WaitingToConfirm";   // TRUTH-3: funds are a managed list; FIX-66 item 1
 import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift can post, with Undo
 import { FinFundCards, Definitions4 } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
@@ -1265,6 +1265,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             <LedgerFoot foot={summary.ledgerStatus.foot} />
           </div>
         )}
+        <WaitingToConfirm line={summary && summary.waitingToConfirm} />
         {summary?.ledgerStatus && summary.ledgerStatus.all.count > 0 && <PostToBooks isReadOnly={isReadOnly} onChanged={() => reloadSummary().catch(() => {})}/>}
         <MoneyInStrip onNavigate={onNavigate} cashOnHand={summary ? summary.cashOnHand : null} onOpenPayout={id => { setOpenPayout(id); setSubtab("payouts"); }}/>
         {!summary?.ledgerEmpty && <>
@@ -1273,8 +1274,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               fiscal) and collapses empty months into a single line instead of a
               wall of $0 bars. */}
           <SectionLabel>Monthly Breakdown · {summary?.monthlyLabel || ""}</SectionLabel>
-          {/* NUMBERS-13 item 1: the fleet saw November's net move while the gifts bar did not. Both were live; they count different rows. */}
-          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>Each month's net is every ledger line: gifts and money logged by hand, less refunds and money out. A gift dated after today is in no month until its day, as in Money in and Posted. The gifts-only figure is This month's "Money in, by month".</div>
+          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>{/* FIX-66: the same gifts as Money in, by month, so the two agree to the cent */}Each month's income is every gift that counts in it, posted or not yet posted, and money logged by hand; less refunds and money out. A gift dated after today, or one nobody has confirmed, is in no month. Money in, by month counts the same gifts.</div>
           {(() => {
             const months = summary?.monthly || [];
             const active = months.filter(m => m.income !== 0 || m.expense !== 0);
@@ -1291,7 +1291,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
                       <span style={{ fontSize:13, fontWeight:700, color:T.ink }}>{m.label}</span>
                       <div style={{ display:"flex", gap:12 }}>
-                        <span style={{ fontSize:11, color:IN }}>↑ {fmtFull(m.income)}</span>
+                        <span style={{ fontSize:11, color:IN }} title={m.unposted ? summary.unpostedSentence : undefined}>↑ {fmtFull(m.income)}{m.unposted ? <span data-testid={"fin-breakdown-unposted-" + m.key} style={{ color:T.ink3 }}>{` (${fmtFull(m.unposted)} not posted yet)`}</span> : null}</span>
                         <span style={{ fontSize:11, color:OUT }}>↓ {fmtFull(m.expense)}</span>
                         <span style={{ fontSize:12, fontWeight:700, color:net>=0?IN:OUT }}>{net>=0?"+":""}{fmtFull(net)}</span>
                       </div>

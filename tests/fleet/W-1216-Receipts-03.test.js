@@ -14,9 +14,11 @@ run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1216-Receipts-03 (test)");
   const { Y } = await yearend2Org(ORG, tok);
   const v = (await makeRun(tok, Y)).view, line = v.books.lines.find(l => l.key === "erased") || {}, row = v.leftOut.find(x => x.reason === "erased") || {};
-  ok("the reconciliation's erased line is the $96 typed in", line.cents === 9600, line);
-  ok("Left out says the same $96, for one erased person", row.cents === 9600 && row.name === "1 erased person", row);
-  ok("with the same sentence", !!row.why && row.why === line.sentence, { row: row.why, line: line.sentence });
+  // FIX-66: an erased person's gifts are in no total, so the books' giving has no $96 for a line to explain; Left out still
+  // says what they gave ($96, never the binned person's $60 too), on Finance's erased line.
+  ok("the reconciliation has no erased line: their $96 is in no total", !line.key, line);
+  ok("Left out says $96, for one erased person", row.cents === 9600 && row.name === "1 erased person", row);
+  ok("and says it is on Finance's erased line, in no total", /erased line, in no total/.test(row.why || ""), row.why);
   const dead = v.leftOut.find(x => x.reason === "deceased") || {}, back = v.leftOut.find(x => x.reason === "refunds_only") || {};
   ok("everyone else left out shows the books' figure too", dead.cents === 4000 && back.cents === -2000, { dead, back });
   ok("and nothing on the page names either of them", !/Quickthorn|Delphine/.test(JSON.stringify(v)));

@@ -65,7 +65,7 @@ const RULES = {
     screens: "giving page bar" },
   "fund": { words: "A fund's total equals the gifts designated to it.",
     screens: "Reports by fund, Finance funds" },
-  "report-year": { words: "The year's giving in Reports equals the sum of the year's gifts from people who are not deleted.",
+  "report-year": { words: "The year's giving in Reports equals the sum of the year's gifts from people who are neither deleted nor erased.",
     screens: "Reports, board pack, Home this year" },
   "statement": { words: "A year-end statement's total equals that person's real gifts dated in the year; soft and matching credit rows are not on it.",
     screens: "year-end statements, receipts" },
@@ -127,14 +127,14 @@ async function checkOrg(orgId, opts = {}) {
   const gifts = await query(
     `SELECT g.id, g.donor_id, g.type, g.amount::text AS amount, g.date, g.created_at, to_char(g.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_us, g.import_row, g.campaign_id, g.campaign, g.fund_id,
             COALESCE(g.cover_fee_amount, 0)::text AS cover, g.is_sample, g.dispute_status, g.deductible_amount::text AS deductible_amount,
-            g.refunded_in_full, g.scheduled_on, g.refund_of
+            g.refunded_in_full, g.scheduled_on, g.refund_of, g.amount_asked_at, g.amount_confirmed_at
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL`, [orgId]);
+      WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]);   // FIX-66: an erased person's gifts are in no total
   const donors = await query(
     `SELECT id, total_giving::text AS total_giving, gift_count, first_gift_date, last_gift_date, last_gift_amount::text AS last_gift_amount,
             created_import_id, household_id, imported_total::text AS imported_total, imported_gift_count,
             imported_first_gift_date, imported_last_gift_date, imported_last_gift_amount::text AS imported_last_gift_amount, imported_through
-       FROM donors d WHERE org_id = ? AND deleted_at IS NULL${opts.appWrittenOnly ? APP_WRITTEN : ""}`, [orgId]);
+       FROM donors d WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL${opts.appWrittenOnly ? APP_WRITTEN : ""}`, [orgId]);
   const byDonor = new Map();
   for (const g of gifts) { if (!byDonor.has(g.donor_id)) byDonor.set(g.donor_id, []); byDonor.get(g.donor_id).push(g); }
 
@@ -144,7 +144,9 @@ async function checkOrg(orgId, opts = {}) {
   // one round trip's time and a large one does not open a connection per person.
   // NUMBERS-6 · TRUTH-6: a scheduled gift (dated after today) is money on its day, not
   // before: no person's figure, stored or shown, counts it yet (shared/numbers/money.js DUE).
-  const due = g => !(g.scheduled_on && day(g.scheduled_on) > today);
+  // FIX-66: and a gift dated after today is not received yet, whatever door wrote it (countsInTotals.js).
+  const due = g => !(g.scheduled_on && day(g.scheduled_on) > today) && !(g.date && day(g.date) > today)
+    && !(g.amount_asked_at && !g.amount_confirmed_at);   // FIX-66: and a gift nobody has confirmed counts nowhere yet
   const one = async d => {
     const gs = (byDonor.get(d.id) || []).filter(due);
     // FIX-49: soft and matching credit rows are not money: not in Lifetime or the count.
