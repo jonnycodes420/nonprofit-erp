@@ -1,8 +1,10 @@
 // shared/numbers/bunt.js · TRUTH-2. LYBUNT AND SYBUNT, ONE RULE.
 //
 // LYBUNT: a person who gave in the prior year and has given nothing in this
-// one. SYBUNT: a person who gave in some year before this one and has given
-// nothing in this one. "Gave" is a GIFT (money.js GIFT: hard credit, above
+// one. SYBUNT: a person who gave in some year before the prior year and has
+// given nothing in the prior year or this one (FIX-67 item 1: it used to hold
+// every LYBUNT person too, while its definition said "not last year or this";
+// the two lists are now apart, and nobody is on both). "Gave" is a GIFT (money.js GIFT: hard credit, above
 // zero): a $0 row, a refund or a soft credit is not giving, so it neither puts
 // a person on the list nor takes them off it. The person is live (not
 // deleted), not a sample row, and not erased (an erased person counts nowhere,
@@ -19,13 +21,19 @@ const { GIFT, KEPT, MONEY } = require("./money");
 const gave = (a, span) => `EXISTS (SELECT 1 FROM gifts bg WHERE bg.org_id = ${a}.org_id AND bg.donor_id = ${a}.id AND ${GIFT("bg")} AND ${span})`;
 
 // SQL for person alias `a` and its args, in order. kind lybunt | sybunt; cur
-// and prior are { from, to } (prior is read only for lybunt).
+// and prior are { from, to }, prior the year before cur.
 function buntSql(kind, cur, prior, a = "d") {
   if (kind !== "lybunt" && kind !== "sybunt") throw new Error("kind is lybunt or sybunt");
-  const before = kind === "lybunt" ? gave(a, "bg.date >= ? AND bg.date <= ?") : gave(a, "bg.date < ?");
+  const span = gave(a, "bg.date >= ? AND bg.date <= ?");
+  if (kind === "lybunt") {
+    return {
+      sql: `(${a}.erased_at IS NULL AND ${a}.is_sample IS NOT TRUE AND ${span} AND NOT ${span})`,
+      args: [prior.from, prior.to, cur.from, cur.to],
+    };
+  }
   return {
-    sql: `(${a}.erased_at IS NULL AND ${a}.is_sample IS NOT TRUE AND ${before} AND NOT ${gave(a, "bg.date >= ? AND bg.date <= ?")})`,
-    args: [...(kind === "lybunt" ? [prior.from, prior.to] : [cur.from]), cur.from, cur.to],
+    sql: `(${a}.erased_at IS NULL AND ${a}.is_sample IS NOT TRUE AND ${gave(a, "bg.date < ?")} AND NOT ${span} AND NOT ${span})`,
+    args: [prior.from, prior.from, prior.to, cur.from, cur.to],
   };
 }
 
@@ -69,8 +77,11 @@ function lybuntSet(orgId, cur, prior) {
 // added up. A last gift on no listed year's days has no year and so no amount, as LAST_YEAR_JOIN has it.
 // Days are ISO text, so byte order (COLLATE "C") is their order; the database's own collation compares the
 // same days the same way and took two thirds of this read's time.
+// FIX-67 item 1: "before" is before the prior year, and a gift in the prior year takes a person off, as one in this
+// year does (prior is the year before cur, { from, to }).
 // Returns a derived table (donor_id, ly_sum, ly_from, ly_to) and its args, in order.
-function sybuntSet(orgId, cur) {
+function sybuntSet(orgId, cur, prior) {
+  if (!prior || !prior.from || !prior.to) throw new Error("sybuntSet reads the prior year too");
   const y = require("./givingBetween").yearsBefore(cur.from);
   const froms = y.froms.slice().reverse(), tos = y.tos.slice().reverse();   // oldest first, as width_bucket reads them
   const D = `bg.date COLLATE "C"`;
@@ -85,9 +96,10 @@ function sybuntSet(orgId, cur) {
                                     WHERE bg.org_id = ? AND ${D} <= ? AND ${MONEY("bg")}
                                     GROUP BY bg.donor_id
                                    HAVING BOOL_OR(${KEPT("bg")} AND ${D} < ?)
+                                      AND NOT BOOL_OR(${KEPT("bg")} AND ${D} >= ? AND ${D} <= ?)
                                       AND NOT BOOL_OR(${KEPT("bg")} AND ${D} >= ? AND ${D} <= ?)) p
                              CROSS JOIN (SELECT ?::text[] AS froms, ?::text[] AS tos) c) b) yr)`,
-    args: [cur.from, orgId, cur.to > cur.from ? cur.to : cur.from, cur.from, cur.from, cur.to, froms, tos],
+    args: [cur.from, orgId, cur.to > cur.from ? cur.to : cur.from, prior.from, prior.from, prior.to, cur.from, cur.to, froms, tos],
   };
 }
 

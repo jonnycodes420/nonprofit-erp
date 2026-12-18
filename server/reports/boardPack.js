@@ -511,7 +511,7 @@ app.post("/reports/board", requireAuth, wrap(async (req, res) => {
     NUMBERS.givingBetween.givingBetween(query, orgId, { from: pqMs, to: pqMe, today }),
   ]);
   console.log("[board-report] step 5: retention OK — retained:", ret.retained, "of", ret.prior);
-  const retentionRate = ret.prior > 0 ? Math.round(ret.retained / ret.prior * 100) : 0;
+  const retentionRate = NUMBERS.retention.retentionPercent(ret.retained, ret.prior) ?? 0;   // FIX-67 item 2: one way to write it
   // POLISH-14 item 4: each year-to-date figure says "so far" with last fiscal year's whole year beside it.
   const SF = require("./boardSoFar");
   const lastFy = await SF.lastYearFull(query, orgId, _brOrgRow);

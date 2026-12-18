@@ -312,6 +312,60 @@ const same = (a, b) => a === b || (a !== null && b !== null && a !== undefined &
       }
       ok("§fix60 annual: last year's figure is the same days' gifts", same(an.body.priorTotal, lastYearSameDays.s), { priorTotal: an.body.priorTotal });
     }
+
+    // FIX-67 item 1 (F1) · SYBUNT HOLDS NOBODY WHO GAVE LAST YEAR, AND ITS COUNT IS ITS SENTENCE'S.
+    // For this calendar year: Ada (gave y-3, y-2, y-1) and Ben (y-2, y-1) are LYBUNT; Cy (y-2 only) is
+    // the one SYBUNT person. HOW IT GOES RED: on main SYBUNT is "gave before this year, not in it",
+    // so Ada and Ben are on it too (3 rows, a LYBUNT person counted) while its words say "not last year".
+    {
+      const ly = (await api("GET", `/reports/lybunt?year=${Y}&yearMode=calendar`, tok)).body || {};
+      const sy = (await api("GET", `/reports/sybunt?year=${Y}&yearMode=calendar`, tok)).body || {};
+      const lyIds = new Set((ly.rows || []).map(r => r.id)), syIds = (sy.rows || []).map(r => r.id);
+      ok("§fix67 F1 SYBUNT lists nobody who is on LYBUNT", syIds.length > 0 && syIds.every(id => !lyIds.has(id)), { sybunt: syIds, lybunt: [...lyIds] });
+      ok("§fix67 F1 SYBUNT is Cy alone (gave before last year, nothing last year or this)", JSON.stringify(syIds) === JSON.stringify(["d_r4_cy"]), syIds);
+      const ppl = sy.figures && sy.figures.people;
+      ok("§fix67 F1 SYBUNT's header count is its rows", ppl && Number(ppl.value) === syIds.length, { header: ppl && ppl.value, rows: syIds.length });
+      const fc = ppl && ppl.source ? await FS.footCheck(ORG, ppl.source) : null;
+      const said = ppl && ppl.source ? (await FS.figure(ORG, ppl.source, {}, { rows: false })).sentence : "";
+      ok("§fix67 F1 SYBUNT's sentence says before last year and not last year, and its count foots", !!fc && fc.foots && said.includes(`before Jan 1, ${Y - 1}`) && said.includes("LYBUNT"),
+        { sentence: said, foots: fc && fc.foots });
+      const PW = await import("../shared/populationWords.js");
+      ok("§fix67 F2 LYBUNT's definition in calendar years says calendar years, and never fiscal",
+        /calendar year/.test(PW.populationSentence("lybunt", "calendar")) && !/fiscal/.test(PW.populationSentence("lybunt", "calendar")) && /fiscal year/.test(PW.populationSentence("lybunt", "fiscal")));
+    }
+
+    // FIX-67 item 2 (F3) · RETENTION THIS FISCAL YEAR IS ONE FIGURE WITH ONE SENTENCE. Hal gives today, so
+    // one of last fiscal year's givers has come back. The Board's tile, the Fundraising dashboard's fiscal
+    // choice and Home's rate are the same number from the same source, with the same sentence.
+    // HOW IT GOES RED: on main the fiscal choice reads `retention-window` over a window it builds itself,
+    // with a sentence of its own, so the source and the words differ.
+    {
+      const today = require("./helpers").civilToday();
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('g_r4_fix67',$1,'d_r4_hal',20,$2,'cash')`, [ORG, today]);
+      const RW = await import("../shared/retentionWords.js");
+      const board = (await api("GET", "/dashboards/board", tok)).body || {};
+      const fund = (await api("GET", "/dashboards/fundraising", tok)).body || {};
+      const home = (await api("GET", "/metrics/stewardship-summary?scope=all", tok)).body || {};
+      const bm = (board.metrics || []).find(m => m.key === "retentionRate") || {};
+      const choice = (fund.metrics || []).find(m => m.key === "retentionChoice") || {};
+      const fis = (Array.isArray(choice.value) ? choice.value : []).find(o => o.key === "fiscal") || {};
+      const R = require("../shared/numbers/retention");
+      const [org] = await q(`SELECT * FROM orgs WHERE id=$1`, [ORG]);
+      const win = R.fiscalSoFar(today, require("../shared/numbers/orgTime").orgFiscalStartMonth(org));
+      const once = await R.count((sql, args) => q(sql.replace(/\?/g, (() => { let i = 0; return () => `$${++i}`; })()), args), ORG, win);
+      ok(`§fix67 F3 the shared count has someone to measure (${once.kept} of ${once.prior})`, once.prior > 0 && once.kept > 0, once);
+      ok("§fix67 F3 the Fundraising dashboard's fiscal retention is the Board's figure (one source)", fis.source && fis.source.key === "retention" && bm.source && bm.source.key === "retention", { fiscal: fis.source, board: bm.source });
+      // A file this small is under the history floor, so every surface shows the rate blank alike; the
+      // halves it is made of are what each surface carries, and they must be the shared count's.
+      const half = (also, k) => { const x = (also || []).find(a => a.key === k); return x ? Number(x.value) : undefined; };
+      const hr = home.retentionRate || {};
+      const sides = { board: [half(bm.also, "retained"), half(bm.also, "prior"), bm.value], fundraising: [half(fis.also, "kept"), half(fis.also, "prior"), fis.value],
+        home: [hr.retained, hr.prevYearCount, hr.thinData ? null : hr.current], shared: [once.kept, once.prior, hr.thinData ? null : once.rate] };
+      ok(`§fix67 F3 Board, Fundraising and Home read one retention (${once.kept} of ${once.prior})`,
+        Object.values(sides).every(v => JSON.stringify(v) === JSON.stringify(sides.shared)), sides);
+      ok("§fix67 F3 …with one sentence", fis.definition === RW.RETENTION_WORDS && String(bm.definition || "").startsWith(RW.RETENTION_WORDS) && home.retentionRate.definition === RW.RETENTION_WORDS,
+        { board: bm.definition, fundraising: fis.definition, home: home.retentionRate && home.retentionRate.definition });
+    }
     await clear(ORG);
   }
   await closeDb();

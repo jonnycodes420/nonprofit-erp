@@ -29,8 +29,9 @@
 //                zero dated in it. A $0 row or a refund makes nobody a donor.
 //   LYBUNT       TRUTH-2: a person with a hard-credit gift above zero dated in
 //                last fiscal year and none dated anywhere in this one.
-//   SYBUNT       a person with such a gift dated before this fiscal year and
-//                none dated anywhere in this one (LYBUNT people included). Both
+//   SYBUNT       a person with such a gift dated before last fiscal year and
+//                none dated in last fiscal year or this one (FIX-67: no LYBUNT
+//                person is on it). Both
 //                read gifts on file: an imported total has no year to fall in.
 //   gave         a hard-credit gift above zero, dated on or before today, or
 //                an imported last gift (the old system's history is giving).
@@ -193,7 +194,7 @@ function computeKey(rows, opts = {}) {
   for (const g of hard) if ((g.c > 0 && !g.rif) && g.d && counted.has(g.person)) (giftDays.get(g.person) || giftDays.set(g.person, []).get(g.person)).push(g.d);
   const noneThisYear = ds => !ds.some(d => d >= fy.from && d <= fy.to);
   const lybunt = sortIds([...giftDays].filter(([, ds]) => noneThisYear(ds) && ds.some(d => d >= lastFy.from && d <= lastFy.to)).map(([id]) => id));
-  const sybunt = sortIds([...giftDays].filter(([, ds]) => noneThisYear(ds) && ds.some(d => d < fy.from)).map(([id]) => id));
+  const sybunt = sortIds([...giftDays].filter(([, ds]) => noneThisYear(ds) && !ds.some(d => d >= lastFy.from && d <= lastFy.to) && ds.some(d => d < lastFy.from)).map(([id]) => id));
 
   // ── deposits ──
   const banked = hard.filter(g => BANKED.has(String(g.method || "").trim().toLowerCase()));

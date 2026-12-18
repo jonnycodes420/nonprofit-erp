@@ -13,7 +13,7 @@ import StoredReports from "./StoredReports";
 import OldReportsImport from "./OldReportsImport";
 import { displayDate } from "../../../shared/displayDate";
 import { LAPSE_WORDS } from "../../../shared/lapseWords.js";   // TRUTH-5
-import { population, unitWords } from "../../../shared/populationWords.js";   // RULES-1: the headline's one unit
+import { population, populationSentence, unitWords } from "../../../shared/populationWords.js";   // RULES-1: the headline's one unit; FIX-67: the sentence in the report's own years
 import { periodChipLabel, fyLabelFromEnd, reportYearsFrom } from "../../../shared/fiscalPeriod";
 import { bookkeeperCell } from "../lib/bookkeeperCell";
 import { Figure, FigureContext } from "./Figure";
@@ -590,17 +590,19 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       // registry's, said once. Households folded, it is LYBUNT households (a household's givers are one
       // line, so one fewer than the people); otherwise LYBUNT, in people. The sentence is written under it.
       const buntPop = active === "lybunt" ? population(folded ? "lybunt_households" : "lybunt") : null;
-      narrative = <>{buntPop && <><abbr data-testid="bunt-word" data-population={buntPop.id} title={LAPSE_WORDS.lybunt.definition} style={{ textDecoration: "underline dotted", cursor: "help" }}>{buntPop.name}</abbr>: </>}<strong data-testid="bunt-header-count">{buntPop
+      // FIX-67 item 1: the definition under the list names the years it was counted in (F2), and SYBUNT has one too (F1).
+      const buntSentence = populationSentence(buntPop ? buntPop.id : "sybunt", yearMode);
+      narrative = <>{buntPop && <><abbr data-testid="bunt-word" data-population={buntPop.id} title={populationSentence("lybunt", yearMode)} style={{ textDecoration: "underline dotted", cursor: "help" }}>{buntPop.name}</abbr>: </>}<strong data-testid="bunt-header-count">{buntPop
         ? (folded ? `${shownRows.length.toLocaleString("en-US")} ${unitWords(buntPop.id, shownRows.length)}`
           : d.figures?.people ? <RF f={d.figures.people} label="Gave last year, not this year" unit={unitWords(buntPop.id, d.rows.length)} /> : `${d.rows.length.toLocaleString("en-US")} ${unitWords(buntPop.id, d.rows.length)}`)
-        : folded ? `${shownRows.length} ${shownRows.some(r => r.unit === "household") ? plural(shownRows.length, "donor or household", "donors and households") : plural(shownRows.length, "donor")}` : d.figures?.people ? <RF f={d.figures.people} label="Gave before, not this year" unit={plural(d.rows.length, "donor")} /> : `${d.rows.length} ${plural(d.rows.length, "donor")}`}</strong>{folded && !buntPop && <> ({d.figures?.people ? <RF f={d.figures.people} label="People on these rows" unit={plural(d.rows.length, "person", "people")} /> : `${d.rows.length} people`}, each counted once)</>} {active === "lybunt" ? `gave in ${priorLabel} but ${havent} yet given in ${yl}` : `${shownRows.length === 1 ? "has" : "have"} given before, but not in ${yl}`}
+        : folded ? `${shownRows.length} ${shownRows.some(r => r.unit === "household") ? plural(shownRows.length, "donor or household", "donors and households") : plural(shownRows.length, "donor")}` : d.figures?.people ? <RF f={d.figures.people} label="Gave before, not this year" unit={plural(d.rows.length, "donor")} /> : `${d.rows.length} ${plural(d.rows.length, "donor")}`}</strong>{folded && !buntPop && <> ({d.figures?.people ? <RF f={d.figures.people} label="People on these rows" unit={plural(d.rows.length, "person", "people")} /> : `${d.rows.length} people`}, each counted once)</>} {active === "lybunt" ? `gave in ${priorLabel} but ${havent} yet given in ${yl}` : `gave before ${priorLabel}, but nothing in ${priorLabel} or ${yl}`}
 {active === "lybunt" && atStake > 0 && <>: <strong><RF f={d.figures?.atStake} kind="money" label="Last year's giving at stake" /></strong> of last year's giving is at stake</>}. This is a call list, not a chart.
         {canFold && <div data-testid="bunt-unit-pick" style={{ display: "flex", gap: 8, marginTop: 6, fontSize: 12.5 }}>
           {[["people", `One row per person (${d.rows.length.toLocaleString("en-US")})`], ["households", `One row per household (${d.units.length.toLocaleString("en-US")})`]].map(([u, w]) => (
             <button key={u} type="button" data-testid={`bunt-unit-${u}`} aria-pressed={buntUnit === u} onClick={() => setBuntUnit(u)}
               style={{ background: buntUnit === u ? T.ink : T.white, color: buntUnit === u ? T.white : T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "3px 10px", font: "inherit", cursor: "pointer" }}>{w}</button>))}
         </div>}
-        {buntPop && <div data-testid="bunt-population-sentence" style={{ fontSize: 12.5, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{buntPop.sentence}</div>}
+        {buntSentence && <div data-testid="bunt-population-sentence" style={{ fontSize: 12.5, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{buntSentence}</div>}
         {/* FLOWS-5 (W-1110-Fundraising-14): offered every time, from the list report's definition. */}
         {listReportOf(active) && d.rows.length > 0 && <span style={{ marginLeft: 8 }}><SaveAsGroup name={listGroupName(active)} donorIds={d.rows.map(r => r.id || r._pid).filter(Boolean)} testid="report-save-group"
           fromReport={year == null && yearMode === "fiscal" ? active : null} reportRules={year == null && yearMode === "fiscal" ? listReportRules(active) : null} /></span>}</>;
@@ -696,6 +698,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       narrative = <>In <strong>{d.label}</strong>{running ? " so far" : ""} you received <strong><RF f={d.figures?.total} kind="money" label={`Received in ${d.label}`} /></strong> from <strong>{d.figures?.uniqueDonors ? <RF f={d.figures.uniqueDonors} label="Donors" unit={plural(d.uniqueDonors, "donor")} /> : `${d.uniqueDonors} ${plural(d.uniqueDonors, "donor")}`}</strong>
         {d.growthPct !== null && <>: {d.growthPct >= 0 ? "up " : "a change of "}<RF f={d.figures?.growthPct} kind="percent" label="Change on the year before" /> on <RF f={d.figures?.priorTotal} kind="money" label={`${d.priorLabel}, the same days`} /> in {d.priorLabel}</>}
         {d.span?.sentence && <span data-testid="annual-span"> ({running ? "the same days" : "the whole year"}, {d.span.sentence})</span>}.
+        {/* FIX-67 item 2 (F4): the period by its dates and its kind of year, and why Year over year can differ. */}
+        {d.span?.from && <span data-testid="annual-period">{` Counted in ${yearMode === "fiscal" ? "fiscal" : "calendar"} years: ${d.label} is ${displayDate(d.span.from)} to ${displayDate(d.span.to)}.`}{yearMode !== "fiscal" && fsm !== 1 ? " Year over year counts fiscal years, which start on a different day, so its donors and gifts for a year that reads the same differ." : ""}</span>}
         {d.growthPct !== null && d.growthPct < 0 && <WhyLink payload={{ key: "lapse" }} />}
         {" "}<RF f={d.figures?.newDonors} label="New donors" unit="new" />, <RF f={d.figures?.returningDonors} label="Returning donors" unit="returning" />{d.retentionRate !== null && <>; you kept <strong><RF f={d.figures?.retentionRate} kind="percent" label="Retention" /></strong> of {d.priorLabel}'s donors</>}.</>;
       table = <>
@@ -946,7 +950,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                 ? <EmptyState title="No gifts in Steward yet" message="Bring in your giving history from a spreadsheet and every report here fills in from it."
                     action="Import a spreadsheet" onAction={() => onNavigate && onNavigate("donors", { openImport: true })} />
                 : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
-                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Every past donor has given this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
+                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
               : d ? <>
                   {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>Updating: these figures are from {new Date(d.storedAnswer.computedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, and something has changed since. The new ones appear here in a moment.</div>}
                   {narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.bg2}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}

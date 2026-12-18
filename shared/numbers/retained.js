@@ -12,11 +12,9 @@ const { GIFT, LIVE } = require("./money");
 const GAVE_IN = (d = "d") => `EXISTS (SELECT 1 FROM gifts rg WHERE rg.org_id = ${d}.org_id AND rg.donor_id = ${d}.id AND ${GIFT("rg")} AND rg.date >= ? AND rg.date <= ?)`;
 
 // The people who gave in `prior` and in `cur` ({from, to} each), and the prior year's givers.
+// FIX-67 item 2: counted by shared/numbers/retention.js count, the one count.
 async function retention(query, orgId, cur, prior) {
-  const [r] = await query(
-    `SELECT COUNT(*) FILTER (WHERE ${GAVE_IN("d")})::int AS kept, COUNT(*)::int AS prior
-       FROM donors d WHERE d.org_id = ? AND ${LIVE("d")} AND d.erased_at IS NULL AND ${GAVE_IN("d")}`,
-    [cur.from, cur.to, orgId, prior.from, prior.to]);
+  const r = await require("./retention").count(query, orgId, { from1: prior.from, to1: prior.to, from0: cur.from, to0: cur.to });
   return { retained: r.kept, prior: r.prior, rate: r.prior ? r.kept / r.prior : null };
 }
 

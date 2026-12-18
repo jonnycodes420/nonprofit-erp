@@ -13,7 +13,7 @@ import { displayDate } from "../../../shared/displayDate";
 
 const th = { textAlign: "right", fontSize: 10.5, fontWeight: 800, color: T.ink3, padding: "6px 8px", whiteSpace: "nowrap", verticalAlign: "bottom" };
 const td = { textAlign: "right", fontSize: 13, color: T.ink, padding: "8px 8px", borderTop: "1px solid " + T.bg3, whiteSpace: "nowrap" };
-const pct = r => (r == null ? "—" : `${Math.round(r * 1000) / 10}%`);
+const pct = r => (r == null ? "—" : `${Math.round(r * 100)}%`);   // FIX-67 item 2: retention is a whole percent everywhere
 
 export function yoyView(d) {
   const years = d.years || [];
@@ -51,7 +51,7 @@ export function yoyView(d) {
             <td style={td}>{C(y.newDonors, `New donors in ${y.label}`, y.sources.newDonors)}</td>
             <td style={td}>{C(y.retained, `Retained donors in ${y.label}`, y.sources.retained)}</td>
             <td style={td}>{C(y.reactivated, `Reactivated donors in ${y.label}`, y.sources.reactivated)}</td>
-            <td style={td}>{y.retentionRate == null ? "—" : <Figure variant="cell" kind="percent" value={Math.round(y.retentionRate * 1000) / 10} label={`Retention in ${y.label}`} source={y.sources.retentionRate} />}</td>
+            <td style={td}>{y.retentionRate == null ? "—" : <Figure variant="cell" kind="percent" value={Math.round(y.retentionRate * 100)} label={`Retention in ${y.label}`} source={y.sources.retentionRate} />}</td>
             <td style={{ ...td, borderLeft: `1px solid ${T.bg3}`, color: T.ink3 }} data-testid={y.current ? "yoy-same-point" : undefined}>
               {y.current && sp ? <>{M(sp.total, "Given at the same point last year", sp.sources.total)}<div style={{ fontSize: 11 }}>{C(sp.giftCount, "Gifts at the same point last year", sp.sources.giftCount)} gifts · {C(sp.donors, "Donors at the same point last year", sp.sources.donors)} donors</div><div style={{ fontSize: 10.5 }}>to {displayDate(sp.to)}</div></> : ""}
             </td>

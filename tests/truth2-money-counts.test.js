@@ -137,7 +137,8 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
 
   // ── §2 · ONE DONOR COUNT, ONE LYBUNT, ONE SYBUNT ────────────────────────
   // Odile gave last year and this year only a $0 row: no donor this year, on
-  // LYBUNT, on SYBUNT, everywhere alike.
+  // LYBUNT everywhere alike (FIX-67: so not on SYBUNT). Hester gave years ago
+  // and this year only a $0 row: on SYBUNT.
   const odile = await person("Odile Fenwick");
   await gift(odile, 640, lastYear("09-10"));
   await zeroGift(odile, thisYear("01-06"), `g_t2_zo_${RUN}`);
@@ -145,6 +146,7 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
   await gift(lapsed, 900, lastYear("10-11"));
   const older = await person("Hester Quill");        // SYBUNT, not LYBUNT
   await gift(older, 300, orgTime.addDays(prior.from, -800));
+  await zeroGift(older, thisYear("01-07"), `g_t2_zh_${RUN}`);
 
   const ov = await api("GET", "/fundraising/overview", tok);
   const gs = await api("GET", "/reports/giving-summary", tok);
@@ -162,7 +164,8 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
     const ids = (rep.body.rows || []).map(r => r.id);
     const head = rep.body.figures && rep.body.figures.people && rep.body.figures.people.value;
     ok(`§2 ${kind}, rule "gave before, no gift above $0 this year": header ${head} = rows ${ids.length}`, head === ids.length, `${head} vs ${ids.length}`);
-    ok(`§2 ${kind}: the person whose only row this year is $0 is on it`, ids.includes(odile), ids.join(","));
+    ok(`§2 ${kind}: the person whose only row this year is $0 is on it`, ids.includes(kind === "lybunt" ? odile : older), ids.join(","));
+    if (kind === "sybunt") ok("§2 sybunt: nobody who gave last year is on it (FIX-67)", !ids.includes(odile) && !ids.includes(lapsed), ids.join(","));
     if (kind === "lybunt") {
       const gIds = (grp.body.donors || []).map(d => d.id);
       ok(`§2 lybunt: the group page holds the report's people (${gIds.length} vs ${ids.length})`,

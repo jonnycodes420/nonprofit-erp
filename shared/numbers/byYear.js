@@ -354,7 +354,7 @@ async function orgByYear(query, org, today, { heavy = query } = {}) {
   });
   return {
     years: rows, samePoint: samePointRow, today, fiscalStartMonth: FY.startMonth(org),
-    sentence: "Each fiscal year's giving, the Giving summary's figures for that year: every gift dated in it, refunds taken off, soft and matching credits left out. Donors are the people with a gift in the year; each is new (their first gift ever is in it), retained (they gave the year before too) or reactivated (they gave before, but not the year before). Retention is retained over the year before's donors. The year still running is so far, and sits beside the same point last year.",
+    sentence: "Each fiscal year's giving, the Giving summary's figures for that year: every gift dated in it, refunds taken off, soft and matching credits left out. Donors are the people with a gift in the year; each is new (their first gift ever is in it), retained (they gave the year before too) or reactivated (they gave before, but not the year before). Retention is retained over the year before's donors. The year still running is so far, and sits beside the same point last year. These are always fiscal years, each named by its months: the Annual report set to calendar years counts different dates, so its donors and gifts for a year that reads the same differ.",
   };
 }
 
