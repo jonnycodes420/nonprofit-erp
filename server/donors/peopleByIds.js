@@ -32,4 +32,14 @@ async function marksByIds(query, orgId, ids, req) {
 const giftsOfAmount = (query, orgId, donorId, cents) => query(
   `SELECT LEFT(g.date, 10) AS date FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ROUND(g.amount * 100) = ? AND ${require("../../shared/numbers/money").GIFT("g")} AND g.date IS NOT NULL ORDER BY g.date DESC, g.id`, [orgId, donorId, cents]);
 
-module.exports = { giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };
+// DONOR-2: who may be sent a text, with the mobile to copy: never anyone marked deceased, do not contact or do not call.
+// Steward sends no texts; the person copies the words and the numbers. A missing mobile is null, said on screen.
+async function textablesByIds(query, orgId, ids, req) {
+  if (!ids.length) return [];
+  const v = visibleSql(req);
+  return query(`SELECT id, name, mobile, phone FROM donors WHERE ${HERE} AND id = ANY(?::text[])
+                   AND COALESCE(deceased, FALSE) = FALSE AND COALESCE(do_not_contact, FALSE) = FALSE AND COALESCE(do_not_call, FALSE) = FALSE${v.sql}`,
+    [orgId, ids, ...v.args]);
+}
+
+module.exports = { textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };

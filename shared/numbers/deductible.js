@@ -45,6 +45,10 @@ function deductibleAcross(gifts) {
   return { lines, totalCents: sum("amountCents"), deductibleCents: sum("deductibleCents"), fmvCents: sum("fmvCents") };
 }
 
+// DONOR-2: the same rule on a price before any gift exists (a ticket, a membership level), in its own file so a
+// page in the browser reads it too.
+const { priceDeductibleCents, wholeCents } = require("./priceDeductible");
+
 const SENTENCE = "Deductible is each gift less the fair market value of anything received for it (a ticket, a dinner, an auction item), never below $0, added across the gifts.";
 
-module.exports = { giftDeductibleCents, giftFmvCents, netDeductibleCents, deductibleAcross, SENTENCE };
+module.exports = { giftDeductibleCents, giftFmvCents, netDeductibleCents, deductibleAcross, priceDeductibleCents, wholeCents, SENTENCE };

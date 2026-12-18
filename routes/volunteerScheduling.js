@@ -99,7 +99,7 @@ const SLOT_COUNTS = `
   (SELECT COUNT(*) FROM volunteer_signups su WHERE su.slot_id = s.id AND su.status = 'waitlisted')::int AS waitlisted`;
 
 function shapeSlot(r) {
-  const st = VS.slotState({ capacity: r.capacity, confirmed: r.confirmed, waitlisted: r.waitlisted });
+  const st = VS.slotState({ capacity: r.capacity, confirmed: r.confirmed, waitlisted: r.waitlisted, waitlist: r.waitlist !== false });
   return {
     id: r.id, opportunityId: r.opportunity_id, date: r.date,
     name: r.name || null,   // EVENTS-4 item 3: the shift's own label, so check-in names the shift, not its opportunity
@@ -202,6 +202,8 @@ app.post("/volunteer-hub/opportunities/:id/archive", requireAuth, wrap(async (re
   res.json({ ok: true, message: "Archived. Its shifts stay on the record and the hours already logged are untouched." });
 }));
 
+// DONOR-2: a shift's age and three switches (VS.slotPageSettings), written beside its other settings.
+const savePageSettingsTx = (tx, orgId, slotId, out) => Object.keys(out).length ? runTx(tx, `UPDATE volunteer_slots SET ${Object.keys(out).map(c => c + "=?").join(", ")} WHERE id=? AND org_id=?`, [...Object.values(out), slotId, orgId]) : null;
 app.post("/volunteer-hub/slots", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
   const [opp] = await query("SELECT id FROM volunteer_opportunities WHERE id=? AND org_id=? AND archived_at IS NULL",
@@ -209,6 +211,8 @@ app.post("/volunteer-hub/slots", requireAuth, checkWriteAccess, wrap(async (req,
   if (!opp) return res.status(404).json({ error: "Not found", message: "That opportunity does not exist." });
   const v = VS.validateSlot(req.body || {});
   if (!v.ok) return res.status(400).json({ error: "invalid", errors: v.errors, message: v.errors[0].message });
+  const ps = VS.slotPageSettings(req.body || {});   // DONOR-2
+  if (ps.errors.length) return res.status(400).json({ error: "invalid", errors: ps.errors, message: ps.errors[0].message });
   // VOL-3 item 5: a shift made from an event page belongs to that event, and shows on it.
   let eventId = null;
   if (req.body && req.body.eventId) {
@@ -234,6 +238,7 @@ app.post("/volunteer-hub/slots", requireAuth, checkWriteAccess, wrap(async (req,
          v.slot.name, v.slot.color, v.slot.venue, v.slot.locationDetail, v.slot.published, who.id, who.name, eventId,
          v.slot.endDate ? orgTime.addDays(dates[i], 1) : null]);   // INPUT-1: an overnight shift ends the next day
       if (v.slot.roles && v.slot.roles.length) await saveRolesTx(tx, req.user.orgId, ids[i], v.slot.roles.map(r => ({ ...r, id: null })), who);
+      await savePageSettingsTx(tx, req.user.orgId, ids[i], ps.out);
     }
   });
   res.status(201).json({ id, ids, count: ids.length, hours: v.slot.hundredths / 100 });
@@ -639,8 +644,11 @@ async function signUp(orgId, slotId, personId, { source, groupId = null, who, no
                 COUNT(*) FILTER (WHERE status='waitlisted')::int AS waitlisted
            FROM volunteer_signups WHERE slot_id=?`, [slotId]);
     }
-    const st = VS.slotState({ capacity: role ? role.needed : slot.capacity, confirmed: counts.confirmed, waitlisted: counts.waitlisted });
+    // DONOR-2: waitlist off, a full shift takes nobody more from a public page or the volunteer's own; staff may still waitlist by hand.
+    const st = VS.slotState({ capacity: role ? role.needed : slot.capacity, confirmed: counts.confirmed, waitlisted: counts.waitlisted,
+      waitlist: !(source === "public" || source === "self") || slot.waitlist !== false });
     if (st.closed) return { status: null, error: "closed" };
+    if (!st.nextStatus) return { status: null, error: "full" };
     const status = st.nextStatus;
     const position = status === "waitlisted" ? counts.waitlisted + 1 : null;
     const id = newId("vsu");
@@ -837,8 +845,9 @@ app.post("/volunteer/:slug/signup", donateLimiter, express.urlencoded({ extended
   const pickedRole = req.body?.role ? String(req.body.role) : null;
   const r = await signUp(o.org_id, slot.id, pid, { source: "public", who: SYS_PUBLIC, note, roleId: pickedRole });
   if (r.error) {
-    return res.send(publicPage({ title: "That shift is closed", brand,
-      body: `<div class="card"><h1>That shift is closed.</h1><p class="muted"><a href="/volunteer/${escapeHtml(o.slug)}">See the other dates</a>.</p></div>` }));
+    const word = r.error === "full" ? "full" : "closed";   // DONOR-2: full, with its waiting list off
+    return res.send(publicPage({ title: `That shift is ${word}`, brand,
+      body: `<div class="card"><h1>That shift is ${word}.</h1><p class="muted"><a href="/volunteer/${escapeHtml(o.slug)}">See the other dates</a>.</p></div>` }));
   }
   // THREAD-2a — signing up to help is the new_volunteer trigger. After the
   // response is composed, never in front of it.
@@ -1735,13 +1744,16 @@ app.patch("/volunteer-hub/slots/:id", requireAuth, checkWriteAccess, wrap(async 
     published: b.published !== undefined ? b.published : cur.published, roles: b.roles,
   });
   if (!v.ok) return res.status(400).json({ error: "invalid", errors: v.errors, message: v.errors[0].message });
-  if (req.audit) req.audit.before({ date: cur.date, startTime: cur.start_time, endTime: cur.end_time, name: cur.name, published: cur.published });
+  const ps = VS.slotPageSettings(b);   // DONOR-2: the age and the three switches
+  if (ps.errors.length) return res.status(400).json({ error: "invalid", errors: ps.errors, message: ps.errors[0].message });
+  if (req.audit) req.audit.before({ date: cur.date, startTime: cur.start_time, endTime: cur.end_time, name: cur.name, published: cur.published, ...Object.fromEntries(Object.keys(ps.out).map(c => [c, cur[c]])) });
   const out = await withTransaction(async tx => {
     await queryTx(tx, "SELECT id FROM volunteer_slots WHERE id=? FOR UPDATE", [cur.id]);
     await runTx(tx, `UPDATE volunteer_slots SET date=?, start_time=?, end_time=?, capacity=?, notes=?, name=?, color=?, venue=?,
                        location_detail=?, published=?, end_date=? WHERE id=? AND org_id=?`,
       [v.slot.date, v.slot.startTime, v.slot.endTime, v.slot.capacity, v.slot.notes, v.slot.name, v.slot.color, v.slot.venue,
        v.slot.locationDetail, v.slot.published, v.slot.endDate, cur.id, orgId]);
+    await savePageSettingsTx(tx, orgId, cur.id, ps.out);
     let promoted = [];
     if (v.slot.roles) {
       const r = await saveRolesTx(tx, orgId, cur.id, v.slot.roles, who);
@@ -1753,7 +1765,7 @@ app.patch("/volunteer-hub/slots/:id", requireAuth, checkWriteAccess, wrap(async 
     return { promoted };
   });
   if (out.error) return res.status(409).json({ error: "role_in_use", message: out.error });
-  if (req.audit) req.audit.after({ date: v.slot.date, startTime: v.slot.startTime, endTime: v.slot.endTime, name: v.slot.name, published: v.slot.published });
+  if (req.audit) req.audit.after({ date: v.slot.date, startTime: v.slot.startTime, endTime: v.slot.endTime, name: v.slot.name, published: v.slot.published, ...ps.out });
   const { shifts } = await scheduleRows(orgId, { slotIds: [cur.id] });
   res.json({ shift: shifts[0], promoted: out.promoted.length,
     message: out.promoted.length ? `Saved. ${out.promoted.length} ${out.promoted.length === 1 ? "person moved" : "people moved"} up from the waiting list.` : "Saved." });
@@ -1972,7 +1984,7 @@ async function draftRemindersFor(orgId, today) {
   const due = await query(
     `SELECT su.id, su.person_id, su.slot_id, d.email, d.name, s.date, s.start_time, s.end_time,
             COALESCE(s.name, o.name) AS shift_name, COALESCE(s.venue, o.location) AS venue, s.location_detail,
-            r.name AS role_name
+            r.name AS role_name, s.ask_hours
        FROM volunteer_signups su
        JOIN volunteer_slots s ON s.id=su.slot_id
        JOIN volunteer_opportunities o ON o.id=s.opportunity_id
@@ -1989,7 +2001,8 @@ async function draftRemindersFor(orgId, today) {
       values: { shift_name: `${r.shift_name}${r.role_name ? ` (${r.role_name})` : ""}`,
         shift_when: `${dayWords(r.date)}, ${VS.timeRangeWords(r.start_time, r.end_time)}`,
         shift_where: [r.venue, r.location_detail].filter(Boolean).join(", ") },
-      by: { id: "system:volunteer-reminders", name: "Steward, the day before a shift" } });
+      by: { id: "system:volunteer-reminders", name: "Steward, the day before a shift" },
+      append: r.ask_hours ? `After your shift, log your hours here: ${require("../server/volunteers/hoursLink").hoursLink(publicAppUrl(), orgId, r.person_id, (await import("../shared/volunteerHours.js")).SELF_LOG_DAYS)}` : "" });   // DONOR-2: the volunteer's own link, in the draft staff send
     if (id) n++;
   }
   return n;
@@ -2391,7 +2404,7 @@ const SYS_VOLPAGE = { id: "system:volunteer-page", name: "The volunteer, from th
 
 // One drafted volunteer email in the org's own words (their saved template of
 // that kind, else Steward's), on the volunteer drafts list for a person to send.
-async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null, key, values = {}, by }) {
+async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null, key, values = {}, by, append = "" }) {
   const B = await import("../shared/brandKit.js");
   const def = B.kindDef(kind);
   const [tpl] = await query("SELECT subject, body FROM message_templates WHERE org_id=? AND kind=?", [orgId, kind]);
@@ -2405,6 +2418,7 @@ async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null,
   // A shift with no place written down says nothing about where, rather than
   // printing an empty "Where:".
   if (!values.shift_where) body = body.replace(/\n\nWhere: \[shift where\]\.?/g, "");
+  if (append) body += `\n\n${append}`;
   const ins = await query(
     `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,slot_id,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,'pending_review',?,?,?,?)
@@ -2458,6 +2472,7 @@ app.post("/org/:orgSlug/volunteer-page/:pageSlug/signup", donateLimiter, wrap(as
   let r = { status: null };
   if (slot) {
     r = await signUp(orgId, slot.id, pid, { source: "public", groupId, who: SYS_VOLPAGE, note: b.availability || null, roleId: b.roleId });
+    if (r.error === "full") return res.status(409).json({ error: "full", message: "That shift is full. Pick another one." });
     if (r.error) return res.status(409).json({ error: "closed", message: "That shift has just closed. Pick another one." });
   }
   const psId = newId("vps");

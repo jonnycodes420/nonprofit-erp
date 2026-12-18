@@ -215,6 +215,21 @@ function decision(kind, rows, org) {
 // The org's own words for the four Recommended looks: its own giving page (not a
 // peer-to-peer one) with its own photo, live first, most raised first; or, with
 // none, a page in the org's name and mission that nobody can give through.
+// DONOR-2: a membership or volunteer page's look in the editor, from its DRAFT
+// design (what Publish would put live), built as the public read builds it.
+app.get("/giving-pages/:id/look-preview", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const [page] = await query(`SELECT id, title, page_kind, design, draft, draft_settings, image_url, image_meta FROM giving_pages
+     WHERE id = ? AND org_id = ? AND page_kind IN ('volunteer','membership')`, [req.params.id, req.user.orgId]);
+  if (!page) return res.status(404).json({ error: "not_found" });
+  const d = page.draft_settings && typeof page.draft_settings === "object" ? page.draft_settings : {};
+  const draft = { title: d.title !== undefined ? d.title : page.title, widgets: Array.isArray(page.draft) ? page.draft : [],
+    design: d.design !== undefined ? d.design : page.design,
+    image_url: d.imageUrl !== undefined ? d.imageUrl : page.image_url, image_meta: d.imageMeta !== undefined ? d.imageMeta : page.image_meta };
+  const PLK = require("./blockPageLook");
+  const look = await PLK.blockPageLook({ query, gpOrgSql }, req.user.orgId, draft);
+  res.json({ look });   // "Most chosen" for the preview rides /giving-pages/:id/membership-data
+}));
+
 app.get("/public-pages/templates", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const purposes = Object.entries(GPE.TEMPLATES).map(([key, t]) => ({ key, label: t.label, blurb: t.blurb, title: t.title, story: t.story }));

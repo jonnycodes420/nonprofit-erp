@@ -1029,6 +1029,9 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
     if (no) return res.status(409).json(no);
   }
   if (!hasBlocks && !ds && !goesLive) return res.status(400).json({ error: "nothing_to_publish", sentence: await require("./nothingToPublish").nothingToPublish(query, req.user.orgId, pg.id) });   // FLOWS-16 item 6
+  // DONOR-2: a page that would print an untrue line (the tax line with no EIN on file) is refused, as the editor's list says.
+  const untrue = await require("./publishCheck").publishRefusalForLines(req.user.orgId, pg);
+  if (untrue) return res.status(409).json(untrue);
   await ensureBaselineVersion(req.user.orgId, pg, GPE.snapshotOf(pg));
   if (goesLive) await run(`UPDATE giving_pages SET status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'draft'`, [pg.id, req.user.orgId]);
   if (hasBlocks) {

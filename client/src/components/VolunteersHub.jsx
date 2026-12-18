@@ -41,6 +41,7 @@ import { PersonShiftLists } from "./volunteers/PersonShiftLists"; import { entry
 import TimeInput from "./inputs/TimeInput";   // FLOWS-5: a time as she types it
 import { saveHours } from "../lib/hoursEntry";   // INPUT-1: over 16 hours asks first
 import { checkInOnTheDay } from "../lib/checkInDay";   // INPUT-1: check-in happens on the day
+import VolunteerPagesTop from "./volunteers/VolunteerPagesTop";   // DONOR-2: the sign-up and hours pages, and the decision
 
 // ── VOL-1 · THE SAME SHAPE FUNDRAISING GOT ────────────────────────────────
 // Four sections, each one a question a coordinator actually asks, with the
@@ -208,6 +209,7 @@ export function VolunteersHub({ isReadOnly, onNavigate, role }) {
   return (
     <div data-testid="volunteers-hub" className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <PageTitle main="Your" accent="volunteers." sub={roster && roster.people.length ? roster.sentence : " "} />
+      <VolunteerPagesTop isReadOnly={isReadOnly} onNavigate={onNavigate} onAddShift={() => { setSection("schedule"); setPartOf(m => ({ ...m, schedule: "calendar" })); }} />
       {/* PARITY-3 Part 3 — the four numbers, each opening its rows. */}
       <VolunteerCounts refreshKey={countsKey} onOpenPerson={id => id && setOpen({ id, name: ((roster && roster.people) || []).find(x => x.id === id)?.name || "Volunteer" })} onOpen={k => {
         if (k === "roster") { setListFilter({}); setListKey(n => n + 1); setSection("people"); setPartOf(m => ({ ...m, people: "list" })); }

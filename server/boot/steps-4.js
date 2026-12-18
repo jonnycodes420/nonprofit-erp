@@ -770,6 +770,7 @@ require("../../routes/volunteer").mount({
   escapeHtml, express, insertShift, orgToday, orgTz, query, requireAuth, run, uuid,
   volunteerSummary, wrap, markVolunteer, publicAppUrl, writeAuditLog, maybeStartJourneyFromServer,
   makeVolunteer, volunteerRecordSentence, checkVolunteerFields,
+  volunteerPageLook: orgId => require("../give/volunteerPageLook").volunteerPageLook(query, orgId),   // DONOR-2: the hours page wears the volunteer page's look
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 753
@@ -1045,7 +1046,8 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA,
   // DONOR-1: what Public pages (Money) reads of Programs and Outreach, handed over here so Money names none of their tables
   publicPagesReaders: () => ({ events: require("../events/publicPageRows").eventPageRows,
     membership: require("../memberships/publicPageRows").membershipPageRow, thankYou: require("../outreach/pageThankYou").pageThankYou,
-    emailStarters: require("../outreach/pageThankYou").emailStarterEntries, campaignNames: require("../outreach/pageThankYou").campaignNames }),
+    emailStarters: require("../outreach/pageThankYou").emailStarterEntries, campaignNames: require("../outreach/pageThankYou").campaignNames,
+    volunteers: require("../volunteers/pagesCard").facts }),   // DONOR-2: the Volunteers screen's shifts and who served before
   sendStaffWrittenEmail, orgSendClock,   // AUTO-1: the one sender, and the org's clock for the send window
   openAdminTask,   // WIRE-1: a peer-to-peer page waiting for approval is a task for an admin
   registerDraftSender: fn => { _sendDraft = fn; __share({ _sendDraft }); },

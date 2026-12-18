@@ -89,5 +89,6 @@ module.exports = function volunteerSources() {
           detail: `${s.footer.short} more needed (${s.footer.scheduled} of ${s.footer.needed})` })));
       },
     },
+    ...require("./pagesCard").sources(),   // DONOR-2: the Volunteers screen's open places and who served before
   };
 };

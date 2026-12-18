@@ -3486,14 +3486,7 @@ async function main() {
   // who never have, who land in "Volunteers who have never given".
   {
     console.log("[seed] the volunteer page…");
-    const ROLE_WORDS = {
-      vo_b72_shore: ["Two hours, most Saturdays, as often as suits you", "None. Gloves, bags and a team lead are waiting for you"],
-      vo_b72_tutor: ["One hour a week, the same afternoon, for a school term", "Patience, and a background check before your first session"],
-      vo_b72_gala:  ["One evening a year, about five hours", "A warm welcome at the door; lifting a few chairs"],
-    };
-    for (const [id, [commitment, skills]] of Object.entries(ROLE_WORDS)) {
-      await q(`UPDATE volunteer_opportunities SET commitment=$1, skills=$2 WHERE id=$3 AND org_id=$4`, [commitment, skills, id, ORG]);
-    }
+    await require("../seed/volpage-roles").seedRoleWords({ q, ORG });   // what each role asks of you
     const photos = await q(`SELECT id, alt, '/portal-assets/' || asset_id AS url FROM media_items WHERE org_id=$1 AND kind='photo' ORDER BY id`, [ORG]);
     const photo = n => photos.find(p => p.id === `med_b72_p${String(n).padStart(2, "0")}`) || photos[0];
     const [video] = await q(`SELECT provider, video_id FROM media_items WHERE org_id=$1 AND kind='video' ORDER BY id LIMIT 1`, [ORG]);
@@ -3519,6 +3512,7 @@ async function main() {
     await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,image_url,status,page_kind,draft,published,draft_updated_at,published_at,created_by,created_by_name)
              VALUES ($1,$2,'volunteer','Volunteer with Harborlight','','','active','volunteer',$3,$3,NOW(),NOW(),'u_b72demo','Dana Reyes')`,
       [PAGE, ORG, JSON.stringify(widgets)]);
+    await require("../seed/donor2-looks").seedDonor2Looks({ q, ORG, g });   // DONOR-2: the pages in Harborlight's look
     // Two weeks of views, counted the way every page counts them.
     for (let d = 13; d >= 0; d--) {
       const views = [9, 14, 11, 6, 18, 22, 7, 12, 16, 9, 25, 19, 13, 8][d];

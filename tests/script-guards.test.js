@@ -409,6 +409,8 @@ const LOOPBACK_HARDCODED = [
 // Read-only against whatever BASE points at (may default to prod): their only
 // write-shaped call is POST /auth/login. Verified below, not just trusted.
 const PROD_READONLY = [
+  // DONOR-2: lists pages and events whose config would not map to layers (org and page ids only); one READ ONLY transaction, no write mode.
+  "donor2-layer-map",
   // CAMPAIGN-2: lists untouched twin drafts "Start a campaign from this" made in silence, and unsent campaigns on an old capacity tier; READ ONLY session, no --apply.
   "campaign2-old-rows",
   // HOUSEHOLD-1: lists, per org, merges that look like a couple and whether each can still be split; SELECTs only, no --apply.

@@ -92,7 +92,7 @@ async function fire(evt) {
 
 async function reset() {
   const CHILD = ["giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
-    "receipts", "fin_audit_log", "fin_transactions", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
+    "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
@@ -305,9 +305,18 @@ async function reset() {
       ok("§5 INPUT-1: and saves exactly that", imp[cents] === "Every gift helps", imp);
     } else ok("§5 INPUT-1: the gift section shows a line per amount", false, "no details-impact box");
 
+    // DONOR-2: with layers the right pane shows only the selected layer; Done (or a click on the page
+    // around the blocks) goes back to the page's own settings, where Design lives.
+    // Page settings open there already open, so Design is clicked only when it is shut.
+    const openDesign = async () => {
+      const done = await page.$('[data-testid="layer-settings-clear"]');
+      if (done) { await done.click(); await page.waitForTimeout(200); }
+      const btn = page.locator('[data-rail-section="design"] > button');
+      if ((await btn.getAttribute("aria-expanded")) !== "true") await btn.click();
+    };
     // §6 the logo, whole, in the Design thumbnail and on the page.
     await page.click('[data-testid="editor-device-desktop"]');
-    await page.click('[data-rail-section="design"] > button');
+    await openDesign();
     await page.waitForTimeout(400);
     const thumb = await page.evaluate(() => { const i = [...document.querySelectorAll("img")].find(x => /portal-assets|data:image/.test(x.src) && x.closest('[style*="1 / 1"],[style*="aspect-ratio: 1"]'));
       return i ? getComputedStyle(i).objectFit : null; });
@@ -358,7 +367,7 @@ async function reset() {
     ok("§7 phone preview markup = the live donation page at 390", !!oPhone && oPhone === o390, { p: oPhone && oPhone.length, l: o390 && o390.length });
     // A new header image shows the moment it is dropped, before any save.
     await page.click('[data-testid="editor-device-desktop"]');
-    await page.click('[data-rail-section="design"] > button');
+    await openDesign();
     await page.waitForTimeout(300);
     const headerInput = page.locator('[data-field="header-image"] + * input[type="file"]');
     const hi = await headerInput.count();
