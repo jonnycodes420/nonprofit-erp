@@ -20,6 +20,8 @@ const short = (s, n = 28) => { const t = String(s || "").replace(/\{\{\s*([a-z_]
 export const isLockedBlock = b => !!b && (b.type === "header" || b.type === "footer" || b.locked === true);
 const firstText = b => (Array.isArray(b && b.blocks) ? b.blocks : []).find(p => p && !p.hidden);
 
+import { countLabel } from "./countWords.js";   // the one plural (palette guard)
+
 // The icon each layer row carries (the Layers tab draws these names as SVG).
 const ICON = {
   header: "frame", footer: "frame", hero: "frame", richtext: "text", image: "photo", photos2: "photo", button: "button", quote: "quote",
@@ -51,8 +53,8 @@ export function blockLayerName(b, { firstLetter = false } = {}) {
     case "signature": return { name: "Signature", detail: short(b.name) };
     case "quote": return { name: "Quote", detail: short(b.attribution || b.text) };
     case "image": return { name: NAME.image, detail: short(b.alt) };
-    case "box": return { name: "Box", detail: `${(b.children || []).length} part${(b.children || []).length === 1 ? "" : "s"}` };
-    case "photos2": return { name: "Two photos", detail: `${(b.images || []).filter(x => x && x.src).length} photos` };
+    case "box": return { name: "Box", detail: countLabel((b.children || []).length, "part", "parts") };
+    case "photos2": return { name: "Two photos", detail: countLabel((b.images || []).filter(x => x && x.src).length, "photo", "photos") };
     default: return { name: NAME[b.type] || b.type, detail: "" };
   }
 }

@@ -22,7 +22,7 @@ export const LOOK_SENTENCE = {
   evening: "Dark espresso page, light words, the photo across the top.",
   morning: "Light and warm, the headline at the left.",
   editorial: "A serif letter on white, set like a page of a magazine.",
-  bold: "A big centred headline, your brand colour behind it.",
+  bold: "A big centered headline, your brand color behind it.",
 };
 export const isLook = v => LOOKS.includes(v);
 

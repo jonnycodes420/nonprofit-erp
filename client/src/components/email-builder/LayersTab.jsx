@@ -122,9 +122,10 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
 
   return (
     <div data-testid="builder-layers" style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
-      <div style={{ padding: "12px 14px 8px" }}>
+      {/* A sent email can't change, so it has no field at all: the tree is there to read (fix39). */}
+      {!readOnly && <div style={{ padding: "12px 14px 8px" }}>
         <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Find a layer" aria-label="Find a layer by name" data-testid="layers-find" style={paneInput} />
-      </div>
+      </div>}
       <div role="tree" aria-label="The email's layers" style={{ flex: 1 }}>
         {shown.map(n => row(n, 0, false))}
         {!shown.length && <div style={{ ...paneNote, padding: "8px 14px" }}>No layer is called “{q.trim()}”.</div>}

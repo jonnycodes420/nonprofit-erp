@@ -9,15 +9,16 @@
 //   Before it sends the receipt line is true, every field has a value or its named
 //                   fallback, the gift amount is the real gift (shared/emailPreSend.js).
 //                   A false receipt line holds Send; a fallback only warns.
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { T, Spin } from "../shared";
 import { apiFetch } from "../../api";
+import { useLiveRead } from "../../lib/liveRead";
 import { Figure } from "../Figure";
 import { Sec, Segmented, paneInput, paneBtn, paneNote, paneLabel } from "./controls";
 import { LOOKS, LOOK_LABEL, LOOK_SENTENCE, lookPalette, lookHeadline } from "../../../../shared/emailLooks.js";
 
 const SIZE = [{ id: "S", label: "S" }, { id: "M", label: "M" }, { id: "L", label: "L" }];
-const ALIGN = [{ id: "left", label: "Left" }, { id: "center", label: "Centre" }];
+const ALIGN = [{ id: "left", label: "Left" }, { id: "center", label: "Center" }];
 const STATE = {
   ok: { mark: "✓", color: T.green, label: "True" },
   warn: { mark: "!", color: T.gold700 || T.gold, label: "To know" },
@@ -29,9 +30,11 @@ const SWATCH = Object.fromEntries(LOOKS.map(id => [id, [lookPalette(id).page, lo
 
 // Who it sends from: the org's sending identity, in its one sentence (FromLine's).
 export function useSendsFrom(given = null) {
-  const [id, setId] = useState(null);
-  useEffect(() => { if (given) return; apiFetch("/org/sending-domain").then(setId).catch(() => setId({})); }, [given]);
-  return given || (id === null ? null : id.sentence || "Your organization's name, from Steward's sending address, until your own domain is set up in Settings.");
+  // Live: a sending domain set up in Settings shows here without reopening the email.
+  const { data: id, error } = useLiveRead("email.sends-from", ["org"], () => (given ? Promise.resolve(null) : apiFetch("/org/sending-domain")), [!!given]);
+  if (given) return given;
+  if (id === undefined && !error) return null;
+  return (id && id.sentence) || "Your organization's name, from Steward's sending address, until your own domain is set up in Settings.";
 }
 // A campaign's audience line (segment-preview's) as Who it goes to.
 export function whoOfAudience(seg) {
@@ -60,9 +63,9 @@ export function HeadlineSettings({ b, set, say, readOnly, look = "classic" }) {
           onChange={e => set({ heading: e.target.value }, "heading")} />
       </Sec>
       <Sec title="Gold italic part">
-        <input data-testid="headline-accent" aria-label="The gold italic part" style={paneInput} value={b.accent || ""} placeholder="Words after the headline, in your accent colour"
+        <input data-testid="headline-accent" aria-label="The gold italic part" style={paneInput} value={b.accent || ""} placeholder="Words after the headline, in your accent color"
           onChange={e => set({ accent: e.target.value || undefined }, "accent")} />
-        <div style={{ ...paneNote, marginTop: 6 }}>Shown after the headline in italics, in your brand&rsquo;s accent colour (or your band, where the accent would be hard to read).</div>
+        <div style={{ ...paneNote, marginTop: 6 }}>Shown after the headline in italics, in your brand&rsquo;s accent color (or your band, where the accent would be hard to read).</div>
       </Sec>
       <Sec>
         <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
