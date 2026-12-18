@@ -24,6 +24,7 @@
     "client/src/components/majorGifts/": "programs",
     "client/src/components/merge/": "core",
     "client/src/components/onboarding/": "core",
+    "client/src/components/page-layers/": "money",
     "client/src/components/profile/": "core",
     "client/src/components/publicPages/": "money",
     "client/src/pages/looks/": "money",

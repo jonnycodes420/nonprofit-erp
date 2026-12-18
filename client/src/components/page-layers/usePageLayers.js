@@ -1,0 +1,86 @@
+// page-layers/usePageLayers.js · DONOR-2 item 1. THE PAGE EDITOR'S LAYERS, AS ONE HOOK.
+//
+// The tree (shared/pageLayers.js), what is selected, and the three changes a
+// person makes in Layers, each written where that page keeps it:
+//   · a block's place and whether it is hidden: the block list (a Classic,
+//     volunteer or membership page draws its blocks in that order);
+//   · a look's section order and anything else hidden: the drafted design's
+//     `layers`, published with the rest of the design.
+// Both are drafts until Publish, like every other change in the editor.
+//
+// surface: "give" | "volunteer" | "membership"; design: the drafted design;
+// widgets: the block list; labels: { type: label };
+// setWidgets(next): save the block list; setDesign(next): save the design.
+import { useMemo, useState, useCallback } from "react";
+import { layerTree, moveId, toggleHidden, normalizeLayers } from "../../../../shared/pageLayers.js";
+
+export function usePageLayers({ surface, design, widgets, labels, setWidgets, setDesign }) {
+  const look = design && design.look && design.look !== "classic" ? design.look : null;
+  const layers = design && design.layers;
+  const tree = useMemo(() => layerTree(surface, { look, layers, widgets, labels }), [surface, look, layers, widgets, labels]);
+  const [sel, setSel] = useState(null);
+
+  // The selected layer, with the section it sits in (for the crumb).
+  const node = useMemo(() => {
+    if (!sel) return null;
+    for (const s of tree) {
+      if (s.id === sel) return { ...s, section: null };
+      const p = s.parts.find(x => x.id === sel);
+      if (p) return { ...p, section: s.name };
+    }
+    return null;
+  }, [sel, tree]);
+
+  const move = useCallback((id, beforeId) => {
+    if (id.startsWith("w:")) {
+      const list = Array.isArray(widgets) ? widgets.slice() : [];
+      const from = list.findIndex(w => "w:" + w.id === id);
+      if (from < 0) return;
+      const [moved] = list.splice(from, 1);
+      // Before another block; before a fixed region that follows the blocks (the
+      // trust panel), or nothing, means the end of the blocks.
+      const to = beforeId && beforeId.startsWith("w:") ? list.findIndex(w => "w:" + w.id === beforeId) : -1;
+      list.splice(to < 0 ? list.length : to, 0, moved);
+      setWidgets(list);
+      return;
+    }
+    const order = moveId(tree.map(s => s.id), id, beforeId);
+    setDesign({ ...(design || {}), layers: { ...normalizeLayers(layers), order } });
+  }, [widgets, tree, design, layers, setWidgets, setDesign]);
+
+  const hide = useCallback((id, on) => {
+    if (id.startsWith("w:")) {
+      setWidgets((Array.isArray(widgets) ? widgets : []).map(w => {
+        if ("w:" + w.id !== id) return w;
+        const next = { ...w };
+        if (on) next.hidden = true; else delete next.hidden;
+        return next;
+      }));
+      return;
+    }
+    setDesign({ ...(design || {}), layers: toggleHidden(layers, id, on) });
+  }, [widgets, design, layers, setWidgets, setDesign]);
+
+  // Select a layer by id; a part this page doesn't have selects its section.
+  const select = useCallback(id => {
+    if (!id) { setSel(null); return; }
+    const has = x => tree.some(s => s.id === x || s.parts.some(p => p.id === x));
+    const sec = String(id).split(".")[0];
+    setSel(has(id) ? id : has(sec) ? sec : null);
+  }, [tree]);
+
+  return { tree, look, layers: normalizeLayers(layers), sel, select, node, move, hide };
+}
+
+// What a click on the page selects: the innermost marked layer, or the inline
+// field being typed in (the headline and the story are typed in the page).
+const INLINE = { headline: "hero.headline", story: "hero.lede" };
+export function layerAt(target) {
+  if (!target || !target.closest) return null;
+  const inline = target.closest("[data-inline]");
+  if (inline && INLINE[inline.getAttribute("data-inline")]) return INLINE[inline.getAttribute("data-inline")];
+  const el = target.closest("[data-layer]");
+  return el ? el.getAttribute("data-layer") : null;
+}
+// Donate.jsx names what was clicked on a Classic page (its onPick fields).
+export const PICK_LAYER = { header: "hero", photo: "hero.photo", amounts: "ask.amounts", goal: "ask.goal", trust: "trust", ways: "ways" };

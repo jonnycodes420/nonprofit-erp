@@ -12,7 +12,8 @@
 // this module only reads its answer, so a line is never judged twice.
 //
 // Pure: no database, no network, no DOM.
-import { isHidden } from "./pageLayers.js";
+import { isHidden, toggleHidden } from "./pageLayers.js";
+import DED from "./numbers/priceDeductible.js";   // the one deductible rule, on a price
 
 const usd = c => "$" + (Math.round(Number(c) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: Number(c) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const q = s => "“" + String(s || "").replace(/\s+/g, " ").trim() + "”";
@@ -20,16 +21,17 @@ const q = s => "“" + String(s || "").replace(/\s+/g, " ").trim() + "”";
 const qEnd = s => "“" + String(s || "").replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "") + ".”";
 const WARN_CAP = 3;
 
-// The deductible part of a ticket or a level, in integer cents: what was paid
-// less what the person receives, never below nothing and never above the price.
-// The event page, the membership page and this check all state this one number.
-export function deductibleCents(priceCents, fmvCents) {
-  const p = Math.max(0, Math.round(Number(priceCents) || 0));
-  const f = Math.max(0, Math.round(Number(fmvCents) || 0));
-  return Math.min(p, Math.max(0, p - f));
-}
+// The deductible part of a ticket or a level, in integer cents: the one rule
+// (shared/numbers/priceDeductible.js, the gift rule of deductible.js on a price), what was paid less what
+// the person receives, never below nothing and never above the price. The event
+// page, the membership page and this check all state this one number.
+export const deductibleCents = (priceCents, fmvCents) => DED.priceDeductibleCents(priceCents, fmvCents);
+const whole = v => DED.wholeCents(v);
 
+// No truth handed in means the page draws no tax line of its own (a block page's
+// footer, which shows only what Settings holds), so there is no line to judge.
 function taxLine(x) {
+  if (!x.truth) return null;
   if (isHidden(x.layers, "footer.tax") || isHidden(x.layers, "footer")) return null;
   const ok = !!(x.truth && x.truth.taxReady);
   return { id: "tax", says: "Tax line: your legal name and EIN",
@@ -44,7 +46,7 @@ function giveLines(x) {
   const tax = taxLine(x); if (tax) lines.push(tax);
   if (t.fee && !isHidden(x.layers, "ask.fee")) {
     const pct = t.fee.rate && typeof t.fee.rate.pct === "number" ? t.fee.rate.pct : null;
-    lines.push({ id: "fee", says: "Fee line: donors can cover the card fee", condition: pct != null ? `Covering the fee is on in Settings, at your card rate of ${pct}%${t.fee.rate.fixedCents ? " + " + usd(t.fee.rate.fixedCents) : ""}.` : "Covering the fee is on in Settings.", ok: true });
+    lines.push({ id: "fee", says: "Fee line: donors can cover the card fee", condition: pct != null ? `Covering the fee is on in Settings, at your card rate of ${+(pct * 100).toFixed(2)}%${t.fee.rate.flatCents ? " + " + usd(t.fee.rate.flatCents) : ""}.` : "Covering the fee is on in Settings.", ok: true });   // pct is a fraction (shared/processingRates.js)
   }
   if (t.fullGiftLine) lines.push({ id: "full", says: "“" + t.fullGiftLine + "”", condition: "Your own words from Brand and photos.", ok: true });
   if (t.bar && !isHidden(x.layers, "ask.goal")) lines.push({ id: "bar", says: `Goal bar: ${usd(Math.round(t.bar.raised * 100))} of ${usd(Math.round(t.bar.goal * 100))}`, condition: "Counted from the gifts to this page's campaign, as Reports counts them.", ok: true });
@@ -68,11 +70,11 @@ function eventLines(x) {
   const lines = [], warnings = [];
   const tax = taxLine(x); if (tax) lines.push(tax);
   for (const tk of Array.isArray(x.tickets) ? x.tickets : []) {
-    const price = Math.round(Number(tk.priceCents) || 0);
+    const price = whole(tk.priceCents);
     if (price <= 0) continue;
-    const fmv = Math.round(Number(tk.fmvCents) || 0);
+    const fmv = whole(tk.fmvCents);
     // What the page would print (the renderer hands it in), else the one rule.
-    const stated = tk.statedDeductibleCents != null ? Math.round(Number(tk.statedDeductibleCents)) : deductibleCents(price, fmv);
+    const stated = tk.statedDeductibleCents != null ? whole(tk.statedDeductibleCents) : deductibleCents(price, fmv);
     const fits = stated >= 0 && stated <= price && fmv >= 0 && fmv <= price;
     const taxOk = stated === 0 || !!(x.truth && x.truth.taxReady);
     lines.push({ id: "ticket-" + (tk.id || tk.name), says: `${q(tk.name)}: ${usd(stated)} of each ${usd(price)} ticket is tax-deductible`,
@@ -90,9 +92,9 @@ function membershipLines(x) {
   const lines = [], warnings = [];
   const tax = taxLine(x); if (tax) lines.push(tax);
   for (const lv of Array.isArray(x.levels) ? x.levels : []) {
-    const price = Math.round(Number(lv.priceCents) || 0);
+    const price = whole(lv.priceCents);
     if (price <= 0) continue;
-    const stated = lv.statedDeductibleCents != null ? Math.round(Number(lv.statedDeductibleCents)) : deductibleCents(price, lv.fmvCents);
+    const stated = lv.statedDeductibleCents != null ? whole(lv.statedDeductibleCents) : deductibleCents(price, lv.fmvCents);
     const ok = stated >= 0 && stated <= price;
     lines.push({ id: "level-" + (lv.id || lv.name), says: `${q(lv.name)}: ${usd(stated)} is tax-deductible`, condition: ok ? "Its price less what a member receives, from Settings › Membership." : `The deductible part can't be more than the ${usd(price)} price.`, ok });
   }
@@ -118,6 +120,19 @@ export function prePublish(kind, x = {}) {
     : kind === "volunteer" || kind === "hours" ? volunteerLines(x) : giveLines(x);
   const blockers = r.lines.filter(l => !l.ok).map(l => l.id);
   return { lines: r.lines, warnings: r.warnings, blocked: blockers.length > 0, blockers };
+}
+
+// A giving page's check from its payload (server/shared/givingPagePayload.js):
+// the editor hands the draft's, and the server's Publish the same builder's, so
+// the screen and the refusal read one answer. `design` is the normalized design
+// (impact lines, trust lines hidden, layers). A Classic page prints its tax line
+// in the trust panel, which hides it with "tax".
+export function givingPageCheck(gp, design) {
+  if (!gp) return null;
+  const d = design || {};
+  const classic = !(gp.look && gp.look.key && gp.look.key !== "classic");
+  const layers = classic && Array.isArray(d.hide) && d.hide.includes("tax") ? toggleHidden(d.layers, "footer.tax", true) : d.layers;
+  return prePublish(gp.p2pEnabled ? "p2p" : "give", { layers, truth: gp.look ? gp.look.truth : null, impact: d.impact || {}, amountsCents: gp.form && gp.form.amountsCents });
 }
 
 // The one sentence Publish refuses with.

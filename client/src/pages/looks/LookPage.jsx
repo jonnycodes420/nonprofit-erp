@@ -15,22 +15,23 @@
 //     that fails to load is removed and the gradient behind it shows;
 //   · every sentence: the org's own words, or nothing. A section with no words
 //     of hers (the portrait, the tiles, the quote) is left out, not filled in.
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { splitHeadline } from "../../../../shared/looks.js";
 import { contrastRatio } from "../../../../shared/pageTheme.js";
+import { layerTree } from "../../../../shared/pageLayers.js";   // DONOR-2: the page's order and what is hidden
 
 const SERIF = { evening: "'Lora',Georgia,serif", morning: "'Lora',Georgia,serif", bold: "'Lora',Georgia,serif", editorial: "'Crimson Text',Georgia,serif" };
 
 // A photograph, or the look's calm gradient when there is none or it fails.
-function Photo({ value, className = "", children, width = 1600, testid, style }) {
+function Photo({ value, className = "", children, width = 1600, testid, style, layer }) {
   const p = readPicture(value);
   const [broken, setBroken] = useState(false);
   const has = !!p && !broken;
   return (
-    <div className={"lk-ph " + className + (has ? "" : " lk-nophoto")} data-testid={testid} data-photo={has ? "yes" : "gradient"} style={style}>
+    <div className={"lk-ph " + className + (has ? "" : " lk-nophoto")} data-testid={testid} data-layer={layer} data-photo={has ? "yes" : "gradient"} style={style}>
       {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading="lazy" style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
       {children}
     </div>
@@ -55,7 +56,7 @@ function Headline({ text, as = "h1", preview, onText, InlineText, field, testid 
   }
   const [a, b] = splitHeadline(text);
   const Tag = as;
-  return <Tag>{a}{b ? <> <em>{b}</em></> : null}</Tag>;
+  return <Tag data-layer="hero.headline">{a}{b ? <> <em>{b}</em></> : null}</Tag>;
 }
 
 export default function LookPage({ givingPage, org, look, spec, impacts, impactFor, headline, lede, submitting, submitErr, onSubmit, preview, InlineText, INLINE_CSS, pick }) {
@@ -67,6 +68,12 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   const fundName = givingPage.fundName || "";
   const eyebrow = fundName || givingPage.campaignName || mark.name || "";
   const truth = look.truth || {};
+  // DONOR-2: the page's own order and what it hides (shared/pageLayers.js). A
+  // section or part marked `data-layer` is what a click in the editor selects.
+  const tree = layerTree("give", { look: look.key, layers: givingPage.design && givingPage.design.layers });
+  const off = new Set(tree.flatMap(sec => [...(sec.hidden ? [sec.id] : []), ...sec.parts.filter(p => p.hidden).map(p => p.id)]));
+  const order = tree.filter(sec => !sec.hidden).map(sec => sec.id);
+  const shows = id => !off.has(id);
   // The tiles' heading sits on cream: the button colour when it reads there,
   // else the heading ink, so the org's colour is never swapped for one of ours.
   const tileEm = contrastRatio(t.act, t.cream) >= 4.5 ? t.act : contrastRatio(t.acc, t.cream) >= 4.5 ? t.acc : "rgba(21,17,13,1)";
@@ -81,7 +88,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   const quotePhoto = photos[photos.length - 1] && photos.length > 1 ? photos[photos.length - 1] : null;
   const cta = words.cta || "Give now";
   const toForm = e => { e.preventDefault(); const el = document.getElementById("look-give-form"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
-  const ctaBtn = <a className="lk-btn" href="#look-give-form" onClick={toForm} data-testid="look-cta">{cta}</a>;
+  const ctaBtn = <a className="lk-btn" href="#look-give-form" onClick={toForm} data-testid="look-cta" data-layer="hero.cta">{cta}</a>;
   const pill = <a className="lk-pill" href="#look-give-form" onClick={toForm}>Give</a>;
   const wordEdit = (k, as, ph, extra = {}) => edit && InlineText
     ? <InlineText as={as} field={"look." + k} testid={"inline-look-" + k} value={words[k] || ""} placeholder={ph} multiline={!!extra.multiline} onChange={v => onText("look." + k, v)} />
@@ -95,9 +102,9 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   );
 
   // The portrait beside the form: her photo and her words, or nothing.
-  const hasPortrait = edit || !!(words.portraitTitle || words.portraitText);
+  const hasPortrait = shows("story") && (edit || !!(words.portraitTitle || words.portraitText));
   const portrait = hasPortrait ? (
-    <Photo value={portraitPhoto} className="lk-portrait" testid="look-portrait">
+    <Photo value={portraitPhoto} className="lk-portrait" testid="look-portrait" layer="story">
       <div className="lk-fade" />
       <div className="lk-cap">
         {edit ? wordEdit("portraitEyebrow", "div", "A short label") : words.portraitEyebrow ? <div className="lk-eyebrow">{words.portraitEyebrow}</div> : null}
@@ -112,11 +119,11 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
 
   // The tiles: what each amount does, in her words from the page's impact lines.
   const tiles = impacts.length ? (
-    <section className="lk-tilesec" data-testid="look-tiles">
+    <section className="lk-tilesec" data-testid="look-tiles" data-layer="tiles">
       <div className="lk-in">
         <div className="lk-tilehead">
           <h2>What a gift <em>actually buys.</em></h2>
-          {edit ? wordEdit("tilesIntro", "p", "A sentence about where the money goes", { multiline: true }) : words.tilesIntro ? <p>{words.tilesIntro}</p> : null}
+          {!shows("tiles.intro") ? null : edit ? wordEdit("tilesIntro", "p", "A sentence about where the money goes", { multiline: true }) : words.tilesIntro ? <p>{words.tilesIntro}</p> : null}
         </div>
         <div className="lk-tiles">
           {impacts.slice(0, 3).map(([c, line], i) => (
@@ -131,12 +138,12 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   ) : null;
 
   const quote = edit || words.quote ? (
-    <Photo value={quotePhoto} className="lk-quote" testid="look-quote">
+    <Photo value={quotePhoto} className="lk-quote" testid="look-quote" layer="quote">
       <div className="lk-shade" style={quotePhoto ? undefined : { display: "none" }} />
       <div className="lk-in" style={{ width: "100%" }}>
         <div className="lk-q">
           {edit ? wordEdit("quote", "blockquote", "Something a person you serve said", { multiline: true }) : <blockquote>{"“" + words.quote + "”"}</blockquote>}
-          {edit ? wordEdit("quoteWho", "div", "Who said it") : words.quoteWho ? <div className="lk-who">{words.quoteWho}</div> : null}
+          {!shows("quote.who") ? null : edit ? wordEdit("quoteWho", "div", "Who said it") : words.quoteWho ? <div className="lk-who">{words.quoteWho}</div> : null}
         </div>
       </div>
     </Photo>
@@ -145,11 +152,11 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   // The footer: tax status only when the legal name, EIN and receipt address
   // are all set (pageTruth); questions only when she gave an address.
   const footer = (
-    <footer className="lk-foot" data-testid="look-footer">
+    <footer className="lk-foot" data-testid="look-footer" data-layer="footer">
       <div className="lk-in">
         <Mark mark={mark} dark={t.dark} />
         <div className="lk-facts">
-          {truth.taxLine && <div data-testid="look-tax-line">Tax status<b>{truth.taxLine}</b>{truth.deductibleLine ? <span style={{ display: "block", marginTop: 4 }}>{truth.deductibleLine}</span> : null}</div>}
+          {truth.taxLine && shows("footer.tax") && <div data-testid="look-tax-line" data-layer="footer.tax">Tax status<b>{truth.taxLine}</b>{truth.deductibleLine ? <span style={{ display: "block", marginTop: 4 }}>{truth.deductibleLine}</span> : null}</div>}
           {look.contactEmail && <div>Questions<b>{look.contactEmail}</b></div>}
         </div>
         {ctaBtn}
@@ -158,15 +165,23 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   );
 
   const nav = onPhoto => <div className="lk-nav"><Mark mark={mark} dark={t.dark} onPhoto={onPhoto} />{pill}</div>;
-  const ledeEl = edit && InlineText
+  const ledeEl = !shows("hero.lede") ? null : edit && InlineText
     ? <InlineText as="p" className="lk-lede" field="story" testid="inline-look-lede" multiline value={lede} placeholder="A sentence or two about why this matters" onChange={v => onText("story", v)} />
-    : lede ? <p className="lk-lede" style={{ whiteSpace: "pre-line" }}>{lede}</p> : null;
+    : lede ? <p className="lk-lede" style={{ whiteSpace: "pre-line" }} data-layer="hero.lede">{lede}</p> : null;
   const h = <Headline text={headline} preview={preview} onText={onText} InlineText={InlineText} field="headline" testid="inline-headline" />;
 
-  let body;
+  // DONOR-2: each section where the page's order puts it. The ask keeps its
+  // story photo beside it while "Story photo" follows "The ask" (as each look
+  // was drawn); moved anywhere else, the story photo is a band of its own.
+  // Editorial draws the form inside its top split while the ask follows the top.
+  const askOn = order.includes("ask");
+  const storyPaired = askOn && look.key !== "editorial" && order.indexOf("story") === order.indexOf("ask") + 1;
+  const askInHero = look.key === "editorial" && order[1] === "ask";
+  const paired = storyPaired ? portrait : null;
+  let hero, ask;
   if (look.key === "evening") {
-    body = <>
-      <Photo value={look.hero} className="lk-hero" testid="look-hero" width={2000}>
+    hero = (
+      <Photo value={look.hero} className="lk-hero" testid="look-hero" width={2000} layer="hero">
         <div className="lk-scrim" />
         {nav(!!look.hero)}
         <div className="lk-herotext">
@@ -174,10 +189,10 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
           <div>{ledeEl}<div style={{ marginTop: 20 }}>{ctaBtn}</div></div>
         </div>
       </Photo>
-      <section className="lk-band"><div className="lk-in">{giveGrid(portrait, form())}</div></section>
-    </>;
+    );
+    ask = <section className="lk-band" data-layer="ask"><div className="lk-in">{giveGrid(paired, form())}</div></section>;
   } else if (look.key === "morning") {
-    body = <>
+    hero = <div data-layer="hero">
       {nav(false)}
       <div className="lk-in">
         <header className="lk-herogrid">
@@ -189,11 +204,11 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
           <Photo value={look.hero} className="lk-herophoto" testid="look-hero" width={1400} />
         </header>
       </div>
-      <section className="lk-band" style={{ paddingTop: 0 }}><div className="lk-in">{giveGrid(form(), portrait)}</div></section>
-    </>;
+    </div>;
+    ask = <section className="lk-band" style={{ paddingTop: 0 }} data-layer="ask"><div className="lk-in">{giveGrid(form(), paired)}</div></section>;
   } else if (look.key === "editorial") {
-    body = <>
-      <header className="lk-split">
+    hero = (
+      <header className="lk-split" data-layer="hero">
         <Photo value={look.hero} className="lk-splitphoto" testid="look-hero" width={1400}>
           {look.hero && <div className="lk-fade" />}
           {look.hero && <div className="lk-orgline">{mark.name}</div>}
@@ -204,27 +219,30 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
             <div className="lk-eyebrow" style={{ marginBottom: 16 }}>{eyebrow}</div>{h}
             <div className="lk-rule" />
             {ledeEl}
-            <div className="lk-card">{form(false)}</div>
+            {askInHero && <div className="lk-card" data-layer="ask">{form(false)}</div>}
           </div>
         </div>
       </header>
-      {portrait && <section className="lk-band"><div className="lk-in">{giveGrid(portrait, null)}</div></section>}
-    </>;
+    );
+    ask = askInHero ? null : <section className="lk-band" data-layer="ask"><div className="lk-in">{giveGrid(form(), null)}</div></section>;
   } else {
-    body = <>
-      <Photo value={look.hero} className="lk-hero" testid="look-hero" width={2000}>
+    hero = (
+      <Photo value={look.hero} className="lk-hero" testid="look-hero" width={2000} layer="hero">
         <div className="lk-scrim" />
         {nav(!!look.hero)}
         <div className="lk-herotext">
           <div className="lk-eyebrow">{eyebrow}</div>
-          <Headline text={headline} preview={preview} onText={onText} InlineText={InlineText} field="headline" testid="inline-headline" />
+          {h}
           <div className="lk-dash" />
           {ledeEl}
         </div>
       </Photo>
-      <section className="lk-band lk-rise"><div className="lk-in">{giveGrid(form(), portrait)}</div></section>
-    </>;
+    );
+    ask = <section className="lk-band lk-rise" data-layer="ask"><div className="lk-in">{giveGrid(form(), paired)}</div></section>;
   }
+  const storyBand = !storyPaired && portrait ? <section className="lk-band"><div className="lk-in">{giveGrid(portrait, null)}</div></section> : null;
+  const SECTION = { hero, ask, story: storyBand, tiles, quote, footer };
+  const body = order.map(id => <Fragment key={id}>{SECTION[id] || null}</Fragment>);
 
   return (
     <div className={"lk lk-" + look.key} data-testid="giving-page" data-look={look.key} style={vars} onClickCapture={pick}>
@@ -232,9 +250,6 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
       <style>{LOOK_CSS}</style>
       {edit && INLINE_CSS ? <style>{INLINE_CSS}</style> : null}
       {body}
-      {tiles}
-      {quote}
-      {footer}
     </div>
   );
 }

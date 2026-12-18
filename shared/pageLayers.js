@@ -92,7 +92,7 @@ const FOOTER = (extraParts = []) => ({
 
 // A giving page in one of the four looks (Evening, Morning, Editorial, Bold).
 export const LOOK_SECTIONS = Object.freeze([
-  { id: "hero", name: "Top photo and headline", settings: ["cover", "details"], hideable: false,
+  { id: "hero", name: "Top photo and headline", settings: ["cover", "details"], hideable: false, fixed: true, pin: "first",
     parts: [part("hero.photo", "Photo", ["cover"]), part("hero.headline", "Headline", ["headline"]),
       part("hero.lede", "Two sentences under it", ["details"], { hideable: true }), part("hero.cta", "Button words", ["cta"], { hideable: false })] },
   { id: "ask", name: "The ask: amounts and fund", settings: ["gift", "where", "goal"], hideable: false,
@@ -127,12 +127,14 @@ export function blockSections(kind, widgets, labels = {}) {
     // A block's place is its place in the block list, so the tree is the page
     // top to bottom; the header and footer come from Brand, so they are locked
     // (their words change in Brand) and stay where they are, but can be hidden.
+    // A hidden block is hidden on the block itself (widget.hidden), which the
+    // renderers leave out.
     return { id: "w:" + w.id, block: w.id, type: w.type, name, note, settings: ["block"], parts: [],
-      locked: brand, fixed: brand, hideable: true };
+      locked: brand, fixed: brand, hideable: true, ...(w.hidden === true ? { blockHidden: true } : {}) };
   });
   if (kind !== "give") return blocks;
   return [
-    { id: "hero", name: "Top photo and headline", fixed: true, settings: ["cover", "details"], hideable: false,
+    { id: "hero", name: "Top photo and headline", fixed: true, pin: "first", settings: ["cover", "details"], hideable: false,
       parts: [part("hero.photo", "Photo", ["cover"]), part("hero.headline", "Headline", ["headline"])] },
     { id: "ask", name: "The ask: amounts and fund", fixed: true, settings: ["gift", "where", "goal", "layout"], hideable: false,
       parts: [part("ask.amounts", "Amounts", ["gift"]), part("ask.fund", "Fund", ["where"]), part("ask.goal", "Goal bar", ["goal"])] },
@@ -146,20 +148,20 @@ export function blockSections(kind, widgets, labels = {}) {
 // The other public pages (drawn by their own renderers in the org's look).
 export const OTHER_SECTIONS = Object.freeze({
   event: [
-    { id: "hero", name: "Photo and title", settings: ["cover", "details"], parts: [part("hero.photo", "Photo", ["cover"]), part("hero.title", "Title", ["details"])] },
+    { id: "hero", name: "Photo and title", fixed: true, pin: "first", settings: ["cover", "details"], parts: [part("hero.photo", "Photo", ["cover"]), part("hero.title", "Title", ["details"])] },
     { id: "when", name: "When and where", settings: ["details"], parts: [], hideable: false },
     { id: "about", name: "About the evening", settings: ["details"], parts: [], hideable: true },
     { id: "tickets", name: "Tickets and total", settings: ["tickets"], parts: [part("tickets.deductible", "What is tax-deductible", ["tickets"], { hideable: false })] },
     FOOTER(),
   ],
   hours: [
-    { id: "hero", name: "Photo and thanks", settings: ["cover"], parts: [], hideable: false },
+    { id: "hero", name: "Photo and thanks", fixed: true, pin: "first", settings: ["cover"], parts: [], hideable: false },
     { id: "log", name: "Log a shift", settings: ["log"], parts: [], fixed: true, hideable: false },
     { id: "total", name: "Your hours this year", settings: ["total"], parts: [part("total.next", "Next shift", []), part("total.letter", "Hours letter", [], { hideable: true })], hideable: true },
     FOOTER(),
   ],
   p2p: [
-    { id: "hero", name: "Top photo and headline", settings: ["cover", "details"], parts: [], hideable: false },
+    { id: "hero", name: "Top photo and headline", fixed: true, pin: "first", settings: ["cover", "details"], parts: [], hideable: false },
     { id: "who", name: "The fundraiser and their words", settings: [], parts: [], hideable: false },
     { id: "progress", name: "Progress and the ask", settings: ["gift", "goal"], parts: [], fixed: true, hideable: false },
     { id: "supporters", name: "Recent supporters", settings: [], parts: [], hideable: true },
@@ -182,12 +184,15 @@ export function layerTree(kind, page = {}) {
   const blockPage = !(kind === "give" && look) && ["give", "volunteer", "membership"].includes(kind);
   const ids = sections.map(s => s.id);
   let order = blockPage ? ids : orderedIds(ids, layers);
+  // The top of a page (its photo, headline and the org's name) stays the top,
+  // and the footer stays the foot, whatever order is stored.
+  const first = sections.filter(s => s.pin === "first").map(s => s.id);
   const last = sections.filter(s => s.pin === "last").map(s => s.id);
-  order = [...order.filter(id => !last.includes(id)), ...last];
+  order = [...first, ...order.filter(id => !last.includes(id) && !first.includes(id)), ...last];
   const byId = new Map(sections.map(s => [s.id, s]));
   return order.map(id => {
     const s = byId.get(id);
-    return { ...s, hidden: isHidden(layers, id), parts: s.parts.map(p => ({ ...p, hidden: isHidden(layers, p.id) })) };
+    return { ...s, hidden: s.blockHidden === true || isHidden(layers, id), parts: s.parts.map(p => ({ ...p, hidden: isHidden(layers, p.id) })) };
   });
 }
 

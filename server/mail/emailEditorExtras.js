@@ -74,9 +74,11 @@ const HEADLINE_MODEL = "claude-opus-5";
 function mount(app, { requireAuth, checkWriteAccess, wrap, aiGate, anthropicFor, recordAiFallback, whyNot: W }) {
   app.post("/email-headlines", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const orgId = req.user.orgId;
-    const heading = String((req.body && req.body.heading) || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const heading = String((req.body && req.body.heading) || "").replace(/\s+/g, " ").trim().slice(0, req.body && req.body.kind === "lede" ? 400 : 200);
     const accent = String((req.body && req.body.accent) || "").replace(/\s+/g, " ").trim().slice(0, 120);
     const whole = `${heading}${accent ? " " + accent : ""}`.trim();
+    // DONOR-2: the page editor asks the same question of a page's headline and the sentences under it.
+    const what = req.body && req.body.kind === "page" ? "giving page headline" : req.body && req.body.kind === "lede" ? "pair of sentences under a giving page's headline" : "email headline";
     if (!whole) return res.status(400).json({ error: "no_heading", sentence: "Write a headline first, and Steward can offer shorter ones." });
     const byRule = (why, whyNot = null) => res.json({ source: "template", options: shorterByRule(whole), ...(whyNot ? { whyNot } : {}),
       sentence: `${why} These are your own words, cut shorter. Pick one to use it, or keep yours.` });
@@ -85,7 +87,8 @@ function mount(app, { requireAuth, checkWriteAccess, wrap, aiGate, anthropicFor,
     try {
       const msg = await anthropicFor(orgId).messages.create({
         model: HEADLINE_MODEL, max_tokens: 400, thinking: { type: "disabled" },
-        system: "You offer three shorter versions of one email headline for a small nonprofit. Each is shorter than the original, warm and plain, an invitation and never pressure. "
+        system: `You offer three shorter versions of one ${what} for a small nonprofit.`
+          + " Each is shorter than the original, warm and plain, an invitation and never pressure. "
           + "No exclamation marks, no em dashes, no quotation marks, no markdown. Never add a fact, a number, an amount, a date or a name that is not in the headline. "
           + "Reply with ONLY a JSON object: {\"options\":[\"…\",\"…\",\"…\"]}.",
         messages: [{ role: "user", content: `Headline: ${whole}` }],
