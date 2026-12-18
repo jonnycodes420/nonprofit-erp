@@ -121,13 +121,14 @@ function slotWords(s) {
   return `${dayWords(s.date)} · ${s.what || "Shift"}${t ? `, ${t}` : ""}`;
 }
 
-async function hoursPageHtml(ctx, { token, orgId, facts, note = "", problem = "", form = {} }) {
+// inert: the editor's sandboxed preview: no script and no inline handler (lookHtml.js lookKit inert).
+async function hoursPageHtml(ctx, { token, orgId, facts, note = "", problem = "", form = {}, inert = false }) {
   const esc = LH.esc;
   const org = await LH.lookOrg(ctx.query, orgId);
-  const kit = await LH.lookKit(org, facts.look || "evening");
+  const kit = await LH.lookKit(org, facts.look || "evening", { inert });
   const pickSlot = form.slot !== undefined ? String(form.slot) : (facts.recent[0] ? facts.recent[0].id : "other");
   const pickHours = form.hours !== undefined ? String(form.hours) : "3";
-  const hello = LH.photoHtml(facts.photo, { cls: "vh-hello", alt: "", width: 960,
+  const hello = LH.photoHtml(facts.photo, { cls: "vh-hello", alt: "", width: 960, inert,
     inner: `<div class="lk-fade"></div><div class="vh-words"><h1>Hi ${esc(facts.first)}</h1><p>${facts.thanksDay ? `Thanks for ${esc(weekday(facts.thanksDay))}.` : "Thanks for giving your time."}</p></div>`,
     attrs: ` data-testid="hours-hello"` });
   const options = facts.recent.map(s => `<option value="${esc(s.id)}"${pickSlot === s.id ? " selected" : ""}>${esc(slotWords(s))}</option>`).join("")
@@ -162,7 +163,7 @@ async function hoursPageHtml(ctx, { token, orgId, facts, note = "", problem = ""
       </div></div>
     <p class="lk-small vh-signed">Signed in by the link in your email. No password.</p>
     </div>${LH.footerHtml(kit)}`;
-  return LH.pageHtml(kit, { title: `Volunteer hours · ${kit.mark.name}`, css: CSS, body, script: SCRIPT });
+  return LH.pageHtml(kit, { title: `Volunteer hours · ${kit.mark.name}`, css: CSS, body, script: inert ? "" : SCRIPT });
 }
 
 module.exports = { hoursFacts, hoursPageHtml, shiftFromForm, hoursWords };

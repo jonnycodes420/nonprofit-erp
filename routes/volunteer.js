@@ -116,8 +116,8 @@ app.get("/volunteer-hub/hours-preview", requireAuth, wrap(async (req, res) => {
   const [last] = await query(`SELECT person_id FROM volunteer_shifts WHERE org_id=? AND person_id IS NOT NULL ORDER BY date DESC, created_at DESC LIMIT 1`, [orgId]);
   const facts = last ? await HP.hoursFacts(ctx, orgId, last.person_id) : null;
   if (!facts) return res.json({ html: null, sentence: "No volunteer has logged a shift yet. The hours page shows here once one has." });
-  // The page works without script (its chips are radio buttons), so the preview carries none, inline handlers included.
-  const html = (await HP.hoursPageHtml(ctx, { token: "", orgId, facts })).replace(/<script\b[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+="[^"]*"/gi, "");
+  // The page works without script (its chips are radio buttons), so the preview is drawn inert: no script, no inline handler.
+  const html = await HP.hoursPageHtml(ctx, { token: "", orgId, facts, inert: true });
   res.json({ html, sentence: "Shown as the volunteer who last logged a shift sees it. Each volunteer reaches it from the link in their reminder, with no password." });
 }));
 app.post("/volunteer/log", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
