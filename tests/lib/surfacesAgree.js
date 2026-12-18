@@ -386,8 +386,9 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     ], String);
     // TRUTH-6: an export is every gift on file, the scheduled ones (dated after today) too.
     const sch = key.scheduled || { count: 0, cents: 0 };
+    const out = key.outside || { count: 0, cents: 0 };   // FIX-66: waiting to confirm, and erased people's: on file, in no total
     agree("gifts on file, scheduled included (count)", [
-      ["the key (hard-credit gifts + scheduled)", key.gifts.count + sch.count],
+      ["the key (hard-credit gifts + scheduled + outside every total)", key.gifts.count + sch.count + out.count],
       ["the workbook export", wbGifts ? wbGifts.length : undefined],
       ["the export zip's gifts.csv", zg ? zg.length : undefined],
     ], String);
@@ -398,7 +399,7 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       ["Fundraising, all time", fund && fund.allTime ? cents(fund.allTime.raised) : undefined],
     ], money);
     agree("gifts on file, scheduled included (money)", [
-      ["the key (hard-credit gifts + scheduled)", key.gifts.cents + sch.cents],
+      ["the key (hard-credit gifts + scheduled + outside every total)", key.gifts.cents + sch.cents + out.cents],
       ["the workbook export", wbGifts ? wbGifts.reduce((a, g) => a + cents(g.amount), 0) : undefined],
     ], money);
     // TRUTH-2: an erased person is on no list, so a list's lifetimes add up to

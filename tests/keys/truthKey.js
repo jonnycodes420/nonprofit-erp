@@ -111,6 +111,7 @@ function computeKey(rows, opts = {}) {
   // FIX-66: the day is the later of the scheduled day and the gift's own date, whatever door wrote it.
   const isScheduled = g => !!((g.scheduledOn && String(g.scheduledOn).slice(0, 10) > today) || (/^\d{4}-\d{2}-\d{2}/.test(String(g.date || "")) && String(g.date).slice(0, 10) > today));
   const scheduledRows = (rows.gifts || []).filter(g => live.has(g.person) && !g.sample && isScheduled(g) && !isCreditType(g.type));
+  const outsideRows = (rows.gifts || []).filter(g => live.has(g.person) && !g.sample && !isScheduled(g) && !isCreditType(g.type) && (g.unconfirmed || live.get(g.person).erased));
   // FIX-66: a gift counts only when confirmed, and only when its person is not erased.
   const gifts = (rows.gifts || []).filter(g => live.has(g.person) && !live.get(g.person).erased && !g.sample && !isScheduled(g) && !g.unconfirmed)
     .map(g => ({ ...g, c: g.cents != null ? Number(g.cents) : cents(g.amount), d: day(g.date), credit: isCreditType(g.type) }));
@@ -243,6 +244,8 @@ function computeKey(rows, opts = {}) {
     units: new Set(people.map(p => unitOf(p.id))).size,
     gifts: { count: hard.length, cents: sumC(hard), undated: hard.filter(g => !g.d).length },
     scheduled: { count: scheduledRows.length, cents: scheduledRows.reduce((n, g) => n + (g.cents != null ? Number(g.cents) : cents(g.amount)), 0) },
+    // FIX-66: on file and outside every total (the Waiting to confirm line, the erased line); an export still lists them.
+    outside: { count: outsideRows.length, cents: outsideRows.reduce((n, g) => n + (g.cents != null ? Number(g.cents) : cents(g.amount)), 0) },
     // TRUTH-3: a gift is COUNTED when it is hard credit above $0; a $0 row or a
     // credit row shows in history and is never counted (giftCount.js, written
     // out again here with no app code).

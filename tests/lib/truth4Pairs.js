@@ -28,7 +28,9 @@ const GIFT = `${NOT_CREDIT} AND g.amount > 0`;
 
 async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
   const tday = String(today).slice(0, 10);
+  // FIX-66: a gift counts when confirmed, and its person is neither trashed nor erased (countsInTotals.js)
   const LIVE = "d.org_id = $1 AND d.deleted_at IS NULL";
+  const LIVE_G = LIVE + " AND d.erased_at IS NULL AND (g.amount_asked_at IS NULL OR g.amount_confirmed_at IS NOT NULL)";
   const ov = await get("/fundraising/overview");
   const period = ov && ov.period;
   if (!period || !period.start) { diffs.push("truth4: /fundraising/overview has no period"); return; }
@@ -39,7 +41,7 @@ async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
                               COUNT(*) FILTER (WHERE ${NOT_CREDIT} AND g.amount = 0)::int AS zero,
                               COUNT(*) FILTER (WHERE ${NOT_CREDIT} AND g.amount <> 0)::int AS nonzero
                          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                        WHERE ${LIVE} AND g.date >= $2 AND g.date <= $3`, [orgId, from, to]);
+                        WHERE ${LIVE_G} AND g.date >= $2 AND g.date <= $3`, [orgId, from, to]);
   const gs = await get(`/reports/giving-summary?from=${from}&to=${to}`);
   const months = ((gs && gs.monthly) || []).reduce((n, m) => n + (Number(m.gifts) || 0), 0);
   const sumDlg = await get(`/figures/gifts/rows?from=${from}&to=${to}&pageSize=1`);
@@ -61,7 +63,7 @@ async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
 
   // A person with a $0 row: By year says it is on file in its year; a one-day report says so too.
   const zeros = await q(`SELECT g.donor_id, LEFT(g.date,10) AS date FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                          WHERE ${LIVE} AND d.erased_at IS NULL AND g.amount = 0 AND ${NOT_CREDIT} AND g.date IS NOT NULL ORDER BY g.date DESC LIMIT 3`, [orgId]);
+                          WHERE ${LIVE_G} AND d.erased_at IS NULL AND g.amount = 0 AND ${NOT_CREDIT} AND g.date IS NOT NULL ORDER BY g.date DESC LIMIT 3`, [orgId]);
   for (const z of zeros) {
     const by = await get(`/donors/${z.donor_id}/by-year`);
     const yr = ((by && by.years) || []).find(y => z.date >= y.from && z.date <= y.to);
@@ -77,10 +79,10 @@ async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
     const yoy = await get("/reports/year-over-year");
     const years = (yoy && yoy.years) || [];
     const [old] = await q(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                            WHERE ${LIVE} AND ${NOT_CREDIT} AND g.date < $2`, [orgId, years.length ? years[years.length - 1].from : "0000"]);
+                            WHERE ${LIVE_G} AND ${NOT_CREDIT} AND g.date < $2`, [orgId, years.length ? years[years.length - 1].from : "0000"]);
     // POLISH-14 item 3: All time is every gift on file, dated or not; a gift with no date is in no year.
     const [und] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS c FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                            WHERE ${LIVE} AND ${NOT_CREDIT} AND COALESCE(LEFT(g.date, 10), '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`, [orgId]);
+                            WHERE ${LIVE_G} AND ${NOT_CREDIT} AND COALESCE(LEFT(g.date, 10), '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`, [orgId]);
     if (years.length && !old.n) agree("truth4 all-time giving", [["Top donors' All-time", cents(top.figures.allTime && top.figures.allTime.value)],
       ["Year over year's years, added up, and the gifts with no date", years.reduce((n, y) => n + Number(y.cents || 0), 0) + Number(und.c)]], money);
   }
@@ -98,16 +100,16 @@ async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
   // ── splits ────────────────────────────────────────────────────────────────
   const lines = await q(`SELECT l.fund_id, COALESCE(SUM(ROUND(l.amount*100)),0)::bigint AS c FROM gift_fund_lines l
                            JOIN gifts g ON g.id = l.gift_id AND g.org_id = l.org_id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                          WHERE ${LIVE} AND g.date >= $2 AND g.date <= $3 GROUP BY l.fund_id`, [orgId, from, to]).catch(() => []);
+                          WHERE ${LIVE_G} AND g.date >= $2 AND g.date <= $3 GROUP BY l.fund_id`, [orgId, from, to]).catch(() => []);
   if (lines.length) {
     const byFund = await get(`/reports/by-group?groupBy=funds&from=${from}&to=${to}`);
     for (const l of lines) {
       const [{ c: whole }] = await q(`SELECT COALESCE(SUM(ROUND(x.amount*100)),0)::bigint AS c FROM (
             SELECT l.amount FROM gift_fund_lines l JOIN gifts g ON g.id = l.gift_id AND g.org_id = l.org_id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE ${LIVE} AND l.fund_id = $4 AND g.date >= $2 AND g.date <= $3
+             WHERE ${LIVE_G} AND l.fund_id = $4 AND g.date >= $2 AND g.date <= $3
             UNION ALL
             SELECT g.amount FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE ${LIVE} AND ${NOT_CREDIT} AND g.fund_id = $4 AND g.date >= $2 AND g.date <= $3
+             WHERE ${LIVE_G} AND ${NOT_CREDIT} AND g.fund_id = $4 AND g.date >= $2 AND g.date <= $3
                AND NOT EXISTS (SELECT 1 FROM gift_fund_lines l2 WHERE l2.gift_id = g.id AND l2.org_id = g.org_id)) x`, [orgId, from, to, l.fund_id]);
       const row = ((byFund && byFund.rows) || []).find(r => r.source && r.source.params && r.source.params.fund === l.fund_id);
       const dlg = await get(`/figures/gifts/rows?from=${from}&to=${to}&fund=${l.fund_id}&pageSize=1`);

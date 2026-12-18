@@ -6,7 +6,7 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
-const { SCHED_DUE, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
+const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
 const GIFT_RANGE = require("./giftRange");   // ATLAS-25
 // Each piece is [its place in the original order, its sources].
 module.exports = [
@@ -78,7 +78,7 @@ module.exports = [
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 ${byFund ? `JOIN ${FUND_LINES.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : ""}
                 LEFT JOIN fin_funds f ON f.id = ${byFund ? "gf" : "g"}.fund_id AND f.org_id = g.org_id
-               WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}${where}`,
+               WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}${where}`,
         args,
         order: p.order === "amount" ? "amount DESC NULLS LAST, id DESC" : undefined,
         zeroOnFile: require("../../shared/numbers/giftCount").zeroOnFileSql(where, args, byFund),   // TRUTH-4
@@ -99,7 +99,7 @@ module.exports = [
       const args = [orgId, p.from, p.to];
       // TRUTH-1: a soft or matching credit row is recognition: it is not a
       // gift, so it makes nobody a giver and is no one's first gift.
-      let where = giftsWhere({ fund: p.fund, campaign: p.campaign }, args) + ` AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`;
+      let where = giftsWhere({ fund: p.fund, campaign: p.campaign }, args) + ` AND ${COUNTS_ROW("g")}`;
       // NUMBERS-2: a person's first gift is their first gift above zero, and a
       // person whose only rows in the window are refunds did not give in it.
       // TRUTH-1: the old system's first gift (imported history) is a gift they
@@ -305,7 +305,7 @@ module.exports = [
                    COALESCE(f.name, 'Unrestricted') AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
               LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-             WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")} AND g.date IS NULL`,
+             WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND ${COUNTS_ROW("g")} AND g.date IS NULL`,
       args: [orgId], order: "id",
     }),
   },
