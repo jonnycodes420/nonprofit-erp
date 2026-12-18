@@ -107,9 +107,12 @@ function volunteerLines(x) {
   const lines = [], warnings = [];
   const shifts = Array.isArray(x.shifts) ? x.shifts : [];
   if (shifts.length) lines.push({ id: "spots", says: "Open spots on each shift", condition: "Counted from the sign-ups on each shift, as Volunteers counts them.", ok: true });
+  // A shift with "Text a reminder" asks for a mobile. Since PARITY-3 every org's reminder is a DRAFT, written the day
+  // before for each person confirmed, and a person sends it (routes/volunteerScheduling.js draftRemindersFor). Steward
+  // sends no texts, so the page's promise holds only if somebody on the team texts: a warning, never a block.
   if (shifts.some(s => s.textReminder)) {
-    const on = x.remindersOn === true;
-    lines.push({ id: "reminder", says: "“We'll send a reminder the day before”", condition: on ? "Shift reminders are on in Volunteers. Each one is drafted for a person to send." : "Shift reminders are off in Volunteers. Turn them on, or turn off Text a reminder on each shift.", ok: on });
+    lines.push({ id: "reminder", says: "“Mobile, for shift reminders (optional)”", condition: "The day before each shift Steward drafts a reminder for every person confirmed on it, and a person on your team sends it. The mobile goes on their record.", ok: true });
+    warnings.push({ id: "texts", text: "Steward sends no texts. Confirm someone on your team will text the volunteers who give a mobile, or turn off Text a reminder on those shifts." });
   }
   return { lines, warnings };
 }

@@ -12,7 +12,7 @@ const cents = d => Math.round((Number(d) || 0) * 100);
 export function pageCheck(surface, { payload, ds, layers, volData, memData }) {
   if (surface === "volunteer") {
     const shifts = (volData && Array.isArray(volData.shifts) ? volData.shifts : []);
-    return prePublish("volunteer", { layers, shifts, remindersOn: !!(volData && volData.remindersOn) });
+    return prePublish("volunteer", { layers, shifts });
   }
   const gp = payload && payload.givingPage;
   if (surface === "membership") {

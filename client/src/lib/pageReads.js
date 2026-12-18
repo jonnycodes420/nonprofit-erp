@@ -35,6 +35,9 @@ export const PAGE_READS = [
   [/^\/app\/communications\/?$/, () => ["/atlas/notes?place=communications", "/sequences/builder", "/me", "/communications/hub",
     "/org/sending-domain", "/campaigns/templates", "/campaigns", "/campaigns/sent"]],
   [/^\/app\/finance\/?$/, () => ["/finance/accounts", "/finance/funds", "/finance/summary?yearMode=fiscal", "/finance/overview", "/finance/ledger-post", "/qbo/morning"]],   // not /finance/stripe-summary: it asks Stripe
+  // DONOR-2: Volunteers' list view (the people part, the page it opens on): its two page cards and the list's first reads.
+  [/^\/app\/volunteers\/?$/, search => (["slot", "group", "subtab", "volunteer"].some(k => new URLSearchParams(search).get(k)) ? null
+    : ["/public-pages/volunteers", "/volunteer-hub/counts", "/volunteer-hub/opportunities", "/volunteer-hub/recruitment"])],
   [/^\/app\/journeys\/?$/, () => ["/atlas/notes?place=journey", "/journeys", "/auto-send/settings"]],
   [/^\/app\/settings\/?$/, search => (new URLSearchParams(search).get("sub") ? null
     : ["/people?role=staff_board", "/custom-fields/kept-raw", "/org/sending-domain", "/org/voice-samples", "/org/team",
