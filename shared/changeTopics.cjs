@@ -19,7 +19,11 @@ const RULES = [
   [/^sales_/, ["sales"]],
   // GATE-1: Jonathan's Approve or Decline of a change to docs/INVARIANTS.md (/ops → Invariant changes, no org's data).
   [/^invariant_decisions$/, ["invariant"]],
-  [/^(stored_insights|insight_)/, ["insights"]],
+  // FIX-67 item 3: this week's five (home_week_five) is a move list like the deck's outcomes. Done, Not now, Doesn't fit and
+  // Reopen announce it, so the five and the moves browser re-read each other's clicks (Reopen in one used to need a reload
+  // in the other, and an Undo that landed after Home redrew the five changed nothing on screen). Keeping the week's five
+  // still says "none" (POST /home/five/start).
+  [/^(stored_insights|insight_|home_week_five$)/, ["insights"]],
   // FIX-66 item 6 (Jarvis, 17-18 Dec: "a saved report stayed in the sidebar"): a saved report or dashboard deleted,
   // put back or saved in one tab is in Reports' rail in every tab; they were silent, so only the screen that wrote re-read.
   [/^(saved_reports|saved_dashboards)$/, ["report"]],
@@ -41,8 +45,6 @@ const RULES = [
 ];
 // Writes no screen's figure reads. Prefix matches end in "_".
 const SILENT = [
-  // HOME-7: this week's five, one user's list; only the five reads it and its own POSTs answer with it.
-  /^home_week_five$/,
   // ONBOARD-5: her yearly events are listed only on the setup page's Funds step, which re-reads them; no figure reads them.
   /^org_yearly_events$/,
   /^(audit_log|audit_trail|fin_audit_log|fin_audit_redactions|portal_audit_log|api_call_log|ai_log|ai_usage|ai_fallbacks|question_log|rate_limit_hits)$/,

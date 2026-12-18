@@ -7,32 +7,42 @@
 // file, not today; when that figure and the source's differ, the source's is shown and its sentence says so.
 "use strict";
 
-const addDays = (day, n) => new Date(Date.parse(day + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const usd = c => "$" + (Number(c) / 100).toLocaleString("en-US", { minimumFractionDigits: Number(c) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 
-// rows: the five's rows ({ donorId, figure: "ask" | "year", stakeCents }); each gains stakeSource, stakeDefinition, and
-// stakeCents/stakeWords from the source. One read for the households, one figure per row (five at most).
+// rows: the five's rows ({ donorId, figure: "ask" | "unthanked" | "year" | "lapsed", stakeCents }); each gains stakeSource,
+// stakeDefinition, and stakeCents/stakeWords from the source. One read for the people, one figure per row (five at most).
+// FIX-67 item 3: which source a row reads is shared/numbers/atStake.js stakeSource. A thank-you move's stake is the gifts
+// waiting for thanks; a person with nothing in the last 12 months (to today) is at stake for the 12 months up to their
+// own last gift, never "$0 a year of giving".
 async function stakeFigures(query, orgId, rows, today) {
   if (!rows.length) return rows;
   const FS = require("../figures");
+  const AT = require("../../shared/numbers/atStake");
   const ids = [...new Set(rows.map(r => r.donorId))];
-  const hh = new Map((await query(`SELECT id, household_id FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, ids])).map(r => [r.id, r.household_id]));
-  const from = addDays(today, -364);
+  // The last gift is the profile's own rule (shared/numbers/lastGift.js), read once for the five.
+  const [hh, last] = await Promise.all([query(`SELECT id, household_id FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, ids]),
+    require("../../shared/numbers/lastGift").lastGifts(query, orgId, ids)]);
+  const people = new Map(hh.map(r => [r.id, { household_id: r.household_id, last_gift: ((last.get(r.id) || {}).date || null) }]));
+  const since = rows.some(r => r.figure === "unthanked") ? await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId) : null;
+  const val = src => FS.figureValue(orgId, src).catch(() => null);
   for (const r of rows) {
-    const yearSrc = hh.get(r.donorId) ? { key: "household-span", params: { household: hh.get(r.donorId), from, to: today } }
-      : { key: "gifts", params: { donor: r.donorId, from, to: today } };
-    let src = r.figure === "ask" ? { key: "donor-open-ask", params: { donor: r.donorId } } : yearSrc;
-    let v = await FS.figureValue(orgId, src).catch(() => null);
-    // The ask is a suggested one when no proposal is open: its stake is then the giving it was worked out from.
-    if (r.figure === "ask" && (!v || !v.cents)) { src = yearSrc; v = await FS.figureValue(orgId, src).catch(() => null); }
+    const p = people.get(r.donorId) || {};
+    const at = { today, since, household: p.household_id || null, lastGift: p.last_gift || null };
+    let figure = r.figure, src = AT.stakeSource({ donorId: r.donorId, figure }, at), v = await val(src);
+    // The ask is a suggested one when no proposal is open, and a thank-you whose gifts were thanked since has none
+    // waiting: the stake is then the giving it was worked out from.
+    if ((figure === "ask" || figure === "unthanked") && (!v || !v.cents)) { figure = "year"; src = AT.stakeSource({ donorId: r.donorId, figure }, at); v = await val(src); }
+    // Nothing in the last 12 months: they have lapsed, and what is at stake is their year up to their last gift.
+    if (figure === "year" && v && !v.cents && at.lastGift) { figure = "lapsed"; src = AT.stakeSource({ donorId: r.donorId, figure }, at); v = await val(src); }
     if (!v || v.cents == null) continue;
-    const was = r.stakeCents;
-    const kind = src.key === "donor-open-ask" ? "the ask" : src.key === "household-span" ? "the household's last 12 months" : "the last 12 months";
+    const was = r.stakeCents, picked = r.figure;
+    const kind = { "donor-open-ask": "the ask", unthanked: "the gifts waiting to be thanked", "household-span": "the household's 12 months", gifts: "the 12 months" }[src.key] || "the 12 months";
+    r.figure = figure;
     r.stakeSource = src;
     r.stakeCents = v.cents;
     r.stakeWords = usd(v.cents);
-    r.figureWords = src.key === "donor-open-ask" ? "the ask" : "a year of giving";
-    r.stakeDefinition = `${v.sentence || ""}${was !== v.cents ? ` Insights ranked this move by ${usd(was)}${r.figure === "ask" ? ", the suggested ask" : ", its 12 months to the last gift in your file"}; this is ${kind} to today.` : ""}`.trim();
+    r.figureWords = AT.WORDS[figure];
+    r.stakeDefinition = `${v.sentence || ""}${was !== v.cents ? ` Insights picked this move at ${usd(was)}${was === 0 ? "" : picked === "ask" ? ", the suggested ask" : picked === "unthanked" ? ", the gifts waiting then" : ", its 12 months to the last gift in your file"}; this is ${kind}${figure === "lapsed" ? " up to their last gift" : figure === "year" ? " to today" : ""}, and the five are in this order.` : ""}`.trim();
   }
   return rows;
 }

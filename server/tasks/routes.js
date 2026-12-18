@@ -1052,8 +1052,11 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   if (!donorId) {
     const soon = (a, b) => String(a.nextStep.due || "9999").localeCompare(String(b.nextStep.due || "9999"))
       || (a.kind === b.kind ? 0 : a.kind === "thread" ? -1 : 1) || String(a.nextStep.time || "").localeCompare(String(b.nextStep.time || ""));
-    const byDonor = new Map();
-    for (const r of list) { if (!byDonor.has(r.donorId)) byDonor.set(r.donorId, []); byDonor.get(r.donorId).push(r); }
+    // FIX-67 item 3 (Jarvis: "Ledger Recheck One appeared twice"): a person, not a record. Records sharing an email are
+    // one person (shared/numbers/onePerson.js, the rule This week's five reads), so their steps are one line.
+    const byDonor = new Map(), { personKey } = require("../../shared/numbers/onePerson");
+    const emailOf = new Map([...rows, ...taskRows].map(r => [r.donor_id, r.donor_email]));
+    for (const r of list) { const k = personKey(r.donorId, emailOf.get(r.donorId)); if (!byDonor.has(k)) byDonor.set(k, []); byDonor.get(k).push(r); }
     shownList = [];
     for (const rs of byDonor.values()) {
       rs.sort(soon);

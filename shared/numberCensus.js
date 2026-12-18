@@ -333,6 +333,8 @@ export const FIGURE_MODULES = {
   "shared/numbers/lapseWords.js": "the words LYBUNT, Lapsed and Lost, for the server",
   "shared/numbers/largestGift.js": "a person's largest gift",
   "shared/numbers/lastGift.js": "a person's last gift",
+  "shared/numbers/atStake.js": "what is at stake on a move (the ask, the gifts waiting for thanks, the year, or a lapsed person's year to their last gift), and the order of This week's five",
+  "shared/numbers/onePerson.js": "which records are one person on a list of people (records sharing an email): This week's five and the Thread",
   "shared/numbers/threshold.js": "reads more than as strictly more, and at least or or more as the amount itself too",
   "shared/numbers/ledgerSpan.js": "the ledger's income and expense in a span",
   "shared/numbers/ledgerStatus.js": "where every gift stands with the books",

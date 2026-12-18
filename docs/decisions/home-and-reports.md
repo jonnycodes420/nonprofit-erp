@@ -833,7 +833,12 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **This week's five** (`server/insights/weekFive.js`, `home/WeekFive.jsx`). On the org's Monday the top five of the
   deck (Drift and event guests in) across Keep, Grow, Major and Planned, one move per person, ranked by what is at stake:
   a major move's ask (the top of its range), else the person's last 12 months of giving (`units.l12Cents`). Planned never
-  outranks money; the people she owns come first. Stored per user per week (`home_week_five`); a GET writes nothing (the
+  outranks money; the people she owns come first. **FIX-67:** what is at stake is one rule, `shared/numbers/atStake.js`
+  (the ask, the gifts waiting for thanks, the last 12 months, or for someone lapsed the 12 months to their last gift), each
+  read as a figure (`fiveStake.js`), and the five are SHOWN largest stake first (`byStake`) whatever order they were stored
+  or drawn in; owning a person draws them in, never puts them first. The five listen for `insights` (home_week_five
+  announces it), so Undo and Reopen anywhere show with no reload. The Thread is one line per person: records sharing an
+  email are one person (`shared/numbers/onePerson.js`, the rule the five reads). Stored per user per week (`home_week_five`); a GET writes nothing (the
   first read is a preview, the page POSTs `/home/five/start`). Not now and Doesn't fit bring in the next in rank; Doesn't
   fit is also the deck's Doesn't fit. Done (the Done link, the move's Done in the deck, a call or meeting logged, a gift
   in since Monday) moves the person to the done strip and never brings anyone in. `tests/insights.test.js` §11.

@@ -31,11 +31,12 @@
 const GB = require("../../shared/numbers/givingBetween");
 const { newId } = require("../shared/newId");
 const TF = require("./thankFirst");
+const AT = require("../../shared/numbers/atStake");   // FIX-67 item 3: what is at stake, and the order of the five
 
 const FIVE = 5;
 // The deck's own rule for a Planned sign (insights.js computeInsights' plannedWhy), said as Home says it.
 const PLANNED_SENTENCE = "A sign is something in their own record: a gift of stock, an IRA or investment distribution, a donor-advised fund or family foundation gift, a memorial or honor gift, or 5 or more years in a row of giving. " + require("./legacy").SENTENCE + " Steward never guesses wealth or age.";
-const SENTENCE = "At stake is each person's last 12 months of giving, or the ask for a major gift.";
+const SENTENCE = "Largest first by what is at stake: the ask for a major gift, the gifts waiting to be thanked, else each person's last 12 months of giving (for someone who has lapsed, the 12 months up to their last gift).";
 const PILL = { thank: "Thank first", impact_note: "What it did", year_end: "Year-end", pledges: "Pledge", sponsors: "Sponsor", lapsing: "Lapsing", second_gift: "Second gift", gave_before: "Gave before",
   upgraded: "Moving up", major_slipping: "Major gift", planned: "Planned", came_no_gift: "Came, didn't give" };
 const pillOf = m => (m.kind === "drift" ? (/Early/.test(m.label || "") ? "Early sign" : "Drifting") : PILL[m.kind] || String(m.label || "").replace(/^.*· /, ""));
@@ -70,15 +71,18 @@ function rankMoves(deck, units = [], owned = new Set(), personOf = new Map()) {
         if (m.what && m.what !== slot.m.what && !slot.also.includes(m.what)) slot.also.push(m.what);
         continue;
       }
-      const askCents = m.kind === "major_slipping" && m.ask && Number(m.ask.cents) > 0 ? Number(m.ask.cents) : null;
-      const u = byId.get(lead);
-      const stakeCents = askCents != null ? askCents : Math.max(0, Number(u && u.l12Cents) || 0);
-      const slot = { lead, m, stakeCents, figure: askCents != null ? "ask" : "year", planned: t.key === "planned" || m.kind === "planned",
+      // FIX-67 item 3: the move's own money (shared/numbers/atStake.js): the ask, the gifts waiting for thanks, the year, or
+      // for someone who lapsed the year up to their last gift.
+      const st = AT.stakeOf(m, byId.get(lead));
+      const slot = { lead, m, stakeCents: st.cents, figure: st.figure, planned: t.key === "planned" || m.kind === "planned",
         owned: (m.ids || [lead]).some(id => owned.has(id)), n: n++, also: [] };
       seen.set(key, slot);
       out.push(slot);
     }
   }
+  // Who is drawn into the five: the people she owns first (the Owners card: "your five start with them"), each group by
+  // dollars. The order the five are SHOWN in is atStake.byStake alone (view below), so her own $1,000 never sits above
+  // somebody else's $26,175.
   out.sort((a, b) => (a.planned - b.planned) || (b.owned - a.owned) || (b.stakeCents - a.stakeCents) || (a.n - b.n));
   return out;
 }
@@ -92,7 +96,7 @@ const snapshot = (c, tabKey) => ({
 });
 
 const money = cents => "$" + Math.round((Number(cents) || 0) / 100).toLocaleString("en-US");
-const figureWords = f => (f === "ask" ? "the ask" : "a year of giving");
+const figureWords = f => AT.WORDS[f] || AT.WORDS.year;
 
 // What made an open row done this week, found at read: { words } or null.
 function doneBy(row, { gifts, talks, outcomes }) {
@@ -137,8 +141,9 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   async function personOf(orgId, deck) {
     const ids = [...new Set(((deck && deck.tabs) || []).flatMap(t => (t.moves || []).map(m => m.lead || (m.ids || [])[0])).filter(Boolean))];
     if (!ids.length) return new Map();
-    const rows = await query(`SELECT id, lower(trim(email)) AS e FROM donors WHERE org_id=? AND id = ANY(?) AND COALESCE(trim(email),'') <> ''`, [orgId, ids]);
-    return new Map(rows.map(r => [r.id, "email:" + r.e]));
+    // FIX-67 item 3: the rule is shared/numbers/onePerson.js, which the Thread reads too.
+    const rows = await query(`SELECT id, email FROM donors WHERE org_id=? AND id = ANY(?) AND COALESCE(trim(email),'') <> ''`, [orgId, ids]);
+    return new Map(rows.map(r => [r.id, require("../../shared/numbers/onePerson").personKey(r.id, r.email)]));
   }
   async function context(req) {
     const d = await deckFor(req);
@@ -193,7 +198,8 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       const pk = pOf.get(r.donor_id) || r.donor_id, first = slotOf.get(pk);
       if (first) { if (m.what && m.what !== first.what && !first.also.includes(m.what)) first.also.push(m.what); continue; }
       const out = { id: r.id || null, donorId: r.donor_id, name: m.name, pill: m.pill, tab: m.tab, kind: m.kind, itemKey: m.itemKey, ids: m.ids,
-        stakeCents: m.stakeCents, stakeWords: money(m.stakeCents), figure: m.figure, figureWords: figureWords(m.figure),
+        stakeCents: m.stakeCents, stakeWords: money(m.stakeCents), figure: m.figure, figureWords: figureWords(m.figure), rank: r.rank || 0,
+        planned: m.tab === "planned" || m.kind === "planned",   // FIX-67 item 3: a sign, never money, so after every stake
         what: m.what, say: m.say, ask: m.ask, when: m.when, whenFrom: m.whenFrom, calledOn: r.called_on || null, state: r.state || "open",   // NUMBERS-13: a stored Done can be reopened
         also: [...((c && c.also) || kept.also || [])] };
       slotOf.set(pk, out);
@@ -203,11 +209,15 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     const total = ((ctx.deck && ctx.deck.tabs) || []).reduce((n, t) => n + (Number(t.count) || 0), 0);
     const inWeek = new Set(rows.map(r => r.donor_id));
     // HONEST-6 item 5: each stake is a figure source's value, so it opens its rows (server/insights/fiveStake.js).
-    if (!preview) await require("./fiveStake").stakeFigures(query, orgId, [...open.slice(0, FIVE), ...done], ctx.asOf);
+    // FIX-67 item 3: the preview's too (it only reads), so the first look and the kept five show the same numbers in the
+    // same order; then the five are shown largest stake first (atStake.byStake), whatever order they were stored in.
+    const five = open.slice(0, FIVE);
+    await require("./fiveStake").stakeFigures(query, orgId, [...five, ...done], ctx.asOf);
+    five.sort(AT.byStake);
     const more = Math.max(0, total - live.length - rows.filter(r => r.state !== "open" && r.state !== "done" && ctx.ranked.some(c => c.lead === r.donor_id)).length);
     return {
       // HONEST-8 item 6: the five are the open five; a Done is replaced and listed under Done this week, counted on its own.
-      asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: open.slice(0, FIVE), done, shown: Math.min(FIVE, open.length),
+      asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: five, done, shown: Math.min(FIVE, open.length),
       counter: `${Math.min(FIVE, open.length)} to reach · ${done.length} done this week`,
       topUp: !preview && open.length < FIVE && unreplaced > 0 && ctx.ranked.some(c => !inWeek.has(c.lead)),
       allDone: open.length === 0 && done.length > 0,
