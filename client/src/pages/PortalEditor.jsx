@@ -55,7 +55,8 @@ import { usePageLayers, layerAt, PICK_LAYER } from "../components/page-layers/us
 import { pageCheck } from "../components/page-layers/pageCheck";
 import { PaneTabs, paneNote } from "../components/email-builder/controls";
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
-import { pageTestSend } from "../components/page-layers/pageTest";
+import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
+import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";   // DONOR-2 item 4: Programs' parts, through the wiring file
 
 // Part 3: Steward's photos, opened from the cover and from a photo block.
 const LazyStockPicker = lazy(() => retryImport(() => import("../components/StockPhotoPicker")));
@@ -483,6 +484,14 @@ export default function PortalEditor() {
   const [previewOnly, setPreviewOnly] = useState(false);   // Preview: the page alone, no editing marks
   const [testNote, setTestNote] = useState("");
   const scrolledTo = useRef(null);   // the layer the page last scrolled to, so typing never scrolls it
+  const [volTab, setVolTab] = useState("signup");   // DONOR-2 item 4: Sign-up page · Hours page
+  const [volThanks, setVolThanks] = useState(null);
+  useEffect(() => {
+    if (!layersOn || surface !== "volunteer" || !givingPageId) return;
+    pageThankYou(givingPageId).then(setVolThanks).catch(() => setVolThanks(null));
+  }, [layersOn, surface, givingPageId]);
+  useEffect(() => { if (layersOn && surface === "volunteer") setLeftTab("shifts"); }, [layersOn, surface]);   // a volunteer page opens on its shifts
+  const reloadVol = () => apiFetch(`/giving-pages/${givingPageId}/volunteer-data`).then(setVolData).catch(() => {});
   const L = usePageLayers({ surface, design: ds && ds.design, widgets: widgets || [], labels: LAYER_LABELS,
     setWidgets: next => update(next),
     setDesign: next => setSetting("design", next) });
@@ -907,7 +916,8 @@ ${INLINE_CSS}`;
       L.select(id);
       if (id && id.startsWith("w:")) { setSelected(id.slice(2)); } else setSelected(null);
     };
-    const pageSettings = [railBy.look, railBy.pagetheme, surface === "give" && !L.look ? railBy.layout : null,
+    const volPath = isVolunteer && ps && ps.org_slug && meta?.pageSlug ? `/volunteer-page/${ps.org_slug}/${meta.pageSlug}` : null;
+    const pageSettings = [volPath ? <div key="door" style={{ marginBottom: 12 }}><DoorQr path={volPath} filenameBase={"volunteer-page-" + meta.pageSlug} /></div> : null, railBy.look, railBy.pagetheme, surface === "give" && !L.look ? railBy.layout : null,
       railBy.after, isBlockPage ? railBy.cover : null, railBy.design].filter(Boolean);
     // Add: a Classic or block page adds blocks; a look draws its own sections, so Add brings back one hidden.
     const hiddenSecs = L.tree.filter(x => x.hidden);
@@ -925,9 +935,11 @@ ${INLINE_CSS}`;
     ) : <div data-testid="page-add" style={{ padding: "4px 2px" }}>{railBy.blocks ? cloneOpen(railBy.blocks) : null}</div>;
     const left = (
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        <PaneTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab} tabs={[{ id: "layers", label: "Layers" }, { id: "add", label: "Add" }]} />
+        <PaneTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab}
+          tabs={[...(isVolunteer ? [{ id: "shifts", label: "Shifts" }] : []), { id: "layers", label: "Layers" }, { id: "add", label: "Add" }]} />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
-          {leftTab === "layers" ? <PageLayersTab tree={L.tree} selected={L.sel} onSelect={selectLayer} onMove={L.move} onHide={L.hide} /> : addPane}
+          {leftTab === "shifts" && isVolunteer ? <ShiftsPane pageId={givingPageId} shifts={(volData && volData.shifts) || []} opportunities={(volData && volData.opportunities) || []} onChanged={reloadVol} />
+            : leftTab === "layers" ? <PageLayersTab tree={L.tree} selected={L.sel} onSelect={selectLayer} onMove={L.move} onHide={L.hide} /> : addPane}
         </div>
       </div>
     );
@@ -969,12 +981,16 @@ ${INLINE_CSS}`;
           left={previewOnly ? null : left} leftTitle="Layers"
           right={previewOnly ? null : right} rightTitle="Settings"
           onCanvasClick={() => selectLayer(null)}>
+          <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          {isVolunteer && <VolunteerTabs tab={volTab} onTab={setVolTab} thankYou={volThanks} />}
+          {isVolunteer && volTab === "hours" ? <div style={{ flex: 1, minWidth: 0, overflow: "auto", display: "flex" }}><HoursPreview /></div> : (
           <div style={{ flex: 1, minWidth: 0, overflow: "auto", display: "flex" }}
             onClickCapture={e => { if (previewOnly) return; const id = layerAt(e.target); if (id) selectLayer(id); }}>
             <DeviceFrame device={device} narrow={narrow}
               label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
               {canvasInner}
             </DeviceFrame>
+          </div>)}
           </div>
         </StewardEditor>
         {stockOpen && LazyStockPicker && (

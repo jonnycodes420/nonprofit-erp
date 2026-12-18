@@ -108,6 +108,18 @@ app.get("/volunteer/log", donateLimiter, wrap(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.send(await HP.hoursPageHtml(ctx, { token: String(req.query.token), orgId: t.orgId, facts }));
 }));
+// DONOR-2 item 4: the page editor's "Hours page" tab. Staff see the hours page as
+// the volunteer who last logged a shift would, read only: no token is made and the
+// editor draws it in a sandboxed frame, so its form posts nowhere.
+app.get("/volunteer-hub/hours-preview", requireAuth, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const [last] = await query(`SELECT person_id FROM volunteer_shifts WHERE org_id=? AND person_id IS NOT NULL ORDER BY date DESC, created_at DESC LIMIT 1`, [orgId]);
+  const facts = last ? await HP.hoursFacts(ctx, orgId, last.person_id) : null;
+  if (!facts) return res.json({ html: null, sentence: "No volunteer has logged a shift yet. The hours page shows here once one has." });
+  // The page works without script (its chips are radio buttons), so the preview carries none, inline handlers included.
+  const html = (await HP.hoursPageHtml(ctx, { token: "", orgId, facts })).replace(/<script\b[\s\S]*?<\/script>/gi, "").replace(/\son[a-z]+="[^"]*"/gi, "");
+  res.json({ html, sentence: "Shown as the volunteer who last logged a shift sees it. Each volunteer reaches it from the link in their reminder, with no password." });
+}));
 app.post("/volunteer/log", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await VH_READY;
   const t = verifyVolunteerToken(req.body?.token);

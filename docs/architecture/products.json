@@ -271,6 +271,7 @@
       "client/src/lib/supportSession.js",
       "client/src/lib/surfaces.js",
       "client/src/lib/tabCount.js",
+      "client/src/lib/pageEditorParts.js",
       "client/src/lib/tabRegistry.js",
       "client/src/lib/useModalGuard.js",
       "client/src/lib/vercelBeacons.jsx",
@@ -1397,6 +1398,7 @@
     "client/src/App.jsx": "the shell: draws each product's tab",
     "client/src/main.jsx": "the client's routes",
     "client/src/lib/tabRegistry.js": "the list of tabs",
+    "client/src/lib/pageEditorParts.js": "hands each product's page-editor parts to the one page editor",
     "server/boot/signalReaders.js": "loads each product's signal readers"
   },
   "movesTo": {
