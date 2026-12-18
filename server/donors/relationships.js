@@ -561,9 +561,7 @@ app.delete("/donor-relationships/:id", requireAuth, checkWriteAccess, wrap(async
 // org. The signature covers both, so a token cannot be pointed at somebody
 // else. It is a link staff hand over; Steward never emails it on its own.
 function signVolunteerToken(orgId, personId, exp) {
-  const body = `${orgId}.${personId}.${exp}`;
-  const sig = crypto.createHmac("sha256", process.env.JWT_SECRET || "").update("volunteer-log:" + body).digest("base64url");
-  return Buffer.from(body).toString("base64url") + "." + sig;
+  return require("../volunteers/hoursLink").signVolunteerToken(orgId, personId, exp);   // DONOR-2: one signer
 }
 
 // ── PARITY-3 Part 1 · THE VOLUNTEER RECORD ON THE PROFILE ─────────────────

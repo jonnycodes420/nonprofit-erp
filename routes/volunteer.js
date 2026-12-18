@@ -97,25 +97,16 @@ function volunteerPage(title, inner) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Arial,sans-serif;color:#0f1a12"><div style="max-width:440px;margin:40px auto;background:#fff;border:1px solid #e8e4db;border-radius:14px;padding:28px">${inner}</div></body></html>`;
 }
+// DONOR-2: the page is server/volunteers/hoursPage.js, in the org's look and
+// phone first. The GET reads only; the POST writes through insertShift as before.
+const HP = require("../server/volunteers/hoursPage");
 app.get("/volunteer/log", donateLimiter, wrap(async (req, res) => {
   const t = verifyVolunteerToken(req.query.token);
   if (!t) return res.status(404).send(volunteerPage("Link expired", "<p>This link has expired or is not valid. Ask the organization for a new one.</p>"));
-  const [p] = await query("SELECT d.name, o.name AS org FROM donors d JOIN orgs o ON o.id = d.org_id WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL", [t.personId, t.orgId]);
-  if (!p) return res.status(404).send(volunteerPage("Link expired", "<p>This link is no longer valid.</p>"));
-  const orgName = await donorFacingOrgName(t.orgId, p.org).catch(() => p.org);
-  const first = String(p.name || "").split(/\s+/)[0];
-  const inp = "width:100%;box-sizing:border-box;border:1px solid #e8e4db;border-radius:8px;padding:10px;font-size:15px;margin:4px 0 12px";
+  const facts = await HP.hoursFacts(ctx, t.orgId, t.personId);
+  if (!facts) return res.status(404).send(volunteerPage("Link expired", "<p>This link is no longer valid.</p>"));
   res.setHeader("Cache-Control", "no-store");
-  res.send(volunteerPage(`Log your hours · ${orgName}`, `
-    <div style="font-size:13px;color:#5a554f">${escapeHtml(orgName)}</div>
-    <h1 style="font-family:Georgia,serif;font-weight:400;font-size:24px;margin:6px 0 16px">Thank you, ${escapeHtml(first)}. How long did you help?</h1>
-    <form method="post" action="/volunteer/log">
-      <input type="hidden" name="token" value="${escapeHtml(String(req.query.token))}">
-      <label>Date<input name="date" type="date" required style="${inp}"></label>
-      <label>Hours<input name="hours" type="number" step="0.25" min="0.25" max="24" required style="${inp}"></label>
-      <label>What you did (optional)<input name="role" maxlength="120" style="${inp}"></label>
-      <button type="submit" style="background:#0d5c3a;color:#fff;border:none;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:700">Log my hours</button>
-    </form>`));
+  res.send(await HP.hoursPageHtml(ctx, { token: String(req.query.token), orgId: t.orgId, facts }));
 }));
 app.post("/volunteer/log", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await VH_READY;
@@ -123,11 +114,17 @@ app.post("/volunteer/log", donateLimiter, express.urlencoded({ extended: false }
   if (!t) return res.status(404).send(volunteerPage("Link expired", "<p>This link has expired or is not valid.</p>"));
   const [p] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [t.personId, t.orgId]);
   if (!p) return res.status(404).send(volunteerPage("Link expired", "<p>This link is no longer valid.</p>"));
-  const v = VH.validateShift(req.body || {});
-  if (!v.ok) return res.status(400).send(volunteerPage("Check the form", `<p>Please give ${escapeHtml(v.errors.join(" and "))}.</p><p><a href="/volunteer/log?token=${encodeURIComponent(req.body.token)}">Go back</a></p>`));
-  await insertShift(t.orgId, p.id, v.shift, { via: "self", who: { id: "system:volunteer-link", name: "The volunteer, from their link" } });
-  const s = await volunteerSummary(t.orgId, p.id);
-  res.send(volunteerPage("Thank you", `<h1 style="font-family:Georgia,serif;font-weight:400;font-size:24px">Thank you.</h1><p>${v.shift.hundredths / 100} hours logged. That makes ${s.totalHours} in all.</p><p><a href="/volunteer/log?token=${encodeURIComponent(req.body.token)}">Log another shift</a></p>`));
+  const token = String(req.body.token);
+  res.setHeader("Cache-Control", "no-store");
+  const before = await HP.hoursFacts(ctx, t.orgId, p.id);
+  const f = HP.shiftFromForm(req.body, before);
+  const v = f.error ? { ok: false } : VH.validateShift(f.raw);
+  if (!v.ok) return res.status(400).send(await HP.hoursPageHtml(ctx, { token, orgId: t.orgId, facts: before, form: req.body || {},
+    problem: f.error || `Please give ${v.errors.join(" and ")}.` }));
+  await insertShift(t.orgId, p.id, { ...v.shift, opportunityId: f.opportunityId }, { via: "self", who: { id: "system:volunteer-link", name: "The volunteer, from their link" } });
+  const after = await HP.hoursFacts(ctx, t.orgId, p.id);
+  res.send(await HP.hoursPageHtml(ctx, { token, orgId: t.orgId, facts: after,
+    note: `Thank you. ${HP.hoursWords(v.shift.hundredths / 100)} logged${v.shift.date > after.today ? " for a day still to come: it counts once that day arrives" : ""}.` }));
 }));
 
 // Hours from Wranglr or VolunteerHub. The client parses the file with the

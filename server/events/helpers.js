@@ -82,7 +82,17 @@ async function evSeatsLeft(level) {
   return Math.max(0, Number(level.capacity) - Number(r?.used || 0));
 }
 
-async function eventPageHtml(e, q = {}, { editable = false } = {}) {
+async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {}) {
+  // DONOR-2: an event that wears one of the four looks (or whose editor draft
+  // does) is drawn by server/events/lookEventPage.js; one with no look draws
+  // below exactly as it always has.
+  const draft = editable && e.draft_design && typeof e.draft_design === "object" ? e.draft_design : null;
+  const look = draft && draft.look !== undefined ? draft.look : e.look;
+  if (look && await require("../public/lookHtml").isLook(look)) {
+    const layers = draft && draft.layers !== undefined ? draft.layers : (e.design && e.design.layers) || null;
+    return require("./lookEventPage").lookEventHtml(e, q, { editable, look, layers, example },
+      { query, orgToday, orgTz, publicAppUrl, EPG, evDayWords, evMoney, evSeatsLeft, NOT_ON_SALE: require("./freeTickets").NOT_ON_SALE });
+  }
   const brand = await resolveOrgBrandTheme(e.org_id).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
   const [org] = await query("SELECT name, org_slug, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
   const canTakeACard = !!(org && org.stripe_connected && org.stripe_account_id);
