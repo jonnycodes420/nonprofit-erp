@@ -68,7 +68,17 @@ export function useDonorStatus(donorId, refreshKey, stepKey) {
     });
     read();
     return () => { live = false; clearTimeout(timer); };
-  }, [donorId, refreshKey, stepKey, rev]);
+  }, [donorId, refreshKey, stepKey]);
+  // The live re-read is its own: it never cancels the profile's read above (both are after the write, so either answer
+  // is fresh). Cancelling it made a gift's edit wait for two round trips before the status moved.
+  const seenRev = useRef(rev), shownId = useRef(donorId);
+  shownId.current = donorId;
+  useEffect(() => {
+    if (!donorId || rev === seenRev.current || GONE.has(donorId)) return;
+    seenRev.current = rev;
+    const id = donorId;
+    apiFetch(`/donors/${id}/status`).then(s => { if (shownId.current === id && !GONE.has(id)) setStatus(s || null); }).catch(() => {});
+  }, [rev]);   // eslint-disable-line react-hooks/exhaustive-deps
   return status;
 }
 
