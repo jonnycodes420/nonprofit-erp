@@ -794,7 +794,8 @@
       "client/src/pages/looks/MembershipLook.jsx",
       "client/src/pages/looks/VolunteerLook.jsx",
       "client/src/pages/volunteerEditor/ShiftsPane.jsx",
-      "client/src/pages/volunteerEditor/DoorQr.jsx"
+      "client/src/pages/volunteerEditor/DoorQr.jsx",
+      "client/src/pages/volunteerEditor/VolunteerEditorParts.jsx"
     ],
     "imports": [
       "client/src/components/ColumnTargetSelect.jsx",
