@@ -34,7 +34,7 @@ const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward
 
 async function reset() {
   const CHILD = ["giving_page_versions", "volunteer_applications", "volunteer_page_signups", "gift_soft_credits", "p2p_teams",
-    "peer_fundraisers", "form_events", "giving_pages", "portal_settings", "fin_audit_log", "fin_transactions", "gifts", "asset_pointer_history"];
+    "peer_fundraisers", "form_events", "event_levels", "events", "giving_pages", "portal_settings", "fin_audit_log", "fin_transactions", "gifts", "asset_pointer_history"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -368,6 +368,40 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     } finally {
       await q(`UPDATE orgs SET legal_name=$2, ein=$3, receipt_address=$4 WHERE id=$1`, [ORG, org0.legal_name, org0.ein, org0.receipt_address]);
       if (mock) await new Promise(r => mock.close(r));
+    }
+  }
+
+  // §18 DONOR-2 — an event page in a look states each ticket's deductible part from its fair-market value, and
+  // never more than the ticket costs; a page that would state more is refused at Publish.
+  // Planted: state price + fmv in server/events/ticketTruth.js ticketFacts → every §18 line about the stated part
+  // goes red (the page states $100 of a $75 ticket, and the check refuses it).
+  {
+    const EV = "ev_ge1gala", EVSLUG = "ge1-spring-gala";
+    const [org0] = await q(`SELECT legal_name, ein, receipt_address FROM orgs WHERE id=$1`, [ORG]);
+    try {
+      await q(`DELETE FROM event_levels WHERE org_id=$1`, [ORG]).catch(() => {});
+      await q(`DELETE FROM events WHERE org_id=$1`, [ORG]).catch(() => {});
+      await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970', stripe_charges_enabled=NULL, stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
+      await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name)
+               VALUES ($1,$2,'Spring Gala','gala',CURRENT_DATE + 40,'published',$3,'system:test','Test')`, [EV, ORG, EVSLUG]);
+      await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,benefits) VALUES
+               ('evl_ge1seat',$1,$2,'ticket','Dinner seat',75,25,'[]'::jsonb), ('evl_ge1free',$1,$2,'ticket','Gift to the night',100,0,'[]'::jsonb)`, [ORG, EV]);
+      const put = await api("PUT", `/events/${EV}/page/look`, tok, { look: "evening" });
+      const chk = await api("GET", `/events/${EV}/page/check`, tok);
+      const seat = ((chk.body && chk.body.lines) || []).find(l => /Dinner seat/.test(l.says || ""));
+      ok("§18 the check states the seat's deductible part from its fair-market value: $50 of $75", put.status === 200 && seat && seat.ok === true && /\$50 /.test(seat.says), { put: put.status, lines: chk.body && chk.body.lines });
+      const pubd = await api("POST", `/events/${EV}/page/look/publish`, tok, {});
+      ok("§18 the event page publishes in its look", pubd.status === 200, { status: pubd.status, body: pubd.body });
+      const html = await (await fetch(`${BASE}/e/${EVSLUG}`)).text();
+      const rows = [...html.matchAll(/data-price="(\d+)" data-ded="(\d+)"/g)].map(m => ({ price: +m[1], ded: +m[2] }));
+      ok("§18 the live page states each ticket's deductible part, and never more than the ticket costs",
+        rows.length === 2 && rows.every(r => r.ded >= 0 && r.ded <= r.price) && rows.some(r => r.price === 7500 && r.ded === 5000), rows);
+      // The check refuses a page that states more than the ticket costs, whoever drew it.
+      const PP = await import(path.join(ROOT, "shared", "pagePrePublish.js"));
+      const over = PP.prePublish("event", { truth: { taxReady: true }, tickets: [{ id: "t", name: "Dinner seat", priceCents: 7500, fmvCents: 2500, statedDeductibleCents: 9000 }] });
+      ok("§18 a page stating $90 deductible on a $75 ticket is refused, naming the ticket", over.blocked === true && /Dinner seat/.test(PP.blockedSentence(over) + JSON.stringify(over.lines)), over);
+    } finally {
+      await q(`UPDATE orgs SET legal_name=$2, ein=$3, receipt_address=$4 WHERE id=$1`, [ORG, org0.legal_name, org0.ein, org0.receipt_address]);
     }
   }
 

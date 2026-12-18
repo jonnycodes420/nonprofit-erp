@@ -77,8 +77,8 @@ function eventLines(x) {
     const stated = tk.statedDeductibleCents != null ? whole(tk.statedDeductibleCents) : deductibleCents(price, fmv);
     const fits = stated >= 0 && stated <= price && fmv >= 0 && fmv <= price;
     const taxOk = stated === 0 || !!(x.truth && x.truth.taxReady);
-    lines.push({ id: "ticket-" + (tk.id || tk.name), says: `${q(tk.name)}: ${usd(stated)} of each ${usd(price)} ticket is tax-deductible`,
-      condition: !fits ? `The deductible part can't be more than the ${usd(price)} ticket. Check its fair-market value in Events.`
+    lines.push({ id: "ticket-" + (tk.id || tk.name), says: `${q(tk.name)}: ${usd(stated)} of the ${usd(price)} price is tax-deductible`,
+      condition: !fits ? `The deductible part can't be more than the ${usd(price)} it costs. Check its fair-market value in Events.`
         : !taxOk ? "A deductible part needs your legal name, EIN and receipt address in Settings."
         : `${usd(fmv)} is what each guest receives (its fair-market value, from Events).`,
       ok: fits && taxOk });
