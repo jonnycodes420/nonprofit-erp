@@ -11,6 +11,7 @@ import { countLabel } from "../../../../shared/countWords.js";
 import DateInput from "../../components/inputs/LazyDateInput";   // POLISH-6: the one date box
 import OnboardReadouts from "./OnboardReadouts";   // ONBOARD-3: day 30, per org
 import { StuckColumn, ConciergeJobs } from "./OnboardStuck";   // ONBOARD-4: the Stuck column and "Send it to us"
+import JanuaryCard from "./JanuaryCard";   // ONBOARD-6: the January 1 card, above the board
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const FIVE = ["paper", "data", "connections", "kickoff", "first_month"];
@@ -95,6 +96,7 @@ export default function OnboardingView({ data, error, onReload }) {
   if (!data.ok) return <section style={card}><p style={says}>{data.error}</p></section>;
   const s = data.summary;
   return <div data-testid="ops-onboarding">
+    <JanuaryCard />
     <section style={{ ...card, background: INK, color: WHITE }}>
       <div data-onb-summary="1" style={{ fontSize: 20, fontWeight: 700 }}>Billing: {s.billing} · Onboarding: {s.onboarding} · Late: {s.stuck}</div>
       <p style={{ fontSize: 13, opacity: 0.85, margin: "6px 0 0" }}>

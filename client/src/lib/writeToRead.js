@@ -90,6 +90,8 @@ export const NO_SCREEN_READS = [
   // which re-reads itself after each save, upload and removal. No app screen shows it.
   { method: "PUT", re: /^\/ops\/site-partners\/quote$/, why: "the quote shows on the public site and /ops → Site partners, which re-reads itself" },
   { method: "POST", re: /^\/ops\/site-partners\/logos$/, why: "a logo shows on the public site and /ops → Site partners, which re-reads itself" },
+  // ONBOARD-6: Recheck keeps a run of the January 1 checks; only /ops's January 1 card shows it, and it draws the run it gets back.
+  { method: "POST", re: /^\/ops\/january\/recheck$/, why: "the run shows only on /ops's January 1 card, which draws the run the Recheck returns" },
   { method: "DELETE", re: /^\/ops\/site-partners\/logos\/[^/]+$/, why: "removing a logo shows on the public site and /ops → Site partners, which re-reads itself" },
   // HONEST-9 item 3: "Check it now" stores a connection check; only Connections shows it, and it re-reads after the press.
   { method: "POST", re: /^\/connections\/checks\/run$/, why: "Connections re-reads itself" },

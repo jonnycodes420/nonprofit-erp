@@ -991,7 +991,12 @@ require("../../routes/supportAccess").mount({ query, run, wrap, requireAuth, req
 // SPLIT-2 end
 // SPLIT-2 server.js piece 798
 require("../admin/opsRoutes").mount({ query, run, wrap, healthBody, buildSha: BUILD_SHA, stripeChargesEnabled, opsAlert, withTransaction, runTx,
-  billing: () => ({ billingStripe, billingCustomerColumn, publicAppUrl, orgTzName }) });   // SALES-3: quotes schedule billing   // DEVBOARD-1; ONBOARD-2 adds the two its job asks
+  billing: () => ({ billingStripe, billingCustomerColumn, publicAppUrl, orgTzName }),
+  // ONBOARD-6: what the January 1 checks read of Money, Outreach and Imports, handed over here so Core imports none of them
+  january: () => ({ nextCharges: require("../billing/nextCharges"), statementPlan: require("../receipts/statementPlan"),
+    receiptsReady: () => import("../../shared/receiptsReady.js"), mail: require("../../routes/email"), mailPolicy: require("../mail/mailPolicy"),
+    mailTypes: require("../../routes/mailTypes"), migrations: require("../imports/migrations/latestSigned"),
+    thanksSince: orgId => require("../../routes/crm").reportHooks.thanksSince(orgId) }) });   // SALES-3: quotes schedule billing   // DEVBOARD-1; ONBOARD-2 adds the two its job asks
 // SPLIT-2 end
 require("../perf/pageTiming").mount({ requireAuth });   // PERF-4
 // SPLIT-2 server.js piece 799

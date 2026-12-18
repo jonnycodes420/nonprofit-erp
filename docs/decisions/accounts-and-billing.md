@@ -504,3 +504,11 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - The first charge is at noon on its day in the organization's own zone.
 - Steward's receipt (`receipt.js`, kind `billing_receipt`) goes once per invoice and only while the switch on /admin is on. It ships off.
 - HubSpot follows every close (`hubspotFollow.js`) on the stages it has: signed moves the deal to the won stage, expired leaves it with a note. Exactly one open deal must match, or none is moved and /admin says so.
+
+## ONBOARD-6 · the January 1 card (2026-12-18)
+
+- **/ops → Onboarding's January 1 card is read, never set.** Six checks per org (`server/onboard/januaryChecks.js`), each from the function the real run uses: BILL-1's `nextCharges` for the charge, YEAREND-2's fields and `statementPlan` for statements, MIGRATE-1's `changedRows` (else ONBOARD-3's `data_in_at`) for data, `thankBacklog` from FIX-63's start day for thank-yous, `orgMaySendEmail` and the mail types for mail, sessions and invites for people. A check is green only when the real run would succeed; nothing to do in January is "none", never red.
+- **The platform card's expiry is read from Stripe** (the payment method on the subscription, else the customer's default, the order `stripeDates.cardOf` reads them in). Steward stores no expiry for its own billing card.
+- **Core imports no other product.** The checks get Money's, Outreach's and Imports' functions from the boot wiring (`ctx.january`, `server/boot/steps-4.js`). A new read another product owns goes in that product's folder, as `server/imports/migrations/latestSigned.js` did.
+- **One write: `january_checks`.** A run is kept by the 6 AM New York job (`januaryChecks`, once a day, claimed by a partial unique index) or by Recheck (POST, super-admin). GET /ops/january only reads the newest. Nothing is sent and nothing is charged. `tests/onboard6-january.test.js`.
+
