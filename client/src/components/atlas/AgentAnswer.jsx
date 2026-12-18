@@ -31,7 +31,7 @@ export function AgentPeople({ people, onGo }) {
         {p.life && <span data-testid="atlas-agent-lifetime"> · Lifetime{" "}
           <Figure variant="inline" kind="money" value={(p.life.cents || 0) / 100} label={`${p.name}: lifetime giving`} source={p.life.source} figureKey="atlas-agent-lifetime" why={false} /></span>}
         {p.figure && <span data-testid="atlas-agent-largest"> · {p.figure.label}{" "}
-          <Figure variant="inline" kind="money" value={(p.figure.cents || 0) / 100} label={`${p.name}: largest gift`} source={p.figure.source} figureKey="atlas-agent-largest" why={false} />
+          <Figure variant="inline" kind="money" value={(p.figure.cents || 0) / 100} label={`${p.name}: ${String(p.figure.label || "largest gift").toLowerCase()}`} source={p.figure.source} figureKey="atlas-agent-largest" why={false} />
           {p.figure.on ? ` on ${displayDate(p.figure.on) || p.figure.on}` : ""}</span>}
         {p.reason && <div style={quiet}>{p.reason}</div>}
         {p.detail && <div data-testid="atlas-agent-detail" style={quiet}>{p.detail}</div>}</li>)}

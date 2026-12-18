@@ -24,7 +24,7 @@ function figureOf(ctx, f) {
   // The days it covers and what it counts, by code (basis.js): on the card, and read by the model.
   const period = f.period || B.periodOf(f.source, f.span, ctx.today), basis = B.basisOf(f, f.span, { today: ctx.today, fyMonth: ctx.ask ? ctx.ask.fyStartMonth : null });
   const label = String(f.label || "").replace(/ · \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d$/, "");   // its days are said by `period`
-  const part = { ref, label, shown, period, basis, kind: f.kind, source: f.source, definition: f.definition || "",
+  const part = { ref, label, shown, period, basis, kind: f.kind, source: f.source, definition: f.definition || "", span: f.span || null,
     ...(f.kind === "money" ? { cents: f.cents != null ? f.cents : toCents(f.value || 0) } : f.kind === "percent" ? { percent: Number(f.value) } : { count: Number(f.value) }) };
   ctx.figures.by.set(ref, part);
   return { ref, label, value: f.value == null ? "not enough on file to say" : shown, period, basis };
@@ -257,4 +257,4 @@ async function screen(_input, ctx) {
   return { result: out, people };
 }
 
-module.exports = { closed, sourceFigure, figure, reasons, gifts, person, definitions, org, screen, METRICS, PERIODS, GROUPS, TOPICS, PORTFOLIO };
+module.exports = { figureOf, closed, sourceFigure, figure, reasons, gifts, person, definitions, org, screen, METRICS, PERIODS, GROUPS, TOPICS, PORTFOLIO };

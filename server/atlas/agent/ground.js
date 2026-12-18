@@ -93,7 +93,7 @@ function claims(raw) {
 // ── WHAT THE RESULTS HOLD ───────────────────────────────────────────────────
 // Keys whose digits are not counts (an address' "12 Main Street" never grounds "12 people").
 const NOT_COUNTS = new Set(["phone", "address", "zip", "email", "id", "ids", "ref", "source", "list", "key"]);
-const LIMIT_KEYS = new Set(["filters", "asked", "window", "compared_with", "without", "means", "what", "how_to_look", "limit"]);
+const LIMIT_KEYS = new Set(["filters", "threshold", "asked", "window", "compared_with", "without", "means", "what", "how_to_look", "limit"]);
 const isEntity = o => typeof o.name === "string" && o.name && (o.id !== undefined || o.entity === true);
 
 function collect(results) {

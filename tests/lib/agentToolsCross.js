@@ -14,6 +14,8 @@ async function runAgentToolsCross({ ok, A, B, tok, get, mark, today }) {
     person: [{ id }], gifts: [{ from: "", to: "", over: "", fund: "", campaign: "", person_id: id, sort: "newest", limit: 50 }, { from: "", to: "", over: "", fund: `fnd_${B}`, campaign: "", person_id: "", sort: "newest", limit: 50 }],
     figure: [fig({}), fig({ fund: `fnd_${B}` }), fig({ campaign: `c_${B}` })], reasons: ["giving_change", "who_to_call", "retention", "stopped_monthly", "second_gift"].map(topic => ({ topic })),
     definitions: [{}], screen: [{}], org: [{}],
+    // ATLAS-27: the calculator reads only this turn's figures and her own words, so another org's id or amount is refused.
+    compute: [{ op: "add", a: id, b: "$6,377.89" }, { op: "remaining", a: "f1", b: `fnd_${B}` }],
   };
   ok("agent tools: every tool the model has is probed here", TOOLS.every(t => PROBES[t.name]) && Object.keys(RUN).length === TOOLS.length, TOOLS.map(t => t.name));
   ok("agent tools: none of them takes an organization", TOOLS.every(t => !/"(org|orgId|org_id|organization)"\s*:/.test(JSON.stringify(t.input_schema.properties))));

@@ -61,7 +61,7 @@ async function answer(req, text, h) {
   const privacy = await require("../../shared/clientSafe").privacyFor(orgId);
   const who = h.actor(req);
   const ctx = { req, query: h.query, orgId, today: h.today, get: h.get, me: { id: who.id, name: who.name, role: req.user.role }, figureDeps: h.figureDeps, privacy, screen: h.screen,
-    figures: { n: 0, by: new Map() }, people: new Map(), lists: [], lastList: null };
+    figures: { n: 0, by: new Map() }, people: new Map(), lists: [], lastList: null, asked: text };
   let out, usage = null;
   try {
     const { turns, lastList } = await priorTurns(h.query, orgId, await h.conversation(), h.parse);
@@ -88,6 +88,7 @@ async function answer(req, text, h) {
   // "Which gifts came in?" answered from the gifts alone: who gave them is drawn, whether or not the model listed them.
   if (!r.person_ids.length && ctx.givers && record.tools.every(t => t === "gifts") && !(r.question && String(r.question.ask || "").trim()) && !/\bhow (?:many|much)\b/i.test(text)) r.person_ids = ctx.givers.filter(id => ctx.people.has(id));
   const ans = answerOf(r, ctx, { question: text, scoped: require("../../auth/portfolio").isScoped(req.user) });
+  if (ans) await require("../includes").onFigures(h.query, orgId, ans.figures);   // ATLAS-27 item 3: every gift total says what it includes
   const asking = r.question && String(r.question.ask || "").trim();
   const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });
   if (ans && left) ans.leftOut = [ans.leftOut, left].filter(Boolean).join(" ");
