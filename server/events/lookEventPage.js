@@ -87,7 +87,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   const esc = LH.esc;
   const org = await LH.lookOrg(query, e.org_id);
   const kit = await LH.lookKit(org, look, { inert: editable });
-  const [pay] = await query("SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
+  const pay = await require("../shared/publicFacts").orgPayState(e.org_id);   // Core's read of the org (products.json core.org)
   const canTakeACard = !!(pay && pay.stripe_connected && pay.stripe_account_id);
   const levels = await query(
     `SELECT id, kind, name, price, member_price, fmv, capacity, recognition, benefits

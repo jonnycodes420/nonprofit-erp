@@ -8,8 +8,9 @@
 //     colour the org set; the only literal colours are black and white scrims);
 //   · the mark: the org's logo (its light version on a dark look), else its
 //     name as a wordmark in the display serif. Never Steward's;
-//   · the footer's tax status only when shared/lookTruth.js taxReady says the
-//     legal name, a real EIN and the receipt address are all on file;
+//   · the footer's tax status only when the legal name, a real EIN and the
+//     receipt address are all on file (shared/receiptsReady.js, the rule
+//     shared/lookTruth.js taxReady reads);
 //   · a page with no photograph shows the look's calm gradient, never a stock face.
 //
 // It reads one org row (lookOrg) and writes strings; it changes nothing.
@@ -18,8 +19,8 @@
 let MODS = null;
 async function mods() {
   if (MODS) return MODS;
-  const [L, LT, PH] = await Promise.all([import("../../shared/looks.js"), import("../../shared/lookTruth.js"), import("../../shared/placeholderCopy.js")]);
-  MODS = { L, LT, PH };
+  const [L, RR, PH] = await Promise.all([import("../../shared/looks.js"), import("../../shared/receiptsReady.js"), import("../../shared/placeholderCopy.js")]);
+  MODS = { L, RR, PH };
   return MODS;
 }
 
@@ -30,12 +31,11 @@ const ASSET = /^\/portal-assets\/pa_[a-f0-9]{24}$/;
 
 // The one org row every server-drawn look reads.
 async function lookOrg(query, orgId) {
-  const [o] = await query(
-    `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address,
-            ps.display_name, ps.brand_ground, ps.accent_color, ps.button_color, ps.background_tint, ps.primary_color,
-            COALESCE(ps.logo_url, ps.logo_data, o.logo_data) AS logo, ps.logo_light_url, ps.contact_email
-       FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id = ?`, [orgId]);
-  return o || null;
+  const [o] = await query(`SELECT id, name, org_slug, legal_name, ein, receipt_address FROM orgs WHERE id = ?`, [orgId]);
+  if (!o) return null;
+  // The brand is read by Core's one brand resolver (server/boot/helpers-3.js resolveOrgBrandTheme).
+  const brand = await require("../boot/share").ctx.resolveOrgBrandTheme(orgId).catch(() => null);
+  return { ...o, ...((brand && brand.stored) || {}) };
 }
 
 // Is `key` one of the four looks (not Classic, not unknown)?
@@ -45,11 +45,11 @@ async function isLook(key) { const { L } = await mods(); return L.isNewLook(key)
 // mark, and the truth of the tax line.
 // inert: the staff editor's preview, a sandboxed frame where no handler may run.
 async function lookKit(org, lookKey, { inert = false } = {}) {
-  const { L, LT, PH } = await mods();
+  const { L, RR, PH } = await mods();
   const key = L.isNewLook(lookKey) ? lookKey : "evening";
   const { tokens: t } = L.resolveLookTokens(key, org || {});
   const facts = { legalName: (org && org.legal_name) || "", ein: PH.publicEin(org && org.ein), receiptAddress: (org && org.receipt_address) || "" };
-  const taxReady = LT.taxReady(facts);
+  const taxReady = RR.statementFieldsMissing(facts).length === 0;   // shared/lookTruth.js taxReady, the same rule
   const name = String((org && org.display_name) || "").trim() || (org && org.name) || "";
   const logo = org && (ASSET.test(String(org.logo || "")) || /^data:image\//.test(String(org.logo || "")) || /^https:\/\//.test(String(org.logo || ""))) ? org.logo : null;
   const logoLight = org && ASSET.test(String(org.logo_light_url || "")) ? org.logo_light_url : null;

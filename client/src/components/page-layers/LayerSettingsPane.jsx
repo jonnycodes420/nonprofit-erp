@@ -81,6 +81,7 @@ export function PageWordsField({ label, value, onChange, multiline = false, ask 
       {ask && (
         <>
           <button type="button" data-testid={(testid || "words") + "-ask"} onClick={run} disabled={!String(value || "").trim() || !!(sug && sug.loading)}
+            title={!String(value || "").trim() ? "Type some words first, then Steward can offer shorter ones." : undefined}
             style={{ ...paneBtn, width: "100%", marginTop: 8, borderStyle: "dashed", textAlign: "left", whiteSpace: "normal", lineHeight: 1.35 }}>
             ✨ Ask Steward for three shorter {ask === "lede" ? "versions" : "headlines"}
           </button>

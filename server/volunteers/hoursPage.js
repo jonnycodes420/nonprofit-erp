@@ -21,7 +21,6 @@ const LH = require("../public/lookHtml");
 const SERVED_RULE = require("../../shared/numbers/served");
 
 const CHIPS = ["2", "3", "3.5"];
-const ASSET = /^\/portal-assets\/pa_[a-f0-9]{24}$/;
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const dayOf = d => { const [y, m, dd] = String(d).slice(0, 10).split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)); };
@@ -37,10 +36,11 @@ const hoursWords = n => { const r = Math.round(n * 100) / 100; return `${r} hour
 const RECENT_DAYS = 60;
 
 // Everything the page shows, read in one place. Reads only.
-async function hoursFacts({ query, orgToday, orgTz }, orgId, personId) {
+async function hoursFacts(ctx, orgId, personId) {
+  const { query, orgToday, orgTz } = ctx;
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const from = new Date(dayOf(today).getTime() - RECENT_DAYS * 86400000).toISOString().slice(0, 10);
-  const [person] = await query("SELECT name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [personId, orgId]);
+  const person = await require("../donors/peopleByIds").personAbout(query, orgId, personId);   // Core's read of the person
   if (!person) return null;
   const recent = await query(
     `SELECT s.id, s.date, s.start_time, s.end_time, COALESCE(NULLIF(s.name,''), o.name) AS what, s.venue, s.opportunity_id
@@ -55,19 +55,18 @@ async function hoursFacts({ query, orgToday, orgTz }, orgId, personId) {
        LEFT JOIN volunteer_opportunities o ON o.id = s.opportunity_id AND o.org_id = s.org_id
       WHERE g.org_id=? AND g.person_id=? AND g.status='confirmed' AND g.cancelled_at IS NULL AND s.cancelled_at IS NULL AND s.date > ?
       ORDER BY s.date, s.start_time NULLS LAST LIMIT 1`, [orgId, personId, today]);
-  const [year] = await query(
-    `SELECT COALESCE(SUM(round(hours*100)),0)::bigint AS h, COUNT(*)::int AS n FROM volunteer_shifts
-      WHERE org_id=? AND person_id=? AND LEFT(date,4)=? AND ${SERVED_RULE.SERVED(null, today)}`, [orgId, personId, today.slice(0, 4)]);
+  // This year's served shifts, January 1 to today (the profile's "Hours in <year>" rule), added up in hundredths.
+  const yearRows = await query(`SELECT hours FROM volunteer_shifts WHERE org_id=? AND person_id=? AND date >= ? AND ${SERVED_RULE.SERVED(null, today)}`,
+    [orgId, personId, today.slice(0, 4) + "-01-01"]);
+  const year = { hundredths: yearRows.reduce((n, r) => n + Math.round(Number(r.hours) * 100 || 0), 0), shifts: yearRows.length };
   const [last] = await query(`SELECT MAX(date) AS d FROM volunteer_shifts WHERE org_id=? AND person_id=? AND ${SERVED_RULE.SERVED(null, today)}`, [orgId, personId]);
-  const [vp] = await query(
-    `SELECT design, image_url, image_meta FROM giving_pages WHERE org_id=? AND page_kind='volunteer' AND status='active'
-      ORDER BY published_at DESC NULLS LAST, updated_at DESC LIMIT 1`, [orgId]);
+  // The volunteer page's look and photo, from Money through the boot wiring (server/give/volunteerPageLook.js).
+  const vp = ctx.volunteerPageLook ? await ctx.volunteerPageLook(orgId) : { look: null, photo: null };
   return {
     today, first: String(person.name || "").trim().split(/\s+/)[0] || "there", recent, next: next || null,
-    yearHundredths: Number(year && year.h) || 0, yearShifts: Number(year && year.n) || 0,
+    yearHundredths: year.hundredths, yearShifts: year.shifts,
     thanksDay: recent[0] ? recent[0].date : (last && last.d) || null,
-    look: (vp && vp.design && vp.design.look) || null,
-    photo: vp && ASSET.test(String(vp.image_url || "")) ? vp.image_url : null,
+    look: vp.look, photo: vp.photo,
   };
 }
 

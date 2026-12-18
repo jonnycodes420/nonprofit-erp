@@ -644,8 +644,7 @@ async function signUp(orgId, slotId, personId, { source, groupId = null, who, no
                 COUNT(*) FILTER (WHERE status='waitlisted')::int AS waitlisted
            FROM volunteer_signups WHERE slot_id=?`, [slotId]);
     }
-    // DONOR-2: with its waitlist off, a full shift takes nobody more from a public page or the volunteer's own;
-    // staff may still waitlist by hand (a move must never cancel a place and then fail).
+    // DONOR-2: waitlist off, a full shift takes nobody more from a public page or the volunteer's own; staff may still waitlist by hand.
     const st = VS.slotState({ capacity: role ? role.needed : slot.capacity, confirmed: counts.confirmed, waitlisted: counts.waitlisted,
       waitlist: !(source === "public" || source === "self") || slot.waitlist !== false });
     if (st.closed) return { status: null, error: "closed" };
@@ -1747,8 +1746,7 @@ app.patch("/volunteer-hub/slots/:id", requireAuth, checkWriteAccess, wrap(async 
   if (!v.ok) return res.status(400).json({ error: "invalid", errors: v.errors, message: v.errors[0].message });
   const ps = VS.slotPageSettings(b);   // DONOR-2: the age and the three switches
   if (ps.errors.length) return res.status(400).json({ error: "invalid", errors: ps.errors, message: ps.errors[0].message });
-  if (req.audit) req.audit.before({ date: cur.date, startTime: cur.start_time, endTime: cur.end_time, name: cur.name, published: cur.published,
-    ...Object.fromEntries(Object.keys(ps.out).map(c => [c, cur[c]])) });
+  if (req.audit) req.audit.before({ date: cur.date, startTime: cur.start_time, endTime: cur.end_time, name: cur.name, published: cur.published, ...Object.fromEntries(Object.keys(ps.out).map(c => [c, cur[c]])) });
   const out = await withTransaction(async tx => {
     await queryTx(tx, "SELECT id FROM volunteer_slots WHERE id=? FOR UPDATE", [cur.id]);
     await runTx(tx, `UPDATE volunteer_slots SET date=?, start_time=?, end_time=?, capacity=?, notes=?, name=?, color=?, venue=?,
@@ -2004,8 +2002,7 @@ async function draftRemindersFor(orgId, today) {
         shift_when: `${dayWords(r.date)}, ${VS.timeRangeWords(r.start_time, r.end_time)}`,
         shift_where: [r.venue, r.location_detail].filter(Boolean).join(", ") },
       by: { id: "system:volunteer-reminders", name: "Steward, the day before a shift" },
-      // DONOR-2: a shift that asks for hours carries the volunteer's own link, in the draft staff send.
-      append: r.ask_hours ? `After your shift, log your hours here: ${await require("../server/volunteers/hoursLink").hoursLink(publicAppUrl(), orgId, r.person_id)}` : "" });
+      append: r.ask_hours ? `After your shift, log your hours here: ${require("../server/volunteers/hoursLink").hoursLink(publicAppUrl(), orgId, r.person_id, (await import("../shared/volunteerHours.js")).SELF_LOG_DAYS)}` : "" });   // DONOR-2: the volunteer's own link, in the draft staff send
     if (id) n++;
   }
   return n;

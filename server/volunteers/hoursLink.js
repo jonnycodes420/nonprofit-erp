@@ -15,10 +15,10 @@ function signVolunteerToken(orgId, personId, exp) {
   return Buffer.from(body).toString("base64url") + "." + sig;
 }
 
-// The whole link, good for shared/volunteerHours.js SELF_LOG_DAYS, as the profile's is.
-async function hoursLink(appUrl, orgId, personId, now = Date.now()) {
-  const { SELF_LOG_DAYS } = await import("../../shared/volunteerHours.js");
-  return `${appUrl}/volunteer/log?token=${signVolunteerToken(orgId, personId, now + SELF_LOG_DAYS * 86400000)}`;
+// The whole link, good for `days` days (shared/volunteerHours.js SELF_LOG_DAYS, which
+// the caller hands in, as the profile's link is).
+function hoursLink(appUrl, orgId, personId, days, now = Date.now()) {
+  return `${appUrl}/volunteer/log?token=${signVolunteerToken(orgId, personId, now + days * 86400000)}`;
 }
 
 module.exports = { signVolunteerToken, hoursLink };

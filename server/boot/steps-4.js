@@ -770,6 +770,7 @@ require("../../routes/volunteer").mount({
   escapeHtml, express, insertShift, orgToday, orgTz, query, requireAuth, run, uuid,
   volunteerSummary, wrap, markVolunteer, publicAppUrl, writeAuditLog, maybeStartJourneyFromServer,
   makeVolunteer, volunteerRecordSentence, checkVolunteerFields,
+  volunteerPageLook: orgId => require("../give/volunteerPageLook").volunteerPageLook(query, orgId),   // DONOR-2: the hours page wears the volunteer page's look
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 753
