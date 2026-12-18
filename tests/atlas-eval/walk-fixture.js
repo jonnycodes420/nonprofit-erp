@@ -43,7 +43,8 @@ async function build() {
 // What is true on `today`, from the rows alone. Money is a hard gift or its refund, of someone not in the trash, dated by today.
 function truth(today) {
   const live = new Map(ROWS.donors.filter(d => !d.deleted).map(d => [d.id, d]));
-  const money = GIFTS.filter(g => live.has(g.donor) && !CREDIT.test(g.type) && g.date <= today);
+  // FIX-66: an erased person's gifts are in no total (shared/numbers/countsInTotals.js); they are on the erased line only.
+  const money = GIFTS.filter(g => live.has(g.donor) && !live.get(g.donor).erased && !CREDIT.test(g.type) && g.date <= today);
   const sum = gs => gs.reduce((n, g) => n + g.cents, 0);
   const between = (from, to) => sum(money.filter(g => g.date >= from && g.date <= to));
   const y = +today.slice(0, 4) - (today.slice(5) < "07-01" ? 1 : 0), fy = { from: `${y}-07-01`, to: today }, last = { from: `${y - 1}-07-01`, to: `${y}-06-30` };
