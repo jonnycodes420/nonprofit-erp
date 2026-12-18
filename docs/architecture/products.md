@@ -10,7 +10,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
 | **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1097 | 147 |
-| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 355 | 99 |
+| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 356 | 99 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 311 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 191 | 59 |
 | **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 191 | 18 |
@@ -1108,7 +1108,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/billing/`: SignedAgreement.jsx
 - `client/src/components/connections/`: statementUpload.jsx
 - `client/src/components/finance/`: BooksMorning.jsx, FundBooks.jsx, FundCards.jsx, LedgerFoot.jsx, MergeFunds.jsx, PayoutLineWho.jsx, PostToBooks.jsx, TxnSplit.jsx
-- `client/src/components/page-layers/`: LayerSettingsPane.jsx, PageLayersTab.jsx, PrePublishList.jsx, pageCheck.js, pageTest.js, usePageLayers.js
+- `client/src/components/page-layers/`: BlockLookCanvas.jsx, LayerSettingsPane.jsx, PageLayersTab.jsx, PrePublishList.jsx, pageCheck.js, pageTest.js, usePageLayers.js
 - `client/src/components/profile/`: OfflinePlans.jsx, ReceiptsAndStatements.jsx
 - `client/src/components/publicPages/`: BrandPhotos.jsx, PublicPages.jsx, TemplatesView.jsx, YourPages.jsx, ppParts.jsx
 - `client/src/components/qbo/`: QboChecklist.jsx, SyncPreview.jsx
