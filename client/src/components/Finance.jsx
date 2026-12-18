@@ -30,8 +30,7 @@ import { budgetVarianceText, budgetMonthsElapsed } from "../lib/budgetWords";
 const BEHIND = T.gold700;
 import { orgTodayCivil } from "../lib/orgToday";
 import { RecurringView } from "./RecurringGiving";   // GIFTS-2: recurring giving is findable from Finance
-import MergeFunds from "./finance/MergeFunds";
-import WaitingToConfirm from "./finance/WaitingToConfirm";   // FIX-66 item 1   // TRUTH-3: funds are a managed list
+import MergeFunds from "./finance/MergeFunds"; import WaitingToConfirm from "./finance/WaitingToConfirm";   // TRUTH-3: funds are a managed list; FIX-66 item 1
 import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift can post, with Undo
 import { FinFundCards, Definitions4 } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
@@ -1275,8 +1274,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               fiscal) and collapses empty months into a single line instead of a
               wall of $0 bars. */}
           <SectionLabel>Monthly Breakdown · {summary?.monthlyLabel || ""}</SectionLabel>
-          {/* NUMBERS-13 item 1: the fleet saw November's net move while the gifts bar did not. Both were live; they count different rows. */}
-          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>Each month's income is every gift that counts in it, posted or not yet posted, and money logged by hand; less refunds and money out. A gift dated after today, or one nobody has confirmed, is in no month. Money in, by month counts the same gifts.</div>
+          <div data-testid="fin-breakdown-def" style={{ fontSize:12, color:T.ink3, margin:"-4px 0 12px" }}>{/* FIX-66: the same gifts as Money in, by month, so the two agree to the cent */}Each month's income is every gift that counts in it, posted or not yet posted, and money logged by hand; less refunds and money out. A gift dated after today, or one nobody has confirmed, is in no month. Money in, by month counts the same gifts.</div>
           {(() => {
             const months = summary?.monthly || [];
             const active = months.filter(m => m.income !== 0 || m.expense !== 0);

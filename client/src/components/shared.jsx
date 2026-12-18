@@ -944,8 +944,7 @@ export function Modal({
   width = 460, align = "center", zIndex = 400,
   backdrop = T.ink+"cc", blur = true,
   padding = "24px 26px", dialogStyle, overlayStyle,
-  className = "", dismissOnBackdrop = true, ariaLabel, dirty = false,
-  draft, draftPerson,   // FIX-66 item 5: a dialog that edits one record names it, so its draft is that record's (lib/formDraft.js)
+  className = "", dismissOnBackdrop = true, ariaLabel, dirty = false, draft, draftPerson,   // FIX-66: draft names the record (lib/formDraft.js)
 }) {
   const dialogRef = useRef(null);
   // THE OPENER IS CAPTURED DURING RENDER, NOT IN THE EFFECT. React applies a
