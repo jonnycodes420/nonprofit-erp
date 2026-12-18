@@ -6,8 +6,7 @@ import { DonorLink, RecordLink, useUrlWriter } from "./RecordLink";
 import { tabHref, urlParam, editTemplateHref } from "../lib/appUrls";
 import { offerUndo } from "./EditHistory";
 import { AutoSendSteps, SendingTomorrow, PauseAllSending } from "./AutoSend";   // AUTO-1
-import { countLabel } from "../../../shared/countWords.js";
-import { journeySpan, dayWord, giftBandWords, NEW_STEP_LABEL } from "../../../shared/journeyShape.js";   // POLISH-7: the one journey span; FLOWS-4: Day N
+import { touchesWords, dayWord, giftBandWords, NEW_STEP_LABEL } from "../../../shared/journeyShape.js";   // FIX-67: the one schedule line (span, touches); Day N = N days after the start
 import { JourneyDateFields } from "./JourneyDateFields";   // DATES-1
 import { JourneyBatches } from "./BulkJourney";   // DATES-1: undo a batch from the Donors list
 import { OlderTemplateNote } from "./OlderTemplateNote";   // POLISH-9
@@ -78,7 +77,7 @@ export function whenWord(step) {
     const unit = v === 1 ? String(t.unit || "days").replace(/s$/, "") : String(t.unit || "days");
     return `+${v} ${unit}`;
   }
-  return dayWord(d);   // FLOWS-4: Day N is start + (N-1), the one helper (journeyShape.js)
+  return dayWord(d);   // FIX-67: Day N is N days after the start, the one helper (journeyShape.js)
 }
 
 const fmtShort = iso => {
@@ -889,7 +888,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
 
   const touches = draft && draft.length
     // POLISH-6 (W-1107-Atlas-10X): the plural follows the number shown, through countWords ("1 touch over 1 week").
-    ? `${countLabel(draft.length, "touch", "touches")} over ${journeySpan(draft)}. `   // POLISH-7: the one span (journeyShape.js)
+    ? `${touchesWords(draft)} `   // FIX-67: the card's own line (journeyShape.touchesWords), never a count of its own
       + (current && current.autoSteps && current.autoSteps.length
         ? `${current.autoSteps.length === 1 ? "Step" : "Steps"} ${current.autoSteps.map(x => x + 1).join(" and ")} ${current.autoSteps.length === 1 ? "sends itself" : "send themselves"} on weekday mornings; nothing else is sent without you.`
         : "Nothing is sent without you.")
