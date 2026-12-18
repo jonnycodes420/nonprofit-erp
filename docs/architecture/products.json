@@ -2521,6 +2521,7 @@
       "lib/battery-lock.sh",
       "lib/bigSheet.js",
       "lib/bodyCrossProbe.js",
+      "lib/bootIndexes.js",
       "lib/browserClock.js",
       "lib/budget.js",
       "lib/busyNoticeLeg.js",

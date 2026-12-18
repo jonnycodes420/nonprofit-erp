@@ -83,12 +83,15 @@ let child = null;
     fetch(`${BASE}/test/slow-sql?s=60`, { headers: auth(t), signal: ac.signal }).catch(() => {});
     setTimeout(() => ac.abort(), 300);
   }
-  await sleep(150);
-  const peak = await sleeping();
+  // FIX-65: the peak is the most seen while the reads are open (sampled until they are abandoned at 300 ms), not one
+  // look at 150 ms: on a loaded laptop only 4 of the 20 had reached Postgres by then (17 Dec), and the jam was real.
+  const fired = performance.now();
+  let peak = 0;
+  while (performance.now() - fired < 300) { peak = Math.max(peak, await sleeping()); await sleep(20); }
   // FLAKE-3: the 8 s starts once every read is abandoned (300 ms), as the
   // header says. A /me sent at 150 ms waits, rightly, for the ten connections
   // the slow reads still hold (279 ms once in 30 on a busy laptop).
-  await sleep(250);
+  await sleep(Math.max(0, 400 - (performance.now() - fired)));
   const times = [];
   const until = performance.now() + 8000;
   while (performance.now() < until) {
@@ -125,16 +128,21 @@ let child = null;
   // The alert sends once an hour across processes (ops_alert_marks); clear this
   // scratch database's mark so a burst now would be said, and so seen.
   await q(`DELETE FROM ops_alert_marks WHERE hour_key LIKE '5xx_burst:%'`).catch(() => {});
+  // FIX-65: an abort lands after the read has already answered as often as not on a fast, warm machine (20 of 48
+  // abandoned on a laptop, 14 Dec), so §3 abandons in rounds of 48 until 25 reads really were abandoned (at most six
+  // rounds), instead of counting on one round's timing. The checks below are unchanged.
   const tries = [];
-  for (let i = 0; i < 24; i++) {
-    for (const path of ["/dashboard/today", "/groups/starters/lapsed"]) {
-      const ac = new AbortController();
-      tries.push(fetch(`${BASE}${path}`, { headers: auth(tc), signal: ac.signal }).catch(() => {}));
-      setTimeout(() => ac.abort(), 2 + (i % 12) * 4);
+  for (let round = 0; round < 6 && abandonedLines < 25; round++) {
+    for (let i = 0; i < 24; i++) {
+      for (const path of ["/dashboard/today", "/groups/starters/lapsed"]) {
+        const ac = new AbortController();
+        tries.push(fetch(`${BASE}${path}`, { headers: auth(tc), signal: ac.signal }).catch(() => {}));
+        setTimeout(() => ac.abort(), 2 + (i % 12) * 4);
+      }
+      await sleep(15);
     }
-    await sleep(15);
+    await Promise.all(tries); await sleep(1500);
   }
-  await Promise.all(tries); await sleep(1500);
   const whole = await fetch(`${BASE}/dashboard/today`, { headers: auth(tc) });
   ok("an unabandoned /dashboard/today still answers 200", whole.status === 200, whole.status);
   ok(`no unhandled rejection from an abandoned Home read (${unhandled - before})`, unhandled === before, err.slice(-600));
