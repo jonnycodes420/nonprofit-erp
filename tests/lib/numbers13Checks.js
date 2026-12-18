@@ -24,8 +24,11 @@ async function numbers13Checks({ orgId, get, q, agree, diffs, skip, today }) {
         FROM fin_transactions ft
         LEFT JOIN gifts g ON g.id = ft.gift_id AND g.org_id = ft.org_id
         LEFT JOIN donors d ON d.org_id = ft.org_id AND d.id = COALESCE(g.donor_id, ft.donor_id)
-       WHERE ft.org_id = $1 AND ft.date >= $2 AND ft.date <= $3 AND (d.id IS NULL OR d.deleted_at IS NULL)`,
-      [orgId, `${year}-01-01`, `${year}-12-31`]);
+       WHERE ft.org_id = $1 AND ft.date >= $2 AND ft.date <= $3 AND (d.id IS NULL OR d.deleted_at IS NULL)
+         -- FIX-66: the line of a gift that does not count (nobody confirmed it, its person erased, or not received yet) is in no figure
+         AND (g.id IS NULL OR ((g.amount_asked_at IS NULL OR g.amount_confirmed_at IS NOT NULL) AND (d.id IS NULL OR d.erased_at IS NULL)
+              AND GREATEST(COALESCE(g.scheduled_on, ''), LEFT(COALESCE(g.date, ''), 10)) <= $4))`,
+      [orgId, `${year}-01-01`, `${year}-12-31`, String(today).slice(0, 10)]);
     const rows = await get(`/finance/transactions?year=${year}`).catch(() => null);
     const LT = require("../../shared/numbers/ledgerTotals");
     const tot = Array.isArray(rows) ? LT.ledgerTotals(rows) : null;

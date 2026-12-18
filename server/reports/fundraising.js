@@ -574,7 +574,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6"
          FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
         -- NUMBERS-3 (D-8): a soft credit row is recognition, never a recent gift.
-        WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NUMBERS.money.MONEY("g")} ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 8`,
+        WHERE g.org_id = ? AND ${NUMBERS.money.LIVE("d")} AND ${NUMBERS.money.MONEY("g")} ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 8`,
       [orgId]
     ),
     fundraisingCampaignRows(orgId),

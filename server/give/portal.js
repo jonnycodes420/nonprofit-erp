@@ -739,7 +739,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
       const [sum] = await query(
         `SELECT COALESCE(SUM(g.amount),0) AS combined
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         WHERE g.org_id = ? AND d.household_id = ? AND d.deleted_at IS NULL AND ${NUMBERS.money.MONEY("g")}`,
+         WHERE g.org_id = ? AND d.household_id = ? AND ${NUMBERS.money.LIVE("d")} AND ${NUMBERS.money.MONEY("g")}`,
         [org.id, hh.id]);
       return { name: hh.name, combined: parseFloat(sum.combined) || 0 };
     })(),

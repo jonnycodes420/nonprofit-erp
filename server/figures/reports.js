@@ -30,7 +30,7 @@ module.exports = [
       sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(LEFT(g.date,10)) AS date, ROUND(${NMONEY.MONEY_SUM("g")}::numeric, 2) AS amount,
                    'Given in the earlier window' AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NMONEY.MONEY("g")} AND LEFT(g.date,10) >= ? AND LEFT(g.date,10) <= ?
+             WHERE g.org_id = ? AND ${NMONEY.LIVE("d")} AND ${NMONEY.MONEY("g")} AND LEFT(g.date,10) >= ? AND LEFT(g.date,10) <= ?
                ${p.firstYear ? FIRST_GIFT_IN("?", "?") : ""}
              GROUP BY d.id, d.name HAVING bool_or(${NMONEY.GIFT("g")})`,
       args: [orgId, p.from1, p.to1, ...(p.firstYear ? [p.from1, p.to1] : [])],
@@ -46,7 +46,7 @@ module.exports = [
       sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(LEFT(g.date,10)) AS date, ROUND(${NMONEY.MONEY_SUM("g")}::numeric, 2) AS amount,
                    'Given in the later window' AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${NMONEY.MONEY("g")} AND LEFT(g.date,10) >= ? AND LEFT(g.date,10) <= ?
+             WHERE g.org_id = ? AND ${NMONEY.LIVE("d")} AND ${NMONEY.MONEY("g")} AND LEFT(g.date,10) >= ? AND LEFT(g.date,10) <= ?
                AND EXISTS (SELECT 1 FROM gifts g1 WHERE g1.org_id = g.org_id AND g1.donor_id = g.donor_id AND ${NMONEY.GIFT("g1")}
                              AND LEFT(g1.date,10) >= ? AND LEFT(g1.date,10) <= ?)
                ${p.firstYear ? FIRST_GIFT_IN("?", "?") : ""}

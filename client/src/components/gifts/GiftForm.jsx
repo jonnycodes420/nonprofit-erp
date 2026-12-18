@@ -28,6 +28,9 @@ import { NEGATIVE_GIFT_SENTENCE } from "../../lib/amountCheck";   // INPUT-1
 import { useFormLeave } from "../../lib/formLeave";   // FORMS-1 item 1
 
 const TYPES = ["cash", "check", "credit_card", "stock", "in_kind", "matching", "other"];
+const UNCONFIRMED_SAYS = "For a gift that arrived from a sync and needs checking. It is saved on file and in no total until someone presses The amount is right.";
+// The role this browser signed in with; the server checks it again (FIX-66 item 2).
+const signedInAdmin = () => { try { return (JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role === "admin"; } catch { return false; } };
 
 export default function GiftForm({ mode = "create", form: f, setForm, pledges = [], giftCfDefs = [], pledgeCoverWords = null,
   saving = false, error = "", onSave, onCancel, moreOpen = false, setMoreOpen = () => {}, testid }) {
@@ -49,6 +52,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
   const amountSaid = error === NEGATIVE_GIFT_SENTENCE;   // INPUT-1: said under the Amount, not at the foot of the form
   // FORMS-1 item 1: Cancel, Escape, Back and a refresh ask before her typing goes (lib/formLeave.js).
   const { leave, guardProps } = useFormLeave(onCancel);
+  const isAdmin = signedInAdmin();
 
   return (
     <div data-testid={edit ? "gift-edit-form" : "dp-add-gift-form"} data-mode={mode} data-form-guard="" onKeyDown={guardProps.onKeyDown}
@@ -114,6 +118,12 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
           <PersonField label="Employer that will match it" value={f.match || null} onChange={pickPerson("match")} onTyped={typed("match")} compact={edit} testid={edit ? "gift-edit-match" : "gift-match-employer"} />
           <input value={f.matchAmount || ""} onChange={e => set({ matchAmount: e.target.value })} placeholder="Expected match (blank = same amount)" inputMode="decimal" style={inp} />
         </div>)}
+      {/* FIX-66 item 2: admin only, for orgs whose gifts arrive from a sync. The server refuses it for staff (giftUnconfirm.js). */}
+      {!edit && (moreOpen || hasExtras) && isAdmin && (
+        <label title={UNCONFIRMED_SAYS} style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer", marginBottom: 10 }}>
+          <input type="checkbox" checked={!!f.markUnconfirmed} onChange={e => set({ markUnconfirmed: e.target.checked })} data-testid="dp-gift-mark-unconfirmed" style={{ accentColor: T.greenDk, marginTop: 2 }} />
+          <span>Mark as unconfirmed<span style={{ display: "block", color: T.ink3, fontSize: 11.5 }}>{UNCONFIRMED_SAYS}</span></span>
+        </label>)}
       {((error && !amountSaid) || unpicked || problem) && <div role="alert" data-testid={tid + "-error"} style={{ fontSize: 12, color: T.ink, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "6px 10px", marginBottom: 8 }}>{(amountSaid ? "" : error) || unpicked || problem}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 12, flexWrap: "wrap" }}>
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>

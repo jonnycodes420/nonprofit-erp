@@ -19,7 +19,12 @@
 //                count toward nothing.
 //   erased       TRUTH-2: an erased person (anonymized) is counted nowhere a
 //                person is counted (people, givers, lapsed, LYBUNT, SYBUNT);
-//                their gifts stay in every money total, as anonymous gifts.
+//                FIX-66: and their gifts are in no money total (the named
+//                erased line only).
+//   counts       FIX-66: a gift counts in a total only when it is confirmed
+//                (no "Save anyway?" waiting for "The amount is right"),
+//                received (its date and its scheduled day on or before today)
+//                and its person is not deleted, a sample or erased.
 //   donors       TRUTH-2: in a span, the people with a hard-credit gift above
 //                zero dated in it. A $0 row or a refund makes nobody a donor.
 //   LYBUNT       TRUTH-2: a person with a hard-credit gift above zero dated in
@@ -103,9 +108,11 @@ function computeKey(rows, opts = {}) {
   // A gift counts when its person is live; a gift on nobody is in no screen's total.
   // TRUTH-6: a gift stored scheduled (dated after today) is money on its date,
   // not before. It is still on file (an export lists it): `scheduled` below.
-  const isScheduled = g => !!(g.scheduledOn && String(g.scheduledOn).slice(0, 10) > today);
+  // FIX-66: the day is the later of the scheduled day and the gift's own date, whatever door wrote it.
+  const isScheduled = g => !!((g.scheduledOn && String(g.scheduledOn).slice(0, 10) > today) || (/^\d{4}-\d{2}-\d{2}/.test(String(g.date || "")) && String(g.date).slice(0, 10) > today));
   const scheduledRows = (rows.gifts || []).filter(g => live.has(g.person) && !g.sample && isScheduled(g) && !isCreditType(g.type));
-  const gifts = (rows.gifts || []).filter(g => live.has(g.person) && !g.sample && !isScheduled(g))
+  // FIX-66: a gift counts only when confirmed, and only when its person is not erased.
+  const gifts = (rows.gifts || []).filter(g => live.has(g.person) && !live.get(g.person).erased && !g.sample && !isScheduled(g) && !g.unconfirmed)
     .map(g => ({ ...g, c: g.cents != null ? Number(g.cents) : cents(g.amount), d: day(g.date), credit: isCreditType(g.type) }));
   // FLOWS-11: FLOWS-9's rule in the key. A gift refunded in full (`rif`) is not a gift: it gives
   // nobody a gift count, a first or last gift, or a place among the givers. Money still nets it.

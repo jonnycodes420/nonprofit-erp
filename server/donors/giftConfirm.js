@@ -38,7 +38,7 @@ async function lineFor(query, orgId) {
     : p.gifts >= O.ORG_PATTERN && p.typicalCents > 0 ? `${O.ORG_TIMES} times your usual large gift of the last ${O.RECENT_YEARS} years (${usd(p.typicalCents)}: ${Math.round(O.TYPICAL * 100)} of every 100 gifts are that size or smaller)`
     : `Steward's first line, until you have ${O.ORG_PATTERN} gifts from the last ${O.RECENT_YEARS} years to compare with`;
   return { setCents: p.setCents, lineCents: p.line, typicalCents: p.typicalCents,
-    sentence: `When somebody types a gift of ${usd(p.line)} or more, Steward asks before it saves: ${how}. One very large gift does not move this amount. A gift saved that way counts in your totals, and no suggested ask uses it until someone confirms the amount on the person's Giving tab.` };
+    sentence: `When somebody types a gift of ${usd(p.line)} or more, Steward asks before it saves: ${how}. One very large gift does not move this amount. A gift saved that way is on file and in no total or suggested ask until someone confirms the amount on the person's Giving tab.` };
 }
 
 function mount(ctx) {
@@ -69,10 +69,11 @@ function mount(ctx) {
           [who.id, who.name, g.id, orgId]);
         if (now) await require("./giftSignals").changed(orgId, "confirmed", null, now, who);
       });
-      await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form", recalc: false })
+      // FIX-66: a confirmed gift starts counting in every total (countsInTotals.js), so the stored totals recompute.
+      await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form" })
         .catch(e => console.error("[gift-confirm] after-change:", e.message));
     }
-    res.json({ id: g.id, confirmed: true, sentence: `${g.name}'s ${amount} gift is confirmed. It counts in their suggested ask from now on.` });
+    res.json({ id: g.id, confirmed: true, sentence: `${g.name}'s ${amount} gift is confirmed. It counts in every total and in their suggested ask from now on.` });
   }));
 }
 

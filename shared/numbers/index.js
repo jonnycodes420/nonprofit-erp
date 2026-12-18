@@ -8,6 +8,8 @@ module.exports = {
   orderFigures: require("./orderFigures"),   // ORDER-1
   money: require("./money"),
   allGifts: require("./allGifts"),
+  countsInTotals: require("./countsInTotals"),
+  unpostedGifts: require("./unpostedGifts"),
   ledgerSpan: require("./ledgerSpan"),   // POLISH-14: the ledger in a span (the board pack)   // POLISH-14: every gift on file, dated or not
   lifetime: require("./lifetime"),
   pipeline: require("./pipeline"),   // LEDGER-1: the Major Gifts pipeline, counted once

@@ -2563,6 +2563,8 @@
       "lib/equivalenceSnap.js",
       "lib/erase2Fixture.js",
       "lib/fix64Checks.js",
+      "lib/fix66Checks.js",
+      "lib/fix66Section.js",
       "lib/flows11Checks.js",
       "lib/flows14Checks.js",
       "lib/flows18Checks.js",

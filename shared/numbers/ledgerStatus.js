@@ -27,7 +27,7 @@ const STATUS = (g = "g", fyFrom = "?") => `CASE WHEN ${POSTED(g)} THEN 'posted' 
 // are in the bucket's dollars, netting to $0, so the dollars foot while the count drops), a gift scheduled for a
 // later date (not money until its day, scheduled.js), and a gift of a person in Trash (TRASH-1). Buckets plus
 // those three are every gift on file: a hard-credit row above $0, the way an import counts what it brought in.
-const LEAVES_OUT = " Not in it: gifts refunded in full, gifts scheduled for a later date, and gifts of people in Trash, each counted beside the three.";
+const LEAVES_OUT = " Not in it: gifts refunded in full, gifts scheduled for a later date, gifts waiting to confirm, and gifts of erased people or people in Trash, each counted beside the three.";
 const SENTENCES = {
   posted: "Gifts the ledger carries: each posted as revenue to its fund." + LEAVES_OUT,
   waiting: "Gifts recorded in Steward that have not posted yet. Each posts with its deposit." + LEAVES_OUT,
@@ -41,28 +41,39 @@ const SENTENCES = {
 const { NOT_CREDIT } = require("../../server/money/creditTypes");
 const { SCHEDULED } = require("./scheduled");
 const ON_FILE = (g = "g") => `(${NOT_CREDIT(g)} AND ${g}.amount > 0)`;
+// FIX-66 item 1 (countsInTotals.js): two more kinds count in no bucket, each named here so the foot still foots:
+//   erased       its person was erased (the named erased line), not in Trash
+//   unconfirmed  nobody has confirmed its amount (Waiting to confirm), due, its person counting
+const { UNCONFIRMED } = require("./giftCheck");
 const OUTSIDE = {
-  trash: (g = "g", d = "d") => `(${ON_FILE(g)} AND NOT ${LIVE(d)})`,
+  trash: (g = "g", d = "d") => `(${ON_FILE(g)} AND ${d}.deleted_at IS NOT NULL)`,
+  erased: (g = "g", d = "d") => `(${ON_FILE(g)} AND ${d}.deleted_at IS NULL AND ${d}.erased_at IS NOT NULL)`,
   scheduled: (g = "g", d = "d") => `(${ON_FILE(g)} AND ${LIVE(d)} AND ${SCHEDULED(g)})`,
+  unconfirmed: (g = "g", d = "d") => `(${ON_FILE(g)} AND ${LIVE(d)} AND NOT ${SCHEDULED(g)} AND ${UNCONFIRMED(g)})`,
   refunded: (g = "g", d = "d") => `(${ON_FILE(g)} AND ${LIVE(d)} AND ${MONEY(g)} AND ${g}.refunded_in_full IS TRUE)`,
 };
-const OUTSIDE_KINDS = ["refunded", "scheduled", "trash"];
+const OUTSIDE_KINDS = ["refunded", "scheduled", "unconfirmed", "erased", "trash"];
 // HONEST-7 item 3 (fleet: "gifts.csv 291 against ... 287 posted"): what one row of a whole-org gift file is, by the
 // rules above, so the Your Data zip's README foots its gifts.csv to Finance's Posted (shared/numbers/exportFooting.js).
 // `d` may be missing (a gift whose person row is gone). People in Trash are never in that file.
 const FILE_KIND = (g = "g", d = "d") => `(CASE WHEN NOT ${NOT_CREDIT(g)} THEN 'credit' WHEN ${g}.amount < 0 THEN 'refund' WHEN ${g}.amount = 0 THEN 'zero'
-  WHEN ${d}.id IS NULL THEN 'no_person' WHEN ${SCHEDULED(g)} THEN 'scheduled' WHEN ${g}.refunded_in_full IS TRUE THEN 'refunded'
+  WHEN ${d}.id IS NULL THEN 'no_person' WHEN ${d}.erased_at IS NOT NULL THEN 'erased' WHEN ${SCHEDULED(g)} THEN 'scheduled'
+  WHEN ${UNCONFIRMED(g)} THEN 'unconfirmed' WHEN ${g}.refunded_in_full IS TRUE THEN 'refunded'
   WHEN ${POSTED(g)} THEN 'posted' ELSE 'waiting' END)`;
 const OUTSIDE_SENTENCES = {
   refunded: "Gifts refunded in full. The gift and its refund are both in the buckets' dollars, netting to $0, so the gift is in no bucket's count.",
   scheduled: "Gifts dated after today. Each counts from its date, and then lands in Waiting to post.",
   trash: "Gifts of people in Trash. They count toward nothing until the person is restored.",
+  unconfirmed: "Gifts nobody has confirmed yet (Waiting to confirm). Each counts once someone presses \"The amount is right\" on it.",
+  erased: "Gifts of people who were erased. The money stays on file, on the named erased line only.",
 };
 const count = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const OUTSIDE_WORDS = {
   refunded: n => `${count(n, "gift", "gifts")} refunded in full (${n === 1 ? "its refund takes it" : "their refunds take them"} to $0)`,
   scheduled: n => `${count(n, "gift", "gifts")} scheduled for a later date`,
   trash: n => `${count(n, "gift", "gifts")} of ${n === 1 ? "a person" : "people"} in Trash`,
+  unconfirmed: n => `${count(n, "gift", "gifts")} waiting to confirm`,
+  erased: n => `${count(n, "gift", "gifts")} of erased people`,
 };
 // The line under the three: what they hold, what is beside them, and every gift on file.
 function footOf(inBuckets, outside) {

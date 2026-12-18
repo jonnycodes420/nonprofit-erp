@@ -259,6 +259,8 @@ export const FIGURE_MODULES = {
   "server/numbers/numberCheck.js": "the nightly check of every org's numbers",
   "server/numbers/screenTotals.js": "the totals a screen reads, each asked of the modules above",
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
+  "shared/numbers/unpostedGifts.js": "counted gifts the ledger does not carry yet, by month (Monthly Breakdown and revenue)",
+  "shared/numbers/countsInTotals.js": "whether a gift counts in a total: confirmed, received, not undone, its person not erased; the Waiting to confirm line",
   "shared/numbers/amount.js": "reads an amount from text, to the cent",
   "shared/numbers/migrationLedger.js": "an import's gifts as they stand now, for its verification sheet",
   "shared/numbers/migrationSheet.js": "a verification sheet's lines: the old system's number, Steward's, and the named parts between",

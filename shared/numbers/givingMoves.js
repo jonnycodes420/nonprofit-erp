@@ -6,7 +6,7 @@
 // foot to "Ahead of or behind last year" (figure giving-difference) to the cent. The gifts are the `gifts` source's own
 // rows (money.js MONEY); first gift ever is firstGift.js. The figure source is server/reports/movesSource.js.
 "use strict";
-const { MONEY } = require("./money");
+const { MONEY, LIVE } = require("./money");
 const { FIRST_DATE } = require("./firstGift");
 
 const MOVES = {
@@ -27,7 +27,7 @@ function givingMovesSql(orgId, p) {
                          COALESCE(SUM(g.amount) FILTER (WHERE ${span}), 0) AS cur, COALESCE(SUM(g.amount) FILTER (WHERE ${span}), 0) AS prev,
                          COUNT(*) FILTER (WHERE ${span}) AS n_cur, COUNT(*) FILTER (WHERE ${span}) AS n_prev
                     FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                   WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${MONEY("g")} AND ((${span}) OR (${span}))
+                   WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND ((${span}) OR (${span}))
                    GROUP BY d.id, d.name, d.org_id) x
            WHERE ${MOVES[p.kind].where}`,
     args: [p.from, p.from, p.to, p.prevFrom, p.prevTo, p.from, p.to, p.prevFrom, p.prevTo, orgId, p.from, p.to, p.prevFrom, p.prevTo],

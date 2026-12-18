@@ -102,12 +102,14 @@ const GIFT_KIND_WORDS = {
   waiting: k => `${n(k, "gift", "gifts")} not posted yet (Waiting to post, or History only)`,
   refunded: k => `${n(k, "gift", "gifts")} refunded in full`,
   scheduled: k => `${n(k, "gift", "gifts")} scheduled for a later date`,
+  unconfirmed: k => `${n(k, "gift", "gifts")} waiting to confirm (in no total yet)`,
+  erased: k => `${n(k, "gift", "gifts")} of erased people (on the erased line, in no total)`,
   refund: k => n(k, "refund (a row below zero)", "refunds (rows below zero)"),
   zero: k => n(k, "$0 row", "$0 rows"),
   credit: k => `${n(k, "soft or matching credit row", "soft or matching credit rows")} (recognition, never money)`,
   no_person: k => `${n(k, "gift", "gifts")} whose person record is gone`,
 };
-const GIFT_KINDS = ["posted", "waiting", "refunded", "scheduled", "refund", "zero", "credit", "no_person"];
+const GIFT_KINDS = ["posted", "waiting", "refunded", "scheduled", "unconfirmed", "erased", "refund", "zero", "credit", "no_person"];
 // SAFE-8 item 4: `erasedLeftOut` people were erased and are in no file; their gifts are in gifts.csv as anonymous gifts.
 function zipFooting({ donors = [], gifts = [], erasedLeftOut = 0 } = {}) {
   const everyone = donors.filter(d => !d.erased_at && !d.archived_at).length;
@@ -125,7 +127,7 @@ function zipFooting({ donors = [], gifts = [], erasedLeftOut = 0 } = {}) {
   const giftsLine = `gifts.csv: ${n(gifts.length, "row", "rows")}${gParts.length ? `: ${listWords(gParts)}` : ""}. Gifts of people in Trash are not in it. The Counts as column says which each row is.`;
   return { donorsLine, giftsLine, everyone, archived, erased, erasedLeftOut, byKind: by };
 }
-const GIFT_KIND_LABEL = { posted: "Posted gift", waiting: "Gift not posted yet", refunded: "Gift refunded in full", scheduled: "Scheduled gift",
+const GIFT_KIND_LABEL = { posted: "Posted gift", waiting: "Gift not posted yet", refunded: "Gift refunded in full", scheduled: "Scheduled gift", unconfirmed: "Gift waiting to confirm", erased: "Gift of an erased person",
   refund: "Refund", zero: "$0 row", credit: "Soft or matching credit", no_person: "Gift, person record gone" };
 
 module.exports = { giftFileFooting, donorFileFooting, csvRecordCount, zipFooting, GIFT_KIND_LABEL };

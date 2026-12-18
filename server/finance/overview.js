@@ -118,7 +118,7 @@ async function finFigure(orgId, key, { from, to }, rows = false) {
     const GIFTS = `SELECT g.id, g.date, g.amount, g.type, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund FROM gifts g
          JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
          LEFT JOIN fin_funds f ON f.id=g.fund_id
-        WHERE g.org_id=? AND d.deleted_at IS NULL AND ${NUM.money.MONEY("g")}
+        WHERE g.org_id=? AND ${NUM.money.LIVE("d")} AND ${NUM.money.MONEY("g")}
           AND g.date IS NOT NULL AND g.date <> '' AND g.date >= ? AND g.date <= ?`;
     const r = rows
       ? await query(`SELECT * FROM (${GIFTS} UNION ALL ${NOT_GIFT}) x ORDER BY x.date DESC NULLS LAST, x.id LIMIT 2000`, [orgId, from, to, orgId, from, to])
@@ -180,7 +180,7 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
             -- TRUTH-6 (W-1107-Donors-21X): gifts by the one rule (giftCount.js), never every row; a split gift is one row.
             COUNT(*) FILTER (WHERE ${NUM.giftCount.COUNTED("g")})::int AS n
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-      WHERE g.org_id=? AND d.deleted_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+      WHERE g.org_id=? AND ${NUM.money.LIVE("d")} AND g.date IS NOT NULL AND g.date <> ''
         AND g.date >= ? AND g.date <= ? AND ${NUM.money.MONEY("g")}
       GROUP BY 1
       UNION ALL
@@ -214,7 +214,7 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
             COUNT(*) FILTER (WHERE COALESCE(g.fund_id,'')='' AND g.import_id IS NOT NULL)::int imported,
             ${NUM.money.MONEY_CENTS("g")} all_cents
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-      WHERE g.org_id=? AND d.deleted_at IS NULL AND ${NUM.money.MONEY("g")}   -- NUMBERS-5: credit rows are not giving
+      WHERE g.org_id=? AND ${NUM.money.LIVE("d")} AND ${NUM.money.MONEY("g")}   -- NUMBERS-5: credit rows are not giving
         AND g.date >= (${TODAY("g.org_id")} - 365)::text`, [orgId]);
   if (noFund.n) {
     const share = Number(noFund.all_cents) > 0 ? Number(noFund.cents) / Number(noFund.all_cents) : 0;
@@ -312,7 +312,7 @@ app.get("/finance/overview/rows", requireAuth, wrap(async (req, res) => {
     const rows = await query(
       `SELECT g.id, g.date, g.amount, g.type, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who
          FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-        WHERE g.org_id=? AND d.deleted_at IS NULL AND COALESCE(g.fund_id,'')='' AND ${NUM.money.MONEY("g")}
+        WHERE g.org_id=? AND ${NUM.money.LIVE("d")} AND COALESCE(g.fund_id,'')='' AND ${NUM.money.MONEY("g")}
           AND g.date >= (${TODAY("g.org_id")} - 365)::text
         ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 2000`, [orgId]);
     const total = rows.reduce((a, r) => a + Math.round(Number(r.amount) * 100), 0);
@@ -403,7 +403,7 @@ app.get("/finance/overview/month", requireAuth, wrap(async (req, res) => {
   const m = String(req.query.month || "");
   if (!/^\d{4}-\d{2}$/.test(m)) return res.status(400).json({ error: "bad_month" });
   const rows = await query(
-    `SELECT g.id, g.date, g.amount, g.type, g.refunded_in_full, ${NUM.scheduled.SCHEDULED("g")} AS scheduled, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund
+    `SELECT g.id, g.date, g.amount, g.type, g.refunded_in_full, g.amount_asked_at, g.amount_confirmed_at, d.erased_at, ${NUM.scheduled.SCHEDULED("g")} AS scheduled, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS who, f.name AS fund
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
        LEFT JOIN fin_funds f ON f.id=g.fund_id
       WHERE g.org_id=? AND d.deleted_at IS NULL AND substring(g.date from 1 for 7) = ?
@@ -442,7 +442,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
      SELECT gf.fund_id, 'donor', ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")}, ${NUM.fundLines.LINES_CENTS("gf")}
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
        JOIN ${NUM.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id   -- GIFTS-2
-      WHERE g.org_id=? AND gf.fund_id IS NOT NULL AND d.deleted_at IS NULL AND ${NUM.money.MONEY("g")}
+      WHERE g.org_id=? AND gf.fund_id IS NOT NULL AND ${NUM.money.LIVE("d")} AND ${NUM.money.MONEY("g")}
       GROUP BY 1,2,3
       UNION ALL
      SELECT ft.fund_id, 'ledger', ft.vendor_donor, COALESCE(SUM(ROUND(ft.amount*100)),0)::bigint

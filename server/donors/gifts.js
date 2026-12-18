@@ -116,7 +116,10 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     const ask = await GA.askBeforeGift(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, date: normalizeGiftDate(date),
       answers: GA.answersOf(req.body), replayKey: req.body.idempotencyKey, ask: { onFile: req.body.askIfOnFile === true } });
     if (ask) return res.status(409).json(ask); }
-  const amountAsked = await GA.savedAnyway(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, answers: GA.answersOf(req.body) });   // HONEST-16
+  // FIX-66 item 2: an admin's "Mark as unconfirmed" (More, on Record a gift) saves the gift outside every total.
+  const unconfirm = await require("./giftUnconfirm").markFromForm(req);
+  if (unconfirm.refused) return res.status(unconfirm.refused.status).json(unconfirm.refused.body);
+  const amountAsked = unconfirm.marked || await GA.savedAnyway(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, answers: GA.answersOf(req.body) });   // HONEST-16
 
   // Optional fund designation (the client's "Finance Fund" selector). Validated
   // org-scoped so a foreign fund id can't be pinned onto this gift's ledger row.
