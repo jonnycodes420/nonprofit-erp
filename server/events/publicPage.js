@@ -100,7 +100,8 @@ app.get("/e/:slug", donateLimiter, wrap(async (req, res) => {
   // sells nothing: checkout below still refuses without Stripe.
   const EXP = require("../give/examplePage");
   if (!(await FT.pageState(query, e.org_id, e.id)).open && await EXP.isDemo(query, e.org_id)) {
-    const html = await eventPageHtml(e, req.query || {});
+    const html = await eventPageHtml(e, req.query || {}, { example: EXP.EXAMPLE_EVENT });
+    if (html.includes('data-testid="event-example"')) return res.send(html);   // DONOR-2: a look draws the note itself
     const note = `<div class="card" data-testid="event-example" role="note"><p style="margin:0">${PPG.escapeHtml(EXP.EXAMPLE_EVENT)}</p></div>`;
     const at = html.indexOf('<div class="card"');
     return res.send(at < 0 ? html : html.slice(0, at) + note + html.slice(at));
@@ -312,11 +313,15 @@ app.post("/e/:slug/register", donateLimiter, express.urlencoded({ extended: fals
     return res.status(400).send(evPage({ title: "Almost", brand, body:
       `<div class="card"><div class="err">A name and an email, so they know who is coming and how to reach you.</div>${back}</div>` }));
   }
+  // DONOR-2: a look's form names its ticket as q_<level id>; Classic's as levelId (server/events/ticketPick.js).
+  const pick = require("./ticketPick").pickTicket(req.body);
+  if (pick.error) return res.status(400).send(evPage({ title: "Almost", brand, body:
+    `<div class="card"><div class="err">${esc(pick.error)}</div>${back}</div>` }));
   const [level] = await query("SELECT * FROM event_levels WHERE id=? AND event_id=? AND org_id=? AND retired_at IS NULL",
-    [String(req.body?.levelId || ""), e.id, e.org_id]);
+    [pick.levelId, e.id, e.org_id]);
   if (!level) return res.status(400).send(evPage({ title: "Almost", brand, body:
     `<div class="card"><div class="err">That option is no longer available.</div>${back}</div>` }));
-  const qty = Math.min(EV.MAX_QTY, Math.max(1, parseInt(req.body?.quantity, 10) || 1));
+  const qty = Math.min(EV.MAX_QTY, Math.max(1, parseInt(pick.quantity, 10) || 1));
   // EVENTS-4: a free ticket registers now, with no payments and no gift, through
   // the one registration writer (capacity checked there).
   if (FT.isFree(level)) {

@@ -56,6 +56,7 @@ const MODULES = [
   "../server/memberships/giftDeleteAsk",   // SAFE-4 item 2
   "../server/give/p2pSwitch",   // SAFE-4 item 3
   "../server/give/publicPages",   // DONOR-1: every public page in one place
+  "../server/give/volunteerEntry",   // DONOR-2: the Volunteers screen's two pages and its decision
   "../server/donors/interactions",
   "../server/donors/people",
   "../server/donors/records",
@@ -92,6 +93,7 @@ const MODULES = [
   "../server/receipts/letters",   // LETTERS-1
   "../server/org/switchOrg",   // ACCESS-1
   "../server/events/eventRemoval",   // WALKB-2
+  "../server/events/pageLook",   // DONOR-2: an event page's look and layers
   "../server/donors/recordsGapRoute",   // FLOWS-10: Billing's records gap
   "../server/donors/fieldHistory",   // DATA-1 item 4: a field's history on the profile
   "../server/donors/listPins",   // DATA-1 item 5: the donors list's pinned tabs
@@ -125,6 +127,7 @@ routers.r0.use(require("../server/outreach/thanks").routers.r0);
 routers.r0.use(require("../server/donors/gifts").routers.r0);
 routers.r1.use(require("../server/org/me").routers.r1);
 routers.r1.use(require("../server/give/publicPages").routers.r1);   // DONOR-1: Public pages, Templates, Brand and photos
+routers.r1.use(require("../server/give/volunteerEntry").routers.r1);   // DONOR-2: GET /public-pages/volunteers
 routers.r1.use(require("../server/org/menu").routers.r1);   // NAV-1 (menu)
 routers.r1.use(require("../server/org/morningEmail").routers.r1);   // TIDY-1: preview and test the morning email
 routers.r1.use(require("../server/org/routes").routers.r1);
@@ -181,6 +184,7 @@ routers.r1.use(require("../server/events/eventGifts").routers.r1);   // GIFTS-1
 routers.r1.use(require("../server/donors/recordsGapRoute").routers.r1);   // FLOWS-10 item 14
 routers.r1.use(require("../server/donors/fieldHistory").routers.r1);   // DATA-1 item 4
 routers.r1.use(require("../server/events/eventRemoval").routers.r1);   // WALKB-2: delete or archive, above the event routes
+routers.r1.use(require("../server/events/pageLook").routers.r1);   // DONOR-2: the event page's look, layers and check
 routers.r1.use(require("../server/volunteers/shiftRules").routers.r1);   // STALE-2: a bare draft shift deletes
 routers.r1.use(require("../server/events/routes").routers.r1);
 routers.r1.use(require("../server/events/publicPage").routers.r1);

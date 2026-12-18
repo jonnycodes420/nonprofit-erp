@@ -290,6 +290,9 @@ async function validateWidget(raw, orgId) {
         return { error: "Unknown widget type." };
     }
   } catch (e) { return { error: e.message }; }
+  // DONOR-2: a block hidden in Layers stays on the page, dimmed in the tree, and
+  // is left out of every render by resolveWidgetsPublic.
+  if (raw.hidden === true) w.hidden = true;
   return { widget: w };
 }
 

@@ -831,7 +831,7 @@ async function resolveOrgBrandTheme(orgId) {
   const rows = await query(
     `SELECT o.name, o.legal_name, o.logo_data AS org_logo,
             ps.display_name, ps.primary_color, ps.accent_color, ps.button_color,
-            ps.background_tint, ps.type_pairing, ps.card_style,
+            ps.background_tint, ps.type_pairing, ps.card_style, ps.brand_ground, ps.logo_light_url, ps.contact_email,
             ps.logo_data AS ps_logo_data, ps.logo_url AS ps_logo_url
        FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id
       WHERE o.id = ?`, [orgId]);
@@ -851,6 +851,10 @@ async function resolveOrgBrandTheme(orgId) {
     logoDataUri, logoAbsUrl,
     displayName,
     legalName: r.legal_name || r.name || displayName,
+    // DONOR-2: the brand as stored, for a page drawn in a look (server/public/lookHtml.js lookOrg).
+    stored: { display_name: r.display_name || null, primary_color: r.primary_color || null, accent_color: r.accent_color || null,
+              button_color: r.button_color || null, background_tint: r.background_tint || null, brand_ground: r.brand_ground || null,
+              logo: r.ps_logo_url || r.ps_logo_data || r.org_logo || null, logo_light_url: r.logo_light_url || null, contact_email: r.contact_email || null },
   };
 }
 // SPLIT-2 end

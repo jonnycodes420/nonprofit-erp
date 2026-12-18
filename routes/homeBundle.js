@@ -57,6 +57,7 @@ const HOME_READS = new Set([
   "/finance/accounts", "/finance/summary", "/finance/overview",
   // LEDGER-3: Finance's Post to the books card (a plain GET; it writes nothing).
   "/finance/ledger-post", "/qbo/morning",   // BOOKS-1: the QuickBooks card on Finance
+  "/public-pages/volunteers", "/volunteer-hub/counts", "/volunteer-hub/opportunities", "/volunteer-hub/recruitment",   // DONOR-2: Volunteers' first reads (pageReads.js). Plain GETs.
 ]);
 const MAX_READS = 40;
 // At most this many run at once for one bundle, so one person's Home cannot

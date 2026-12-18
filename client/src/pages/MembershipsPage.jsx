@@ -51,6 +51,25 @@ function deductibleSentence(l) {
     : "All of it is tax-deductible.";
 }
 
+// THE ONE JOIN (DONOR-2: the card here and the level cards of a page in a look
+// both call this). The server prices the level; Stripe takes the money; the
+// webhook writes the membership and the gift through recordGift. Resolves to
+// null once the page is leaving for Stripe, or to the checkout URL when a frame
+// was refused the top window and the person must tap through.
+export async function joinMembership({ orgSlug, level, firstName, lastName, email, autoRenew }) {
+  const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ membershipLevelId: level.id, firstName: String(firstName).trim(), lastName: String(lastName).trim(), email: String(email).trim(),
+      frequency: autoRenew && level.autoRenewFrequency ? level.autoRenewFrequency : "once", backTo: hostPage() || undefined }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
+  if (!framed()) { window.location.href = j.url; return null; }
+  try { window.top.location.href = j.url; } catch { /* the browser refused: the caller shows the link */ }
+  // Navigating the top unloads this frame. If we are still here, the browser held it.
+  await new Promise(res => setTimeout(res, 1500));
+  return j.url;
+}
+export { fmtPrice, deductibleSentence, RENEW_WORD };
+
 export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, closed = false }) {
   const [open, setOpen] = useState(false);
   const [firstName, setFirstName] = useState(prefill?.firstName || "");
@@ -79,15 +98,8 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
     }
     setBusy(true); setErr("");
     try {
-      const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ membershipLevelId: l.id, firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(),
-          frequency: autoRenew && l.autoRenewFrequency ? l.autoRenewFrequency : "once", backTo: hostPage() || undefined }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || "Something went wrong.");
-      if (!framed()) { window.location.href = j.url; return; }
-      try { window.top.location.href = j.url; } catch { /* the browser refused: the link below */ }
-      // Navigating the top unloads this frame. If we are still here, the browser held it.
-      setTimeout(() => { setManual(j.url); setBusy(false); }, 1500);
+      const held = await joinMembership({ orgSlug, level: l, firstName, lastName, email, autoRenew });
+      if (held) { setManual(held); setBusy(false); }
     } catch (e2) { setErr(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   }
 

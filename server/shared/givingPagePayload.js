@@ -309,7 +309,9 @@ async function fundraiserPerson(orgId, name, cleanEmail, who) {
     [personId, orgId, name, cleanEmail, who.id, who.name]);
   return personId;
 }
-return { fundraiserPerson, generateEditToken, givingPagePublicPayload, gpOrgSql, gpPageSql, p2pTeamBoard, uniquePeerFundraiserSlug };
+// DONOR-2: a membership or volunteer page's look, for the Core public read (server/org/publicPages.js).
+const blockPageLook = (orgId, page) => require("../give/blockPageLook").blockPageLook({ query, gpOrgSql }, orgId, page);
+return { blockPageLook, fundraiserPerson, generateEditToken, givingPagePublicPayload, gpOrgSql, gpPageSql, p2pTeamBoard, uniquePeerFundraiserSlug };
 }
 
 module.exports = { mount };

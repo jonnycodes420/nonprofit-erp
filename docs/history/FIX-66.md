@@ -52,4 +52,4 @@ Two surfaces that disagree by a few dollars are usually reading two tables (gift
 - The ask floor rounds up to a whole dollar, so a floored ask never reads "$375.50"; a household's says "the Okafor
   household's last twelve months", not "household's their".
 - An erased person's Last contact was "0 days" once a calendar meeting they were on had started: a clock-dependent red
-  on main's code too, found here because CI ran in the evening.
+  on main's code too. Main fixed it at the source the same day (#833, `meetings.js` conversationsWith), so this build adds nothing there.

@@ -65,6 +65,9 @@ export function normalizeDesign(raw) {
     ...(d.look !== undefined ? { look: d.look } : {}),
     ...(d.lookWords !== undefined ? { lookWords: d.lookWords } : {}),
     ...(d.photos !== undefined ? { photos: d.photos } : {}),
+    // DONOR-2: the page's layers (order and what is hidden), carried as given and
+    // normalized by the server where the look is (shared/pageLayers.js).
+    ...(d.layers !== undefined ? { layers: d.layers } : {}),
   };
 }
 

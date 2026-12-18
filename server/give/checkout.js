@@ -869,13 +869,16 @@ app.post("/e/:slug/checkout", donateLimiter, express.urlencoded({ extended: fals
   const parts = name.split(/\s+/);
   const back = msg => res.redirect(303, `/e/${encodeURIComponent(ev.public_slug)}?problem=${encodeURIComponent(String(msg).slice(0, 200))}`);
   if (!name || !email.includes("@")) return back("A name and an email, so they know who is coming and how to reach you.");
+  // DONOR-2: a look's form names its ticket as q_<level id>; Classic's as levelId (server/events/ticketPick.js).
+  const pick = require("../events/ticketPick").pickTicket(req.body);
+  if (pick.error) return back(pick.error);
   // FIX-7 Part 2 — THE LEVEL MUST BELONG TO THE EVENT IN THE SLUG. donateHandler
   // scopes a ticket level to the ORG, which is the tenancy wall and holds; but
   // the page somebody is standing on names ONE event, and a level id from
   // another of the org's events would have been sold through it. Scoped here,
   // the same way POST /e/:slug/register and /e/:slug/waitlist already do it.
   const [lvl] = await query("SELECT id, kind, price FROM event_levels WHERE id=? AND event_id=? AND org_id=? AND retired_at IS NULL",
-    [String(req.body?.levelId || ""), ev.id, ev.org_id]);
+    [pick.levelId, ev.id, ev.org_id]);
   if (!lvl) return back("That option is no longer available.");
   // EVENTS-4: a free ticket has nothing to pay; it registers (307 keeps the form).
   if (require("../events/freeTickets").isFree(lvl)) return res.redirect(307, `/e/${encodeURIComponent(ev.public_slug)}/register`);
@@ -885,8 +888,8 @@ app.post("/e/:slug/checkout", donateLimiter, express.urlencoded({ extended: fals
     body: {
       firstName: parts[0], lastName: parts.slice(1).join(" ") || parts[0], email,
       amount: "1", frequency: "once", coverFees: false,
-      eventLevelId: String(req.body?.levelId || ""),
-      quantity: String(req.body?.quantity || "1"),
+      eventLevelId: pick.levelId,
+      quantity: pick.quantity,
       guests: String(req.body?.guests || ""),
       dietary: String(req.body?.dietary || ""),
     },

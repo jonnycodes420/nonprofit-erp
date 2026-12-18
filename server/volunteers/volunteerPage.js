@@ -96,7 +96,13 @@ async function pageData(orgId, widgets = []) {
   const [opps, slots] = await Promise.all([
     query(`SELECT id, name, description, location, commitment, skills, requires_waiver, requires_background_check
              FROM volunteer_opportunities WHERE org_id = ? AND archived_at IS NULL AND is_public = TRUE ORDER BY name, id`, [orgId]),
+    // DONOR-2: the shift's own page settings, and whether it repeats weekly (a
+    // copy of it, same role and start, a week before or after).
     query(`SELECT s.id, s.opportunity_id, s.date, s.start_time, s.end_time, s.capacity,
+                  s.min_age, s.text_reminder, s.waitlist, s.ask_hours, o.description AS opp_description,
+                  EXISTS (SELECT 1 FROM volunteer_slots w WHERE w.org_id = s.org_id AND w.opportunity_id = s.opportunity_id
+                            AND w.cancelled_at IS NULL AND w.id <> s.id AND w.start_time IS NOT DISTINCT FROM s.start_time
+                            AND w.date IN (to_char(s.date::date + 7, 'YYYY-MM-DD'), to_char(s.date::date - 7, 'YYYY-MM-DD'))) AS weekly,
                   COALESCE(s.name, o.name) AS opp_name
              FROM volunteer_slots s JOIN volunteer_opportunities o ON o.id = s.opportunity_id AND o.org_id = s.org_id
             WHERE s.org_id = ? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE
@@ -131,7 +137,12 @@ async function pageData(orgId, widgets = []) {
     const full = mine.length ? mine.every(r => r.full) : (needed != null && filled >= needed);
     return { slotId: s.id, opportunityId: s.opportunity_id, oppName: s.opp_name, date: s.date, start: s.start_time, end: s.end_time,
       label: `${dayLabel(s.date)}, ${VS.timeRangeWords(s.start_time, s.end_time)}`,
-      needed, filled, waitlisted, full, roles: mine };
+      needed, filled, waitlisted, full, roles: mine,
+      // DONOR-2: the shift's page settings, as the editor and the look read them.
+      description: s.opp_description || "", minAge: s.min_age == null ? null : Number(s.min_age),
+      textReminder: s.text_reminder === true, waitlist: s.waitlist !== false, askHours: s.ask_hours === true,
+      repeats: s.weekly ? `Every ${weekdayOf(s.date)}` : null, weekday: weekdayOf(s.date),
+      timeWords: VS.timeRangeWords(s.start_time, s.end_time) };
   });
   const FS = require("../figures");
   const GRP = require("../groups/groups");
@@ -155,6 +166,10 @@ async function pageData(orgId, widgets = []) {
   };
 }
 
+function weekdayOf(iso) {
+  const t = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+  return t.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+}
 function dayLabel(iso) {
   const t = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
   return t.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });

@@ -270,9 +270,6 @@ module.exports = [
     sentence: (p, dd) => `Every contact with this person, most recent first: a meeting (logged, or on a connected calendar and held), a call, a handwritten note, an email sent or received, a text, a gift sent, an event invite or any other touch logged, an ask, a stewardship touch, a note marked as a conversation, or an event they came to. A plain note is not a contact, whoever wrote it, the Agent included, and a newsletter is not one either. The figure is the whole days from the most recent one to ${dd(p.today)}; only that conversation carries the count, so the rows still add to it.`,
     js: async (orgId, p) => {
       // FIX-24 2b: the one rule (meetings.js conversationsWith).
-      // ERASE-2: an erased person has no contact, even once a calendar meeting they were on has started (FIX-66 found it by the clock).
-      const [gone] = await query("SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NOT NULL", [p.donor, orgId]);
-      if (gone) return [];
       const rows = await meetings.conversationsWith(orgId, p.donor, { limit: CONTACT_ROWS_MAX });
       return rows.map((r, i) => {
         const date = String(r.date).slice(0, 10);

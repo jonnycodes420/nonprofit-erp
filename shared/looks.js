@@ -21,6 +21,7 @@
 //
 // Pure: no database, no network, no DOM. The server loads it with import().
 import { cleanHex, contrastRatio, textOn, INK, PAPER } from "./pageTheme.js";
+import { normalizeLayers } from "./pageLayers.js";   // DONOR-2: a page's layers normalize where its look does
 
 // ── THE LOOKS ─────────────────────────────────────────────────────────────
 const str = (v, cap) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, cap);
@@ -95,7 +96,9 @@ if (Object.keys(LOOKS).join() !== LOOK_KEYS.join()) throw new Error("shared/look
 // words and photos normalized here. shared/givingPageDesign.js carries them as given.
 export function withLook(normalized, raw) {
   const r = raw && typeof raw === "object" ? raw : {};
-  return { ...(normalized || {}), look: normalizeLook(r.look), lookWords: normalizeLookWords(r.lookWords), photos: normalizeLookPhotos(r.photos) };
+  // DONOR-2: the page's layers ride here too, so every place a design is saved or served normalizes them once.
+  return { ...(normalized || {}), look: normalizeLook(r.look), lookWords: normalizeLookWords(r.lookWords), photos: normalizeLookPhotos(r.photos),
+    ...(r.layers !== undefined ? { layers: normalizeLayers(r.layers) } : {}) };
 }
 export function lookDesignErrors(raw) {
   const d = raw && typeof raw === "object" ? raw : {};

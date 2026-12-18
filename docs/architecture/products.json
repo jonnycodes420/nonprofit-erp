@@ -24,6 +24,7 @@
     "client/src/components/majorGifts/": "programs",
     "client/src/components/merge/": "core",
     "client/src/components/onboarding/": "core",
+    "client/src/components/page-layers/": "money",
     "client/src/components/profile/": "core",
     "client/src/components/publicPages/": "money",
     "client/src/pages/looks/": "money",
@@ -128,6 +129,7 @@
       "client/src/components/HomeSetup.jsx",
       "client/src/components/IdleGuard.jsx",
       "client/src/components/InlineText.jsx",
+      "client/src/components/LayerIcon.jsx",
       "client/src/components/Linked.jsx",
       "client/src/components/LogConversation.jsx",
       "client/src/components/MediaLibrary.jsx",
@@ -163,6 +165,7 @@
       "client/src/components/Settings.jsx",
       "client/src/components/Skeleton.jsx",
       "client/src/components/StewardEditor.jsx",
+      "client/src/components/email-builder/controls.jsx",
       "client/src/components/StoredReports.jsx",
       "client/src/components/SupportAccessCard.jsx",
       "client/src/components/SupportBanner.jsx",
@@ -269,6 +272,11 @@
       "client/src/lib/supportSession.js",
       "client/src/lib/surfaces.js",
       "client/src/lib/tabCount.js",
+      "client/src/lib/pageEditorParts.js",
+      "shared/looks.js",
+      "shared/receiptsReady.js",
+      "shared/pageLayers.js",
+      "shared/pagePrePublish.js",
       "client/src/lib/tabRegistry.js",
       "client/src/lib/useModalGuard.js",
       "client/src/lib/vercelBeacons.jsx",
@@ -328,6 +336,8 @@
       "server/finance/connectionSeams.js",
       "server/finance/connections.js",
       "server/insights/engagement.js",
+      "server/events/ticketPick.js",
+      "server/volunteers/hoursLink.js",
       "shared/anonymousWords.js",
       "shared/apiScopes.js",
       "shared/birthday.js",
@@ -415,7 +425,10 @@
       "shared/yearAxis.js",
       "worker.js",
       "client/src/components/LoadFailed.jsx",
-      "client/src/components/SuggestedAskLine.jsx"
+      "client/src/components/SuggestedAskLine.jsx",
+      "client/src/pages/looks/looksCss.js",
+      "client/src/pages/looks/lookParts.jsx",
+      "client/src/pages/looks/lookPagesCss.js"
     ],
     "money": [
       "client/src/components/BillingBand.jsx",
@@ -532,10 +545,9 @@
       "shared/employerMatch.js",
       "shared/formConfig.js",
       "shared/giftStartWords.js",
+      "shared/lookTruth.js",
       "shared/givingPageDesign.js",
       "shared/givingSources.js",
-      "shared/lookTruth.js",
-      "shared/looks.js",
       "shared/p2p.js",
       "shared/payoutReconcile.js",
       "shared/paypalWebhook.js",
@@ -545,7 +557,6 @@
       "shared/pricing.js",
       "shared/processingRates.js",
       "shared/publicTemplates.js",
-      "shared/receiptsReady.js",
       "shared/smartAmounts.js",
       "shared/sourcePresets.js"
     ],
@@ -780,7 +791,12 @@
       "shared/supporterPage.js",
       "shared/volunteerApply.js",
       "shared/volunteerHours.js",
-      "shared/volunteerShifts.js"
+      "shared/volunteerShifts.js",
+      "client/src/pages/looks/MembershipLook.jsx",
+      "client/src/pages/looks/VolunteerLook.jsx",
+      "client/src/pages/volunteerEditor/ShiftsPane.jsx",
+      "client/src/pages/volunteerEditor/DoorQr.jsx",
+      "client/src/pages/volunteerEditor/VolunteerEditorParts.jsx"
     ],
     "imports": [
       "client/src/components/ColumnTargetSelect.jsx",
@@ -1388,6 +1404,7 @@
     "client/src/App.jsx": "the shell: draws each product's tab",
     "client/src/main.jsx": "the client's routes",
     "client/src/lib/tabRegistry.js": "the list of tabs",
+    "client/src/lib/pageEditorParts.js": "hands each product's page-editor parts to the one page editor",
     "server/boot/signalReaders.js": "loads each product's signal readers"
   },
   "movesTo": {

@@ -388,6 +388,13 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   `template_folders`. Every photo upload asks for permission to post the faces in it (`facesOk`, `media_items.faces_confirmed_*`).
 
 - **A giving page is never live before it can take money (FUNDRAISING-2).** Until the org has `stripe_connected` and a Stripe account (`orgTakesGifts`), its pages read "Draft · connect payments to go live", are not counted as live, and the public address answers `notOpen` ("Not open yet").
+- **A public page is edited by layers, and publishes only when what it prints is true** (DONOR-2). The tree is
+  `shared/pageLayers.js`; order and hidden parts live on `design.layers`, a hidden block is `widget.hidden`. Before you
+  publish is `shared/pagePrePublish.js` `prePublish(kind, x)`: lines block, warnings never do, and the server refuses a false
+  line (409 `not_true`) for any design with `layers`. A new printed claim adds its line there, not a check of its own.
+- **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
+  `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through
+  `client/src/lib/pageEditorParts.js`.
 
 ## Gotchas
 - **A browser assertion on the builder can pass for the wrong reason.** A widget's chrome label carries its

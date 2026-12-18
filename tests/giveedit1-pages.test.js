@@ -34,7 +34,7 @@ const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward
 
 async function reset() {
   const CHILD = ["giving_page_versions", "volunteer_applications", "volunteer_page_signups", "gift_soft_credits", "p2p_teams",
-    "peer_fundraisers", "form_events", "giving_pages", "portal_settings", "fin_audit_log", "fin_transactions", "gifts", "asset_pointer_history"];
+    "peer_fundraisers", "form_events", "event_levels", "events", "giving_pages", "portal_settings", "fin_audit_log", "fin_transactions", "gifts", "asset_pointer_history"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -304,6 +304,107 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     } finally {
       await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
       if (mock) await new Promise(r => mock.close(r));
+    }
+  }
+
+  // §17 DONOR-2 — a page saved in the editor by layers renders the same money fields and posts to the same
+  // gift path, and Publish is refused while a line it prints is untrue (the tax line with no EIN on file).
+  // Planted: return null at the top of server/give/publishCheck.js → "§17 …refused" goes red; drop the
+  // `hidden` filter in server/boot/helpers-8.js resolveWidgetsPublic → "§17 a hidden block" goes red.
+  {
+    const asked = [];
+    const mock = await new Promise(resolve => {
+      const srv = http.createServer((req, res) => {
+        let b = ""; req.on("data", c => b += c);
+        req.on("end", () => {
+          res.setHeader("Content-Type", "application/json");
+          if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") { asked.push(decodeURIComponent(b)); res.end(JSON.stringify({ id: "cs_test_donor2_" + asked.length, url: "https://checkout.stripe.test/donor2" })); return; }
+          res.end(JSON.stringify({ id: "x_donor2", object: "account", charges_enabled: true }));
+        });
+      });
+      srv.on("error", () => resolve(null));
+      srv.listen(STRIPE_MOCK_PORT, () => resolve(srv));
+    });
+    if (!mock) ok("§17 the Stripe stand-in started (port " + STRIPE_MOCK_PORT + ")", false, "port busy");
+    const money = p => JSON.stringify({ form: p.form, fundId: p.fundId, goalAmount: p.goalAmount, showGoal: p.showGoal, p2p: p.p2pEnabled });
+    const giftTo = async () => {
+      const n = asked.length;
+      const g = await api("POST", `/donate/${SLUG}`, null, { amount: 40, firstName: "Odile", lastName: "Fernwood", email: "odile.donor2@example.org", frequency: "once", givingPageId: "gp_ge1plain" });
+      const body = asked[n] || "";
+      return { status: g.status, url: g.body && g.body.url, page: (body.match(/metadata\[giving_page_id\]=([^&]*)/) || [])[1] || null, amount: (body.match(/unit_amount\]=(\d+)/) || [])[1] || null };
+    };
+    const [org0] = await q(`SELECT legal_name, ein, receipt_address FROM orgs WHERE id=$1`, [ORG]);
+    // The page goes back to Classic afterwards: §13's browser leg reads its Classic cover and form.
+    const [page0] = await q(`SELECT design, draft_settings, published_at FROM giving_pages WHERE id='gp_ge1plain'`);
+    try {
+      await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL, stripe_charges_enabled=NULL, legal_name=NULL, ein=NULL WHERE id=$1`, [ORG]);
+      const before = await pub("spring-paddle");
+      const gift0 = await giftTo();
+      ok("§17 before: the page takes a gift through the giving-page path", before.status === 200 && gift0.url && gift0.page === "gp_ge1plain", { status: before.status, gift0 });
+      // What the editor by layers writes: a look, the order of its sections, and a part hidden.
+      const layers = { order: ["hero", "ask", "quote", "tiles", "story", "footer"], hidden: ["quote.who", "tiles.intro"] };
+      const s = await api("PUT", "/giving-pages/gp_ge1plain/page/settings", tok, { settings: { design: { look: "morning", layers } } });
+      ok("§17 the editor's layers save as a draft", s.status === 200 && s.body.draftSettings && s.body.draftSettings.design && s.body.draftSettings.design.layers, s.body);
+      const no = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {});
+      ok("§17 with no EIN on file, Publish is refused, naming the tax line", no.status === 409 && no.body.error === "not_true" && /Tax line/.test(no.body.sentence || ""), { status: no.status, body: no.body });
+      const still = await pub("spring-paddle");
+      ok("§17 …and the live page is untouched by the refusal", money(still.body.givingPage) === money(before.body.givingPage) && !(still.body.givingPage.design && still.body.givingPage.design.layers), still.body.givingPage.design);
+      await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);
+      const yes = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {});
+      ok("§17 once the EIN is on file, it publishes", yes.status === 200, { status: yes.status, body: yes.body });
+      const after = await pub("spring-paddle");
+      const ga = after.body.givingPage || {};
+      ok("§17 the live page wears the look with its layers", ga.design && ga.design.look === "morning" && JSON.stringify(ga.design.layers) === JSON.stringify(layers), ga.design);
+      ok("§17 the same money fields: amounts, frequencies, fee box, fund, goal", money(ga) === money(before.body.givingPage), { before: money(before.body.givingPage), after: money(ga) });
+      const gift1 = await giftTo();
+      ok("§17 a gift posts to the same giving-page path, for the same amount", gift1.url && gift1.page === "gp_ge1plain" && gift1.amount === gift0.amount, { gift0, gift1 });
+      // A hidden block is left off the live page everywhere (block pages hide on the block itself).
+      await api("PUT", "/giving-pages/gp_ge1built/page/draft", tok, { widgets: [
+        { id: "wid_ge1hero1", type: "hero", heading: "Close the year strong", sub: "", image: null, size: "standard" },
+        { id: "wid_ge1quote1", type: "quote", text: "Hidden words for DONOR-2", attribution: "A parent", hidden: true }] });
+      const hb = await api("POST", "/giving-pages/gp_ge1built/page/publish", tok, {});
+      const built = await pub("year-end");
+      const ws = JSON.stringify((built.body.givingPage || {}).page || []);
+      ok("§17 a hidden block is left off the live page, and stays in the editor", hb.status === 200 && !ws.includes("Hidden words for DONOR-2") && ws.includes("Close the year strong")
+        && JSON.stringify((await api("GET", "/giving-pages/gp_ge1built/page", tok)).body).includes("Hidden words for DONOR-2"), { status: hb.status, ws });
+    } finally {
+      await q(`UPDATE orgs SET legal_name=$2, ein=$3, receipt_address=$4 WHERE id=$1`, [ORG, org0.legal_name, org0.ein, org0.receipt_address]);
+      await q(`UPDATE giving_pages SET design=$2, draft_settings=$3, published_at=$4 WHERE id=$1`, ["gp_ge1plain", page0.design, page0.draft_settings, page0.published_at]);
+      if (mock) await new Promise(r => mock.close(r));
+    }
+  }
+
+  // §18 DONOR-2 — an event page in a look states each ticket's deductible part from its fair-market value, and
+  // never more than the ticket costs; a page that would state more is refused at Publish.
+  // Planted: state price + fmv in server/events/ticketTruth.js ticketFacts → every §18 line about the stated part
+  // goes red (the page states $100 of a $75 ticket, and the check refuses it).
+  {
+    const EV = "ev_ge1gala", EVSLUG = "ge1-spring-gala";
+    const [org0] = await q(`SELECT legal_name, ein, receipt_address FROM orgs WHERE id=$1`, [ORG]);
+    try {
+      await q(`DELETE FROM event_levels WHERE org_id=$1`, [ORG]).catch(() => {});
+      await q(`DELETE FROM events WHERE org_id=$1`, [ORG]).catch(() => {});
+      await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970', stripe_charges_enabled=NULL, stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
+      await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name)
+               VALUES ($1,$2,'Spring Gala','gala',CURRENT_DATE + 40,'published',$3,'system:test','Test')`, [EV, ORG, EVSLUG]);
+      await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,benefits) VALUES
+               ('evl_ge1seat',$1,$2,'ticket','Dinner seat',75,25,'[]'::jsonb), ('evl_ge1free',$1,$2,'ticket','Gift to the night',100,0,'[]'::jsonb)`, [ORG, EV]);
+      const put = await api("PUT", `/events/${EV}/page/look`, tok, { look: "evening" });
+      const chk = await api("GET", `/events/${EV}/page/check`, tok);
+      const seat = ((chk.body && chk.body.lines) || []).find(l => /Dinner seat/.test(l.says || ""));
+      ok("§18 the check states the seat's deductible part from its fair-market value: $50 of $75", put.status === 200 && seat && seat.ok === true && /\$50 /.test(seat.says), { put: put.status, lines: chk.body && chk.body.lines });
+      const pubd = await api("POST", `/events/${EV}/page/look/publish`, tok, {});
+      ok("§18 the event page publishes in its look", pubd.status === 200, { status: pubd.status, body: pubd.body });
+      const html = await (await fetch(`${BASE}/e/${EVSLUG}`)).text();
+      const rows = [...html.matchAll(/data-price="(\d+)" data-ded="(\d+)"/g)].map(m => ({ price: +m[1], ded: +m[2] }));
+      ok("§18 the live page states each ticket's deductible part, and never more than the ticket costs",
+        rows.length === 2 && rows.every(r => r.ded >= 0 && r.ded <= r.price) && rows.some(r => r.price === 7500 && r.ded === 5000), rows);
+      // The check refuses a page that states more than the ticket costs, whoever drew it.
+      const PP = await import(path.join(ROOT, "shared", "pagePrePublish.js"));
+      const over = PP.prePublish("event", { truth: { taxReady: true }, tickets: [{ id: "t", name: "Dinner seat", priceCents: 7500, fmvCents: 2500, statedDeductibleCents: 9000 }] });
+      ok("§18 a page stating $90 deductible on a $75 ticket is refused, naming the ticket", over.blocked === true && /Dinner seat/.test(PP.blockedSentence(over) + JSON.stringify(over.lines)), over);
+    } finally {
+      await q(`UPDATE orgs SET legal_name=$2, ein=$3, receipt_address=$4 WHERE id=$1`, [ORG, org0.legal_name, org0.ein, org0.receipt_address]);
     }
   }
 

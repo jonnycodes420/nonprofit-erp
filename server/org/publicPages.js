@@ -20,7 +20,7 @@ function mount(ctx) {
 const {
   GIVE_THEME_COLS, MB_READY, campaignPageMod, coverFeePayload, demoMailNote, displayNameCase, donateLimiter,
   donorFacingOrgName, donorFromAddress, escapeHtml, eventLevelPayload, fundraiserPerson, generateEditToken,
-  giveThemePayload, givingAccountEntry, givingPagePublicPayload, gpOrgSql, gpPageSql, levelTaken,
+  blockPageLook, giveThemePayload, givingAccountEntry, givingPagePublicPayload, gpOrgSql, gpPageSql, levelTaken,
   membershipLevelPayload, openAdminTask, orgTakesGifts, orgTime, orgToday, orgTz, p2pTeamBoard, publicAppUrl,
   query, requireAdmin, requireAuth, resend, resolveWidgetsPublic, run, slugifyGivingPage,
   uniquePeerFundraiserSlug, uuid, wrap,
@@ -144,9 +144,11 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
   const widgets = (await resolveWidgetsPublic(org, page.published, { pageId: page.id, today: orgToday(await orgTz(org.id)) }))   // ORG_TZ_SEAM_OK
     .filter(w => w.type !== "volquote" || (w.permission === true && w.text && w.name));
   const data = await VP.pageData(org.id, page.published);
+  // DONOR-2: a page wearing one of the four looks carries it; Classic carries nothing new.
+  const look = await blockPageLook(org.id, { ...page, widgets: page.published });
   res.json({ org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
-      cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets, data });   // FIX-41
+      cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets, data, ...(look ? { look } : {}) });   // FIX-41
 }));
 
 // ── PAGES-1 · THE PUBLIC MEMBERSHIP PAGE ──────────────────────────────────
@@ -168,12 +170,15 @@ app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(as
   const widgets = await resolveWidgetsPublic(org, page.published, { pageId: page.id, today: orgToday(await orgTz(org.id)) });   // ORG_TZ_SEAM_OK
   const levels = await query(`SELECT * FROM membership_levels WHERE org_id=? AND active IS NOT FALSE AND hidden IS NOT TRUE ORDER BY position, price, name`, [org.id]);
   const showsCount = widgets.some(w => w.type === "goalbar");
-  res.json({ org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
+  // DONOR-2: the look, and "Most chosen" from the members each level holds (look pages only).
+  const look = await blockPageLook(org.id, { ...page, widgets: page.published });
+  const lookData = look ? { mostChosenId: await MP.mostChosenLevel(org.id), memberCount: await MP.memberCount(org.id), memberSentence: MP.MEMBER_SENTENCE } : null;
+  res.json({ ...(look ? { look } : {}), org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
       cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets,
     data: { levels: levels.map(publicLevelPayload),
       join: (({ open, sentence }) => ({ open, sentence }))(require("../memberships/embed").joinState(org, levels.length, String(org.display_name || "").trim() || org.name)),   // MEMBERS-3
-      members: showsCount ? { count: await MP.memberCount(org.id), sentence: MP.MEMBER_SENTENCE } : null } });
+      members: showsCount ? { count: await MP.memberCount(org.id), sentence: MP.MEMBER_SENTENCE } : null, ...(lookData || {}) } });
 }));
 // The brand a page draws with, and the footer's facts. A placeholder EIN never
 // reaches a public page (WALKB-1).
@@ -518,7 +523,8 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public",
 
   res.json({
     org: { name: org.donor_facing_name, mission: org.mission, slug: req.params.orgSlug, coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!(await givingAccountEntry({ id: org.id, org_slug: req.params.orgSlug })), theme: giveThemePayload(org), portalSignIn: org.portal_enabled === true },
-    givingPage: { id: page.id, slug: page.slug, title: page.title, fundId: page.fund_id, fundName: page.fund_name || null, p2pEnabled: page.p2p_enabled === true },
+    givingPage: { id: page.id, slug: page.slug, title: page.title, fundId: page.fund_id, fundName: page.fund_name || null, p2pEnabled: page.p2p_enabled === true,
+      ...((await require("./p2pLook").p2pLook({ query, gpOrgSql, gpPageSql, givingPagePublicPayload }, org.id, page).catch(() => null)) || {}) },   // DONOR-2: the parent page's look
     peerFundraiser: {
       id: f.id, slug: f.slug, name: f.name, story: f.story, imageUrl: f.image_url,
       cover: f.image_url ? { url: f.image_url, ...(f.image_meta || {}) } : null,
