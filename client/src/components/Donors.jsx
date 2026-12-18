@@ -1,6 +1,7 @@
 import { NoRecentMeetingPanel, WarmNotAskedPanel } from "./MovesPanels";
 import PopulationCount from "./PopulationCount";   // DEFINE-1: the Re-engage count says which population it is
 import { viewMatches } from "../lib/viewEdited";   // FLOWS-20
+import { onceById } from "../lib/pages";   // FIX-66 item 6: a list shows each person once
 import { useListFilters, anyFilterOn, listQuery } from "../lib/listFilters";
 import { givingStrengthOf } from "../../../shared/givingStrength.js";   // LIST-6 item 1   // LIST-6: one filter object, read from the address
 import { useProfileReads, openProfileReads } from "../lib/profileReads";   // LOAD-1
@@ -144,7 +145,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // the server (lib/people.js). `orgPeople` is null until then.
   const[orgPeople,setOrgPeople]=useState(null);
   const leaveSignal=useLeaveSignal();   // COMMS-SPEED-1: a whole-org read stops when Donors closes
-  const patchPeople=fn=>{forgetAllPeople();setOrgPeople(prev=>prev?fn(prev):prev);};
+  const patchPeople=fn=>{forgetAllPeople();setOrgPeople(prev=>prev?onceById(fn(prev)):prev);};   // FIX-66 item 6: each person once
   // BUILD-77: the badge matches the (gated) list. SCALE-2: counted by the
   // server with the same rule (routes/donorLookups.js /donors/counts).
   const[peopleCount,setPeopleCount]=useState(null);
@@ -313,7 +314,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
         if(cancelled)return;
         setDirGot(want);
         setFilterError("");
-        setDirRows((r.donors||[]).map(adaptDonor));
+        setDirRows(onceById((r.donors||[]).map(adaptDonor)));   // FIX-66 item 6: each person once
         setDirUnits(r.units?{units:r.units,unitCounts:r.unitCounts,unitSentence:r.unitSentence}:null);
         setDirTotal(r.total||0);
         setRoleCounts(r.roleCounts?{key:roleKeyOf(want),counts:r.roleCounts}:null);   // TRUST-3 item 4: kept with the question it answers

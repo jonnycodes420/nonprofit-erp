@@ -26,7 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import { pageOrgId } from "./orgBinding.js";   // FRESH-3: a write is told only to tabs on the same org
 
-export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales", "invariant"];
+export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales", "invariant", "report"];   // FIX-66: report = a saved report or dashboard
 const ALL = KINDS;
 
 // ── WHAT A WRITE TOUCHED ─────────────────────────────────────────────────────
@@ -67,6 +67,8 @@ const RULES = [
   // their Undos take them back; a report's schedule and Your dashboard's tiles move no figure (their screens re-read).
   [/^\/report-people\/(group|mailing|calls|batches)\b/, ["group", "person", "draft", "task"]],
   [/^\/report-schedules\b|^\/your-dashboard\b/, []],
+  // FIX-66 item 6: a saved report or dashboard (the server says "report" from the table it wrote).
+  [/^\/saved-(reports|dashboards)\b/, ["report"]],
   [/^\/donor-relationships?\b/, ["person", "totals", "pledge"]],
   [/^\/gift-attribution\b/, ["gift", "person", "totals"]],
   // LETTERS-1: "Mark these as sent" stamps each printed gift's acknowledgment (and its thank-you when she says so).

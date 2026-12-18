@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the tabs hear a person deleted, a gift or an ask anywhere
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { isAbort } from "../lib/leaving";   // FLAKE-3's rule, POLISH-9: a read cut off by leaving the page is not an error
 import { T, fmtFull, EmptyState, interactive, Modal, Spin, stageName } from "./shared";
@@ -308,6 +309,7 @@ export function ProposalsView({ isReadOnly, onNavigate }) {
       .catch(e => { if (!isAbort(e)) console.error("[proposals]", e); setLoading(false); });
   }, [officerId, fundId, sort, stageFilter]);
   useEffect(() => { load(); }, [load]);
+  useLive("major-gifts.proposals", ["person", "pledge", "totals", "gift"], () => load());
 
   if (loading && !d) return <div style={{ padding: 48, textAlign: "center", color: T.ink3, fontSize: 13 }}><Spin /></div>;
   if (!d) return null;
@@ -513,6 +515,12 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
     apiFetch("/portfolio/unassigned-prospects").then(setUn).catch(() => {});
   }, [who]);
   useEffect(() => { load(); }, [load]);
+  // FIX-66 item 6 (Jarvis, 17-18 Dec: "a deleted donor still appeared in tabs and portfolios until reload"): a person
+  // deleted, put back or given a gift anywhere re-reads the portfolio. The target and cap boxes keep what she typed.
+  useLive("major-gifts.portfolio", ["person", "totals", "gift", "pledge"], () => {
+    apiFetch(`/portfolio/${encodeURIComponent(who || "me")}`).then(setD).catch(() => {});
+    apiFetch("/portfolio/unassigned-prospects").then(setUn).catch(() => {});
+  });
   if (!d) return <div style={{ padding: 48, textAlign: "center", color: T.ink3, fontSize: 13 }}><Spin /></div>;
 
   const saveTarget = async () => {

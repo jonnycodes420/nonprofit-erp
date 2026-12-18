@@ -15,6 +15,7 @@
 // the ReportTable every report on this screen is drawn by.
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
+import { useLiveRev } from "../lib/liveRead";   // FIX-66 item 6
 import { T, Card, Spin, EmptyState } from "./shared";
 import { offerUndo } from "./EditHistory";
 import { Tile, GivingLine, Def, Eyebrow } from "./Dashboards";
@@ -129,6 +130,8 @@ export function SavedDashboardView({ id, name = null, onNavigate, onEdit, onDele
       fundId: filters.fund, campaignId: filters.campaign, owner: filters.owner, group: filters.group }), true);
   }, [id, qs]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // FIX-66 item 6: a gift, a person or the dashboard itself changed anywhere re-runs it; it showed the figures it opened with.
+  const rev = useLiveRev("reports.saved-dashboard", ["gift", "person", "totals", "fund", "pledge", "report"]);
   useEffect(() => {
     let dead = false;
     setLoading(true); setErr("");
@@ -136,7 +139,7 @@ export function SavedDashboardView({ id, name = null, onNavigate, onEdit, onDele
       .then(d => { if (!dead) { setData(d); setLoading(false); } })
       .catch(e => { if (!dead) { setErr(errorMessage(e, "That dashboard would not open.")); setLoading(false); } });
     return () => { dead = true; };
-  }, [id, qs]);
+  }, [id, qs, rev]);
 
   // The dashboard's OWN saved filters are the starting point the first time it
   // is opened without any in the URL.
