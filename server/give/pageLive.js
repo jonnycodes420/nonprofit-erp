@@ -80,3 +80,14 @@ async function claimsStripeNow(ctx, org) {
   return chk.ok === true;
 }
 module.exports.claimsStripeNow = claimsStripeNow;
+
+// DONOR-1: what else a public page may claim. The tax line and the EIN only when
+// YEAREND-2's gate holds (the legal name, a real EIN and the receipt address), said
+// once in shared/lookTruth.js taxReady. Both payloads that carry a page's facts
+// (server/shared/givingPagePayload.js, server/org/publicPages.js) ask here.
+async function claimsTax(org) {
+  const { taxReady } = await import("../../shared/lookTruth.js");
+  const { publicEin } = await import("../../shared/placeholderCopy.js");
+  return taxReady({ legalName: org && org.legal_name, ein: publicEin(org && org.ein), receiptAddress: org && org.receipt_address });
+}
+module.exports.claimsTax = claimsTax;

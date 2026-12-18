@@ -28,6 +28,7 @@ import { PortalBannerCrop, PORTAL_HEADER_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from
 import { errorMessage } from "../lib/domainError";
 import { NOT_LIVE_SENTENCE } from "../lib/pagePublish";   // SAFE-2 item 1
 import { askConfirm } from "../components/ConfirmDialog";
+import LookRail from "./looks/LookRail";   // DONOR-1: the four looks
 import MediaPicker from "../components/MediaPicker";
 import { VolunteerProvider } from "../components/VolunteerBlocks";
 import { safeBack } from "../lib/appUrls";
@@ -727,6 +728,11 @@ ${INLINE_CSS}`;
   const onPreviewText = (field, t) => {
     if (field === "headline") { if (heroWidget) updateWidget(heroWidget.id, { heading: t }); else setSetting("title", t); }
     if (field === "story") setSetting("story", t);
+    // DONOR-1: a look's own words, typed where they show, onto the draft design.
+    if (field.startsWith("look.")) {
+      const d = (dsRef.current && dsRef.current.design) || {};
+      setSetting("design", { ...d, lookWords: { ...(d.lookWords || {}), [field.slice(5)]: t } });
+    }
   };
 
   // GIVE-3 — a giving page's preview is the page: Donate.jsx from the draft's payload.
@@ -1055,7 +1061,9 @@ function typedDesign(raw, norm) {
   const str = (v, d) => (typeof v === "string" ? v : d);
   const impact = { ...norm.impact };
   if (r.impact && typeof r.impact === "object") for (const k of Object.keys(r.impact)) impact[k] = str(r.impact[k], impact[k]);
-  return { ...norm, impact, privacyUrl: str(r.privacyUrl, norm.privacyUrl), phone: str(r.phone, norm.phone) };
+  const lookWords = { ...(norm.lookWords || {}) };   // DONOR-1: her look words as typed
+  if (r.lookWords && typeof r.lookWords === "object") for (const k of Object.keys(r.lookWords)) lookWords[k] = str(r.lookWords[k], lookWords[k]);
+  return { ...norm, impact, lookWords, privacyUrl: str(r.privacyUrl, norm.privacyUrl), phone: str(r.phone, norm.phone) };
 }
 function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, facts = {}, at, formPosition, onFormPosition, coverSection }) {
   const f = ds.form || {};
@@ -1102,12 +1110,17 @@ function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, f
         ))}
       </div>
       {!design.layout && <div style={{ fontSize: 11.5, color: E.muted, marginTop: 4 }}>Not picked yet: the page chooses for you from what it has.</div>}
+      {design.look && design.look !== "classic" && <div data-testid="layout-classic-only" style={{ fontSize: 11.5, color: E.muted, marginTop: 4 }}>The layout is for the Classic look. This page wears another look, which sets its own; pick Classic under Look to use these.</div>}
       <FieldError errors={errors} prefix="design.layout" />
       <div style={lbl}>The donation form</div>
       <select style={inp} value={formPosition} aria-label="Where the donation form sits" onChange={e => onFormPosition(e.target.value)}>
         <option value="top">leads the page</option>
         <option value="bottom">follows the story</option>
       </select>
+    </RailSection>,
+    <RailSection key="look" id="look" testid="rail-look-section" title="Look" focus={at("look")} defaultOpen={false}>
+      <LookRail design={design} setDesign={setDesign} />
+      <FieldError errors={errors} prefix="design.look" />
     </RailSection>,
     coverSection,
     <RailSection key="gift" id="gift" title="The gift" focus={at("gift")} defaultOpen={false}>

@@ -368,6 +368,25 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   in-kind gift"** (`recordGift`, `idempotency_key auction-inkind:<item>`, `auction_items.in_kind_gift_id`).
   Never on item creation: the value may be corrected after listing. (PARITY-2)
 
+- **A giving page wears a look; every line a look prints is true (DONOR-1, approved 17 Dec).** `design.look` is
+  `classic` (the default, and every page made before DONOR-1) or one of `evening`, `morning`, `editorial`, `bold`
+  (`shared/looks.js`). A look is a layout plus tokens: its colours come from `resolveLookTokens`, the org's own colours
+  first, and any pair under WCAG AA (4.5 text, 3 for the button) is adjusted on the page and said on Brand and photos;
+  a look never hard-codes over a colour the org set. Switching looks keeps the words, fund, amounts and photos. A
+  look never shows a stock photo (a calm gradient instead), never Steward's logo (the org's name as a wordmark
+  instead). Its lines come from one function, `pageTruth`: the tax line and EIN only when legal name, a real EIN and
+  the receipt address are set (YEAREND-2's `statementFieldsMissing`, the same gate now on Classic's trust and DAF
+  lines; never "501(c)(3)": Steward doesn't store the subsection); the fee line only with fee coverage on, at
+  `coverFeePayload`'s rate, and the button total is `grossUpCents`, the very sum the checkout charges; "100% goes
+  to…" only from `orgs.full_gift_line`; the bar and "N neighbors have given" from the page's or campaign's own
+  figures. `tests/give3-pages.test.js` §9.
+- **Every public page lists in one place, Raise → Public pages (DONOR-1).** `server/give/publicPages.js` (Money)
+  draws Your pages, Templates and Brand and photos; the rows of other products come from their own readers handed
+  over in boot (`publicPagesReaders`: `server/events/publicPageRows.js`, `server/memberships/publicPageRows.js`,
+  `server/outreach/pageThankYou.js`). Thank-you emails are not a tab: each row opens the org's own thank-you
+  template in Communications. The catalog Templates searches is `shared/publicTemplates.js`; folders are
+  `template_folders`. Every photo upload asks for permission to post the faces in it (`facesOk`, `media_items.faces_confirmed_*`).
+
 - **A giving page is never live before it can take money (FUNDRAISING-2).** Until the org has `stripe_connected` and a Stripe account (`orgTakesGifts`), its pages read "Draft · connect payments to go live", are not counted as live, and the public address answers `notOpen` ("Not open yet").
 
 ## Gotchas

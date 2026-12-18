@@ -1,0 +1,88 @@
+// shared/publicTemplates.js · DONOR-1. TEMPLATES, ORGANIZED: WHAT ARE YOU MAKING?
+//
+// One catalog of every starting point Public pages → Templates offers, in the
+// sections the brief names, so the counts beside each section, the search and
+// the folders all read one list:
+//   · Giving pages: the four looks (Recommended, drawn in the org's own words),
+//     then each look with each of the giving-page starters' words (More looks).
+//   · Every email: the starters Communications already has (EMAIL-1's library
+//     and the person kinds), each opening in Communications, never a copy here.
+//     Outreach owns them and names their sections (server/outreach/pageThankYou.js
+//     emailStarterEntries); the server hands that list over, so this file imports
+//     nothing of Outreach's.
+//   · A few screens: the page kinds that are made elsewhere (an event page, the
+//     membership page), each opening its own screen.
+// Nothing here is a kind-of-nonprofit label: a look is made for a purpose
+// (monthly giving, year-end…), never for "a food pantry".
+//
+// Pure: no database, no network, no DOM.
+import { NEW_LOOKS, LOOKS } from "./looks.js";
+
+export const SECTIONS = [
+  { key: "giving", label: "Giving pages" },
+  { key: "thanks", label: "Thank-you emails" },
+  { key: "receipts", label: "Receipts" },
+  { key: "membership", label: "Membership" },
+  { key: "volsignup", label: "Volunteer sign-up" },
+  { key: "volhours", label: "Volunteer hours" },
+  { key: "events", label: "Events" },
+  { key: "p2p", label: "Peer to peer" },
+  { key: "appeals", label: "Appeals and updates" },
+];
+export const SECTION_KEYS = SECTIONS.map(s => s.key);
+
+// Pages made on their own screens, one entry each.
+const SCREENS = [
+  { id: "screen:membership", section: "membership", name: "Membership page", blurb: "Your levels for sale on one page, with the member card.", open: { tab: "memberships" } },
+  { id: "screen:volunteer", section: "volsignup", name: "Volunteer sign-up page", blurb: "Your shifts and roles, with a sign-up form.", open: { tab: "volunteers", opts: { view: "pages" } } },
+  { id: "screen:event", section: "events", name: "Event page", blurb: "A public page for an event, with tickets and a calendar link.", open: { tab: "events" } },
+  { id: "screen:p2p", section: "p2p", name: "Peer-to-peer page", blurb: "A giving page supporters make their own pages under.", open: { tab: "p2p" } },
+];
+
+const words = (...xs) => xs.filter(Boolean).join(" ").toLowerCase();
+
+// purposes: the giving-page starters ({ key, label, blurb, title, story }),
+// from GET /public-pages/templates (server/give/givingPageEdit.js TEMPLATES).
+// emails: Outreach's starters ({ starterKey, section, name, blurb }), from the same read.
+export function catalog(purposes = [], emails = []) {
+  const out = [];
+  for (const k of NEW_LOOKS) {
+    const L = LOOKS[k];
+    out.push({ id: `look:${k}`, section: "giving", kind: "look", look: k, recommended: true, name: L.label, blurb: L.blurb,
+      style: L.dark ? "dark" : "light", words: words(L.label, L.blurb, L.dark ? "dark" : "light") });
+  }
+  for (const p of purposes) {
+    for (const k of NEW_LOOKS) {
+      const L = LOOKS[k];
+      out.push({ id: `look:${k}:${p.key}`, section: "giving", kind: "look", look: k, purpose: p.key, recommended: false,
+        name: `${p.label}, ${L.label}`, blurb: p.blurb, style: L.dark ? "dark" : "light", madeFor: p.key,
+        title: p.title, story: p.story, words: words(L.label, p.label, p.blurb, p.title, L.dark ? "dark" : "light") });
+    }
+  }
+  for (const e of emails) {
+    if (!SECTION_KEYS.includes(e.section) || !e.starterKey) continue;
+    out.push({ id: `email:${e.starterKey}`, section: e.section, kind: "email", starterKey: e.starterKey, name: e.name, blurb: e.blurb || "", words: words(e.name, e.blurb) });
+  }
+  for (const s of SCREENS) out.push({ ...s, kind: "screen", words: words(s.name, s.blurb) });
+  return out;
+}
+
+// Every word of the query must appear in the entry's words.
+export function searchCatalog(entries, q) {
+  const terms = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return entries;
+  return entries.filter(e => terms.every(t => e.words.includes(t)));
+}
+
+export function sectionCounts(entries) {
+  const counts = Object.fromEntries(SECTION_KEYS.map(k => [k, 0]));
+  for (const e of entries) if (counts[e.section] != null) counts[e.section]++;
+  return counts;
+}
+
+// A folder holds catalog ids, nothing else.
+export const FOLDER_NAME_CAP = 60;
+export const FOLDER_ITEMS_CAP = 100;
+export function isCatalogId(id) {
+  return /^(look:[a-z]+(:[a-z]+)?|email:[a-z0-9_]+|screen:[a-z0-9]+)$/.test(String(id || ""));
+}

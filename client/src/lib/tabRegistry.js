@@ -49,6 +49,9 @@ const TABS=[
   {id:"auctions",label:"Auctions",icon:"◇"},
   {id:"p2p",label:"Peer-to-peer",icon:"⇆"},
   {id:"memberships",label:"Memberships",icon:"◑"},
+  // DONOR-1: every public page an org runs (giving, membership, volunteers,
+  // events, peer to peer), the templates and the brand they wear.
+  {id:"publicpages",label:"Public pages",icon:"▭"},
   {id:"communications",label:"Communications",icon:"◑"},
   {id:"portal",label:"Donor Portal",icon:"◫"},
   {id:"tasks",label:"Tasks",icon:"◻"},

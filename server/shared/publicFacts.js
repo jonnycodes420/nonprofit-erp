@@ -1,0 +1,44 @@
+// server/shared/publicFacts.js · DONOR-1. WHAT PUBLIC PAGES ASKS OF CORE.
+//
+// Public pages (server/give/publicPages.js, Money) shows an org's pages, its brand
+// and its photos. The org's own record, its funds and its photo library are Core's,
+// so Core reads and writes them here and Money calls these functions: Money's SQL
+// names none of Core's tables (docs/architecture/products.md, `core.org`, `core.funds`,
+// `core.media`).
+"use strict";
+const { query, run } = require("../../db");
+
+// Whether the org can take a gift now, and its public address.
+async function orgPayState(orgId) {
+  const [o] = await query(`SELECT org_slug, stripe_connected, stripe_account_id, stripe_charges_enabled, stripe_refused_at FROM orgs WHERE id = ?`, [orgId]);
+  return o || null;
+}
+
+// The words every public page uses that live on the org record.
+async function orgPageWords(orgId) {
+  const [o] = await query(
+    `SELECT name, legal_name, ein, receipt_address, receipt_signature_name, receipt_signature_title, full_gift_line, sending_from_email, logo_data
+       FROM orgs WHERE id = ?`, [orgId]);
+  return o || null;
+}
+
+async function saveOrgPageWords(orgId, { fullGiftLine, signer, clearLogo } = {}) {
+  if (fullGiftLine !== undefined) await run(`UPDATE orgs SET full_gift_line = ? WHERE id = ?`, [fullGiftLine || null, orgId]);
+  if (signer) await run(`UPDATE orgs SET receipt_signature_name = ?, receipt_signature_title = ? WHERE id = ?`, [signer.name || null, signer.title || null, orgId]);
+  if (clearLogo) await run(`UPDATE orgs SET logo_data = NULL WHERE id = ?`, [orgId]);
+}
+
+async function fundNames(orgId) {
+  const rows = await query(`SELECT id, name FROM fin_funds WHERE org_id = ?`, [orgId]);
+  return Object.fromEntries(rows.map(r => [String(r.id), r.name]));
+}
+
+// The org's photo library, newest first; each with the address a page uses.
+async function libraryPhotos(orgId, limit = 500) {
+  const rows = await query(
+    `SELECT id, title, alt, asset_id, width, height FROM media_items
+      WHERE org_id = ? AND kind = 'photo' AND removed_at IS NULL ORDER BY created_at DESC, id DESC LIMIT ?`, [orgId, limit]);
+  return rows.map(r => ({ id: r.id, title: r.title || "", alt: r.alt || "", url: `/portal-assets/${r.asset_id}`, width: r.width, height: r.height }));
+}
+
+module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, libraryPhotos };

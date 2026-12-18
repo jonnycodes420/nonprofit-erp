@@ -1,0 +1,251 @@
+// publicPages/TemplatesView.jsx · DONOR-1 item 3. WHAT ARE YOU MAKING?
+//
+// One catalog (shared/publicTemplates.js) read three ways: the search box, the
+// sections with their counts, and the org's saved folders. In Giving pages,
+// "Recommended for <org>" draws the four looks in the org's own words and
+// photo (GET /public-pages/templates `sample`, the payload of its best giving
+// page); "More looks" draws each look with each starter's words, at a medium
+// size and with no kind-of-nonprofit label. Filters: Style and Made for.
+//
+// Picking a look applies it to the page being edited (?page=<id>, from the
+// editor) and goes back there, or starts a new Draft page wearing it. An email
+// opens in Communications, never a copy here. A screen opens its own screen.
+import { useMemo, useState } from "react";
+import { apiFetch } from "../../api";
+import { T } from "../shared";
+import { catalog, searchCatalog, sectionCounts, SECTIONS } from "../../../../shared/publicTemplates.js";
+import { card, eyebrow, inp, linkBtn, primaryBtn, quietBtn, post, put, said, LookThumb } from "./ppParts";
+import { openTarget } from "./YourPages";
+
+const BACK = "/app/publicpages?view=templates";
+
+function Chip({ on, onClick, children }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick}
+      style={{ border: "1px solid " + (on ? T.ink : T.bg3), background: on ? T.bg2 : T.white, color: T.ink, borderRadius: 99,
+        padding: "5px 12px", fontSize: 12.5, fontWeight: on ? 700 : 600, cursor: "pointer", fontFamily: "inherit", minHeight: 32 }}>{children}</button>
+  );
+}
+
+function SaveToFolder({ entry, folders, onSaved, isReadOnly }) {
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState("");
+  if (isReadOnly) return null;
+  const toggle = async f => {
+    setErr("");
+    const has = (f.items || []).includes(entry.id);
+    try {
+      const r = await put(`/public-pages/folders/${encodeURIComponent(f.id)}`, has ? { remove: entry.id } : { add: entry.id });
+      if (r && r.folder) onSaved(r.folder);
+      setOpen(false);
+    } catch (e) { setErr(said(e, "It could not be saved to that folder.")); }
+  };
+  return (
+    <span style={{ position: "relative" }}>
+      <button type="button" style={{ ...linkBtn, fontSize: 12.5, color: T.ink3 }} aria-expanded={open} onClick={() => setOpen(v => !v)}>Save to a folder</button>
+      {open && (
+        <div style={{ position: "absolute", zIndex: 5, top: 22, left: 0, ...card, padding: 8, minWidth: 190, boxShadow: T.shadow }}>
+          {folders.length === 0 && <div style={{ fontSize: 12.5, color: T.ink3, padding: 4 }}>Make a folder first, under Saved folders.</div>}
+          {folders.map(f => (
+            <button key={f.id} type="button" onClick={() => toggle(f)} aria-pressed={(f.items || []).includes(entry.id)}
+              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: "6px 4px", fontSize: 13, color: T.ink, cursor: "pointer", fontFamily: "inherit" }}>
+              {(f.items || []).includes(entry.id) ? "✓ " : ""}{f.name}
+            </button>
+          ))}
+          {err && <div role="alert" style={{ fontSize: 12, color: T.ink }}>{err}</div>}
+        </div>
+      )}
+    </span>
+  );
+}
+
+function LookCard({ entry, org, brand, photo, size, picking, onPick, folders, onFolderSaved, isReadOnly }) {
+  const headline = entry.title || org.headline || org.name;
+  return (
+    <div data-template={entry.id} style={{ ...card, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+      <LookThumb look={entry.look} brand={brand.colours} photo={photo} headline={headline} orgName={org.name} logo={brand.logo} height={size} label={`${entry.name}, in your words`}/>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{entry.name}</div>
+      <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45, flex: 1 }}>{entry.blurb}</div>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        {!isReadOnly && <button type="button" style={{ ...primaryBtn, opacity: picking ? 0.6 : 1 }} disabled={picking} title={picking ? "Making the page" : undefined} onClick={() => onPick(entry)}>{picking ? "Working…" : "Use this look"}</button>}
+        <SaveToFolder entry={entry} folders={folders} onSaved={onFolderSaved} isReadOnly={isReadOnly}/>
+      </div>
+    </div>
+  );
+}
+
+function ListCard({ entry, onOpen, busy, folders, onFolderSaved, isReadOnly }) {
+  return (
+    <div data-template={entry.id} style={{ ...card, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={eyebrow}>{entry.kind === "email" ? "Email" : "Page"}</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{entry.name}</div>
+      <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45, flex: 1 }}>{entry.blurb}</div>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <button type="button" style={{ ...quietBtn, opacity: busy ? 0.6 : 1 }} disabled={busy || (isReadOnly && entry.kind === "email")} title={isReadOnly && entry.kind === "email" ? "Your role can read templates but not make one" : busy ? "Opening" : undefined} onClick={() => onOpen(entry)}>
+          {entry.kind === "email" ? "Open in Communications" : "Open"}
+        </button>
+        <SaveToFolder entry={entry} folders={folders} onSaved={onFolderSaved} isReadOnly={isReadOnly}/>
+      </div>
+    </div>
+  );
+}
+
+function Folders({ folders, setFolders, current, onPick, isReadOnly }) {
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+  const add = async () => {
+    const n = name.trim();
+    if (!n) return;
+    setErr("");
+    try {
+      const r = await post("/public-pages/folders", { name: n });
+      if (r && r.folder) setFolders(fs => [...fs, r.folder]);
+      setName("");
+    } catch (e) { setErr(said(e, "The folder could not be made.")); }
+  };
+  const remove = async f => {
+    setErr("");
+    try {
+      await apiFetch(`/public-pages/folders/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+      setFolders(fs => fs.filter(x => x.id !== f.id));
+      if (current === f.id) onPick(null);
+    } catch (e) { setErr(said(e, "The folder could not be deleted.")); }
+  };
+  return (
+    <div data-testid="pp-folders" style={{ marginTop: 18 }}>
+      <div style={eyebrow}>Saved folders</div>
+      {folders.length === 0 && <div style={{ fontSize: 12.5, color: T.ink3, margin: "6px 0", lineHeight: 1.45 }}>None yet. A folder keeps the templates your team reaches for.</div>}
+      {folders.map(f => (
+        <div key={f.id} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button type="button" onClick={() => onPick(current === f.id ? null : f.id)} aria-pressed={current === f.id} data-folder={f.id}
+            style={{ flex: 1, display: "flex", justifyContent: "space-between", textAlign: "left", background: current === f.id ? T.bg2 : "none", border: "none", borderRadius: 6, padding: "6px 8px", fontSize: 13, fontWeight: current === f.id ? 700 : 600, color: T.ink, cursor: "pointer", fontFamily: "inherit" }}>
+            <span>{f.name}</span><span style={{ color: T.ink3 }}>{(f.items || []).length}</span>
+          </button>
+          {!isReadOnly && <button type="button" aria-label={`Delete folder ${f.name}`} onClick={() => remove(f)} style={{ ...linkBtn, fontSize: 12, color: T.ink3 }}>Delete</button>}
+        </div>
+      ))}
+      {!isReadOnly && (
+        <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+          <input style={{ ...inp, fontSize: 12.5 }} value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="New folder" aria-label="New folder name"
+            onKeyDown={e => { if (e.key === "Enter") add(); }}/>
+          <button type="button" style={{ ...quietBtn, minHeight: 34, padding: "5px 10px" }} onClick={add}>Add</button>
+        </div>
+      )}
+      {err && <div role="alert" style={{ fontSize: 12, color: T.ink, marginTop: 6 }}>{err}</div>}
+    </div>
+  );
+}
+
+export default function TemplatesView({ data, brand, isReadOnly, onNavigate, editingPageId }) {
+  const gp = (data && data.sample && data.sample.givingPage) || {};
+  const org = { name: (data && data.org && data.org.name) || "", headline: gp.title || "" };
+  const photo = (gp.look && gp.look.hero && gp.look.hero.url) || null;
+  const purposes = useMemo(() => (data && data.purposes) || [], [data]);
+  const emails = useMemo(() => (data && data.emails) || [], [data]);
+  const all = useMemo(() => catalog(purposes, emails), [purposes, emails]);
+  const [folders, setFolders] = useState(() => (data && data.folders) || []);
+  const [q, setQ] = useState("");
+  const [section, setSection] = useState("giving");
+  const [folder, setFolder] = useState(null);
+  const [style, setStyle] = useState("");
+  const [madeFor, setMadeFor] = useState("");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+
+  const found = searchCatalog(all, q);
+  const counts = sectionCounts(found);   // the counts follow the search: each says what its section shows
+  const inFolder = folder ? new Set((folders.find(f => f.id === folder) || {}).items || []) : null;
+  const shown = found.filter(e => (inFolder ? inFolder.has(e.id) : (q ? true : e.section === section)));
+  const looks = shown.filter(e => e.kind === "look" && (!style || e.style === style));
+  const recommended = looks.filter(e => e.recommended && !madeFor);
+  const more = looks.filter(e => !e.recommended && (!madeFor || e.madeFor === madeFor));
+  const others = shown.filter(e => e.kind !== "look");
+  const onFolderSaved = f => setFolders(fs => fs.map(x => (x.id === f.id ? f : x)));
+  const b = brand || {};
+
+  // A look applied to the page being edited, or a new Draft page wearing it.
+  // Only the look changes: the page's words, fund, amounts and photos stay.
+  const pick = async entry => {
+    setBusy(entry.id); setErr("");
+    try {
+      let id = editingPageId;
+      if (!id) {
+        // A new page is born wearing the look (one write); an existing page drafts it.
+        const made = await post("/giving-pages", { ...(entry.purpose ? { template: entry.purpose } : { title: org.name ? `Give to ${org.name}` : "Give today" }), look: entry.look });
+        id = made && (made.id || (made.page && made.page.id));
+      } else {
+        await put(`/giving-pages/${encodeURIComponent(id)}/page/settings`, { settings: { design: { look: entry.look } } });
+      }
+      window.location.href = `/portal-editor?page=${encodeURIComponent(id)}`;
+    } catch (e) { setErr(said(e, "The look could not be applied.")); setBusy(""); }
+  };
+  const openEntry = async entry => {
+    if (entry.kind === "screen") { openTarget(entry.open, onNavigate); return; }
+    // An email opens in Communications: the org's own copy of the starter.
+    setBusy(entry.id); setErr("");
+    try {
+      const r = await post("/email-templates", { starterKey: entry.starterKey });
+      const id = (r && r.template && r.template.id) || (r && r.id);
+      onNavigate("communications", { subtab: "templates", templateId: id, back: BACK });
+    } catch (e) { setErr(said(e, "The email could not be opened.")); }
+    setBusy("");
+  };
+
+  const grid = min => ({ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 12 });
+  const showFilters = looks.length > 0 || (!q && !folder && section === "giving");
+  return (
+    <div data-testid="pp-templates" className="pp-templates" style={{ display: "grid", gridTemplateColumns: "minmax(200px, 240px) minmax(0, 1fr)", gap: 20 }}>
+      <style>{"@media (max-width: 760px){.pp-templates{grid-template-columns:minmax(0,1fr)!important}}"}</style>
+      <aside>
+        <input type="search" style={inp} value={q} onChange={e => setQ(e.target.value)} placeholder="Search templates" aria-label="Search templates" data-testid="pp-search"/>
+        <div style={{ ...eyebrow, margin: "16px 0 6px" }}>What are you making?</div>
+        {SECTIONS.map(s => {
+          const on = !folder && !q && section === s.key;
+          return (
+            <button key={s.key} type="button" data-section={s.key} aria-pressed={on} onClick={() => { setSection(s.key); setFolder(null); setQ(""); }}
+              style={{ display: "flex", justifyContent: "space-between", width: "100%", background: on ? T.bg2 : "none", border: "none", borderLeft: "3px solid " + (on ? T.greenDk : "transparent"),
+                padding: "7px 10px", fontSize: 13.5, fontWeight: on ? 700 : 600, color: T.ink, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+              <span>{s.label}</span><span style={{ color: T.ink3 }}>{counts[s.key]}</span>
+            </button>
+          );
+        })}
+        <Folders folders={folders} setFolders={setFolders} current={folder} onPick={setFolder} isReadOnly={isReadOnly}/>
+      </aside>
+      <section style={{ minWidth: 0 }}>
+        {editingPageId && <div style={{ ...card, marginBottom: 12, fontSize: 13.5, color: T.ink }}>Picking a look for the page you are editing. Its words, fund, amounts and photos stay as they are.</div>}
+        {err && <div role="alert" style={{ ...card, marginBottom: 12, fontSize: 13.5, color: T.ink }}>{err}</div>}
+        {showFilters && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }} data-testid="pp-filters">
+            <span style={{ ...eyebrow, marginRight: 4 }}>Style</span>
+            {[["", "Any"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => <Chip key={k || "any"} on={style === k} onClick={() => setStyle(k)}>{l}</Chip>)}
+            <span style={{ ...eyebrow, margin: "0 4px 0 12px" }}>Made for</span>
+            <Chip on={!madeFor} onClick={() => setMadeFor("")}>Anything</Chip>
+            {purposes.map(p => <Chip key={p.key} on={madeFor === p.key} onClick={() => setMadeFor(p.key)}>{p.label}</Chip>)}
+          </div>
+        )}
+        {recommended.length > 0 && (
+          <div style={{ marginBottom: 22 }} data-testid="pp-recommended">
+            <h2 style={{ fontSize: 17, fontWeight: 700, color: T.ink, margin: "0 0 10px" }}>Recommended for {org.name || "you"}</h2>
+            <div style={grid(230)}>
+              {recommended.map(e => <LookCard key={e.id} entry={e} org={org} brand={b} photo={photo} size={170} picking={busy === e.id} onPick={pick} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>)}
+            </div>
+          </div>
+        )}
+        {more.length > 0 && (
+          <div style={{ marginBottom: 22 }} data-testid="pp-more-looks">
+            <h2 style={{ fontSize: 17, fontWeight: 700, color: T.ink, margin: "0 0 10px" }}>More looks</h2>
+            <div style={grid(190)}>
+              {more.map(e => <LookCard key={e.id} entry={e} org={org} brand={b} photo={photo} size={120} picking={busy === e.id} onPick={pick} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>)}
+            </div>
+          </div>
+        )}
+        {others.length > 0 && (
+          <div style={grid(220)}>
+            {others.map(e => <ListCard key={e.id} entry={e} onOpen={openEntry} busy={busy === e.id} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>)}
+          </div>
+        )}
+        {shown.length === 0 && <div style={{ ...card, fontSize: 14, color: T.ink3 }}>{folder ? "This folder is empty. Save a template to it from its card." : "Nothing matches. Try fewer words."}</div>}
+      </section>
+    </div>
+  );
+}

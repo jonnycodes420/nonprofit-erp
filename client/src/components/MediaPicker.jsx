@@ -56,14 +56,16 @@ export function AddPhotoForm({ onAdded, onCancel }) {
   const [file, setFile] = useState(null);     // { dataUrl, name }
   const [title, setTitle] = useState("");
   const [alt, setAlt] = useState("");
+  const [faces, setFaces] = useState(false);   // DONOR-1: permission to post the faces in it
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const save = async () => {
     if (!file) { setErr("Choose a photo first."); return; }
+    if (!faces) { setErr("Tick the box to say you have permission to post the faces in this photo."); return; }
     if (!alt.trim()) { setErr("Describe the photo in a few words. People who use a screen reader hear this, and inboxes that block images show it instead."); return; }
     setBusy(true); setErr("");
     try {
-      const r = await post("/media/photos", { file: file.dataUrl, title, alt });
+      const r = await post("/media/photos", { file: file.dataUrl, title, alt, facesOk: true });
       onAdded(r);
     } catch (e) { setErr(mediaError(e, "The photo could not be added.")); }
     setBusy(false);
@@ -80,6 +82,10 @@ export function AddPhotoForm({ onAdded, onCancel }) {
         placeholder="Two volunteers stacking food boxes in the warehouse" aria-label="Describe the photo" />
       <div style={lbl}>Title</div>
       <input style={mediaInp} value={title} onChange={e => setTitle(e.target.value)} maxLength={200} placeholder="Warehouse, spring drive" aria-label="Title" />
+      <label data-testid="media-faces-ok" style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: T.ink, marginTop: 10, lineHeight: 1.45, cursor: "pointer" }}>
+        <input type="checkbox" checked={faces} onChange={e => setFaces(e.target.checked)} style={{ marginTop: 3 }} />
+        <span>I have permission to post the faces in this photo. (No faces in it counts too.)</span>
+      </label>
       {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{err}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
         <button type="button" style={{ ...mediaPrimaryBtn, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={save}>{busy ? "Adding…" : "Add to library"}</button>

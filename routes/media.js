@@ -129,6 +129,9 @@ app.post("/media/photos", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const b = req.body || {};
   const alt = clean(b.alt, ALT_CAP);
   if (!alt) return res.status(400).json({ error: "alt_required", sentence: ALT_SENTENCE });
+  // DONOR-1: a photo can land on a public page, so the person who adds it says
+  // they may post the faces in it. Every uploader asks; none is let through without it.
+  if (b.facesOk !== true) return res.status(400).json({ error: "faces_unconfirmed", sentence: "Tick the box to say you have permission to post the faces in this photo." });
   const m = typeof b.file === "string" ? b.file.match(/^data:([^;,]+);base64,(.*)$/s) : null;
   if (!m || !PHOTO_IN.includes(m[1].toLowerCase())) {
     return res.status(400).json({ error: "bad_type", sentence: "Steward takes a JPEG, PNG, WebP or GIF photo." });
@@ -146,8 +149,8 @@ app.post("/media/photos", requireAuth, checkWriteAccess, wrap(async (req, res) =
   if (dupe) return res.json({ item: itemOut(dupe), existing: true, sentence: `This photo is already in your library as "${dupe.title}".` });
   const w = await who(req);
   const id = "med_" + uuid().replace(/-/g, "").slice(0, 16);
-  await run(`INSERT INTO media_items (id, org_id, kind, title, alt, asset_id, width, height, created_by, created_by_name)
-             VALUES (?,?,?,?,?,?,?,?,?,?)`, [id, orgId, "photo", title, alt, asset.id, enc.width, enc.height, w.id, w.name]);
+  await run(`INSERT INTO media_items (id, org_id, kind, title, alt, asset_id, width, height, created_by, created_by_name, faces_confirmed_at, faces_confirmed_by)
+             VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),?)`, [id, orgId, "photo", title, alt, asset.id, enc.width, enc.height, w.id, w.name, w.id]);
   const row = await rowFor(id, orgId);
   res.status(201).json({ item: itemOut(row), sentence: `Added "${title}" to your library.` });
 }));

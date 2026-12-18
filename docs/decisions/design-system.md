@@ -113,6 +113,10 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
   tracks: resizing stops at the min, the table scrolls sideways with Donor pinned, it never
   squeezes a neighbour. Assigning lives only in the Owner column. `tests/table1-columns-clean.test.js`
   guards it at 1440, 1280 and 1024.
+- **An org's public page is in the org's colours, never the four screen colours (DONOR-1).** The four colours rule
+  is for Steward's own screens. A giving page in a look draws only from its look tokens, which carry the org's
+  ground, accent, button and paper (Brand and photos); a colour that fails WCAG AA there is adjusted on the page,
+  the org's setting is kept, and Brand says which look adjusts it and to what.
 
 ## Gotchas
 - **Capture the dialog's opener during render, not in `useEffect`.** React applies a child's `autoFocus` at

@@ -100,7 +100,7 @@ function currentSettings(row, F, orgFundIds) {
 // Merge a partial edit onto `base` and check every field. Every bad field is
 // named, as the form editor does. `imageUrl` arrives already stored (the route
 // turns a data: URI into an asset path before calling this).
-function validateSettings(base, patch, F, { orgFundIds = [], orgCampaignIds = [], D = null } = {}) {
+function validateSettings(base, patch, F, { orgFundIds = [], orgCampaignIds = [], D = null, L = null } = {}) {
   const p = patch && typeof patch === "object" && !Array.isArray(patch) ? patch : {};
   const out = { ...base };
   const errors = [];
@@ -151,9 +151,11 @@ function validateSettings(base, patch, F, { orgFundIds = [], orgCampaignIds = []
   }
   if (p.design !== undefined) {
     // GIVE-3: merged onto the current design, so one field can change alone.
-    const v = D ? D.validateDesign({ ...(base.design || {}), ...(p.design || {}) }) : { ok: false, errors: [{ field: "design", message: "The page design could not be checked." }] };
-    if (!v.ok) errors.push(...v.errors);
-    else out.design = v.design;
+    const merged = { ...(base.design || {}), ...(p.design || {}) };
+    const v = D && L ? D.validateDesign(merged) : { ok: false, errors: [{ field: "design", message: "The page design could not be checked." }] };
+    const lookErrors = L ? L.lookDesignErrors(merged) : [];   // DONOR-1: the look, its words and photos (shared/looks.js)
+    if (!v.ok || lookErrors.length) errors.push(...(v.errors || []), ...lookErrors);
+    else out.design = L.withLook(v.design, merged);
   }
   return { ok: errors.length === 0, errors, settings: errors.length ? null : out };
 }

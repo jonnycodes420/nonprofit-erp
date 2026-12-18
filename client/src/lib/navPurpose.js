@@ -19,6 +19,7 @@ export const NAV_PURPOSE = {
   auctions: "Auction items, bids and what each item raised.",
   p2p: "Supporters raising money for you on their own pages.",
   memberships: "Membership levels, members and renewals.",
+  publicpages: "Every page donors, members and volunteers see: giving, membership, sign-up and event pages, their looks and your brand.",
   grants: "Funders, deadlines, reports and restricted money.",
   volunteers: "Volunteers, their shifts and their hours.",
   finance: "The ledger, deposits and funds.",

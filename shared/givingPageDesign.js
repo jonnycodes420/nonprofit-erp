@@ -33,6 +33,11 @@ export const READ_MORE_AFTER = 2;
 
 const str = (v, cap) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, cap);
 
+
+// ── COLOUR ───────────────────────────────────────────────────────────────
+// WCAG 2.x: words need 4.5:1 against their ground; a control's own shape (the
+// give button against the page) needs 3:1 (1.4.11, non-text contrast).
+
 // The stored shape, cleaned. Anything unknown is dropped; nothing throws.
 export function normalizeDesign(raw) {
   const d = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -54,6 +59,12 @@ export function normalizeDesign(raw) {
     ways: { check: w.check === true, phone: w.phone === true, daf: w.daf === true, stock: w.stock === true },
     // PAGES-1: the page's own theme over the org's brand (shared/pageTheme.js).
     theme: normalizeTheme(d.theme),
+    // DONOR-1: the look, its words and its photos ride along as given. The server
+    // normalizes and checks them where a design is saved or served (shared/looks.js
+    // withLook, lookDesignErrors), so a Classic page downloads none of that code.
+    ...(d.look !== undefined ? { look: d.look } : {}),
+    ...(d.lookWords !== undefined ? { lookWords: d.lookWords } : {}),
+    ...(d.photos !== undefined ? { photos: d.photos } : {}),
   };
 }
 
@@ -113,8 +124,13 @@ export function trustLines(facts, design) {
   const ein = str(f.ein, 20);
   const out = [];
   if (f.stripe) out.push({ key: "stripe", text: `Secure payment through Stripe. ${name} never sees or stores your card number.` });
-  if (legal || ein) out.push({ key: "legal", text: [legal, ein ? `EIN ${ein}` : ""].filter(Boolean).join(" · ") });
-  if (ein) out.push({ key: "tax", text: "Your gift is tax-deductible as allowed by law." });
+  // DONOR-1: the EIN and the tax-deductible line are YEAREND-2's gate on every
+  // look: the legal name, a real EIN and the receipt address, or neither line.
+  // The legal name alone is a fact the record holds, and stays.
+  const ready = f.taxReady === true && !!legal && !!ein;   // the server applied the gate (shared/lookTruth.js taxReady)
+  if (ready) out.push({ key: "legal", text: `${legal} · EIN ${ein}` });
+  else if (legal) out.push({ key: "legal", text: legal });
+  if (ready) out.push({ key: "tax", text: "Your gift is tax-deductible as allowed by law." });
   out.push({ key: "privacy", text: "How your information is used", href: d.privacyUrl || "/privacy" });
   const email = str(f.contactEmail, 200);
   if (email || d.phone) out.push({ key: "contact", text: "Questions? " + [email, d.phone].filter(Boolean).join(" · "), href: email ? "mailto:" + email : null });
@@ -135,7 +151,7 @@ export function waysLines(facts, design) {
   const out = [];
   if (d.ways.check && address) out.push({ key: "check", text: `Mail a check to ${payee}, ${address}.` });
   if (d.ways.phone && d.phone) out.push({ key: "phone", text: `Give by phone: ${d.phone}.` });
-  if (d.ways.daf && ein) out.push({ key: "daf", text: `From a donor-advised fund: recommend a grant to ${payee}, EIN ${ein}.` });
+  if (d.ways.daf && f.taxReady === true && ein) out.push({ key: "daf", text: `From a donor-advised fund: recommend a grant to ${payee}, EIN ${ein}.` });
   if (d.ways.stock && email) out.push({ key: "stock", text: `Stock or other securities: write to ${email} for transfer details.` });
   return out;
 }
@@ -147,7 +163,7 @@ export function wayNeeds(facts, design) {
   return {
     check: str(f.address, 300) ? "" : "Add a mailing address in Settings, under receipts, first.",
     phone: d.phone ? "" : "Add the phone number below first.",
-    daf: str(f.ein, 20) ? "" : "Add your EIN in Settings first.",
+    daf: f.taxReady === true ? "" : "Add your legal name, EIN and receipt address in Settings, under Tax receipts, first.",
     stock: str(f.contactEmail, 200) ? "" : "Add a contact email in Design first.",
   };
 }
