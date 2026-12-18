@@ -28,11 +28,12 @@ function render({ sheet, sig, tz }) {
     for (const s of sheet.sections) {
       if (!s.lines.length) continue;
       label(s.title); small(`${s.from}${s.span ? `, ${s.span}` : ""}`);
+      if (s.key === "totals") small(W.DIFF_SENTENCE);   // FIX-65: the sign, defined once
       row(["", "Your old system", "Steward", "Difference"], { grey: true, size: 8.5 });
       for (const l of s.lines) {
-        row([l.label, W.amount(l.old, l.kind), W.amount(l.steward, l.kind), l.diff == null ? "" : W.amount(l.diff, l.kind)], { bold: s.key === "totals" });
-        for (const r of l.reasons) row([`     ${r.label}`, "", "", W.amount(r.value, l.kind)], { grey: true, size: 8.5 });
-        if (l.unexplained) row(["     Not explained", "", "", W.amount(l.unexplained, l.kind)], { bold: true, size: 8.5 });
+        row([l.label, W.amount(l.old, l.kind), W.amount(l.steward, l.kind), W.signed(l.diff, l.kind)], { bold: s.key === "totals" });
+        for (const r of l.reasons) row([`     ${r.label}`, "", "", W.signed(r.value, l.kind)], { grey: true, size: 8.5 });
+        if (l.unexplained) row(["     Not explained", "", "", W.signed(l.unexplained, l.kind)], { bold: true, size: 8.5 });
         if (l.note) small(`     ${l.note}`);
       }
       if (s.key === "donors") small("This copy names no one: each donor is their number in your old system. Their names are on the sheet in Steward.");

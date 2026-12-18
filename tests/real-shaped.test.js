@@ -382,6 +382,18 @@ async function main() {
       && (differ.length ? text.includes(`finds ${differ.length === 1 ? "1 difference" : differ.length + " differences"}`) && differ.every(l => text.includes(`${l.label}: your file`)) : text.includes("The check page agrees")),
       { gaps: gaps.filter(g => !text.includes(g)), differ: differ.map(l => l.label) });
   }
+  // FIX-65 item 3: the check page's money is ONE table, Your file · In Steward · ✓, and the refund the file matched to its gift sits
+  // on that gift's row. The two set-aside kinds are rows of their own, with Steward holding nothing for them. (Each figure opening
+  // its rows, and the columns footing, is the truth check's leg: tests/lib/checkPageAgrees.js.)
+  {
+    const vt = ((await api("GET", `/imports/${G_RUN}/verify`, tok)).body || {}).table || { rows: [], total: {} };
+    const row = k => vt.rows.find(r => r.key === k) || {};
+    ok("§1 FIX-65: the check page is one money table: gifts with their refund, refunds with no gift, rows that aren't gifts",
+      JSON.stringify(vt.rows.map(r => r.key)) === JSON.stringify(["gifts", "refund", "notgift"]) && row("gifts").file === row("gifts").held && row("gifts").refunds === GREF.count
+      && row("notgift").file === -480000 && row("notgift").held === 0 && row("refund").held === 0
+      && row("gifts").file + row("refund").file + row("notgift").file === vt.total.file && vt.total.held === row("gifts").held,
+      vt.rows.map(r => [r.key, r.file, r.held, r.refunds]));
+  }
   const byYear = await q("SELECT LEFT(date::text,4) AS y, SUM(amount)::numeric AS s FROM gifts WHERE org_id=$1 AND import_id=$2 GROUP BY 1", [ORG, G_RUN]);
   const landedYear = Object.fromEntries(byYear.map(r => [String(r.y), centsOf(r.s)]));
   const asideYear = {};

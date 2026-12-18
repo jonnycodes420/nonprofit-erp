@@ -31,7 +31,7 @@ function mount(ctx) {
   function view(req, L) {
     const sheet = M.buildSheet(L), tz = orgTzName(L), last = L.signatures[0] || null, change = last ? G.changedSince(last, L) : null, changed = !!change && G.anyChange(change);
     const working = sheet.state, state = last && !changed && working !== "importing" ? "signed" : working, n = changed ? change.edited.length + change.removed.length + change.added.length : 0;
-    return { ...sheet, working, state, stateWords: changed ? `Changed since signed on ${W.day(last.signed_at, tz)}` : W.STATES[state], headline: W.headline(sheet), stateKey: G.stateKey(L), changed,
+    return { ...sheet, working, state, stateWords: changed ? `Changed since signed on ${W.day(last.signed_at, tz)}` : W.STATES[state], headline: W.headline(sheet), diffSentence: W.DIFF_SENTENCE, stateKey: G.stateKey(L), changed,
       ...(changed ? { changedGifts: n, changedSource: { key: "migration-gifts", params: { migration: sheet.id, line: last.id, part: "changed_since" } } } : {}),
       signatures: L.signatures.map(s => ({ id: s.id, name: s.signer_name, title: s.signer_title, at: s.signed_at, on: W.dayYear(s.signed_at, tz), pdfSha256: s.pdf_sha256 })),
       signers: L.signers.map(s => ({ userId: s.user_id, name: s.name || s.email })),

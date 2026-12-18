@@ -17,6 +17,15 @@ const parse = v => (v == null ? {} : typeof v === "string" ? JSON.parse(v) : v);
 const SYSTEMS = require("../../reports/oldReports").SYSTEMS;
 const systemLabel = k => (SYSTEMS[k] ? SYSTEMS[k].label : k && k !== "spreadsheet" ? String(k) : "your old system");
 
+// One import as a run of the ledger: its file, its set-aside rows, what it made. FIX-65: the import's check page reads it too.
+function runOf(r) {
+  const s = parse(r.summary_json), files = Array.isArray(s.files) ? s.files : [];
+  const foot = importFooting(r, s), parts = (foot.rows.file && s.receipt && s.receipt.parts) || null;
+  return { id: r.id, fileName: r.source_filename || r.name, on: r.committed_at, by: r.actor_user_name, staged: !!r.staged_at && !r.accepted_at, files,
+    fixedAside: s.fixedAside || [], aside: (s.aside || []).map(a => ({ ...a, reasonKey: reasonKey(a.reason) })), moneyCents: foot.dollars.moneyFileCents,
+    made: { cents: foot.dollars.giftCents, gifts: parts ? (Number(parts.gift) || 0) + (Number(parts.pledge_payment) || 0) : Number(r.gifts_created) || 0 } };
+}
+
 async function loadMigration(query, orgId, id) {
   const [m] = await query("SELECT * FROM migrations WHERE id = ? AND org_id = ?", [id, orgId]);
   if (!m) return null;
@@ -31,13 +40,7 @@ async function loadMigration(query, orgId, id) {
     C.fundMapsOf(query, orgId),
   ]);
   const signers = signerRows.length ? (await C.staffOf(query, orgId, signerRows.map(r => r.user_id))).map(u => ({ user_id: u.id, name: u.name, email: u.email })) : [];
-  const undone = runs0.filter(r => r.reversed_at), runs = runs0.filter(r => !r.reversed_at).map(r => {
-    const s = parse(r.summary_json), files = Array.isArray(s.files) ? s.files : [];
-    const foot = importFooting(r, s), parts = (foot.rows.file && s.receipt && s.receipt.parts) || null;
-    return { id: r.id, fileName: r.source_filename || r.name, on: r.committed_at, by: r.actor_user_name, staged: !!r.staged_at && !r.accepted_at, files,
-      fixedAside: s.fixedAside || [], aside: (s.aside || []).map(a => ({ ...a, reasonKey: reasonKey(a.reason) })), moneyCents: foot.dollars.moneyFileCents,
-      made: { cents: foot.dollars.giftCents, gifts: parts ? (Number(parts.gift) || 0) + (Number(parts.pledge_payment) || 0) : Number(r.gifts_created) || 0 } };
-  });
+  const undone = runs0.filter(r => r.reversed_at), runs = runs0.filter(r => !r.reversed_at).map(runOf);
   const ledger = await readLedger(query, orgId, runs.map(r => r.id));
   const start = require("../../../shared/numbers/orgTime").orgFiscalStartMonth(org);
   const reports = [];
@@ -72,9 +75,9 @@ function build(L) {
   const N = T && T.donors == null ? from(r => r.donors != null) : T, nc = N === T ? tot : S.cellsOf(rows, src(N)), dc = S.donorCells(nc);
   const dPrinted = N ? N.donors : file ? dc.old : null, dBy = new Map();
   for (const p of dc.parts) dBy.set(p.group, (dBy.get(p.group) || 0) + p.value);
-  put("totals", { key: "donors", label: "Donors", kind: "donors", old: dPrinted, steward: dc.steward, diff: dPrinted == null ? null : dPrinted - dc.steward,
+  put("totals", { key: "donors", label: "Donors", kind: "donors", old: dPrinted, steward: dc.steward, diff: dPrinted == null ? null : dc.steward - dPrinted,
     reasons: dPrinted == null ? [] : [...dBy].filter(([, v]) => v).map(([k, v]) => ({ key: k, label: S.GROUPS[k], value: v })).sort((a, b) => S.ORDER.indexOf(a.key) - S.ORDER.indexOf(b.key)),
-    unexplained: dPrinted == null ? 0 : dPrinted - dc.old, ...(T && !N ? { note: "Your old system's report doesn't print a number of donors." } : {}) },
+    unexplained: dPrinted == null ? 0 : dc.old - dPrinted, ...(T && !N ? { note: "Your old system's report doesn't print a number of donors." } : {}) },
   { donors: dc, cells: nc, oldRows: N ? [{ name: N.title, detail: `The number of donors on ${N.fileName}`, n: N.donors }] : null });
 
   // by year
@@ -129,7 +132,7 @@ function hintOf(L, B) {
   const rep = B.T, total = B.lines.get("total").line; if (!rep || !total.unexplained) return null;
   for (const k of Object.keys(S.COUNTS)) {
     const line = S.lineOf({ key: "total", kind: "money", printed: rep.total, cells: S.cellsOf(B.rows, { counts: { ...rep.counts, [k]: !rep.counts[k] }, span: rep.span }) });
-    if (line.unexplained === 0) return { reportId: rep.id, key: k, to: !rep.counts[k], sentence: `${usd(total.unexplained)} isn't explained. It would be exactly $0.00 if this were ${rep.counts[k] ? "not " : ""}true of your report: "${S.COUNTS[k].label}". Check the report's own settings in your old system before you change it.` };
+    if (line.unexplained === 0) return { reportId: rep.id, key: k, to: !rep.counts[k], sentence: `${usd(Math.abs(total.unexplained))} isn't explained. It would be exactly $0.00 if this were ${rep.counts[k] ? "not " : ""}true of your report: "${S.COUNTS[k].label}". Check the report's own settings in your old system before you change it.` };
   }
   return null;
 }
@@ -174,7 +177,7 @@ function partRows(L, lineKey, part) {
     return x.donors.parts.filter(p => p.group === part).map((p, i) => ({ ...row(p.r, p.value, p.why, `:${i}`), date: null }));
   }
   if (part === "old" || part === "steward") { const side = part === "old" ? "old" : "now"; return x.cells.filter(c => c[side] && c[side][f]).map(c => row(c.r, c[side][f])); }
-  return x.cells.map(c => ({ c, d: (c.old ? c.old[f] : 0) - (c.now ? c.now[f] : 0) })).filter(y => y.d && S.groupOf(y.c.r)[0] === part).map(y => row(y.c.r, y.d, S.groupOf(y.c.r)[1]));
+  return x.cells.map(c => ({ c, d: (c.now ? c.now[f] : 0) - (c.old ? c.old[f] : 0) })).filter(y => y.d && S.groupOf(y.c.r)[0] === part).map(y => row(y.c.r, y.d, S.groupOf(y.c.r)[1]));
 }
 
 // The gifts that changed since a signature, one row each, as they stand now (a removed gift has no row left to open).
@@ -185,4 +188,4 @@ function changedRows(L, sigId) {
   return [...c.edited.map(id => one(id, "Edited since signed")), ...c.removed.map(id => one(id, "Removed since signed")), ...c.added.map(id => one(id, "Added since signed"))];
 }
 
-module.exports = { changedRows, loadMigration, buildSheet, partRows, systemLabel, spanWords, usd, TOP };
+module.exports = { runOf, changedRows, loadMigration, buildSheet, partRows, systemLabel, spanWords, usd, TOP };
