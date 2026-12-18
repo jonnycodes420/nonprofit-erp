@@ -52,7 +52,9 @@ function dayKind(d) {
 }
 function barWords(d) {
   const k = dayKind(d);
-  if (k === "dip" || k === "working") return `${pct(Number(d.up || 0), Number(d.measured))} of ${plural(Number(d.measured), "check", "checks")} working`;
+  // FIX-67 item 4: quiet checks count as working (statusCadence.DAY_RULE), and the bar says how many were quiet.
+  const quiet = Number((d && d.quiet) || 0);
+  if (k === "dip" || k === "working") return `${pct(Number(d.up || 0), Number(d.measured))} of ${plural(Number(d.measured), "check", "checks")} working${quiet ? ` (${n0(quiet)} quiet, counted as working)` : ""}`;
   if (k === "blank") return `${plural(Number(d.stored), "check", "checks")} stored, none measured anything`;
   return "no checks stored";
 }

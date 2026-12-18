@@ -70,7 +70,7 @@ export const ROUTES = [
   ...AUDIENCE_SLUGS.map(s => ({ path: "/for/" + s, page: "audience", slug: s, title: T(AUD[s].h), description: AUD[s].l })),
   { path: "/security", page: "security", title: T("Built like it's holding someone else's money."), description: "Because it is. This page lists what Steward does today to protect your donors' information, and what is coming next. Nothing here is aspirational unless it says so." },
   // TRUST-2: status, subprocessors, your data, and the DPA (a draft until an attorney has read it).
-  { path: "/status", page: "status", title: T("Steward status."), description: "Whether Steward is working right now, checked every minute, with 90 days of history counted from stored checks." },
+  { path: "/status", page: "status", title: T("Steward status."), description: "Whether Steward is working right now, how often each service is checked, with 90 days of history counted from stored checks." },
   { path: "/subprocessors", page: "subprocessors", title: T("Who else touches your data."), description: "Every company that receives your organization's or your donors' information when you use Steward, what it gets and why." },
   { path: "/your-data", page: "yourData", title: T("Your data, and your donors' data."), description: "How to take everything with you, answer a donor who asks what you hold, and erase a donor who asks to be forgotten." },
   { path: "/dpa", page: "dpa", title: T("Data processing agreement."), description: "Our data processing agreement, published once an attorney has reviewed it." },
