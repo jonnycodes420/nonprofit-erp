@@ -1323,10 +1323,12 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
     customFields: (sj.customFieldsCreated || []).length,
     peopleRestored: (sj.personChanges || []).length,
     peopleMatched: Number(sj.peopleMatched) || 0,
+    // FIX-66 item 3: the soft credits Undo takes with it, as the commit wrote them (summary_json.giftExtras); none once undone
+    softCredits: imp.reversed_at ? 0 : Number((sj.giftExtras || {}).softCredits) || 0,
   };
   const parts = [];
   const add = (k, one, many) => { if (counts[k]) parts.push(`${counts[k].toLocaleString("en-US")} ${counts[k] === 1 ? one : many}`); };
-  add("gifts", "gift", "gifts"); add("pledges", "pledge", "pledges"); add("people", "person", "people"); add("events", "event", "events");
+  add("gifts", "gift", "gifts"); add("softCredits", "soft credit", "soft credits"); add("pledges", "pledge", "pledges"); add("people", "person", "people"); add("events", "event", "events");
   add("attendance", "attendance", "attendances"); add("households", "household", "households"); add("notes", "timeline line", "timeline lines");
   add("customFields", "custom field", "custom fields");
   const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : "Undo removes what is left of this import")

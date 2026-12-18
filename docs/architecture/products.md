@@ -13,7 +13,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 347 | 99 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 312 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 179 | 59 |
-| **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 191 | 18 |
+| **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 192 | 18 |
 | **Atlas** | the helper, Ask, briefs, the Monday briefing, help | a SQL query of its own (ATLAS-15): it reads Core's functions | 166 | 13 |
 
 The marketing site keeps its own fast lane (FASTLANE-1) and is not a product. Its files are named by folder only, so an article never makes this page stale.
@@ -1192,7 +1192,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `middleware/`: analyzeAfterImport.js
 - `routes/`: historyImport.js, sheetImport.js, sheets.js
 - `server/donors/`: householdExport.js
-- `server/imports/`: beforeChecks.js, checkTable.js, combined.js, connectionsImport.js, depositFar.js, depositKnown.js, eventAsk.js, fileTotal.js, footing.js, fundsAsked.js, giftExtrasWrite.js, giftIdLedger.js, gifts.js, helpers.js, importThanks.js, importedBefore.js, knownGifts.js, lostLines.js, matchEvidence.js, outliers.js, receiptPdf.js, recentGifts.js, restoredPeople.js, routes.js, runStands.js, setAsideFix.js, softCreditsHeld.js, testHold.js, trashedByUndo.js, undo.js, undoMoves.js, undoPeople.js, undoReceipts.js
+- `server/imports/`: beforeChecks.js, checkTable.js, combined.js, connectionsImport.js, depositFar.js, depositKnown.js, eventAsk.js, fileTotal.js, footing.js, fundsAsked.js, giftExtrasWrite.js, giftIdLedger.js, gifts.js, helpers.js, importThanks.js, importedBefore.js, knownGifts.js, lostLines.js, matchEvidence.js, outliers.js, receiptPdf.js, recentGifts.js, restoredPeople.js, routes.js, runStands.js, setAsideFix.js, softCreditLines.js, softCreditsHeld.js, testHold.js, trashedByUndo.js, undo.js, undoMoves.js, undoPeople.js, undoReceipts.js
 - `server/imports/migrations/`: keepRows.js, latestSigned.js, ledger.js, model.js, oldReport.js, routes.js, sheetPdf.js, signed.js, sources.js, words.js
 - `server/onboard/`: concierge.js, opsConciergeRoutes.js, sheetVerify.js, staging.js, totals.js, totalsSources.js, verify.js, verifyRoutes.js
 - `server/org/`: exportZip.js, recurringExport.js
