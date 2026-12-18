@@ -995,7 +995,7 @@ require("../admin/opsRoutes").mount({ query, run, wrap, healthBody, buildSha: BU
   // ONBOARD-6: what the January 1 checks read of Money, Outreach and Imports, handed over here so Core imports none of them
   january: () => ({ nextCharges: require("../billing/nextCharges"), statementPlan: require("../receipts/statementPlan"),
     receiptsReady: () => import("../../shared/receiptsReady.js"), mail: require("../../routes/email"), mailPolicy: require("../mail/mailPolicy"),
-    mailTypes: require("../../routes/mailTypes"), migrations: require("../imports/migrations/latestSigned"),
+    mailTypes: require("../../routes/mailTypes"), migrations: require("../imports/migrations/latestSigned"), signer: require("../billing/orderSigner"),
     thanksSince: orgId => require("../../routes/crm").reportHooks.thanksSince(orgId) }) });   // SALES-3: quotes schedule billing   // DEVBOARD-1; ONBOARD-2 adds the two its job asks
 // SPLIT-2 end
 require("../perf/pageTiming").mount({ requireAuth });   // PERF-4

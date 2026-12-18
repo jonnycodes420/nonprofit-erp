@@ -8,7 +8,7 @@
 //   §2 an EIN of 000000000 → Statements red; a donor with no email and no address → counted and opened; fixed → green
 //   §3 a gift edited after the sheet was signed → Data amber, "Changed since signed", opening that gift
 //   §4 one unthanked gift after the start date and one before it → only the first counts, Home's count
-//   §5 an expired invite → People red; gone → green
+//   §5 an expired invite → People red; gone → green; the order's signer with no mobile → amber
 //   §6 the door: a non-super-admin gets 404 and no card; the 6 AM run is kept once a day
 //
 // Reads only, nothing sends: the server's mail goes to a local sink, Stripe is a stand-in on BILLING_MOCK_PORT.
@@ -188,6 +188,19 @@ const chk = (run, id, key) => ((orgIn(run, id) || { checks: {} }).checks[key]) |
   await q(`DELETE FROM invites WHERE id='inv_onb6'`);
   r = await recheck(sup);
   ok("§5 the invite gone: People green again", chk(r.run, LARK, "people").state === "green", chk(r.run, LARK, "people"));
+  // Item 7: the person who signed the order has no mobile number on file → amber, naming them; with one → green.
+  await q(`INSERT INTO order_signatures (id,org_id,start_link_id,order_number,order_version,snapshot,snapshot_sha256,terms_version,signer_name,signer_title,signer_email,signed_at,first_charge_at,created_by,created_by_name,signer_phone)
+           VALUES ('osg_onb6',$1,'sl_onb6','SO-ONB6',1,'{}'::jsonb,'x','t','Wren Halloway','Director','onb6-lark@example.org',NOW(),NOW(),'system:test','test',NULL)`, [LARK]);
+  r = await recheck(sup);
+  const ps = chk(r.run, LARK, "people");
+  ok("§5 the order's signer has no mobile number on file: People amber, naming them and opening that row",
+    ps.state === "amber" && /Wren Halloway, who signed the order, has no mobile number on file\./.test(ps.line) && ps.rows.some(x => x.type === "signer" && x.name === "Wren Halloway"), ps);
+  // A signature is never edited (trigger): the newer one, with a mobile, is what the check reads.
+  await q(`INSERT INTO order_signatures (id,org_id,start_link_id,order_number,order_version,snapshot,snapshot_sha256,terms_version,signer_name,signer_title,signer_email,signed_at,first_charge_at,created_by,created_by_name,signer_phone)
+           VALUES ('osg_onb6b',$1,'sl_onb6b','SO-ONB6',2,'{}'::jsonb,'y','t','Wren Halloway','Director','onb6-lark@example.org',NOW() + interval '1 second',NOW(),'system:test','test','(859) 555-0142')`, [LARK]);
+  r = await recheck(sup);
+  ok("§5 with the signer's mobile on file: People green", chk(r.run, LARK, "people").state === "green", chk(r.run, LARK, "people"));
+  await q(`DELETE FROM order_signatures WHERE id IN ('osg_onb6','osg_onb6b')`);
 
   // ── §6 The door, the kept run, the morning ──
   console.log("— §6 · The door —");

@@ -173,7 +173,7 @@ async function mailCheck({ query, deps, org, now }) {
 }
 
 // ── 6 · People ─────────────────────────────────────────────────────────────
-async function peopleCheck({ query, org, now }) {
+async function peopleCheck({ query, deps, org, now }) {
   const tz = org.timezone || DEFAULT_TZ;
   const admins = await query(
     `SELECT u.id, u.name, u.email, (SELECT MAX(s.created_at) FROM user_sessions s WHERE s.user_id = u.id) AS last_in
@@ -191,6 +191,12 @@ async function peopleCheck({ query, org, now }) {
   else if (now - lastMs > SIGN_IN_DAYS * DAY) red.push(`Last admin sign-in ${day(last.last_in, tz)}.`);
   const sent = l => l.map(i => day(i.created_at, tz)).filter((x, k, a) => a.indexOf(x) === k).join(", ");
   if (expired.length) red.push(`${n(expired.length, "invite")} expired without being accepted (sent ${sent(expired)}).`);
+  // Item 7: the person who signed the order is who Steward calls about billing or anything urgent.
+  const signer = deps && deps.signer ? await deps.signer.latestSigner(query, org.id) : null;
+  if (signer && !String(signer.phone || "").trim()) {
+    amber.push(`${signer.name || signer.email}, who signed the order, has no mobile number on file.`);
+    rows.push({ id: signer.email, type: "signer", name: signer.name || signer.email, date: civil(signer.signedAt, tz), cents: null, detail: `Signed the order ${day(signer.signedAt, tz)}, no mobile number` });
+  }
   if (waiting.length) amber.push(`${n(waiting.length, "invite")} not accepted (sent ${sent(waiting)}).`);
   if (red.length || amber.length) return check("people", red.length ? "red" : "amber", [...red, ...amber].join(" "), rows);
   return check("people", "green", `${last.name || last.email} signed in ${day(last.last_in, tz)}, and no invite is waiting.`, rows);

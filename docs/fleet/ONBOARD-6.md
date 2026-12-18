@@ -17,7 +17,9 @@ Dots: emerald is right, a filled brass dot will go wrong, a brass ring is worth 
 - **ONBOARD-6-F6** · Press the Charge dot of any org with a January charge. Right: amount, date and card match /admin → Next charges for the same org, to the cent. An org with no January charge says "No charge in January." on an ink ring, never brass.
 - **ONBOARD-6-F7** · Off the happy path: as a non-super-admin account (the walk org's own admin), open /ops?tab=onboarding. Right: redirected away, no January 1 card, and `POST /ops/january/recheck` answers 404.
 
-**Surfaces changed:** /ops → Onboarding (the January 1 card, its Recheck button, each dot's line and rows). Nothing a customer sees.
+- **ONBOARD-6-F8** · **(Needs a write: a test order.)** Open a fresh order link (made from /admin for a made-up org) and fill everything but leave **Your mobile number** blank. Press **Sign and add a card**. Right: it refuses with "Type your mobile number…", nothing is signed. Type `555-0142`: refused, "needs to be a 10-digit US number". Type `(859) 555-0142`: it signs. The sentence under the box reads "We'll only use this to reach you about your account, like billing or anything urgent. Never for marketing." The billing contact has no phone box.
+
+**Surfaces changed:** /ops → Onboarding (the January 1 card, its Recheck button, each dot's line and rows). The order form (`/start/<token>`): the signer's phone is now "Your mobile number", required, with one sentence under it. The People dot is a brass ring when the person who signed the order has no mobile number on file.
 
 **Clicks to try for the next three nights:**
 1. Press each of the walk org's six dots in turn. Right: each opens one panel with a line, and the rows the line counts; pressing the same dot again closes it.
@@ -25,6 +27,6 @@ Dots: emerald is right, a filled brass dot will go wrong, a brass ring is worth 
 3. Compare the Statements line's "would make N statements, $X in all" with Settings → Tax receipts → Year-End Giving Statements in the walk org. Right: the same count and total.
 4. **Off the happy path:** Undo the gift edit from F4 (put the old amount back). Recheck. Right: Data goes back to emerald if nothing else changed since signing.
 
-**What could have broken nearby:** /admin → Next charges (the Charge check reads the same function), Settings → Tax receipts → Year-End Giving Statements (the same statement plan), the migration verification sheet (the same "Changed since signed"), Home's Thank-yous card (the same queue), /ops → Onboarding's board below the card.
+**What could have broken nearby:** signing an order (every order link now needs the mobile; the Agreement text is unchanged), the signed PDF and confirmation email (they print the number as stored, "(859) 555-0142"), /admin → Next charges (the Charge check reads the same function), Settings → Tax receipts → Year-End Giving Statements (the same statement plan), the migration verification sheet (the same "Changed since signed"), Home's Thank-yous card (the same queue), /ops → Onboarding's board below the card.
 
 **Needs a write:** F2, F3, F4 run in org_stagewalk, never in Harborlight.

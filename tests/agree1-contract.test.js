@@ -97,11 +97,11 @@ const OLD_VERSION = "2026-10-21";
   ok("§3 the order page joins the money set: its Agreement is /public/agreement's", sa3.ok && Object.keys(sa3.facts).some(k => /open order's sha256/.test(k)), sa3.diffs);
   // The page she opened before the bump: the same order on the 2026-10-21 text, as main built it (no sha).
   const stale = { ...s, agreement: { version: OLD_VERSION, sha256: null, url: "/agreement" } };
-  const first = await F.pub("POST", `/public/start/${token}/sign`, { name: "Odalys Fenwick-Brae", title: "Board Chair", boxes: { agreement: true, renewal: true, charge: true }, sha256: O.shownSha(stale) });
+  const first = await F.pub("POST", `/public/start/${token}/sign`, { phone: "(859) 555-0142", name: "Odalys Fenwick-Brae", title: "Board Chair", boxes: { agreement: true, renewal: true, charge: true }, sha256: O.shownSha(stale) });
   const reloaded = first.body.order;
   ok("§3 the stale page's signature is refused once, with the order reloaded on the new version",
     first.status === 409 && first.body.error === "order_changed" && reloaded && reloaded.snapshot.agreement.version === CA.VERSION, { status: first.status, body: first.body.error });
-  const second = await F.pub("POST", `/public/start/${token}/sign`, { name: "Odalys Fenwick-Brae", title: "Board Chair", boxes: { agreement: true, renewal: true, charge: true }, sha256: reloaded && reloaded.sha256 });
+  const second = await F.pub("POST", `/public/start/${token}/sign`, { phone: "(859) 555-0142", name: "Odalys Fenwick-Brae", title: "Board Chair", boxes: { agreement: true, renewal: true, charge: true }, sha256: reloaded && reloaded.sha256 });
   ok("§3 the reloaded page signs cleanly", second.status === 200 && second.body.ok === true, { status: second.status, body: second.body });
   const [sig] = await q(`SELECT snapshot, snapshot_sha256 FROM order_signatures WHERE start_link_id=$1`, [made.body.id]);
   const [ss] = await q(`SELECT agreement_version, text_sha256, rendered_text FROM start_signatures WHERE start_link_id=$1`, [made.body.id]);

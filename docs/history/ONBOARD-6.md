@@ -25,3 +25,9 @@ on /ops by Dec 28.
   180 with only an email are NOT counted, 60 with neither are; Mail red because a new org's receipt email is off.
 - **What arch-check caught:** two donor reads that didn't ask whether a person was erased, a hand-made sum of the plan's
   totals (now the run's own `add`), and a `Number()` on an amount (now `centsOf`).
+- **Item 7, added mid-build by Jonathan: the signer's mobile.** The order form's "Phone" is now "Your mobile number", required
+  for the person signing (a 10-digit US number, stored "(859) 555-0142", one rule `usMobile` in
+  `server/shared/phoneNormal.js`), with the sentence that it is only for the account, never marketing. The billing contact
+  stays optional and the Agreement text did not change. People is amber when the newest order signature has no mobile,
+  read through a new Money module (`server/billing/orderSigner.js`) because `order_signatures` is Money's. Signatures are
+  append-only (a trigger refuses UPDATE), so a corrected number arrives on a newer signature, which is what the check reads.
