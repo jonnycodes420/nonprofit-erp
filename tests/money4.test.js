@@ -425,9 +425,12 @@ async function fire(evt) {
     await page.locator('[data-nav-id="grants"]').first().click().catch(() => {});
     const askedLink = await page.getByText("Leave without saving?", { exact: true }).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
     ok("§6 N11 a rail link from a half-filled New Event asks too", askedLink);
-    if (askedLink) await page.getByRole("button", { name: "Leave without saving", exact: true }).click();
+    // FIX-66 item 5: leaving the page keeps the typing as a draft, and the question says so ("Leave", not "Leave without saving").
+    const keptWords = askedLink && await page.getByText("Your changes will be kept as a draft", { exact: false }).first().waitFor({ timeout: 3000 }).then(() => true, () => false);
+    ok("§6 FIX-66 a rail link from a half-filled form says the changes will be kept as a draft", keptWords);
+    if (askedLink) await page.getByRole("button", { name: "Leave", exact: true }).click();
     await page.waitForTimeout(800);
-    ok("§6 N11 Leave without saving goes where the link said", /\/app\/grants/.test(page.url()), page.url());
+    ok("§6 N11 Leave goes where the link said", /\/app\/grants/.test(page.url()), page.url());
     await page.goto(`${APP}/app/events`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "New event", exact: true }).click({ timeout: 15000 });
     await page.locator('input[placeholder="e.g. Spring Gala 2026"]').fill("Closing the tab");
@@ -462,6 +465,27 @@ async function fire(evt) {
     const askedCancel = await page.getByText("Leave without saving?", { exact: true }).first().waitFor({ timeout: 4000 }).then(() => true, () => false);
     ok("§6 FORMS-1 Cancel on Record a gift with a typed amount asks 'Leave without saving?'", still === "250" && askedCancel, { still, askedCancel });
     if (askedCancel) await page.getByRole("button", { name: "Keep editing", exact: true }).click();
+    // FIX-66 item 5 (F7, Jarvis 17 to 18 Dec): a reload she lets through lost the half-filled gift. Now the form keeps
+    // a local draft (lib/formDraft.js, in the shared wrappers): the profile opens its gift form again with the amount
+    // back, says so, and the draft is per person. Cancel → Leave without saving lets it go. Planted defect: watchForm
+    // returning at once (no draft) → "the reload brings $17.17 back" red; red on main (no draft, no form open).
+    await amt.fill("17.17");
+    await page.waitForTimeout(600);
+    acceptUnload = true;
+    await page.reload({ waitUntil: "networkidle" }).catch(() => {});
+    await page.locator("button,[role=tab]", { hasText: /^Giving/ }).first().click().catch(() => {});
+    await page.waitForTimeout(1500);
+    const back = await page.locator('[data-testid="dp-add-gift-form"] [data-testid="dp-gift-amount"]').first().inputValue({ timeout: 4000 }).catch(() => null);
+    ok("§6 FIX-66 F7 the reload brings $17.17 back: Record a gift opens again with the draft", back === "17.17", back);
+    ok("§6 FIX-66 F7 ...and says the unsaved changes are back", await page.locator('[data-testid="draft-restored"]').isVisible().catch(() => false));
+    const drafts = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("steward:draft:")));
+    const mine = await drafts();
+    ok("§6 FIX-66 F7 the draft is this org's, this form's and this person's, and holds no other field", mine.length === 1 && mine[0].includes(`:dp-add-gift-form:${IVY}:`)
+      && Object.keys(JSON.parse(await page.evaluate(k => localStorage.getItem(k), mine[0])).values).length === 1, mine);
+    await page.locator('[data-testid="dp-add-gift-form"]').locator("button", { hasText: /^Cancel$/ }).first().click().catch(() => {});
+    await page.getByRole("button", { name: "Leave without saving", exact: true }).click({ timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    ok("§6 FIX-66 F7 Cancel → Leave without saving lets the draft go", (await drafts()).length === 0, await drafts());
   } finally { await browser.close(); }
   if (mock) mock.close();
   await closeDb();

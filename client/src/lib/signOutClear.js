@@ -17,6 +17,8 @@ const SESSION = ["steward_mic_asks"];
 // `keepDrafts`: an idle sign-out keeps what was being typed for the same person (lib/idleDraft.js, SECURE-2 item 7).
 export function clearSignedIn({ keepDrafts = false, forgetReads } = {}) {
   try { for (const k of LOCAL) localStorage.removeItem(k); } catch { /* private mode */ }
+  // FIX-66 item 5: a form's local draft names donors too (lib/formDraft.js); an idle sign-out keeps it, as above.
+  try { if (!keepDrafts) for (const k of Object.keys(localStorage)) if (k.startsWith("steward:draft:")) localStorage.removeItem(k); } catch { /* private mode */ }
   try {
     for (const k of SESSION) sessionStorage.removeItem(k);
     if (!keepDrafts) sessionStorage.removeItem("steward_idle_drafts");

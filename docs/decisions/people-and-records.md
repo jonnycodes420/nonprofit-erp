@@ -11,6 +11,13 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **Leaving an edit with changes asks, in Steward's dialog (SAFE-EDIT-1).** A form registers with
   `lib/dirtyGuard.js` (`useOpenFormDirty`, `useDirtyGuard`, release on a successful save); `navigateTo` and Settings ask
   through `leaveIfClean`. Never `window.confirm` for it.
+- **A half-filled form keeps a local draft (FIX-66 item 5, `lib/formDraft.js`).** Every guarded form (the shared
+  Modal, and a box from `lib/formLeave.js`: `LeaveGuarded`, `GiftForm`) writes the fields she touched to localStorage,
+  one key per org, form and person; a dialog that edits one record names it (`Modal draft=… draftPerson=…`), otherwise
+  the key carries what the form opened with. Leaving the page asks "Leave without saving? Your changes will be kept as a
+  draft." and the form puts the draft back when it opens again (an in-place form opens itself: `hasDraft`). Its own
+  save, or Cancel → "Leave without saving", clears it, and signing out clears every draft (an idle sign-out keeps them). Never a card number, a password or a file in a draft. A new form
+  gets all of this by using the shared wrappers; it writes no draft code of its own.
 - **A household goes to the trash with its last member, and comes back with them (SAFE-EDIT-1).**
   `server/donors/householdTrash.js`, from the one door out and back (`personTrash.js`). A household deleted by hand
   stays deleted on a person's restore. "Delete household" asks; one member leaves with "Remove <name> from household".

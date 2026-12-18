@@ -357,7 +357,7 @@ function EditDonorModal({donor,onSave,onClose}){
 
   return(
     <Modal onClose={onClose} width={480} zIndex={400} backdrop={T.ink+"cc"} blur={false} padding={28}
-      ariaLabel="Edit donor profile" dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
+      ariaLabel="Edit donor profile" draft="edit-person" draftPerson={donor.id} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div>
         <div style={{fontSize:18,fontWeight:800,color:T.ink,marginBottom:4}}>Edit Donor Profile</div>
         <div style={{fontSize:12,color:T.ink3,marginBottom:20}}>{donor.name}</div>
