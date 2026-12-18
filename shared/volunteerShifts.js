@@ -80,22 +80,26 @@ export function timeRangeWords(startTime, endTime) {
 // Everything a page needs to know about one slot, from its capacity and the
 // sign-ups already on it. ONE function, so "full" means the same thing to the
 // public page, the coordinator's list and the route that refuses.
-export function slotState({ capacity, confirmed = 0, waitlisted = 0 }) {
+// DONOR-2: `waitlist` is the shift's own switch (volunteer_slots.waitlist). Off,
+// a full shift takes nobody more: signing up does nothing and the page says Full.
+export function slotState({ capacity, confirmed = 0, waitlisted = 0, waitlist = true }) {
   const cap = capacity === null || capacity === undefined ? null : Number(capacity);
   const unlimited = cap === null || !Number.isFinite(cap);
   const closed = !unlimited && cap <= 0;
   const remaining = unlimited ? null : Math.max(0, cap - Number(confirmed || 0));
   const full = closed || (!unlimited && remaining === 0);
+  const noWaitlist = waitlist === false;
   return {
     capacity: unlimited ? null : cap,
     confirmed: Number(confirmed || 0),
     waitlisted: Number(waitlisted || 0),
-    remaining, unlimited, closed, full,
+    remaining, unlimited, closed, full, waitlist: !noWaitlist,
     // What signing up right now would DO. The public button reads this, so
     // it can never say "Sign up" and then quietly waitlist somebody.
-    nextStatus: closed ? null : full ? "waitlisted" : "confirmed",
+    nextStatus: closed ? null : full ? (noWaitlist ? null : "waitlisted") : "confirmed",
     sentence: closed ? "This shift is closed."
       : unlimited ? `${confirmed} signed up. There is room for everyone.`
+      : full && noWaitlist ? "Full."
       : full ? (waitlisted
           ? `Full. ${waitlisted} ${waitlisted === 1 ? "person is" : "people are"} on the waiting list.`
           : "Full. Sign up and you go on the waiting list.")
@@ -475,3 +479,25 @@ export function copyDates(fromDate, { weeks = 0, dates = [] } = {}) {
 }
 
 export { hoursToHundredths, hundredthsToHours, MAX_SHIFT_HOURS };
+
+// DONOR-2 · A SHIFT'S PAGE SETTINGS: the youngest age it takes, and its three
+// switches (a text reminder the day before, a waiting list when full, asking
+// for hours after). Read from a body; undefined means "not sent", so a PATCH
+// changes only what it names. An age is a whole number from 1 to 99, or none.
+export function slotPageSettings(b = {}) {
+  const out = {}, errors = [];
+  if (b.minAge !== undefined) {
+    if (b.minAge === null || b.minAge === "") out.min_age = null;
+    else {
+      const n = Number(b.minAge);
+      if (!Number.isInteger(n) || n < 1 || n > 99) errors.push({ field: "minAge", message: "The youngest age is a whole number from 1 to 99, or leave it empty." });
+      else out.min_age = n;
+    }
+  }
+  for (const [k, col] of [["textReminder", "text_reminder"], ["waitlist", "waitlist"], ["askHours", "ask_hours"]]) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== "boolean") errors.push({ field: k, message: "Turn it on or off." });
+    else out[col] = b[k];
+  }
+  return { out, errors };
+}

@@ -1696,16 +1696,12 @@ async function main() {
     // PARITY-3: the three future one-offs moved off the weekly shifts' hours
     // (an afternoon clean-up, evening tutoring, an 18:00 gala), so the seeded
     // month has exactly the one conflict it means to, whatever day it runs.
-    { id: "vsl_b72_f1", opp: "vo_b72_shore", date: dAdd(TODAY, 5),  s: "14:00", e: "18:00", cap: 8,
-      notes: "Gloves and bags provided. Wear boots you do not mind ruining." },
+    { id: "vsl_b72_f1", opp: "vo_b72_shore", date: dAdd(TODAY, 5),  s: "14:00", e: "18:00", cap: 8, notes: "Gloves and bags provided. Wear boots you do not mind ruining." },
     { id: "vsl_b72_f2", opp: "vo_b72_tutor", date: dAdd(TODAY, 9),  s: "18:00", e: "19:00", cap: 6 },
     { id: "vsl_b72_f3", opp: "vo_b72_gala", date: dAdd(TODAY, 30),  s: "18:00", e: "23:00", cap: 20 },
   ];
-  for (const sl of VOL_SLOTS) {
-    await q(`INSERT INTO volunteer_slots (id,org_id,opportunity_id,date,start_time,end_time,capacity,notes,created_by,created_by_name)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'u_b72demo','Dana Reyes')`,
-      [sl.id, ORG, sl.opp, sl.date, sl.s, sl.e, sl.cap, sl.notes || null]);
-  }
+  for (const sl of VOL_SLOTS) await q(`INSERT INTO volunteer_slots (id,org_id,opportunity_id,date,start_time,end_time,capacity,notes,created_by,created_by_name)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'u_b72demo','Dana Reyes')`, [sl.id, ORG, sl.opp, sl.date, sl.s, sl.e, sl.cap, sl.notes || null]);
 
   // Who is on what. The FULL one takes exactly its capacity and then two
   // more, who are waitlisted in order.
@@ -1761,6 +1757,7 @@ async function main() {
   for (const [i, person] of allVols.slice(0, 8).entries()) await putOn("vsl_b72_f1", person, "confirmed", { source: i < 3 ? "public" : "staff" });
   await putOn("vsl_b72_f1", allVols[8], "waitlisted", { position: 1 });
   await putOn("vsl_b72_f1", allVols[9], "waitlisted", { position: 2 });
+  await q(`UPDATE volunteer_slots SET min_age=CASE id WHEN 'vsl_b72_f1' THEN 14 ELSE 16 END, ask_hours=(id='vsl_b72_f1'), text_reminder=(id='vsl_b72_f2') WHERE id IN ('vsl_b72_f1','vsl_b72_f2') AND org_id=$1`, [ORG]);   // DONOR-2: ages, hours, a text reminder
   for (const person of allVols.slice(2, 7)) await putOn("vsl_b72_f2", person, "confirmed");
   for (const person of allVols.slice(10, 20)) await putOn("vsl_b72_f3", person, "confirmed", { groupId: GROUP, source: "group" });
 
@@ -3491,9 +3488,7 @@ async function main() {
       vo_b72_tutor: ["One hour a week, the same afternoon, for a school term", "Patience, and a background check before your first session"],
       vo_b72_gala:  ["One evening a year, about five hours", "A warm welcome at the door; lifting a few chairs"],
     };
-    for (const [id, [commitment, skills]] of Object.entries(ROLE_WORDS)) {
-      await q(`UPDATE volunteer_opportunities SET commitment=$1, skills=$2 WHERE id=$3 AND org_id=$4`, [commitment, skills, id, ORG]);
-    }
+    for (const [id, [commitment, skills]] of Object.entries(ROLE_WORDS)) await q(`UPDATE volunteer_opportunities SET commitment=$1, skills=$2 WHERE id=$3 AND org_id=$4`, [commitment, skills, id, ORG]);
     const photos = await q(`SELECT id, alt, '/portal-assets/' || asset_id AS url FROM media_items WHERE org_id=$1 AND kind='photo' ORDER BY id`, [ORG]);
     const photo = n => photos.find(p => p.id === `med_b72_p${String(n).padStart(2, "0")}`) || photos[0];
     const [video] = await q(`SELECT provider, video_id FROM media_items WHERE org_id=$1 AND kind='video' ORDER BY id LIMIT 1`, [ORG]);
@@ -3516,14 +3511,17 @@ async function main() {
       W(11, { type: "volwaiver", heading: "Before your first shift" }),
     ];
     const PAGE = "gp_b72vol1";
-    await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,image_url,status,page_kind,draft,published,draft_updated_at,published_at,created_by,created_by_name)
-             VALUES ($1,$2,'volunteer','Volunteer with Harborlight','','','active','volunteer',$3,$3,NOW(),NOW(),'u_b72demo','Dana Reyes')`,
-      [PAGE, ORG, JSON.stringify(widgets)]);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,image_url,status,page_kind,draft,published,draft_updated_at,published_at,created_by,created_by_name,design)
+             VALUES ($1,$2,'volunteer','Volunteer with Harborlight','','','active','volunteer',$3,$3,NOW(),NOW(),'u_b72demo','Dana Reyes',$4::jsonb)`,   // DONOR-2: in Evening
+      [PAGE, ORG, JSON.stringify(widgets), JSON.stringify({ look: "evening", photos: g.slice(0, 2).map(p => ({ url: p.url, alt: p.alt || "" })) })]);
+    // DONOR-2: a membership page in Morning. Family is the level Harborlight marks; "Most chosen" is only ever counted.
+    await q(`UPDATE membership_levels SET highlighted=TRUE WHERE id='mbl_b72_family' AND org_id=$1`, [ORG]);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,image_url,status,page_kind,draft,published,draft_updated_at,published_at,created_by,created_by_name,design)
+             VALUES ('gp_b72mem1',$1,'members','Become a member','','','active','membership',$2,$2,NOW(),NOW(),'u_b72demo','Dana Reyes',$3::jsonb)`, [ORG, JSON.stringify([
+      { id: "wid_7m000001", type: "hero", heading: "Become a member of Harborlight", sub: "Members keep the doors open all year: the tutoring room, the Saturday crew's gear, the boat on the water.", image: g[2].url, alt: g[2].alt, imageCrop: null, size: "tall" },
+      { id: "wid_7m000002", type: "memberlevels", heading: "Become a member" }, { id: "wid_7m000003", type: "pagefooter" }]), JSON.stringify({ look: "morning", photos: [{ url: g[3].url, alt: g[3].alt || "" }] })]);
     // Two weeks of views, counted the way every page counts them.
-    for (let d = 13; d >= 0; d--) {
-      const views = [9, 14, 11, 6, 18, 22, 7, 12, 16, 9, 25, 19, 13, 8][d];
-      await q(`INSERT INTO form_events (id,org_id,form_id,day,views) VALUES ($1,$2,$3,$4,$5)`, [`fe_b72vol_${d}`, ORG, PAGE, dAdd(TODAY, -d), views]);
-    }
+    for (let d = 13; d >= 0; d--) await q(`INSERT INTO form_events (id,org_id,form_id,day,views) VALUES ($1,$2,$3,$4,$5)`, [`fe_b72vol_${d}`, ORG, PAGE, dAdd(TODAY, -d), [9, 14, 11, 6, 18, 22, 7, 12, 16, 9, 25, 19, 13, 8][d]]);
     // Five sign-ups through the page, onto upcoming published shifts with room.
     const open = await q(
       `SELECT r.id AS role_id, r.slot_id, s.date, COALESCE(s.name, o.name) AS shift, r.name AS role

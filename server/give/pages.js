@@ -23,7 +23,7 @@ function mount(ctx) {
 const {
   actor, bumpFormEvent, campaignPageMod, checkWriteAccess, coverFeePayload, donateLimiter,
   donorFacingOrgName, formConfigMod, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS,
-  giveThemePayload, orgTime, orgToday, orgTz, pruneWidgetAssets, publicAppUrl, query,
+  giveThemePayload, gpOrgSql, orgTime, orgToday, orgTz, pruneWidgetAssets, publicAppUrl, query,
   recordAssetPointerHistory, requireAdmin, requireAuth, run, slugifyGivingPage, stripeChargesEnabled,
   toDollars, uuid, validateWidget, validateWidgets, widgetMod, widgetPathsOrNull, withSmartAmounts, wrap,
 } = ctx;
@@ -1143,6 +1143,19 @@ app.delete("/giving-pages/:id", requireAuth, requireAdmin, wrap(async (req, res)
   const { changes } = await run("DELETE FROM giving_pages WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!changes) return res.status(404).json({ error: "Not found" }); // BUILD-75 B: a foreign/unknown id answers 404, never a false success — one answer everywhere
   res.json({ success: true });
+}));
+// DONOR-2: a membership or volunteer page's look in the editor, from its DRAFT
+// design (what Publish would put live), built as the public read builds it.
+app.get("/giving-pages/:id/look-preview", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const [page] = await query(`SELECT id, page_kind, design, draft_settings, image_url, image_meta FROM giving_pages
+     WHERE id = ? AND org_id = ? AND page_kind IN ('volunteer','membership')`, [req.params.id, req.user.orgId]);
+  if (!page) return res.status(404).json({ error: "not_found" });
+  const d = page.draft_settings && typeof page.draft_settings === "object" ? page.draft_settings : {};
+  const draft = { design: d.design !== undefined ? d.design : page.design,
+    image_url: d.imageUrl !== undefined ? d.imageUrl : page.image_url, image_meta: d.imageMeta !== undefined ? d.imageMeta : page.image_meta };
+  const PLK = require("../org/pageLook");
+  const look = await PLK.blockPageLook({ query, gpOrgSql }, req.user.orgId, draft);
+  res.json({ look, mostChosenId: look && page.page_kind === "membership" ? await PLK.mostChosenLevel(query, req.user.orgId) : null });
 }));
 }
 

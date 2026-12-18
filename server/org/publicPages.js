@@ -27,6 +27,7 @@ const {
 } = ctx;
 // PARITY-2 Part 1: the one list of an org's public doors (the give hub).
 const { waysToGive } = require("../give/waysToGive");
+const PLK = require("./pageLook");   // DONOR-2: a membership or volunteer page in one of the four looks
 let app = routers.r1;
 
 // ── Public org slug list (diagnostic) ─────────────────────────────────────
@@ -144,9 +145,11 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
   const widgets = (await resolveWidgetsPublic(org, page.published, { pageId: page.id, today: orgToday(await orgTz(org.id)) }))   // ORG_TZ_SEAM_OK
     .filter(w => w.type !== "volquote" || (w.permission === true && w.text && w.name));
   const data = await VP.pageData(org.id, page.published);
+  // DONOR-2: a page wearing one of the four looks carries it; Classic carries nothing new.
+  const look = await PLK.blockPageLook({ query, gpOrgSql }, org.id, page);
   res.json({ org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
-      cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets, data });   // FIX-41
+      cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets, data, ...(look ? { look } : {}) });   // FIX-41
 }));
 
 // ── PAGES-1 · THE PUBLIC MEMBERSHIP PAGE ──────────────────────────────────
@@ -168,12 +171,15 @@ app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(as
   const widgets = await resolveWidgetsPublic(org, page.published, { pageId: page.id, today: orgToday(await orgTz(org.id)) });   // ORG_TZ_SEAM_OK
   const levels = await query(`SELECT * FROM membership_levels WHERE org_id=? AND active IS NOT FALSE AND hidden IS NOT TRUE ORDER BY position, price, name`, [org.id]);
   const showsCount = widgets.some(w => w.type === "goalbar");
-  res.json({ org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
+  // DONOR-2: the look, and "Most chosen" from the members each level holds (look pages only).
+  const look = await PLK.blockPageLook({ query, gpOrgSql }, org.id, page);
+  const lookData = look ? { mostChosenId: await PLK.mostChosenLevel(query, org.id), memberCount: await MP.memberCount(org.id), memberSentence: MP.MEMBER_SENTENCE } : null;
+  res.json({ ...(look ? { look } : {}), org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
       cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets,
     data: { levels: levels.map(publicLevelPayload),
       join: (({ open, sentence }) => ({ open, sentence }))(require("../memberships/embed").joinState(org, levels.length, String(org.display_name || "").trim() || org.name)),   // MEMBERS-3
-      members: showsCount ? { count: await MP.memberCount(org.id), sentence: MP.MEMBER_SENTENCE } : null } });
+      members: showsCount ? { count: await MP.memberCount(org.id), sentence: MP.MEMBER_SENTENCE } : null, ...(lookData || {}) } });
 }));
 // The brand a page draws with, and the footer's facts. A placeholder EIN never
 // reaches a public page (WALKB-1).
