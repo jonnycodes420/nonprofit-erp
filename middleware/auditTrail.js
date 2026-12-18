@@ -283,8 +283,10 @@ async function personScrub(fields) {
 // The read side of the same rule: fill in each row's names from the live
 // records, as the screen asks for them. A donor erased since reads "Erased
 // person"; one deleted outright reads "A person no longer in Steward".
-async function resolveAuditNames(rows, orgId) {
-  if (!rows || !rows.length) return rows;
+async function resolveAuditNames(rawRows, orgId) {
+  if (!rawRows || !rawRows.length) return rawRows;
+  // FIX-65: a row that named someone since erased is read through its redacted copy (server/erasure/eraseWords.js).
+  const rows = await require("../server/erasure/eraseWords").overlay(query, rawRows, orgId);
   const userIds = new Set(), personIds = new Set();
   for (const r of rows) {
     if (!r.user_name && r.user_id && !String(r.user_id).startsWith("system:")) {

@@ -79,6 +79,10 @@ const GUARDED_WRITERS = [
   // counts only). Dry run by default (READ ONLY); --apply closes them through writerDbUrl, by system:erase-2. Jonathan
   // runs it on prod; never at deploy.
   "erase2-open-work",
+  // FIX-65: task titles and notes, Thread steps, activity lines and audit rows still naming someone erased before FIX-65
+  // (org ids, row ids and counts only). Dry run by default (READ ONLY); --apply rewrites them and gives audit rows a
+  // redacted copy through writerDbUrl, by system:fix-65. Jonathan runs it on prod; never at deploy.
+  "fix65-erased-names",
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",

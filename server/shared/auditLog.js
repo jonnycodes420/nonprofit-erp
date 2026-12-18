@@ -73,8 +73,10 @@ async function auditQuery(req, q0 = req.query) {
   // the label the row carries (the donor's name) as well as the person who
   // acted and the record id, rather than making her know which field it is in.
   if (search && String(search).trim()) {
-    sql += ` AND (entity_label ILIKE ? OR user_name ILIKE ? OR entity_id = ? OR summary ILIKE ?
-                  OR after_fields::text ILIKE ? OR before_fields::text ILIKE ?
+    // FIX-65: a row that named someone since erased is searched as its redacted copy reads, so their old name finds nothing.
+    const RED = c => `COALESCE((SELECT r.${c}${/fields/.test(c) ? "::text" : ""} FROM fin_audit_redactions r WHERE r.audit_id = fin_audit_log.id), ${c}${/fields/.test(c) ? "::text" : ""})`;
+    sql += ` AND (${RED("entity_label")} ILIKE ? OR user_name ILIKE ? OR entity_id = ? OR ${RED("summary")} ILIKE ?
+                  OR ${RED("after_fields")} ILIKE ? OR ${RED("before_fields")} ILIKE ?
                   OR entity_id IN (SELECT id FROM donors WHERE org_id = ? AND erased_at IS NULL AND name ILIKE ?)
                   OR COALESCE(after_fields->>'donor_id', before_fields->>'donor_id', changes->'record'->>'donor_id', changes->>'donor_id')
                      IN (SELECT id FROM donors WHERE org_id = ? AND erased_at IS NULL AND name ILIKE ?)

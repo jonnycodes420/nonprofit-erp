@@ -23,6 +23,17 @@ async function erase2Org(ORG, tok) {
       VALUES ($1,$2,$3,'google',$1,$4,$5,$6,$7,'system:test','test')`, [`ce_${id}_${ORG}`, ORG, `u_${ORG}`, title, `${today}T16:00:00Z`, `${today}T17:00:00Z`, people]);
   await wait(900);   // the after-change step runs a moment after each gift
 
+  // FIX-65 item 1: her name typed into somebody else's work, before she is erased: a task on Orrin (title and notes),
+  // a task on nobody, and a note on Maud. Each is written through the app, so the audit log holds the words too.
+  const planted = [];
+  for (const b of [{ title: "Ask Orrin to introduce Wrenna Quillfeather", donorId: keep, notes: "Orrin knows Wrenna Quillfeather from the board" },
+                   { title: "Call Wrenna Quillfeather about the Lantern Walk" }]) {
+    const t = await api("POST", "/tasks", tok, { ...b, donor_id: b.donorId, due: today, priority: "high" });
+    if (t.status !== 201) throw new Error("task not made: " + JSON.stringify(t.body));
+    planted.push(t.body.id || (t.body.task && t.body.task.id));
+  }
+  const note = await api("POST", `/donors/${maud}/interactions`, tok, { type: "note", note: "Maud came with Wrenna Quillfeather.", date: today });
+  if (note.status >= 300) throw new Error("note not made: " + JSON.stringify(note.body));
   const er = await api("POST", `/donors/${routed}/erase`, tok, { confirm: "ERASE" });
   if (er.status !== 200) throw new Error("not erased: " + JSON.stringify(er.body));
   // Rows from before: erased by the route too, then open work that points at them, as the tables held it. The database now
@@ -52,7 +63,7 @@ async function erase2Org(ORG, tok) {
   await meet("both", "Coffee", [before, keep]); await meet("gone", "Walk the site", [before]);
   const email = `staff-${ORG}@fleet.test`;
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Sam Staffer','staff')`, [`u_staff_${ORG}`, ORG, email, bcrypt.hashSync(PASSWORD, 4)]);
-  return { today, lastYear, keep, maud, erased: [routed, before], staff: await login(email, PASSWORD), staffEmail: email };
+  return { today, lastYear, keep, maud, planted, erased: [routed, before], staff: await login(email, PASSWORD), staffEmail: email };
 }
 
 // [surface, method, path, body]: every screen the fleet named, then the ones found beside them.

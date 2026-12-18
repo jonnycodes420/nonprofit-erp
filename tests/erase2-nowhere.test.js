@@ -12,6 +12,8 @@
 //   §4b work that lands while the erasure is being saved (ERASE-2b)
 //   §4c several people to the trash while their totals are recomputed (ERASE-2b)
 //   §5  scripts/ops/erase2-open-work.js: the dry run counts and writes nothing; --apply closes; twice finds nothing
+//   §1b FIX-65: her name typed into somebody else's task, note and the audit log reads "an erased person"
+//   §5b scripts/ops/fix65-erased-names.js: the same for rows from before FIX-65
 //   §6  in the browser: Home, Tasks, Calendar, Reports comparison, Donors
 //
 // PLANTED (before this suite was trusted): shared/numbers/giftPerson.js PERSON_NAME returning the person's name turns
@@ -43,6 +45,27 @@ run(async () => {
       ok(`§1 ${who} · ${label}: no name, no link`, r.status < 300 ? !bad : who === "staff" && r.status === 403, bad || r.status);
     }
   }
+
+  // FIX-65 item 1: her name typed into somebody else's work reads "an erased person": in Tasks, on Home, on Maud's page
+  // and in the audit log (which keeps its rows as written, and is read through their redacted copies). PLANTED: the
+  // erasure without server/erasure/eraseWords.js takeOut, and resolveAuditNames without its overlay, turn these red.
+  const tasks = (await q(`SELECT id, title, notes, done FROM tasks WHERE org_id=$1 AND id = ANY($2)`, [ORG, f.planted]));
+  ok("§1b the two tasks that named her stay open and read \"an erased person\"", tasks.length === 2 && tasks.every(t => t.done === 0 && !NAMED.test(t.title + (t.notes || "")))
+    && tasks.some(t => t.title === "Ask Orrin to introduce an erased person" && t.notes === "Orrin knows an erased person from the board")
+    && tasks.some(t => t.title === "Call an erased person about the Lantern Walk"), tasks);
+  const [maudNote] = await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note LIKE 'Maud came with%'`, [ORG, f.maud]);
+  ok("§1b the note on Maud's page reads \"an erased person\"", maudNote && maudNote.note === "Maud came with an erased person.", maudNote);
+  for (const [label, p] of [["Tasks", "/tasks"], ["Home", "/home/bundle"], ["Maud's page", `/donors/${f.maud}`], ["the audit log", "/audit/log?limit=500"],
+                            ["the audit log, searched for her old name", "/audit/log?q=Quillfeather"], ["the audit log as a file", "/audit/log.csv"]]) {
+    const r = await api("GET", p, tok), t = typeof r.body === "string" ? r.body : JSON.stringify(r.body || {});
+    const m = t.match(/Wrenna|Quillfeather/);
+    ok(`§1b ${label}: her name is nowhere`, r.status < 300 && !m, m ? t.slice(Math.max(0, m.index - 120), m.index + 60) : r.status);
+  }
+  const readAs = await api("GET", "/audit/log?q=an%20erased%20person", tok);
+  ok("§1b …and the audit log's task rows read \"an erased person\"", JSON.stringify(readAs.body).includes("Ask Orrin to introduce an erased person"), JSON.stringify(readAs.body).slice(0, 300));
+  const [raw] = await q(`SELECT COUNT(*)::int n FROM fin_audit_log WHERE org_id=$1 AND entity_label ~ 'Wrenna Quillfeather'`, [ORG]);
+  ok("§1b the log itself keeps its rows as written (append-only), each with a redacted copy", raw.n >= 2
+    && (await q(`SELECT COUNT(*)::int n FROM fin_audit_redactions r JOIN fin_audit_log a ON a.id = r.audit_id WHERE a.org_id=$1 AND a.entity_label ~ 'Wrenna Quillfeather'`, [ORG]))[0].n === raw.n, raw);
 
   const cal = JSON.stringify((await api("GET", `/calendar/items?from=${f.today.slice(0, 7)}-01&to=${f.today.slice(0, 7)}-31`, tok)).body);
   ok("§1 the Calendar keeps the meeting someone on file is in, and drops the one with nobody left", cal.includes("Coffee") && !cal.includes("Walk the site"), cal.slice(0, 600));
@@ -135,6 +158,32 @@ run(async () => {
   const [al] = await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND user_id='system:erase-2' AND action='closed'`, [ORG]);
   ok("§5 each close is in the audit log, by system:erase-2", al.n >= was.tasks + 2, al);
   ok("§5 run again, it finds nothing", /dry run: tasks 0, threads 0, thank_yous 0, drafts 0, journeys 0, grant_tasks 0\./.test(script()));
+
+  // §5b scripts/ops/fix65-erased-names.js: rows from before FIX-65, as the tables held them. An audit row from before
+  // FIX-12 still holds Tobias's name (his own row's label); a task on Orrin and an audit row about Maud's task name him;
+  // and an audit row about a task of his own names him only by id.
+  const putRow = (id, type, entity, label, after) => q(`INSERT INTO fin_audit_log (id,org_id,user_id,actor_kind,action,entity_type,entity_id,entity_label,changes,after_fields,request_path)
+      VALUES ($1,$2,'system:test','system','created',$3,$4,$5,'{}'::jsonb,$6::jsonb,'/test')`, [id, ORG, type, entity, label, JSON.stringify(after)]);
+  await putRow("al_f65_person", "donor", f.erased[1], "Tobias Fennimore", null);
+  await putRow("al_f65_named", "task", "t_f65_named", "Call Tobias Fennimore", { donor_id: f.maud, title: "Call Tobias Fennimore" });
+  await putRow("al_f65_linked", "task", "t_f65_linked", "Send personal thank-you to T. F.", { donor_id: f.erased[1], title: "Send personal thank-you to T. F.", notes: "Mention the walk" });
+  await q(`INSERT INTO tasks (id,org_id,donor_id,title,notes,due,done,created_by,created_by_name) VALUES ('t_f65_orrin',$1,$2,'Thank Tobias Fennimore for the lift','tobias fennimore drove',$3,0,'system:test','test')`, [ORG, f.keep, f.today]);
+  const fix65 = (...a) => execFileSync(process.execPath, [path.join(__dirname, "..", "scripts/ops/fix65-erased-names.js"), `--org=${ORG}`, ...a], { encoding: "utf8", env: process.env });
+  const leftNamed = async () => (await q(`SELECT (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND (title ~* 'Fennimore' OR notes ~* 'Fennimore'))
+      + (SELECT COUNT(*)::int FROM fin_audit_log a LEFT JOIN fin_audit_redactions r ON r.audit_id = a.id WHERE a.org_id=$1 AND COALESCE(r.entity_label, a.entity_label) ~* 'Fennimore') AS n`, [ORG]))[0].n;
+  const had = await leftNamed(), dry65 = fix65();
+  ok("§5b the dry run finds the task and the audit rows that name him, and the one about his own task; names nobody and writes nothing",
+    // (§4b's Tobias was erased by hand, as erasures were before FIX-65, so the rows his API writes made are found too.)
+    had >= 3 && ["named tasks t_f65_orrin", "named fin_audit_log al_f65_named", "named fin_audit_log al_f65_person", "linked fin_audit_log al_f65_linked"].every(x => dry65.includes(x))
+    && /dry run: named \d+, linked \d+\./.test(dry65) && !NAMED.test(dry65) && await leftNamed() === had, { had, dry65 });
+  const did65 = fix65("--apply");
+  const [orrinTask] = await q(`SELECT title, notes FROM tasks WHERE id='t_f65_orrin'`);
+  ok("§5b --apply: Orrin's task reads \"an erased person\", and no row or audit row names him", /^applied: /m.test(did65) && await leftNamed() === 0
+    && orrinTask.title === "Thank an erased person for the lift" && orrinTask.notes === "an erased person drove", { did65, orrinTask });
+  const log65 = JSON.stringify((await api("GET", "/audit/log?limit=500", tok)).body);
+  ok("§5b the audit log reads the task about him as \"A task about an erased person\", and names him nowhere",
+    log65.includes("A task about an erased person") && !/Tobias|Fennimore|T\. F\./.test(log65), (log65.match(/.{0,100}(Tobias|Fennimore|T\. F\.).{0,40}/) || [""])[0]);
+  ok("§5b run again, it finds nothing", /dry run: named 0, linked 0\./.test(fix65()));
 
   // §6
   const PW = path.join(process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa"), "node_modules", "playwright");
