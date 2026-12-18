@@ -41,7 +41,7 @@ async function countsDiffs({ q, orgId, get, asOf }) {
   // ── Last contact, per person ───────────────────────────────────────────
   const people = await q(
     `SELECT d.id FROM donors d
-      WHERE d.org_id = $1 AND d.deleted_at IS NULL AND COALESCE(d.is_sample, false) = false
+      WHERE d.org_id = $1 AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.is_sample, false) = false   -- an erased person has no Last contact anywhere (ERASE-2)
         AND (EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id)
           OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.org_id = d.org_id AND a.donor_id = d.id))
       ORDER BY d.id LIMIT 12`, [orgId]);
