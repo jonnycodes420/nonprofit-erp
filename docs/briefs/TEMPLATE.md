@@ -55,5 +55,6 @@ A brief that fixes something no class covers says so ("Class: none; a candidate 
   | Check | What a person does and sees | Fleet verdict | Date | Notes |
   |---|---|---|---|---|
   | <BRIEF>-F1 | … | (the fleet fills this) | | |
+- **Mockups and screenshots.** A brief that changes a screen names its mockups (`_briefs/<BRIEF>-mockups/`, every state Jonathan approved). The PR shows each changed screen on staging beside its mockup, at 1440 and on a phone, and names any difference (HOW-WE-BUILD, "Finished, not just working"). The fleet adds `<BRIEF>-D<n>` design checks from `docs/fleet/README.md`.
 - Reproduce first, the testing rule, How, Safety, For the fleet (`docs/fleet/<BRIEF>.md`) and
   REPORT are as in the brief's shared footer.

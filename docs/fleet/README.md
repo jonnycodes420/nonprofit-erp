@@ -15,3 +15,17 @@ Staging takes every green merge until **1:00 AM ET**, holds still from **1:00 to
 ## A build's file
 
 Surfaces changed, the exact steps and what is right, at least one step off the happy path, what could have broken nearby, and which checks need a write (org_stagewalk, never Harborlight). Give each check an ID at the start of its line, `<BRIEF>-F1`, so a report's verdict reaches /ops. No secrets, no customer names: the repo is public.
+
+## The design check (every walk, from 18 Dec 2026)
+
+A screen that works but looks unfinished is a FAIL. For every screen a build changed, and for any donor page you open, open the build's mockups (`_briefs/<BRIEF>-mockups/` or the PNGs Jonathan attaches) and check, at 1440 wide and on a phone:
+
+1. **Pictures.** Every page, email, template card and hub has a real photo where the mockup has one. An empty slot, a flat color block or a text-only card where a picture belongs is a FAIL.
+2. **Matches the mockup.** Same sections in the same order, same tabs, same buttons. A missing section, tab or button is a FAIL; a small spacing difference is a note.
+3. **Colors.** Only ink, white and cream, emerald (buttons and Live), brass, and in dark mode warm black and espresso. Any mint or pale green, any blue, any color from outside the brand is a FAIL.
+4. **Words.** No placeholder text ("A sentence or two about why this matters"), no test codes or random letters in a name a person can see, nothing that reads like a developer wrote it. A FAIL if a director would be embarrassed to show it.
+5. **Nothing broken.** Nothing clipped, cut off, overlapping or hidden under the Atlas button; every column that should scroll scrolls; no padlocks; every button works on the first click.
+6. **Feels premium.** Would a director proud of her nonprofit show this page to her board? Say yes or no in one line, and why. "No" is a FAIL.
+7. **Speed.** Time each main screen from click to usable. Over 2 seconds is a note; over 4 is a FAIL.
+
+Report each as `<BRIEF>-D<n>` (D for design) with PASS, PARTLY or FAIL, a screenshot, and one line: what you see and what the mockup or rule says. Put the design results at the top of the verdict, next to the numbers.
