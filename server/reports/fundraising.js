@@ -514,7 +514,7 @@ app.get("/metrics/stewardship-summary", requireAuth, OS.cached("stewardship-summ
 // keyed by build).
 // LOAD-2: one stored answer for the org (nothing here reads who asks), and a logged call, a rescored person and
 // the columns only scoring writes leave it current: donors.people still counts (storedReports.js).
-app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
+app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
   await PACE_READY;
   await FISCAL_READY;   // FIX-10 Part B — the period label is the shared one, not a race
   const { orgId } = req.user;
@@ -579,7 +579,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6"
     ),
     fundraisingCampaignRows(orgId),
     query(
-      `SELECT gp.id, gp.title, gp.slug, gp.goal_amount, gp.status,
+      `SELECT gp.id, gp.title, gp.slug, gp.goal_amount, gp.status, gp.page_kind, gp.campaign_id, gp.is_campaign_page, gp.image_url, gp.image_meta, gp.design->>'look' AS look,   -- DONOR-2: each campaign's own page
               COALESCE((SELECT SUM(amount) FROM gifts WHERE giving_page_id = gp.id AND gifts.org_id = gp.org_id AND ${NOT_DELETED("gifts")} AND ${NUMBERS.money.MONEY("gifts")}), 0) AS raised
          FROM giving_pages gp WHERE gp.org_id = ? AND COALESCE(gp.page_kind,'give') = 'give' ORDER BY gp.created_at DESC`,
       [orgId]
@@ -651,13 +651,16 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6"
   // vsLast: numbers.vsLastYear, or null before the period begins.
   const priorTotal = vsLast ? vsLast.lastYear : 0;
   // FUNDRAISING-2: live means it can take money: active, and payments connected.
-  const [payOrg] = await query("SELECT stripe_connected, stripe_account_id FROM orgs WHERE id = ?", [orgId]);
+  const [payOrg] = await query("SELECT stripe_connected, stripe_account_id, org_slug FROM orgs WHERE id = ?", [orgId]);
   const PLV = require("../give/pageLive");   // HONEST-10 item 3: the one rule for "live", which each card's badge draws too
   const activePages = givingPages.filter(p => PLV.isLivePage(p, payOrg));
 
   // BUILD-16 Part 2 — the goal portfolio + roll-up header replaces the single
   // org goal as the Fundraising Overview centerpiece.
   const portfolio = fundraisingGoalsPortfolio(campaigns);
+  // DONOR-2 item 5 (F9): each campaign's card carries its own page, and the screen opens on its decision.
+  const campaignPages = require("./campaignPages").attach(portfolio.goals, givingPages, {
+    isLive: p => PLV.isLivePage(p, payOrg), orgSlug: payOrg && payOrg.org_slug, site: require("../shared/publicUrl").publicAppUrl(), takesGifts: orgTakesGifts(payOrg) });
 
   // IMPORT-4: gifts with no date are in no period's figure; the tiles say how many.
   const [undatedRow] = await query(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
@@ -711,7 +714,8 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-6"
     leadEvent,
     goal,
     rollup: portfolio.rollup,
-    goals: portfolio.goals,
+    goals: campaignPages.goals,
+    pagesDecision: campaignPages.pagesDecision,
     period: {
       raised: periodTotal,
       giftCount: parseInt(curRows[0]?.gifts, 10) || 0,
