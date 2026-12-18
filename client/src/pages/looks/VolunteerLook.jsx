@@ -1,0 +1,184 @@
+// client/src/pages/looks/VolunteerLook.jsx · DONOR-2. A VOLUNTEER SIGN-UP PAGE IN ONE OF THE FOUR LOOKS.
+//
+// Props: { look, data, orgSlug, pageSlug, signup, hasGroup, preview, onSelectLayer }
+//   look      the public read's `look` (server/org/pageLook.js)
+//   data      the public read's `data` (server/volunteers/volunteerPage.js
+//             pageData): shifts with their spots, ages and three switches
+//   signup    the page's volsignup block, if any (its heading and askPhone)
+//   hasGroup  the page carries a group sign-up block
+//   preview   true in the editor: the form draws but never posts
+//
+// Every number is the shift's own: "N of M spots open" is its capacity less
+// the people confirmed on it, the same arithmetic Volunteers uses. A full
+// shift offers its waiting list only while its waitlist switch is on; with it
+// off the shift says Full and offers nothing, and the server refuses the same
+// (signUp in routes/volunteerScheduling.js). The sign-up posts to the very
+// same route as the Classic form (postVolunteerSignup).
+import { useState } from "react";
+import { LookShell, LookHero, LookFooter } from "./lookParts";
+import { postVolunteerSignup } from "../../components/VolunteerBlocks";
+import { visibleSectionIds } from "../../../../shared/pageLayers.js";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function dayParts(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(iso || ""))) return { num: "", word: "" };
+  const t = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+  return { num: String(t.getUTCDate()), word: t.toLocaleDateString("en-US", { weekday: "short", month: "short", timeZone: "UTC" }) };
+}
+function openWords(s) {
+  if (s.needed == null) return { line: `${s.filled} signed up, room for everyone`, pct: null };
+  const open = Math.max(0, s.needed - s.filled);
+  return { line: `${open} of ${s.needed} ${s.needed === 1 ? "spot" : "spots"} open`, pct: s.needed ? Math.min(100, Math.round((s.filled / s.needed) * 100)) : 0 };
+}
+const canJoin = s => !s.full || s.waitlist !== false;
+
+function ShiftRow({ s, chosen, onPick }) {
+  const d = dayParts(s.date);
+  const o = openWords(s);
+  return (
+    <div className={"lkp-shift" + (chosen ? " lkp-on" : "")} data-testid="volunteer-look-shift" data-slot={s.slotId} data-full={s.full ? "1" : undefined}>
+      <div className="lkp-day">{d.num}<small>{d.word}</small></div>
+      <div style={{ minWidth: 0 }}>
+        <h3>{s.oppName}{s.minAge ? <span className="lkp-tag" data-testid="volunteer-look-age">Ages {s.minAge}+</span> : null}</h3>
+        {s.description ? <p>{s.description}</p> : null}
+        <p data-testid="volunteer-look-when">{s.repeats ? `${s.repeats} · ${s.timeWords}` : s.label}</p>
+      </div>
+      <div className="lkp-when">
+        <div className="lkp-open" title="Places on the shift less the people already confirmed on it.">
+          <span data-testid="volunteer-look-open">{s.full ? `All ${s.needed} ${s.needed === 1 ? "spot" : "spots"} taken` + (s.waitlist !== false && s.waitlisted ? `, ${s.waitlisted} on the waiting list` : "") : o.line}</span>
+          {o.pct != null && <div className="lk-bar"><b style={{ width: o.pct + "%" }} /></div>}
+        </div>
+        {!s.full
+          ? <button type="button" className="lkp-signbtn" data-testid="volunteer-look-signup" onClick={() => onPick(s.slotId)}>{chosen ? "Chosen" : "Sign up"}</button>
+          : s.waitlist !== false
+            ? <button type="button" className="lkp-signbtn lkp-wait" data-testid="volunteer-look-waitlist" onClick={() => onPick(s.slotId)}>Join waitlist</button>
+            : <span className="lkp-full" data-testid="volunteer-look-full">Full</span>}
+      </div>
+    </div>
+  );
+}
+
+function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup, preview }) {
+  const [f, setF] = useState({ name: "", email: "", phone: "", website: "", isGroup: false, groupName: "", size: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState(null);
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const shifts = (data.shifts || []).filter(canJoin);
+  const askMobile = !!(slot && slot.textReminder);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (preview || busy) return;
+    setErr("");
+    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { setErr("Please give your name and an email address."); return; }
+    if (f.isGroup && !f.groupName.trim()) { setErr("Please give your group's name."); return; }
+    setBusy(true);
+    try {
+      const body = {
+        name: f.name.trim(), email: f.email.trim(), phone: askMobile ? f.phone.trim() : "",
+        availability: "", interests: [], answers: [], slotId: slot ? slot.slotId : "", website: f.website,
+        ...(f.isGroup ? { group: { name: f.groupName.trim(), kind: "other", size: Math.max(1, parseInt(f.size, 10) || 1) } } : {}),
+      };
+      const { ok, j } = await postVolunteerSignup(orgSlug, pageSlug, body);
+      if (!ok) setErr(j.message); else setDone(j);
+    } catch {
+      setErr("We could not reach the sign-up. Please check your connection and try again.");
+    }
+    setBusy(false);
+  }
+
+  if (done) {
+    return (
+      <div className="lkp-panel" data-testid="volunteer-look-done">
+        <h3>Thank you.</h3>
+        <p style={{ lineHeight: 1.6 }}>{done.message || "You are signed up."}</p>
+        {done.link && <p className="lk-fine" style={{ textAlign: "left" }}>Your shifts, in one place: <a href={done.link} style={{ color: "var(--lk-text)", fontWeight: 700 }}>open your volunteer page</a>. Keep the link; it works for thirty days.</p>}
+      </div>
+    );
+  }
+  return (
+    <form className="lkp-panel" onSubmit={submit} noValidate data-testid="volunteer-look-form">
+      <h3>{(signup && signup.heading) || "Sign up to help"}</h3>
+      <label className="lk-field">Shift
+        <select value={slot ? slot.slotId : ""} onChange={e => setSlot(e.target.value)} data-testid="volunteer-look-shift-select">
+          <option value="">No particular shift yet, keep me posted</option>
+          {shifts.map(s => <option key={s.slotId} value={s.slotId}>{s.label}, {s.oppName}{s.full ? " (waiting list)" : ""}</option>)}
+        </select>
+      </label>
+      <label className="lk-field">Your name<input autoComplete="name" value={f.name} onChange={e => set("name", e.target.value)} /></label>
+      <label className="lk-field">Email<input type="email" autoComplete="email" value={f.email} onChange={e => set("email", e.target.value)} /></label>
+      {askMobile && (
+        <label className="lk-field" data-testid="volunteer-look-mobile">Mobile, for shift reminders (optional)
+          <input type="tel" autoComplete="tel" value={f.phone} onChange={e => set("phone", e.target.value)} /></label>)}
+      {hasGroup && (
+        <label className="lk-check"><input type="checkbox" checked={f.isGroup} onChange={e => set("isGroup", e.target.checked)} /><span>I am bringing a group</span></label>)}
+      {hasGroup && f.isGroup && (
+        <div className="lkp-fields">
+          <label className="lk-field">Group name<input value={f.groupName} onChange={e => set("groupName", e.target.value)} /></label>
+          <label className="lk-field">How many people<input inputMode="numeric" value={f.size} onChange={e => set("size", e.target.value.replace(/[^0-9]/g, ""))} /></label>
+        </div>)}
+      {slot && slot.minAge ? <div className="lk-fine" style={{ textAlign: "left" }}>This shift is for ages {slot.minAge} and up.</div> : null}
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website}
+        onChange={e => set("website", e.target.value)} style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
+      {err && <div role="alert" style={{ fontSize: ".9rem", color: "var(--lk-text)", border: "1px solid var(--lk-acc)", borderRadius: 10, padding: "10px 12px" }}>{err}</div>}
+      <button type="submit" className="lk-btn lk-block" disabled={busy || preview} title={preview ? "The form takes sign-ups once the page is published" : undefined} data-testid="volunteer-look-submit">
+        {busy ? "Signing you up…" : slot && slot.full ? "Join the waiting list" : f.isGroup ? "Sign up our group" : "Sign me up"}
+      </button>
+      <div className="lk-fine">{preview ? "This is a preview. The form takes sign-ups once the page is published." : "No account needed. We email you a link to your own page with your shifts."}</div>
+    </form>
+  );
+}
+
+export default function VolunteerLook({ look, data = {}, orgSlug, pageSlug, signup, hasGroup = false, preview = false, onSelectLayer }) {
+  const layers = look.layers || null;
+  const [slotId, setSlotId] = useState("");
+  const shifts = Array.isArray(data.shifts) ? data.shifts : [];
+  const slot = shifts.find(s => s.slotId === slotId) || null;
+  const pick = id => {
+    setSlotId(id);
+    const el = typeof document !== "undefined" ? document.getElementById("lkp-signup") : null;
+    if (el && el.scrollIntoView && typeof window !== "undefined" && window.innerWidth < 880) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const order = visibleSectionIds("volunteer", { look: look.key, layers });
+  let drewBody = false;
+  const body = () => {
+    if (drewBody) return null;
+    drewBody = true;
+    return (
+      <section key="body" className="lkp-sec">
+        <div className="lk-in lkp-vgrid">
+          {order.includes("shifts") ? (
+            <div data-layer="shifts">
+              <h2 className="lkp-h2">Pick a shift</h2>
+              {shifts.length === 0
+                ? <p data-testid="volunteer-look-noshifts">No upcoming shifts right now. Sign up and we will be in touch when the next ones are set.</p>
+                : <div className="lkp-shifts">{shifts.map(s => <ShiftRow key={s.slotId} s={s} chosen={s.slotId === slotId} onPick={pick} />)}</div>}
+            </div>) : <div />}
+          {order.includes("signup") ? (
+            <div id="lkp-signup" data-layer="signup">
+              <SignupPanel data={data} slot={slot} setSlot={setSlotId} orgSlug={orgSlug} pageSlug={pageSlug} signup={signup} hasGroup={hasGroup} preview={preview} />
+            </div>) : null}
+        </div>
+      </section>
+    );
+  };
+  const sections = {
+    hero: () => (
+      <section key="hero" data-layer="hero">
+        <LookHero look={look} layers={layers} eyebrow="Volunteer" fallback="Volunteer with us" />
+      </section>),
+    shifts: body, signup: body,
+    footer: () => <LookFooter key="footer" look={look} layers={layers} />,
+  };
+  const onClickCapture = preview && onSelectLayer ? e => {
+    const el = e.target && e.target.closest ? e.target.closest("[data-layer]") : null;
+    if (el) onSelectLayer(el.getAttribute("data-layer"));
+  } : undefined;
+  return (
+    <LookShell look={look} kind="volunteer" onClickCapture={onClickCapture}>
+      {order.map(id => sections[id] ? sections[id]() : null)}
+    </LookShell>
+  );
+}

@@ -160,6 +160,25 @@ export const OTHER_SECTIONS = Object.freeze({
     { id: "total", name: "Your hours this year", settings: ["total"], parts: [part("total.next", "Next shift", []), part("total.letter", "Hours letter", [], { hideable: true })], hideable: true },
     FOOTER(),
   ],
+  // DONOR-2 Track B: a membership or volunteer page wearing one of the four looks
+  // (client/src/pages/looks/MembershipLook.jsx, VolunteerLook.jsx). Its blocks
+  // stay in its block list for Classic; the look draws these sections.
+  membershipLook: [
+    { id: "hero", name: "Top photo and headline", settings: ["cover", "details"], hideable: false,
+      parts: [part("hero.photo", "Photo", ["cover"]), part("hero.headline", "Headline", ["headline"]), part("hero.lede", "Words under it", ["details"], { hideable: true }),
+        part("hero.count", "How many members today", ["details"], { hideable: true })] },
+    { id: "levels", name: "Levels and benefits", settings: ["levels"], hideable: false, parts: [part("levels.chosen", "Most chosen", ["levels"], { hideable: true })] },
+    { id: "join", name: "Join", settings: ["levels"], hideable: false, fixed: true, parts: [] },
+    { id: "card", name: "Your member card", settings: ["lookphotos"], hideable: true, parts: [part("card.photo", "Photo", ["lookphotos"], { hideable: true })] },
+    FOOTER(),
+  ],
+  volunteerLook: [
+    { id: "hero", name: "Top photo and headline", settings: ["cover", "details"], hideable: false,
+      parts: [part("hero.photo", "Photo", ["cover"]), part("hero.headline", "Headline", ["headline"]), part("hero.lede", "Words under it", ["details"], { hideable: true })] },
+    { id: "shifts", name: "Shifts and open spots", settings: ["shifts"], hideable: false, parts: [] },
+    { id: "signup", name: "Sign-up", settings: ["shifts"], hideable: false, fixed: true, parts: [] },
+    FOOTER(),
+  ],
   p2p: [
     { id: "hero", name: "Top photo and headline", fixed: true, pin: "first", settings: ["cover", "details"], parts: [], hideable: false },
     { id: "who", name: "The fundraiser and their words", settings: [], parts: [], hideable: false },
@@ -176,12 +195,14 @@ export function layerTree(kind, page = {}) {
   const layers = normalizeLayers(page.layers);
   const look = page.look && page.look !== "classic" ? page.look : null;
   let sections;
+  const lookKind = look && kind === "membership" ? "membershipLook" : look && kind === "volunteer" ? "volunteerLook" : null;   // DONOR-2 Track B
   if (kind === "give" && look) sections = LOOK_SECTIONS.map(s => ({ ...s, parts: s.parts.slice() }));
+  else if (lookKind) sections = OTHER_SECTIONS[lookKind].map(s => ({ ...s, parts: s.parts.slice() }));
   else if (kind === "give" || kind === "volunteer" || kind === "membership") sections = blockSections(kind, page.widgets, page.labels);
   else sections = (OTHER_SECTIONS[kind] || []).map(s => ({ ...s, parts: s.parts.slice() }));
   // Blocks keep their list order; only a look's (or another page's) own
   // sections take the stored order.
-  const blockPage = !(kind === "give" && look) && ["give", "volunteer", "membership"].includes(kind);
+  const blockPage = !look && ["give", "volunteer", "membership"].includes(kind);
   const ids = sections.map(s => s.id);
   let order = blockPage ? ids : orderedIds(ids, layers);
   // The top of a page (its photo, headline and the org's name) stays the top,

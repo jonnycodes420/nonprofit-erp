@@ -150,14 +150,26 @@ function ShiftPicker({ w, ctx }) {
               <div style={{ ...muted, fontSize: 12.5 }}>{filledLine(s)} · {openLine(s)}</div>
             )}
           </div>
-          <button type="button" onClick={() => choose(s.slotId)}
-            style={s.full ? btnQuiet : { ...btn, padding: "8px 16px", fontSize: 13 }}>
-            {s.full ? "Join the waiting list" : v.pickSlot === s.slotId ? "Chosen" : "Choose"}
-          </button>
+          {s.full && s.waitlist === false
+            ? <span data-testid="shift-full" style={{ fontSize: 13, fontWeight: 700 }}>Full</span>   /* DONOR-2: its waiting list is off */
+            : <button type="button" onClick={() => choose(s.slotId)}
+                style={s.full ? btnQuiet : { ...btn, padding: "8px 16px", fontSize: 13 }}>
+                {s.full ? "Join the waiting list" : v.pickSlot === s.slotId ? "Chosen" : "Choose"}
+              </button>}
         </div>
       ))}
     </div>
   );
+}
+
+// THE ONE SIGN-UP (DONOR-2: the Classic form and a page in a look both post
+// here). Resolves { ok, j }; on a refusal j.message is the sentence to show.
+export async function postVolunteerSignup(orgSlug, pageSlug, body) {
+  const r = await fetch(`${API}/org/${encodeURIComponent(orgSlug)}/volunteer-page/${encodeURIComponent(pageSlug)}/signup`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return { ok: false, j: { ...j, message: j.message || (r.status === 409 ? "That shift just closed. Please pick another." : "Something went wrong. Please try again.") } };
+  return { ok: true, j };
 }
 
 // ── Sign-up form ────────────────────────────────────────────────────────────
@@ -193,10 +205,8 @@ function SignupForm({ w, ctx }) {
         slotId: v.pickSlot || "", roleId: f.roleId || undefined, website: f.website,
         ...(group ? { group: { name: f.group.name.trim(), kind: f.group.kind, size: Math.max(1, parseInt(f.group.size, 10) || 1), leaderPhone: f.group.leaderPhone.trim() || undefined } } : {}),
       };
-      const r = await fetch(`${API}/org/${encodeURIComponent(v.orgSlug)}/volunteer-page/${encodeURIComponent(v.pageSlug)}/signup`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setErr(j.message || (r.status === 409 ? "That shift just closed. Please pick another." : "Something went wrong. Please try again.")); setBusy(false); return; }
+      const { ok, j } = await postVolunteerSignup(v.orgSlug, v.pageSlug, body);
+      if (!ok) { setErr(j.message); setBusy(false); return; }
       setDone(j);
     } catch {
       setErr("We could not reach the sign-up. Please check your connection and try again.");
@@ -247,7 +257,7 @@ function SignupForm({ w, ctx }) {
       <label style={lbl} htmlFor="vp-shift">Shift</label>
       <select id="vp-shift" style={inp} value={v.pickSlot} onChange={e => { v.setPickSlot(e.target.value); set("roleId", ""); }}>
         <option value="">No particular shift yet, keep me posted</option>
-        {shifts.map(s => <option key={s.slotId} value={s.slotId}>{shiftLabel(s)}, {s.oppName}{s.full ? " (waiting list)" : ""}</option>)}
+        {shifts.map(s => <option key={s.slotId} value={s.slotId} disabled={s.full && s.waitlist === false}>{shiftLabel(s)}, {s.oppName}{s.full ? (s.waitlist === false ? " (full)" : " (waiting list)") : ""}</option>)}
       </select>
       {roles.length > 1 && <>
         <label style={lbl} htmlFor="vp-role">Role on this shift</label>

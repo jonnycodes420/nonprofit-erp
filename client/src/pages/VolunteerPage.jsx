@@ -16,7 +16,7 @@
 // own theme over the org's brand (shared/pageTheme.js): accent, fonts, button
 // style, corners and light or dark sections. When the page carries its own
 // Header or Footer block, the built-in band and footer line step aside.
-import { useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { useParams } from "react-router-dom";
 import { API } from "../api";
 import { T } from "./publicTheme";
@@ -28,6 +28,10 @@ import { VolunteerProvider } from "../components/VolunteerBlocks";
 import Picture from "../components/Picture";
 import { pageThemeVars, resolvePageTheme } from "../../../shared/pageTheme.js";
 import { TYPE_PAIRINGS } from "../lib/portalTheme";
+
+// DONOR-2: a page wearing one of the four looks draws its look, loaded only then.
+const MembershipLook = lazy(() => import("./looks/MembershipLook"));
+const VolunteerLook = lazy(() => import("./looks/VolunteerLook"));
 
 // The page's own theme over the brand: the CSS a page and the editor's
 // preview of it both draw with.
@@ -119,6 +123,19 @@ export default function VolunteerPage({ kind = "volunteer" }) {
   const ownHeader = widgets.some(w => w && w.type === "pageheader");
   const ownFooter = widgets.some(w => w && w.type === "pagefooter");
   const ctx = { me: null, theme, orgSlug, orgName: page.org?.name, volData: page.data, pageData: page.data, surface: kind };
+
+  // DONOR-2: the look, when the page wears one (the public read carries `look`
+  // only then). Classic below is drawn exactly as before.
+  if (page.look && !isEmbed) {
+    return (
+      <Suspense fallback={<div style={{ ...shell, padding: 40, color: "#6b6b64" }}>Loading…</div>}>
+        {isMembership
+          ? <MembershipLook look={page.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} />
+          : <VolunteerLook look={page.look} data={page.data || {}} orgSlug={orgSlug} pageSlug={pageSlug}
+              signup={widgets.find(w => w && w.type === "volsignup") || null} hasGroup={hasGroup} />}
+      </Suspense>
+    );
+  }
 
   return (
     <div className={"vp-page pg-themed" + (pageTheme && pageTheme.button === "outline" ? " pg-btn-outline" : "") + (dark ? " pg-dark" : "")} style={shell} data-page-ready="1" data-page-root="public-page" data-page-kind={kind}>

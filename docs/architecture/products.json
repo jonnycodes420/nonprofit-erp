@@ -417,7 +417,10 @@
       "shared/yearAxis.js",
       "worker.js",
       "client/src/components/LoadFailed.jsx",
-      "client/src/components/SuggestedAskLine.jsx"
+      "client/src/components/SuggestedAskLine.jsx",
+      "client/src/pages/looks/looksCss.js",
+      "client/src/pages/looks/lookParts.jsx",
+      "client/src/pages/looks/lookPagesCss.js"
     ],
     "money": [
       "client/src/components/BillingBand.jsx",
@@ -782,7 +785,11 @@
       "shared/supporterPage.js",
       "shared/volunteerApply.js",
       "shared/volunteerHours.js",
-      "shared/volunteerShifts.js"
+      "shared/volunteerShifts.js",
+      "client/src/pages/looks/MembershipLook.jsx",
+      "client/src/pages/looks/VolunteerLook.jsx",
+      "client/src/pages/volunteerEditor/ShiftsPane.jsx",
+      "client/src/pages/volunteerEditor/DoorQr.jsx"
     ],
     "imports": [
       "client/src/components/ColumnTargetSelect.jsx",
