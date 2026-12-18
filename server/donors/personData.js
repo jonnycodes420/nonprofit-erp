@@ -130,6 +130,9 @@ async function erasePerson(orgId, donorId, who) {
     // Everything that is only about them: gone.
     for (const t of DELETE_BY_DONOR) await step(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     await step(`DELETE FROM donor_relationships WHERE org_id=$1 AND (donor_id_a=$2 OR donor_id_b=$2)`, [orgId, donorId]);
+    // FIX-65 item 1: their name, typed into somebody else's task, Thread step or activity line, and into the audit log
+    // (through a redacted copy: the log itself is append-only), reads "an erased person". Done while the name is known.
+    await require("../erasure/eraseWords").takeOut(step, orgId, { name: d.name, emails, id: donorId });
     // VOL-3 item 3: their volunteer record, what they sent from the volunteer page, and every
     // application that is theirs (linked to them, or sent from one of their addresses) with its
     // answers. An erased person's name must not survive on the Applications list.

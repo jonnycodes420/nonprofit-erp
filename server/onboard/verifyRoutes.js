@@ -72,6 +72,10 @@ function mount(ctx) {
     // what each total opens: this import's gifts, or the earlier import's when the file brought nothing new
     if (already && already.gifts) Object.assign(money, { alreadyCents: already.cents, alreadySentence: `${already.gifts.toLocaleString("en-US")} of these gifts were in Steward before this import, so it did not add them again.` });
     money.opens = !already || !already.gifts ? r.id : own.gifts === 0 ? already.from : null;
+    // FIX-65: the money as one table, Your file · In Steward · ✓, every figure opening exactly its rows (checkTable.js).
+    const CT = require("../imports/checkTable"), CL = sheet ? await CT.loadCheck(query, req.user.orgId, r.id) : null;
+    const table = CL && CL.ledger.kept.has(r.id) ? CT.tableOf(CL, money) : null;
+    if (table && money.fileCents != null) Object.assign(money, CT.moneyFromTable(money, table));
     const spotKeys = (vf.spot || []).map(s => s.key).filter(Boolean);
     const heldByKey = sheet ? await ST.heldForIds(query, req.user.orgId, r.id, spotKeys, { LIFETIME, GIFT_COUNT, LAST_DATE })
       : await ST.heldForKeys(query, req.user.orgId, r.id, spotKeys, { LIFETIME, GIFT_COUNT, LAST_DATE });
@@ -81,7 +85,7 @@ function mount(ctx) {
         state: stateOf(r), stagedAt: r.staged_at, acceptedAt: r.accepted_at, acceptedByName: r.accepted_by_name,
         acceptReason: r.accept_reason, acceptedOnBehalf: !!r.accepted_on_behalf,
         flaggedAt: r.flagged_at, flaggedByName: r.flagged_by_name, flagNote: r.flag_note },
-      money, lines: side.lines, byYear: side.byYear,
+      money, table, lines: side.lines, byYear: side.byYear,
       rowChecks: summary.rowChecks || null,   // IMPORT-11: copies, over the cap, far outside, future-dated, counted either way
       funds: vf.byFund ? side.funds : null,
       fundsUnavailable: vf.byFund ? null : "This file was imported before Steward kept its funds, so there is no file side to compare.",

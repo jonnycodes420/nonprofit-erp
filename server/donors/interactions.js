@@ -18,6 +18,10 @@ const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, re
 const IXF = require("./interactionFiles");
 const { requireAuth404 } = require("../auth/auth");   // FIX-20 Part 0: the file doors
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
+// FIX-65 item 5: one limit for a note, said before she saves (shared/noteLimit.js); a longer one is refused, never cut.
+const NOTE_LIMIT = import("../../shared/noteLimit.js");
+const tooLong = async (res, text) => { const L = await NOTE_LIMIT, over = L.noteOver(text);
+  if (over) res.status(400).json({ error: "note_too_long", over, max: L.NOTE_MAX, sentence: L.cutSentence(over) }); return over > 0; };
 const { fileLimiter } = require("../shared/fileLimiter");   // one limiter, shared by the two file doors
 
 const routers = {
@@ -43,6 +47,7 @@ require("./touchBatch").register(app, { ...ctx, actor, resolveTouch: TOUCH.resol
 app.post("/donors/:id/interactions", requireAuth, wrap(async (req, res) => {
   const { type, note, date, metadata } = req.body;
   if (!type) return res.status(400).json({ error: "Interaction type required" });
+  if (type !== "email" && await tooLong(res, String(note || "").trim())) return;
 
   const donorExists = await query(
     "SELECT id FROM donors WHERE id = ? AND org_id = ?",
@@ -105,6 +110,7 @@ app.put("/interactions/:id", requireAuth, checkWriteAccess, wrap(async (req, res
   }
   if (b.note !== undefined && String(b.note) !== String(shown.note || "")) {
     if (!String(b.note).trim()) return res.status(400).json({ error: "The note cannot be empty. Delete the entry instead." });
+    if (row.type !== "email" && !row.body_sealed && await tooLong(res, String(b.note).trim())) return;   // a synced email's body is the email's
     if (row.body_sealed) {
       const cols = SEALED_MAIL.resealEdited(orgId, row.id, String(b.note).slice(0, 20000));
       sets.push("note=?", "body_sealed=?", "body_key_id=?"); vals.push(cols.note, cols.body_sealed, cols.body_key_id);
@@ -671,7 +677,8 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
   if (t1 && t1.refused) return res.status(t1.refused.status).json(t1.refused.body);
   const touch = t1 ? t1.touch : shape.touchTypeFor(String(req.body?.touch || ""));
   if (!touch) return res.status(400).json({ error: "Unknown touch type" });
-  const line = t1 ? t1.line : typeof req.body?.line === "string" ? req.body.line.trim().slice(0, 8000) : "";
+  if (!t1 && await tooLong(res, typeof req.body?.line === "string" ? req.body.line.trim() : "")) return;
+  const line = t1 ? t1.line : typeof req.body?.line === "string" ? req.body.line.trim() : "";
   if (!line) return res.status(400).json({ error: "The one line is required, what happened?" });
   // FIX-14 Part 1 — where it happened, for a meeting or a visit. The card is
   // titled by it ("Meeting at Starbucks").

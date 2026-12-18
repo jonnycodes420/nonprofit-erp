@@ -27,6 +27,41 @@ function Table({ head, rows, testid }) {
   );
 }
 
+// FIX-65: the money as ONE table, Your file · In Steward · ✓ (server/onboard/checkTable.js). Each figure opens exactly the
+// rows it is the sum of; a refund sits on the row of the gift it took back; each column's total is the sum of the column.
+function MoneyTable({ t, importId }) {
+  const src = (row, side) => ({ key: "import-check", params: { import: importId, row, side } });
+  const fig = (cents, label, source) => <Figure variant="inline" kind="money" cents value={cents / 100} label={label} source={source} why={false} />;
+  const td = (j, x = {}) => ({ textAlign: j ? "right" : "left", padding: "7px 8px", borderBottom: `1px solid ${C.line}`, verticalAlign: "top", fontVariantNumeric: "tabular-nums", ...x });
+  return (
+    <div style={{ overflowX: "auto", marginTop: 12 }}>
+      <table data-testid="verify-money-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        <thead><tr>{["", "Your file", "In Steward", "✓"].map((h, i) => <th key={i} style={{ textAlign: i ? "right" : "left", padding: "6px 8px", borderBottom: `1px solid ${C.line}`, fontWeight: 600, color: C.muted, fontSize: 12.5 }}>{h}</th>)}</tr></thead>
+        <tbody>
+          {t.rows.map(r => (
+            <tr key={r.key} data-testid="verify-money-row" data-row={r.key} data-file={r.file} data-held={r.held}>
+              <td style={td(0)}><div style={{ fontWeight: 600 }}>{r.label}</div><div style={{ fontSize: 12.5, color: C.muted, lineHeight: 1.45 }}>{r.sentence}</div></td>
+              <td style={td(1)}>{r.key === "unexplained" ? money(r.file) : fig(r.file, `${r.label}, your file`, src(r.key, "file"))}</td>
+              <td style={td(1)}>{r.key === "unexplained" ? money(r.held) : fig(r.held, `${r.label}, in Steward`, src(r.key, "held"))}</td>
+              <td style={td(1)}>{mark(r.matches)}</td>
+            </tr>
+          ))}
+          <tr data-testid="verify-money-total" data-file={t.total.file} data-held={t.total.held}>
+            <td style={td(0, { fontWeight: 700, borderBottom: 0 })}>Total</td>
+            <td style={td(1, { fontWeight: 700, borderBottom: 0 })}>{money(t.total.file)}</td>
+            <td style={td(1, { fontWeight: 700, borderBottom: 0 })}>{money(t.total.held)}</td>
+            <td style={td(1, { borderBottom: 0 })}>{mark(t.total.matches)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p style={{ fontSize: 12.5, color: C.muted, margin: "6px 0 0" }}>{t.total.foots
+        ? "Each total is its column added up, to the cent. A row marked ≠ is money the file and Steward hold differently, for the reason on the row."
+        : "The totals hold money no row of the file accounts for: the Not explained row. Say so below."}</p>
+      {!t.rows.length && <p style={{ fontSize: 14, margin: "8px 0 0" }}>There is no money received in this file.</p>}
+    </div>
+  );
+}
+
 // MIGRATE-1: /migrations/:migrationId is the sheet for a whole move, its own chunk; /imports/:importId/verify is one file.
 const MigrationSheet = lazy(() => import("./MigrationSheet"));
 export default function VerifyPages() {
@@ -86,14 +121,14 @@ function ImportVerify() {
       <div style={{ fontSize: 22, fontFamily: SERIF }} data-testid="verify-money-sentence">{m.sentence}</div>
       <p style={{ fontSize: 12.5, color: C.muted, margin: "6px 0 0" }}>{d.sentences.money}</p>
       {d.rowChecks && <div style={{ marginTop: 8 }}><RowChecksCounted rc={d.rowChecks} testid="verify-row-checks" /></div>}
-      {m.gaps.length ? <ul style={{ margin: "12px 0 0", paddingLeft: 18 }} data-testid="verify-gaps">{m.gaps.map((g, i) => <li key={i} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul> : null}
+      {d.table ? <MoneyTable t={d.table} importId={imp.id} /> : m.gaps.length ? <ul style={{ margin: "12px 0 0", paddingLeft: 18 }} data-testid="verify-gaps">{m.gaps.map((g, i) => <li key={i} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul> : null}
       {(m.notMoney || []).length ? <div data-testid="verify-not-money" style={{ marginTop: 12, fontSize: 14 }}>
         Also in your file, and not money received, so in neither total:
         <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{m.notMoney.map((g, i) => <li key={i} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul>
       </div> : null}
-      {m.alreadySentence && <p data-testid="verify-already" style={{ margin: "12px 0 0", fontSize: 14 }}>{m.alreadySentence}</p>}
-      {/* FIX-61: each total opens the gifts behind it. The file's opens them when the two are the same rows; otherwise the rows between them are listed above. */}
-      {m.opens !== null && <div data-testid="verify-open-rows" style={{ marginTop: 12, fontSize: 14, display: "flex", gap: 20, flexWrap: "wrap" }}>
+      {m.alreadySentence && !d.table && <p data-testid="verify-already" style={{ margin: "12px 0 0", fontSize: 14 }}>{m.alreadySentence}</p>}
+      {/* FIX-61: each total opens the gifts behind it. FIX-65: an import whose file rows Steward kept has the one table above instead. */}
+      {m.opens !== null && !d.table && <div data-testid="verify-open-rows" style={{ marginTop: 12, fontSize: 14, display: "flex", gap: 20, flexWrap: "wrap" }}>
         {m.matches && <span>Your file: <Figure variant="inline" kind="money" value={m.fileCents / 100} label="Your file" source={rowsOf} why={false} /></span>}
         <span>In Steward: <Figure variant="inline" kind="money" value={m.heldCents / 100} label="In Steward" source={rowsOf} why={false} /></span>
       </div>}
@@ -102,7 +137,7 @@ function ImportVerify() {
     <div style={card}>
       <h2 style={{ fontSize: 16, margin: "0 0 8px" }}>File against Steward</h2>
       <Table testid="verify-lines" head={["", "Your file", "In Steward", ""]}
-        rows={[...d.lines, ...d.byYear].map(l => [<span title={l.sentence}>{l.label}</span>, l.money ? money(l.file) : num(l.file), l.money ? money(l.held) : num(l.held), mark(l.matches)])} />
+        rows={[...d.lines.filter(l => !(d.table && l.label === "Dollars")), ...d.byYear].map(l => [<span title={l.sentence}>{l.label}</span>, l.money ? money(l.file) : num(l.file), l.money ? money(l.held) : num(l.held), mark(l.matches)])} />
     </div>
 
     <div style={card}>

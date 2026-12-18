@@ -639,7 +639,9 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
   let agg, pageRows, countsGifts = false;   // FLOWS-9: a source whose rows carry `counted`
   if (def.js) {
     const all = await withoutErased(orgId, measure, await def.js(orgId, p, deps));
-    const sum = all.reduce((s, r) => s + (money.toCents(String(r.amount ?? "0")) ?? 0), 0);
+    // FIX-65: a row's amount is a value Steward worked out, read exactly (storedCents): toCents refuses a $1,000,000,000 row
+    // a file said, and the import check's "Set aside" figure opened rows that read $0.
+    const sum = all.reduce((s, r) => s + (money.storedCents(r.amount ?? 0) ?? 0), 0);
     const avg = all.length ? all.reduce((s, r) => s + (Number(r.amount) || 0), 0) / all.length : 0;
     agg = { n: all.length, g: all.filter(r => Number(r.amount) > 0).length, s: String(money.toDollars(sum)), a: avg, m: String(medianOf(all.map(r => Number(r.amount) || 0))) };
     pageRows = wantRows ? all.slice((page - 1) * pageSize, page * pageSize) : [];

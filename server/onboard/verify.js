@@ -74,7 +74,7 @@ function finish(fileC, gaps, heldCents) {
       : fileC === heldCents
         ? `Your file: ${fmt(fileC)} · In Steward: ${fmt(heldCents)} ✓`
         : `Your file: ${fmt(fileC)} · In Steward: ${fmt(heldCents)}. ${unexplainedC === 0
-            ? `The ${fmt(fileC - heldCents)} between them is the rows listed below, to the cent.`
+            ? `The ${fmt(fileC - heldCents)} between them is the rows named below, to the cent.`
             : `${fmt(Math.abs(unexplainedC))} of the difference is not explained by any row. Something is off: say so below.`}`,
   };
 }

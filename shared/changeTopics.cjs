@@ -42,7 +42,7 @@ const SILENT = [
   /^home_week_five$/,
   // ONBOARD-5: her yearly events are listed only on the setup page's Funds step, which re-reads them; no figure reads them.
   /^org_yearly_events$/,
-  /^(audit_log|audit_trail|fin_audit_log|portal_audit_log|api_call_log|ai_log|ai_usage|ai_fallbacks|question_log|rate_limit_hits)$/,
+  /^(audit_log|audit_trail|fin_audit_log|fin_audit_redactions|portal_audit_log|api_call_log|ai_log|ai_usage|ai_fallbacks|question_log|rate_limit_hits)$/,
   /^(job_queue|events_outbox|org_changes|org_changes_floor|org_summary|donor_drift|number_checks|reengage_snapshots|send_plans|write_effects|smart_move_state|smart_move_sweeps)$/,
   /_sessions$|^(oauth_states|mfa_recovery_codes|portal_magic_links|volunteer_magic_links|start_links|start_signatures|order_signatures|close_links|terms_acceptances|support_tickets)$/,
   /^(client_marks|client_email_removals|donor_list_layouts|donor_list_views|donor_list_pins|saved_dashboards|saved_reports|saved_report_sends|board_reports|ask_pins|home_lead_dismissals|data_health_|onboard_|metric_snapshots|org_record_months|readouts?|readout_events|form_events|group_sweep_seen|insight_shown)/,

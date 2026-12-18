@@ -23,7 +23,7 @@
 const http = require("http");
 const Stripe = require("stripe");
 const bcrypt = require("bcryptjs");
-const { BASE, ok, summary, api, q, closeDb, STRIPE_MOCK_PORT, civilPlusDays } = require("./helpers");
+const { BASE, ok, summary, api, q, closeDb, STRIPE_MOCK_PORT, SINK_PORT, civilPlusDays, mailTypesOn, waitFor } = require("./helpers");
 
 const ORG = "org_ev2", ACCT = "acct_ev2", EVENT = "ev_ev2", SLUG = "ev2-shore-run-test";
 const LEVEL = "evl_ev2_adult";
@@ -33,7 +33,7 @@ const stripeLib = new Stripe("sk_test_dummy");
 // What the mock was ASKED to charge. The tamper assertion reads this, because
 // the only honest place to check the price is the request that reaches Stripe.
 const seen = [];
-let mock;
+let mock, sinkSrv;
 function startStripeMock(port = STRIPE_MOCK_PORT) {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
@@ -68,6 +68,16 @@ async function fire(evt) {
 }
 const settle = (ms = 900) => new Promise(r => setTimeout(r, ms));
 
+// FIX-65: with mail on, sends leave rows (the mail log, the mail types, held lines) that keep the org from being
+// deleted, so every table with an org_id is emptied first, as tests/fleet/lib/org.js freshOrg does.
+let ORG_TABLES = null;
+async function wipeOrg(id) {
+  if (!ORG_TABLES) ORG_TABLES = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
+  for (let pass = 0; pass < 5; pass++) {
+    for (const t of ORG_TABLES) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [id]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [id]).then(() => true).catch(() => false)) return;
+  }
+}
 async function reset() {
   const CHILD = ["event_seat_holds", "event_waitlist", "event_attendees", "event_levels", "events",
     "memberships", "membership_levels", "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts",
@@ -75,10 +85,14 @@ async function reset() {
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
+  await wipeOrg(ORG);
+  // FIX-65 item 2: mail on, from a verified domain of the org's own, so the confirmation's From can be read.
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,
-                             stripe_account_id,stripe_connected)
-           VALUES ($1,'Shore Run Trust','ev2-shore',1,'active','growth',$2,true)`, [ORG, ACCT]);
+                             stripe_account_id,stripe_connected,emails_enabled,onboarded_at,receipt_address,
+                             sending_domain,sending_domain_status,sending_from_email)
+           VALUES ($1,'Shore Run Trust','ev2-shore',1,'active','growth',$2,true,true,NOW(),'1 Harbour Road, Shoreham',
+                   'shorerun.test','verified','hello@shorerun.test')`, [ORG, ACCT]);
+  await mailTypesOn(ORG, "everyone");
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role)
            VALUES ('u_ev2',$1,'ev2@test.local',$2,'Ev2 Admin','admin')`, [ORG, bcrypt.hashSync("loadtest1234", 10)]);
   await q(`INSERT INTO accounts (id,org_id,code,name,type) VALUES ('acc_ev2',$1,'4010','Contributions','revenue')`, [ORG]);
@@ -122,12 +136,32 @@ async function reset4() {
     "fin_audit_log", "interactions", "notification_sends", "tasks", "threads", "write_effects"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [O4]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [O4]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [O4]).catch(() => {});
+  await wipeOrg(O4);
 }
+// FIX-65 item 2: the mail sink, for the From line of what this org sends.
+const sunk = [];
+function startSink() {
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", c => (body += c));
+      req.on("end", () => {
+        let j = {}; try { j = JSON.parse(body); } catch { /* not json */ }
+        sunk.push({ to: [].concat(j.to || []).join(","), from: j.from || null, replyTo: j.reply_to || null, subject: j.subject || "" });
+        res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "sink_" + sunk.length }));
+      });
+    });
+    srv.listen(SINK_PORT, () => resolve(srv));
+  });
+}
+const fromOf = to => waitFor(() => sunk.find(m => m.to.includes(to)), { timeout: 8000 });
 async function events4FreeNoStripe() {
   await reset4();
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_connected)
-           VALUES ($1,'Free Supper Club','ev4-free',1,'active','growth',false)`, [O4]);
+  // FIX-65 item 2: the org sends as itself, from a verified domain of its own.
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_connected,emails_enabled,onboarded_at,
+                             sending_domain,sending_domain_status,sending_from_email)
+           VALUES ($1,'Free Supper Club','ev4-free',1,'active','growth',false,true,NOW(),'freesupper.test','verified','hello@freesupper.test')`, [O4]);
+  await mailTypesOn(O4, "everyone");
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_ev4',$1,'ev4@test.local',$2,'Ev4 Admin','admin')`,
     [O4, bcrypt.hashSync("loadtest1234", 10)]);
   await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name)
@@ -159,6 +193,12 @@ async function events4FreeNoStripe() {
     body: new URLSearchParams({ levelId: free.body?.id, name: "Ida Free", email: "ida.free@example.test", quantity: "2" }).toString() });
   const regHtml = await reg.text();
   ok("§EVENTS-4 a $0 registration from the public page goes through", reg.status === 200 && /You are registered for Free Supper/.test(regHtml), reg.status);
+  // FIX-65 item 2 · THE CONFIRMATION AND THE WAITLIST OFFER GO OUT UNDER THE ORG'S OWN SENDER. PLANTED: the ticket read a
+  // constant (Steward's shared address) and the offer read DONOR_MAIL_ADDR, undefined in server/events/routes.js (500).
+  await q(`INSERT INTO event_waitlist (id,org_id,event_id,level_id,name,email,position,created_by,created_by_name) VALUES ('ew_ev4',$1,$2,$3,'Wren Waiting','wren.waiting@example.test',1,'system:test','test')`, [O4, E4, free.body?.id]);
+  const offer = await api("POST", `/events/${E4}/waitlist/ew_ev4/offer`, tok, {});
+  const offerMail = offer.status === 200 ? await fromOf("wren.waiting@example.test") : null;
+  ok("§FIX-65 a waitlist offer sends, from the org's verified sender", offer.status === 200 && offer.body.sent === true && !!offerMail && /<hello@freesupper\.test>$/.test(offerMail.from), { status: offer.status, body: offer.body, offerMail });
   const [att] = await q(`SELECT id, status, quantity, registration_gift_id FROM event_attendees WHERE org_id=$1 AND event_id=$2 AND email='ida.free@example.test'`, [O4, E4]);
   ok("§EVENTS-4 …as a registered guest holding two places", att && att.status === "registered" && Number(att.quantity) === 2 && !att.registration_gift_id, att);
   const [g] = await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1`, [O4]);
@@ -219,6 +259,7 @@ async function events4FreeNoStripe() {
 (async () => {
   console.log("EVENTS-2 — a seat is confirmed by the payment, and the server sets the price\n");
   mock = await startStripeMock();
+  sinkSrv = await startSink();   // FIX-65
   ok("the Stripe mock is listening (without it this suite proves nothing)", !!mock);
   await reset();
 
@@ -306,6 +347,18 @@ async function events4FreeNoStripe() {
   const att = await attendees();
   const gs = await gifts();
   ok("the payment is what puts them on the list", att.length === 1 && /Fen/.test(att[0].name), att);
+  // FIX-65 item 2 · THE CONFIRMATION GOES OUT UNDER THE ORG'S OWN SENDER. PLANTED: it read a constant (Steward's shared
+  // address, whatever domain the org verified), and the waitlist offer read DONOR_MAIL_ADDR, undefined in events/routes.js.
+  const ticketMail = await fromOf("fen@ev2.test");
+  // ...and no send names the shared address itself: only orgSendingIdentity (the not-verified case) and sendRawEmail
+  // (mail with no org: a password reset) read it. A new caller reading the constant turns this red.
+  const fsx = require("fs"), px = require("path"), root = px.join(__dirname, "..");
+  const walkJs = d => fsx.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? (e.name === "node_modules" ? [] : walkJs(px.join(d, e.name))) : e.name.endsWith(".js") ? [px.join(d, e.name)] : []);
+  const readers = ["server.js", ...walkJs(px.join(root, "server")), ...walkJs(px.join(root, "routes"))].map(f => px.isAbsolute(f) ? f : px.join(root, f))
+    .flatMap(f => fsx.readFileSync(f, "utf8").split("\n").map((l, i) => [px.relative(root, f), i + 1, l]))
+    .filter(([, , l]) => /DONOR_MAIL_ADDR\(\)/.test(l) && !/^\s*\/\//.test(l)).map(([f]) => f);
+  ok("§FIX-65 the shared address is read only by orgSendingIdentity and sendRawEmail", JSON.stringify([...new Set(readers)].sort()) === JSON.stringify(["routes/email.js", "server/boot/helpers-3.js"]), readers);
+  ok("§FIX-65 the event confirmation's From is the org's verified sender", !!ticketMail && /^Shore Run Trust <hello@shorerun\.test>$/.test(ticketMail.from), ticketMail || sunk);
   ok("…with the second name on the ticket beside them",
     (await q(`SELECT name FROM event_attendees WHERE org_id=$1 AND quantity=0`, [ORG])).some(r => /Gus/.test(r.name)));
   ok("…and what they said about food", att.length === 1 && /vegetarian/i.test(att[0].dietary || ""), att[0] && att[0].dietary);
@@ -349,6 +402,7 @@ async function events4FreeNoStripe() {
   await reset();
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   if (mock) mock.close();
+  if (sinkSrv) sinkSrv.close();
   await closeDb();
   summary();
-})().catch(e => { console.error(e); if (mock) mock.close(); process.exit(1); });
+})().catch(e => { console.error(e); if (mock) mock.close(); if (sinkSrv) sinkSrv.close(); process.exit(1); });

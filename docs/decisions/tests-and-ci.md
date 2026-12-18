@@ -485,3 +485,17 @@ Full before/after + break-glass: `audit/deploy-rewire.md`. The shape:
   - To prove a race, hold it open at a named point (`server/shared/raceHold.js`, test mode only) and let the other side in. Repeating until it fails proves nothing about the fix.
 - **A background index is built by `server/db/concurrentIndex.js` (FIX-62).** `CREATE INDEX CONCURRENTLY` that times out leaves an INVALID index; a retry with `IF NOT EXISTS` skips it and it is never read. `buildIndex` drops it first, and says built only of a valid one.
 - **A suite that runs a folder of files needs a client when any of them does (FIX-62).** `needsDist` (`tests/lib/suites.js`) reads `tests/<suite>/*.test.js` too; fleet had passed only because another suite on its shard had asked for the build.
+- **Three flakes and the rule each left (FIX-65).**
+  - **A suite waits for the boot's background indexes before it takes a table's lock.** A fresh server answers /ready and
+    then builds `list5`/`scale4` indexes with `CREATE INDEX CONCURRENTLY`, which holds gifts' SHARE UPDATE EXCLUSIVE lock and
+    waits for every older snapshot. A whole-database `ANALYZE` (insights2-off-request's seed), `ALTER TABLE … SET` or
+    `TRUNCATE` that holds a snapshot and then reaches gifts waits for the build, which waits for it: a deadlock (pg.log,
+    16 Dec, `ANALYZE gifts` vs `gifts_person_money`). Call `tests/lib/bootIndexes.js` `untilBootIndexes` first.
+  - **A timing bar on a shared laptop says when the machine, not the code, is slow.** insights2 §5's 1,000 ms read
+    1,053 to 2,190 ms on the branch at a load of 24 on 10 cores. A bar measured beside a unit (one group's count) did not
+    separate the branch from main's shape under that load, so locally a machine busier than its cores gets CI's guard
+    and the line says so. A sampled condition (load1-no-jam's "the jam is real") is the most seen over the window, not one look.
+  - **A check that needs N abandoned requests makes N, not "48 tries".** On a warm machine an abort often lands after the
+    answer; load1-no-jam §3 abandons in rounds until 25 really were abandoned.
+  - **A suite that loads its parts by name** (`require(\`./connect2/${name}.js\`)`) depends on every file in the folder:
+    `tests/lib/suites.js` `dynamicParts`, read by `needsDist` and by `npm run affected` (a part is the suite's own code).

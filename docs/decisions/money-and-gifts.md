@@ -513,3 +513,10 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
 - **INTEGER→NUMERIC money migration came with this**: `gifts.amount`, `donors.total_giving`, `donors.last_gift_amount` were INTEGER since the original schema — any cents-carrying online gift (a $50.50 custom amount, or every covered-fees total) made the webhook's INSERT throw and the gift was **silently lost** (Stripe got a 200, no retry). Found live by the Phase B suite. db.js migrates them via guarded DO blocks (only ALTERs while still integer — ALTER TYPE takes an exclusive lock + rewrite, so it must not run every boot). Client adapters (`adaptDonor` in api.js, DonorProfile's gift fetch) now `parseFloat` these since pg serializes NUMERIC as strings.
 - `donateLimiter` now honors `DISABLE_RATE_LIMIT=1` like the general/login/register limiters (local suites hit /donate repeatedly).
 - **Verified** (tests/cover-fees.test.js — committed): 24/24 against local scratch server + REAL Stripe **test mode** (needs `STRIPE_TEST_KEY` sk_test + `STRIPE_TEST_ACCOUNT`, a charges-enabled test connected account; `FULL_E2E=1` + `stripe listen --forward-connect-to` adds the end-to-end leg). Covers: client/server math parity sweep, all three public endpoints exposing the flag, covered $50 → real Checkout Session of 5181¢ (verified via Stripe API) with metadata, uncovered → 5000¢, client-sent totals ignored, recurring $25/mo → 2606¢/mo subscription, toggle-off hides AND refuses server-side, no-clobber PATCH, and a REAL 4242-card checkout completion → webhook → gift row $51.81 → auto-receipt $51.81 → donor total $51.81. Screenshots: docs/cover-fees-2026-07-17/.
+
+## FIX-65 · a search box takes an amount (17 Dec 2026)
+
+- **Transactions' search reads an amount first** (`shared/numbers/amountQuery.js`): "250", "$250.00" or "1,250.50" is
+  that many cents exactly, "250-300" (or "$250 - $300", "250 to 300") the range with both ends; anything else searches the
+  words. Cents come from the digits typed, never a float; a line's amount is the size it shows (`lineView`), so a $250
+  refund is found too. A new box that searches money uses this parser and says so in its placeholder.

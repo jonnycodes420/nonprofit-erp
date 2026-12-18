@@ -9,6 +9,15 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   always the difference. A new reason for setting a row aside needs its group there (`groupOf`), or it reads "Set aside for another reason".
   What a report counts is hers to say; never choose it to make a total tie. A signed sheet is never updated, only signed again.
   Salesperson's steps: `docs/migrations/RUNBOOK.md`.
+- **A difference is In Steward minus your file, with its sign (FIX-65).** On the sheet, its PDF and its headline, every
+  difference (the line's, each named part's and Not explained's) is Steward's number less the file's: +$1.00 means Steward holds
+  a dollar more. One sentence over the totals says so (`words.js` `DIFF_SENTENCE`). The fleet read −$1 for a gift raised $1 in
+  Steward, because it was the other way round. Never flip a sign on the screen only: flip it in `migrationSheet.js`.
+- **An import's check page is one money table (FIX-65).** `server/imports/checkTable.js`: Your file · In Steward · ✓, a row for
+  the gifts Steward holds as the file says them (a refund on the row of the gift it took back), one for gifts that were already
+  here, and one per named difference (`groupOf`'s groups). Each figure is source `import-check`, the sum of exactly the rows it
+  opens, so each column foots to the page's own totals; a column that doesn't adds a Not explained row, never hidden. Pledges
+  and soft credits stay named under the table, in neither total. An import from before Steward kept its rows keeps the old lists.
 - **Every row is accounted for (IMPORT-6).** `understand`'s `rowLedger`: rows read = written + set aside, and
   every row set aside is on the preview with its line and reason. A row with only a name is a person. A new
   rule that skips a row adds it to the set-aside list with its reason; `tests/import6.test.js` §1 runs the

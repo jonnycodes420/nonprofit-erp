@@ -5,10 +5,12 @@
 //
 //   each file row says what the OLD number holds because of it (oldPart) and what STEWARD holds because of it (nowPart);
 //   a row where the two differ is a difference, under its one name (groupOf);
-//   Not explained = the number her old system printed − everything oldPart accounts for.
+//   Not explained = everything oldPart accounts for − the number her old system printed.
 //
-// So old − Steward = the named parts + Not explained, always, and a part left out makes Not explained grow by exactly
-// its amount. Not explained is a line of its own: it is never hidden and never set to zero.
+// FIX-65: every difference reads In Steward minus your file (+ means Steward holds more), the line's, each part's
+// (nowPart − oldPart) and Not explained's alike. So Steward − old = the named parts + Not explained, always, and a part
+// left out moves Not explained by exactly its amount. Not explained is a line of its own: it is never hidden and never
+// set to zero.
 //
 // The old number is her old system's own report when there is one ("report"), or the export file's own rows ("file").
 // A report and an export do not count the same things, and most reports do not say what they count. COUNTS is what a
@@ -188,10 +190,10 @@ function lineOf({ key, label, kind, printed, cells, note }) {
   const steward = sum("now"), accounted = sum("old");
   if (printed == null) return { key, label, kind, old: null, steward, diff: null, reasons: [], unexplained: 0, ...(note ? { note } : {}) };
   const by = new Map();
-  for (const c of cells) { const d = (c.old ? c.old[f] : 0) - (c.now ? c.now[f] : 0); if (d) { const [g] = groupOf(c.r); by.set(g, (by.get(g) || 0) + d); } }
-  const unexplained = printed - accounted;
+  for (const c of cells) { const d = (c.now ? c.now[f] : 0) - (c.old ? c.old[f] : 0); if (d) { const [g] = groupOf(c.r); by.set(g, (by.get(g) || 0) + d); } }
+  const unexplained = accounted - printed;
   const reasons = [...by].filter(([g, v]) => v || cells.some(c => groupOf(c.r)[0] === g)).map(([g, v]) => ({ key: g, label: GROUPS[g], value: v })).sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
-  return { key, label, kind, old: printed, steward, diff: printed - steward, reasons: reasons.filter(x => x.value), unexplained, ...(note ? { note } : {}) };
+  return { key, label, kind, old: printed, steward, diff: steward - printed, reasons: reasons.filter(x => x.value), unexplained, ...(note ? { note } : {}) };
 }
 
 // The donors line counts people, so its parts are people: an old record with nothing counted in Steward, two old records
@@ -210,9 +212,9 @@ function donorCells(cells) {
     const free = o.donors.find(d => !claimed.has(d));
     if (free) { claimed.set(free, k); continue; }
     const [g, why] = o.donors.length ? ["dup", "two records in your old system, one person in Steward"] : groupOf(o.row.r);
-    out.push({ r: o.row.r, group: g, why, value: 1 });
+    out.push({ r: o.row.r, group: g, why, value: -1 });
   }
-  for (const d of now) if (!claimed.has(d)) { const c = cells.find(x => x.now && x.r.gift.donor_id === d); out.push({ r: c.r, group: "changed", why: "counted in Steward under someone your old system doesn't list", value: -1 }); }
+  for (const d of now) if (!claimed.has(d)) { const c = cells.find(x => x.now && x.r.gift.donor_id === d); out.push({ r: c.r, group: "changed", why: "counted in Steward under someone your old system doesn't list", value: 1 }); }
   return { old: old.size, steward: now.size, parts: out, now: [...now] };
 }
 

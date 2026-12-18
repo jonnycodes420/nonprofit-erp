@@ -226,12 +226,15 @@ async function browserLeg() {
         const sentence = (await page.textContent('[data-testid="verify-money-sentence"]')) || "";
         const differing = await page.locator('tr:has([aria-label="differs"])').allInnerTexts(), differs = differing.length;
         ok(`§2 ${k}: the check page reads agree (no line differs)`, differs === 0 && sentence.includes(`Your file: ${usd(key.cents)} `) && sentence.includes("✓"), `${sentence} · ${differs} differ: ${differing.slice(0, 3).join(" / ")}`);
-        // FIX-61: each total opens the gifts behind it
+        // FIX-61: each figure opens the gifts behind it. FIX-65: the money is one table (Your file · In Steward · ✓); the
+        // gifts row's figure in each column opens the rows it is the sum of.
         if (k === GRADED[0] || k === "donorperfect") {
-          for (const which of ["Your file", "In Steward"]) {
-            await page.locator('[data-testid="verify-open-rows"] span', { hasText: which }).getByRole("button").first().click();
+          const row = page.locator('[data-testid="verify-money-row"][data-row="gifts"]');
+          for (const [which, col, attr] of [["Your file", 1, "data-file"], ["In Steward", 2, "data-held"]]) {
+            const cents = Number(await row.getAttribute(attr));
+            await row.locator("td").nth(col).getByRole("button").first().click();
             const panel = page.locator('[role="dialog"]').last();
-            const text = await panel.getByText(usd(key.cents).replace(/\.00$/, "")).first().textContent({ timeout: 20000 }).catch(() => null);
+            const text = await panel.getByText(usd(cents).replace(/\.00$/, "")).first().textContent({ timeout: 20000 }).catch(() => null);
             ok(`§2 ${k}: "${which}" opens the gifts behind it, totalling the same`, !!text, (await panel.innerText().catch(() => "")).slice(0, 200));
             await page.keyboard.press("Escape");
             await panel.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});

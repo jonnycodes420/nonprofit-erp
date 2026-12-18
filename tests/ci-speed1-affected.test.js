@@ -18,6 +18,9 @@
 //      no preview (CI-SPEED-1 ran it with SHARD_BUILD_DIST=0 SHARD_PREVIEW=0,
 //      and its leg could not connect), or is dropped silently when it cannot
 //      run, instead of skipped with "CI will run it"
+//   §6 FIX-65: a suite that loads its parts by name from a folder (connect2-sources: tests/connect2/*.js) is not
+//      picked when one part changes, or is not known as a browser suite (its fix64 part walks a browser), so it
+//      runs with no client (planted: dynamicParts returning [] in tests/lib/suites.js turns all three red)
 //
 // No server, no database, no network: the plan reads files, and the slot runs
 // hold a slot and run nothing (AFFECTED_HOLD_MS) in a temp slot folder.
@@ -136,6 +139,13 @@ function planFor(files, extra = []) {
   ok(plain.SHARD_BUILD_DIST === "0" && plain.SHARD_PREVIEW === "0", "a run with no browser suite still builds no client");
   const sh = fs.readFileSync(path.join(ROOT, "tests", "shard.sh"), "utf8");
   ok(/browser_unready=/.test(sh) && /SHARD_BROWSER_SUITES/.test(sh) && /CI will run it/.test(sh), "the shard waits for its preview and skips a browser suite it could not serve, saying so");
+
+  console.log("\n§6 · FIX-65: a suite's parts, loaded by name from a folder, are the suite's own");
+  const { needsDist } = require("./lib/suites");
+  const c2 = planFor("tests/connect2/fix64.js");
+  ok(c2.run.includes("connect2-sources"), "a change to tests/connect2/fix64.js runs connect2-sources, as its own code (a browser suite runs only as its own)");
+  ok(A.isBrowser("connect2-sources"), "…and connect2-sources is known as a browser suite, so affected builds and serves the client for it");
+  ok(needsDist("connect2-sources"), "…and the shard planner gives its shard a client");
 
   fs.rmSync(TMP, { recursive: true, force: true });
   summary();

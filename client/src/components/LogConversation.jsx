@@ -28,6 +28,7 @@ import { orgTodayCivil } from "../lib/orgToday";
 import { AttachFileField, uploadAttachment } from "./ProfileTimelineParts";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { TouchIcon } from "./touchIcons";
+import { noteOver, cutSentence } from "../../../shared/noteLimit.js";   // FIX-65 item 5: one limit, said before she saves
 import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: the morning email as it really is
 import { morningEmailSentence } from "../../../shared/morningEmailState.js";
 // PERF-2: the Thread's row menus live in ThreadMenus.jsx; still importable from here.
@@ -132,9 +133,10 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
   const closesStep = !!(!editing && !noteMode && openStep && sanitizeStepLabel(nsLabel)
     && String(openStep.label).trim().toLowerCase() !== String(sanitizeStepLabel(nsLabel)).trim().toLowerCase());
   const shownPlan = planPick || plannedHere[0] || null;
+  const over = editing && editing.type === "email" ? 0 : noteOver(line.trim());   // a synced email's body is the email's
 
   const save = async () => {
-    if (busy) return;
+    if (busy || over) return;
     if (!noteMode && !kind) { setErr("Pick what you did."); return; }
     if (needsWords && !line.trim()) { setErr(noteMode ? "Write the note first." : "Say what you did, in your words."); return; }
     if (date > todayLocal()) { setErr("A touch is something already done: pick today or an earlier day."); return; }
@@ -222,7 +224,8 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
           <textarea ref={lineRef} value={line} onChange={e => setLine(e.target.value)} rows={3} aria-label="In your words"
             onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(); }}
             placeholder={kind === "letter" ? "Sent a handwritten thank-you card with a photo of Rocket." : kind === "gift_sent" ? "Mailed a mug and a thank-you note." : "Exactly what you did, for example: Left a voicemail about the spring tour."}
-            data-testid="conv-line" style={{ ...inp, resize: "vertical", lineHeight: 1.5 }} />
+            data-testid="conv-line" aria-invalid={over ? "true" : undefined} style={{ ...inp, resize: "vertical", lineHeight: 1.5 }} />
+          {over > 0 && <div role="alert" data-testid="note-too-long" style={{ fontSize: 12, color: T.gold700, marginTop: 4 }}>{cutSentence(over)}</div>}
         </div>
 
         {!editing && !noteMode && ((kind === "call" && callResult !== "voicemail" && callResult !== "no_answer") || isMeet) && (
@@ -329,8 +332,8 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
         {!editing && <AttachFileField file={file} setFile={setFile} labelStyle={lbl}/>}
         {err && <div role="alert" style={{ fontSize: 12, color: T.gold700, marginBottom: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button onClick={save} disabled={busy} data-testid="touch-save"
-            style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "10px 18px", color: T.white, fontSize: 13, fontWeight: 800, cursor: busy ? "wait" : "pointer" }}>
+          <button onClick={save} disabled={busy || over > 0} title={over ? cutSentence(over) : undefined} data-testid="touch-save"
+            style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "10px 18px", color: T.white, fontSize: 13, fontWeight: 800, cursor: busy ? "wait" : over ? "not-allowed" : "pointer", opacity: over ? 0.55 : 1 }}>
             {busy ? "Saving…" : editing ? "Save" : noteMode ? "Save the note" : `Log the ${kindLabel.toLowerCase()}`}
           </button>
           <span style={{ flexGrow: 1 }} />

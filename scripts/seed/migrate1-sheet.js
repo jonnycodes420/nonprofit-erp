@@ -75,7 +75,7 @@ async function seedMigrate1(q, ORG, { TODAY, dAdd }) {
   const M = require("../../server/imports/migrations/model"), W = require("../../server/imports/migrations/words"), { storeSignature } = require("../../server/imports/migrations/routes"), { query, run } = require("../../db");
   const L = await M.loadMigration(query, ORG, MOVE), s = M.buildSheet(L), total = s.sections[0].lines.find(l => l.key === "total");
   const named = total.reasons.map(r => `${r.key} ${r.value}`).join(", ");
-  if (named !== `future ${AHEAD}, dup ${copyOf.cents}` || s.sections.some(x => x.lines.some(l => l.unexplained))) throw new Error(`migrate1 seed: the sheet's differences are "${named}", with ${s.unexplained} lines not explained`);
+  if (named !== `future ${-AHEAD}, dup ${-copyOf.cents}`   /* FIX-65: In Steward minus your file */ || s.sections.some(x => x.lines.some(l => l.unexplained))) throw new Error(`migrate1 seed: the sheet's differences are "${named}", with ${s.unexplained} lines not explained`);
   await storeSignature({ run }, { L, sheet: { ...s, headline: W.headline(s) }, name: WHO.name, title: "Executive Director", who: WHO, at: new Date(`${dAdd(TODAY, -70)}T16:20:00Z`) });
   console.log(`[seed] migrate-1: a signed move from DonorPerfect, ${rows.length} gifts. ${W.headline(s)}`);
 }

@@ -35,7 +35,13 @@ async function sweep(withTransaction, orgId, forgetInsights) {
   return withTransaction(async client => {
     await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [lockKey(orgId)]);
     await client.query(`DELETE FROM org_summary WHERE org_key = $1`, [orgId]);
-    await forgetInsights((sql, args) => client.query(sql, args));
+    // FIX-65: a table not built on this database yet holds nothing to forget (the erasure's own step passes it over too);
+    // it answered 500 after the erasure had committed.
+    await forgetInsights(async (sql, args) => {
+      await client.query("SAVEPOINT f");
+      try { const r = await client.query(sql, args); await client.query("RELEASE SAVEPOINT f"); return r; }
+      catch (e) { await client.query("ROLLBACK TO SAVEPOINT f"); if (e.code === "42P01") return { rows: [], rowCount: 0 }; throw e; }
+    });
   });
 }
 

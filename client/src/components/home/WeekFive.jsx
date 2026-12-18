@@ -15,7 +15,7 @@ import { apiFetch, apiWriteQuiet, takeParked } from "../../api";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { T } from "../shared";
 import { DonorLink } from "../RecordLink";
-import { offerUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
+import { offerUndo, dismissUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
 
 const SERIF = "'DM Serif Display', Georgia, serif";
 const B1 = { background: T.greenDk, color: T.white, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
@@ -78,6 +78,9 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
   const act = async (path, body, said) => {
     if (busy || !cur || !cur.id) return;
     const id = cur.id;
+    // FIX-65 item 5: the last press's Undo comes down as this one starts. It stayed up while this Done was on its way,
+    // so an Undo pressed then took back the fourth person, not the fifth (the toast still said the fourth).
+    dismissUndo();
     setBusy(true); setMsg(null);
     try {
       const d = await apiFetch(`/home/five/${encodeURIComponent(id)}/${path}`, { method: "POST", body: JSON.stringify(body || {}) }); take(d); setOpenId(null); if (said) setMsg({ text: said });

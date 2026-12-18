@@ -89,10 +89,10 @@ async function system(k) {
   ok(`§1 ${k}: the old total is the report's, to the cent`, total.old === f.total, [total.old, f.total]);
   ok(`§1 ${k}: Steward's total and gifts are the database's`, total.steward === Number(db.c) && lineOf(s, "gifts").steward === db.n, [total.steward, db]);
   ok(`§1 ${k}: the report's gifts and donors are on the sheet`, lineOf(s, "gifts").old === f.gifts && lineOf(s, "donors").old === f.people, [lineOf(s, "gifts").old, lineOf(s, "donors").old, f.gifts, f.people]);
-  ok(`§1 ${k}: the future gift is $750.00 under its name`, part(total, "future") === F.FUTURE && part(lineOf(s, "y:2031"), "future") === F.FUTURE, total.reasons);
-  ok(`§1 ${k}: the duplicate is $325.00 under its name`, part(total, "dup") === F.TWICE && part(lineOf(s, "y:2025"), "dup") === F.TWICE, total.reasons);
-  ok(`§1 ${k}: the refund is on its name and year`, part(lineOf(s, "y:2025"), "refund") === F.REFUND && part(total, "refund") >= F.REFUND, lineOf(s, "y:2025").reasons);
-  ok(`§1 ${k}: $12.34 is Not explained, on the total and on 2025 and nowhere else`, total.unexplained === F.UNEXPLAINED && lineOf(s, "y:2025").unexplained === F.UNEXPLAINED
+  ok(`§1 ${k}: the future gift is $750.00 under its name`, part(total, "future") === -F.FUTURE && part(lineOf(s, "y:2031"), "future") === -F.FUTURE, total.reasons);
+  ok(`§1 ${k}: the duplicate is $325.00 under its name`, part(total, "dup") === -F.TWICE && part(lineOf(s, "y:2025"), "dup") === -F.TWICE, total.reasons);
+  ok(`§1 ${k}: the refund is on its name and year`, part(lineOf(s, "y:2025"), "refund") === -F.REFUND && part(total, "refund") <= -F.REFUND, lineOf(s, "y:2025").reasons);
+  ok(`§1 ${k}: $12.34 is Not explained, on the total and on 2025 and nowhere else`, total.unexplained === -F.UNEXPLAINED && lineOf(s, "y:2025").unexplained === -F.UNEXPLAINED
     && s.sections.flatMap(x => x.lines).filter(l => l.unexplained).length === 2, s.sections.flatMap(x => x.lines).filter(l => l.unexplained).map(l => [l.label, l.unexplained]));
   ok(`§1 ${k}: ${f.system}'s top 25 donors are all there`, s.sections[3].lines.length === 25 && s.sections[3].from.includes("Top Donors"), s.sections[3].lines.length);
   ok(`§1 ${k}: it says what the report doesn't break out`, s.cantSee.includes("Your old system's report doesn't break out soft credits."), s.cantSee);
@@ -105,7 +105,7 @@ async function system(k) {
   const { query } = require("../db"), L = await M.loadMigration(query, O.id, mig), before = M.buildSheet(L);
   for (const [kind, drop, want] of [["the duplicate", r => r.kind === "aside" && r.cents === F.TWICE, F.TWICE], ["the future gift", r => r.cents === F.FUTURE, F.FUTURE]]) {
     const gone = new Set(L.ledger.rows.filter(drop).map(r => r.gift_id)), after = M.buildSheet({ ...L, ledger: { ...L.ledger, rows: L.ledger.rows.filter(r => !drop(r)), gifts: L.ledger.gifts.filter(g => !gone.has(g.id)) } });
-    ok(`§3 ${k}: leave out ${kind} and Not explained grows by exactly that`, lineOf(after, "total").unexplained - lineOf(before, "total").unexplained === want, [lineOf(after, "total").unexplained, want]);
+    ok(`§3 ${k}: leave out ${kind} and Not explained moves by exactly that`, lineOf(before, "total").unexplained - lineOf(after, "total").unexplained === want, [lineOf(after, "total").unexplained, want]);
   }
   const bad = await truth(O);
   ok(`§1 ${k}: the truth check agrees`, !bad, bad && bad.slice(0, 600));
@@ -141,7 +141,16 @@ async function signing({ O, mig, f }) {
   ok("§5 one gift edited", edit.status === 200, [edit.status, edit.body]);
   ok("§5 the sheet reads Changed since signed on the day it was signed", /^Changed since signed on [A-Z][a-z]{2} \d{1,2}$/.test(after.stateWords) && after.changedGifts === 1, after.stateWords);
   ok("§5 the changed gift opens", (opened.body.rows || []).length === 1 && opened.body.rows[0].id === g.id, opened.body.rows);
-  ok("§5 the edit is a $5.00 difference named Changed in Steward", part(lineOf(after, "total"), "changed") === -500, lineOf(after, "total").reasons);
+  ok("§5 the edit is a $5.00 difference named Changed in Steward", part(lineOf(after, "total"), "changed") === 500, lineOf(after, "total").reasons);
+  // FIX-65 (fleet F3: "the sheet shows -$1 for a +$1 change"): every difference is In Steward minus your file, with its sign,
+  // and the parts add up to it. A gift $1 higher in Steward reads +$1.00; a gift $1 higher in the file reads -$1.00.
+  const one$ = (oldC, nowC) => Sheet.lineOf({ key: "t", label: "t", kind: "money", printed: oldC, cells: [{ r: { kind: "gift", gift: { live: true, money: true } }, old: { cents: oldC, n: 1 }, now: { cents: nowC, n: 1 } }] });
+  const up = one$(10000, 10100), down = one$(10100, 10000);
+  ok("§5 FIX-65: +$1 in Steward is a difference of +$1.00, and its part says +$1.00", up.diff === 100 && up.reasons[0].value === 100 && up.unexplained === 0, up);
+  ok("§5 FIX-65: +$1 in the file is a difference of -$1.00", down.diff === -100 && down.reasons[0].value === -100, down);
+  const W = require("../server/imports/migrations/words");
+  ok("§5 FIX-65: the headline says the sign and which way round", /The difference, In Steward minus your old system, is [+-]\$/.test(after.headline) && W.signed(100, "money") === "+$1.00" && W.signed(-100, "money") === "-$1.00", after.headline);
+  ok("§5 FIX-65: every line's difference is its named parts and Not explained", after.sections.flatMap(x => x.lines).filter(l => l.diff != null).every(l => l.diff === l.steward - l.old && l.diff === l.reasons.reduce((n, r) => n + r.value, 0) + l.unexplained));
   ok("§5 the signed PDF is the same bytes", (await pdf()).equals(one));
   const fresh = await api("POST", at + "/sign", O.a, { ...who, stateKey: after.stateKey }), last = (await api("GET", at, O.a)).body;
   ok("§5 a fresh sheet is signed beside the first", fresh.status === 201 && last.signatures.length === 2 && last.state === "signed", [fresh.status, last.stateWords]);
@@ -168,9 +177,9 @@ async function before() {
   const gone = await q(`SELECT id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND amount > 0 AND pledge_id IS NULL AND scheduled_on IS NULL AND NOT COALESCE(refunded_in_full, FALSE) AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of=gifts.id) ORDER BY id LIMIT 3`, [O.id]);
   for (const g of gone) await api("DELETE", `/gifts/${g.id}`, O.a);
   const b = (await api("GET", `/migrations/${mig}`, O.a)).body, t = lineOf(b, "total"), cents = gone.reduce((n, g) => n + g.c, 0);
-  ok("§9 three gifts deleted are Changed in Steward since the import, to the cent", part(t, "changed") === cents && t.unexplained === 0 && part(lineOf(b, "gifts"), "changed") === 3 && !lineOf(b, "gifts").unexplained, [cents, t, lineOf(b, "gifts")]);
+  ok("§9 three gifts deleted are Changed in Steward since the import, to the cent", part(t, "changed") === -cents && t.unexplained === 0 && part(lineOf(b, "gifts"), "changed") === -3 && !lineOf(b, "gifts").unexplained, [cents, t, lineOf(b, "gifts")]);
   const open = await rowsOf(O, { key: "migration-money", params: { migration: mig, line: "total", part: "changed" } });
-  ok("§9 … and it opens a row that says so", open.body.rows.length === 1 && Math.round(open.body.rows[0].amount * 100) === cents && /3 of the gifts this import brought in are no longer in Steward/.test(open.body.rows[0].detail), open.body.rows);
+  ok("§9 … and it opens a row that says so", open.body.rows.length === 1 && Math.round(open.body.rows[0].amount * 100) === -cents && /3 of the gifts this import brought in are no longer in Steward/.test(open.body.rows[0].detail), open.body.rows);
 }
 
 async function types1() {

@@ -41,7 +41,7 @@ const {
   actor, checkWriteAccess, crypto, demoMailNote, donateLimiter, donorFacingOrgName, orgSendingIdentity,
   orgToday, orgTz, publicAppUrl, query, requireAuth, resolveOrgBrandTheme, resend, run,
   sendDonorLifecycleEmail, stripe, testMode, uuid, volunteerSummary, withAdvisoryLock, wrap,
-  brandEmailHeaderHtml, fromWithDisplayName, DONOR_MAIL_ADDR, writeAuditLog, volunteerSignUp,
+  brandEmailHeaderHtml, fromWithDisplayName, writeAuditLog, volunteerSignUp,
 } = ctx;
 
 // The shell and the two pure modules arrive by dynamic import, exactly as
@@ -463,7 +463,7 @@ async function issueAndSend(org, person, { who }) {
   // by the lifecycle helper, and the record is not stamped as sent.
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, fromWithDisplayName(brand.displayName || org.name, DONOR_MAIL_ADDR()), org.id);
+    html, null, org.id);   // FIX-65: the org's sender, by sendRawEmail
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent };
 }
@@ -606,7 +606,7 @@ app.post("/you/:orgSlug/fundraiser-link", donateLimiter, express.urlencoded({ ex
       </div>`;
     await sendDonorLifecycleEmail("fundraiser_manage_link", f.email,
       `Your fundraiser dashboard at ${brand.displayName || org.name}`,
-      html, fromWithDisplayName(brand.displayName || org.name, DONOR_MAIL_ADDR()), org.id);
+      html, null, org.id);   // FIX-65: the org's sender, by sendRawEmail
   }
   res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}?saved=1`);
 }));

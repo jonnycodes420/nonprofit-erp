@@ -21,6 +21,7 @@
 //   §6  the Ask edits alone (PATCH): the Top 100 row and the plan of care say
 //       the same, the goal and ask-by stay, the audit log has the change; a
 //       planned touch's day moves; another org gets 404
+//   §8  FIX-65: a 5,000-character note saves whole at every door; 5,001 is refused with "Cut 1 character"
 //   §7  the browser, on the built client: Log a touch → Handwritten note;
 //       click the Ask cell in the Top 100, type, Enter, reload; Tasks' tick on
 //       a planned note a month out offers to log it, and logging completes it
@@ -168,6 +169,31 @@ const log = (tok, id, body) => api("POST", `/donors/${id}/conversations`, tok, {
   ok("§6 the Next step's kind and day change in place", r.status === 200 && r.body.touches.some(t => t.type === "tour" && t.due === dayOffset(25)), r.body.touches);
   ok("§6 another org's plan is 404", (await api("PATCH", `/donors/${WALK}/care-plan`, oth, { askCents: 1 })).status === 404);
 
+  // ── §8 FIX-65 item 5 (fleet F7): a note of 5,000 characters saves whole, every door; 5,001 is refused with how many
+  // to cut, and nothing is cut in silence (the doors cut at 4,000, 8,000 and 20,000, and one not at all). Red before.
+  const longWords = n => ("Walked the boathouse with her and talked about the spring regatta. ".repeat(150)).slice(0, n - 1) + "Z";
+  const noteLen = async id => (rows(await q(`SELECT length(note) AS n, right(note, 1) AS z FROM interactions WHERE id=$1`, [id || ""]))[0] || null);
+  const refusedSays = (x, n) => x.status === 400 && x.body && x.body.error === "note_too_long" && x.body.sentence === `A note can be up to 5,000 characters. Cut ${n.toLocaleString("en-US")} ${n === 1 ? "character" : "characters"} to save it.`;
+  const asNote = await log(tok, NELL, { touch: "note_only", line: longWords(5000) });
+  const asTouch = await log(tok, NELL, { touchKind: "letter", line: longWords(5000) });
+  const len1 = await noteLen(asNote.body.interactionId), len2 = await noteLen(asTouch.body.interactionId);
+  ok("§8 a 5,000-character note saves whole, as a note and as a touch in her words", len1 && len1.n === 5000 && len1.z === "Z" && len2 && len2.n >= 5000 && len2.z === "Z", { len1, len2 });
+  const put = await api("PUT", `/interactions/${asNote.body.interactionId}`, tok, { note: longWords(5000).slice(0, 4999) + "Y" });
+  ok("§8 an edit to 5,000 characters saves whole", put.status === 200 && (await noteLen(asNote.body.interactionId)).n === 5000, put.status);
+  const batch = await api("POST", "/touch-batches", tok, { ids: [OSKAR, PIA], touchKind: "email", title: "Regatta thank-you", note: longWords(5000) });
+  const [whole] = rows(await q(`SELECT COUNT(*)::int AS c FROM interactions WHERE org_id=$1 AND donor_id = ANY($2) AND strpos(note, $3) > 0`, [ORG, [OSKAR, PIA], longWords(5000)]));
+  ok("§8 a touch logged for many keeps all 5,000 characters of its note (it cut at 4,000)", batch.status === 200 && whole.c === 2, { status: batch.status, whole });
+  const over = [
+    ["the note", await log(tok, NELL, { touch: "note_only", line: longWords(5001) }), 1],
+    ["a touch in her words", await log(tok, NELL, { touchKind: "letter", line: longWords(5003) }), 3],
+    ["an edit", await api("PUT", `/interactions/${asNote.body.interactionId}`, tok, { note: longWords(5001) }), 1],
+    ["a logged entry", await api("POST", `/donors/${NELL}/interactions`, tok, { type: "note", note: longWords(9000) }), 4000],
+    ["a touch for many", await api("POST", "/touch-batches", tok, { ids: [NELL, OSKAR], touchKind: "email", title: "Spring regatta invitation", note: longWords(5001) }), 1],
+  ];
+  for (const [door, x, n] of over) ok(`§8 ${door} over 5,000 characters is refused, saying how many to cut (${n})`, refusedSays(x, n), { status: x.status, body: x.body });
+  const [{ c: longOnes }] = rows(await q(`SELECT COUNT(*)::int AS c FROM interactions WHERE org_id=$1 AND donor_id=$2 AND length(note) > 5000 AND id <> $3`, [ORG, NELL, asTouch.body.interactionId]));   // the touch's line is "Handwritten note: " + her 5,000
+  ok("§8 nothing longer was saved, cut or whole", longOnes === 0, longOnes);
+
   // ── §7 the browser ──────────────────────────────────────────────────────
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";
@@ -209,6 +235,21 @@ const log = (tok, id, body) => api("POST", `/donors/${id}/conversations`, tok, {
     await page.waitForFunction(() => /Handwritten note|0 days|Today/i.test((document.querySelector('[data-testid="dp-fig-lastContact"]') || {}).textContent || ""), null, { timeout: 15000 }).catch(() => {});
     const lc = (await page.locator('[data-testid="dp-fig-lastContact"]').first().textContent().catch(() => "")) || "";
     ok("§7 the header's Last contact is today", /(^|\D)0 days|Today/i.test(lc), lc);
+
+    // FIX-65 item 5: 5,001 characters says what to cut before she saves, and Save waits; at 5,000 it saves whole.
+    await page.locator('[data-testid="dp-note"]').first().click();
+    const nd = page.locator('[data-testid="log-touch"]');
+    await nd.waitFor({ timeout: 20000 });
+    await nd.locator('[data-testid="conv-line"]').fill(longWords(5001));
+    const said = (await nd.locator('[data-testid="note-too-long"]').textContent({ timeout: 5000 }).catch(() => "")) || "";
+    ok("§7 a 5,001-character note says \"Cut 1 character\" before saving, and Save is held", /Cut 1 character to save it/.test(said) && await nd.locator('[data-testid="touch-save"]').isDisabled(), said);
+    await nd.locator('[data-testid="conv-line"]').fill(longWords(5000));
+    ok("§7 at 5,000 the line goes and Save is open", await nd.locator('[data-testid="note-too-long"]').count() === 0 && !(await nd.locator('[data-testid="touch-save"]').isDisabled()));
+    await nd.locator('[data-testid="touch-save"]').click();
+    await nd.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+    const [saved] = rows(await q(`SELECT length(note) AS n FROM interactions WHERE org_id=$1 AND donor_id=$2 AND right(note, 1)='Z' ORDER BY created_at DESC LIMIT 1`, [ORG, WALK]));
+    ok("§7 and the note saved is all 5,000 characters", saved && saved.n === 5000, saved);
+    await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
 
     // Let the profile's own reads finish before leaving it: a read cut off by
     // the next page.goto logs "Failed to fetch" (smoke-walk's lesson; CI's runner).

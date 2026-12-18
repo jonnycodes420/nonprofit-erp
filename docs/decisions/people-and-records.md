@@ -801,3 +801,25 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   before: `scripts/ops/erase2-open-work.js`, which also takes their words out.
 - **A stored answer names people too.** Anything cached (Home's deck) has erasures in its fingerprint and filters on read.
 - **The guard:** `erased-name` in arch-check (`node scripts/ci/erased-name.js [file]` lists the lines). It only goes down.
+
+## FIX-65 · their name in somebody else's words reads "an erased person" (17 Dec 2026)
+
+- **Inside the erasure, while the name is known** (`server/erasure/eraseWords.js` `takeOut`, called by `erasePerson`): every
+  task title and note, Thread step and activity line in the org that names them, whole name or email address, reads
+  "an erased person". Their own work is still deleted (ERASE-2); this is the work and notes of others ("Ask Orrin to
+  introduce an erased person"). A first name alone is not matched.
+- **The audit log stays append-only.** A row that named them gets a redacted copy in `fin_audit_redactions`, and the log is
+  read through it: `resolveAuditNames` overlays it for every reader, and the log's search matches the copy, so their old
+  name finds nothing. A copy of a row about them keeps none of the words typed on it (`PRIVATE_KEYS`), as the record doesn't.
+- **Cost:** a substring prefilter (the name's longest word, their addresses) before the pattern; about three seconds for an
+  org with a million audit rows.
+- Rows from before: `scripts/ops/fix65-erased-names.js` (dry run; `--apply`). It reads a name only where a pre-FIX-12 audit
+  row still holds it, and reads an audit row about their own task as "A task about an erased person".
+
+## FIX-65 · a note is up to 5,000 characters, and nothing is cut (17 Dec 2026)
+
+- **One limit, `shared/noteLimit.js` `NOTE_MAX`.** A note about a person (the Note and Log a touch dialog, an edit, a
+  logged entry, a touch for many) saves whole up to 5,000 characters. Over it, the composer says `cutSentence` ("Cut 1
+  character to save it.") and holds Save, and the server refuses with the same sentence (`note_too_long`). Never
+  `.slice()` a note: the doors each cut at 4,000, 8,000 or 20,000 without a word. A synced email's body is the email's and
+  is not a note.

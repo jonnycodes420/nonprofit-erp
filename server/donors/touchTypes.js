@@ -59,7 +59,9 @@ function make({ query, run }) {
     const K = await kindsMod();
     const kind = await resolveTouch(orgId, body.touchKind);
     if (!kind) return { refused: { status: 400, body: { error: "Unknown touch type", sentence: "Pick what you did." } } };
-    const words = typeof body.line === "string" ? body.line.trim().slice(0, 8000) : "";
+    const words = typeof body.line === "string" ? body.line.trim() : "";
+    const L = await import("../../shared/noteLimit.js"), over = L.noteOver(words);   // FIX-65 item 5: refused, never cut
+    if (over) return { refused: { status: 400, body: { error: "note_too_long", over, max: L.NOTE_MAX, sentence: L.cutSentence(over) } } };
     if (K.wordsRequired(kind.key) && !words)
       return { refused: { status: 400, body: { error: "words_required", sentence: "Say what you did, in your words." } } };
     const date = String(body.date || "");

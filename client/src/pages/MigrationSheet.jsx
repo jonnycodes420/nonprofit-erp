@@ -20,15 +20,19 @@ const quiet = { background: "transparent", color: C.ink, border: `1px solid ${C.
 const link = { background: "none", border: 0, padding: 0, color: C.emerald, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 const field = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 5, padding: "10px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit" };
 
-const Num = ({ l, value, source, label }) => (value == null ? <span style={{ color: C.muted }}>Not printed</span>
-  : <Figure variant="inline" why={false} cents kind={l.kind === "money" ? "money" : "count"} value={l.kind === "money" ? value / 100 : value} label={label} source={source} />);
+// FIX-65: a difference is In Steward minus your file, and says its sign: +$1.00 means Steward holds a dollar more.
+const SIGN = v => (v > 0 ? "+" : v < 0 ? "-" : "");   // the hyphen every other amount here uses, and the PDF's
+const signedText = (v, kind) => SIGN(v) + (kind === "money" ? fmtCents(Math.abs(v) / 100) : Math.abs(v).toLocaleString("en-US"));
+const Num = ({ l, value, source, label, signed = false }) => (value == null ? <span style={{ color: C.muted }}>Not printed</span>
+  : <span data-signed={signed ? String(value) : undefined}>{signed ? SIGN(value) : ""}<Figure variant="inline" why={false} cents abs={signed} kind={l.kind === "money" ? "money" : "count"} value={l.kind === "money" ? value / 100 : value} label={label} source={source} /></span>);
 
-function Section({ s }) {
+function Section({ s, diffSentence }) {
   const td = i => ({ textAlign: i ? "right" : "left", padding: "8px", borderTop: `1px solid ${C.line}`, verticalAlign: "top", fontVariantNumeric: "tabular-nums" }), sub = i => ({ ...td(i), borderTop: 0, padding: i ? "0 8px 6px" : "0 8px 6px 22px", fontSize: 13 });
   return (
     <div style={card} data-testid={`sheet-${s.key}`}>
       <h2 style={{ fontSize: 17, margin: 0 }}>{s.title}</h2>
       <div style={{ fontSize: 13, color: C.muted, margin: "3px 0 10px" }} data-testid={`sheet-${s.key}-from`}>{s.from}{s.span ? `, ${s.span}` : ""}</div>
+      {s.key === "totals" && diffSentence && <p data-testid="sheet-diff-sentence" style={{ fontSize: 13, color: C.muted, margin: "0 0 8px" }}>{diffSentence}</p>}
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr>{["", "Your old system", "Steward", "Difference"].map((h, i) => <th key={i} style={{ textAlign: i ? "right" : "left", padding: "4px 8px", fontSize: 12.5, fontWeight: 600, color: C.muted }}>{h}</th>)}</tr></thead>
@@ -38,12 +42,12 @@ function Section({ s }) {
                 <td style={{ ...td(0), fontWeight: s.key === "totals" ? 700 : 500 }}>{l.label}{l.note && <div style={{ fontSize: 12.5, fontWeight: 400, color: C.muted }}>{l.note}</div>}</td>
                 <td style={td(1)} data-part="old"><Num l={l} value={l.old} source={l.sources.old} label={`${l.label}, your old system`} /></td>
                 <td style={td(1)} data-part="steward"><Num l={l} value={l.steward} source={l.sources.steward} label={`${l.label}, Steward`} /></td>
-                <td style={{ ...td(1), fontWeight: 700 }} data-part="diff">{l.diff == null ? "" : l.diff === 0 ? <span style={{ color: C.emerald }}>✓ Same</span> : l.kind === "money" ? fmtCents(l.diff / 100) : l.diff.toLocaleString("en-US")}</td>
+                <td style={{ ...td(1), fontWeight: 700 }} data-part="diff">{l.diff == null ? "" : l.diff === 0 ? <span style={{ color: C.emerald }}>✓ Same</span> : signedText(l.diff, l.kind)}</td>
               </tr>
               {[...l.reasons, ...(l.unexplained ? [{ key: "unexplained", label: "Not explained", value: l.unexplained }] : [])].map(r => (
                 <tr key={r.key} data-testid="sheet-reason" data-reason={r.key}>
                   <td style={{ ...sub(0), fontWeight: r.key === "unexplained" ? 700 : 400 }} colSpan={3}>{r.key === "unexplained" && <span aria-hidden="true" style={{ display: "inline-block", width: 8, height: 8, background: C.brass, marginRight: 7 }} />}{r.label}</td>
-                  <td style={sub(1)}><Num l={l} value={r.value} source={l.sources.reason[r.key]} label={r.label} /></td>
+                  <td style={sub(1)}><Num l={l} value={r.value} source={l.sources.reason[r.key]} label={r.label} signed /></td>
                 </tr>
               ))}
             </tbody>
@@ -95,7 +99,7 @@ export default function MigrationSheet() {
       {d.hint && <div data-testid="sheet-hint" style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5 }}>{d.hint.sentence}</div>}
     </div>
 
-    {d.sections.map(s => <Section key={s.key} s={s} />)}
+    {d.sections.map(s => <Section key={s.key} s={s} diffSentence={d.diffSentence} />)}
 
     {d.cantSee.length > 0 && <div style={card} data-testid="sheet-cant-see">
       <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>What this sheet can't see</h2>

@@ -53,7 +53,7 @@ function receiptFacts(imp, verify, tz) {
     const all = [...(verify.lines || []), ...(verify.byYear || [])];
     const differ = all.filter(l => !l.matches).map(l => `${l.label}: your file ${l.money ? moneyCents(l.file) : count(l.file)}, Steward ${l.money ? moneyCents(l.held) : count(l.held)}.`);
     // the page's money sentence points at its own list "below"; here that list is above, under Set aside
-    const moneyWords = verify.money && verify.money.sentence ? `Money: ${String(verify.money.sentence).replace(/the rows listed below/, "the rows set aside above")}` : null;
+    const moneyWords = verify.money && verify.money.sentence ? `Money: ${String(verify.money.sentence).replace(/the rows (listed|named) below/, "the rows set aside above")}` : null;
     check = { agree: differ.length === 0, sentence: moneyWords,
       words: differ.length === 0 ? "The check page agrees: every line of the file matches what Steward holds." : `The check page finds ${differ.length === 1 ? "1 difference" : `${differ.length} differences`}:`,
       differences: differ };

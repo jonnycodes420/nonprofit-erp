@@ -39,16 +39,30 @@ function discover(dir = TESTS) {
 // Detected by reading the suite file, never a hand-kept list. The net is wide
 // on purpose: a non-browser suite flagged here only costs a dist.
 const NEEDS_DIST = /playwright|client\/dist|"client",\s*"dist"|lib\/dist/;
+// FIX-65: a suite that loads its parts by name from a folder (`require(\`./connect2/${name}.js\`)`) depends on every
+// file in that folder. Read only by its own text, connect2-sources (whose fix64 part walks a browser) was neither given a
+// client nor seen by `npm run affected` when a part or what a part requires changed.
+const DYN_REQ = /require\(\s*`(\.{1,2}\/[^`$]*\/)\$\{[^}]+\}(\.js)?`\s*\)/g;
+function dynamicParts(file) {
+  let src; try { src = fs.readFileSync(file, "utf8"); } catch { return []; }
+  const out = [];
+  for (const m of src.matchAll(DYN_REQ)) {
+    const d = path.resolve(path.dirname(file), m[1]);
+    try { for (const f of fs.readdirSync(d).sort()) if (f.endsWith(".js")) out.push(path.join(d, f)); } catch { /* no folder */ }
+  }
+  return out;
+}
 function needsDist(name, dir = TESTS) {
   const needs = f => { try { return NEEDS_DIST.test(fs.readFileSync(f, "utf8")); } catch { return false; } };
   if (needs(path.join(dir, `${name}.test.js`))) return true;
+  if (dynamicParts(path.join(dir, `${name}.test.js`)).some(needs)) return true;
   // FIX-62: a suite that runs a folder of files (fleet, tests/fleet/) walks a browser when one of them does. Read only
   // by its own file, fleet was given no client: red on a shard where no other suite had asked for one.
   try { return fs.readdirSync(path.join(dir, name)).some(f => f.endsWith(".test.js") && needs(path.join(dir, name, f))); }
   catch { return false; }
 }
 
-module.exports = { discover, MARK, NEEDS_DIST, needsDist };
+module.exports = { discover, MARK, NEEDS_DIST, needsDist, dynamicParts };
 
 if (require.main === module) {
   const d = discover();

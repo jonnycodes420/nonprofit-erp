@@ -10,10 +10,9 @@ var __dirname = require("path").join(__dirname, "..", "..");   // server.js's fo
 const __boot = require("./share");
 const __share = __boot.share;
 const REG_FX = require("../events/registrationEffects");   // UNDO-1 item 5: a registration converts an invite
-let CAMPAIGN_GIFT_MATCH, DONOR_MAIL_ADDR, EV, EV_READY, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GMAIL_BASE, GRAPH_BASE, IMAGE_MAGIC, MAIL_KIND_HEADERS, MAX_UPLOAD_STR, MB, MB_READY, MEANINGFUL_CONTACT_TYPES, PORTAL_CARD_STYLES, PORTAL_DEFAULT_THEME, PORTAL_IMG_MIMES, PORTAL_TYPE_PAIRINGS, PUBLIC_BAR_GRANTS, PW, STORY_BLOCK_TYPES, SYS_AUTO, TL, UPLOAD_LONG_EDGE, addrOf, brandEmailHeaderHtml, campaignPageMod, consumerEmailHtml, crypto, displayNameCase, donorFacingOrgName, escHtmlWf, escapeHtml, fromWithDisplayName, imageSize, maybeStartJourneyFromServer, mbCents, newId, normalizeAccent, normalizeTint, openAdminTask, openCareThread, openThreadTx, orgTime, orgToday, orgTz, orgTzName, publicAppUrl, query, rbCentsEv, recordGift, run, safeFetch, sendDonorLifecycleEmail, stripe, syncMailbox, withAdvisoryLock, withTransaction;
+let CAMPAIGN_GIFT_MATCH, EV, EV_READY, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GMAIL_BASE, GRAPH_BASE, IMAGE_MAGIC, MAIL_KIND_HEADERS, MAX_UPLOAD_STR, MB, MB_READY, MEANINGFUL_CONTACT_TYPES, PORTAL_CARD_STYLES, PORTAL_DEFAULT_THEME, PORTAL_IMG_MIMES, PORTAL_TYPE_PAIRINGS, PUBLIC_BAR_GRANTS, PW, STORY_BLOCK_TYPES, SYS_AUTO, TL, UPLOAD_LONG_EDGE, addrOf, brandEmailHeaderHtml, campaignPageMod, consumerEmailHtml, crypto, displayNameCase, donorFacingOrgName, escHtmlWf, escapeHtml, fromWithDisplayName, imageSize, maybeStartJourneyFromServer, mbCents, newId, normalizeAccent, normalizeTint, openAdminTask, openCareThread, openThreadTx, orgTime, orgToday, orgTz, orgTzName, publicAppUrl, query, rbCentsEv, recordGift, run, safeFetch, sendDonorLifecycleEmail, stripe, syncMailbox, withAdvisoryLock, withTransaction;
 __boot.register(c => {
   if ("CAMPAIGN_GIFT_MATCH" in c) CAMPAIGN_GIFT_MATCH = c.CAMPAIGN_GIFT_MATCH;
-  if ("DONOR_MAIL_ADDR" in c) DONOR_MAIL_ADDR = c.DONOR_MAIL_ADDR;
   if ("EV" in c) EV = c.EV;
   if ("EV_READY" in c) EV_READY = c.EV_READY;
   if ("GIVE_MONTHLY_DEFAULT" in c) GIVE_MONTHLY_DEFAULT = c.GIVE_MONTHLY_DEFAULT;
@@ -471,7 +470,7 @@ async function sendEventTicketEmail({ orgId, event, level, attendee, split, gues
       ${event.location ? `<p style="font-size:13px;color:#555;"><a href="https://maps.google.com/?q=${encodeURIComponent(event.location)}">Directions</a> · <a href="${base}/e/${encodeURIComponent(event.public_slug || "")}/calendar.ics">Add to calendar</a></p>` : ""}
     </div>`;
   await sendDonorLifecycleEmail("event_ticket", attendee.email,
-    `Your ticket for ${event.name}`, html, fromWithDisplayName(display, DONOR_MAIL_ADDR()), event.org_id);
+    `Your ticket for ${event.name}`, html, null, event.org_id);   // FIX-65: the org's sender, by sendRawEmail
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 678
