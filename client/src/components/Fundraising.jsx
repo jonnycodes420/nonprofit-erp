@@ -245,7 +245,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           style={{ marginLeft: "auto", background: "none", border: "1px solid " + T.bg3, borderRadius: 9,
                    padding: "6px 13px", color: T.ink2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
           Journeys →
-        </button>
+        </button><button data-testid="fr-public-pages-link" onClick={() => onNavigate && onNavigate("publicpages")} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "6px 13px", color: T.ink2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Giving pages and emails →</button>
       </div>
       {sec.parts.length > 1 && (
         <div data-fr-parts="" role="navigation" aria-label={sec.label}
@@ -342,7 +342,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
 
       {!loading && subtab === "campaigns" && !openCampaignId && <CampaignTidy isReadOnly={isReadOnly} isAdmin={isAdmin} onFinish={c => setModal({ mode: "edit", campaign: c })} onChanged={load} />}
       {!loading && subtab === "campaigns" && (
-        <CampaignsView goals={overview?.goals || []} campaigns={Array.isArray(campaigns) ? campaigns : []} isReadOnly={isReadOnly} roTip={roTip} openId={openCampaignId}
+        <CampaignsView goals={overview?.goals || []} decision={overview?.pagesDecision} campaigns={Array.isArray(campaigns) ? campaigns : []} isReadOnly={isReadOnly} roTip={roTip} openId={openCampaignId}
           onOpenCampaign={openCampaign} onBack={closeCampaign} onNavigate={onNavigate}
           onNew={() => !isReadOnly && setModal({ mode: "new" })}
           templates={(tpl, reload) => <CampaignTemplates data={tpl} reload={reload} isReadOnly={isReadOnly} onCreated={out => { load(); if (out && out.campaignId) openCampaign(out.campaignId); }} onOpenCampaign={openCampaign} />}

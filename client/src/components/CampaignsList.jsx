@@ -19,7 +19,8 @@ import { RecordLink } from "./RecordLink";
 import { tabHref } from "../lib/appUrls";
 import LettersButton from "./letters/LettersButton";   // LETTERS-1
 import { SaveAsGroup } from "./groups/GroupPickers";
-import { CampaignPeople } from "./CampaignPeople";   // JOURNEYS-5: its people and its reports
+import { CampaignPeople } from "./CampaignPeople";
+import { CampaignPageTile, PublicPagesRow, PagesDecision } from "./fundraising/CampaignPages";   // DONOR-2: each campaign shows its own page   // JOURNEYS-5: its people and its reports
 import { displayDate } from "../../../shared/displayDate";
 import { countLabel } from "../../../shared/countWords.js";
 import { periodWords } from "../../../shared/periodWords.js";   // POLISH-8: a goal names its period
@@ -134,7 +135,7 @@ function CampaignFacts({ g }) {
   );
 }
 
-export function CampaignsView({ goals, campaigns = [], isReadOnly, roTip, onNew, onEdit, openId, onOpenCampaign, onBack, onNavigate, templates, planPanel, commitPanel, onRemoved }) {
+export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roTip, onNew, onEdit, openId, onOpenCampaign, onBack, onNavigate, templates, planPanel, commitPanel, onRemoved }) {
   const [tpl, setTpl] = useState(null);
   const loadTpl = () => apiFetch("/campaign-templates").then(setTpl).catch(() => setTpl({ templates: [] }));
   useEffect(() => { loadTpl(); }, []);
@@ -164,6 +165,7 @@ export function CampaignsView({ goals, campaigns = [], isReadOnly, roTip, onNew,
   return (
     <FigureContext.Provider value={{ openPerson }}>
     <div>
+      <PagesDecision d={decision} isReadOnly={isReadOnly} onNavigate={onNavigate} onNew={onNew} onOpenCampaign={onOpenCampaign} />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
         <button onClick={onNew} disabled={isReadOnly} title={roTip}
           style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", opacity: isReadOnly ? 0.5 : 1, whiteSpace: "nowrap" }}>+ New campaign</button>
@@ -206,9 +208,12 @@ export function CampaignsView({ goals, campaigns = [], isReadOnly, roTip, onNew,
         goals.length > 0 && <><div data-testid="campaign-list-filter" style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>{`All campaigns with a goal · ${topGoals.length}`}</div>
         <div data-testid="campaign-list" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(340px,100%),1fr))", gap: 16 }}>
           {topGoals.map(g => (
-            <CampaignCard key={g.id} g={g} allGoals={goals} editBtn={editBtn} onOpenCampaign={onOpenCampaign} />
+            <CampaignCard key={g.id} g={g} allGoals={goals} editBtn={editBtn} onOpenCampaign={onOpenCampaign} isReadOnly={isReadOnly} />
           ))}
         </div></>
+      )}
+      {(goals.length > 0 || campaigns.length > 0) && (
+        <PublicPagesRow onNavigate={onNavigate} count={goals.filter(g => g.page).length} />
       )}
     </div>
     </FigureContext.Provider>
@@ -217,7 +222,7 @@ export function CampaignsView({ goals, campaigns = [], isReadOnly, roTip, onNew,
 
 // The campaign's name opens its page; a click anywhere else on the card that
 // is not a figure or a button opens it too.
-function CampaignCard({ g, allGoals, editBtn, onOpenCampaign }) {
+function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly }) {
   const over = g.isOverarching;
   const children = over ? allGoals.filter(x => g.childIds.includes(x.id)) : [];
   const name = (c, body) => <RecordLink to={campaignHref(c.id)} onOpen={onOpenCampaign ? () => onOpenCampaign(c.id) : undefined} data-record-link="campaign" data-testid="campaign-title">{body}</RecordLink>;
@@ -268,6 +273,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign }) {
           <CampaignFacts g={g} />
         </div>
       )}
+      {g.page && <div style={{ marginTop: 12 }}><CampaignPageTile page={g.page} isReadOnly={isReadOnly} /></div>}
     </div>
   );
 }
