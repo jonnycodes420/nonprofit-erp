@@ -403,6 +403,7 @@
       "shared/thresholds.js",
       "shared/timeEntry.js",
       "shared/touchKinds.js",
+      "shared/noteLimit.js",
       "shared/tributeWords.js",
       "shared/usStates.js",
       "shared/viewOnly.js",

@@ -815,3 +815,11 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   org with a million audit rows.
 - Rows from before: `scripts/ops/fix65-erased-names.js` (dry run; `--apply`). It reads a name only where a pre-FIX-12 audit
   row still holds it, and reads an audit row about their own task as "A task about an erased person".
+
+## FIX-65 · a note is up to 5,000 characters, and nothing is cut (17 Dec 2026)
+
+- **One limit, `shared/noteLimit.js` `NOTE_MAX`.** A note about a person (the Note and Log a touch dialog, an edit, a
+  logged entry, a touch for many) saves whole up to 5,000 characters. Over it, the composer says `cutSentence` ("Cut 1
+  character to save it.") and holds Save, and the server refuses with the same sentence (`note_too_long`). Never
+  `.slice()` a note: the doors each cut at 4,000, 8,000 or 20,000 without a word. A synced email's body is the email's and
+  is not a note.

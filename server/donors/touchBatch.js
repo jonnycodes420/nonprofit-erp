@@ -21,7 +21,6 @@ const { newId } = require("../shared/newId");
 
 const MAX_PEOPLE = 2000;
 const TITLE_MAX = 120;
-const NOTE_MAX = 4000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 // A touch "has this title" when the batch stored it as its title, or when its
@@ -96,7 +95,9 @@ function register(app, ctx) {
     if (!kind) return res.status(400).json({ error: "bad_kind", sentence: "Pick what you did." });
     const title = cleanTitle(b.title);
     if (!title) return res.status(400).json({ error: "title_required", sentence: "Give the touch a short title, like \"Invited to Spring awareness night\"." });
-    const note = typeof b.note === "string" ? b.note.trim().slice(0, NOTE_MAX) : "";
+    const note = typeof b.note === "string" ? b.note.trim() : "";
+    const L = await import("../../shared/noteLimit.js"), over = L.noteOver(note);   // FIX-65 item 5: one limit, refused, never cut
+    if (over) return res.status(400).json({ error: "note_too_long", over, max: L.NOTE_MAX, sentence: L.cutSentence(over) });
     const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     const date = DAY.test(String(b.date || "")) ? String(b.date) : today;
     if (date > today) return res.status(400).json({ error: "future_touch", sentence: "A touch is something already done: pick today or an earlier day." });

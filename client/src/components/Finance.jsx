@@ -41,6 +41,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
 import { ledgerAmountProblem } from "../lib/amountCheck";   // INPUT-1
 import { lineView, ledgerTotals, byAmount } from "../../../shared/numbers/ledgerTotals";   // NUMBERS-13 item 1: one rule for a line and the totals row
+import { parseAmountQuery, inRange, PLACEHOLDER as TXN_SEARCH_HINT } from "../../../shared/numbers/amountQuery";   // FIX-65 item 4: "250", "$250.00", "250-300"
 
 // ── Constants ──────────────────────────────────────────────────────────────
 // POLISH-5: the empty ledger's second sentence, one text node with its first.
@@ -959,11 +960,12 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
   // still resolves (PART_SECTION below maps an old id to its section).
 
   // ── Transactions filtering + sort ──
+  const txnAmount = parseAmountQuery(txnFilter);   // FIX-65 item 4: an amount finds that amount, to the cent; anything else, the words
   const sortedTxns = [...transactions]
     .filter(t => !txnType || t.type === txnType)
     .filter(t => !txnSource || (t.source || "manual") === txnSource)
     .filter(t => !txnFund || t.fund_id === txnFund)
-    .filter(t => !txnFilter || (t.description + t.vendor_donor + t.account_name + t.fund_name).toLowerCase().includes(txnFilter.toLowerCase()))
+    .filter(t => !txnFilter || (txnAmount ? inRange(lineView(t).cents, txnAmount) : (t.description + t.vendor_donor + t.account_name + t.fund_name).toLowerCase().includes(txnFilter.toLowerCase())))
     .sort((a, b) => {
       let va = a[sortCol === "date" ? "date" : sortCol === "amount" ? "amount" : "account_name"];
       let vb = b[sortCol === "date" ? "date" : sortCol === "amount" ? "amount" : "account_name"];
@@ -1341,7 +1343,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
       {/* ── Transactions ── */}
       {subtab === "transactions" && <>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }} className="filter-bar">
-          <input value={txnFilter} onChange={e => setTxnFilter(e.target.value)} placeholder="Search transactions…" style={{ ...inp, flex:1, minWidth:160 }}/>
+          <input value={txnFilter} onChange={e => setTxnFilter(e.target.value)} data-testid="txn-search" placeholder={TXN_SEARCH_HINT} title={TXN_SEARCH_HINT} style={{ ...inp, flex:1, minWidth:220 }}/>
           <select value={txnType} onChange={e => setTxnType(e.target.value)} style={{ ...inp, width:120, cursor:"pointer" }}>
             <option value="">All types</option>
             <option value="income">Money in</option>

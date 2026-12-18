@@ -46,6 +46,24 @@ async function transactionsFootOnScreen(browser, { api, ok, APP }) {
   ok("ledger foot: Transactions shows its rows and a totals row", r && r.rows.length >= 4, r);
   ok("ledger foot: the rows that read \"+\" add to the totals row's \"+\" line, to the cent", r && r.plus === r.footPlus && r.plus === 16000, r);
   ok("ledger foot: the $15 refund reads \"−$15\", not \"+-$15\"", r && r.refundReads.length === 1 && r.refundReads[0].startsWith("−"), r && r.refundReads);
+  // FIX-65 item 4 (fleet F5): the search box takes an amount. "$250.00" is exactly $250.00, "250-300" the range with both
+  // ends, and words still find words; the totals row adds the rows shown. Red before (the box searched words only).
+  for (const [amount, description] of [[250, "Raffle tickets"], [275, "Quiz night"], [300, "Gala table"], [300.01, "Gala table and a penny"], [2500, "Spring appeal"]])
+    await api("POST", "/finance/transactions", tok, { date: day, description, amount, type: "income" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const BOX = '[data-testid="txn-search"], input[placeholder^="Search transactions"]';   // the second: the box before FIX-65
+  await page.waitForSelector(BOX, { timeout: 15000 }).catch(() => {});
+  const searched = async text => {
+    await page.fill(BOX, text);
+    await page.waitForTimeout(300);
+    return page.evaluate(box => ({ rows: [...document.querySelectorAll('[data-testid="txn-amount"]')].map(td => td.innerText.trim().split("\n")[0]),
+      sentence: (document.querySelector('[data-testid="txn-totals-sentence"]') || {}).innerText || "", hint: document.querySelector(box).placeholder }), BOX);
+  };
+  const exact = await searched("$250.00"), range = await searched("250-300"), words = await searched("Lamp oil"), plain = await searched("250");
+  const cents = r => r.rows.map(a => (a.startsWith("−") ? "-" : "") + Math.round(parseFloat(a.replace(/[^0-9.]/g, "")) * 100)).sort().join();
+  ok("Transactions search: \"$250.00\" and \"250\" find the $250.00 line and nothing else", cents(exact) === "25000" && cents(plain) === "25000", { exact, plain });
+  ok("Transactions search: \"250-300\" finds $250, $275 and $300, not $300.01 or $2,500", cents(range) === "25000,27500,30000" && /The 3 lines above/.test(range.sentence), range);
+  ok("Transactions search: words still find words, and the placeholder says an amount works", cents(words) === "-1250" && /\$250/.test(exact.hint) && /250-300/.test(exact.hint), { words, hint: exact.hint });
   await ctx.close();
 }
 
@@ -131,6 +149,30 @@ async function homeTodayThreadAndUndo(browser, { api, ok, APP }) {
       ok("Home: Undo puts the person back in the five", before.length > 0 && before.every(id => after.includes(id)), { before, after });
     }
   } else ok("Home: the five has a person to mark done", false, "no five-done button");
+  // FIX-65 item 5 (fleet F6): five Dones in a row, then Undo, brings back the FIFTH. The fourth's Undo stayed on screen
+  // while the fifth Done was on its way, and an Undo pressed then took back the fourth. The fifth's answer is held here
+  // so "then" is a second long; an Undo on screen in that second is pressed, as a person would. Red before the fix.
+  await page.goto(`${APP}/app/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
+  await page.waitForSelector('[data-testid="five-done"]', { timeout: 30000 }).catch(() => {});
+  const enabled = () => page.waitForFunction(() => { const b = document.querySelector('[data-testid="five-done"]'); return b && !b.disabled; }, null, { timeout: 10000 }).then(() => true).catch(() => false);
+  let fifth = null, pressedEarly = false;
+  for (let k = 0; k < 5 && await enabled(); k++) {
+    if (k === 4) await page.route("**/home/five/*/done", async route => { fifth = route.request().url().split("/home/five/")[1].split("/")[0]; await new Promise(r => setTimeout(r, 1200)); await route.continue(); });
+    await page.locator('[data-testid="five-done"]').first().click();
+    if (k === 4) {
+      await page.waitForTimeout(400);
+      const early = page.locator('[data-testid="undo-toast-undo"]');
+      if (await early.count()) { pressedEarly = true; await early.first().click().catch(() => {}); }
+      await page.waitForTimeout(1600);
+    } else await page.waitForSelector('[data-testid="undo-toast-undo"]', { timeout: 8000 }).catch(() => null);
+  }
+  await page.unroute("**/home/five/*/done").catch(() => {});
+  const late = page.locator('[data-testid="undo-toast-undo"]');
+  if (!pressedEarly && await late.count()) { await late.first().click(); await page.waitForTimeout(1500); }
+  const now = (await api("GET", "/home/five", tok)).body;
+  const backOpen = (now.open || []).some(r => r.id === fifth);
+  ok("Home: five Dones in a row, then Undo, brings back the fifth (no earlier Undo on screen while it saves)", !!fifth && !pressedEarly && backOpen,
+    { fifth, pressedEarly, open: (now.open || []).map(r => r.id), done: (now.done || []).map(r => r.id) });
   await ctx.close();
 }
 

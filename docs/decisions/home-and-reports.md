@@ -863,3 +863,6 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   step on a staged person is not a pipeline move.
 - **The five's rows stack on a phone** (≤ 600 px, `homeGrid.js .five-row`): the name, then the figure and the reason,
   then Open.
+- **An action that offers Undo takes the last Undo down as it starts (FIX-65).** On the five, the fourth Done's Undo stayed
+  up while the fifth was saving, and pressing it then took back the fourth. `WeekFive.jsx` `act` calls `dismissUndo()`
+  first; a screen with repeated quick actions does the same (FIX-54's rule for imports, kept for every repeat).
