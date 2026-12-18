@@ -84,10 +84,11 @@ async function reports6Checks({ get, raw, agree, skip }) {
     agree("reports6 giving this fiscal year (the report's period)", [["the giving summary report", cents(gs.figures && gs.figures.total && gs.figures.total.value)],
       ["Your dashboard's tile", giving && giving.figures[0] ? cents(giving.figures[0].value) : undefined]], money);
   }
-  // Retention as the report states it (its last row with a rate) = the tile.
-  const rt = tile("retention");
-  const lastRow = ret && [...(ret.rows || [])].reverse().find(r => r.retentionRate !== null);
-  if (lastRow) agree("reports6 retention, the report's last whole year", [["the retention report", lastRow.retentionRate], ["Your dashboard's tile", rt && rt.figures[0] ? rt.figures[0].value : undefined]]);
+  // FIX-67 item 2: retention this fiscal year is one figure: Your dashboard's tile = the Board view's tile (the tile
+  // used to show the Retention report's last whole year under words about this year).
+  const rt = tile("retention"), bret = metric("retentionRate");
+  if (bret) agree("reports6 retention this fiscal year so far", [["the Board view", bret.value], ["Your dashboard's tile", rt && rt.figures[0] ? rt.figures[0].value : undefined]]);
+  void ret;
   // LYBUNT: the report = the tile = the deck's Call count.
   const fy = gs && gs.fiscalYear;
   const lyb = fy ? await get(`/reports/lybunt?year=${fy}&yearMode=fiscal`).catch(() => null) : null;

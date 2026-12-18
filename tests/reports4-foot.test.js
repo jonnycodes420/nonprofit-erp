@@ -363,6 +363,10 @@ const same = (a, b) => a === b || (a !== null && b !== null && a !== undefined &
         home: [hr.retained, hr.prevYearCount, hr.thinData ? null : hr.current], shared: [once.kept, once.prior, hr.thinData ? null : once.rate] };
       ok(`§fix67 F3 Board, Fundraising and Home read one retention (${once.kept} of ${once.prior})`,
         Object.values(sides).every(v => JSON.stringify(v) === JSON.stringify(sides.shared)), sides);
+      const yd = (await api("GET", "/your-dashboard", tok)).body || {};
+      const yt = ((yd.tiles || []).find(t => t.key === "retention") || { figures: [] }).figures[0] || {};
+      ok("§fix67 F3 Your dashboard's Retention tile is the Board's figure, this fiscal year so far (main: the report's last whole year)",
+        yt.source && yt.source.key === "retention" && yt.value === bm.value && yt.definition === RW.RETENTION_WORDS, { tile: yt, board: bm.value });
       ok("§fix67 F3 …with one sentence", fis.definition === RW.RETENTION_WORDS && String(bm.definition || "").startsWith(RW.RETENTION_WORDS) && home.retentionRate.definition === RW.RETENTION_WORDS,
         { board: bm.definition, fundraising: fis.definition, home: home.retentionRate && home.retentionRate.definition });
     }
