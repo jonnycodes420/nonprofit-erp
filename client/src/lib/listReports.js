@@ -9,7 +9,7 @@
 // predicate). Every list report can be frozen, remembering the report and the day.
 export const LIST_REPORTS = Object.freeze({
   lybunt: { group: "Gave last year, not yet this year", rules: Object.freeze({ bunt: "lybunt" }) },
-  sybunt: { group: "Gave before, not this year" },
+  sybunt: { group: "Gave before last year, not last year or this" },
   "std:lapsed-24": { group: "Lost: over 24 months" },
 });
 export const listReportOf = id => LIST_REPORTS[id] || null;

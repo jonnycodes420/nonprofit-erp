@@ -405,10 +405,10 @@ export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
 // "this year" is this year every time it runs.
 export const STANDARD_REPORTS = [
   { key: "lybunt", name: "Gave last year, not this year", question: "Who gave last year and not yet this year?", kind: "handler", handler: "lybunt", params: { yearMode: "fiscal" } },
-  { key: "sybunt", name: "Gave before, not this year", question: "Who gave in some earlier year and not this one?", kind: "handler", handler: "sybunt", params: { yearMode: "fiscal" } },
+  { key: "sybunt", name: "Gave before last year, not last year or this", question: "Who gave in some year before last, and not last year or this year?", kind: "handler", handler: "sybunt", params: { yearMode: "fiscal" } },
   { key: "first-time", name: "First-time donors this year", question: "Who gave for the very first time this year?", kind: "builder",
     def: { entity: "people", columns: ["name", "first_gift_date", "lifetime", "email"], filter: { op: "and", rules: [{ field: "first_gift_date", cmp: "on_or_after", value: "{{fyStart}}" }, { field: "first_gift_date", cmp: "before", value: "{{fyNext}}" }] }, sort: { field: "first_gift_date", dir: "desc" } } },   // ATLAS-26: "this year" ends when the year does
-  { key: "by-fund", name: "Donors by fund", question: "How much came in to each fund this year, and from how many gifts?", kind: "builder",
+  { key: "by-fund", name: "Gifts by fund this year", question: "How much came in to each fund this year, and from how many gifts?", kind: "builder",
     def: { entity: "gifts", columns: [], groupBy: "fund", filter: { op: "and", rules: [{ field: "date", cmp: "on_or_after", value: "{{fyStart}}" }] } } },
   { key: "top-50", name: "Top 50 lifetime", question: "Who has given the most, ever?", kind: "handler", handler: "top-donors", params: { scope: "lifetime", limit: 50 } },
   { key: "monthly-givers", name: "Monthly givers and status", question: "Who gives every month, and is their card working?", kind: "builder",

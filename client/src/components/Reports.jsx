@@ -55,7 +55,7 @@ const REPORT_DEFS = [
   { key: "giving-summary", label: "Giving summary" },
   { key: "by-group", label: "Gifts by fund" },
   { key: "lybunt", label: LAPSE_WORDS.lybunt.label },   // TRUTH-5: the word, one population
-  { key: "sybunt", label: "Gave before, not this year" },
+  { key: "sybunt", label: "Gave before last year, not last year or this" },
   { key: "retention", label: "Retention" },
   { key: "top-donors", label: "Top donors" },
   // BUILD-17 — the development reporting cadence.
@@ -595,7 +595,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       narrative = <>{buntPop && <><abbr data-testid="bunt-word" data-population={buntPop.id} title={populationSentence("lybunt", yearMode)} style={{ textDecoration: "underline dotted", cursor: "help" }}>{buntPop.name}</abbr>: </>}<strong data-testid="bunt-header-count">{buntPop
         ? (folded ? `${shownRows.length.toLocaleString("en-US")} ${unitWords(buntPop.id, shownRows.length)}`
           : d.figures?.people ? <RF f={d.figures.people} label="Gave last year, not this year" unit={unitWords(buntPop.id, d.rows.length)} /> : `${d.rows.length.toLocaleString("en-US")} ${unitWords(buntPop.id, d.rows.length)}`)
-        : folded ? `${shownRows.length} ${shownRows.some(r => r.unit === "household") ? plural(shownRows.length, "donor or household", "donors and households") : plural(shownRows.length, "donor")}` : d.figures?.people ? <RF f={d.figures.people} label="Gave before, not this year" unit={plural(d.rows.length, "donor")} /> : `${d.rows.length} ${plural(d.rows.length, "donor")}`}</strong>{folded && !buntPop && <> ({d.figures?.people ? <RF f={d.figures.people} label="People on these rows" unit={plural(d.rows.length, "person", "people")} /> : `${d.rows.length} people`}, each counted once)</>} {active === "lybunt" ? `gave in ${priorLabel} but ${havent} yet given in ${yl}` : `gave before ${priorLabel}, but nothing in ${priorLabel} or ${yl}`}
+        : folded ? `${shownRows.length} ${shownRows.some(r => r.unit === "household") ? plural(shownRows.length, "donor or household", "donors and households") : plural(shownRows.length, "donor")}` : d.figures?.people ? <RF f={d.figures.people} label="Gave before last year, not last year or this" unit={plural(d.rows.length, "donor")} /> : `${d.rows.length} ${plural(d.rows.length, "donor")}`}</strong>{folded && !buntPop && <> ({d.figures?.people ? <RF f={d.figures.people} label="People on these rows" unit={plural(d.rows.length, "person", "people")} /> : `${d.rows.length} people`}, each counted once)</>} {active === "lybunt" ? `gave in ${priorLabel} but ${havent} yet given in ${yl}` : `gave before ${priorLabel}, but nothing in ${priorLabel} or ${yl}`}
 {active === "lybunt" && atStake > 0 && <>: <strong><RF f={d.figures?.atStake} kind="money" label="Last year's giving at stake" /></strong> of last year's giving is at stake</>}. This is a call list, not a chart.
         {canFold && <div data-testid="bunt-unit-pick" style={{ display: "flex", gap: 8, marginTop: 6, fontSize: 12.5 }}>
           {[["people", `One row per person (${d.rows.length.toLocaleString("en-US")})`], ["households", `One row per household (${d.units.length.toLocaleString("en-US")})`]].map(([u, w]) => (
