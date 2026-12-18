@@ -105,6 +105,8 @@ const RULES = [
   [/^\/(campaigns?|appeals?|goals?|moves?|portfolio|major-gifts|memberships?)\b/, ["person", "totals", "pledge"]],
   // SQUARE-1: an import and a "Same gift?" answer add gifts and people; looking at what would come in changes nothing.
   [/^\/giving-sources\/[^/]+\/preview$/, []],
+  // DONOR-3: three shorter headlines are suggestions; nothing is saved until she picks one.
+  [/^\/email-headlines$/, []],
   [/^\/settings\/(inbound-email\/switch|gift-check)$/, ["org"]],
   [/^\/giving-sources\/([^/]+\/(import|match-all)|duplicates\/[^/]+\/(same-gift|keep-both))$/, GIFT],
   // FLOWS-13 item 1 (Area 5): the org's name, logo, brand kit and team. The Brand Identity

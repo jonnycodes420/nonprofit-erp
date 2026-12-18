@@ -98,7 +98,7 @@ const reviewedStyle = on => ({ fontSize: 12, fontWeight: 700, color: on ? T.gree
 // FIX-39: `openTemplateId` opens that one template straight away (an "Edit in
 // editor" from a journey, a campaign or a draft), and `onBackFromOpen` is where
 // its Back goes: to the screen that opened it, not to this library.
-export default function EmailTemplates({ isReadOnly, donors = [], campaignStarters = [], previewSubject, onOpenCampaigns, onOpenCampaign, onOpenDrafts, openTemplateId = null, onBackFromOpen = null, openTitle = null, openBackLabel = null }) {
+export default function EmailTemplates({ isReadOnly, donors = [], campaignStarters = [], previewSubject, onOpenCampaigns, onOpenCampaign, onOpenDrafts, openTemplateId = null, onBackFromOpen = null, openTitle = null, openBackLabel = null, startKey = null }) {
   const [tab, setTab] = useState("templates");
   const [data, setData] = useState(null);
   const [letters, setLetters] = useState(null);
@@ -151,6 +151,17 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
   };
 
   const open = data && openId ? (data.templates || []).find(t => t.id === openId) : null;
+  // DONOR-3 item 3: a starter named in the address (Public pages › Templates) opens once the list is
+  // read: her own copy if she has one, else a new draft of it, with the starter-words banner.
+  const [startDone, setStartDone] = useState(false);
+  useEffect(() => {
+    if (!startKey || startDone || !data || isReadOnly) return;
+    setStartDone(true);
+    try { const u = new URL(window.location.href); u.searchParams.delete("start"); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); } catch { /* old browser */ }
+    const had = /^(person|campaign)_/.test(startKey) ? (data.templates || []).find(t => !t.archived && t.starterKey === startKey) : null;
+    if (had) setOpenId(had.id); else start({ starterKey: startKey });
+  }, [startKey, startDone, data, isReadOnly]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   if (open) {
     const letter = open.personKind && EMAILED_LETTERS.has(open.personKind) ? (letters?.templates || []).find(t => t.kind === open.personKind) : null;
     return <EmailEditor key={open.id} template={open} isReadOnly={isReadOnly} blockTypes={data.blockTypes || []}

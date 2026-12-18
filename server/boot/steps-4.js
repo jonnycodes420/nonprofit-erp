@@ -850,7 +850,9 @@ require("../../routes/setup").mount({ ...GRANTS1_CTX, requireSuperAdmin, aiGate,
 // EMAIL-1: the media library and email templates share the grant modules'
 // context plus the mail seams they render and test-send through.
 const EMAIL1_CTX = { ...GRANTS1_CTX, resolveOrgBrandTheme, portalCardTheme, normalizeUploadImage,
-  unsubscribeEmailFooterHtml, orgSendingIdentity, resend, orgMaySendEmail, demoMailNote, videoLimiter, donorFacingOrgName };
+  unsubscribeEmailFooterHtml, orgSendingIdentity, resend, orgMaySendEmail, demoMailNote, videoLimiter, donorFacingOrgName,
+  // DONOR-3: the receipts rule (the receipt line is true only when it is) and the AI's why-not, handed to the email editor.
+  receiptsReady: () => import("../../shared/receiptsReady.js"), whyNot: require("../ai/whyNot") };
 // SPLIT-2 end
 __share({ EMAIL1_CTX });
 // SPLIT-2 server.js piece 770

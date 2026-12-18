@@ -194,6 +194,13 @@ const T = {
     if (!chk.ok) throw new FigureParamError(`${k} is not a question Steward knows.`);
     return chk.plan;
   },
+  // DONOR-3: a campaign's segment as JSON (campaignAudience resolves it, as the send does).
+  segment: (v, k) => {
+    let o = null;
+    try { o = JSON.parse(String(v)); } catch { o = null; }
+    if (!o || typeof o !== "object" || Array.isArray(o) || String(v).length > 12000) throw new FigureParamError(`${k} is not an audience Steward knows.`);
+    return o;
+  },
   // PARITY-4: a donor list rule as JSON, checked by groups.js normalizeRules:
   // a key or value it does not know is refused, never dropped.
   rules: (v, k) => {

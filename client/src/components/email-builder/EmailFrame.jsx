@@ -110,8 +110,10 @@ const HIDDEN_NAME = { phone: "hidden on phones", desktop: "hidden on desktop" };
 // BUILDER-3: others = [{ index, color, name, holds }] the people with this email open: an outline
 // in each one's colour on the block they have selected; a block one of them holds (is typing in)
 // can't be typed in here until they move on (server/mail/emailTogether.js).
-export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, testid = "email-preview-frame", readOnly = false, others = null }) {
+export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, testid = "email-preview-frame", readOnly = false, others = null, selName = null }) {
   const scrollY = useRef(0);
+  const nameRef = useRef(selName);   // DONOR-3: the selected layer's name, as the Layers tab says it ("Opening › Headline")
+  nameRef.current = selName;
   const live = useRef(on);
   live.current = on;
   const sel = useRef(selected);
@@ -245,7 +247,7 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
         // Duplicate). With no room beside it (a phone), inside its own corner.
         const room = (doc.documentElement.clientWidth || 0) + (doc.defaultView ? doc.defaultView.scrollX : 0) - r.right;
         bar.className = "st-bar " + (room >= 34 ? "out" : "in");
-        tag.textContent = (locked ? "Tax lines · required" : (labels[type] || type)) + (hid ? ` · ${HIDDEN_NAME[hid] || ""}` : "");
+        tag.textContent = (locked ? "Tax lines · required" : (nameRef.current || labels[type] || type)) + (hid ? ` · ${HIDDEN_NAME[hid] || ""}` : "");
         selBox.setAttribute("data-st-for", String(i));
         acts.forEach(b => { const a = b.getAttribute("data-act"); b.style.display = (locked && (a === "remove" || a === "duplicate")) || ((type === "footer" || (type === "header" && i === 0)) && a === "drag") ? "none" : ""; });   // POLISH-15: the header at the top stays there, so it has no grip
       }
@@ -275,7 +277,12 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
         target = under;
       }
       const tr = target.closest && target.closest("tr[data-st-block]");
-      live.current.select(tr ? topIndex(tr) : null);
+      // DONOR-3: the part clicked (the Opening's headline, a paragraph), so the right panel shows its own settings.
+      const ed = target.closest && target.closest("[data-st-edit]");
+      const field = ed ? String(ed.getAttribute("data-st-edit")).split(".")[1] || null : null;
+      let part = field && field !== "blocks" ? field : null;
+      if (field === "blocks") { const p = target.closest("p, h2, ul"); const kids = p && p.parentElement === ed ? [...ed.children] : []; const k = kids.indexOf(p); part = k >= 0 ? String(k) : null; }
+      live.current.select(tr ? topIndex(tr) : null, part);
     });
     if (doc.defaultView) {
       doc.defaultView.addEventListener("resize", () => draw.current());
@@ -294,7 +301,7 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
     if (w) scrollY.current = w.scrollY || 0;
   }, [html, frameRef]);
   // The selection, marked without a redraw.
-  useEffect(() => { draw.current(); }, [selected]);
+  useEffect(() => { draw.current(); }, [selected, selName]);
   useEffect(() => { draw.current(); markHeld(); }, [others]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <iframe ref={frameRef} title="The email" data-testid={testid} sandbox={FRAME_SANDBOX} srcDoc={framedHtml(html)} onLoad={load}

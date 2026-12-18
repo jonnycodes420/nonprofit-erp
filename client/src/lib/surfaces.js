@@ -31,6 +31,7 @@ export const SURFACES = [
   { name: "donors.officers", file: "components/Donors.jsx", read: "Team: each owner's people and dollars", shows: ["donors", "gifts"] },
   { name: "people.by-id", file: "lib/people.js", read: "Home's rail person view (Lifetime, Last gift), Finance names, the hand-picked audience", shows: ["donors", "gifts", "interactions"] },
   { name: "comms.overview", file: "components/Communications.jsx", read: "Overview: Recent sends, emails sent, who you can reach", shows: ["campaigns", "donors"] },
+  { name: "email.sends-from", file: "components/email-builder/EmailPanel.jsx", read: "The email editor's Sends from: the org's sending address in its one sentence", shows: ["orgs"] },   // DONOR-3
   { name: "comms.campaigns", file: "components/Communications.jsx", read: "Campaigns list and its count", shows: ["campaigns"] },
   { name: "comms.sent", file: "components/Communications.jsx", read: "Sent list and its counts", shows: ["campaigns"] },
   // JOURNEYS-5: the confirm before a journey is turned on (who is in it, each step's day), and a campaign's people.

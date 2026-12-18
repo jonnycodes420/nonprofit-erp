@@ -442,12 +442,12 @@ async function emailEditorEverywhere(browser) {
   // selected, then every block in the email is clicked and its settings open,
   // with no console error (checked below with the rest of Communications).
   // HOW IT GOES RED: on main (5666d11) there is no Elements tab and no
-  // [data-testid=rail-block] for a click; a renderer or settings crash on any
-  // one type is a page error.
+  // [data-testid=rail-block] for a click; a renderer or settings crash on any one type is a page error.
   {
     const consoleErrs = [];
     const onConsole = m => { if (m.type() === "error" && !/\/_vercel\//.test((m.location() || {}).url || "")) consoleErrs.push(m.text().slice(0, 160)); };
     page.on("console", onConsole);
+    await page.click('[data-testid="builder-left-tabs-elements"]', { timeout: 8000 }).catch(() => {});   // DONOR-3: the tiles sit under Add; the editor opens on Layers
     const tiles = await page.$$eval('[data-testid^="element-"]', bs => bs.map(b => ({ id: b.getAttribute("data-testid"), type: b.getAttribute("data-block-type") }))).catch(() => []);
     const missed = [];
     for (const t of tiles) {

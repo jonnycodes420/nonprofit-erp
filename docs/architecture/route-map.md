@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1953 routes · 296 screens · 0 Two sources rows
+1954 routes · 297 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1311,6 +1311,7 @@ None.
 | `POST /email-blocks/ready/:key/use` | `server/mail/savedBlocks.js` | `routes/stockPhotos.js` orgGroup(), useStockPhoto() |
 | `POST /email-comment-mentions/:id/dismiss` | `server/mail/emailTogether.js` | the handler itself |
 | `POST /email-comments/:id/resolve` | `server/mail/emailTogether.js` | the handler itself |
+| `POST /email-headlines` | `server/mail/emailEditorExtras.js` | the handler itself |
 | `POST /email-review-links/:id/revoke` | `server/mail/emailTogether.js` | the handler itself |
 | `GET /email-reviews/:id` | `server/mail/emailTogether.js` | the handler itself |
 | `GET /email-style` | `server/mail/emailTogether.js` | the handler itself |
@@ -2406,6 +2407,7 @@ None.
 | `client/src/components/EditHistory.jsx` | `GET /donors/:id/history`, `GET /records/:id/history`, `POST /deleted-records/:id/restore` |
 | `client/src/components/email-builder/BlockSettings.jsx` | `GET /letters/signatures`, `POST /pictures/upload` |
 | `client/src/components/email-builder/BlocksTab.jsx` | `DELETE /email-blocks/:id`, `GET /email-blocks/ready`, `GET /email-blocks`, `POST /email-blocks`, `PUT /email-blocks/:id` |
+| `client/src/components/email-builder/EmailPanel.jsx` | `DELETE /org/sending-domain`, `GET /org/sending-domain`, `POST /email-headlines`, `POST /org/sending-domain` |
 | `client/src/components/email-builder/MoreSettings.jsx` | `GET /portal-settings`, `PUT /portal-settings` |
 | `client/src/components/email-builder/PlusMenu.jsx` | `DELETE /email-blocks/:id`, `GET /email-blocks/ready`, `GET /email-blocks`, `POST /email-blocks`, `PUT /email-blocks/:id` |
 | `client/src/components/email-builder/SaveAsBlock.jsx` | `GET /email-blocks`, `POST /email-blocks` |

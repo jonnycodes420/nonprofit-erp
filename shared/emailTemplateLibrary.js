@@ -355,3 +355,14 @@ export function campaignBlocksFromHtml(key, html) {
   blocks.push(footer());
   return blocks;
 }
+
+// DONOR-3 item 3 · THE EMAIL TEMPLATES PUBLIC PAGES › TEMPLATES OFFERS. Three sections
+// (Thank-you emails, Receipts, Appeals and updates); each opens in Communications as a
+// draft of this org's own (`/app/communications?start=<key>`), with Steward's starter
+// words marked until she changes them. Public pages reads this list; it never copies it.
+export const PUBLIC_PAGE_EMAIL_SECTIONS = [
+  { id: "thanks", label: "Thank-you emails", keys: ["person_thanks_first", "person_thanks_renewal", "person_thanks_major", "person_thanks_memorial", "person_thanks_monthly", "thank_you", "first_gift_welcome", "monthly_welcome", "event_thank_you", "volunteer_thank_you"] },
+  { id: "receipts", label: "Receipts", keys: ["person_receipt", "person_year_end"] },
+  { id: "appeals", label: "Appeals and updates", keys: ["year_end_appeal", "spring_appeal", "impact_report", "membership_renewal", "event_invitation"] },
+];
+export const emailStartHref = key => `/app/communications?start=${encodeURIComponent(key)}`;

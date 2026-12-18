@@ -207,7 +207,8 @@ async function templateInvite(page, fx, { api, tok }) {
   await page.waitForSelector('iframe[title="The email"]', { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(1000);
   out.before = await blocks();
-  await step("Blocks", () => page.click('[role=tab]:has-text("Blocks"), button:has-text("Blocks")', { timeout: 8000 }));
+  // DONOR-3: the ready-made Blocks sit under the Add tab now (Layers · Add · Fields).
+  await step("Add", () => page.click('[data-testid="builder-left-tabs-elements"]', { timeout: 8000 }));
   await step("Event invite", () => page.click('[data-testid="ready-block-use-event_invite"]', { timeout: 8000 }));
   await page.waitForTimeout(600);
   await step("Save", () => page.click('[data-testid="email-save"]', { timeout: 8000 }));
