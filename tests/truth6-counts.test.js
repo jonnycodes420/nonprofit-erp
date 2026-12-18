@@ -157,6 +157,26 @@ const { DIST } = require("./lib/dist");
   ok("§7 one line goes from Fundraising's FY to Finance's FY revenue, and its parts foot", b.fundraisingCents === Math.round(gsNow.total * 100)
     && b.fundraisingCents + b.otherIncomeCents + b.scheduledCents + b.elsewhereCents === Math.round(fsum.ytdRevenue * 100)   // FIX-66: revenue holds the gifts not posted yet
     && /^Fundraising \$[\d,.]+ [+−] pledges, grants and other income \$[\d,.]+ = Finance \$[\d,.]+\.$/.test(b.line || ""), { line: b.line, sentence: b.sentence });
+  // FIX-67 item 6 (FIX-67-F9, Jarvis 18 Dec): "The pledges line reads $100,057.56 while its description says −$100,097.56 +
+  // $40." The help text explains the line's own middle number, with its sign, from the parts that add up to it. Red on
+  // main: the sentence restated the whole equation with the parts' own signs and never named the line's number.
+  const lineX = /^Fundraising \$[\d,.]+ ([+−]) pledges, grants and other income (\$[\d,.]+) = /.exec(b.line || "");
+  const signedX = lineX ? `${lineX[1]}${lineX[2]}` : null;
+  const partsSum = (b.parts || []).reduce((n, p) => n + p.cents, 0);
+  ok("§7 FIX-67: the help text opens with the line's own number and sign, and its parts add up to it",
+    !!signedX && (signedX === "+$0" ? /^Nothing is added: /.test(b.sentence || "") : (b.sentence || "").startsWith(`Of the ${signedX}:`)) && Array.isArray(b.parts)
+    && partsSum === b.otherIncomeCents + b.scheduledCents + b.elsewhereCents && partsSum === Math.round(fsum.ytdRevenue * 100) - b.fundraisingCents,
+    { line: b.line, sentence: b.sentence, parts: b.parts });
+  {
+    // The fleet's own numbers: $40 of other income and $100,097.56 of gifts posted in another period.
+    const FB = require(path.join(__dirname, "..", "shared", "numbers", "financeBasis.js"));
+    const stub = async sql => (/t\.type = 'income'/.test(sql) ? [{ c: 4000 }] : [{ all_c: 20000000, waiting_c: 0 }]);
+    const fb = await FB.financeBasis(stub, "org_none", { from: "2026-07-01", to: "2027-06-30", today: "2026-12-18", revenueCents: 20000000 + 4000 - 10009756 });
+    ok("§7 FIX-67: −$100,057.56 on the line is explained as +$40 and −$100,097.56, to the cent",
+      fb.line === "Fundraising $200,000 − pledges, grants and other income $100,057.56 = Finance $99,942.44."
+      && fb.sentence === "Of the −$100,057.56: +$40 is income that is not a gift (grants, pledges paid to the ledger, other income) and −$100,097.56 is gifts posted in this period dated in another, or at another amount.",
+      { line: fb.line, sentence: fb.sentence });
+  }
 
   // HONEST-8 item 4 (fleet: "Finance Unrestricted carries scheduled (future dated) gifts while Posted excludes them ... and the
   // Monthly Breakdown month rises while Money in does not"): a ledger row for the scheduled $1,000 moves no ledger figure
