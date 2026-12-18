@@ -145,14 +145,22 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
       (async () => {
         // Restricted and unrestricted, each with its funds under it. A gift
         // with no fund named is unrestricted, as it always was.
+        // FIX-67 item 2 (F4): restricted is the fund's own setting, said on each fund, and when no
+        // fund is marked restricted the Restricted line says so (a name like "Scholarships (restricted)"
+        // does not make a fund restricted; its setting does).
         const out = [];
+        const [anyR] = await query("SELECT COUNT(*)::int AS n FROM fin_funds WHERE org_id=? AND restricted IS TRUE", [orgId]);
+        const restrictionNote = (f, restricted) => !f.id ? "No fund named on the gift: unrestricted."
+          : restricted ? "Marked restricted in its fund setting."
+          : /restrict/i.test(f.name) ? "Its name says restricted, but its fund setting is unrestricted, so it counts as unrestricted." : null;
         for (const restricted of [true, false]) {
           const g = await fig({ key: "gifts", params: { ...yr, restricted } });
-          out.push({ label: restricted ? "Restricted" : "Unrestricted", group: true, restricted, kind: "money", value: g.value, source: g.source });
+          out.push({ label: restricted ? "Restricted" : "Unrestricted", group: true, restricted, kind: "money", value: g.value, source: g.source,
+            note: restricted && !(anyR && anyR.n) ? "No fund is marked restricted in its fund setting, so nothing counts as restricted." : null });
           const mine = funds.filter(f => (f.id ? f.restricted === restricted : !restricted));
           const rows = await Promise.all(mine.map(async f => {
             const v = await fig({ key: "gifts", params: { ...yr, fund: f.id || "none" } });
-            return { label: f.id ? f.name : "Unrestricted (no fund)", restricted, kind: "money", value: v.value, source: v.source };
+            return { label: f.id ? f.name : "Unrestricted (no fund)", restricted, kind: "money", value: v.value, source: v.source, note: restrictionNote(f, restricted) };
           }));
           out.push(...rows.sort((a, b) => b.value - a.value || a.label.localeCompare(b.label)));
         }
@@ -248,7 +256,6 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
       // a percentage whose two halves open their people.
       (async () => {
         const w = DS.windowsFor(today);
-        const fyWin = { from1: fyPrev.start, to1: fyPrev.end, from0: fy.start, to0: today };
         const rollWin = { from1: w.w1From, to1: w.w1To, from0: w.w0From, to0: today };
         // TRUTH-3 (W-1107-Fundraising-03): "Calendar year" is the calendar year.
         // It read the plain `retention` source, which is the FISCAL year, under a
@@ -270,10 +277,12 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
               ["kept", "Gave again this year", "Everyone who gave last calendar year and has given again this one.", { key: "retention-window-kept", params: calWin }],
               ["prior", "Gave last year", "Everyone who gave last calendar year: the people retention is measured against.", { key: "retention-window-prior", params: { from1: calWin.from1, to1: calWin.to1 } }],
             ]),
-          opt("fiscal", "Fiscal year", `Of the people who gave last fiscal year (${DD.displayDate(fyPrev.start)} to ${DD.displayDate(fyPrev.end)}), the share who have given again this fiscal year.`,
-            { key: "retention-window", params: fyWin }, [
-              ["kept", "Gave again this fiscal year", "Everyone who gave last fiscal year and has given again this one.", { key: "retention-window-kept", params: fyWin }],
-              ["prior", "Gave last fiscal year", "Everyone who gave last fiscal year: the people retention is measured against.", { key: "retention-window-prior", params: { from1: fyWin.from1, to1: fyWin.to1 } }],
+          // FIX-67 item 2: the fiscal year is THE retention figure, the Board's own (`retention`,
+          // shared/numbers/retention.js), with its one sentence, never a second window worked out here.
+          opt("fiscal", "Fiscal year", require("../../shared/numbers/retention").RETENTION_WORDS,
+            { key: "retention", params: {} }, [
+              ["kept", "Gave again this fiscal year", "Everyone who gave last fiscal year (your organization's own year) and has given again this fiscal year. A refund is not a gift.", { key: "retention-retained", params: {} }],
+              ["prior", "Gave last fiscal year", "Everyone who gave last fiscal year (your organization's own year): the people retention is measured against.", { key: "retention-prior", params: {} }],
             ]),
           opt("rolling", "Rolling 12 months", "Of the people who gave in the 12 months before the last 12, the share who also gave in the last 12 months.",
             { key: "retention-window", params: rollWin }, [

@@ -96,10 +96,25 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   const J = await import(path.join(ROOT, "shared/journeyShape.js"));
   const steps = [0, 30, 60, 120, 180, 240, 330].map(d => ({ offsetDays: d }));
   ok("§7 the span is computed once and the sentence reads it", typeof J.journeySpan === "function" && J.touchesSentence(steps).startsWith(`7 touches over ${J.journeySpan(steps)}.`), J.journeySpan && J.journeySpan(steps));
-  ok("§7 the builder reads the same span", /journeySpan\(draft\)/.test(src("client/src/components/JourneyBuilder.jsx")) && !/maxOffset < 45/.test(src("client/src/components/JourneyBuilder.jsx")));
+  // FIX-67 item 5: the builder reads the card's whole line (touchesWords, which reads journeySpan), never its own count.
+  ok("§7 the builder reads the same span", /touchesWords\(draft\)/.test(src("client/src/components/JourneyBuilder.jsx")) && !/maxOffset < 45/.test(src("client/src/components/JourneyBuilder.jsx")));
+  // FIX-67 item 5 (FIX-67-F8, Jarvis 17 to 18 Dec): "The First gift journey card says 1 touch while its detail says 3
+  // touches over 1 week. A step labelled Day 3 runs at 2 days." Red on main: the card's sentence began "1 touch", the
+  // builder counted draft.length, and dayWord(2) was "Day 3".
+  const fg = J.presetByKey("first_gift_by_amount");
+  const fgCard = J.touchesSentence(fg.steps);
+  ok("§7 FIX-67: the First gift card says 3 touches and how many each person gets",
+    /^3 touches over /.test(fgCard) && /each person gets 1 touch\./.test(fgCard), fgCard);
+  ok("§7 FIX-67: the card and the builder read one line (the builder has no count of its own)",
+    typeof J.touchesWords === "function" && fgCard.startsWith(J.touchesWords(fg.steps)) && !/countLabel\(draft\.length/.test(src("client/src/components/JourneyBuilder.jsx")));
+  ok("§7 FIX-67: Day N is N days after the start, label and date alike",
+    J.dayWord(2) === "Day 2" && J.dayWord(3) === "Day 3" && J.dayWord(0) === "Same day" && J.dayOfJourney("2026-12-01", 3) === "2026-12-04",
+    [J.dayWord(2), J.dayWord(3), J.dayOfJourney && J.dayOfJourney("2026-12-01", 3)]);
   const presets = (await api("GET", "/journeys", tok)).body || {};
   const rows = [...(presets.journeys || []), ...(presets.presets || [])].filter(r => r.touches && Array.isArray(r.steps) && r.steps.length);
   ok("§7 every journey and template on the list states the span of its own steps", rows.every(r => r.touches.includes(`over ${J.journeySpan(r.steps)}.`)), rows.filter(r => !r.touches.includes(`over ${J.journeySpan(r.steps)}.`)).map(r => [r.name, r.touches]));
+  const listFg = ((presets.presets || [])).find(p => p.key === "first_gift_by_amount");
+  ok("§7 FIX-67: the journeys list sends the First gift template that same line", !!listFg && listFg.touches === fgCard, listFg && listFg.touches);
 
   // ── §9 · TELL THE CANDIDATES APART ────────────────────────────────────────
   console.log("\n— §9 · import candidates —");

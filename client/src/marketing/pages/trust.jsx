@@ -35,7 +35,7 @@ export function Status() {
   const head = d && d.heading;
   return <>
     <Hero eyebrow="Status" crumbs={[["Status"]]} h={head ? head.h : "Steward <b>status.</b>"}
-      lede="Each service is checked every minute. The bars are the last 90 days, and every percentage is counted from those stored checks." noCta />
+      lede={`${d && d.checksCadence ? `Each service is checked ${d.checksCadence}, measured from the checks it stored. ` : ""}The bars are the last 90 days, and every percentage is counted from those stored checks.`} noCta />
     <section style={{ paddingTop: 0 }}><div className="wrap" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       {err && <p>{err}</p>}
       {d && d.lastCheckedAt && <p data-testid="status-last-checked" style={{ margin: 0, opacity: 0.8 }}>Last checked {new Date(d.lastCheckedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET.</p>}
@@ -53,7 +53,7 @@ export function Status() {
               <h4 style={{ margin: 0 }}><span aria-hidden style={{ display: "inline-block", width: 10, height: 10, borderRadius: 99, background: STATE_DOT[s.state], marginRight: 8 }} />{s.label}</h4>
               <span data-status-word={s.state}>{s.state === "silent" && s.silent ? `${s.silent.words}${s.silent.since ? `, since ${s.silent.since}` : ""}` : STATE_WORDS[s.state]}{s.uptime != null && s.state !== "unknown" && s.state !== "silent" ? ` · ${s.uptime}% since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</span>
             </div>
-            <p style={{ margin: "6px 0 10px", opacity: 0.8 }}>{s.says}{s.detail ? ` ${s.detail}` : ""}{s.gap ? ` ${s.gap}` : ""}</p>
+            <p style={{ margin: "6px 0 10px", opacity: 0.8 }}>{s.says}{s.detail ? ` ${s.detail}` : ""}{s.gap ? ` ${s.gap}` : ""}{s.dayRule ? ` ${s.dayRule}` : ""}</p>
             {/* HONEST-10 item 1: each dip in the last two weeks, with what its stored checks said. */}
             {s.dips && s.dips.length > 0 && <ul data-testid="status-dips" style={{ margin: "0 0 10px", paddingLeft: 18, opacity: 0.8 }}>
               {s.dips.map(x => <li key={x.day + x.kind}>{x.words}</li>)}

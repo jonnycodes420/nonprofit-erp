@@ -1266,14 +1266,15 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     for (const [kind, rep, grp, want] of [["LYBUNT", ly, gly, key.lybunt], ["SYBUNT", sy, gsy, key.sybunt]]) {
       if (!rep || !rep.currentPeriod || rep.currentPeriod.from !== key.fiscalYear.from) continue;   // only the key's own year
       const ids = (rep.rows || []).map(r => r.id);
-      const grpN = grp && grp.total !== undefined ? Number(grp.total) + (kind === "SYBUNT" ? key.lybunt.length : 0) : undefined;
+      // FIX-67 item 1: SYBUNT holds no LYBUNT person, so the report, the group page and the starter are one list.
+      const grpN = grp && grp.total !== undefined ? Number(grp.total) : undefined;
       // LYBUNT-1: the Groups starter card, with the people it says it leaves out (they may not be asked), is the same list.
       // A card at 0 is hidden, so it is read as missing and not compared.
       const card = ((cards && cards.starters) || []).find(x => x.key === kind.toLowerCase());
-      const cardN = card ? Number(card.count) + Number(card.leftOut) + (kind === "SYBUNT" ? key.lybunt.length : 0) : undefined;
+      const cardN = card ? Number(card.count) + Number(card.leftOut) : undefined;
       agree(kind, [["the key", want.length], ["the report's header", rep.figures && rep.figures.people ? Number(rep.figures.people.value) : undefined],
-        ["the report's rows", ids.length], [kind === "SYBUNT" ? "the group page (the usual SYBUNT, plus LYBUNT)" : "the group page", grpN],
-        [kind === "SYBUNT" ? "the Groups starter, those it leaves out, plus LYBUNT" : "the Groups starter and those it leaves out", cardN]]);
+        ["the report's rows", ids.length], ["the group page", grpN],
+        ["the Groups starter and those it leaves out", cardN]]);
       const w = new Set(want), got = new Set(ids);
       const missing = want.filter(id => !got.has(id)), extra = ids.filter(id => !w.has(id));
       if (missing.length || extra.length) diffs.push(`${kind}: the report ${missing.length ? `leaves out ${missing.length} the key names (${missing.slice(0, 3).join(", ")})` : ""}${missing.length && extra.length ? " and " : ""}${extra.length ? `lists ${extra.length} the key does not (${extra.slice(0, 3).join(", ")})` : ""}`);

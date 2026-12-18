@@ -4,6 +4,16 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 
 ## Rules
 
+- **SYBUNT holds nobody from LYBUNT (FIX-67, 18 Dec 2026).** `shared/numbers/bunt.js`: SYBUNT is a gift before the
+  prior year and none in the prior year or this one, in the report, its header, the group page and the Groups starter
+  (which differs from the report only by who may be asked). A LYBUNT or SYBUNT sentence on a screen counted in calendar
+  years reads `populationSentence(id, yearMode)` (`shared/populationWords.js`), never the fiscal-year words.
+- **Retention this fiscal year is one figure (FIX-67).** `shared/numbers/retention.js` holds the window (`fiscalSoFar`)
+  and the count; `shared/retentionWords.js` the sentence (`RETENTION_WORDS`) and the rounding (`retentionPercent`, a
+  whole percent). The Board, the Fundraising dashboard's fiscal choice, Your dashboard's tile, Home and the board pack
+  read the `retention` figure. A surface that shows another year's retention names that year beside it.
+- **A report's name says what it counts (FIX-67).** Annual and Year over year each name their kind of year and dates;
+  a designation's restriction is its fund's setting, said on the row, and "no fund is marked restricted" when none is.
 - **A connection's words are one module** (HONEST-5, `shared/connectionWords.js`). "Silent for N days" is
   `silentDaysOf` from the org's own today; a stored line names the day, never a count. An example connection says
   "Example data" and never "Connected" (`exampleWords`). The Connections header puts every card in exactly one
@@ -823,7 +833,12 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **This week's five** (`server/insights/weekFive.js`, `home/WeekFive.jsx`). On the org's Monday the top five of the
   deck (Drift and event guests in) across Keep, Grow, Major and Planned, one move per person, ranked by what is at stake:
   a major move's ask (the top of its range), else the person's last 12 months of giving (`units.l12Cents`). Planned never
-  outranks money; the people she owns come first. Stored per user per week (`home_week_five`); a GET writes nothing (the
+  outranks money; the people she owns come first. **FIX-67:** what is at stake is one rule, `shared/numbers/atStake.js`
+  (the ask, the gifts waiting for thanks, the last 12 months, or for someone lapsed the 12 months to their last gift), each
+  read as a figure (`fiveStake.js`), and the five are SHOWN largest stake first (`byStake`) whatever order they were stored
+  or drawn in; owning a person draws them in, never puts them first. The five listen for `insights` (home_week_five
+  announces it), so Undo and Reopen anywhere show with no reload. The Thread is one line per person: records sharing an
+  email are one person (`shared/numbers/onePerson.js`, the rule the five reads). Stored per user per week (`home_week_five`); a GET writes nothing (the
   first read is a preview, the page POSTs `/home/five/start`). Not now and Doesn't fit bring in the next in rank; Doesn't
   fit is also the deck's Doesn't fit. Done (the Done link, the move's Done in the deck, a call or meeting logged, a gift
   in since Monday) moves the person to the done strip and never brings anyone in. `tests/insights.test.js` §11.

@@ -21,6 +21,7 @@ module.exports = {
   thanks: require("./thanks"),   // FLOWS-14: which gifts wait for a thank-you
   firstGift: require("./firstGift"),
   retained: require("./retained"),
+  retention: require("./retention"),   // FIX-67 item 2: retention this fiscal year, computed once
   deposited: require("./deposited"),
   donorTotals: require("./donorTotals"),
   events: require("./events"),

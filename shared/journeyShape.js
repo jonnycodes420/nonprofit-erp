@@ -733,20 +733,19 @@ export function timingWord(timing = {}, offsetDays = 0) {
   return dayWord(offsetDays);
 }
 
-// FLOWS-4 (W-1109-Fundraising-24X) · DAY N IS DATED START + (N-1) DAYS.
-// A journey starting Dec 1 called its step two days in "Day 2" and dated it
-// Dec 3. The start is Day 1, so a step `offsetDays` after it is Day
-// offsetDays + 1, and Day N falls on start + (N-1). One helper for the label
-// (dayWord, which the builder and the server both read) and the date
-// (dayOfJourney), so they cannot disagree. Weeks and months stay counts of
-// time ("Week 2" is two weeks in) and start where the days stop.
+// FIX-67 item 5 (FIX-67-F8) · DAY N IS N DAYS AFTER THE START. FLOWS-4 called the start Day 1, so a step two days in
+// read "Day 3" while the builder's own timing said "2 days after the start", and the fleet read "a step labelled Day 3
+// runs at 2 days". The start is "Same day" (day 0), a step `offsetDays` after it is Day offsetDays, and Day N falls on
+// start + N. One helper for the label (dayWord, which the builder and the server both read) and the date
+// (dayOfJourney), so they cannot disagree. Stored offsets are unchanged, so no running journey moves a day: only the
+// label now says the offset it always ran at. Weeks and months stay counts of time ("Week 2" is two weeks in).
 export function dayNumber(offsetDays) {
-  return Math.max(0, Math.round(Number(offsetDays) || 0)) + 1;
+  return Math.max(0, Math.round(Number(offsetDays) || 0));
 }
 export function dayOfJourney(startIso, n) {
   const [y, m, d] = String(startIso || "").slice(0, 10).split("-").map(Number);
-  if (!y || !m || !d || !(Number(n) >= 1)) return null;
-  return new Date(Date.UTC(y, m - 1, d + Math.round(Number(n)) - 1)).toISOString().slice(0, 10);
+  if (!y || !m || !d || !(Number(n) >= 0)) return null;
+  return new Date(Date.UTC(y, m - 1, d + Math.round(Number(n)))).toISOString().slice(0, 10);
 }
 export function dayWord(offsetDays) {
   const d = Math.max(0, Math.round(Number(offsetDays) || 0));
@@ -1013,10 +1012,21 @@ export function journeySpan(steps = []) {
   const last = Math.max(...steps.map(s => Number(s.offsetDays ?? s.offset_days) || 0));
   return last < 45 ? countLabel(Math.max(1, Math.round(last / 7)), "week") : countLabel(Math.round(last / 30), "month");
 }
+// FIX-67 item 5 (FIX-67-F8): the card said "1 touch" (touchCount: the gift-size steps are one touch between them) while
+// the builder said "3 touches over 1 week" (its own steps.length). Both now read this one schedule line: every step,
+// and when some steps are one per size of gift, how many each person gets.
+export function touchesWords(steps = []) {
+  const list = Array.isArray(steps) ? steps : [];
+  if (!list.length) return "";
+  const banded = list.filter(s => s && s.giftBand).length;
+  const each = touchCount(list);
+  const head = `${countLabel(list.length, "touch", "touches")} over ${journeySpan(list)}.`;
+  if (banded < 2) return head;
+  return `${head} ${banded === list.length ? "One is" : `${banded} of them are one`} for each size of gift, so each person gets ${countLabel(each, "touch", "touches")}.`;
+}
 export function touchesSentence(steps = []) {
-  const n = touchCount(steps);
-  if (!n) return "No steps yet.";
-  return `${countLabel(n, "touch", "touches")} over ${journeySpan(steps)}. Nothing is sent without you.`;
+  const w = touchesWords(steps);
+  return w ? `${w} Nothing is sent without you.` : "No steps yet.";
 }
 
 export { MAX_STEPS, MAX_OFFSET_DAYS, sanitizeName, sanitizeLabel };

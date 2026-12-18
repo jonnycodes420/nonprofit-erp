@@ -21,14 +21,15 @@ export const SURFACES = [
   { name: "major-gifts.pipeline", file: "components/Pipeline.jsx", read: "Major gifts, Pipeline: the board's people by stage", shows: ["donors", "gifts", "opportunities"] },
   { name: "major-gifts.top100", file: "components/majorGifts/Top100.jsx", read: "Major gifts, Top 100: the ranked people", shows: ["donors", "gifts"] },
   { name: "profile.status", file: "components/ProfileStatus.jsx", read: "The profile's top: tags, the closeness line, First, Largest and Average gift, and the Next line", shows: ["donors", "gifts", "thank_you_drafts", "tasks"] },
-  // NUMBERS-13 item 4: the moves browser's "Marked done or set aside this week" (the five's own rows are home_week_five,
-  // silent: its POSTs answer with the list; the deck's outcomes announce "insights").
+  // NUMBERS-13 item 4: the moves browser's "Marked done or set aside this week". FIX-67 item 3: the five's own rows
+  // (home_week_five) announce "insights" like the deck's outcomes, so a Reopen in either is heard by the other.
   { name: "home.year-end-statements", file: "components/home/YearEndReadyCard.jsx", read: "Year-end statements, December and January: how many donors get one, who has no email or address, what is missing", shows: ["gifts", "donors", "orgs", "receipts"] },
   { name: "settings.year-end-statements", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: who gets a year-end statement, the runs, and the run on screen", shows: ["gifts", "donors", "orgs", "receipts"] },
   { name: "ask.guided", file: "components/AskRailPanel.jsx", read: "The Ask panel: the questions offered, from the open record and the org's campaigns", shows: ["donors", "gifts", "campaigns"] },
   { name: "settings.gift-check", file: "components/settings/GiftCheckCard.jsx", read: "Settings, Giving pages: the amount a typed gift asks from, and the largest gift it comes from", shows: ["gifts", "orgs"] },
   { name: "settings.year-end-preview", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: one donor's statement as it would be made now", shows: ["gifts", "donors", "orgs"] },
-  { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes"] },
+  { name: "home.five", file: "components/home/WeekFive.jsx", read: "This week's five: the open five in order of what is at stake, and the done strip", shows: ["home_week_five", "insight_outcomes", "gifts", "interactions"] },
+  { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes", "home_week_five"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
   { name: "donors.tab-counts", file: "components/donors/PinnedTabs.jsx", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },

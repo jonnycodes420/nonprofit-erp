@@ -51,7 +51,7 @@ export const POPULATIONS = Object.freeze({
   lybunt_askable: P("lybunt_askable", "LYBUNT you can ask", "people",
     "LYBUNT you can ask: LYBUNT, leaving out anyone marked deceased, do not contact or do not solicit."),
   sybunt: P("sybunt", "SYBUNT", "people",
-    "SYBUNT (Some Year But Unfortunately Not This year): gave in some fiscal year before this one and has given nothing yet in this one, last year's givers included."),
+    "SYBUNT (Some Year But Unfortunately Not This year): gave in some fiscal year before last and has given nothing last year or this year. Nobody on LYBUNT is on SYBUNT."),
   sybunt_askable: P("sybunt_askable", "SYBUNT, not last year, you can ask", "people",
     "SYBUNT, not last year, you can ask: gave in some fiscal year before last, nothing last year or this year, and not marked deceased, do not contact or do not solicit."),
   lapsing_askable: P("lapsing_askable", "Lapsing, you can ask", "people",
@@ -61,6 +61,17 @@ export const POPULATIONS = Object.freeze({
 });
 
 export const POPULATION_IDS = Object.freeze(Object.keys(POPULATIONS));
+// FIX-67 item 1 (F2): LYBUNT and SYBUNT are counted in whichever years the
+// report is set to. Their sentences are written in fiscal years; a screen
+// counting calendar years reads them here, in calendar years, so the
+// definition under a list always names the years the list was counted in.
+const COUNTED_IN_YEARS = new Set(["lybunt", "lybunt_households", "lybunt_askable", "sybunt", "sybunt_askable"]);
+export function populationSentence(id, yearMode = "fiscal") {
+  const p = POPULATIONS[id];
+  if (!p) return null;
+  if (yearMode !== "calendar" || !COUNTED_IN_YEARS.has(id)) return p.sentence;
+  return p.sentence.replace(/\bfiscal year/g, "calendar year");
+}
 export const population = id => POPULATIONS[id] || null;
 export const isPopulationId = id => Object.prototype.hasOwnProperty.call(POPULATIONS, String(id || ""));
 // "520 people" / "519 households" / "1 person".

@@ -21,7 +21,7 @@ async function lastYearFull(query, orgId, org) {
   ]);
   const revenue = fin.income, expenses = fin.expense;
   return { label: prev.label, start: prev.start, end: prev.end, revenue, expenses, net: revenue - expenses,
-    retentionRate: ret.prior > 0 ? Math.round(ret.retained / ret.prior * 100) : null };
+    retentionRate: NUMBERS.retention.retentionPercent(ret.retained, ret.prior) };   // FIX-67 item 2
 }
 
 // The small line under a tile: "Last fiscal year (FY 2025–26), full year: 64%".

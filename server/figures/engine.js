@@ -343,7 +343,7 @@ const ACTIVITY_SQL = {
 // NUMBERS-2 · THE DEFINITIONS, written once. The help panel, the "?" beside
 // each number and every screen read these words.
 const AVERAGE_WORDS = "Average gift: the total of the counted gifts divided by how many there are, to the cent. A refund comes off the total and is not a gift. Soft and matching credits are not gifts. Pledges do not count until they are paid; each payment on one is a gift.";
-const RETENTION_WORDS = "Retention, the Fundraising Effectiveness Project measure: of the people who gave last fiscal year (your organization's own year), the share who have given again this fiscal year.";
+const { RETENTION_WORDS } = require("../../shared/retentionWords.js");   // FIX-67 item 2: the one sentence
 const RETENTION_SAME_POINT_WORDS = "Retention at the same point last year: of the people who gave the fiscal year before last, the share who had given again by this date last year. Use it to compare this year so far with last year.";
 // The retention-window params for retention at this point last year, from a
 // computeRetentionRate result: the year before last against last year up to

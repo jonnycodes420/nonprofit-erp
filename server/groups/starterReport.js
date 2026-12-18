@@ -1,6 +1,8 @@
 // server/groups/starterReport.js · COUNTS-1. A STARTER THAT COUNTS DIFFERENTLY
 // FROM THE REPORT OF THE SAME NAME SAYS SO, WITH THE REPORT'S NUMBER.
 //
+// (FIX-67 item 1: the report no longer holds LYBUNT people, so only the
+// may-be-asked rule still sets the two apart.)
 // The SYBUNT starter said 243 people while the SYBUNT report said 552. Both
 // are right and neither said why: Reports' SYBUNT (server/reports/handlers.js
 // buntPredicate) is everyone who gave before this fiscal year and not in it,
@@ -19,7 +21,8 @@ async function sybuntReportLine(orgId) {
   const n = r ? r.n : 0;
   return {
     count: n,
-    sentence: `The SYBUNT report counts ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}: everyone who gave before this fiscal year and not in it, including those who gave last year. This list leaves out last year's givers (they are the LYBUNT list) and anyone who may not be asked.`,
+    // FIX-67 item 1: the report leaves out last year's givers too, so the one difference left is who may be asked.
+    sentence: `The SYBUNT report counts ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}: everyone who gave in some fiscal year before last and nothing last year or this year. This list is those people, leaving out anyone who may not be asked.`,
   };
 }
 

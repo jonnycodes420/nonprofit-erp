@@ -46,13 +46,23 @@ async function financeBasis(query, orgId, { from, to, today, revenueCents }) {
   // FIX-66 item 1: revenue now holds the counted gifts not posted yet (unpostedGifts.js), so W is inside both sides.
   const Z = R - (A + O + S);
   const X = R - A;
+  // FIX-67 item 6 (FIX-67-F9, Jarvis 18 Dec): the line read "− pledges, grants and other income $100,057.56" while its
+  // help text said "+ $40 … − $100,097.56": the same money, worded with other signs and other numbers, so it did not
+  // read as footing. The line's middle term X is now the sum of its parts, and the help text is built from those same
+  // parts, each with its sign, so it explains the line's own number to the cent. A part that is nothing is left out.
+  const parts = [
+    { key: "other", label: "income that is not a gift (grants, pledges paid to the ledger, other income)", cents: O },
+    { key: "scheduled", label: "scheduled gifts", cents: S },
+    { key: "elsewhere", label: "gifts posted in this period dated in another, or at another amount", cents: Z },
+  ].filter(p => p.cents || p.key === "other");
+  const signed = c => (c < 0 ? "−" : "+") + usd(Math.abs(c));
+  const told = parts.length === 1 ? `${signed(parts[0].cents)} is ${parts[0].label}`
+    : parts.map((p, i) => `${i === parts.length - 1 ? "and " : ""}${signed(p.cents)} is ${p.label}`).join(parts.length > 2 ? ", " : " ");
   return {
-    fundraisingCents: A, waitingCents: W, otherIncomeCents: O, scheduledCents: S, elsewhereCents: Z, revenueCents: R,
-    // The line the brief asks for, then each part of X, each computed.
+    fundraisingCents: A, waitingCents: W, otherIncomeCents: O, scheduledCents: S, elsewhereCents: Z, revenueCents: R, parts,
     line: `Fundraising ${usd(A)} ${X < 0 ? "−" : "+"} pledges, grants and other income ${usd(Math.abs(X))} = Finance ${usd(R)}.`,
-    sentence: `Fundraising ${usd(A)} (of it ${usd(W)} not posted yet) + income that is not a gift (grants, pledges paid to the ledger, other income) ${usd(O)}`
-      + (Z ? ` ${Z < 0 ? "−" : "+"} gifts posted in this period dated in another, or at another amount, ${usd(Math.abs(Z))}` : "")
-      + ` = Finance ${usd(R)}.`,
+    // A book with nothing outside its gifts (a new or small org) says so, never "Of the +$0".
+    sentence: `${X || parts.some(p => p.cents) ? `Of the ${signed(X)}: ${told}.` : "Nothing is added: no income outside gifts, and no gift posted in another period."}${W ? ` Of Fundraising's ${usd(A)}, ${usd(W)} is not posted yet; it is in Finance's figure too.` : ""}`,
   };
 }
 

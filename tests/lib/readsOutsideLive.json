@@ -120,7 +120,6 @@
   "components/gifts/EventField.jsx",
   "components/gifts/FundField.jsx",
   "components/gifts/SameAsLast.jsx",
-  "components/home/WeekFive.jsx",
   "components/home/driftSection.jsx",
   "components/home/homeParts.jsx",
   "components/import/ImportPreview.jsx",

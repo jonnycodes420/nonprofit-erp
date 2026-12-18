@@ -16,6 +16,7 @@ import { orgTodayCivil } from "../../lib/orgToday";
 import { T } from "../shared";
 import { DonorLink } from "../RecordLink";
 import { offerUndo, dismissUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
+import { useLive } from "../../lib/liveRead";   // FIX-67 item 3: a Reopen or Undo anywhere puts the person back here, no reload
 
 const SERIF = "'DM Serif Display', Georgia, serif";
 const B1 = { background: T.greenDk, color: T.white, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
@@ -47,6 +48,10 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
     else apiFetch("/home/five").then(d => { keep(d); start(d); }).catch(e => { if (alive) setErr(e); });
     return () => { alive = false; };
   }, []);
+  // FIX-67 item 3 (Jarvis: "Undo on the toast didn't revert Done; Reopen needed a reload"): the five re-read when a move is
+  // marked or reopened anywhere (the moves browser, the toast's Undo after Home redrew, another tab) and when a gift or a
+  // call lands (either can make someone done this week). The five's own clicks announce `insights` (changeTopics.cjs).
+  useLive("home.five", ["insights", "gift", "note"], () => apiFetch("/home/five").then(take).catch(() => {}));
   // INSIGHTS-2: before an org's first Insights are built, read again until they are in.
   useEffect(() => { if (!data || !data.preparing) return; const t = setTimeout(() => apiFetch("/home/five").then(take).catch(() => {}), 4000); return () => clearTimeout(t); }, [data]);
   const settled = !!(data || err);

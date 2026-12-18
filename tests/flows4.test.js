@@ -9,7 +9,7 @@
 // API leg:
 //   §1 search ranks the exact full name first, then starts-with, then
 //      contains, ties by recent activity (W-1109-Volunteers-27)
-//   §2 "Day N" is dated start + (N-1) days (W-1109-Fundraising-24X)
+//   §2 "Day N" is dated start + N days (W-1109-Fundraising-24X; FIX-67 item 5: N days after the start)
 //   §4 the compare keeps the record it was started from (W-1109-Donors-44X)
 // Browser leg (real clicks on the built client):
 //   §1 Enter opens the exact match; the two "Jonathan A" rows carry a type chip
@@ -91,7 +91,7 @@ const runVolunteers = () => {
   ok("§1 search \"Jonathan A\": both exact matches first (the one with recent activity first), then starts-with, then contains",
     JSON.stringify(people) === JSON.stringify([P("ja1"), P("ja2"), P("jatk"), P("mjon")]), people);
 
-  // ── §2 · DAY N IS START + (N-1) ────────────────────────────────────────────
+  // ── §2 · DAY N IS START + N (FIX-67 item 5, FIX-67-F8: "a step labelled Day 3 runs at 2 days") ─────
   const anchor = civilPlusDays(23);
   const step = (label, offsetDays) => ({ type: "follow_up", label, offsetDays });
   const jDate = await api("POST", "/journeys", tok, { name: "Larkspur letter day", trigger: "yearly_date", enabled: true,
@@ -101,8 +101,8 @@ const runVolunteers = () => {
   const due2 = pv.body && pv.body.steps && pv.body.steps[1] && String(pv.body.steps[1].dueDate || "").slice(0, 10);
   const label2 = JS.timingWord({ from: "trigger", value: 2, unit: "days" }, 2);
   const n2 = Number((label2.match(/^Day (\d+)$/) || [])[1]);
-  ok("§2 a step two days after the start is labelled with the day its date falls on (Day N = start + N-1)",
-    !!due2 && n2 > 0 && JS.dayOfJourney && JS.dayOfJourney(anchor, n2) === due2 && due2 === civilPlusDays(25),
+  ok("§2 a step two days after the start is labelled Day 2 and dated start + 2 (Day N = N days after the start)",
+    label2 === "Day 2" && !!due2 && n2 > 0 && JS.dayOfJourney && JS.dayOfJourney(anchor, n2) === due2 && due2 === civilPlusDays(25),
     { label2, due2, anchor, helper: typeof JS.dayOfJourney });
 
   // ── §3 · RE-ENGAGE FIXTURE ─────────────────────────────────────────────────
@@ -176,8 +176,8 @@ const runVolunteers = () => {
     const chainDate = await page.locator('[data-testid="jb-spine"]').first().innerText().catch(() => "");
     await shot("s2-builder");
     const dn = Number((aria.match(/Day (\d+)/) || [])[1]);
-    ok(`§2 browser: the second step reads "Day ${dn || "?"}" and is dated ${day(civilPlusDays(25))}, start + (N-1)`,
-      dn === 3 && chainDate.includes(day(civilPlusDays(25))), { aria, chainDate: chainDate.replace(/\s+/g, " ").slice(0, 200) });
+    ok(`§2 browser: the second step reads "Day ${dn || "?"}" and is dated ${day(civilPlusDays(25))}, start + N`,
+      dn === 2 && chainDate.includes(day(civilPlusDays(25))), { aria, chainDate: chainDate.replace(/\s+/g, " ").slice(0, 200) });
 
     // §3 · Re-engage carries the Directory's filters
     const where = encodeURIComponent(JSON.stringify({ join: "and", conditions: [{ field: "city", op: "is", value: "Ely" }, { field: "state", op: "is", value: "NC" }] }));

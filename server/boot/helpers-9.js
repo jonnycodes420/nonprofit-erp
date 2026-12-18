@@ -58,15 +58,14 @@ async function computeRetentionRate(orgId, { year = null, gifts, userId, startMo
   const tzOrg = await orgTz(orgId);   // ORG_TZ_SEAM_OK
   const today = orgToday(tzOrg);
   const sm = startMonth || orgTime.orgFiscalStartMonth(tzOrg);
-  // NUMBERS-3: the year's days come from shared/numbers/fiscalYear.js.
-  const yearDays = y => { const f = NUMBERS.fiscalYear.yearStarting(y, sm); return { from: f.start, to: f.end }; };
-  if (year == null) year = NUMBERS.fiscalYear.startYearOf(today, sm);
-  const prevYear = year - 1;
-  const cur = yearDays(year), prev = yearDays(prevYear);
-  const curTo = cur.to < today ? cur.to : today;
-  const period = { from1: prev.from, to1: prev.to, from0: cur.from, to0: curTo,
-    label: NUMBERS.fiscalYear.yearStarting(year, sm).chartLabel, prevLabel: NUMBERS.fiscalYear.yearStarting(prevYear, sm).chartLabel,
-    next: yearDays(year + 1).from, fiscalStartMonth: sm };
+  // FIX-67 item 2: the window is shared/numbers/retention.js fiscalSoFar, the one retention window.
+  const RW = NUMBERS.retention.fiscalSoFar(today, sm, year);
+  year = RW.year;
+  const prevYear = RW.prevYear;
+  const cur = { from: RW.from0, to: NUMBERS.fiscalYear.yearStarting(year, sm).end }, prev = { from: RW.from1, to: RW.to1 };
+  const curTo = RW.to0;
+  const period = { from1: RW.from1, to1: RW.to1, from0: RW.from0, to0: RW.to0,
+    label: RW.label, prevLabel: RW.prevLabel, next: RW.next, fiscalStartMonth: sm };
   let assignedIds = null;
   if (userId) {
     const assignedRows = await query("SELECT id FROM donors WHERE org_id = ? AND assigned_to = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId, userId]);
@@ -100,7 +99,7 @@ async function computeRetentionRate(orgId, { year = null, gifts, userId, startMo
   }, null);
   }
   const retained = [...thisYearDonorIds].filter(id => prevYearDonorIds.has(id)).length;
-  const retentionRate = prevYearDonorIds.size > 0 ? Math.round(retained / prevYearDonorIds.size * 100) : null;
+  const retentionRate = NUMBERS.retention.retentionPercent(retained, prevYearDonorIds.size);   // FIX-67 item 2: one way to write it
   const historyDays = firstGiftDate
     ? (orgTime.daysBetween(firstGiftDate, orgToday(await orgTz(orgId))) ?? 0)
     : 0;

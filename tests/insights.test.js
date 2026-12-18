@@ -715,6 +715,65 @@ async function main() {
     }
   }
 
+  // §11b FIX-67 item 3 · THIS WEEK'S FIVE IS IN ORDER OF WHAT IS AT STAKE; A REOPEN IS HEARD; THE THREAD IS ONE LINE A PERSON.
+  // Jarvis, 17-18 Dec: "Wrenfield $1,000, Marguerite $320, Test Household $300, Fenwick $26,175, Ledger $2,686" (her own people
+  // were shown first, and a person brought in after a Done sat last); Undo and Reopen needed a reload; "Ledger Recheck One
+  // appeared twice" on the Thread. Red on main: the owned smallest stake is shown first, shared/numbers/atStake.js does not
+  // exist, a Reopen of a Not now announces nothing ("none"), and two records sharing an email are two Thread lines.
+  {
+    const AT = (() => { try { return require("../shared/numbers/atStake"); } catch { return null; } })();
+    ok("§11b the stake is one rule: a thank-you move is its gifts waiting, a lapsed person their year up to their last gift, an ask the ask",
+      !!AT && AT.stakeOf({ kind: "thank", cents: 50000 }, { l12Cents: 900000 }).figure === "unthanked" && AT.stakeOf({ kind: "thank", cents: 50000 }, {}).cents === 50000
+        && AT.stakeOf({ kind: "lapsing" }, { l12Cents: 0, p12Cents: 2617500 }).figure === "lapsed" && AT.stakeOf({ kind: "lapsing" }, { l12Cents: 0, p12Cents: 2617500 }).cents === 2617500
+        && AT.stakeOf({ kind: "major_slipping", ask: { cents: 1000000 } }, { l12Cents: 5 }).figure === "ask"
+        && JSON.stringify([{ stakeCents: 100000 }, { stakeCents: 32000 }, { stakeCents: 2617500 }, { stakeCents: 9, planned: true }, { stakeCents: 268600 }].sort(AT.byStake).map(r => r.stakeCents)) === "[2617500,268600,100000,32000,9]",
+      AT ? "ok" : "no shared/numbers/atStake.js");
+    const inOrder = b => { const o = (b && b.open) || []; const st = o.filter(r => !r.planned && r.tab !== "planned").map(r => r.stakeCents);
+      return o.length > 0 && st.every((c, i) => i === 0 || c <= st[i - 1]) && o.every((r, i) => !(r.planned || r.tab === "planned") || o.slice(i).every(x => x.planned || x.tab === "planned")); };
+    // A third user who owns the person with the smallest stake in the deck's top five: on main she saw them first.
+    const u3 = "u3_" + ORG;
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Third Test','admin') ON CONFLICT DO NOTHING`, [u3, ORG, `${u3}@test.local`, bcrypt.hashSync(PASSWORD, 4)]);
+    const tok3 = await login(`${u3}@test.local`, PASSWORD);
+    const f3 = async (path = "", method = "GET", body = {}) => (await api(method, `/home/five${path}?asOf=${AS_OF}`, tok3, method === "GET" ? undefined : { ...body, asOf: AS_OF })).body;
+    const before = await f3();
+    const small = (before.open || []).filter(r => r.tab !== "planned").slice(-1)[0];
+    if (small) await q(`UPDATE donors SET assigned_to=$1, assigned_to_name='Third Test' WHERE org_id=$2 AND id=$3`, [u3, ORG, small.donorId]);
+    const mine = await f3();
+    ok("§11b her own person is drawn into the five but shown in dollar order, not first: the five read largest stake first",
+      !!small && (mine.open || []).some(r => r.donorId === small.donorId) && inOrder(mine) && (mine.open.length < 2 || mine.open[0].donorId !== small.donorId),
+      (mine.open || []).map(r => [r.name, r.stakeCents, r.figure]));
+    const k3 = await f3("/start", "POST");
+    const d3 = await f3(`/${encodeURIComponent(k3.open[0].id)}/done`, "POST", { kind: k3.open[0].kind, itemKey: k3.open[0].itemKey });
+    const n3 = await f3(`/${encodeURIComponent(d3.open[0].id)}/skip`, "POST", { why: "not_now" });
+    ok("§11b after a Done and a Not now bring people in, the five are still largest stake first", inOrder(k3) && inOrder(d3) && inOrder(n3),
+      [k3, d3, n3].map(b => (b.open || []).map(r => r.stakeCents)));
+    ok("§11b each stake opens the figure its rule names (a thank-you its gifts waiting), and nobody reads '$0 a year of giving'",
+      [...(n3.open || []), ...(n3.done || [])].every(r => r.stakeSource && (r.kind !== "thank" || r.stakeSource.key === "unthanked" || r.figure === "year")
+        && !(r.figure === "year" && !r.stakeCents)),
+      (n3.open || []).map(r => [r.name, r.kind, r.figure, r.stakeCents, r.stakeSource && r.stakeSource.key]));
+    // The Undo toast and Reopen re-read the five on the change their POST announces (WeekFive.jsx useLive "insights"): a
+    // Reopen of a Not now wrote only home_week_five, which said nothing, so a five already redrawn never heard it.
+    const BASE3 = require("./helpers").BASE;
+    const raw = async path => { const r = await fetch(`${BASE3}${path}?asOf=${AS_OF}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok3 }, body: JSON.stringify({ asOf: AS_OF }) });
+      return { status: r.status, changed: r.headers.get("X-Steward-Changed") || "" }; };
+    const skipped = (await q(`SELECT id FROM home_week_five WHERE org_id=$1 AND user_id=$2 AND state='not_now' LIMIT 1`, [ORG, u3]))[0];
+    const reN = skipped ? await raw(`/home/five/${encodeURIComponent(skipped.id)}/reopen`) : null;
+    const doneRow = (await q(`SELECT id FROM home_week_five WHERE org_id=$1 AND user_id=$2 AND state='done' LIMIT 1`, [ORG, u3]))[0];
+    const reD = doneRow ? await raw(`/home/five/${encodeURIComponent(doneRow.id)}/reopen`) : null;
+    ok("§11b Reopen (the Undo toast's, the done strip's, the moves browser's) announces the move list, so a five on screen re-reads with no reload",
+      !!reN && reN.status === 200 && /insights/.test(reN.changed) && !!reD && reD.status === 200 && /insights/.test(reD.changed), { notNow: reN, done: reD });
+    const after3 = await f3();
+    ok("§11b ...and the five then hold both people again, in dollar order", !!skipped && (after3.open || []).length === 5 && inOrder(after3), (after3.open || []).map(r => [r.name, r.stakeCents]));
+    // The Thread: two records of one person (one email) each with an open step are one line, the other step inside it.
+    const mk = async n => (await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,'Ledger Recheck Five',$3,'system:test','Test') RETURNING id`, [`d_lr5_${n}_${ORG}`, ORG, n === 1 ? "recheck.five@fleet.invalid" : " Recheck.Five@Fleet.invalid "]))[0].id;
+    const a = await mk(1), b = await mk(2);
+    for (const [id, day] of [[a, "2026-10-28"], [b, "2026-10-29"]]) await api("POST", `/donors/${encodeURIComponent(id)}/threads`, tok, { label: "Call them", due: day });
+    const th = (await api("GET", "/threads?scope=all&cap=200", tok)).body || {};
+    const lines = (th.list || []).filter(t => t.donorId === a || t.donorId === b);
+    ok("§11b the Thread is one line per person: two records sharing an email are one line, the other record's step inside it",
+      lines.length === 1 && (lines[0].moreSteps || []).length >= 1, lines.map(t => [t.donorId, t.nextStep && t.nextStep.due, (t.moreSteps || []).length]));
+  }
+
   // ONE-MOVE-1: one move and one ask per person on every screen (tests/lib/oneMoveChecks.js)
   await require("./lib/oneMoveChecks").oneMove({ ok, api, q, freshOrg });
 

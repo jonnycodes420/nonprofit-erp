@@ -613,16 +613,18 @@ app.get("/health", (req, res) => res.json(healthBody()));
 // says "unknown" and is left out of the percentage rather than counted as up.
 // The page lives on this same Railway app, so it goes down with it: /health
 // is the endpoint an OUTSIDE monitor should call.
+// FIX-67 item 4: how often is never typed. Each card's `says` is worded with its own measured cadence
+// (server/admin/statusCadence.js: the spacing of its stored runs), or says plainly that it is not known yet.
 const STATUS_SERVICES = [
-  { key: "app", label: "The app", says: "A database read, every minute." },
-  { key: "signin", label: "Sign-in", says: "Accounts readable and a session token signed and verified, every minute." },
+  { key: "app", label: "The app", says: c => `A database read, checked ${c}.` },
+  { key: "signin", label: "Sign-in", says: c => `Accounts readable and a session token signed and verified, checked ${c}.` },
   // HONEST-10 item 1: each sentence says what the check MEASURES, never its result. The result is the check's own
   // stored sentence beside it, so a failing check no longer reads "found no charge without a gift. A charge reached
   // Stripe without a gift."
-  { key: "stripe", label: "Stripe gift sync", says: "Every hour the reconciliation guard compares the last three days of Stripe charges with Steward's gifts; working means every charge has its gift." },
-  { key: "connections", label: "Other connection syncs", says: "Every six hours the sync for PayPal, Square and the other giving sources runs; working means its latest run finished without an error." },
-  { key: "email", label: "Email delivery", says: "Resend is configured and no staff notification is stuck waiting to retry." },
-  { key: "jobs", label: "Background jobs", says: "Every scheduled job ran within its window, and the latest run of each succeeded." },
+  { key: "stripe", label: "Stripe gift sync", says: c => `The reconciliation guard compares the last three days of Stripe charges with Steward's gifts, running ${c}; working means every charge has its gift.` },
+  { key: "connections", label: "Other connection syncs", says: c => `The sync for PayPal, Square and the other giving sources runs ${c}; working means its latest run finished without an error.` },
+  { key: "email", label: "Email delivery", says: c => `Resend is configured and no staff notification is stuck waiting to retry, checked ${c}.` },
+  { key: "jobs", label: "Background jobs", says: c => `Every scheduled job ran within its window, and the latest run of each succeeded, checked ${c}.` },
 ];
 // SPLIT-2 end
 __share({ STATUS_SERVICES });
@@ -664,6 +666,10 @@ app.post("/admin/number-checks/run", requireAuth, requireSuperAdmin, wrap(async 
 // stored checks (and the date it starts from), and the incidents.
 app.get("/status/summary", wrap(async (req, res) => {
   const services = [];
+  // FIX-67 item 4: each card's cadence, measured from its stored runs, and the checks' own spacing for the page's lede.
+  const CAD = require("../admin/statusCadence");
+  const cadence = await CAD.readCadences(query, STATUS_SERVICES.map(s => s.key));
+  const cadenceSays = k => CAD.cadenceWords(cadence[k]) || CAD.UNMEASURED;
   for (const s of STATUS_SERVICES) {
     const [latest] = await query(`SELECT state, detail, checked_at FROM status_checks WHERE service=? ORDER BY checked_at DESC LIMIT 1`, [s.key]);
     const days = await query(
@@ -671,6 +677,7 @@ app.get("/status/summary", wrap(async (req, res) => {
               COUNT(*) FILTER (WHERE state <> 'unknown')::int AS measured,
               COUNT(*) FILTER (WHERE state IN ('up', 'quiet'))::int AS up,   -- HONEST-9 item 3: quiet ran and passed
               COUNT(*) FILTER (WHERE state = 'down')::int AS down,
+              COUNT(*) FILTER (WHERE state = 'quiet')::int AS quiet,   -- FIX-67 item 4: said on the bar, by the one rule
               COUNT(*)::int AS stored   -- HONEST-10 item 1: stored but unmeasured is not "no checks stored"
          FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '90 days' GROUP BY 1 ORDER BY 1`, [s.key]);
     // HONEST-10 item 1: what the checks that did NOT find it working said, by day, for the card's dip sentences.
@@ -682,7 +689,7 @@ app.get("/status/summary", wrap(async (req, res) => {
                                         (SELECT MIN(checked_at) FROM status_checks WHERE service=?) AS first_checked
                                    FROM status_checks WHERE service=? AND state <> 'unknown'`, [s.key, s.key]);
     const measured = days.reduce((a, d) => a + d.measured, 0), up = days.reduce((a, d) => a + d.up, 0);
-    services.push({ ...s, state: latest?.state || "unknown", detail: latest?.detail || null, checkedAt: latest?.checked_at || null,
+    services.push({ ...s, says: s.says(cadenceSays(s.key)), cadence: CAD.cadenceWords(cadence[s.key]), state: latest?.state || "unknown", detail: latest?.detail || null, checkedAt: latest?.checked_at || null,
       days, causes, uptime: measured ? Math.floor((up / measured) * 10000) / 100 : null, measuredChecks: measured,
       since: first?.since || null, lastMeasuredAt: first?.last_measured || null, firstCheckedAt: first?.first_checked || null });
   }
@@ -697,6 +704,8 @@ app.get("/status/summary", wrap(async (req, res) => {
     s.gap = SH.serviceGapSentence(s, lastDay);
     s.dips = DIPS.dipsOf(s.days, s.causes, { lastDay });   // HONEST-10 item 1: every dip says why
     for (const d of s.days) d.words = DIPS.barWords(d);    // HONEST-12 item 3: the bar's words, from the rule the dips read
+    // FIX-67 item 4: a card with a quiet day, or a day that measured nothing, says the page's one rule for them.
+    s.dayRule = s.days.some(d => Number(d.quiet || 0) > 0 || (Number(d.stored || 0) > 0 && !d.measured)) ? CAD.DAY_RULE : null;
     delete s.causes;
   }
   SH.markSilent(services, Date.now());   // SAFE-3 item 1: nothing measured in over a day is "Silent for N days"
@@ -708,7 +717,10 @@ app.get("/status/summary", wrap(async (req, res) => {
   const heartbeat = SH.heartbeatOf(lastCheckedAt, Date.now());   // HONEST-8 item 1: no check stored in two hours is said first
   res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay, { heartbeat }), lastDay, lastCheckedAt, heartbeat,
     checksBegan: SH.firstOfAll(services),
-    sentence: "Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check. A check that ran and passed with nothing to measure is quiet, and counts as working; a check that could not run is left out." });
+    // FIX-67 item 4: the page's lede says the checks' measured spacing (the app's own stored checks), never "every minute".
+    checksCadence: CAD.cadenceWords(cadence.app),
+    dayRule: CAD.DAY_RULE,
+    sentence: `Each bar is one day. The percentage is the share of checks that found the service working, counted from the first stored check. ${CAD.DAY_RULE}` });
 }));
 // SPLIT-2 end
 // SPLIT-2 server.js piece 269

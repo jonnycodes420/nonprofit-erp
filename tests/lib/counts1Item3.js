@@ -167,7 +167,7 @@ async function checkItem3(ctx) {
   {
     const old = await person("Philippa Greaves"), last = await person("Anselm Rook");
     await gift(old, 250, civilPlusDays(-3 * 365));      // gave three years ago only: both lists
-    await gift(last, 120, civilPlusDays(-430));          // gave last year only: the report's SYBUNT, not the starter's
+    await gift(last, 120, civilPlusDays(-430));          // gave last year only: LYBUNT, on neither SYBUNT (FIX-67)
     fails.push(...await countsItem3Diffs(token, { only: ["sybunt"] }));
   }
 

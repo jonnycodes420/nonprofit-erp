@@ -315,7 +315,7 @@ async function reportByGroup(orgId, p) {
 }
 
 // LYBUNT = gift in the prior year, none in the selected year.
-// SYBUNT = any gift ever before the selected year, none in the selected year.
+// SYBUNT = a gift before the prior year, none in the prior year or the selected one (FIX-67 item 1).
 // Both predicates live here in SQL and nowhere else.
 // GROUPS-2: the predicate on its own, for a person alias, so a Groups starter
 // ("Gave last year, not yet this year") is this list and never a second guess.
@@ -339,7 +339,7 @@ async function reportBuntList(orgId, p, kind) {
   const B = NUMBERS.bunt;
   const fast = kind === "lybunt" && B.samePrior(cur, prior) ? B.lybuntSet(orgId, cur, prior) : null;
   // LOAD-2: SYBUNT set-wise too (bunt.js sybuntSet), and Lifetime added up once for the list (lifetime.js LIFETIME_SET).
-  const syb = kind === "sybunt" ? B.sybuntSet(orgId, cur) : null;
+  const syb = kind === "sybunt" ? B.sybuntSet(orgId, cur, prior) : null;
   const rows = syb ? await query(
     `SELECT d.id, d.name, d.email, d.assigned_to_name,
             ROUND(${NUMBERS.lifetime.LIFETIME_JOINED("d")}, 2) AS total_giving,

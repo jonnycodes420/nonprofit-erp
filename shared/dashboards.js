@@ -22,6 +22,8 @@
 // used to guess from magnitude (over a thousand, treat as money), which put a
 // bare "500" directly under "$5,000" in the same column. A value's kind is
 // declared, never inferred from how big it happens to be.
+import { RETENTION_WORDS } from "./retentionWords.js";   // FIX-67 item 2: retention's one sentence
+
 export const DASHBOARDS = [
   {
     key: "board",
@@ -54,7 +56,7 @@ export const DASHBOARDS = [
       { key: "retentionRate", label: "Retention", kind: "percent",
         // NUMBERS-2: computeRetentionRate's number, which Home and the
         // snapshots share: the org's fiscal years (figureSources RETENTION_WORDS).
-        definition: "Retention, the Fundraising Effectiveness Project measure: of the people who gave last fiscal year (your organization's own year), the share who have given again this fiscal year. Blank until there is enough history for the number to mean anything, with the day it will appear." },
+        definition: `${RETENTION_WORDS} Blank until there is enough history for the number to mean anything, with the day it will appear.` },
       { key: "byDesignation", rowsAre: "money", label: "Giving by designation", kind: "breakdown",
         definition: "This year's gifts grouped by the fund or program they were given to. Gifts with no designation are counted as unrestricted." },
       // FIX-2 A — "Monthly gifts giving" was not English. It was never composed

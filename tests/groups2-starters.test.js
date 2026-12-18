@@ -22,7 +22,7 @@
 // HOW IT WOULD GO RED (proven before it was trusted, see the PR):
 //   · on main there is no /groups/starters → every section;
 //   · drop `solicitable` from the asking starters → §3 "left out of the group";
-//   · use Reports' wider SYBUNT unchanged → §1 "SYBUNT = Reports' SYBUNT minus LYBUNT".
+//   · use a SYBUNT of its own → §1 "SYBUNT = Reports' SYBUNT" (FIX-67: one rule, no LYBUNT person on it).
 
 const fs = require("fs");
 const path = require("path");
@@ -106,7 +106,8 @@ const figureCount = b => Number(b && (b.value ?? b.count ?? (b.figure && b.figur
   const sy = await api("GET", "/reports/sybunt", T);
   const lyN = ly.body.rows.length, syN = sy.body.rows.length;
   ok("§1 LYBUNT starter + those it leaves out = Reports' LYBUNT", S.lybunt && S.lybunt.count + S.lybunt.leftOut === lyN, { starter: S.lybunt, reports: lyN });
-  ok("§1 SYBUNT starter + those it leaves out = Reports' SYBUNT minus LYBUNT", S.sybunt && S.sybunt.count + S.sybunt.leftOut === syN - lyN, { starter: S.sybunt, reports: syN, lyN });
+  // FIX-67 item 1: Reports' SYBUNT leaves out last year's givers itself, so the starter is the report, less who may not be asked.
+  ok("§1 SYBUNT starter + those it leaves out = Reports' SYBUNT", S.sybunt && S.sybunt.count + S.sybunt.leftOut === syN, { starter: S.sybunt, reports: syN, lyN });
   const cur = ly.body.currentPeriod;
   const fresh = await api("GET", `/figures/givers/rows?from=${cur.from}&to=${cur.to}&first=new`, T);
   const freshN = figureCount(fresh.body);

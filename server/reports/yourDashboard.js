@@ -26,11 +26,13 @@ const TAB = {
   giving: { title: "Giving this year against last", opens: "giving-summary", path: () => "/reports/giving-summary?yearMode=fiscal",
     description: "Every gift this fiscal year, beside the same days of last year.",
     pick: d => [fig(d.figures && d.figures.total, "Giving this fiscal year", "money"), fig(d.comparison, d.comparison ? d.comparison.label : "Same point last year", "money")] },
-  retention: { title: "Retention", opens: "retention", path: () => "/reports/retention?yearMode=fiscal",
-    description: "Of last year's donors, the share who gave again this year.",
-    pick: d => { const r = [...(d.rows || [])].reverse().find(x => x.retentionRate !== null);
-      return r ? [fig(r.figures && r.figures.retentionRate, `Retention, ${r.label}`, "percent")]
-        : [{ label: "Retention", kind: "percent", value: null, blank: "Not enough giving history yet to compute retention." }]; } },
+  // FIX-67 item 2 (F3): the tile is THE retention figure, the Board's (`retention`, this fiscal year so far,
+  // shared/numbers/retention.js), with its one sentence. It showed the Retention report's last COMPLETED
+  // year ("Retention, FY 2025-26 85%") under words about this year, beside the Board's 48%.
+  retention: { title: "Retention", opens: "retention", path: () => "/figures/retention/rows?pageSize=1",
+    description: "Of last fiscal year's donors, the share who have given again this fiscal year so far.",
+    pick: d => [fig({ value: d.value === undefined ? null : d.value, source: { key: "retention", params: {} }, definition: d.sentence || null, blank: d.blank || null },
+      "Retention this fiscal year so far", "percent")] },
   lybunt: { title: "LYBUNT", opens: "lybunt", path: fy => `/reports/lybunt?year=${fy}&yearMode=fiscal`,
     description: "People who gave last year and have not yet given this year.",
     pick: d => [fig(d.figures && d.figures.people, "Gave last year, not yet this year", "count"), fig(d.figures && d.figures.atStake, "Last year's giving at stake", "money")] },

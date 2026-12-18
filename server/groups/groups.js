@@ -385,14 +385,8 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
       if (!["lybunt", "sybunt"].includes(String(q.bunt))) return { badStatus: true };
       const b = RH.buntPredicate(String(q.bunt), cur, prior, "donors");
       where.push(b.sql); params.push(...b.args);
-      // Reports' SYBUNT is "gave before this year, nothing this year", which
-      // holds every LYBUNT person too. The starter is the usual SYBUNT: that
-      // list without anyone who gave last year (Reports' SYBUNT minus LYBUNT).
-      if (q.bunt === "sybunt") {
-        // TRUTH-2: "gave last year" is a gift (shared/numbers/money GIFT), as in bunt.js
-        where.push(`NOT EXISTS (SELECT 1 FROM gifts gy WHERE gy.org_id = donors.org_id AND gy.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("gy")} AND gy.date >= ? AND gy.date <= ?)`);
-        params.push(prior.from, prior.to);
-      }
+      // FIX-67 item 1: Reports' SYBUNT leaves out last year's givers itself
+      // (bunt.js), so the starter is that list, with no second rule here.
     }
     // The giving summary's "new" (figureSources givers, first: new).
     if (q.firstGiftThisYear === "1") {

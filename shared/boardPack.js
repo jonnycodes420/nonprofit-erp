@@ -29,6 +29,8 @@
 
 // A schedule runs monthly or quarterly. Nothing else: a board meets on one of
 // those two rhythms, and a weekly board pack is a thing nobody asked for.
+import { RETENTION_WORDS } from "./retentionWords.js";   // FIX-67 item 2: retention's one sentence
+
 export const PACK_FREQUENCIES = ["monthly", "quarterly"];
 // The period each frequency reports on: the last COMPLETE one, through
 // orgPeriodBounds(org, PACK_PERIOD[freq], -1). A pack sent on the 5th is about
@@ -100,7 +102,7 @@ export const PACK_SECTIONS = [
           ...(w.filters && w.filters.fund ? { fund: w.filters.fund } : {}),
           ...(w.filters && w.filters.campaign ? { campaign: w.filters.campaign } : {}) } }) },
       { key: "retentionRate", label: "Retention", kind: "percent",
-        definition: "Retention, the Fundraising Effectiveness Project measure: of the people who gave last fiscal year (your organization's own year), the share who have given again this fiscal year. It does not move with the period this pack covers. Blank until there is enough history for the number to mean anything.",
+        definition: `${RETENTION_WORDS} It does not move with the period this pack covers. Blank until there is enough history for the number to mean anything.`,
         source: () => ({ key: "retention", params: {} }) },
     ],
   },

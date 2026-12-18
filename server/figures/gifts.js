@@ -123,7 +123,8 @@ module.exports = [
   },
   // REPORTS-4 · LYBUNT and SYBUNT, the predicates Reports used, moved here so
   // the list and its count are one definition. LYBUNT: gave in the prior year,
-  // not in this one. SYBUNT: gave some year before this one, not in this one.
+  // not in this one. SYBUNT: gave some year before the prior one, nothing in
+  // the prior year or this one (FIX-67 item 1: nobody is on both lists).
   // Each row's amount is what the person gave in the prior year, so the total
   // is the prior-year giving at stake.
   bunt: {
@@ -131,7 +132,7 @@ module.exports = [
     measure: p => p.measure || "count",
     params: { kind: "word:required", from: "date:required", to: "date:required", prevFrom: "date:required", prevTo: "date:required", measure: "measure" },
     sentence: (p, dd) => p.kind === "sybunt"
-      ? `Everyone who gave before ${dd(p.from)} and has given nothing dated ${dd(p.from)} to ${dd(p.to)}. The amount is what they gave in the last year they gave, a year as this report counts years.`
+      ? `Everyone who gave before ${dd(p.prevFrom)} and has given nothing dated ${dd(p.prevFrom)} to ${dd(p.to)}, so nobody who gave last year (they are LYBUNT). The amount is what they gave in the last year they gave, a year as this report counts years.`
       : `Everyone who gave ${dd(p.prevFrom)} to ${dd(p.prevTo)} and has given nothing dated ${dd(p.from)} to ${dd(p.to)}. The amount is what they gave in that earlier year.`,
     sql: (orgId, p) => {
       if (!["lybunt", "sybunt"].includes(p.kind)) throw new FigureParamError("kind is lybunt or sybunt.");
@@ -154,7 +155,7 @@ module.exports = [
       }
       // LOAD-2: SYBUNT set-wise, the report's own rows' form (bunt.js sybuntSet).
       if (p.kind === "sybunt") {
-        const S = BU.sybuntSet(orgId, cur);
+        const S = BU.sybuntSet(orgId, cur, prior);
         return {
           sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, d.last_gift_date AS date,
                        ROUND(COALESCE(ga.ly_sum, 0)::numeric, 2) AS amount,

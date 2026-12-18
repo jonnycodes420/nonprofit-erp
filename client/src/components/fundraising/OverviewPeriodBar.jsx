@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { readStored } from "../../lib/storedAsk";
 import { T } from "../shared";
-import { population, unitWords } from "../../../../shared/populationWords.js";   // DEFINE-1
+import { population, populationSentence, unitWords } from "../../../../shared/populationWords.js";   // DEFINE-1; FIX-67: in the chip's own years
 import DateInput from "../inputs/LazyDateInput";   // the one shared date box (POLISH-6)
 const LINK = { background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer", textDecoration: "underline dotted" };   // NUMBERS-8 item 4
 
@@ -80,7 +80,7 @@ export function OverviewPeriodBar({ overview, onPicked, onNavigate, periodState 
           <span style={{ color: T.ink3 }}>{`not yet in ${overview.periodLabel}`}</span>
         </span>
       )}
-      {lybunt && <span data-testid="fr-lybunt-sentence" style={{ flexBasis: "100%", fontSize: 12, color: T.ink3, textAlign: "right" }}>{population("lybunt").sentence}</span>}
+      {lybunt && <span data-testid="fr-lybunt-sentence" style={{ flexBasis: "100%", fontSize: 12, color: T.ink3, textAlign: "right" }}>{populationSentence("lybunt", fiscal ? "fiscal" : "calendar")}</span>}
     </div>
   );
 }

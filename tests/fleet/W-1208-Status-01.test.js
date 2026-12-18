@@ -85,4 +85,41 @@ run(async () => {
   ok("HONEST-12: every stored day on every card carries its bar's words", s.status === 200 && s.body.services.every(x => (x.days || []).every(d => typeof d.words === "string" && d.words)),
     s.body && s.body.services && s.body.services.map(x => [x.key, (x.days || []).slice(-2)]));
   ok("every card carries its dip sentences (an array, maybe empty)", s.status === 200 && s.body.services.every(x => Array.isArray(x.dips)), s.body && s.body.services && s.body.services.map(x => [x.key, x.dips]));
+  // FIX-67 item 4 (FIX-67-F7, Jarvis 17 to 18 Dec): "/status says checked every minute while its own stored counts say
+  // about 2,880 a day" (every 30 seconds: the web and the worker each store a round a minute), and the Stripe card said
+  // "every hour" over a guard that runs every 20 minutes. Each cadence is now measured from the stored runs
+  // (server/admin/statusCadence.js). Red on main: no statusCadence module, the lede typed "every minute", the cards
+  // typed "every minute" / "Every hour" / "Every six hours".
+  const fs = require("fs");
+  const cadFile = path.join(ROOT, "server", "admin", "statusCadence.js");
+  ok("FIX-67: the cadence module exists", fs.existsSync(cadFile));
+  if (fs.existsSync(cadFile)) {
+    const C = require(cadFile);
+    const at = (n, sec) => Array.from({ length: n }, (_, i) => new Date(Date.parse("2026-12-17T00:00:00Z") + i * sec * 1000).toISOString());
+    ok("FIX-67: 2,880 checks a day reads as about every 30 seconds", C.cadenceWords(C.cadenceOf(at(2880, 30))) === "about every 30 seconds", C.cadenceWords(C.cadenceOf(at(2880, 30))));
+    ok("FIX-67: one a minute is about every minute; 20 minutes and six hours are said as they are",
+      C.cadenceWords(C.cadenceOf(at(10, 60))) === "about every minute" && C.cadenceWords(C.cadenceOf(at(5, 1200))) === "about every 20 minutes"
+      && C.cadenceWords(C.cadenceOf(at(5, 6 * 3600))) === "about every 6 hours" && C.cadenceWords(C.cadenceOf(at(5, 3600))) === "about every hour");
+    ok("FIX-67: a missed run does not move the middle gap", C.cadenceWords(C.cadenceOf([...at(6, 1200)].filter((_, i) => i !== 3))) === "about every 20 minutes");
+    ok("FIX-67: fewer than three runs is not a cadence", C.cadenceOf(at(2, 30)) === null && C.cadenceWords(null) === null);
+  }
+  const RMARK = "FIX-67 fleet test: cadence.";
+  await q(`INSERT INTO status_checks (service, state, detail, checked_at) SELECT 'app', 'up', $1, NOW() + INTERVAL '1 hour' - (n * INTERVAL '30 seconds') FROM generate_series(0, 7) n`, [RMARK]);
+  await q(`INSERT INTO tick_log (id, name, started_at, finished_at, ok, detail) SELECT 'tick_fix67_' || n, 'reconcileStripeVsGifts', NOW() + INTERVAL '2 days' - (n * INTERVAL '20 minutes'), NOW() + INTERVAL '2 days' - (n * INTERVAL '20 minutes'), TRUE, $1 FROM generate_series(0, 5) n`, [RMARK]);
+  const c = await api("GET", "/status/summary").finally(async () => {
+    await q(`DELETE FROM status_checks WHERE detail = $1`, [RMARK]);
+    await q(`DELETE FROM tick_log WHERE detail = $1`, [RMARK]);
+  });
+  const cby = k => (c.body && c.body.services || []).find(x => x.key === k) || {};
+  ok("FIX-67: the page's lede reads the checks' measured spacing", c.body && c.body.checksCadence === "about every 30 seconds", c.body && c.body.checksCadence);
+  ok("FIX-67: the app card says how often it was checked, from its stored checks", /checked about every 30 seconds\./.test(cby("app").says || ""), cby("app").says);
+  ok("FIX-67: the Stripe card says the guard's real cadence, never a typed 'every hour'",
+    /running about every 20 minutes/.test(cby("stripe").says || "") && !/every hour|every minute/i.test(cby("stripe").says || ""), cby("stripe").says);
+  ok("FIX-67: no card types a cadence", (c.body && c.body.services || []).every(x => !/every minute|Every hour|Every six hours/.test(x.says || "")), (c.body && c.body.services || []).map(x => x.says));
+  const leSrc = fs.readFileSync(path.join(ROOT, "client", "src", "marketing", "pages", "trust.jsx"), "utf8");
+  ok("FIX-67: the /status page types no cadence of its own", !/checked every minute/.test(leSrc) && /checksCadence/.test(leSrc));
+  ok("FIX-67: the footer and the cards say quiet and unmeasured days by one sentence",
+    !!(c.body && c.body.dayRule) && (c.body.sentence || "").includes(c.body.dayRule)
+    && (c.body.services || []).every(x => x.dayRule == null || x.dayRule === c.body.dayRule)
+    && /dayRule/.test(leSrc), c.body && [c.body.sentence, c.body.dayRule]);
 });

@@ -108,6 +108,8 @@ export function Row({ r, first, indent }) {
       <span style={{ fontSize: 13.5, color: T.ink, fontWeight: r.group ? 700 : 400, minWidth: 0, overflowWrap: "anywhere" }}>
         {r.label}{r.definition ? <Def text={r.definition} /> : null}
         {r.whenLabel ? <span style={{ color: T.ink3 }}> · due {r.whenLabel}</span> : null}
+        {/* FIX-67 item 2: a designation's restriction, from the fund's own setting */}
+        {r.note ? <span data-testid="dash-row-note" style={{ display: "block", fontSize: 12, color: T.ink3, fontWeight: 400 }}>{r.note}</span> : null}
       </span>
       <span style={{ fontSize: 14, color: T.ink, flexShrink: 0 }}>
         <Figure variant="cell" figureKey={r.key || r.label} value={r.value} kind={r.kind || "count"} label={r.label}

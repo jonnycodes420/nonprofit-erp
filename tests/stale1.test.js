@@ -17,7 +17,7 @@
 //   §6 a grant payment: the grant's Received, the Grants board and the
 //      funder's profile
 //   §7 an import undone: the Everyone count
-//   §8 the cost: opening Home and recording one gift there makes at most (FRESH-4: 16)
+//   §8 the cost: opening Home and recording one gift there makes at most (FRESH-4: 16; FIX-67: 17, the five)
 //      MAX_EXTRA requests beyond the gift itself, in the next five seconds
 //   §9 the worker: a change only the server made (no browser write) reaches
 //      the screen on the bell's next poll, with no request added
@@ -46,7 +46,9 @@ const optional = f => { try { return require(f); } catch { return null; } };
 // FRESH-4 item 2: any write re-reads every surface on screen, not only the ones its kinds name. One gift
 // on Home was 6 to 8 re-reads; it is 15 now (each figure, the Thread, the deck, the bell and the worker's
 // thank-you draft heard after it, once each). The cap is that, plus one.
-const MAX_EXTRA = Number(process.env.STALE1_MAX_EXTRA || 16);
+// FIX-67 item 3: 17. This week's five became a live surface (Jarvis: Undo and Reopen needed a reload), and under FRESH-4
+// every write re-reads every live surface on screen, so a gift on Home adds exactly one read: GET /home/five.
+const MAX_EXTRA = Number(process.env.STALE1_MAX_EXTRA || 17);
 const WAIT = 12000;
 
 async function freshOrg() {
