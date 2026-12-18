@@ -1,6 +1,6 @@
 // client/src/lib/majorGiftsTab.js · ASKS-1 item 2. MAJOR GIFTS HAS ITS OWN PLACE.
 //
-// Allie (Justin's Place), 10 Nov, could not find Major Gifts: it was a part
+// Allie (a pilot equine center), 10 Nov, could not find Major Gifts: it was a part
 // three levels down, Fundraising → Major gifts → Top 100. It is a rail entry
 // now, under Raise between Fundraising and Events, for admins and staff with
 // the major gifts permission (prospect.canSee, read live from GET /me), and it
@@ -27,7 +27,7 @@ export function mgView(id) { return IDS.has(id) ? id : MG_DEFAULT; }
 
 // NAV-1 (menu, 10 Nov) · THE TABS THIS ORG SHOWS. An org setting ("Major
 // Gifts shows", Settings → Major gifts, or super-admin → Organizations), never
-// an org id: Justin's Place wanted Top 100 alone. `views` is the org's list
+// an org id: a pilot equine center wanted Top 100 alone. `views` is the org's list
 // (all four when unset); anything else asked for opens the first one shown.
 export function mgShownViews(views) {
   const want = new Set(Array.isArray(views) && views.length ? views : MG_VIEWS.map(v => v.id));

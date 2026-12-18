@@ -4,7 +4,7 @@
 build's branch is `onboard-1-paper`.)
 
 **Why.** A customer counts when they are billing, and two orgs that were already using Steward (CKRH, the
-Jessamine County Food Pantry) had no signed agreement and no card. BUILD-90's close link makes a NEW org, so it
+a pilot food pantry) had no signed agreement and no card. BUILD-90's close link makes a NEW org, so it
 could not finish the paper for an org that exists. And once a file came in, nothing proved to the customer that
 it had arrived whole.
 

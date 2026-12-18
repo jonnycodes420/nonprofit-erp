@@ -287,7 +287,7 @@ async function main() {
     ok("§4 Keep as gift: recorded, the row stays a gift and leaves the card", keep.status === 200 && !!(await giftRow())
        && !(card(await get(), "review") || { items: [] }).items.some(x => x.giftId === it.giftId), keep.status);
   }
-  // ── §4 Partly a gift (HOME-3, Justin's Place 27 Oct) ──────────────────────
+  // ── §4 Partly a gift (HOME-3, a pilot equine center 27 Oct) ──────────────────────
   // A sponsorship with two tickets, an auction item bought above its value:
   // mostly a gift. Only the value received leaves giving and becomes Finance
   // revenue; the receipt and the letter say what was received; Undo restores

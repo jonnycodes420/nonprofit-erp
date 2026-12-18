@@ -1,6 +1,6 @@
 ## EVENTS-3 · An event counts the way the guest list does: parties first, people under them (2026-11-01)
 
-Justin's Place's Finding Joy list has 443 rows, a couple who came together one row; Steward counted each person, so
+a pilot equine center's Finding Joy list has 443 rows, a couple who came together one row; Steward counted each person, so
 the event page said 252 came where her spreadsheet said 172 (149 gave against 104, 130 came without a gift against
 95). FIX-60 decided an event counts giving units. (1) `shared/numbers/events.js`: `eventFigures` groups every list by
 party (`COALESCE(household_id, donor id)`, a walk-in by its guest row) and says the people beside it; the guest

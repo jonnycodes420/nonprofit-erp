@@ -1,4 +1,4 @@
-// client/src/lib/completeTask.js · FLOWS-17 item 2 (Justin's Place, a paying customer).
+// client/src/lib/completeTask.js · FLOWS-17 item 2 (a pilot equine center, a paying customer).
 // ONE WAY TO TICK A TASK, WHEREVER IT IS SHOWN.
 //
 // Allie: "I keep coming to this screen and want to … check box on this screen to mark it as

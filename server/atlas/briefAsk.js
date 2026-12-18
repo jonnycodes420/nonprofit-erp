@@ -5,8 +5,8 @@
 // does not say 'No conversation logged' when none exists." On staging (26 Nov)
 // "Brief me on Fenwick Holdings, Inc." said "I couldn't find Fenwick Holdings"
 // (the reader stopped at the comma), "Brief on …" was a can't-read, and
-// "Prep me for my call with Hester Vanderpool" looked for a person called "my
-// call with Hester Vanderpool".
+// "Prep me for my call with Hester Valdane" looked for a person called "my
+// call with Hester Valdane".
 //
 //   read      the brief's words in any of their shapes, and the name matched
 //             against every name on file, longest first, punctuation and case

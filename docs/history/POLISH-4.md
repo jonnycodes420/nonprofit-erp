@@ -1,7 +1,7 @@
 ## POLISH-4 · The P3 sweep, greetings once, and Re-engage that tells the truth (2026-11-02)
 
 **Why.** `docs/defects.md` held 40 P3s (the brief counted 35): nothing wrong with a number, all of
-them the reason Steward read "works" rather than "made with care". And on Justin's Place, Re-engage
+them the reason Steward read "works" rather than "made with care". And on a pilot equine center, Re-engage
 (120 people, $163,244) held people who had pledged at this year's dinner and businesses whose owner
 gave this year: a P1, because Re-engage is a list of people to ask.
 

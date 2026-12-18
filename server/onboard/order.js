@@ -252,7 +252,7 @@ function snapshotText(s) {
   return rows.join("\n\n");
 }
 
-// "Signed by Sarah Fishback on Nov 24, 2026 at 11:14 PM ET." Always Eastern, as the brief says.
+// "Signed by the first customer's director on Nov 24, 2026 at 11:14 PM ET." Always Eastern, as the brief says.
 function signedStamp(name, at) {
   const d = new Date(at);
   const day = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });

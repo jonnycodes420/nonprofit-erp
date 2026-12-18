@@ -743,7 +743,7 @@ async function main() {
     if (made.body && made.body.id) await q("DELETE FROM setup_runs WHERE org_id=$1 AND id=$2", [ORG, made.body.id]);
   }
 
-  // §10 (HOME-3) (Justin's Place, 27 Oct): the gift file, then the dinner file
+  // §10 (HOME-3) (a pilot equine center, 27 Oct): the gift file, then the dinner file
   // answered as the Finding Joy Dinner on Oct 22, into a fresh org.
   await homeThree();
 

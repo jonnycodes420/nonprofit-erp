@@ -27,7 +27,7 @@
   before setup: sign in as director@riverbend.demo / demo-riverbend-2026, open Setup, give it the two files from
   `<API>/demo-site/riverbend/riverbend-salesforce-contacts.csv` and `…-donations.csv`, and the website
   `<API>/demo-site/riverbend/`. A re-seed puts it back to before setup. Same command as the earlier re-seeds.
-- **ONBOARD-1: one real Salesforce Contacts + Donations pair (CKRH or Justin's Place) would retire the guesses** in
+- **ONBOARD-1: one real Salesforce Contacts + Donations pair (CKRH or a pilot equine center) would retire the guesses** in
   `shared/setupFiles.js` (Contact ID on the gift report, "General Accounting Unit" as the fund). Until then setup is
   checked against the hand-built fixture only.
 - **CLIENT-SAFE-1: re-seed so Meadowbrook Riding Center exists for the privacy-mode demo** (director@meadowbrook.demo /

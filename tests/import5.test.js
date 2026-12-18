@@ -1,6 +1,6 @@
 // tests/import5.test.js: IMPORT-5. DATES ARE ASKED, NEVER INVENTED; THE GUESTS
 // WHO CAME AND DIDN'T GIVE; THE OPEN PLEDGE UP FRONT. Guards money and donor
-// data: on Justin's Place the dinner's date was optional, so 63 gifts landed
+// data: on a pilot equine center the dinner's date was optional, so 63 gifts landed
 // "No date" and 43 pledges were due from the day of the import (a made-up day).
 //
 //   §1 the dinner file (real-shaped, no dates): Import waits for the event's

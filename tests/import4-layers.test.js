@@ -132,7 +132,7 @@ async function numbersCheck(org) {
 async function combined() {
   const ORG = "org_import4c";
   const E = EXPECTED["Finding_Joy_Combined.xlsx"];
-  const tok = await freshOrg(ORG, "Justin's Place (test)");
+  const tok = await freshOrg(ORG, "a pilot equine center (test)");
   // three of the file's people are already here: by ID, by email, by name
   await q(`INSERT INTO donors (id,org_id,name,email,phone,external_donor_id,stage,status,tags,person_types,created_by,created_by_name) VALUES
            ('d_imp4_byid',$1,'Elliot Thackeray',NULL,'(555) 999-0001','JP-1013','prospect','active','["Gala 2025"]','["donor"]','system:test','test'),
@@ -388,7 +388,7 @@ async function everyFixture(rows) {
 }
 
 // ── import4-comma-couples (IMPORT-5) ──────────────────────────────────────
-// "Alex, Brad Hollins" (Justin's Place's dinner list) is a couple, not "Last,
+// "Alex, Brad Hollins" (a pilot equine center's dinner list) is a couple, not "Last,
 // First". A file reads it as two people in one household; a record already
 // here is only proposed in Data health, fixed on her click, and undone whole.
 async function commaCouples() {

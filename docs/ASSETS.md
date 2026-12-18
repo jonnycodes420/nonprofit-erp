@@ -38,7 +38,7 @@ library or a web search?**
   a derivative of the photograph.
 
 **The exposure today is not hypothetical.** The motif is drawn by
-`orgs.welcome_motif`, and `horse` is set on `org_justinsplace`, which is a
+`orgs.welcome_motif`, and `horse` is set on `the pilot equine org`, which is a
 REAL organisation, not a demo org. The greeting is armed and will draw the
 herd the first time Allie signs in. BUILD-96 deliberately did not disable it —
 her greeting is hers and this build was told not to touch her org — so the
@@ -47,7 +47,7 @@ signs in rather than after.
 
 ## CKRH's logo — `client/src/assets/orgs/ckrh-logo.svg`
 
-**Whose:** Central Kentucky Riding for Hope (Lexington, KY), a Steward customer.
+**Whose:** a pilot riding center (Lexington, KY), a Steward customer.
 **Where from:** downloaded from their own website,
 `https://ckrh.org/wp-content/uploads/2024/01/CKRH-LOGO-01.svg`, on 2026-09-29.
 The file is committed unmodified, which is the step the horse row records as

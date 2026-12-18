@@ -11,7 +11,7 @@
 //     their partner (shared/numbers/lapse.js LINK_LAST).
 // This lists, for one org or every org, the people each change moves, by
 // shape: ids and counts only, never a name or an amount. Run it before Ship:
-// Justin's Place's two should be listed under one of the first three shapes,
+// a pilot equine center's two should be listed under one of the first three shapes,
 // and after Ship, /ops → Check now should read 0 for them.
 //
 // READ ONLY: one READ ONLY session, no --apply, it writes nothing.

@@ -773,7 +773,7 @@ async function caseSleep() {
 // ═════════════════════════════════════════════════════════════════════════
 // CASE 8 · HOME-3 item 4: THE PAGE BEHIND THE IMPORT WINDOW KEEPS UP
 // ═════════════════════════════════════════════════════════════════════════
-// Justin's Place, 27 Oct: after a successful import the Donors page still said
+// a pilot equine center, 27 Oct: after a successful import the Donors page still said
 // "No donors yet" until a reload. The window was closed while the import was
 // still writing (a job on the server), and nothing behind it was told when it
 // finished. Here: an empty org, the real-shaped gift file, the window closed

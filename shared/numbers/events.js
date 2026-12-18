@@ -1,6 +1,6 @@
 // shared/numbers/events.js · EVENTS-3. AN EVENT COUNTS THE WAY THE GUEST LIST DOES.
 //
-// Justin's Place's Finding Joy list has 443 rows, and a couple who came
+// a pilot equine center's Finding Joy list has 443 rows, and a couple who came
 // together is one row. Steward counted each person in a couple, so the event
 // page said 252 came where her own spreadsheet said 172. FIX-60 decided: an
 // event's figures count PARTIES (giving units), as the rest of Steward counts

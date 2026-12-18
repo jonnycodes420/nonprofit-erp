@@ -1,7 +1,7 @@
 // THE PERMANENT MAIL BLOCK (mailBlock.js, 2026-09-24).
 // guards: INV-13 (docs/INVARIANTS.md)
 //
-// hello@justinsplaceky.com must never receive mail from Steward, from any org,
+// hello@pilot-equine.example must never receive mail from Steward, from any org,
 // for any reason, until Jonathan removes it himself. This suite PLANTS sends
 // to it through real routes and asserts nothing leaves:
 //
@@ -28,7 +28,7 @@ const { readSource } = require("../scripts/lib/readSource");
 
 const ORG = "org_mailblock";
 const PW = "loadtest1234";
-const BLOCKED = "hello@justinsplaceky.com";
+const BLOCKED = "hello@pilot-equine.example";
 
 const captured = [];
 function startSink() {
@@ -55,20 +55,20 @@ async function reset() {
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   // A send with no tenant (an invite can be one) logs org_id NULL, so the
   // per-org sweep above cannot clear it. Scratch database only.
-  await q(`DELETE FROM email_log WHERE recipient_domain='justinsplaceky.com'`).catch(() => {});
+  await q(`DELETE FROM email_log WHERE recipient_domain='pilot-equine.example'`).catch(() => {});
 }
 
 (async () => {
   console.log("mail-block");
 
   // ── §1 · the list ────────────────────────────────────────────────────────
-  ok("§1 hello@justinsplaceky.com is on the permanent block list", MB.BLOCKED_ADDRESSES.includes(BLOCKED));
+  ok("§1 hello@pilot-equine.example is on the permanent block list", MB.BLOCKED_ADDRESSES.includes(BLOCKED));
   ok("§1 …and the list cannot be changed at runtime", Object.isFrozen(MB.BLOCKED_ADDRESSES));
 
   // ── §2 · one mailbox, every spelling ─────────────────────────────────────
-  for (const v of [BLOCKED, "Hello@JustinsPlaceKY.com", "  hello@justinsplaceky.com ", "Allie <HELLO@justinsplaceky.com>"])
+  for (const v of [BLOCKED, "Hello@pilot-equine.example", "  hello@pilot-equine.example ", "Allie <HELLO@pilot-equine.example>"])
     ok(`§2 "${v}" is blocked`, MB.isBlockedAddress(v));
-  ok("§2 a different address at the same domain is not", !MB.isBlockedAddress("allie@justinsplaceky.com"));
+  ok("§2 a different address at the same domain is not", !MB.isBlockedAddress("allie@pilot-equine.example"));
   ok("§2 a copy is a send: bcc blocks the message", MB.blockedRecipientIn({ to: "a@example.org", bcc: [BLOCKED] }) === BLOCKED);
 
   // ── §3 · every exit checks it ────────────────────────────────────────────
@@ -100,27 +100,27 @@ async function reset() {
   const tok = await login("mb-admin@example.org");
 
   // ── §4 · a staff invite ──────────────────────────────────────────────────
-  await api("POST", "/auth/invite", tok, { email: "Hello@JustinsPlaceKY.com", role: "staff" });
+  await api("POST", "/auth/invite", tok, { email: "Hello@pilot-equine.example", role: "staff" });
   await api("POST", "/auth/invite", tok, { email: "control@example.org", role: "staff" });
   await settle();
   ok("§4 the control invite arrived (the sink is listening)", sentTo("control@example.org"), captured.map(recipientsOf));
-  ok("§4 NOTHING reached hello@justinsplaceky.com from the invite", !sentTo(BLOCKED));
+  ok("§4 NOTHING reached hello@pilot-equine.example from the invite", !sentTo(BLOCKED));
 
   // ── §5 · a donor receipt ─────────────────────────────────────────────────
   // Counted from HERE, so this leg proves the DONOR GATE on its own: with the
   // client-proxy check planted off, donorMailDecision must still refuse it.
   captured.length = 0;
-  await q(`INSERT INTO donors (id,org_id,name,email,stage) VALUES ('d_mailblock',$1,'Justin''s Place','hello@justinsplaceky.com','prospect')`, [ORG]);
+  await q(`INSERT INTO donors (id,org_id,name,email,stage) VALUES ('d_mailblock',$1,'Justin''s Place','hello@pilot-equine.example','prospect')`, [ORG]);
   const g = await api("POST", "/donors/d_mailblock/gifts", tok, { amount: 50, date: "2026-09-01", idempotencyKey: "mailblock-g1" });
   const giftId = g.body && (g.body.id || (g.body.gift && g.body.gift.id));
   await api("POST", `/gifts/${giftId}/receipt`, tok, { send: true });
   await settle();
-  ok("§5 NOTHING reached hello@justinsplaceky.com from the receipt", !sentTo(BLOCKED), captured.map(recipientsOf));
+  ok("§5 NOTHING reached hello@pilot-equine.example from the receipt", !sentTo(BLOCKED), captured.map(recipientsOf));
 
   // ── §6 · the refusal is on the record ────────────────────────────────────
-  const [row] = await q(`SELECT COUNT(*)::int AS n FROM email_log WHERE recipient_domain='justinsplaceky.com' AND status='blocked'`);
+  const [row] = await q(`SELECT COUNT(*)::int AS n FROM email_log WHERE recipient_domain='pilot-equine.example' AND status='blocked'`);
   ok("§6 the invite's refusal is logged as blocked", row.n >= 1, row);
-  const [sent] = await q(`SELECT COUNT(*)::int AS n FROM email_log WHERE recipient_domain='justinsplaceky.com' AND status='sent'`);
+  const [sent] = await q(`SELECT COUNT(*)::int AS n FROM email_log WHERE recipient_domain='pilot-equine.example' AND status='sent'`);
   ok("§6 and email_log records no send to that domain", sent.n === 0);
 
   await reset();
