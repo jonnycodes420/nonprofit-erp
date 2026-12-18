@@ -20,6 +20,7 @@ import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { visibleSectionIds, isHidden, normalizeLayers } from "../../../../shared/pageLayers.js";
+import AMOUNT from "../../../../shared/numbers/amount.js";
 
 const SERIF = { evening: "'Lora',Georgia,serif", morning: "'Lora',Georgia,serif", bold: "'Lora',Georgia,serif", editorial: "'Crimson Text',Georgia,serif" };
 const P2P_CSS = `
@@ -41,7 +42,8 @@ const P2P_CSS = `
 .lk-p2p .lk-names input{width:17px;height:17px;margin-top:2px;accent-color:var(--lk-act);flex-shrink:0}
 @media (max-width:860px){.lk-p2p .lk-p2pgrid{grid-template-columns:minmax(0,1fr);gap:32px}.lk-p2p .lk-panelcol{order:-1}}
 `;
-const money = n => "$" + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const centsOf = v => Math.max(0, AMOUNT.readAmount(v).cents || 0);   // MONEY-1: the one amount reader
+const money = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 function Photo({ value, className = "", children, width = 1600, testid }) {
   const p = readPicture(value);
@@ -83,8 +85,8 @@ export default function P2PLook({ givingPage, org, fundraiser, impactFor, submit
     "--lk-serif": SERIF[look.key] || SERIF.evening,
   };
   const cover = fundraiser.cover || (fundraiser.imageUrl ? { url: fundraiser.imageUrl } : null) || look.hero || null;
-  const goal = Number(fundraiser.personalGoalAmount) || 0;
-  const raised = Number(fundraiser.raisedAmount) || 0;
+  const goal = centsOf(fundraiser.personalGoalAmount);
+  const raised = centsOf(fundraiser.raisedAmount);
   const pct = goal > 0 ? Math.min(100, Math.round((raised / goal) * 100)) : 0;
   // The form, with the parent page's own bar and donor line taken out: this page's figures are the fundraiser's.
   const formLook = { ...look, truth: { ...truth, bar: null, donorsLine: null } };
@@ -102,7 +104,6 @@ export default function P2PLook({ givingPage, org, fundraiser, impactFor, submit
             <div className="lk-eyebrow" style={{ marginBottom: 14 }}>{givingPage.title || mark.name}</div>
             <h1>{fundraiser.name} is raising money <em>for {givingPage.title || mark.name}.</em></h1>
           </div>
-          {fundraiser.countdown ? <div><p className="lk-lede">{fundraiser.countdown}</p></div> : null}
         </div>
       </Photo>
     ),

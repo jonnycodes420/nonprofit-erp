@@ -98,7 +98,7 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
   const [qrErr, setQrErr] = useState("");
   const qr = async () => {
     setQrErr("");
-    try { await downloadQr(signup.link, `${signup.title || "volunteer-page"} QR.png`); }
+    try { await downloadQr(signup.link, `${signup.title || "volunteer-page"} QR.png`); }   // saveFile says on screen what happened
     catch { setQrErr("The QR code could not be made. Copy the link instead."); }
   };
   const step = d && d.step;
@@ -114,8 +114,8 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
   return (
     <div data-testid="vol-pages-top" style={{ marginBottom: 6 }}>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap", marginTop: -8, marginBottom: 12 }}>
-        <button type="button" data-testid="vol-signup-page-btn" style={btn} disabled={busy || (!signup && isReadOnly)} onClick={openSignup}>Sign-up page</button>
-        <button type="button" data-testid="vol-hours-page-btn" style={btn} disabled={busy || (!signup && isReadOnly)} onClick={openHours}>Hours page</button>
+        <button type="button" data-testid="vol-signup-page-btn" style={btn} disabled={busy || (!signup && isReadOnly)} title={busy ? "Opening" : !signup && isReadOnly ? "Your role can open pages but not make one" : undefined} onClick={openSignup}>Sign-up page</button>
+        <button type="button" data-testid="vol-hours-page-btn" style={btn} disabled={busy || (!signup && isReadOnly)} title={busy ? "Opening" : !signup && isReadOnly ? "Your role can open pages but not make one" : undefined} onClick={openHours}>Hours page</button>
       </div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginBottom: 8 }}>{err}</div>}
       {d && d.parts && d.parts.length > 0 && (
@@ -125,7 +125,7 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
           </div>
           {step && step.kind === "copy" ? <CopyLinkButton href={step.link} label={step.label} testid="vol-decision-step" style={{ ...btn, background: T.greenDk, color: T.white, border: "none" }} />
             : step && (!stepWrites || !isReadOnly) && (
-              <button type="button" data-testid="vol-decision-step" disabled={busy} onClick={runStep}
+              <button type="button" data-testid="vol-decision-step" disabled={busy} title={busy ? "Opening" : undefined} onClick={runStep}
                 style={{ ...btn, background: T.greenDk, color: T.white, border: "none" }}>{step.label}</button>
             )}
         </div>
@@ -157,7 +157,7 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
               ) : (
                 <>
                   <div style={{ fontSize: 13, color: T.ink2, marginTop: 6 }}>No sign-up page yet. Make one, and people can pick a shift themselves; each sign-up lands here.</div>
-                  {!isReadOnly && <button type="button" data-testid="vol-signup-make" style={{ ...btn, marginTop: 10 }} disabled={busy} onClick={() => make()}>{busy ? "Making…" : "Make the sign-up page"}</button>}
+                  {!isReadOnly && <button type="button" data-testid="vol-signup-make" style={{ ...btn, marginTop: 10 }} disabled={busy} title={busy ? "Making the page" : undefined} onClick={() => make()}>{busy ? "Making…" : "Make the sign-up page"}</button>}
                 </>
               )}
             </div>
@@ -169,10 +169,10 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
               <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>{hours && hours.note}</div>
               <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10 }}>
                 {hours && hours.edit ? <a href={hours.edit} data-testid="vol-hours-edit" style={link}>Edit page</a>
-                  : !isReadOnly && <button type="button" data-testid="vol-hours-make" style={link} disabled={busy} onClick={() => make("hours")}>Make the page</button>}
+                  : !isReadOnly && <button type="button" data-testid="vol-hours-make" style={link} disabled={busy} title={busy ? "Making the page" : undefined} onClick={() => make("hours")}>Make the page</button>}
                 {hours && hours.confirmation && (
                   <button type="button" data-testid="vol-confirmation-email" data-thank-you={hours.confirmation.on ? "on" : "off"} style={link}
-                    disabled={busy || (!hours.confirmation.templateId && isReadOnly)} onClick={openConfirmation}>
+                    disabled={busy || (!hours.confirmation.templateId && isReadOnly)} title={busy ? "Opening" : !hours.confirmation.templateId && isReadOnly ? "Your role can read emails but not make one" : undefined} onClick={openConfirmation}>
                     {hours.confirmation.on ? "Confirmation email" : "Confirmation email: off"}
                   </button>
                 )}
