@@ -173,7 +173,10 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   const moveLine = nm.move ? { kind: "next_move", line: `Next move: ${MS.moveSentence(nm.move.item && nm.move.item.how, first, nm.move.title).replace(/\.$/, "")} (${nm.move.title}).`, link: { tab: "donor", donorId } }
     : nm.after && nm.after.thank ? { kind: "next_move", line: `Next: thank ${first} for the ${nm.after.amount} gift on ${nm.after.day}.`, link: { tab: "donor", donorId, section: "giving" } }   // the profile's own words
     : null;
-  const step = nm.step ? { kind: "next", line: `Next step: ${String(nm.step.label).replace(/[.\s]+$/, "")}${nm.step.due ? `, ${nm.step.overdue ? "was due" : "due"} ${day(String(nm.step.due).slice(0, 10))}` : ""}.`, link: { tab: "donor", donorId, section: "thread" } } : null;
+  // FIX-66 item 4: one Next line, as on the profile: while a gift waits for thanks the thank-you is the Next, and the
+  // rail's open step comes after it (shared/numbers/nextMove.js).
+  const stepWord = !nm.move && nm.after && nm.after.thank ? "After the thank-you" : "Next step";
+  const step = nm.step ? { kind: "next", line: `${stepWord}: ${String(nm.step.label).replace(/[.\s]+$/, "")}${nm.step.due ? `, ${nm.step.overdue ? "was due" : "due"} ${day(String(nm.step.due).slice(0, 10))}` : ""}.`, link: { tab: "donor", donorId, section: "thread" } } : null;
   const nexts = [moveLine, step].filter(Boolean);
   if (!nexts.length) nexts.push({ kind: "next", line: nm.preparing ? `There is no next step planned for ${first} yet, and Steward is still working out the next moves.` : `There is no next step planned for ${first}.`, link: { tab: "donor", donorId, section: "thread" } });
   // ATLAS-13 item 2: a conversation line is a sentence: its note whole up to 160 characters, else cut at a word with "…",

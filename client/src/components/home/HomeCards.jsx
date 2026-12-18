@@ -45,6 +45,9 @@ const shortDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { m
 const lateWords = n => `${n === 1 ? "1 day" : n + " days"} late`;
 function majorLine(p) {
   const parts = [];
+  // FIX-66 item 4: while their move is to thank (or confirm), the card says so and shows no ask (shared/numbers/nextMove.js).
+  if (p.held) return [p.heldMove === "check" ? "Confirm the gift's amount first" : p.heldMove === "wait" ? "Show them what their first gift did" : "Thank them first",
+    p.askCents != null ? `the ${money(p.askCents)} ask waits` : null, p.late ? lateWords(p.late) : null].filter(Boolean).join(" · ");
   if (p.askCents != null) parts.push(`${p.askStage || "Open ask"} ${money(p.askCents)}${p.closeOn ? `, answer by ${shortDay(p.closeOn)}` : ""}`);
   else if (p.stage) parts.push(stageWord(p.stage));
   if (p.move) parts.push(`${p.move}${p.moveDue ? ` ${shortDay(p.moveDue)}` : ""}`);

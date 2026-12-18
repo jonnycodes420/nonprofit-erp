@@ -124,7 +124,10 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-            {card.askAmount > 0 && <span style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>}
+            {/* FIX-66 item 4: while their move is to thank (or confirm), the card says that first; the ask keeps its amount. */}
+            {card.askAmount > 0 && (card.move && card.move.askHeld
+              ? <span data-testid="pipeline-card-held" title={card.move.line || undefined} style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{card.move.move === "check" ? "Confirm first" : card.move.move === "wait" ? "Note first" : "Thank first"}<span style={{ fontWeight: 600, color: T.ink3 }}>{` · ${fmt(card.askAmount)} ask waits`}</span></span>
+              : <span title={card.move && card.move.line ? card.move.line : undefined} style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>)}
             {card.totalGiving > 0 && <span style={{ fontSize: 11, color: T.ink3 }} data-testid="pipeline-card-lifetime">{`Lifetime ${fmt(card.totalGiving)}`}</span>}{/* POLISH-12: one text node, so no reader loses the space (polish5's seam check) */}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, gap: 6 }}>

@@ -108,8 +108,12 @@ async function listRows(orgId, listId, today, visible) {
     // soonest open step due today or later, else the most overdue.
     for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today)) next.set(id, n);
   }
+  // FIX-66 item 4: each row carries the person's one next move (shared/numbers/nextMove.js): thank first holds the ask.
+  const NM = require("../../shared/numbers/nextMove");
+  const moveReads = await NM.readsFor(query, orgId, people.map(x => x.p.id), today);
   return people.map(({ pl, p }) => {
     const ts = touches.get(p.id) || [];
+    const nm = moveReads.has(p.id) ? NM.nextMove({ ...moveReads.get(p.id), proposalCents: p.ask_cents }) : null;   // nextMove rounds it
     const hh = pl.household_id ? households.get(pl.household_id) : null;
     const lcs = (hh && hh.money ? hh.money.people.map(x => lastConv.get(x.id)) : [lastConv.get(p.id)]).filter(Boolean);
     const lc = lcs.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0] || null;
@@ -128,6 +132,7 @@ async function listRows(orgId, listId, today, visible) {
       stage: p.stage || null,
       planId: p.plan_id || null, goal: p.goal || null,
       askCents: p.ask_cents == null ? null : Number(p.ask_cents), askBy: p.ask_by || null,
+      move: nm ? { move: nm.move, askHeld: nm.askHeld, line: nm.askHeld ? nm.line : nm.proposalLine } : null,
       next: nextOf(next.get(p.id), S),
       lastContact: lc ? { ...lc, days } : null,
       health: { key: health.key, label: health.label, sentence: health.sentence },
