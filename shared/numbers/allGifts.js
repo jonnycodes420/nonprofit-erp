@@ -52,7 +52,7 @@ async function allGifts(query, orgId) {
 }
 
 // The one sentence under an all-time figure: what it counts and where the undated gifts are.
-const SENTENCE = "Every gift on file, dated to today or with no date, refunds taken off, soft and matching credits left out. A gift dated after today counts from its day.";
+const SENTENCE = "Every gift on file that counts: dated to today or with no date, refunds taken off, soft and matching credits left out. A gift dated after today counts from its day, and one waiting to confirm from when someone confirms it.";
 function undatedWords(undated, where = "reports") {
   const u = undated || { n: 0, cents: 0 };
   if (!u.n && !u.cents) return "No gift on file is missing its date.";

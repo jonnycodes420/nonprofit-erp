@@ -14,12 +14,11 @@
 // GIFTS-3: a method in its one name (shared/giftMethods.js), loaded once; until it loads, the stored words.
 let GIFT_METHOD_NAME = v => v;
 import("../../shared/giftMethods.js").then(m => { GIFT_METHOD_NAME = m.methodValue; }).catch(() => {});
-const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
+const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTotals");   // FIX-66: a gift counts when confirmed, received and its person counts
 const DEP = require("../finance/depositsFile");
 const BK = require("../finance/bookkeeper");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const { splitGiftRows, giftCountOf } = require("./splitGiftRows");   // MOPUP-2: a split gift is a row per fund line
-const { NOT_CREDIT } = require("../money/creditTypes");   // FIX-49: soft and matching credits are not money
 
 function mount(ctx) {
 const {
@@ -127,7 +126,7 @@ function reportYearLabel(y, p) {
 function reportGiftWhere(p, orgId, params) {
   // TRUTH-1: a report's rows are money, so a soft or matching credit row is
   // never in them (the same rule as the gifts source their figures open).
-  let sql = ` g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`;
+  let sql = ` g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`;
   params.push(orgId, p.from, p.to);
   if (p.fundId) { sql += " AND g.fund_id = ?"; params.push(p.fundId); }
   if (p.campaignId) { sql += " AND g.campaign_id = ?"; params.push(p.campaignId); }
@@ -576,13 +575,13 @@ async function reportAnnual(orgId, p) {
             ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors,
             COALESCE(AVG(g.amount) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")}),0) AS avg_gift
      FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-     WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
+     WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`,
     [orgId, cur.from, cur.to]);
   const pPriorT = query(
     `SELECT COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, COALESCE(SUM(g.amount),0) AS total,
             ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors
      FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-     WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}`,
+     WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`,
     [orgId, priorSpan.from, priorSpan.to]);
   // REPORTS-SPEED-2: the new/returning split read here (each period donor's
   // first gift, a subquery per person) was never shown: newDonors and
@@ -597,13 +596,13 @@ async function reportAnnual(orgId, p) {
      FROM gifts g JOIN donors d ON d.id = g.donor_id
      JOIN ${NUMBERS.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id   -- GIFTS-2: a split gift by its lines
      LEFT JOIN fin_funds x ON x.id = gf.fund_id AND x.org_id = g.org_id
-     WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}
+     WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}
      GROUP BY 1 ORDER BY total DESC`, [orgId, cur.from, cur.to]);
   const pByCampaign = query(
     `SELECT COALESCE(x.name, NULLIF(g.campaign,''), 'No campaign') AS name, MIN(x.id) AS key_id, COUNT(DISTINCT x.id)::int AS key_ids, COALESCE(SUM(g.amount),0) AS total, COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count
      FROM gifts g JOIN donors d ON d.id = g.donor_id
      LEFT JOIN campaigns x ON x.id = g.campaign_id AND x.org_id = g.org_id
-     WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")}
+     WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}
      GROUP BY 1 ORDER BY total DESC`, [orgId, cur.from, cur.to]);
   // REPORTS-4: the year's figures through their sources; the page shows them.
   const yw = { from: cur.from, to: cur.to };

@@ -18,13 +18,13 @@
 //     never with a whole year.
 // Every figure carries the source that opens its rows (server/reports/yoySources.js).
 "use strict";
-const SCHED_DUE = require("./scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
+const { COUNTS_ROW, PERSON_COUNTS } = require("./countsInTotals");   // FIX-66: a gift counts when confirmed, received and its person counts
 const orgTime = require("./orgTime");
 const FY = require("./fiscalYear");
 const { MONEY, GIFT, LIVE } = require("./money");
 const { AFTER_IMPORT, LIFETIME } = require("./lifetime");
 const { FIRST_DATE, FIRST_ON_FILE_AGG, EARLIER, IMPORTED_FIRST } = require("./firstGift");
-const { IS_CREDIT, NOT_CREDIT } = require("../../server/money/creditTypes");
+const { IS_CREDIT } = require("../../server/money/creditTypes");
 const { COUNTED } = require("./giftCount");   // TRUTH-3: one rule for counting a gift
 const { GIVER_ROW } = require("./donorCount");   // NUMBERS-11 item 3: a gift refunded in full makes nobody a donor, as the Annual report counts
 
@@ -408,7 +408,7 @@ function yearLargestSql(orgId, p) {
                  COALESCE(f.name, 'Unrestricted') AS detail
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
             LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-           WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NOT_CREDIT("g")} AND ${SCHED_DUE("g")} AND g.amount > 0
+           WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")} AND g.amount > 0
            ORDER BY g.amount DESC, g.date DESC, g.id LIMIT 1) t`,
     args: [orgId, p.from, p.to],
     order: "amount DESC, id",
