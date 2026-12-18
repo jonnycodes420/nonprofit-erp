@@ -185,7 +185,9 @@ async function reset(org) {
   // The rows she sees, by name (each fixture name is unique), and the count line.
   const shownNames = async () => page.locator(".dir-donor-row").evaluateAll(rs => rs.filter(r => r.offsetParent !== null)
     .map(r => (r.querySelector(".dir-m-name, [data-testid='dir-name']") || r).innerText.split("\n").map(s => s.trim()).filter(Boolean)));
-  const rowNames = async () => (await shownNames()).map(lines => lines.find(l => byName.has(l)) || lines.find(l => byName.has(l.replace(/\s+·.*$/, ""))) || lines[0]);
+  // FIX-67 (CI shard 3, 18 Dec: "§3 Name sorts A to Z" read [] on a slow runner): networkidle can settle between a
+  // header click and its re-fetch, so the read waits (bounded) for the re-sorted rows to be on screen.
+  const rowNames = async () => (await page.locator(".dir-donor-row:visible").first().waitFor({ timeout: 15000 }).catch(() => {}), await shownNames()).map(lines => lines.find(l => byName.has(l)) || lines.find(l => byName.has(l.replace(/\s+·.*$/, ""))) || lines[0]);
   const countLine = async () => {
     const t = await page.locator("body").innerText();
     const m = t.match(/([\d,]+) (?:people match|person matches)/) || t.match(/\n([\d,]+) (?:donors|donor|people|person)\n/);
