@@ -22,7 +22,7 @@ function personRow(p, scoped) {
     // ATLAS-27 item 2: a list over a period shows each person's amount for that period, labelled with it, never their lifetime.
     ...(p.inWindow && p.windowSaid ? { figure: { label: `Gave ${p.windowSaid}`, on: null, cents: toCents(p.inWindow.replace(/[$,]/g, "")), source: scoped || p.records > 1 || !p.window ? null : { key: "donor-gifts-between", params: { donor: p.donorId, from: p.window.from, to: p.window.to } } } } : {}),
     ...(has(p.lifetime) && !(p.inWindow && p.windowSaid) ? { life: { cents: toCents(p.lifetime.replace(/[$,]/g, "")), source: scoped || p.records > 1 ? null : { key: "donor-lifetime", params: { donor: p.donorId } } } } : {}),
-    reason: p.reason || (p.inWindow ? `Gave ${p.inWindow}` : ""), detail: bits.join(" · "), lifetime: p.lifetime ? `${p.lifetime} lifetime` : "", amount: null };
+    reason: p.reason || (p.inWindow && !p.windowSaid ? `Gave ${p.inWindow}` : ""), detail: bits.join(" · "), lifetime: p.lifetime ? `${p.lifetime} lifetime` : "", amount: null };
 }
 
 // The look-up these people came from: the newest that holds them all. People from two look-ups are their own list.

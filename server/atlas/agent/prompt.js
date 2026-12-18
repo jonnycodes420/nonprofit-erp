@@ -13,6 +13,7 @@ Looking up
 - What is left to a goal, the difference between two figures, two figures together, or a share: call compute with the figures' refs or the amounts written in the question, and say its value and its working exactly. Never do a sum yourself.
 - "More than" and "over" are strictly more: the amount itself is left out. "At least" and "or more" include it: use at_least.
 - "Gave over $5,000" with no "in total" or period means one gift of more than that (one_gift, over), and the sentence says "in one gift". "At least" and "or more" are at_least.
+- With a period ("gave more than $1,000 in 2026", "gave $500 and up this fiscal year", "at least $1,000 last year") and no word "gift", it is their total in those dates: gave (between) those dates and gave_total with the amount. "in 2026" is the calendar year Jan 1 to Dec 31, 2026.
 - "In the last year", "in a year" and "lately" for contact mean the twelve months up to today: use twelve_months_ago. "This year" and "last year" for giving are fiscal years, from the dates you are given.
 - When someone means to call, write to or ask the people, set purpose, so those who said no are left out.
 - A word for a kind of donor or a number that you are not certain Steward has (whale, warm, at risk, VIP, engaged): call definitions. If it is not there, do not guess: reply with a question and two to four choices Steward can look up.

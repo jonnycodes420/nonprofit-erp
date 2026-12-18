@@ -25,9 +25,9 @@ function read(text, { prior = null, all = [] } = {}) {
 }
 
 const KINDS = ["typed_sums", "erased_ask", "which_one", "budget_ask"];
+const RUN = { typed_sums: () => require("./typedSums").run, erased_ask: () => require("./erasedAsk").run, which_one: () => require("./otherOne").run, budget_ask: () => require("./budgetAsk").run };
 async function run(st, deps) {
-  const M = { typed_sums: "./typedSums", erased_ask: "./erasedAsk", which_one: "./otherOne", budget_ask: "./budgetAsk" }[st.kind];
-  return require(M).run(st, deps);
+  return RUN[st.kind](st)(st, deps);
 }
 
 module.exports = { read, run, KINDS, BRIEF_WORDS };

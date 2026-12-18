@@ -79,7 +79,8 @@ function score(c, got, w, finance) {
   if (c.peopleEither && !c.peopleEither.some(want => same(got.ids, want) && cards.every(x => want.includes(x)))) problems.push("not the people who gave to it");
   if (c.some) { need(cards.length === c.some.n && cards.every(x => c.some.of.includes(x)), "not five who fit"); need(same(got.ids, c.behind), "the list behind it"); }
   if (c.leftOut) need(a && new RegExp(`Left out ${c.leftOut} people`).test(a.leftOut || ""), "who was left out");
-  if (c.namesAre) { need(same((a ? a.people : []).map(p => p.name), c.namesAre) && got.ids.length === c.namesAre.length, `not ${c.namesAre.join(", ")}`); }
+  // The cards are the first few (a model shows ten at most); the list behind them is the whole answer.
+  if (c.namesAre) { const names = (a ? a.people : []).map(p => p.name); need(names.length > 0 && names.every(n => c.namesAre.includes(n)) && got.ids.length === c.namesAre.length, `the list is ${got.ids.length}, not ${c.namesAre.length} (${c.namesAre.join(", ")})`); }
   if (c.names) need(JSON.stringify((a ? a.people : []).map(p => p.name)) === JSON.stringify(c.names), `not ${c.names.join(", ")}`);
   // Every amount she is told says its period and what it counts, on the answer itself.
   const money = (a ? a.figures : []).filter(f => f.kind === "money"), under = [...(a ? a.figures : []).map(f => `${f.period}. ${f.basis}`), (a && a.basis) || "", a ? "" : got.line].join(" ");
