@@ -85,13 +85,15 @@ A door that isn't in `DOORS` (`server/effects/afterChange.js`) still runs the st
 | `mail_calendar_sync` | yes | `server/boot/helpers-7.js`<br>`server/boot/steps-2.js` |
 | `old_reports_import` | yes | `routes/oldReports.js` |
 | `person_flag` | yes | `server/donors/deceased.js` |
+| `person_restore` | yes | a call that passes the door in a variable |
+| `person_trash` | yes | a call that passes the door in a variable |
 | `pledge` | yes | `server/donors/gifts.js` |
 | `qbo_read` | yes | `server/qbo/qboRead.js` |
 | `relationship` | yes | `routes/dataHealth.js`<br>`server/donors/relationships.js` |
 | `sheet_import` | no | `routes/sheetImport.js`<br>`server/imports/setAsideFix.js` |
 | `sheet_import_bring_back` | no | `routes/sheetImport.js` |
 | `stripe_webhook` | yes | `server/give/declinedGift.js` |
-| `trash_restore` | no | `server/donors/trashList.js` |
+| `trash_restore` | yes | `server/donors/trashList.js` |
 | `volunteer_hours` | yes | `server/boot/helpers-3.js` |
 | `wealth_score` | no | `routes/wealthScore.js` |
 
