@@ -10,7 +10,8 @@
 //     none or it fails to load. Never a broken image, never a stock photo;
 //   · Mark: the org's logo (its light version on a dark ground), else its name
 //     as a wordmark. Never Steward's;
-//   · Headline: the italic second half in the look's accent (splitHeadline);
+//   · Headline: the italic second half in the look's accent (the server
+//     splits it: look.headlineParts, from shared/looks.js splitHeadline);
 //   · LookFooter: the mark, the tax line only when pageTruth says it is true
 //     (and the page has not hidden it), and the questions address.
 // `data-layer` on each section is the id Layers uses (shared/pageLayers.js), so
@@ -19,7 +20,6 @@ import { useState } from "react";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { LOOK_PAGES_CSS } from "./lookPagesCss";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
-import { splitHeadline } from "../../../../shared/looks.js";
 import { isHidden } from "../../../../shared/pageLayers.js";
 
 const SERIF = { evening: "'Lora',Georgia,serif", morning: "'Lora',Georgia,serif", bold: "'Lora',Georgia,serif", editorial: "'Crimson Text',Georgia,serif" };
@@ -69,8 +69,8 @@ export function Mark({ mark, dark, onPhoto }) {
   );
 }
 
-export function Headline({ text, as = "h1" }) {
-  const [a, b] = splitHeadline(text || "");
+export function Headline({ parts, as = "h1" }) {
+  const [a, b] = Array.isArray(parts) ? parts : ["", ""];
   const Tag = as;
   return <Tag>{a}{b ? <> <em>{b}</em></> : null}</Tag>;
 }
@@ -92,33 +92,35 @@ export function LookFooter({ look, layers }) {
   );
 }
 
-// "$25", "$12.50": en-US and never rounded away.
-export function usd(dollars) {
-  const v = Math.round((Number(dollars) || 0) * 100) / 100;
-  const whole = v % 1 === 0;
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(v);
-}
-
 // The top of a page: on Evening and Bold the photograph is the whole band with
 // the words over it; on Morning and Editorial the words sit beside it.
-export function LookHero({ look, eyebrow, headline, lede, children, layers, testid = "look-hero" }) {
+export function LookHero({ look, eyebrow, fallback, children, layers, testid = "look-hero" }) {
+  // The page's own headline, split by the server; else the page kind's plain words.
+  const parts = look.headline ? look.headlineParts : [fallback || "", ""];
+  const lede = look.lede;
   const mark = look.mark || {};
   const dark = look.key === "evening" || look.key === "bold";
   const showLede = !!lede && !isHidden(layers, "hero.lede");
   const words = (
     <>
       {eyebrow ? <div className="lk-eyebrow" style={{ marginBottom: 14 }}>{eyebrow}</div> : null}
-      <Headline text={headline} />
+      <Headline parts={parts} />
       {showLede && <p className="lk-lede" style={{ marginTop: 18, maxWidth: "34rem", whiteSpace: "pre-line" }}>{lede}</p>}
       {children}
     </>
   );
   if (dark) {
+    // Evening sets the headline left and the words under it right on a desktop
+    // (two blocks, as the giving page does); Bold centres them in one column.
+    const top = <>{eyebrow ? <div className="lk-eyebrow" style={{ marginBottom: 14 }}>{eyebrow}</div> : null}<Headline parts={parts} /></>;
+    const rest = <>{showLede && <p className="lk-lede" style={{ whiteSpace: "pre-line" }}>{lede}</p>}{children}</>;
     return (
       <Photo value={look.hero} className="lk-hero" testid={testid} width={2000}>
         <div className="lk-scrim" />
         <div className="lk-nav"><Mark mark={mark} dark onPhoto={!!look.hero} /></div>
-        <div className="lk-herotext"><div>{words}</div></div>
+        {look.key === "evening"
+          ? <div className="lk-herotext"><div>{top}</div><div>{rest}</div></div>
+          : <div className="lk-herotext">{top}{rest}</div>}
       </Photo>
     );
   }

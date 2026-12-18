@@ -1864,6 +1864,7 @@ async function main() {
     const fd = await mkSlot("vsl_b72_fooddrive", "vo_b72_shore", SAT0, "11:00", "14:00", {
       name: "Food drive sort", color: "#0f1a12", venue: "Harborlight Hall", place: "Loading dock",
       roles: [{ name: "Sorters", needed: 3 }] });
+    await q(`UPDATE volunteer_slots SET waitlist=FALSE WHERE id='vsl_b72_fooddrive' AND org_id=$1`, [ORG]);   // DONOR-2: full, no waiting list
     await onRole("vsl_b72_fooddrive", fd["Sorters"], sat0Picker);
     await onRole("vsl_b72_fooddrive", fd["Sorters"], allVols[30]);
     console.log(`[seed] a month of shifts: 4 Saturdays, 4 Tuesdays and a food drive; one conflict (${sat0Picker}), a waiting list for team lead, a draft`);

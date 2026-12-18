@@ -44,8 +44,8 @@ export default function DoorQr({ path, filenameBase = "page", label = "QR code f
   }
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="door-qr">
-      <button type="button" style={btn} onClick={download} disabled={!url || busy} data-testid="door-qr-download">{busy ? "Making it…" : label}</button>
-      <button type="button" style={btn} onClick={copy} disabled={!url} data-testid="door-qr-copy">{copied ? "Copied" : "Copy link"}</button>
+      <button type="button" style={btn} onClick={download} disabled={!url || busy} title={url ? undefined : "The page needs a link first"} data-testid="door-qr-download">{busy ? "Making it…" : label}</button>
+      <button type="button" style={btn} onClick={copy} disabled={!url} title={url ? undefined : "The page needs a link first"} data-testid="door-qr-copy">{copied ? "Copied" : "Copy link"}</button>
     </div>
   );
 }

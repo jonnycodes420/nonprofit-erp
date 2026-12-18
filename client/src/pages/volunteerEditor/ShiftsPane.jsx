@@ -38,7 +38,7 @@ function Switch({ on, onChange, label, testid, disabled }) {
   return (
     <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 13, color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg2, cursor: disabled ? "default" : "pointer" }}>
       <span>{label}</span>
-      <button type="button" role="switch" aria-checked={on ? "true" : "false"} data-testid={testid} disabled={disabled} onClick={() => onChange(!on)}
+      <button type="button" role="switch" aria-checked={on ? "true" : "false"} data-testid={testid} disabled={disabled} title={disabled ? "Saving the last change" : undefined} onClick={() => onChange(!on)}
         style={{ width: 38, height: 22, borderRadius: 99, border: "none", padding: 2, background: on ? T.green : T.bg3, cursor: "inherit", flex: "none", display: "flex", justifyContent: on ? "flex-end" : "flex-start" }}>
         <span style={{ width: 18, height: 18, borderRadius: 99, background: T.white, display: "block" }} />
       </button>
@@ -126,7 +126,7 @@ function AddShift({ opportunities, onSaved, onClose }) {
       </label>
       {say && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8 }}>{say}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <button type="button" disabled={busy || !f.date} onClick={add} data-testid="shift-add-save"
+        <button type="button" disabled={busy || !f.date} title={f.date ? undefined : "Pick the day first"} onClick={add} data-testid="shift-add-save"
           style={{ background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", opacity: f.date ? 1 : 0.6 }}>{busy ? "Adding…" : "Add shift"}</button>
         <button type="button" onClick={onClose} style={{ background: "transparent", color: T.ink2, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, cursor: "pointer" }}>Cancel</button>
       </div>

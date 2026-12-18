@@ -1,6 +1,6 @@
 // client/src/pages/looks/VolunteerLook.jsx · DONOR-2. A VOLUNTEER SIGN-UP PAGE IN ONE OF THE FOUR LOOKS.
 //
-// Props: { look, data, orgSlug, pageSlug, headline, lede, signup, hasGroup, preview, onSelectLayer }
+// Props: { look, data, orgSlug, pageSlug, signup, hasGroup, preview, onSelectLayer }
 //   look      the public read's `look` (server/org/pageLook.js)
 //   data      the public read's `data` (server/volunteers/volunteerPage.js
 //             pageData): shifts with their spots, ages and three switches
@@ -46,7 +46,7 @@ function ShiftRow({ s, chosen, onPick }) {
       </div>
       <div className="lkp-when">
         <div className="lkp-open" title="Places on the shift less the people already confirmed on it.">
-          <span data-testid="volunteer-look-open">{s.full ? (s.waitlist !== false && s.waitlisted ? `Full, ${s.waitlisted} on the waiting list` : "Full") : o.line}</span>
+          <span data-testid="volunteer-look-open">{s.full ? `All ${s.needed} ${s.needed === 1 ? "spot" : "spots"} taken` + (s.waitlist !== false && s.waitlisted ? `, ${s.waitlisted} on the waiting list` : "") : o.line}</span>
           {o.pct != null && <div className="lk-bar"><b style={{ width: o.pct + "%" }} /></div>}
         </div>
         {!s.full
@@ -123,7 +123,7 @@ function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup,
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website}
         onChange={e => set("website", e.target.value)} style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
       {err && <div role="alert" style={{ fontSize: ".9rem", color: "var(--lk-text)", border: "1px solid var(--lk-acc)", borderRadius: 10, padding: "10px 12px" }}>{err}</div>}
-      <button type="submit" className="lk-btn lk-block" disabled={busy || preview} data-testid="volunteer-look-submit">
+      <button type="submit" className="lk-btn lk-block" disabled={busy || preview} title={preview ? "The form takes sign-ups once the page is published" : undefined} data-testid="volunteer-look-submit">
         {busy ? "Signing you up…" : slot && slot.full ? "Join the waiting list" : f.isGroup ? "Sign up our group" : "Sign me up"}
       </button>
       <div className="lk-fine">{preview ? "This is a preview. The form takes sign-ups once the page is published." : "No account needed. We email you a link to your own page with your shifts."}</div>
@@ -131,7 +131,7 @@ function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup,
   );
 }
 
-export default function VolunteerLook({ look, data = {}, orgSlug, pageSlug, headline, lede, signup, hasGroup = false, preview = false, onSelectLayer }) {
+export default function VolunteerLook({ look, data = {}, orgSlug, pageSlug, signup, hasGroup = false, preview = false, onSelectLayer }) {
   const layers = look.layers || null;
   const [slotId, setSlotId] = useState("");
   const shifts = Array.isArray(data.shifts) ? data.shifts : [];
@@ -167,7 +167,7 @@ export default function VolunteerLook({ look, data = {}, orgSlug, pageSlug, head
   const sections = {
     hero: () => (
       <section key="hero" data-layer="hero">
-        <LookHero look={look} layers={layers} eyebrow="Volunteer" headline={headline || "Give a few hours"} lede={lede} />
+        <LookHero look={look} layers={layers} eyebrow="Volunteer" fallback="Volunteer with us" />
       </section>),
     shifts: body, signup: body,
     footer: () => <LookFooter key="footer" look={look} layers={layers} />,

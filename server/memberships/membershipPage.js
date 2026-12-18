@@ -66,4 +66,17 @@ async function memberCount(orgId) {
 }
 const MEMBER_SENTENCE = "Everyone with an active membership today, or in its grace period, counted once.";
 
-module.exports = { KIND, STARTERS, memberCount, MEMBER_SENTENCE };
+// "Most chosen": the level with the most current members, and only when it
+// leads by at least one and holds three or more. A claim the records make,
+// never a label somebody typed. Returns its id, or null.
+async function mostChosenLevel(orgId) {
+  const rows = await query(
+    `SELECT level_id, COUNT(*)::int AS n FROM memberships
+      WHERE org_id = ? AND status IN ('active','grace') AND level_id IS NOT NULL
+      GROUP BY level_id ORDER BY n DESC LIMIT 2`, [orgId]);
+  if (!rows.length || rows[0].n < 3) return null;
+  if (rows[1] && rows[1].n === rows[0].n) return null;
+  return rows[0].level_id;
+}
+
+module.exports = { KIND, STARTERS, memberCount, MEMBER_SENTENCE, mostChosenLevel };

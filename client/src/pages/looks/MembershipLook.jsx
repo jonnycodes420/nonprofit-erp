@@ -1,11 +1,10 @@
 // client/src/pages/looks/MembershipLook.jsx · DONOR-2. A MEMBERSHIP PAGE IN ONE OF THE FOUR LOOKS.
 //
-// Props: { look, levels, data, orgSlug, headline, lede, preview, onSelectLayer }
+// Props: { look, levels, data, orgSlug, preview, onSelectLayer }
 //   look      the public read's `look` (server/org/pageLook.js): tokens, mark,
 //             photos, words, truth, layers
 //   levels    data.levels from the public read (publicLevelPayload)
 //   data      the rest of the read's data: mostChosenId, memberCount, memberSentence
-//   headline / lede  the page's own words (the look's, else its hero block's)
 //   preview   true in the editor: Join draws but never leaves the page
 //
 // VolunteerPage.jsx draws this instead of the Classic page only when the page's
@@ -21,8 +20,8 @@
 // chosen level and its term in words, never a date: on a public page there is
 // no member, so there is no renewal date to show.
 import { useState } from "react";
-import { LookShell, LookHero, LookFooter, Photo, usd } from "./lookParts";
-import { joinMembership, deductibleSentence, RENEW_WORD } from "../MembershipsPage";
+import { LookShell, LookHero, LookFooter, Photo } from "./lookParts";
+import { joinMembership, deductibleSentence, RENEW_WORD, fmtPrice as usd } from "../MembershipsPage";
 import { visibleSectionIds, isHidden } from "../../../../shared/pageLayers.js";
 
 const TERM_WORDS = {
@@ -77,6 +76,9 @@ function JoinPanel({ level, orgSlug, preview, join }) {
         <h3 data-testid="membership-look-joining">{level.name}, {usd(level.price)} {level.priceSuffix}</h3>
         <p className="lk-fine" style={{ textAlign: "left", marginTop: 10 }}>{deductibleSentence(level)}</p>
       </div>
+      {join && join.open === false ? (
+        <div role="status" data-testid="membership-look-closed" style={{ lineHeight: 1.6, alignSelf: "center" }}>{join.sentence}</div>
+      ) : (
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="lkp-fields">
           <label className="lk-field">First name<input value={firstName} onChange={e => setFirstName(e.target.value)} autoComplete="given-name" /></label>
@@ -87,18 +89,17 @@ function JoinPanel({ level, orgSlug, preview, join }) {
           <label className="lk-check"><input type="checkbox" checked={autoRenew} onChange={e => setAutoRenew(e.target.checked)} />
             <span>Renew automatically {RENEW_WORD[level.autoRenewFrequency]} at {usd(level.price)}. You can cancel any time.</span></label>)}
         {err && <div role="status" style={{ fontSize: ".9rem", color: "var(--lk-text)" }}>{err}</div>}
-        {join && join.open === false
-          ? <div role="status" data-testid="membership-look-closed" style={{ lineHeight: 1.55 }}>{join.sentence}</div>
-          : manual
+        {manual
           ? <a className="lk-btn lk-block" href={manual} target="_top" rel="noopener" data-testid="membership-continue">Continue to secure payment</a>
           : <button type="submit" className="lk-btn lk-block" disabled={busy} data-testid="membership-look-pay">{busy ? "One moment…" : `Join for ${usd(level.price)}`}</button>}
         <div className="lk-fine">Secure payment by card. Your receipt comes by email.</div>
       </div>
+      )}
     </form>
   );
 }
 
-export default function MembershipLook({ look, levels = [], data = {}, orgSlug, headline, lede, preview = false, onSelectLayer }) {
+export default function MembershipLook({ look, levels = [], data = {}, orgSlug, preview = false, onSelectLayer }) {
   const layers = look.layers || null;
   const visible = levels.filter(Boolean);
   const first = visible.find(l => l.id === data.mostChosenId) || visible.find(l => l.highlighted) || visible[0] || null;
@@ -114,7 +115,7 @@ export default function MembershipLook({ look, levels = [], data = {}, orgSlug, 
   const sections = {
     hero: () => (
       <section key="hero" data-layer="hero">
-        <LookHero look={look} layers={layers} eyebrow="Membership" headline={headline || "Become a member"} lede={lede}>
+        <LookHero look={look} layers={layers} eyebrow="Membership" fallback="Become a member">
           {count > 0 && !isHidden(layers, "hero.count")
             ? <div className="lkp-count" data-testid="membership-look-count" title={data.memberSentence || ""}>{count.toLocaleString("en-US")} {count === 1 ? "member" : "members"} today</div>
             : null}

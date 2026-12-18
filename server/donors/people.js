@@ -154,7 +154,7 @@ app.get("/giving-pages/:id/membership-data", requireAuth, requireAdmin, wrap(asy
   const MP = require("../memberships/membershipPage");
   const [page] = await query("SELECT id FROM giving_pages WHERE id = ? AND org_id = ? AND page_kind = ?", [req.params.id, req.user.orgId, MP.KIND]);
   if (!page) return res.status(404).json({ error: "not_found" });
-  res.json({ members: { count: await MP.memberCount(req.user.orgId), sentence: MP.MEMBER_SENTENCE } });
+  res.json({ members: { count: await MP.memberCount(req.user.orgId), sentence: MP.MEMBER_SENTENCE }, mostChosenId: await MP.mostChosenLevel(req.user.orgId) });   // DONOR-2
 }));
 
 // GIVE-3 · THE EDITOR'S PREVIEW: the draft, through the very same payload.

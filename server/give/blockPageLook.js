@@ -1,4 +1,4 @@
-// server/org/pageLook.js · DONOR-2. A MEMBERSHIP OR VOLUNTEER PAGE IN ONE OF THE FOUR LOOKS.
+// server/give/blockPageLook.js · DONOR-2. A MEMBERSHIP OR VOLUNTEER PAGE IN ONE OF THE FOUR LOOKS.
 //
 // A membership or volunteer page is a giving_pages row, so its look lives where
 // a giving page's does: `design.look`, with its words, photos and layers. When
@@ -13,7 +13,8 @@
 // product's SQL.
 "use strict";
 
-// page: { design, image_url, image_meta }. Returns the look, or null for Classic.
+// page: { title, design, image_url, image_meta, widgets } (widgets: the page's
+// blocks, published or draft). Returns the look, or null for Classic.
 async function blockPageLook({ query, gpOrgSql }, orgId, page) {
   const D = await import("../../shared/givingPageDesign.js");
   const L = await import("../../shared/looks.js");
@@ -28,24 +29,20 @@ async function blockPageLook({ query, gpOrgSql }, orgId, page) {
   // the colours, the photos, the words and the tax line apply.
   const pg = { cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null, form: null,
     campaignId: null, raisedAmount: 0, goalAmount: 0, showGoal: false, donorCount: 0 };
-  const look = await require("../give/lookPayload").lookPayload(org, pg, design, {
+  const look = await require("./lookPayload").lookPayload(org, pg, design, {
     legalName: org.legal_name || "", ein: PH.publicEin(org.ein), receiptAddress: org.receipt_address || "",
     receiptsEmailed: false, coverFeesEnabled: false, contactEmail: org.give_contact || "",
   });
-  return { ...look, layers: design.layers || null };
+  // The page's own words for the look's hero: the look's words where she wrote
+  // them, else the page's hero block (its heading, the line under it, its
+  // photo), else the page title. Never a sample sentence. The headline arrives
+  // already split (the italic half), so the page needs none of the look code.
+  const hero = (Array.isArray(page.widgets) ? page.widgets : []).find(w => w && w.type === "hero" && w.hidden !== true) || {};
+  const words = look.words || {};
+  const headline = String(words.headline || hero.heading || page.title || "").trim();
+  return { ...look, layers: design.layers || null, headline, headlineParts: L.splitHeadline(headline),
+    lede: String(words.lede || hero.sub || "").trim(),
+    hero: look.hero || (typeof hero.image === "string" && hero.image ? { url: hero.image, alt: hero.alt || "", fx: 0.5, fy: 0.5 } : null) };
 }
 
-// "Most chosen": the level with the most current members, and only when it
-// leads by at least one and holds three or more. A claim the records make,
-// never a label somebody typed. Returns its id, or null.
-async function mostChosenLevel(query, orgId) {
-  const rows = await query(
-    `SELECT level_id, COUNT(*)::int AS n FROM memberships
-      WHERE org_id = ? AND status IN ('active','grace') AND level_id IS NOT NULL
-      GROUP BY level_id ORDER BY n DESC LIMIT 2`, [orgId]);
-  if (!rows.length || rows[0].n < 3) return null;
-  if (rows[1] && rows[1].n === rows[0].n) return null;
-  return rows[0].level_id;
-}
-
-module.exports = { blockPageLook, mostChosenLevel };
+module.exports = { blockPageLook };

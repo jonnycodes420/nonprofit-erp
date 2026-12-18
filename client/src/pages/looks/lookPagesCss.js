@@ -9,8 +9,10 @@ export const LOOK_PAGES_CSS = `
 .lkp-split h1{font-size:min(2.6rem,15cqi);line-height:1.04;letter-spacing:-.02em}
 .lkp-split .lkp-photo{border-radius:28px;min-height:240px}
 .lkp-count{font-size:.95rem;color:var(--lk-muted);margin-top:16px}
+.lk-hero .lkp-count{color:rgba(255,255,255,.86)}
+.lk-hero.lk-nophoto .lkp-count{color:var(--lk-muted)}
 .lkp-sec{padding:16px 0 56px}
-.lkp-h2{font-size:1.9rem;line-height:1.1;margin-bottom:22px}
+.lk .lkp-h2{font-size:1.9rem;line-height:1.1;margin-bottom:22px}
 /* membership: the level cards */
 .lkp-levels{display:grid;grid-template-columns:1fr;gap:16px}
 .lkp-level{background:var(--lk-surf);border:1px solid var(--lk-line);border-radius:22px;padding:26px 24px;display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -60,7 +62,7 @@ export const LOOK_PAGES_CSS = `
   .lkp-split h1{font-size:min(4.4rem,8cqi)}
   .lkp-split .lkp-photo{min-height:560px}
   .lkp-sec{padding:24px 0 90px}
-  .lkp-h2{font-size:2.6rem}
+  .lk .lkp-h2{font-size:2.6rem}
   .lkp-levels{grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
   .lkp-join{grid-template-columns:1fr 1.4fr;padding:36px 36px}
   .lkp-fields{grid-template-columns:1fr 1fr}

@@ -28,7 +28,6 @@ import { VolunteerProvider } from "../components/VolunteerBlocks";
 import Picture from "../components/Picture";
 import { pageThemeVars, resolvePageTheme } from "../../../shared/pageTheme.js";
 import { TYPE_PAIRINGS } from "../lib/portalTheme";
-import { blockPageWords } from "./looks/blockPageWords";
 
 // DONOR-2: a page wearing one of the four looks draws its look, loaded only then.
 const MembershipLook = lazy(() => import("./looks/MembershipLook"));
@@ -128,12 +127,11 @@ export default function VolunteerPage({ kind = "volunteer" }) {
   // DONOR-2: the look, when the page wears one (the public read carries `look`
   // only then). Classic below is drawn exactly as before.
   if (page.look && !isEmbed) {
-    const pw = blockPageWords(page.look, widgets, page.page && page.page.title);
     return (
       <Suspense fallback={<div style={{ ...shell, padding: 40, color: "#6b6b64" }}>Loading…</div>}>
         {isMembership
-          ? <MembershipLook look={pw.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} headline={pw.headline} lede={pw.lede} />
-          : <VolunteerLook look={pw.look} data={page.data || {}} orgSlug={orgSlug} pageSlug={pageSlug} headline={pw.headline} lede={pw.lede}
+          ? <MembershipLook look={page.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} />
+          : <VolunteerLook look={page.look} data={page.data || {}} orgSlug={orgSlug} pageSlug={pageSlug}
               signup={widgets.find(w => w && w.type === "volsignup") || null} hasGroup={hasGroup} />}
       </Suspense>
     );
