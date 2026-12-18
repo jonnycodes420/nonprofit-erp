@@ -307,6 +307,70 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     }
   }
 
+  // §17 DONOR-2 — a page saved in the editor by layers renders the same money fields and posts to the same
+  // gift path, and Publish is refused while a line it prints is untrue (the tax line with no EIN on file).
+  // Planted: return null at the top of server/give/publishCheck.js → "§17 …refused" goes red; drop the
+  // `hidden` filter in server/boot/helpers-8.js resolveWidgetsPublic → "§17 a hidden block" goes red.
+  {
+    const asked = [];
+    const mock = await new Promise(resolve => {
+      const srv = http.createServer((req, res) => {
+        let b = ""; req.on("data", c => b += c);
+        req.on("end", () => {
+          res.setHeader("Content-Type", "application/json");
+          if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") { asked.push(decodeURIComponent(b)); res.end(JSON.stringify({ id: "cs_test_donor2_" + asked.length, url: "https://checkout.stripe.test/donor2" })); return; }
+          res.end(JSON.stringify({ id: "x_donor2", object: "account", charges_enabled: true }));
+        });
+      });
+      srv.on("error", () => resolve(null));
+      srv.listen(STRIPE_MOCK_PORT, () => resolve(srv));
+    });
+    if (!mock) ok("§17 the Stripe stand-in started (port " + STRIPE_MOCK_PORT + ")", false, "port busy");
+    const money = p => JSON.stringify({ form: p.form, fundId: p.fundId, goalAmount: p.goalAmount, showGoal: p.showGoal, p2p: p.p2pEnabled });
+    const giftTo = async () => {
+      const n = asked.length;
+      const g = await api("POST", `/donate/${SLUG}`, null, { amount: 40, firstName: "Odile", lastName: "Fernwood", email: "odile.donor2@example.org", frequency: "once", givingPageId: "gp_ge1plain" });
+      const body = asked[n] || "";
+      return { status: g.status, url: g.body && g.body.url, page: (body.match(/metadata\[giving_page_id\]=([^&]*)/) || [])[1] || null, amount: (body.match(/unit_amount\]=(\d+)/) || [])[1] || null };
+    };
+    const [org0] = await q(`SELECT legal_name, ein, receipt_address FROM orgs WHERE id=$1`, [ORG]);
+    try {
+      await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL, stripe_charges_enabled=NULL, legal_name=NULL, ein=NULL WHERE id=$1`, [ORG]);
+      const before = await pub("spring-paddle");
+      const gift0 = await giftTo();
+      ok("§17 before: the page takes a gift through the giving-page path", before.status === 200 && gift0.url && gift0.page === "gp_ge1plain", { status: before.status, gift0 });
+      // What the editor by layers writes: a look, the order of its sections, and a part hidden.
+      const layers = { order: ["hero", "ask", "quote", "tiles", "story", "footer"], hidden: ["quote.who", "tiles.intro"] };
+      const s = await api("PUT", "/giving-pages/gp_ge1plain/page/settings", tok, { settings: { design: { look: "morning", layers } } });
+      ok("§17 the editor's layers save as a draft", s.status === 200 && s.body.draftSettings && s.body.draftSettings.design && s.body.draftSettings.design.layers, s.body);
+      const no = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {});
+      ok("§17 with no EIN on file, Publish is refused, naming the tax line", no.status === 409 && no.body.error === "not_true" && /Tax line/.test(no.body.sentence || ""), { status: no.status, body: no.body });
+      const still = await pub("spring-paddle");
+      ok("§17 …and the live page is untouched by the refusal", money(still.body.givingPage) === money(before.body.givingPage) && !(still.body.givingPage.design && still.body.givingPage.design.layers), still.body.givingPage.design);
+      await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);
+      const yes = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {});
+      ok("§17 once the EIN is on file, it publishes", yes.status === 200, { status: yes.status, body: yes.body });
+      const after = await pub("spring-paddle");
+      const ga = after.body.givingPage || {};
+      ok("§17 the live page wears the look with its layers", ga.design && ga.design.look === "morning" && JSON.stringify(ga.design.layers) === JSON.stringify(layers), ga.design);
+      ok("§17 the same money fields: amounts, frequencies, fee box, fund, goal", money(ga) === money(before.body.givingPage), { before: money(before.body.givingPage), after: money(ga) });
+      const gift1 = await giftTo();
+      ok("§17 a gift posts to the same giving-page path, for the same amount", gift1.url && gift1.page === "gp_ge1plain" && gift1.amount === gift0.amount, { gift0, gift1 });
+      // A hidden block is left off the live page everywhere (block pages hide on the block itself).
+      await api("PUT", "/giving-pages/gp_ge1built/page/draft", tok, { widgets: [
+        { id: "wid_ge1hero1", type: "hero", heading: "Close the year strong", sub: "", image: null, size: "standard" },
+        { id: "wid_ge1quote1", type: "quote", text: "Hidden words for DONOR-2", attribution: "A parent", hidden: true }] });
+      const hb = await api("POST", "/giving-pages/gp_ge1built/page/publish", tok, {});
+      const built = await pub("year-end");
+      const ws = JSON.stringify((built.body.givingPage || {}).page || []);
+      ok("§17 a hidden block is left off the live page, and stays in the editor", hb.status === 200 && !ws.includes("Hidden words for DONOR-2") && ws.includes("Close the year strong")
+        && JSON.stringify((await api("GET", "/giving-pages/gp_ge1built/page", tok)).body).includes("Hidden words for DONOR-2"), { status: hb.status, ws });
+    } finally {
+      await q(`UPDATE orgs SET legal_name=$2, ein=$3, receipt_address=$4 WHERE id=$1`, [ORG, org0.legal_name, org0.ein, org0.receipt_address]);
+      if (mock) await new Promise(r => mock.close(r));
+    }
+  }
+
   // §12 — every card has the same four buttons (browser leg).
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";
