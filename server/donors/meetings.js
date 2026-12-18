@@ -127,8 +127,17 @@ async function lastMeetingWith(orgId, donorId, { before = null } = {}) {
 // logged through "Log a touch" (metadata.touch_kind), an org's own kind included.
 const CONVERSATION_TYPES = ["call", "email", "ask", "stewardship", "letter", "text", "gift_sent", "event_invite"];
 const TOUCH_LOGGED = "(i.metadata->>'touch_kind') IS NOT NULL";
+// ERASE-2 / SIGNALS-1: an erased person has no contact on any surface, whatever rows from before the
+// erasure still sit in the tables (a calendar meeting, an attendance, a touch). Asked of the person once,
+// here, for every source, so a source added later cannot bring one back.
+async function erasedOf(orgId, ids) {
+  if (!ids.length) return new Set();
+  const rows = await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NOT NULL`, [orgId, ids]);
+  return new Set(rows.map(r => r.id));
+}
 async function conversationsWith(orgId, donorId, { limit = 500 } = {}) {
   const lim = Math.max(1, Math.min(1000, Number(limit) || 500));
+  if ((await erasedOf(orgId, [String(donorId)])).size) return [];
   const [talk, came] = await Promise.all([query(
     `SELECT i.id, 'logged' AS kind, i.donor_id, i.type, i.note, LEFT(i.date, 10) AS date, i.logged_by_name AS who
        FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id
@@ -153,8 +162,11 @@ async function lastContactWith(orgId, donorId) {
 // newest per person, read set-wise: three reads for any number of people,
 // never one per row. A Map of donorId -> { date, type, kind }.
 async function lastContactsFor(orgId, donorIds) {
-  const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
+  const all = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
+  if (!all.length) return out;
+  const gone = await erasedOf(orgId, all);
+  const ids = all.filter(id => !gone.has(id));
   if (!ids.length) return out;
   const m = meetingsSql(orgId, { held: true, eachPerson: true, people: ids });
   const [talk, came, met] = await Promise.all([query(
