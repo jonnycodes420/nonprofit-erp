@@ -5,26 +5,23 @@
 // (client/src/pages/VolunteerPage.jsx); here the same component draws it, in
 // preview (its form never posts), from the DRAFT: GET /giving-pages/:id/look-preview
 // builds the look from what Publish would put live, as the public read builds it
-// (server/give/blockPageLook.js). It asks again when the saved draft changes.
+// (server/give/blockPageLook.js). It asks again when the saved draft or the org's brand changes.
 // The look components are Programs'; they arrive through the wiring file.
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useRef } from "react";
+import { useLiveRead } from "../../lib/liveRead";
 import { apiFetch } from "../../api";
 import { VolunteerLook, MembershipLook } from "../../lib/pageEditorParts";
 
 // draftKey: anything that changes when the saved draft does (the design, the blocks, the save state).
 export default function BlockLookCanvas({ pageId, kind, draftKey, volData, memData, orgSlug, pageSlug, widgets = [] }) {
-  const [look, setLook] = useState(null);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    if (!pageId) return undefined;
-    let gone = false;
-    const t = setTimeout(() => {
-      apiFetch(`/giving-pages/${encodeURIComponent(pageId)}/look-preview`)
-        .then(r => { if (!gone) { setLook((r && r.look) || null); setErr(""); } })
-        .catch(() => { if (!gone) setErr("The page in its look did not load. Your edits are saved; try again in a moment."); });
-    }, 400);
-    return () => { gone = true; clearTimeout(t); };
-  }, [pageId, draftKey]);
+  // Read live: a save here (draftKey) or a brand change in Settings (org) draws it again.
+  const read = useLiveRead("editor.block-look", ["org"],
+    () => (pageId ? apiFetch(`/giving-pages/${encodeURIComponent(pageId)}/look-preview`) : Promise.resolve(null)), [pageId, draftKey]);
+  // Until a save's new read lands, the page stays as last drawn (no flash of "Drawing…" on each save).
+  const last = useRef(null);
+  if (read.data && read.data.look) last.current = read.data.look;
+  const look = last.current;
+  const err = read.error ? "The page in its look did not load. Your edits are saved; try again in a moment." : "";
   if (err) return <div role="alert" style={{ padding: 24, fontSize: 13.5 }}>{err}</div>;
   if (!look) return <div style={{ padding: 40, fontSize: 13.5 }}>Drawing the page in its look…</div>;
   return (

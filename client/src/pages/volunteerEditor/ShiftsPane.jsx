@@ -23,6 +23,7 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../../components/shared";
 import { errorMessage } from "../../lib/domainError";
+import DateInput from "../../components/inputs/LazyDateInput";   // POLISH-6: the one date box
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12 };
 const lbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: T.ink2 };
@@ -71,7 +72,7 @@ function Settings({ s, onSaved }) {
     <div style={{ ...box, padding: "14px 14px 6px", marginTop: 12 }} data-testid="shift-settings" data-slot={s.slotId}>
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginBottom: 10 }}>{s.oppName}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(110px,1fr))", gap: 10 }}>
-        <label style={lbl}>Day<input type="date" style={inp} value={f.date} onChange={e => set("date", e.target.value)} data-testid="shift-date" /></label>
+        <label style={lbl}>Day<DateInput style={inp} value={f.date} onChange={e => set("date", e.target.value)} data-testid="shift-date" /></label>
         <label style={lbl}>Starts<input type="time" style={inp} value={f.startTime} onChange={e => set("startTime", e.target.value)} data-testid="shift-start" /></label>
         <label style={lbl}>Ends<input type="time" style={inp} value={f.endTime} onChange={e => set("endTime", e.target.value)} data-testid="shift-end" /></label>
         <label style={lbl}>Spots<input inputMode="numeric" style={inp} value={f.capacity} placeholder="No limit" onChange={e => set("capacity", e.target.value.replace(/[^0-9]/g, ""))} data-testid="shift-capacity" /></label>
@@ -115,14 +116,14 @@ function AddShift({ opportunities, onSaved, onClose }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: 10 }}>
         <label style={{ ...lbl, gridColumn: "1/-1" }}>Role<select style={inp} value={f.opportunityId} onChange={e => set("opportunityId", e.target.value)}>
           {opportunities.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-        <label style={lbl}>Day<input type="date" style={inp} value={f.date} onChange={e => set("date", e.target.value)} data-testid="shift-add-date" /></label>
+        <label style={lbl}>Day<DateInput style={inp} value={f.date} onChange={e => set("date", e.target.value)} data-testid="shift-add-date" /></label>
         <label style={lbl}>Starts<input type="time" style={inp} value={f.startTime} onChange={e => set("startTime", e.target.value)} /></label>
         <label style={lbl}>Ends<input type="time" style={inp} value={f.endTime} onChange={e => set("endTime", e.target.value)} /></label>
         <label style={lbl}>Spots<input inputMode="numeric" style={inp} value={f.capacity} placeholder="No limit" onChange={e => set("capacity", e.target.value.replace(/[^0-9]/g, ""))} /></label>
       </div>
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: T.ink, marginTop: 10 }}>
         <input type="checkbox" checked={f.weekly} onChange={e => set("weekly", e.target.checked)} /> Every week until
-        <input type="date" style={{ ...inp, width: "auto" }} value={f.until} disabled={!f.weekly} onChange={e => set("until", e.target.value)} />
+        <DateInput style={{ ...inp, width: "auto" }} value={f.until} disabled={!f.weekly} onChange={e => set("until", e.target.value)} />
       </label>
       {say && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8 }}>{say}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>

@@ -56,6 +56,7 @@ import { pageCheck } from "../components/page-layers/pageCheck";
 import { PaneTabs, paneNote } from "../components/email-builder/controls";
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
 import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
+import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
 
@@ -487,11 +488,9 @@ export default function PortalEditor() {
   const scrolledTo = useRef(null);   // the layer the page last scrolled to, so typing never scrolls it
   // DONOR-2 item 4: Sign-up page · Hours page. Volunteers' "Hours page" links here with &tab=hours.
   const [volTab, setVolTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "hours" ? "hours" : "signup"));
-  const [volThanks, setVolThanks] = useState(null);
-  useEffect(() => {
-    if (!layersOn || surface !== "volunteer" || !givingPageId) return;
-    pageThankYou(givingPageId).then(setVolThanks).catch(() => setVolThanks(null));
-  }, [layersOn, surface, givingPageId]);
+  const volThanks = useLiveRead("editor.vol-thanks", ["draft", "org"],
+    () => (layersOn && surface === "volunteer" && givingPageId ? pageThankYou(givingPageId).catch(() => null) : Promise.resolve(null)),
+    [layersOn, surface, givingPageId]).data || null;
   useEffect(() => { if (layersOn && surface === "volunteer") setLeftTab("shifts"); }, [layersOn, surface]);   // a volunteer page opens on its shifts
   const reloadVol = () => apiFetch(`/giving-pages/${givingPageId}/volunteer-data`).then(setVolData).catch(() => {});
   const L = usePageLayers({ surface, design: ds && ds.design, widgets: widgets || [], labels: LAYER_LABELS,

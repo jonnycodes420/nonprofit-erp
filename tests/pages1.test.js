@@ -6,7 +6,7 @@
 // never publishes prompt copy, a color pair a donor cannot read is named in
 // the editor, and the pages load and fit a phone.
 //
-//   §1  the editor: the left rail scrolls on its own to its last section at
+//   §1  the editor: the settings rail scrolls on its own to its last section at
 //       1280×720; the Cover photo section names the photo the page shows (a
 //       page led by its Hero block's photo is not "No photo"); a blank story is
 //       a dashed "Add your story" box in the editor and nothing on the public
@@ -177,24 +177,32 @@ async function wipe(org) {
       await pg.locator('[data-testid="editor-left-rail"]').waitFor({ timeout: 25000 });
       await pg.locator('[data-testid="real-preview"]').waitFor({ timeout: 20000 }).catch(() => {});
       await pg.waitForTimeout(1200);
+      // DONOR-2: with layers the Cover photo section is the photo layer's settings, on the right.
+      const photoLayer = await pg.$('[data-layer-id="hero.photo"]');
+      if (photoLayer) { await photoLayer.click(); await pg.waitForTimeout(300); }
       const cover = await pg.evaluate(() => ({ empty: (document.querySelector('[data-testid="editor-cover-photo"]') || {}).getAttribute && document.querySelector('[data-testid="editor-cover-photo"]').getAttribute("data-empty"),
         shown: !!document.querySelector('[data-testid="real-preview"] [data-testid="page-cover"]') }));
       ok("§1 the Cover photo section matches the page: the photo shown is the photo named", cover.shown === true && cover.empty === "false", cover);
       const story = await pg.evaluate(() => { const el = document.querySelector('[data-testid="inline-story"]'); return el ? { cls: el.className, ph: el.getAttribute("data-placeholder"), border: getComputedStyle(el).borderTopStyle } : null; });
       ok("§1 a blank story is a dashed Add your story box in the editor", story && /g3-story-empty/.test(story.cls) && story.border === "dashed" && /^Add your story/.test(story.ph || ""), story);
       await shot(pg, "editor-1280x720");
-      // Every section open, then the wheel over the rail to its end.
-      await pg.evaluate(() => document.querySelectorAll('[data-testid="editor-left-rail"] section > button[aria-expanded="false"]').forEach(b => b.click()));
+      // Every section open, then the wheel over the rail to its end. With layers the sections are the
+      // page's settings in the right rail (Done clears the layer), scrolled by the pane inside it.
+      const done = await pg.$('[data-testid="layer-settings-clear"]');
+      if (done) { await done.click(); await pg.waitForTimeout(300); }
+      const railId = photoLayer ? "editor-right-rail" : "editor-left-rail";
+      await pg.evaluate(id => document.querySelectorAll(`[data-testid="${id}"] section > button[aria-expanded="false"]`).forEach(b => b.click()), railId);
       await pg.waitForTimeout(300);
-      await pg.mouse.move(150, 400);
+      await pg.mouse.move(photoLayer ? 1280 - 150 : 150, 400);
       for (let i = 0; i < 40; i++) { await pg.mouse.wheel(0, 400); await pg.waitForTimeout(25); }
       await pg.waitForTimeout(400);
-      const rail = await pg.evaluate(() => {
-        const a = document.querySelector('[data-testid="editor-left-rail"]');
-        const secs = a.querySelectorAll("[data-rail-section]"); const last = secs[secs.length - 1].getBoundingClientRect();
-        return { st: a.scrollTop, max: a.scrollHeight - a.clientHeight, lastBottom: Math.round(last.bottom), vh: innerHeight, winScroll: scrollY, n: secs.length, lastId: secs[secs.length - 1].dataset.railSection };
-      });
-      ok("§1 the left rail scrolls on its own to its last section at 1280×720", rail.max > 0 && rail.st >= rail.max - 2 && rail.lastBottom <= rail.vh && rail.winScroll === 0, rail);
+      const rail = await pg.evaluate(id => {
+        const r = document.querySelector(`[data-testid="${id}"]`);
+        const a = [r, ...r.querySelectorAll("*")].find(e => e.scrollHeight > e.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(e).overflowY)) || r;
+        const secs = r.querySelectorAll("[data-rail-section]"); const last = secs[secs.length - 1].getBoundingClientRect();
+        return { rail: id, st: a.scrollTop, max: a.scrollHeight - a.clientHeight, lastBottom: Math.round(last.bottom), vh: innerHeight, winScroll: scrollY, n: secs.length, lastId: secs[secs.length - 1].dataset.railSection };
+      }, railId);
+      ok("§1 the settings rail scrolls on its own to its last section at 1280×720", rail.max > 0 && rail.st >= rail.max - 2 && rail.lastBottom <= rail.vh && rail.winScroll === 0, rail);
       await shot(pg, "editor-rail-end");
       await ctx.close();
       // The public page: nothing where the blank story is, no empty colored block.
@@ -214,7 +222,9 @@ async function wipe(org) {
       const { ctx, pg } = await editorCtx(1440, 900);
       await pg.goto(`${APP}/portal-editor?page=${m.id}`, { waitUntil: "domcontentloaded", timeout: 45000 });
       await pg.locator('[data-testid="rail-page-theme"]').waitFor({ timeout: 25000 });
-      await pg.locator('[data-testid="rail-page-theme"] > button').click();
+      // Opened only when shut: with layers the page's own settings arrive open (DONOR-2).
+      const themeBtn = pg.locator('[data-testid="rail-page-theme"] > button');
+      if ((await themeBtn.getAttribute("aria-expanded")) !== "true") await themeBtn.click();
       await pg.locator('[data-testid="theme-accent"]').fill("#F2E3A0");
       await pg.locator('[data-testid="contrast-warning"]').waitFor({ timeout: 5000 }).catch(() => {});
       const warn = await pg.locator('[data-testid="contrast-warning"]').innerText().catch(() => "");
