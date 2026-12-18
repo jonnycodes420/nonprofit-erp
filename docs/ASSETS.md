@@ -47,7 +47,7 @@ signs in rather than after.
 
 ## CKRH's logo — `client/src/assets/orgs/ckrh-logo.svg`
 
-**Whose:** Central Kentucky Riding for Hope (Lexington, KY), a Steward customer.
+**Whose:** a pilot riding center (Lexington, KY), a Steward customer.
 **Where from:** downloaded from their own website,
 `https://ckrh.org/wp-content/uploads/2024/01/CKRH-LOGO-01.svg`, on 2026-09-29.
 The file is committed unmodified, which is the step the horse row records as

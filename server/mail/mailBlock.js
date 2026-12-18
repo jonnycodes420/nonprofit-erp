@@ -13,12 +13,12 @@
 "use strict";
 
 const BLOCKED_ADDRESSES = Object.freeze([
-  "hello@justinsplaceky.com",
+  "hello@pilot-equine.example",
 ]);
 
 const _set = new Set(BLOCKED_ADDRESSES.map(a => a.toLowerCase()));
 
-// "Allie <Hello@JustinsPlaceKY.com>" and " hello@justinsplaceky.com " are the
+// "Allie <Hello@pilot-equine.example>" and " hello@pilot-equine.example " are the
 // same mailbox. Anything that is not an address is not blocked here.
 function bareAddress(v) {
   const s = String(v == null ? "" : v).trim();

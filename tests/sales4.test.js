@@ -213,10 +213,10 @@ async function prospect(name, { stage = "Lead", mrr = 299, ageDays = 1, email = 
   ok("§5b the organization's page links Find contact to a Google search, nothing fetched", rec.status === 200 && /^https:\/\/www\.google\.com\/search\?q=/.test(rec.body.findContact || "") && /Corriebrook/.test(decodeURIComponent(rec.body.findContact || "")), rec.body && rec.body.findContact);
 
   // ── §7 Misfiled notes: the dry run lists Steward's own notes on a prospect, by title ──
-  const jess = await prospect("Jessamine County Food Pantry", { stage: "Contacted", mrr: 299, ageDays: 30 });
+  const jess = await prospect("Hollow Creek Food Pantry", { stage: "Contacted", mrr: 299, ageDays: 30 });
   const on = [{ type: "deal", id: jess.dealId }];
   for (const body of ["December campaign\nGoal: 20 demos by Dec 20.", "Weekly scoreboard\nDials 41, conversations 6.", "Open question for Jonathan\nDo we discount for food banks?",
-    "December campaign: Jessamine County Food Pantry wants to start in January", "Call back after their board meets"])
+    "December campaign: Hollow Creek Food Pantry wants to start in January", "Call back after their board meets"])
     await ACT.create(ctx, { kind: "note", body, records: on }, WHO);
   const MIS = require("../scripts/ops/sales-misfiled-notes");
   const mis = await MIS.find(qq);

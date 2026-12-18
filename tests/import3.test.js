@@ -79,7 +79,7 @@ const centsOf = v => Math.round(Number(v || 0) * 100);
 
 async function eventSheet() {
   const ORG = "org_import3e";
-  const tok = await freshOrg(ORG, "Justin's Place (test)");
+  const tok = await freshOrg(ORG, "a pilot equine center (test)");
   const sheets = await sheetsOf(EVENT_FILE);
   const body = { fileName: "Finding Joy Dinner Gifts.xlsx", sheets };
 

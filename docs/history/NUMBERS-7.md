@@ -1,6 +1,6 @@
 ## NUMBERS-7 · One answer to "is this person lapsed?" (2026-11-18)
 
-Justin's Place read 4 problems on /ops three nights running after the NUMBERS-6 recompute: 2 `lapse`, 2
+a pilot equine center read 4 problems on /ops three nights running after the NUMBERS-6 recompute: 2 `lapse`, 2
 `quiet`, two people. Nothing about Lapsed is stored, so it was code: two paths answering the same question
 two ways. `tests/numbers7-lapse.test.js` builds ~5,000 made-up histories from a fixed seed in two orgs whose
 today is minutes from midnight (Los Angeles at 23:50, Auckland at 00:10) and holds the tag (statusSql), the
@@ -20,7 +20,7 @@ was wrong: the tags passed today the org's day and read the pledge hold the same
    on or before today. `lapse.js LINK_LAST` now reads the stored date when it is today or before, and their
    latest gift on or before today when it is not. This one the check had right and the tags had wrong.
 
-Shapes 1 and 2 made the check say Lapsed where the tags (correctly) did not; Justin's Place's two are most
+Shapes 1 and 2 made the check say Lapsed where the tags (correctly) did not; a pilot equine center's two are most
 likely these. `scripts/ops/numbers7-lapse-why.js` (read only) names which, by id. Nothing needs a rewrite.
 Seen in a browser on a local production build: Dov Pike (shape 3) read Current on main, Lapsed on the branch.
 

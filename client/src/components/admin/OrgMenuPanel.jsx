@@ -3,7 +3,7 @@
 //
 // The same editor an admin has in Settings (settings/OrgMenuEditor.jsx),
 // pointed at any org through /admin/orgs/:id/menu. The change lands in that
-// org's audit log as Steward support. This is how Justin's Place gets Major
+// org's audit log as Steward support. This is how a pilot equine center gets Major
 // Gifts as Top 100 alone: a setting Jonathan sets, never an org id in the code.
 import { OrgMenuCard, MajorGiftsTabsCard } from "../settings/OrgMenuEditor";
 

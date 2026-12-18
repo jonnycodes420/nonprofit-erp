@@ -9,7 +9,7 @@
 //   · "You just made a great decision for your mission" — the founder
 //     onboarding drip, DELIVERED to a real prospect eight hours before anyone
 //     meant to tell her the product existed.
-//   · "Week in Review — Justin's Place" — a staff digest composed ENTIRELY
+//   · "Week in Review — a pilot equine center" — a staff digest composed ENTIRELY
 //     from invented gifts, DELIVERED to that same prospect.
 //
 // Three messages, three different send paths, one shape of mistake: nothing in

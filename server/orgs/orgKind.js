@@ -86,7 +86,7 @@ function inferKind(org, facts = {}, env = process.env) {
     : "no Stripe subscription and no payment" };
 }
 
-// FIX-50 (Justin's Place, 26 Oct): THE ONE ANSWER TO "IS THIS ORG A DEMO?"
+// FIX-50 (a pilot equine center, 26 Oct): THE ONE ANSWER TO "IS THIS ORG A DEMO?"
 // An org is a demo only if its Kind is Demo. Nothing else decides it: not the
 // older is_demo_org flag (a trigger in orgDemoMigration.js keeps it a copy of this), not an
 // id list, not a name, not onboarding, not sample data. Every gate, banner,

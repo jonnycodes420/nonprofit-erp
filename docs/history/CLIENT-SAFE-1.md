@@ -1,6 +1,6 @@
 ## CLIENT-SAFE-1 · Riders' families never come in, and health details stay out (2026-10-19)
 
-Allie Bramley at Justin's Place (equine therapy) worried that a breach would expose emails about riders' health.
+the pilot director at a pilot equine center (equine therapy) worried that a breach would expose emails about riders' health.
 INT-4 already never logged anyone not on file; the gap was families who are also donors, and health details in any
 donor's email. An org setting, "We serve clients whose details are private" (Settings, Privacy; admins only; also on
 the super-admin org page, where the audit row names Steward support via `req.audit.forOrg`), and a person flag,

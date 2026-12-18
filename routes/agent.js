@@ -2827,7 +2827,7 @@ async function retroactiveCount(orgId, triggerKey) {
 // ── Sequence routes ─────────────────────────────────────────────────────────
 
 // ══ BUILD-94 Part 3 — the tracked-sequence routes ══════════════════════════
-// SETUP FOR JUSTIN'S PLACE IS BY HAND AND IS JONATHAN'S. A super-admin can
+// SETUP FOR a pilot equine center IS BY HAND AND IS JONATHAN'S. A super-admin can
 // build a sequence inside her org and leave it OFF for her to read and turn
 // on. NOTHING TURNS ON WITHOUT A USER IN HER ORG PRESSING IT — the turn-on
 // route refuses a super-admin acting across orgs, by design, and says why.
@@ -2967,7 +2967,7 @@ app.post("/sequences/tracked/:id/turn-on", requireAuth, requireAdmin, checkWrite
   // The ACTOR stamp is the email (BUILD-75's convention, and it stays that).
   // `turned_on_by_name` is a DISPLAY string that ends up on a person's
   // timeline — "turned on by allie@justinsplace.org on 3 Oct" is a database
-  // row talking, and "turned on by Allie Bramley" is a person.
+  // row talking, and "turned on by the pilot director" is a person.
   const [meRow] = await query("SELECT name, email FROM users WHERE id = ?", [req.user.userId]);
   const display = (meRow && String(meRow.name || "").trim()) || a.name;
   await run(

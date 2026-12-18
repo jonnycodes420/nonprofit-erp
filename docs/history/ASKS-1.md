@@ -1,7 +1,7 @@
 ## ASKS-1 · Three customer asks from 10 Nov (2026-11-10)
 
 Sarah (CKRH) could not tick Street address on a People report and wanted a gala's auction purchases
-uploaded from a spreadsheet; Allie (Justin's Place) could not find Major Gifts, three levels down.
+uploaded from a spreadsheet; Allie (a pilot equine center) could not find Major Gifts, three levels down.
 
 - **One address formatter.** The street was missing from the report catalogue and the donors CSV,
   not from the data. `shared/mailingAddress.js` holds the full mailing address twice, SQL for the

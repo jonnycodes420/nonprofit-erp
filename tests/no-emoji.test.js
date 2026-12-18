@@ -141,7 +141,7 @@ if (offenders.length) {
 }
 
 // ── FIX-60 · NO REAL CUSTOMER NAMES IN THE REPO ───────────────────────────
-// Earlier briefs quoted real people from a customer's file (Justin's Place);
+// Earlier briefs quoted real people from a customer's file (a pilot equine center);
 // they were copied into tests, fixtures, comments and docs. Every example name
 // is fake. This scans EVERY tracked text file, and the cells of every tracked
 // spreadsheet, for those names. The guard holds no name: each is a salted

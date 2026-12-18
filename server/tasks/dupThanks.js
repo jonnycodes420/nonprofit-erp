@@ -1,6 +1,6 @@
 // server/tasks/dupThanks.js · FLOWS-17 item 1. THE OPEN THANK-YOU TASKS THAT SIT BESIDE ANOTHER.
 //
-// The rows the old writers left (Justin's Place: "every time I put in a gift, two tasks pop up
+// The rows the old writers left (a pilot equine center: "every time I put in a gift, two tasks pop up
 // to mail a thank you"), read by the same rule thankYouOnce.js now writes by: a person's open
 // thank-you step on the Thread IS the thank-you, and a gift has one thank-you task. A row here is
 // an open, not-voided task with no Thread of its own that is a gift's thank-you (thanks_gift_id,

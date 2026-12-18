@@ -1,6 +1,6 @@
 ## IMPORT-5 · Dates that are never made up, the guests who didn't give, pledges up front, other systems' exports (2026-10-29)
 
-Seen on Justin's Place: the dinner's date was optional, so 63 gifts landed "No date" and 43 pledges were due from the
+Seen on a pilot equine center: the dinner's date was optional, so 63 gifts landed "No date" and 43 pledges were due from the
 import day; 95 guests came and didn't give and nothing showed them; the Kings' $20,000 pledge sat three tabs down; a
 Salesforce pair asked which columns were names and amounts. Built: the event date, the gifts' date and the pledges'
 due dates are asked and block Import until answered (never the import day; "No set due date" is a NULL due date);

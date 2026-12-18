@@ -4,7 +4,7 @@
 //       ticks Street address returns it, its CSV has it, the catalogue offers
 //       it before City with Address line 2 and Full mailing address, and the
 //       donors CSV and the Donors list's columns offer the same fields
-//   §2  Major Gifts in the main menu (Allie, Justin's Place): the rail puts it
+//   §2  Major Gifts in the main menu (Allie, a pilot equine center): the rail puts it
 //       under Raise between Fundraising and Events; an admin lands on Top 100;
 //       old Fundraising links (top100, portfolios, pipeline, plans) open it;
 //       somebody without the permission is sent Home and GET /me says so

@@ -33,7 +33,7 @@
 // rather than a total quietly being short.
 //
 // ── CONFIDENCE ─────────────────────────────────────────────────────────────
-// No real Justin's Place export was in hand when this was written (see
+// No real a pilot equine center export was in hand when this was written (see
 // NEEDS-JONATHAN.md §6). Every column below is a CANDIDATE SPELLING drawn from
 // NPSP's documented object model, in BOTH the spellings a real file arrives
 // in: the API names a Data Loader export writes (`npo02__TotalOppAmount__c`)

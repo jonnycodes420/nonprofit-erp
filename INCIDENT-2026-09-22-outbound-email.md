@@ -16,8 +16,8 @@ recent sending history of the account.
 | To | Subject | Status |
 |---|---|---|
 | `levi.johnson88@yahoo.com` | A quick reminder about your pledge to F… | **Delivered** |
-| `hello@justinsplaceky.com` | You just made a great decision for your mission | **Delivered** |
-| `hello@justinsplaceky.com` | Week in Review — Justin's Place | **Delivered** |
+| `hello@pilot-equine.example` | You just made a great decision for your mission | **Delivered** |
+| `hello@pilot-equine.example` | Week in Review — a pilot equine center | **Delivered** |
 
 **Attempted and caught by Resend's own suppression list** (not by Steward):
 `dmitri.green27@icloud.com`, `denise.nolasco72@aol.com`,
@@ -51,7 +51,7 @@ Fired from **`POST /auth/register-org`**. Step 0 of the founder drip has
 through the same door a member of the public would use to *sign up*, and the
 route could not tell the two apart.
 
-### 3 · "Week in Review — Justin's Place" — `processDigests()`
+### 3 · "Week in Review — a pilot equine center" — `processDigests()`
 
 Tick every **five minutes**, thirty seconds after boot. There is a suppression
 for an empty week — but the org had 122 invented gifts in it, so the week was
@@ -191,7 +191,7 @@ five-figure pledges at real addresses for twelve days.
 
 **`org_justinsplace` does not exist.** There are two orgs named *Justin's
 Place*, created three seconds apart: `org_a69dbc4f` (the real one — one user,
-`hello@justinsplaceky.com`, 53 donors, 122 gifts) and `org_35a1e5f3` (an
+`hello@pilot-equine.example`, 53 donors, 122 gifts) and `org_35a1e5f3` (an
 accidental duplicate: no users, no donors). Allie's 53 donors are **all at
 `@example.com`** — the two emails that reached her went to the *user*, never to
 a donor.
@@ -199,7 +199,7 @@ a donor.
 ### Marked 23 Sep (mail off + demo)
 
 `org_52c91560` ("f"), `org_375ffb10` ("s"), `org_creo`, `org_a69dbc4f` and
-`org_35a1e5f3`. Justin's Place's onboarding drip was **deleted** — 1 enrolment,
+`org_35a1e5f3`. a pilot equine center's onboarding drip was **deleted** — 1 enrolment,
 7 steps, 1 sequence — so no dormant row can fire when mail returns.
 
 "s" was not on the original list. Disabling one twin and leaving the other

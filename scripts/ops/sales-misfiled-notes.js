@@ -2,7 +2,7 @@
 // scripts/ops/sales-misfiled-notes.js · SALES-4 item 6. MOVE STEWARD'S OWN NOTES OFF A PROSPECT.
 //
 // The first import put Jonathan's own planning notes ("December campaign", "Weekly scoreboard",
-// "Open question for Jonathan") on a prospect's deal (Jessamine County Food Pantry's). This finds
+// "Open question for Jonathan") on a prospect's deal (a pilot food pantry's). This finds
 // every note and task on a prospect's deal, organization or contact that is about Steward rather
 // than about that prospect, and moves it to the built-in "Steward (us)" record.
 //

@@ -1,4 +1,4 @@
-// tests/flows17.test.js · FLOWS-17 (Justin's Place, a paying customer). The build's one new suite:
+// tests/flows17.test.js · FLOWS-17 (a pilot equine center, a paying customer). The build's one new suite:
 // it guards donor data (a second thank-you task for one gift) and a task a person ticks.
 //
 // §1 One gift makes exactly one thank-you task, whichever paths are on. The org is made the way a
@@ -55,7 +55,7 @@ const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
   await q(`UPDATE orgs SET onboarding_complete=1, onboarded_at=NOW() WHERE id=$1`, [ORG]);
   await q(`UPDATE users SET welcomed_at=NOW() WHERE org_id=$1`, [ORG]);
   const wf = await q(`SELECT recipe_key FROM workflows WHERE org_id=$1 AND enabled`, [ORG]);
-  ok("a new org has \"Gift received → notify the team\" on, as Justin's Place does", wf.some(w => w.recipe_key === "instant_gift_thanks"), wf);
+  ok("a new org has \"Gift received → notify the team\" on, as a pilot equine center does", wf.some(w => w.recipe_key === "instant_gift_thanks"), wf);
 
   const person = async (name) => {
     const r = await api("POST", "/donors", tok, { name, email: `${name.split(" ")[0].toLowerCase()}-${run}@flows17.invalid` });

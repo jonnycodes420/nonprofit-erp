@@ -676,7 +676,7 @@ async function run7(pool) {
   await pool.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS org_kind_set_by TEXT`);
   await pool.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`);
   await pool.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS archived_by TEXT`);
-  // FIX-50 (Justin's Place, 26 Oct): an org is a demo only if its Kind is Demo.
+  // FIX-50 (a pilot equine center, 26 Oct): an org is a demo only if its Kind is Demo.
   // The migration and the trigger that keeps is_demo_org a copy of Kind live in
   // orgDemoMigration.js. It runs with schema init, is idempotent, and logs its counts.
   {

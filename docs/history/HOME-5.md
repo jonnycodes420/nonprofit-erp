@@ -1,6 +1,6 @@
 # HOME-5 · Home doesn't open with a comparison (2026-11-01)
 
-Justin's Place's Home opened with "Giving this fiscal year is $21,255 behind last year at this point." It ignored
+a pilot equine center's Home opened with "Giving this fiscal year is $21,255 behind last year at this point." It ignored
 $78,950 in pledges due by Dec 31, and it opened the morning on a problem. The brief first asked to count pledges
 and reword the sentence; Jonathan changed the scope mid-build: take the pace sentence off Home for every org.
 Home's header is the org, the greeting and the date. Fundraising and the Board keep the comparison.

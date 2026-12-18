@@ -102,8 +102,8 @@ const ANSWERED = { eventDate: EVENT_DAY, useEventDate: true, pledgeDue: "event" 
        u.counts && u.counts.persons === EXP.persons && (u.noteRows || []).length === EXP.notesAsRows.length && u.event && u.event.name === EXP.eventName,
        JSON.stringify([u.counts && u.counts.persons, (u.noteRows || []).map(x => `${x.text}->${x.attachedTo}`), u.event]));
 
-    ok("§1 a name keeps its punctuation: a download's \"Justin_s Place Finding Joy Dinner (1).xlsx\" is Justin's Place Finding Joy Dinner",
-       R.eventNameFromFile("Justin_s Place Finding Joy Dinner (1).xlsx") === "Justin's Place Finding Joy Dinner", R.eventNameFromFile("Justin_s Place Finding Joy Dinner (1).xlsx"));
+    ok("§1 a name keeps its punctuation: a download's \"Justin_s Place Finding Joy Dinner (1).xlsx\" is a pilot equine center Finding Joy Dinner",
+       R.eventNameFromFile("Justin_s Place Finding Joy Dinner (1).xlsx") === "a pilot equine center Finding Joy Dinner", R.eventNameFromFile("Justin_s Place Finding Joy Dinner (1).xlsx"));
 
     // ── §2 the import with the defaults
     const j = await importJob(tok, { ...base, answers: ANSWERED });

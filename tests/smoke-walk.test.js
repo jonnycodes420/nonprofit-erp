@@ -608,7 +608,7 @@ async function publicPagesUnderTheCsp(browser) {
 }
 
 // ── PROFILE-2 Part 1 · EVERY PAGE SCROLLS AS ONE PAGE ─────────────────────
-// Justin's Place, 29 Oct: the donor profile was a fixed panel with overflow
+// a pilot equine center, 29 Oct: the donor profile was a fixed panel with overflow
 // hidden, its 540px header scrolled nowhere and the two columns under it each
 // had their own scrollbar, so the wheel did nothing over most of the screen
 // (HOTFIX-1 e4c1dfe made it fixed; INSIGHTS-1 ff4302b and IMPORT-5 58cc062 grew

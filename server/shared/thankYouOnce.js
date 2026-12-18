@@ -12,7 +12,7 @@
 //   - when the gift's step opens after the task was written, settleThankYous
 //     voids the task (voided, never deleted), because the step is the thank-you.
 //
-// FLOWS-17 (Justin's Place, a paying customer): "every time I put in a gift,
+// FLOWS-17 (a pilot equine center, a paying customer): "every time I put in a gift,
 // two tasks pop up to mail a thank you". The "Gift received → notify the team"
 // workflow, on for every new org, wrote its own "Thank X · $Y just came in"
 // task straight into tasks, beside the gift's own "Send thank-you note" step.
