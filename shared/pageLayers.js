@@ -243,7 +243,10 @@ export function mapProblems(kind, page = {}, known = {}) {
   if (raw != null && (typeof raw !== "object" || Array.isArray(raw))) out.push("Its layers are not a set of choices.");
   const types = known.widgetTypes || null;
   for (const w of Array.isArray(page.widgets) ? page.widgets : []) {
-    if (!w || !w.id) { out.push("A block has no id, so it can't be a layer."); continue; }
+    if (!w || typeof w !== "object") { out.push("A block is not a block, so it can't be a layer."); continue; }
+    // A block saved before blocks carried ids is named when the editor opens it (usePageLayers.js withBlockIds) and
+    // keeps a wid_ id from its next save (server/give/helpers.js), so it maps.
+    if (!w.id) continue;
     if (types && !types.includes(w.type)) out.push(`Block ${w.id} is a "${w.type}", which no layer draws.`);
   }
   if (page.look && known.looks && !known.looks.includes(page.look)) out.push(`Its look "${page.look}" is not one Steward draws.`);

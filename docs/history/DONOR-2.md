@@ -20,7 +20,9 @@ Publish whether what a page printed was true. A volunteer coordinator reached he
    sends no texts, so the check warns about texting instead of reading a reminders switch that no longer exists.
 5. **The ways in.** Fundraising's campaign cards carry their page; a published page waiting on payments is not called a draft.
    Volunteers shows its two pages and a decision; its first reads joined the boot bundle (7 requests to 4).
-6. **Old pages.** `scripts/ops/donor2-layer-map.js` lists pages whose config would not map (READ ONLY). On the demo it finds two
-   giving pages whose blocks have no id; they open in their default order.
+6. **Old pages.** `scripts/ops/donor2-layer-map.js` lists pages whose config would not map (READ ONLY). Its first run on the demo
+   found two giving pages whose blocks had no id (saved before blocks carried ids): on the canvas but not in the tree. Fixed as a
+   class: the editor names an id-less block when it opens (`withBlockIds`), and the next save gives it a `wid_` id, as any new block
+   gets. The dry run now finds every page maps.
 
 Built in four tracks (editor and check; membership/volunteer looks; events and hours; entry points and P2P), merged in one branch.

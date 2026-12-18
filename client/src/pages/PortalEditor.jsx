@@ -51,7 +51,7 @@ import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.j
 import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import PageLayersTab from "../components/page-layers/PageLayersTab";   // DONOR-2: the page as layers
 import LayerSettingsPane, { PageWordsField } from "../components/page-layers/LayerSettingsPane";
-import { usePageLayers, layerAt, PICK_LAYER } from "../components/page-layers/usePageLayers";
+import { usePageLayers, layerAt, PICK_LAYER, withBlockIds } from "../components/page-layers/usePageLayers";
 import { pageCheck } from "../components/page-layers/pageCheck";
 import { PaneTabs, paneNote } from "../components/email-builder/controls";
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
@@ -289,7 +289,7 @@ export default function PortalEditor() {
 
   useEffect(() => {
     apiFetch(apiBase).then(d => {
-      setMeta(d); setWidgets(Array.isArray(d.draft) ? d.draft : []); if (d.formPosition) setFormPosition(d.formPosition);
+      setMeta(d); setWidgets(withBlockIds(d.draft)); if (d.formPosition) setFormPosition(d.formPosition);
       const s0 = d.draftSettings || d.settings || null;
       dsRef.current = s0; setDs(s0);
       // A volunteer page keeps the phone first.
@@ -438,7 +438,7 @@ export default function PortalEditor() {
   };
   const reloadMeta = async () => {
     const d = await apiFetch(apiBase);
-    setMeta(d); setWidgets(Array.isArray(d.draft) ? d.draft : []);
+    setMeta(d); setWidgets(withBlockIds(d.draft));
     if (d.formPosition) setFormPosition(d.formPosition);
     const s0 = d.draftSettings || d.settings || null;
     dsRef.current = s0; setDs(s0); setDsErrors([]);

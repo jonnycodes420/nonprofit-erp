@@ -75,6 +75,11 @@ export function usePageLayers({ surface, design, widgets, labels, setWidgets, se
 // What a click on the page selects: the innermost marked layer, or the inline
 // field being typed in (the headline and the story are typed in the page).
 const INLINE = { headline: "hero.headline", story: "hero.lede" };
+// DONOR-2 F11: a page saved before blocks carried ids opens with each block named, so every block is a layer.
+// The name is the editor's own new_ id; the next draft save gives it a wid_ id (server/give/helpers.js).
+export function withBlockIds(list) {
+  return (Array.isArray(list) ? list : []).map(w => (w && typeof w === "object" && !w.id ? { ...w, id: "new_" + Math.random().toString(36).slice(2, 10) } : w));
+}
 export function layerAt(target) {
   if (!target || !target.closest) return null;
   const inline = target.closest("[data-inline]");
