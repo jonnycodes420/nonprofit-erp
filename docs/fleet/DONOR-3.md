@@ -23,8 +23,9 @@ DONOR-3-F8 · Gmail and Outlook, light and dark mode, images off: the test reads
   handle on the canvas. Brand's address is Settings › Tax receipts (receipt address); the footer reads it at render time.
 - F4: "Who it goes to" sits under the selection, always. Its count is a figure: click it and the people open (source
   `campaign-audience`, part `reach`; the "more can't receive it" count opens part `cannot`, each with its reason).
-- F6: until DONOR-1 links its Templates tab here, the address is `/app/communications?start=<key>` (keys in
-  `shared/emailTemplateLibrary.js` PUBLIC_PAGE_EMAIL_SECTIONS), for example `?start=thank_you`.
+- F6: Public pages › Templates › Thank-you emails › **Open in Communications** (DONOR-1) makes the org's own copy of the
+  starter and opens it here; the starter-words banner reads that copy's starter. A direct address does the same:
+  `/app/communications?start=<key>` (keys in `shared/emailTemplateLibrary.js`), for example `?start=thank_you`.
 - F7: the receipt line is on a **Their gift** block (its setting "Print the receipt line", or the locked tax lines of
   Receipts). With no EIN the right panel's **Before it sends** shows the receipt line as holding Send, the Checks list names
   the EIN, and the campaign's Send is off with that reason. The server refuses the same send (the renderer's problem), so
