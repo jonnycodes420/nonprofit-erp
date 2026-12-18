@@ -3,6 +3,12 @@
 Read this when you touch anything that reaches a screen: colours, tokens, modals, mobile layout, vocabulary, empty states, org branding or emoji.
 
 ## Rules
+- **It always looks good, and premium means pictures (Jonathan, 18 Dec 2026).** Nothing a donor or a
+  director sees may look unfinished: no empty photo slot, placeholder words, text-only card where a
+  picture belongs, test name, clipped text, or color outside ink, white and cream, emerald, brass
+  (and warm black and espresso in dark mode). No tint of emerald and no blue. Every page, email and
+  template has a real photo, and Home and every hub lead with the org's own photo under a gradient.
+  See HOW-WE-BUILD, "Finished, not just working".
 - **PROFILE-2 (2026-10-29): `T.railGreen` `#12291C` is the donor profile's rail and nothing else.** Jonathan
   approved it for that one surface (a deep shade of emerald and ink, cream text, brass labels).
 
