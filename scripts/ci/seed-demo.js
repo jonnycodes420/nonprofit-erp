@@ -3486,14 +3486,7 @@ async function main() {
   // who never have, who land in "Volunteers who have never given".
   {
     console.log("[seed] the volunteer page…");
-    const ROLE_WORDS = {
-      vo_b72_shore: ["Two hours, most Saturdays, as often as suits you", "None. Gloves, bags and a team lead are waiting for you"],
-      vo_b72_tutor: ["One hour a week, the same afternoon, for a school term", "Patience, and a background check before your first session"],
-      vo_b72_gala:  ["One evening a year, about five hours", "A warm welcome at the door; lifting a few chairs"],
-    };
-    for (const [id, [commitment, skills]] of Object.entries(ROLE_WORDS)) {
-      await q(`UPDATE volunteer_opportunities SET commitment=$1, skills=$2 WHERE id=$3 AND org_id=$4`, [commitment, skills, id, ORG]);
-    }
+    await require("../seed/volpage-roles").seedRoleWords({ q, ORG });   // what each role asks of you
     const photos = await q(`SELECT id, alt, '/portal-assets/' || asset_id AS url FROM media_items WHERE org_id=$1 AND kind='photo' ORDER BY id`, [ORG]);
     const photo = n => photos.find(p => p.id === `med_b72_p${String(n).padStart(2, "0")}`) || photos[0];
     const [video] = await q(`SELECT provider, video_id FROM media_items WHERE org_id=$1 AND kind='video' ORDER BY id LIMIT 1`, [ORG]);
