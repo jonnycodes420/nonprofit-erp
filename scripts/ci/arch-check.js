@@ -322,10 +322,12 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(isTestFile).map(f => [f, countClock(f)]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} real-clock read(s); read the run's clock through tests/clock.js (testNow, civilDay, dayOffset)`,
   },
+  // ORG-1: reached zero, so it is a hard rule, with no baseline to raise.
   "org-specific": {
-    what: "app code naming one org (an org id or slug in code; tests, scripts and fixtures excepted)",
+    what: "app code naming one org by id or slug (a hard rule; tests, scripts and fixtures excepted)",
+    hard: true,
     measure: files => Object.fromEntries(files.filter(isAppCode).map(f => [f, orgLines(read(f)).length]).filter(([, n]) => n > 0)),
-    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} line(s) naming one org (baseline ${base || 0}); make it a setting or data. node scripts/ci/org-names.js ${key} lists them; a new code or field name goes in its ORG_WORDS` : null,
+    worse: (key, now) => `${key}: ${now} line(s) naming one org; make it a setting or data. node scripts/ci/org-names.js ${key} lists them; a new code or field name goes in its ORG_WORDS`,
   },
   // SPLIT-1: routes/crm.js only shrinks. Its routes moved to server/<domain>/,
   // and a new route goes in its domain's file (ARCHITECTURE.md "Routes").

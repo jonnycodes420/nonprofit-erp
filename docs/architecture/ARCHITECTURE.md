@@ -79,8 +79,9 @@ portal total, a `{{lifetime_total}}` merge field and the profile's Lifetime are 
 
 No `if (org === …)` and no code path for one customer. Differences between orgs are settings or
 data. A demo or fixture org has an id in tests and seeds, never in app code. The `org-specific`
-ratchet counts org ids and slugs in app code (tests, scripts and fixtures excepted), and the count
-may only go down.
+check fails any org id or slug in app code (tests, scripts and fixtures excepted). It is a hard
+rule with no baseline (ORG-1). A test org that needs something of its own gets it the way any org
+does: its Kind, the super admin's "Run background work" switch, or a setting in Settings.
 
 ## Permissions live where the data lives (ACCESS-4)
 
@@ -371,7 +372,7 @@ each one matches:
 | `fiscal-year` | per file, the lines that compute a fiscal-year boundary | a line reads `fiscal_year_start_month` / `orgFiscalStartMonth(` / `fiscalStartMonth` **and** builds a date from it, or is a known hand-rolled form (`fyOf`, `finPeriodBounds`, `windowsFor`); `orgTime.js` and `shared/fiscalPeriod.js` are exempt |
 | `scripts-root` | the files in the `scripts/` root | `git ls-files scripts/` with no further `/` (a README excepted); the list may only shrink |
 | `real-clock` | a hard rule since CLOCK-1: no test reads the real clock | the lines of every `.js` under `tests/` (not `clock.js`, `lib/browserClock.js` or fixtures) with `Date.now()` or a bare `new Date()`, comments stripped |
-| `org-specific` | per app file, lines naming one org | a quoted `org_<id>` literal, `org_slug === "…"`, or `orgId === "org_…"`, in app code (not tests, scripts, docs or audit) |
+| `org-specific` | none (a hard rule, ORG-1) | outside comments, in app code (not tests, scripts, docs or audit): a quoted `org_…` that is not one of Steward's own words (the list in `scripts/ci/org-names.js`), a made-up org's id or slug (`scripts/lib/fixtureOrgs.js`), or an org's slug compared with a literal. `node scripts/ci/org-names.js` lists them |
 | `crm-routes` | none (a hard rule, SPLIT-1) | a line of `routes/crm.js` that registers a route (`app.get(` … `routers.x.post(`) |
 | `short-ids` | none (a hard rule, IDS-1) | a line of server code with `uuid().slice(` or `randomUUID().slice(`, or a UUID with its dashes stripped cut to 12 hex or fewer. A new row id is `newId(prefix)` from `server/shared/newId.js` |
 | `split-shells` | `server.js`, `db.js` and `client/src/components/DonorProfile.jsx`, each with the length SPLIT-2 left it | count `\n`; a shell may not grow past its baseline. New code goes in its parts: `server/boot/` (helpers, steps), `server/db/` (pool, query helpers, schema, `ddl/partN.js`, seed) and `components/profile/` (the `useProfile*` hooks, the tabs, the rail) |
