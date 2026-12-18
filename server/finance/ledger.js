@@ -559,6 +559,11 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   // the window the Board and the giving summary use) and names the days.
   const sp = orgTime.samePointLastYear(cur.start, cur.end, orgToday(_fpTz)) || { from: prior.start, to: prior.end, through: cur.end };
 
+  const spans = [[cur.start, cur.end], [prior.start, prior.end], [sp.from, sp.to]];
+  const UP = NUM.unpostedGifts;   // FIX-66 item 1 (below): read alongside the ledger's, not after it
+  const upDaysP = UP.unpostedByDay(query, orgId, spans.reduce((m, x) => (x[0] < m ? x[0] : m), spans[0][0]), spans.reduce((m, x) => (x[1] > m ? x[1] : m), spans[0][1]));
+  const waitingP = NUM.countsInTotals.waitingToConfirm(query, orgId);
+  upDaysP.catch(() => {}); waitingP.catch(() => {});   // awaited below; never an unhandled rejection if the batch throws first
   const [samePointRows, ytdRows, priorRows, allRows, monthRows, fundRows, activeFundRows, giftHistRows, ledgerGiftRows] = await Promise.all([
     query(`SELECT COALESCE(SUM(amount),0) AS total FROM fin_transactions
            WHERE org_id = ? AND type = 'income' AND date >= ? AND date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}`, [orgId, sp.from, sp.to]),
@@ -591,9 +596,7 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
 
   // FIX-66 item 1: every counted gift is in its month's income, posted or not (shared/numbers/unpostedGifts.js), so the
   // Monthly Breakdown and Overview's Money in read the same gifts to the cent. Cash on hand and fund balances stay the books'.
-  const UP = NUM.unpostedGifts;
-  const spans = [[cur.start, cur.end], [prior.start, prior.end], [sp.from, sp.to]];
-  const upDays = await UP.unpostedByDay(query, orgId, spans.reduce((m, x) => (x[0] < m ? x[0] : m), spans[0][0]), spans.reduce((m, x) => (x[1] > m ? x[1] : m), spans[0][1]));
+  const upDays = await upDaysP;
   const [upCur, upPrior, upSame] = spans.map(([f, t]) => UP.byMonth(upDays, f, t));
   const upDollars = m => UP.totalOf(m) / 100;
   const ytd   = Object.fromEntries(ytdRows.map(r => [r.type, parseFloat(r.total)]));
@@ -669,7 +672,7 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
     // instead of drawing the ledger's figures as a row of zeros.
     ledgerEmpty: allRows.length === 0,
     // FIX-66 item 1: the gifts outside every total until someone confirms them, on their own named line.
-    waitingToConfirm: await NUM.countsInTotals.waitingToConfirm(query, orgId),
+    waitingToConfirm: await waitingP,
   });
 }));
 
