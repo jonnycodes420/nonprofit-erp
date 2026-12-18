@@ -592,8 +592,9 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   // FIX-66 item 1: every counted gift is in its month's income, posted or not (shared/numbers/unpostedGifts.js), so the
   // Monthly Breakdown and Overview's Money in read the same gifts to the cent. Cash on hand and fund balances stay the books'.
   const UP = NUM.unpostedGifts;
-  const [upCur, upPrior, upSame] = await Promise.all([[cur.start, cur.end], [prior.start, prior.end], [sp.from, sp.to]]
-    .map(([f, t]) => UP.unpostedByMonth(query, orgId, f, t)));
+  const spans = [[cur.start, cur.end], [prior.start, prior.end], [sp.from, sp.to]];
+  const upDays = await UP.unpostedByDay(query, orgId, spans.reduce((m, x) => (x[0] < m ? x[0] : m), spans[0][0]), spans.reduce((m, x) => (x[1] > m ? x[1] : m), spans[0][1]));
+  const [upCur, upPrior, upSame] = spans.map(([f, t]) => UP.byMonth(upDays, f, t));
   const upDollars = m => UP.totalOf(m) / 100;
   const ytd   = Object.fromEntries(ytdRows.map(r => [r.type, parseFloat(r.total)]));
   const prev  = Object.fromEntries(priorRows.map(r => [r.type, parseFloat(r.total)]));
