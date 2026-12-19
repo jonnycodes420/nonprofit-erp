@@ -67,7 +67,7 @@ const fundHref = id => tabHref("finance", { subtab: "funds", fundId: id });
 
 // Horizontal thermometer. Gold fill; the fill goes celebratory (deeper gold)
 // at 100%. No goal → caller renders totals instead of this.
-function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceLabel: serverPaceLabel, paceSentence, paceMath, big, raisedSource, raisedLabel }) {
+function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceLabel: serverPaceLabel, paceSentence, paceMath, big, raisedSource, raisedLabel, exact }) {
   const pct = percent == null ? 0 : percent;         // bar width — capped at 100
   const shown = rawPercent == null ? pct : rawPercent; // number — true, uncapped
   const met = pct >= 100;
@@ -80,7 +80,7 @@ function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceL
           {/* REPORTS-4: the raised figure opens the gifts behind it when the
               caller names its source. */}
           <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: big ? 30 : 20, color: T.ink, lineHeight: 1 }}>{raisedSource
-            ? <Figure variant="inline" kind="money" whole value={raised} label={raisedLabel || "Raised"} source={raisedSource} />
+            ? <Figure variant="inline" kind="money" whole={!exact} value={raised} label={raisedLabel || "Raised"} source={raisedSource} />
             : fmtTotal(raised)}</span>
           <span style={{ fontSize: big ? 14 : 12, color: T.ink3 }}>of {fmtTotal(goal)}</span>
         </div>
@@ -1357,7 +1357,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
                 {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}{isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
               </div>
               {pr && pr.showBar && (
-                <Thermometer raised={pr.raised} goal={pr.goal} percent={Math.round(pr.pct)} raisedSource={pr.raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />
+                <Thermometer exact raised={pr.raised} goal={pr.goal} percent={Math.round(pr.pct)} raisedSource={pr.raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />
               )}
               {pr && <div data-testid="page-card-progress" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{pr.moneyWords} <Figure variant="inline" kind="count" value={pr.givers} label={`People who have given · ${p.title}`} source={pr.giversSource} suffix={pr.givers === 1 ? " person has given" : " people have given"} /></div>}
               <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
