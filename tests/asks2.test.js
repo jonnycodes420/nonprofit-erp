@@ -193,6 +193,19 @@ const query = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () =>
   const row = board.find(p => p.donorId === marla) || {};
   ok("§4 Major Gifts proposals: her card says thank first, keeps $25,000, and names the $40,000 floor",
     row.askCents === 2500000 && row.move && row.move.move === "thank" && row.move.askHeld && /^Thank them first/.test(row.move.line || "") && /below their last twelve months of giving, \$40,000/.test(row.move.line || ""), row);
+  // FIX-70 item 3 (Fenwick): the board card of someone with an unthanked gift leads with thanking, with no ask on it either;
+  // and stops once the gift is thanked.
+  const fen = await person("Fenwick Oldacre");
+  const fg = await api("POST", `/donors/${fen}/gifts`, tok, { amount: 12000, date: "2026-09-08", payment_method: "check" });
+  await q(`UPDATE donors SET stage = 'cultivate', assigned_to = (SELECT id FROM users WHERE org_id = $1 ORDER BY created_at LIMIT 1) WHERE id = ANY($2::text[])`, [ORG, [fen, marla]]);
+  const cardOf = async id => Object.values(((await api("GET", "/pipeline?scope=all", tok)).body || {}).columns || {}).flat().find(c => c.donorId === id) || null;
+  const fc = await cardOf(fen), mc = await cardOf(marla);
+  ok("§4 the portfolio card with no ask leads with thanking", !!fc && fc.askAmount === 0 && !!fc.move && fc.move.move === "thank" && /^Thank them first/.test(fc.move.line || ""), fc);
+  ok("§4 …the card with an ask still does", !!mc && !!mc.move && mc.move.move === "thank" && mc.move.askHeld, mc);
+  const fgId = (fg.body && (fg.body.id || (fg.body.gift && fg.body.gift.id))) || (await q(`SELECT id FROM gifts WHERE donor_id = $1`, [fen]))[0].id;
+  await api("PUT", `/gifts/${fgId}`, tok, { thanked: true });
+  const fc2 = await cardOf(fen);
+  ok("§4 …and says nothing of it once the gift is thanked", !!fc2 && !(fc2.move && fc2.move.move === "thank"), fc2);
   const own4 = ((await api("GET", `/donors/${marla}/proposals`, tok)).body || {}).proposals || [];
   ok("§4 the profile's proposals panel reads the same move", own4[0] && own4[0].move && own4[0].move.move === "thank", own4[0]);
   // the floor on a suggested ask: thanked, $10,000 three times this year: never asked below $30,000

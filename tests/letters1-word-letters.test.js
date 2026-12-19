@@ -202,6 +202,12 @@ async function docxText(buf) {
   ok("§2 Mark these as sent records the acknowledgment on each printed gift, and not a thank-you",
     mk.status === 200 && mk.body.marked === 3 && [G.ada, G.gwen1, G.gwen2].every(id => m[id].a && !m[id].t && m[id].via === "letter")
       && [G.bram, G.fitz, G.cleo, G.esme].every(id => !m[id].a), { mk: mk.body, marks });
+  // FIX-70 item 3: a printed letter she says is the thank-you closes the gift's thank-you task; as a tax letter it did not
+  await q(`INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,thanks_gift_id,source_gift_id,created_by,created_by_name) SELECT 't_f70_letter',org_id,'Send a personal thank-you',date,'high','donor',0,donor_id,id,id,'system:test/fix70','FIX-70 test' FROM gifts WHERE id=$1`, [G.ada]);
+  const doneNow = async () => (await one(`SELECT done FROM tasks WHERE id='t_f70_letter'`)).done;
+  await api("POST", "/letters/giving/mark", tok, { ...choice, thankYou: false });
+  const asReceipt = await doneNow(), ty = await api("POST", "/letters/giving/mark", tok, { ...choice, thankYou: true });
+  ok("§2 a letter marked as the thank-you closes that gift's thank-you task; as a receipt it does not", ty.status === 200 && asReceipt === 0 && (await doneNow()) === 1, { asReceipt, ty: ty.body, now: await doneNow() });
 
   await closeDb();
   summary();

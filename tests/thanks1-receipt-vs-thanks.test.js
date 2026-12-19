@@ -250,6 +250,10 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   // §14: FIX-64 item 5, one window on every count of a person's waiting gifts, and LYBUNT's last gift (tests/lib/fix64Checks.js)
   await require("./lib/fix64Checks").windows({ ok, api, q, ORG, tok, person, TODAY, dayOffset, ACT });
 
+  // §15 to §18: FIX-70 items 2 and 3, the queue's one figure, nothing thanks for $0, and a gift's thanks and its task
+  // close each other at every door (tests/lib/fix70ThanksChecks.js)
+  await require("./lib/fix70ThanksChecks").thanks70({ ok, api, q, ORG, tok, TODAY, dayOffset, ACT });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });
