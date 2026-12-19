@@ -33,7 +33,7 @@ import { ZERO_GIFT_LABEL as ZERO_LABEL } from "../../../shared/giftWords";   // 
 import { DonorLink, RecordLink, useUrlWriter } from "./RecordLink";
 import { useLocation } from "react-router-dom";
 import { CampaignsView, CategoryBadge, CATEGORY_META, PACE_META, paceBadgeLabel, paceBadgeIcon, daysLeftText, campaignHref } from "./CampaignsList";
-import { tabHref, urlParam, giftHref } from "../lib/appUrls";
+import { tabHref, urlParam, giftHref, editPageHref } from "../lib/appUrls";
 import RemoveMenu from "./RemoveMenu";
 import { publishItems, isDraftPage } from "../lib/pagePublish";
 import { ThankYouDrafts } from "./ThankYouDrafts";   // CHECK-2

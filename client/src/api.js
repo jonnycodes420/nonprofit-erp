@@ -258,6 +258,18 @@ export function prefetch(paths, { keep = false, bundle: bundleUrl = bundlePath, 
   return bundle;
 }
 
+// FIX-68 item 5: reads a screen is sure to ask for, sent while its code is still
+// downloading and parked for it (the page editor, which has no bundle of its own).
+export function headStart(paths) {
+  const token = getToken(), gen = writeGen;
+  if (token) for (const p of paths) {
+    const key = token + " " + p;
+    if (inFlight.has(key)) continue;
+    inFlight.set(key, apiFetchNow(p).then(v => { if (gen === writeGen) parked.set(key, { at: Date.now(), value: v }); return v; }).finally(() => inFlight.delete(key)));
+    inFlight.get(key).catch(() => {});   // the screen reads the error when it asks
+  }
+}
+
 // FIX-46 · A WRITE FORGETS EVERY LIST HELD FOR THE SESSION. lib/people.js
 // keeps the whole-org list (Team, Re-engage, the map) once per session, and
 // only a write inside Donors cleared it, so a check confirmed in Fundraising

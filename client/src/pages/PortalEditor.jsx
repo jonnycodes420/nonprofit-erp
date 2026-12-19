@@ -59,6 +59,8 @@ import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
 import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
+// FIX-68 item 5: the look's drawing starts with the editor, not once its first frame asks for it.
+if (typeof window !== "undefined" && /[?&]page=/.test(window.location.search)) import("./looks/LookPage").catch(() => {});
 
 // Part 3: Steward's photos, opened from the cover and from a photo block.
 const LazyStockPicker = lazy(() => retryImport(() => import("../components/StockPhotoPicker")));

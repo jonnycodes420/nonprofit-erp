@@ -15,7 +15,7 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 }
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { apiFetch, API, handleAuthFailure, forgetReads } from "./api";
+import { apiFetch, API, handleAuthFailure, forgetReads, headStart } from "./api";
 import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
 import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
@@ -470,6 +470,9 @@ else {
     installPageReady(m => fetch(`${API}/perf/page-ready`, { method: "POST", keepalive: true,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("npe_token")}` },
       body: JSON.stringify(m) }).catch(() => {}));
+  // FIX-68: the page editor asks for its page while its code downloads, not after.
+  const pageId = here === "/portal-editor" && new URLSearchParams(window.location.search).get("page");
+  if (pageId) { const at = `/giving-pages/${pageId}/page`; headStart([at, at + "/preview", "/portal-settings"]); import("./pages/PortalEditor").catch(() => {}); }
   // PAGES-1: a public volunteer or membership page carries the same mark, with no beacon.
   if (/^\/(volunteer-page|membership-page)\/[^/]+\/[^/]+$/.test(here)) installPageReady(null);
   if (APP_PATHS.test(here) && localStorage.getItem("npe_token")) {

@@ -101,7 +101,9 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
       setBusy(false);
     }
     const page = tab === "hours" ? now.hours : now.signup;
-    return page && page.edit ? go(page.edit) : make(tab);
+    if (page && page.edit) return go(page.edit);
+    if (isReadOnly) return setErr("This page isn't made yet, and your role can open pages but not make one.");
+    return make(tab);
   };
   const openSignup = () => open();
   const openHours = () => open("hours");
