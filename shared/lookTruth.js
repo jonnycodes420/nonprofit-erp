@@ -19,7 +19,7 @@ const str = (v, cap) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().s
 
 // ── EVERY LINE IS TRUE ───────────────────────────────────────────────────
 // facts: { legalName, ein (publicEin already applied), receiptAddress,
-//          receiptsEmailed, coverFeesEnabled, showCoverFee, feeRate,
+//          receiptsEmailed, coverFeesEnabled, coverFeesStartChecked, showCoverFee, feeRate,
 //          fullGiftLine, raised, goal, showGoal, donorCount }
 // The tax line and the EIN show only when the legal name, a real EIN and the receipt
 // address are all set (YEAREND-2's gate). The server says the answer to a page as
@@ -46,7 +46,8 @@ export function pageTruth(facts) {
     // A receipt is promised only when one would really be emailed (receipts
     // on and the receipt mail gate open) AND the paper has its fields.
     receiptLine: tax && f.receiptsEmailed === true ? "Secure checkout. Your tax receipt comes by email right away." : "Secure checkout.",
-    fee: feeOn ? { rate: f.feeRate && typeof f.feeRate.pct === "number" && Number.isFinite(f.feeRate.pct) ? f.feeRate : DEFAULT_RATES.card } : null,
+    // `startChecked` is the org's setting for how the box starts (HOTFIX-FEE): offering the box is not ticking it.
+    fee: feeOn ? { startChecked: f.coverFeesStartChecked === true, rate: f.feeRate && typeof f.feeRate.pct === "number" && Number.isFinite(f.feeRate.pct) ? f.feeRate : DEFAULT_RATES.card } : null,
     fullGiftLine: str(f.fullGiftLine, 160) || null,
     bar: f.showGoal !== false && goal > 0 ? { raised, goal, pct: Math.min(100, Math.round((raised / goal) * 1000) / 10) } : null,
     donorsLine: donors > 0 ? `${donors.toLocaleString("en-US")} ${donors === 1 ? "neighbor has" : "neighbors have"} given so far` : null,

@@ -276,15 +276,17 @@ export const CASES = [
   ["publicPages/BrandPhotos", () => <BrandPhotos data={{ logo: null, logoLight: null, colours: { ground: "", accent: "#FFFF00", button: "", paper: "" }, signer: { name: "", title: "" }, replyTo: "", tax: { ready: false, line: null, missingSentence: "Your pages print no tax line or EIN until Settings, Tax receipts has an EIN." }, fullGiftLine: "", photos: [], photoCount: 0 }} setData={noop} reload={noop} orgName="Zzwren Valley Arts Trust" isAdmin isReadOnly={false} onNavigate={noop}/>, /Zzwren Valley Arts Trust[\s\S]*Accent #FFFF00 is hard to read[\s\S]*print no tax line[\s\S]*No photos yet/],
   ["home/homeWeek", () => homeWeek.homeWork(ctx({ auth: { user: { id: "u1" } }, today: "2026-11-27", threadList: [], threadStat: { open: 0 }, threadsData: {}, finishRow: noop, setRailView: noop, railReads: { cards: null }, weekData: null, thankYouSection: null, onNavigate: noop, openProfile: noop, isReadOnly: false })), /The Thread · 0[\s\S]*Nothing is waiting on you/],
   // DONOR-1: each of the four looks draws the org's wordmark, its headline, the true lines only, and the give button's total to the cent.
-  ...["evening", "morning", "editorial", "bold"].map(k => [`looks/LookPage ${k}`, () => <LookPage org={{ name: "Wrenfield Commons Trust" }}
+  // HOTFIX-FEE: the fee box starts unchecked (the plain $50) unless the org set it to start checked ($51.44).
+  ...["evening", "morning", "editorial", "bold"].flatMap(k => [false, true].map(start => [`looks/LookPage ${k}${start ? ", fee box starting checked" : ""}`, () => <LookPage org={{ name: "Wrenfield Commons Trust" }}
     givingPage={{ id: "gp1", title: "Every child gets a warm coat this winter", story: "Forty families asked for help last year.", fundName: "Coat Fund" }}
     look={{ key: k, tokens: resolveLookTokens(k, {}).tokens, words: { portraitTitle: "Maya, age 9" }, hero: null, photos: [], contactEmail: "",
       mark: { name: "Wrenfield Commons Trust", logo: null, town: "Salem, MA" },
-      truth: pageTruth({ coverFeesEnabled: true, feeRate: { pct: 0.022, flatCents: 30, capCents: null }, raised: 4200, goal: 10000, donorCount: 38 }) }}
+      truth: pageTruth({ coverFeesEnabled: true, ...(start ? { coverFeesStartChecked: true } : {}), feeRate: { pct: 0.022, flatCents: 30, capCents: null }, raised: 4200, goal: 10000, donorCount: 38 }) }}
     spec={{ amount: { amountsCents: [2500, 5000, 10000], frequencies: ["once", "monthly"], allowOther: true } }}
     impacts={[[5000, "One warm coat"]]} impactFor={() => ""} headline="Every child gets a warm coat this winter" lede="Forty families asked for help last year."
     submitting={false} submitErr="" onSubmit={noop} preview={null}/>,
-    /Wrenfield Commons Trust[\s\S]*Give to Coat Fund[\s\S]*38 neighbors have given so far[\s\S]*Add \$1\.44 so the card fee[\s\S]*Give \$51\.44[\s\S]*One warm coat/i]),
+    start ? /Wrenfield Commons Trust[\s\S]*Give to Coat Fund[\s\S]*38 neighbors have given so far[\s\S]*Add \$1\.44 so the card fee[\s\S]*Give \$51\.44[\s\S]*One warm coat/i
+      : /Wrenfield Commons Trust[\s\S]*Give to Coat Fund[\s\S]*38 neighbors have given so far[\s\S]*Add \$1\.44 so the card fee[\s\S]*Give \$50(?![.\d])[\s\S]*One warm coat/i])),
 ];
 
 class Boundary extends React.Component {
