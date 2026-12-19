@@ -60,14 +60,16 @@ async function closeFinished(orgId) {
 async function settle(orgId) {
   const GS = require("../figures");
   const gone = await query(
-    `SELECT k.id, (s.closed_at IS NOT NULL OR (${GS.giftStartFinishedSql("s")}) IS NOT NULL) AS gave, s.dismissed_at IS NOT NULL AS set_aside
+    `SELECT k.id, (s.closed_at IS NOT NULL OR (${GS.giftStartFinishedSql("s")}) IS NOT NULL) AS gave, s.dismissed_at IS NOT NULL AS set_aside, s.declined_at IS NOT NULL AS declined
        FROM tasks k JOIN gift_starts s ON s.id = k.gift_start_id AND s.org_id = k.org_id
       WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL
         AND s.note_sent_at IS NULL AND NOT (${GS.giftStartOpenSql("s")})`, [orgId]);
   const ST = require("../tasks/systemTasks");
-  const by = { gave: [], aside: [], other: [] };
-  for (const g of gone) by[g.gave ? "gave" : g.set_aside ? "aside" : "other"].push(g.id);
+  const by = { gave: [], declined: [], aside: [], other: [] };
+  for (const g of gone) by[g.gave ? (g.declined ? "declined" : "gave") : g.set_aside ? "aside" : "other"].push(g.id);
+  // A declined card's step says they gave, whichever of this and the webhook (declinedGift.gaveAfterDecline) closes it first.
   return (await ST.closeTasks(orgId, by.gave, "a gift came from them after it was opened", ACTOR)).length
+    + (await ST.closeTasks(orgId, by.declined, "a gift came from them after it was opened", ACTOR, { outcome: "gave" })).length
     + (await ST.closeTasks(orgId, by.aside, "someone set the unfinished gift aside", ACTOR)).length
     + (await ST.closeTasks(orgId, by.other, "the gift it was about is no longer open", ACTOR)).length;
 }
