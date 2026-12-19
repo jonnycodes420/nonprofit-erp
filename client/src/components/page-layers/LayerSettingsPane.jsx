@@ -4,7 +4,7 @@
 // where it sits ("Top photo and headline › Headline"), then only the settings
 // that belong to it: each settings key the layer names (shared/pageLayers.js)
 // is drawn by the editor's own `pick(key)`, so a setting has one control in one
-// place. A part from Brand says so and links to Brand. With nothing selected,
+// place. A part from Brand says so, with Edit Brand (BrandSheet.jsx). With nothing selected,
 // the page's own settings (its look and theme). The list "Before you publish"
 // closes the pane, always.
 //
@@ -16,15 +16,17 @@ import { useState, Children, cloneElement, isValidElement } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { paneInput, paneLabel, paneNote, paneBtn } from "../email-builder/controls";
+import { EditBrandButton } from "../BrandSheet";
 import PrePublishList from "./PrePublishList";
 
 const SCROLL = { flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", paddingBottom: 40 };
-export const BRAND_HREF = "/app/publicpages?view=brand";
+// The part of Brand each layer reads, so Edit Brand opens on it.
+const BRAND_FIELD = { "footer.logo": "logo", "footer.tax": "tax", "footer.contact": "reply" };
 
 // Open every folding section the pane shows: a selected layer's settings are the point of it.
 const opened = el => (isValidElement(el) && el.props && "defaultOpen" in el.props ? cloneElement(el, { defaultOpen: true }) : el);
 
-export default function LayerSettingsPane({ node, pick, page, check, onHide, onClear }) {
+export default function LayerSettingsPane({ node, pick, page, check, onHide, onClear, onBrand }) {
   const keys = node ? Array.from(new Set(node.settings || [])) : [];
   const parts = keys.map(k => ({ k, el: pick(k) })).filter(x => x.el);
   return (
@@ -40,7 +42,8 @@ export default function LayerSettingsPane({ node, pick, page, check, onHide, onC
             <div data-testid="layer-settings-name" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, margin: "4px 0 10px" }}>{node.name}</div>
             {node.locked && (
               <div data-testid="layer-settings-brand" style={{ ...paneNote, background: T.bg, borderRadius: 8, padding: "9px 11px", marginBottom: 10 }}>
-                This comes from Brand, so it reads the same on every page and email. <a href={BRAND_HREF} style={{ color: T.green, fontWeight: 700, textDecoration: "none" }}>Change it in Brand and photos</a>.
+                {node.brand || !(node.parts || []).length ? "This comes from Brand, so it changes on every page and email at once." : "Your logo, tax line and questions email come from Brand, so they change on every page and email at once."}
+                <div style={{ marginTop: 8 }}><EditBrandButton key={node.id} field={BRAND_FIELD[node.id] || "logo"} onChanged={onBrand} /></div>
               </div>
             )}
             {parts.map(({ k, el }) => <div key={k} data-setting={k}>{Children.map(el, opened)}</div>)}

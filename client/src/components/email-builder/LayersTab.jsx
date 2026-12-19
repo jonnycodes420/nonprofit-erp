@@ -2,15 +2,17 @@
 //
 // The left pane's first tab: the email as a tree (shared/emailLayers.js reads it
 // from the one list of blocks). Drag a row to reorder; open or close a section;
-// hide a part (the eye); find a layer by name. The logo and the footer carry a
-// lock: they come from Brand, so they never hide, move or go. Clicking a row
-// selects it on the email, outlined and labelled.
+// hide a part (the eye); find a layer by name. No padlocks
+// (FIX-68): what comes from Brand wears a "From Brand" tag, and the footer's address and
+// unsubscribe link say "Required by law". The header stays first and the footer last, and
+// a try at dragging either says why. Clicking a row selects it on the email.
 import { useState, useMemo, Fragment } from "react";
 import { T } from "../shared";
 import { paneInput, paneNote } from "./controls";
 import { LayerIcon } from "../LayerIcon";
+import { BrandTag, LawTag } from "../BrandSheet";
 export { LayerIcon };
-import { layerTree, findLayers, moveLayer, setLayerHidden } from "../../../../shared/emailLayers.js";
+import { layerTree, findLayers, moveLayer, setLayerHidden, staysSentence } from "../../../../shared/emailLayers.js";
 
 const DRAG = "application/x-steward-layer";
 // blocks: the editor's list (with _k). selected: { index, part } or null.
@@ -48,12 +50,13 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
     const on = isSel(n);
     const line = over && over.key === n.key;
     const draggable = !readOnly && !n.locked && n.kind !== "part";
+    const stays = !readOnly && n.locked && n.kind === "block";   // a try at dragging it says why it stays
     return (
       <Fragment key={n.key}>
         <div role="treeitem" aria-selected={on} aria-expanded={kids.length ? open : undefined} aria-level={depth + 1}
           data-testid={"layer-" + n.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")} data-layer-kind={n.kind} data-hidden={dim ? "1" : undefined} data-locked={n.locked ? "1" : undefined}
-          draggable={draggable}
-          onDragStart={e => { if (!draggable) return; try { e.dataTransfer.setData(DRAG, n.key); e.dataTransfer.effectAllowed = "move"; } catch { /* older browser */ } setDrag(n); }}
+          draggable={draggable || stays}
+          onDragStart={e => { if (stays) { e.preventDefault(); say(staysSentence(n)); return; } if (!draggable) return; try { e.dataTransfer.setData(DRAG, n.key); e.dataTransfer.effectAllowed = "move"; } catch { /* older browser */ } setDrag(n); }}
           onDragEnd={() => { setDrag(null); setOver(null); }}
           onDragOver={e => { if (!drag) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); const after = e.clientY > r.top + r.height / 2; if (!over || over.key !== n.key || over.after !== after) setOver({ key: n.key, after }); }}
           onDragLeave={() => { if (over && over.key === n.key) setOver(null); }}
@@ -62,7 +65,7 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
             if (n.kind === "section") { const first = n.children[0]; if (first) onSelect(first.index, null); return; }
             onSelect(n.index, n.kind === "para" ? n.para : n.kind === "part" ? n.part : null);
           }}
-          style={{ display: "flex", alignItems: "center", gap: 6, padding: `6px 10px 6px ${10 + depth * 16}px`, cursor: draggable ? "grab" : "pointer", whiteSpace: "nowrap",
+          style={{ display: "flex", alignItems: "center", gap: n.from === "law" ? "4px 6px" : 6, flexWrap: n.from === "law" ? "wrap" : "nowrap", padding: `6px 10px 6px ${10 + depth * 16}px`, cursor: draggable ? "grab" : "pointer", whiteSpace: "nowrap",
             background: on ? "rgba(13,92,58,0.09)" : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative",
             boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.green}` : on ? `inset 2px 0 0 ${T.green}` : "none" }}>
           {kids.length ? (
@@ -76,7 +79,7 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
           <span style={{ fontWeight: n.kind === "section" || (n.kind === "block" && depth === 0) ? 600 : 500, textDecoration: dim ? "line-through" : "none", flexShrink: 0 }}>{n.name}</span>
           {n.detail && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.detail}</span>}   {/* the name never truncates; the detail gives way */}
           <span style={{ flex: 1 }} />
-          {n.locked && <span title="From Brand: changes everywhere at once" aria-label="Locked, from Brand" data-testid="layer-lock" style={{ color: T.gold, lineHeight: 0 }}><LayerIcon name="lock" size={13} /></span>}
+          {n.from === "brand" && <BrandTag />}{n.from === "law" && <LawTag />}
           {canHide && !readOnly && (
             <button type="button" aria-label={n.hidden ? `Show ${n.name}` : `Hide ${n.name}`} aria-pressed={!!n.hidden} data-testid={"layer-eye-" + n.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}
               onClick={e => { e.stopPropagation(); hide(n, !n.hidden); }}
@@ -101,7 +104,7 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
         {!shown.length && <div style={{ ...paneNote, padding: "8px 14px" }}>No layer is called “{q.trim()}”.</div>}
       </div>
       <div data-testid="layers-note" style={{ ...paneNote, padding: "12px 14px 4px", borderTop: "1px solid " + T.bg2, marginTop: 10 }}>
-        Drag to reorder. Locked layers come from Brand and change everywhere at once.
+        Drag to reorder. The header stays first and the footer last. A layer <b>from Brand</b> changes in every email at once.
       </div>
     </div>
   );

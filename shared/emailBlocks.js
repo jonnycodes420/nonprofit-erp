@@ -579,7 +579,12 @@ ${has(w.title) ? `<div class="st-muted" style="font-family:${fonts.sans};font-si
         break;
       }
       case "footer":
-        // The footer is filled by the send path at FOOTER_SLOT, once, below.
+        // The address and the unsubscribe link are filled by the send path at FOOTER_SLOT, once, below.
+        // FIX-68: the footer's other words are hers, typed here and drawn above them.
+        if (String(w.text || "").trim()) {
+          rows.push(row(`<div class="st-muted" style="font-family:${fonts.sans};font-size:13px;line-height:1.55;color:${C.muted};">${T(w.text, where, `${i}.text`)}</div>`, `16px ${HP}px 0`));
+          text.push(plain(w.text));
+        }
         break;
       default:
         if (!drawMore(w, i, where, rows, ctx)) problems.push(`${where}: this block cannot go in an email.`);
@@ -644,7 +649,7 @@ ${style}
 <tr><td align="center" style="padding:24px 0;">
 <table role="presentation" width="${W}" cellpadding="0" cellspacing="0" border="0" class="st-wrap" style="width:${W}px;max-width:${W}px;margin:0 auto;">
 ${rows.join("\n")}
-<tr><td class="st-card" bgcolor="${C.card}" style="background:${C.card};padding:8px ${PAD}px 24px;font-family:${fonts.sans};font-size:12px;line-height:1.5;color:${C.muted};">${FOOTER_SLOT}</td></tr>
+<tr${mode === "preview" && foot ? ` data-st-block="${list.indexOf(foot)}" data-st-type="footer"` : ""}><td class="st-card" bgcolor="${C.card}" style="background:${C.card};padding:8px ${PAD}px 24px;font-family:${fonts.sans};font-size:12px;line-height:1.5;color:${C.muted};">${FOOTER_SLOT}</td></tr>
 </table>
 </td></tr></table>
 </body></html>`;
@@ -740,7 +745,8 @@ function validateOne(w, at, allowed) {
     const img1 = (v, label) => { const r = imageRef(v); if (!r.ok) throw new Error(`${at}: ${label} must be a photo from your media library, not a pasted image or another kind of link.`); return r.v; };
     {
       switch (w.type) {
-        case "header": case "footer": out.push({ type: w.type }); break;
+        case "header": out.push({ type: w.type }); break;
+        case "footer": out.push({ type: "footer", ...(typeof w.text === "string" && w.text.trim() ? { text: str(w.text, 600) } : {}) }); break;   // FIX-68
         case "hero": out.push({ type: "hero", heading: str(w.heading, 200), sub: str(w.sub, 600), image: img1(w.image, "the hero photo"), alt: str(w.alt, 200), size: w.size === "tall" ? "tall" : "standard",
             ...(typeof w.firstGiftHeading === "string" && w.firstGiftHeading.trim() ? { firstGiftHeading: str(w.firstGiftHeading, 200), ...(typeof w.firstGiftSub === "string" && w.firstGiftSub.trim() ? { firstGiftSub: str(w.firstGiftSub, 600) } : {}) } : {}) }); break;   // FLOWS-15
         case "richtext": {

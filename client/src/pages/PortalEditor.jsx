@@ -955,7 +955,7 @@ ${INLINE_CSS}`;
     );
     const right = historyOpen
       ? <div style={{ padding: "16px 16px 40px", overflowY: "auto", height: "100%" }}><HistoryPanel apiBase={apiBase} onClose={() => setHistoryOpen(false)} onRestored={reloadMeta} /></div>
-      : <LayerSettingsPane node={L.node} pick={pick} page={pageSettings} check={check} onHide={id => L.hide(id, true)} onClear={() => selectLayer(null)} />;
+      : <LayerSettingsPane node={L.node} pick={pick} page={pageSettings} check={check} onHide={id => L.hide(id, true)} onClear={() => selectLayer(null)} onBrand={() => { reloadMeta().catch(() => {}); }} />;
     const blocked = !!(check && check.blocked);
     const lookKey = (d0.look && d0.look !== "classic") ? d0.look : "classic";
     const lookLabel = { classic: "Classic", evening: "Evening", morning: "Morning", editorial: "Editorial", bold: "Bold" }[lookKey] || "Classic";

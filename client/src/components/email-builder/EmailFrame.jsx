@@ -247,9 +247,9 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
         // Duplicate). With no room beside it (a phone), inside its own corner.
         const room = (doc.documentElement.clientWidth || 0) + (doc.defaultView ? doc.defaultView.scrollX : 0) - r.right;
         bar.className = "st-bar " + (room >= 34 ? "out" : "in");
-        tag.textContent = (locked ? "Tax lines · required" : (nameRef.current || labels[type] || type)) + (hid ? ` · ${HIDDEN_NAME[hid] || ""}` : "");
+        tag.textContent = (locked ? "Tax lines · from Brand" : (nameRef.current || labels[type] || type)) + (hid ? ` · ${HIDDEN_NAME[hid] || ""}` : "");
         selBox.setAttribute("data-st-for", String(i));
-        acts.forEach(b => { const a = b.getAttribute("data-act"); b.style.display = (locked && (a === "remove" || a === "duplicate")) || ((type === "footer" || (type === "header" && i === 0)) && a === "drag") ? "none" : ""; });   // POLISH-15: the header at the top stays there, so it has no grip
+        acts.forEach(b => { const a = b.getAttribute("data-act"); b.style.display = type === "footer" || (type === "header" && a !== "remove") || (locked && (a === "remove" || a === "duplicate")) || ((type === "footer" || (type === "header" && i === 0)) && a === "drag") ? "none" : ""; });   // POLISH-15: the header at the top stays there, so it has no grip
       }
       put(hover, hovered != null && hovered !== i ? rectOf(hovered) : null);
     };

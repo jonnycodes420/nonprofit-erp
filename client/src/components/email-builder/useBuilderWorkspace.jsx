@@ -215,7 +215,7 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
     onSaved: () => setBlocksRefresh(n => n + 1), say,
   } : null;
   const settingsProps = sel ? {
-    set: setOne, setStyle: setStyleOne, events, pages, say, brand: preview.brand || {}, fieldLabel, onOpenBrand,
+    set: setOne, setStyle: setStyleOne, events, pages, say, brand: preview.brand || {}, fieldLabel, onOpenBrand, onBrand: () => force(),
     pick: (kind, onPick) => setPicker({ kind, onPick }), onFieldsTab: () => { setLeftTab("fields"); if (narrow) setSheet({ side: "left", n: Date.now() }); },
     saveBlock, role: me.role,
   } : null;

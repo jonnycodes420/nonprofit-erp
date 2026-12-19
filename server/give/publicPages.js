@@ -319,6 +319,7 @@ async function brandOut(orgId) {
     return r.image_url === url || [d, dd].some(x => Array.isArray(x.photos) && x.photos.some(ph => ph && ph.url === url));
   }).length;
   return {
+    orgName: (o && o.name) || "",
     logo: (o && (o.logo_url || o.ps_logo_data || o.logo_data)) || null,
     logoLight: (o && o.logo_light_url) || null,
     colours,
@@ -335,7 +336,7 @@ async function brandOut(orgId) {
 }
 
 app.get("/public-pages/brand", requireAuth, wrap(async (req, res) => {
-  res.json(await brandOut(req.user.orgId));
+  res.json({ ...(await brandOut(req.user.orgId)), canEdit: req.user.role === "admin" });
 }));
 
 const DATA_IMAGE = /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,(.+)$/s;
@@ -387,7 +388,7 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
     if (st.error) { errors.push({ field: key, message: st.error }); continue; }
     await run(`UPDATE portal_settings SET ${col} = ? WHERE org_id = ?`, [st.url, orgId]);
   }
-  const out = await brandOut(orgId);
+  const out = { ...(await brandOut(orgId)), canEdit: true };
   if (errors.length) return res.status(400).json({ ...out, error: errors[0].message, errors });
   res.json(out);
 }));
