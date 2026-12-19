@@ -118,7 +118,7 @@ const callerOf = (base, token) => async (method, path, body) => {
   return { status: r.status, body: b };
 };
 async function askOnce(call, door, text) {
-  const r = door === "atlas" ? await call("POST", "/atlas", { text, source: "typed" }) : await call("POST", "/ask", { q: text, question: text, text });
+  const r = door === "atlas" ? await call("POST", "/atlas", { text, source: "typed" }) : await call("POST", "/ask", { text });
   if (r.status >= 300) return { door, text: "", status: r.status };
   return { door, text: door === "atlas" ? ((r.body.request || {}).lines || []).filter(l => ["answer", "refused"].includes(l.kind)).map(l => l.line).join(" ") : String(r.body.sentence || "") };
 }

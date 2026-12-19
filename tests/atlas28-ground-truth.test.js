@@ -149,6 +149,12 @@ async function build() {
     ok(v.ok, `${name}: seven questions, every run the app's figure (${testNow() - t0} ms)`, v.problems.map(p => [p, (v.runs[p.topic] || []).map(a => `${a.door}: ${a.text}`)]));
     if (process.env.SHOW) for (const [k, l] of Object.entries(v.runs)) console.log(`      ${k}: ${l[0].text}`);
   }
+  // In the Ask box each amount opens its rows, and what opens is the amount said.
+  for (const [text, key] of [["What is our lifetime total raised?", "gifts-all"], [ERASED_Q, "gifts-erased"], [`How much did we raise in ${w.d.month}?`, "gifts"], ["How many gifts are waiting to be thanked?", "unthanked"]]) {
+    const r = (await api("POST", "/ask", tok[MID], { text })).body, f = (r.figures || {}).value || {}, s = f.source || {};
+    const opened = (await api("GET", `/figures/${s.key}/rows?${new URLSearchParams({ ...(s.params || {}), pageSize: "1" })}`, tok[MID])).body;
+    ok(s.key === key && opened.value === f.value && r.sentenceParts.some(x => x && x.fig === "value"), `Ask, "${text.slice(0, 40)}": the amount opens its rows`, { f, opened: opened.value, parts: r.sentenceParts });
+  }
   asked = 0;
   const planted = await HC.run({ base: process.env.BASE, token: tok[TINY], runs: 2, askRuns: 1, plant: "month", now: new Date(testNow()) });
   ok(!planted.ok && planted.problems.every(p => p.topic === "month") && /month/.test(planted.line), "a planted wrong figure fails it, and the line says where", planted.line);
@@ -179,7 +185,7 @@ async function build() {
     const real = ALL.allGifts, TB = require("../shared/numbers/thankBacklog"), rb = TB.backlog;
     ALL.allGifts = async () => { throw new Error("planted"); }; TB.backlog = async () => { throw new Error("planted"); };
     for (const text of [ERASED_Q, "What is our lifetime total raised?", "How many gifts are waiting to be thanked?"]) {
-      const a = await ask(tok[MID], text), r = await api("POST", "/ask", tok[MID], { question: text, q: text, text });
+      const a = await ask(tok[MID], text), r = await api("POST", "/ask", tok[MID], { text });
       for (const [door, s] of [["Atlas", a.text], ["Ask", String((r.body || {}).sentence || "")]])
         ok(/^I couldn't read .+ just now, so I won't guess\./.test(s) && !/\$\d/.test(s), `${door}, "${text.slice(0, 40)}": one plain line, no number`, s);
       ok(a.model === 0, "and the model is not asked instead");
@@ -199,7 +205,7 @@ async function build() {
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,sees) VALUES ('u_a28_staff',$1,'a28-staff@fixture.test',$2,'Perrin Vale','staff','assigned')`, [MID, bcrypt.hashSync("loadtest1234", 4)]);
     const staff = await login("a28-staff@fixture.test");
     for (const text of [ERASED_Q, "What is our lifetime total raised?", "Who should I thank first?", "How many gifts are waiting to be thanked?"]) {
-      const s = await ask(staff, text), r = await api("POST", "/ask", staff, { question: text, q: text });
+      const s = await ask(staff, text), r = await api("POST", "/ask", staff, { text });
       ok(!/\$\d/.test(s.text) && !/Gus Wetherall/.test(s.text) && !/\$\d|Gus Wetherall/.test(JSON.stringify(r.body || {})), `sees only their own people: "${text.slice(0, 40)}" gives no organization figure`, { atlas: s.text, ask: r.status });
     }
     const over = await ask(staff, `How many donors gave more than $500 in ${w.d.year}?`);

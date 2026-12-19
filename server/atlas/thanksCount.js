@@ -65,7 +65,7 @@ async function run(st, { query, orgId }) {
     const both = all.n !== w.n
       ? ` Counted: since ${sinceWords}, the day you started with Steward, the window Home and Acknowledgments show; all time, ${n(all.n)} ${all.n === 1 ? "gift" : "gifts"} (${usd(all.cents)}) have no thank-you logged, the older ones history an import brought in.`
       : ` Counted: all time, the same ${n(all.n)}: no gift from before ${sinceWords} is waiting.`;
-    return { line: `${n(w.n)} ${w.n === 1 ? "gift" : "gifts"} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}. ${TB.SENTENCE}${both}`, link,
+    return { line: `${n(w.n)} ${w.n === 1 ? "gift" : "gifts"} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}. ${TB.SENTENCE}${both} Same as Acknowledgments.`, link,
       answer: { type: "figure", topic: "thanks", parts: [{ label: `Waiting to be thanked since ${sinceWords}`, cents: w.cents, count: w.n, source: { key: "unthanked", params: { since, to: today } } },
         ...(all.n !== w.n ? [{ label: "Waiting to be thanked, all time", cents: all.cents, count: all.n, source: { key: "unthanked", params: { since: "0001-01-01", to: today } } }] : [])] } };
   }
