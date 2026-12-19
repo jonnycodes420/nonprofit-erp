@@ -101,6 +101,17 @@ async function waitingBetween(query, orgId, from, to, { limit = null, offset = 0
       ORDER BY g.date ASC, d.name, g.id${limit ? ` LIMIT ${Number(limit) | 0} OFFSET ${Math.max(0, Number(offset) | 0)}` : ""}`, [orgId, from, to]);
 }
 
+// ATLAS-28 item 2: the people whose gifts wait, the most money waiting first (atStake.js's order for a thank-you: the gifts
+// that wait, never the year), then the gift that has waited longest. [{ donorId, name, gifts, cents, oldest, drafted }]
+async function waitingPeople(query, orgId, since, limit = 50) {
+  const rows = await query(
+    `SELECT d.id, d.name, COUNT(*)::int AS gifts, SUM(ROUND(${AMOUNT("g")} * 100))::bigint AS cents, MIN(LEFT(g.date, 10)) AS oldest, BOOL_AND(${DRAFTED("g")}) AS drafted
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND ${WAITING("g", "d")} AND d.deceased IS NOT TRUE
+      GROUP BY d.id, d.name ORDER BY cents DESC, oldest, d.name, d.id LIMIT ?`, [orgId, since, Math.max(1, Math.min(500, Number(limit) || 50))]);
+  return rows.map(r => ({ donorId: r.id, name: r.name, gifts: Number(r.gifts), cents: Number(r.cents), oldest: r.oldest, drafted: r.drafted === true }));
+}
+
 // NUMBERS-10 item 2: the earliest day WAITING's `since` can take, for "older than the window" (figureSources
 // `unthanked-before`): a waiting gift of any date, before the window's first day.
 const EVER = "0001-01-01";
@@ -161,4 +172,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { OF_DRAFT, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };
+module.exports = { waitingPeople, OF_DRAFT, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };

@@ -41,6 +41,7 @@ function read(text) {
   const hit = OPS.find(([, re]) => re.test(t));
   if (!hit) return null;
   const op = hit[0];
+  if (op === "remaining" && amounts.length > 2) return several(t, amounts);
   if (op !== "add" && amounts.length !== 2) return null;
   const labels = amounts.map(a => labelBefore(t, a.at));
   // What is left: the goal is the amount after "of" ("$250 of its $20,000 goal") or the one beside the word goal or target;
@@ -63,6 +64,16 @@ function read(text) {
   return { kind: "typed_sums", op, amounts: order.map(a => ({ cents: a.cents, words: a.words, label: labels[amounts.indexOf(a)] })), words: t };
 }
 
+// ATLAS-28: "A donor gave $10,000 toward a $29,750 goal. The campaign already had $5,000 from others. How much is left?" is one
+// goal, named as the goal, and money that came in, each said to have come in. Anything less plain is left to the model.
+const CAME_IN = /\b(?:gave|given|raised|had|has|have|received|got|brought in|donated|another|plus|and)\s*(?:already\s+|us\s+)?$/i;
+function several(t, amounts) {
+  const goals = amounts.filter(a => /^\s*(?:goal|target)\b/i.test(t.slice(a.at + a.words.length, a.at + a.words.length + 10)) || /\b(?:goal|target)\s+(?:of|is|was)\s*$/i.test(t.slice(Math.max(0, a.at - 16), a.at)));
+  const inn = amounts.filter(a => a !== goals[0]);
+  if (goals.length !== 1 || /\blast (?:year|month)\b/i.test(t) || !inn.every(a => CAME_IN.test(t.slice(Math.max(0, a.at - 24), a.at)))) return null;
+  return { kind: "typed_sums", op: "remaining", amounts: [...inn, goals[0]].map(a => ({ cents: a.cents, words: a.words, label: null })), words: t };
+}
+
 // The figures a screen reads today that a typed amount may equal: { cents, label, source, sentence }.
 async function screenFigures(get, query, orgId) {
   const yr = await require("./thisYear").yearSpan(query, orgId);
@@ -81,17 +92,21 @@ async function screenFigures(get, query, orgId) {
 
 const SAID = { remaining: "left to raise", difference: "the difference", percent: "the share", add: "together", subtract: "the result" };
 async function run(st, { get, query, orgId }) {
-  const [a, b] = st.amounts;
+  const many = st.op === "remaining" && st.amounts.length > 2;
+  const b = many ? st.amounts[st.amounts.length - 1] : st.amounts[1];
+  let a = st.amounts[0];
+  if (many) for (const x of st.amounts.slice(1, -1)) a = C.compute({ op: "add", a: a.cents, b: x.cents });
   let sum = st.op === "add" ? { cents: a.cents } : C.compute({ op: st.op, a: a.cents, b: b.cents });
   if (st.op === "add") for (const x of st.amounts.slice(1)) sum = C.compute({ op: "add", a: sum.cents, b: x.cents });
   if (st.op === "add") sum.working = st.amounts.map(x => C.usd(x.cents)).join(" + ");
+  if (many && sum.ok) sum.working = [b, ...st.amounts.slice(0, -1)].map(x => C.usd(x.cents)).join(` ${C.MINUS} `);
   if (!sum.ok && sum.why) return { line: `I can't work that out: ${sum.why}` };
   // Amounts she says a screen shows: matched to that screen's figure to the cent, or said to be used as typed.
   const named = st.amounts.filter(x => x.label && SCREENS.test(x.label));
   const figs = named.length ? await screenFigures(get, query, orgId).catch(() => []) : [];
   const parts = st.amounts.map((x, i) => {
     const f = x.label && SCREENS.test(x.label) ? figs.find(y => y.cents === x.cents) : null;
-    const label = x.label ? `${x.label}${f ? `: ${f.label}` : ""}` : st.op === "remaining" ? (i === 0 ? "Raised so far, as you typed it" : "The goal, as you typed it") : `Amount ${i + 1}, as you typed it`;
+    const label = x.label ? `${x.label}${f ? `: ${f.label}` : ""}` : st.op === "remaining" ? (i < st.amounts.length - 1 ? "Raised so far, as you typed it" : "The goal, as you typed it") : `Amount ${i + 1}, as you typed it`;
     return { label, cents: x.cents, ...(f ? { source: f.source, definition: f.sentence } : {}), matched: !!f, named: !!(x.label && SCREENS.test(x.label)) };
   });
   const result = st.op === "percent" ? `${sum.percent}%` : C.usd(sum.cents);

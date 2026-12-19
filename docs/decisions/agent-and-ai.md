@@ -539,8 +539,17 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   grounded by what was read, and the figures it used are drawn under the answer, each opening its rows.
 - **"More than" is strict; "at least" and "or more" include the amount** (`shared/numbers/threshold.js`), and the answer
   says which it used. A list over a period shows each person's amount for that period, labelled with it, never lifetime.
-- **Every gift total ends with what it includes** (`server/atlas/includes.js`): the erased people's gifts in its days, which
-  are in Finance and not on the Donors tab, or that none are. The erased line itself is answered by `erasedAsk.js`, with
-  no name.
+- **Every gift total ends with what it leaves out** (`server/atlas/includes.js`): the erased people's gifts dated in its days,
+  which are on Finance's erased line and in no total, or that none are.
+- **The questions directors ask most have one source** (`server/atlas/groundTruth.js`, ATLAS-28): lifetime, erased, a threshold,
+  a goal, a month, the thank-you queue, who to thank first. `POST /atlas`, `POST /ask` and the agent's `ground_truth` tool all
+  read it, so a new reader goes there and never behind one door. Each gives the screen's figure and its printed sentence; a
+  read that fails is one plain refusal, with no number and no model asked instead. The erased line is
+  `allGifts.erasedLine`, word for word: no other file words it or takes it off a total.
+- **Every staging deploy asks the same seven questions five times** (`scripts/ci/atlas-consistency.js`), against figures read
+  from the screens and never from Atlas. The result is the `staging/atlas` status and a row on /ops. It must cost no AI
+  (FIX-44), so a question added to it must be one code answers.
+- **Help says what a feature is doing now** (`server/core/featureStates.js`). The product that owns the feature registers its
+  state, in a sentence; Help shows it above the answer, and it wins over what a help page says.
 - **"The other one" is a question back,** with the two or three people the last answer named (`otherOne.js`). Atlas never
   guesses a person to act on.

@@ -9,8 +9,11 @@ const { erasedIn } = require("../../shared/numbers/allGifts");
 const C = require("../../shared/numbers/compute");
 
 // FIX-66: an erased person's gifts are in no total, Finance's included; the clause says what the total leaves out.
-const clause = e => (e.people ? `Leaves out ${e.people.toLocaleString("en-US")} erased ${e.people === 1 ? "person's" : "people's"} gifts (${C.usd(e.cents)}): they are on Finance's erased line, in no total.` : "No erased person's gifts are in it.");
-const includes = async (query, orgId, span) => clause(await erasedIn(query, orgId, span).catch(() => ({ people: 0, cents: 0 })));
+// ATLAS-28 item 1: over a span it says "dated in those days". Without that, a year's 13 people and $173 read as the erased line
+// itself, and Atlas told a director two different definitions of it in one night.
+const clause = (e, dated = false) => (e.people ? `Leaves out ${e.people.toLocaleString("en-US")} erased ${e.people === 1 ? "person's" : "people's"} gifts${dated ? " dated in those days" : ""} (${C.usd(e.cents)}): they are on Finance's erased line, in no total.` : "No erased person's gifts are in it.");
+// A read that fails says nothing: it used to say "No erased person's gifts are in it", which nobody had checked.
+const includes = async (query, orgId, span) => { const e = await erasedIn(query, orgId, span).catch(() => null); return e ? clause(e, !!(span && span.from)) : ""; };
 
 // A figure whose rows are gifts, by its source: the days it covers, or null when it is not a gift total.
 function spanOf(source) {
