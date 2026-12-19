@@ -92,7 +92,7 @@ async function answer(req, text, h) {
   const asking = r.question && String(r.question.ask || "").trim();
   const { items, left } = await proposalOf(r, ctx, { today: h.today, newId: h.newId, draft: h.draft });
   if (ans && left) ans.leftOut = [ans.leftOut, left].filter(Boolean).join(" ");
-  const line = [sentenceOf(r, ctx, text), ans ? null : left, asking].filter(Boolean).join(" ");
+  const line = await require("./truth").quoted([sentenceOf(r, ctx, text), ans ? null : left, asking].filter(Boolean).join(" "), ctx);   // ATLAS-28: the app's printed sentence is in it
   const memoId = h.newId("vm");
   await h.run(`INSERT INTO voice_memos (id,org_id,text,source,status,ai,donor_ids,read,cards,run_ids,created_by,created_by_name) VALUES (?,?,?,?,'planned','on',?,?,'[]','[]',?,?)`,
     [memoId, orgId, text, req.body && req.body.source === "speech" ? "atlas_speech" : "atlas", JSON.stringify(r.person_ids.slice(0, 50)),

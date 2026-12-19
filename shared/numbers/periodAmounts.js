@@ -113,4 +113,7 @@ function readWords(planWords, w) {
 
 const SENTENCE = "A list answering a question about a period shows what each person gave in that period; their lifetime, when shown, is labeled Lifetime.";
 
-module.exports = { windowOf, periodCents, periodGifts, lifetimeCents, wholeCents, periodPeople, readWords, SENTENCE };
+// One person filed as several records: what those records gave together, from periodCents' Map.
+const together = (cents, ids) => ids.reduce((n, id) => n + (cents.get(id) || 0), 0);
+
+module.exports = { together, windowOf, periodCents, periodGifts, lifetimeCents, wholeCents, periodPeople, readWords, SENTENCE };

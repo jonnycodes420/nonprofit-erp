@@ -140,6 +140,13 @@ function ago(iso, today) {
 const CONNECTIONS_ROUTE = "/app/settings?section=connections";
 const IMPORTS_ROUTE = "/app/settings?section=imports";
 
+const FEATURE_WORDS = {
+  statements: /\b(?:year[- ]end|end[- ]of[- ]year|annual|giving|tax) (?:giving |tax |donor )*(?:statements?|letters?|summar(?:y|ies))\b|\bstatements?\b/,
+  receipts: /\breceipts?\b/,
+  mail: /\b(?:e-?mails?|e-?mailed|mail|mailing|send(?:ing|s)?|sent|newsletters?|appeals?|campaigns?|journeys?|deliver(?:ed|y)?)\b/,
+  ai: /\b(?:ai|atlas|assistant|ask box|drafts?)\b/,
+};
+
 function contextFacts(question, ctx, today) {
   if (!ctx) return { facts: [], route: null };
   const q = String(question || "").toLowerCase();
@@ -177,6 +184,13 @@ function contextFacts(question, ctx, today) {
     facts.push({ kind: "import", text: `Your most recent import, "${i.name}"${i.committedOn ? " on " + i.committedOn : ""}: ${bits.join(", ")}.${i.rowsSetAside || i.rowsErrored ? " Open it in Settings, Imports to see which rows and why." : ""}` });
     route = route || IMPORTS_ROUTE;
   }
+  // ATLAS-28 item 5: what a feature is doing right now (routes/support.js featureStates), shown word for word above the
+  // answer. Help described year-end statements as working while they timed out: it had only the help page to go on.
+  for (const f of Array.isArray(ctx.features) ? ctx.features : []) {
+    if (!FEATURE_WORDS[f.key] || !FEATURE_WORDS[f.key].test(q)) continue;
+    facts.push({ kind: "feature", key: f.key, state: f.state, text: f.text });
+    route = route || f.route || null;
+  }
   return { facts, route };
 }
 
@@ -186,6 +200,7 @@ const SUPPORT_SYSTEM = [
   "Answer ONLY from the numbered sources and the facts about the person's organization below. Never use outside knowledge about Steward, never invent a feature, a setting or a button, and never promise anything about the roadmap. If the sources do not answer the question, reply with exactly NOT_COVERED and nothing else.",
   "You only read. You cannot change a record, move money, send anything or run anything. When the person wants something done, tell them where to do it themselves.",
   "Never say when, or whether, something not available today will become available.",
+  "A fact about a feature says what it is doing right now. When a source describes how the feature works and a fact says it is off, being made or stopped, the fact wins: answer from where it is now, and never describe it as ready or working when the fact says otherwise.",
   "Mention a fact about their organization only when it bears on this question. Say about a thing only what a source says about that same thing; never carry a sentence about one screen, connection or feature over to another.",
   "Cite the sources you used as [1], [2] after the sentence they support. Use numbered steps when the source does.",
   "Voice: short, warm and plain. Two to five sentences, or a few steps. Invitation, not pressure. Say people or your team, not users. No em dashes. No statistics.",

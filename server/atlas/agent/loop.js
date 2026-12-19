@@ -25,7 +25,7 @@ const wordsOf = r => [r.sentence, r.question && r.question.ask, ...((r.question 
 // What is wrong with a reply, each in a line the model can act on. Ids and refs are checked like any other value.
 function faults(reply, ctx, results) {
   const g = ground(wordsOf(reply), results);
-  const why = g.why.slice();
+  const why = g.why.concat(require("./truth").unread(reply, ctx));   // ATLAS-28
   const ids = [...(reply.person_ids || []), ...((reply.next_step && reply.next_step.person_ids) || [])];
   for (const id of new Set(ids)) if (!ctx.people.has(id)) why.push(`"${String(id).slice(0, 60)}" is not the id of a person a tool returned this turn`);
   for (const ref of new Set(reply.figure_refs || [])) if (!ctx.figures.by.has(ref)) why.push(`"${String(ref).slice(0, 20)}" is not a figure a tool returned this turn`);

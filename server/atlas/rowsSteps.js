@@ -14,7 +14,7 @@ const A = require("../shared/auditTrail");
 
 const KINDS = new Set(["prior_rows", "population", "population_call", "home_figure", "period_total", "retention", "screen_count", "today_plan",
   "briefing", "biggest_donor", "week_changes", "other_org", "lifetime_total", "donor_rank", "recurring_trouble", "compare_two", "year_end", "closest_figure", "refunds", "no_email", "gift_list", "person_gifts", "fund_totals", "thanks_sent", "waiting_post", "list_head", "data_changes", "reach_email", "members_count",
-  "campaign_count", "campaign_rank", "events_count", ...require("./firstReaders").KINDS]);   // ATLAS-27   // ATLAS-25   // ATLAS-22   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
+  "campaign_count", "campaign_rank", "events_count", ...require("./firstReaders").KINDS, ...require("./groundTruth").KINDS]);   // ATLAS-27   // ATLAS-25   // ATLAS-22   // ATLAS-21   // ATLAS-20   // ATLAS-19   // ATLAS-18   // ATLAS-17: a briefing, the biggest donor, the week, another org named   // ATLAS-13 items 1 and 4: retention, period_total; ATLAS-15: screen_count
 
 // The steps her words make, or null. `prior`: AN.priorContext's (the request before).
 function read(text, prior) {
@@ -81,7 +81,8 @@ function read(text, prior) {
 async function run(st, { log, save, get, query, orgId, parse, role, opener = null }) {
   let out;
   if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener });
-  if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get, query, orgId });   // ATLAS-21 item 3: any period
+  if (require("./groundTruth").answers(st)) out = await require("./groundTruth").run(st, { get, query, orgId, parse });   // ATLAS-28: the app's figure and sentence, or a plain refusal
+  else if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get, query, orgId });   // ATLAS-21 item 3: any period
   else if (st.kind === "thanks_sent") out = await require("./thanksCount").run(st, { query, orgId });   // ATLAS-21 item 5
   else if (st.kind === "list_head") out = await require("./followSubject").runHead(st, { query, orgId, parse });   // ATLAS-22 item 4
   else if (st.kind === "data_changes") out = await require("./dataChanges").run(st, { query, orgId, get });   // ATLAS-22 item 6

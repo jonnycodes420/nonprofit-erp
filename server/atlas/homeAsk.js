@@ -73,10 +73,14 @@ const FIRST = st => ["campaign_count", "campaign_rank", "events_count"].includes
   || (st.kind === "period_total" && (st.countOnly || /^(?:calendar|after)$/.test(st.period && st.period.kind)));
 async function codeAnswer(req, typed, { query, first = false }) {
   const orgId = req.user.orgId, get = selfGet(req);
-  const steps = require("./rowsSteps").read(typed, null);
-  if (first && !(steps && steps.length === 1 && FIRST(steps[0]))) return null;
+  // ATLAS-28 items 2 and 3: the questions code answers before any model, the same readers POST /atlas asks first. This box had
+  // never heard of them: it refused the erased question three times and the goal sum twice on 19 Dec while Atlas answered both.
+  const { org } = first ? await require("../core/orgRow").orgRow(query, orgId) : { org: {} };
+  const truth = first ? (await require("./groundTruth").readAll(typed, { query, orgId, orgName: org.name })) || require("./firstReaders").read(typed) : null;
+  const steps = truth ? [truth] : require("./rowsSteps").read(typed, null);
+  if (first && !truth && !(steps && steps.length === 1 && FIRST(steps[0]))) return null;
   let out = null, answer = null;
-  if (steps && steps.length === 1 && BRIDGE.has(steps[0].kind)) {
+  if (steps && steps.length === 1 && (truth || BRIDGE.has(steps[0].kind))) {
     const log = async a => { out = a; return "ask-bridge"; };
     await require("./rowsSteps").run(steps[0], { log, save: async (id, ans) => { answer = ans; }, get, query, orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role });
   } else if (!steps) {
@@ -86,7 +90,8 @@ async function codeAnswer(req, typed, { query, first = false }) {
     // A campaign she named and the org has; a missing one is Ask's own "no fund called …".
     if (one && one.kind === "campaign_ask" && one.id) { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line }; answer = o.answer || null; }
   }
-  if (!out || !out.line || /^I couldn't read that just now/.test(out.line)) return null;
+  if (!out || !out.line) return null;
+  if (/^I couldn't read that just now/.test(out.line)) { if (!truth) return null; out.line = require("./groundTruth").refusal(truth.truth).line; }   // ATLAS-28: the app's figure or a plain refusal, never another reader's guess
   const people = answer && Array.isArray(answer.people) ? answer.people : [];
   return askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
     reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason || p.amount || "" })),
