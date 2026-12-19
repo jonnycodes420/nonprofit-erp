@@ -114,6 +114,7 @@ const SCANNED_AS_DONORS = [
 const OUT_OF_SCOPE = {
   "components/Events.jsx": "hidden from the nav since the 2026-07-12 pivot",
   "marketing/": "the public marketing site (LANDING-2); its own guards (tests/landing2-marketing.test.js, scripts/ops/landing-prod-verify.js)",
+  "pages/GiveOther.jsx": "public white-label donation page parts on publicTheme.js (from Donate.jsx)",
   "pages/Donate.jsx": "public white-label donation page on publicTheme.js",
   // BUILD-102 (Steward Give) — the donation form and its embedded twin. OUT OF
   // SCOPE for the same reason Donate.jsx is: these are PUBLIC, white-label

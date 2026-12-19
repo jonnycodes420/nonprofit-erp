@@ -506,6 +506,7 @@
       "client/src/lib/storyBlocks.js",
       "client/src/pages/AgreementPage.jsx",
       "client/src/pages/Donate.jsx",
+      "client/src/pages/GiveOther.jsx",
       "client/src/pages/EmbeddedForm.jsx",
       "client/src/pages/GiftConfirmation.jsx",
       "client/src/pages/GiveSteps.jsx",

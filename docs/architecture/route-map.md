@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1971 routes · 307 screens · 0 Two sources rows
+1971 routes · 305 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -2449,8 +2449,6 @@ None.
 | `client/src/components/finance/PostToBooks.jsx` | `GET /finance/ledger-post`, `POST /finance/ledger-post/:id/undo`, `POST /finance/ledger-post` |
 | `client/src/components/finance/TxnSplit.jsx` | `GET /finance/funds-detail` |
 | `client/src/components/FunderPanel.jsx` | `GET /funders/:donorId/documents`, `GET /funders/:donorId/grants`, `POST /funders/:donorId/grants`, `PUT /funders/:donorId` |
-| `client/src/components/Fundraising.jsx` | `DELETE /campaigns/:id`, `GET /acknowledgments/backlog`, `GET /acknowledgments/templates`, `GET /campaigns/:id/plan`, `GET /campaigns/:id`, `GET /capture/count`, `GET /dashboard/home`, `GET /fundraising/campaigns`, `GET /giving-page-templates`, `GET /giving-pages`, `GET /imports`, `POST /acknowledgments/letters/preview`, `POST /acknowledgments/mark`, `POST /acknowledgments/templates`, `POST /campaigns/from-template`, `POST /fundraising/campaigns`, `POST /giving-pages`, `POST /imports`, `PUT /acknowledgments/settings`, `PUT /campaigns/:id/match`, `PUT /campaigns/:id`, `PUT /fundraising/campaigns/:id` |
-| `client/src/components/Fundraising.jsx` | `DELETE /campaigns/:id`, `GET /acknowledgments/backlog`, `GET /acknowledgments/templates`, `GET /campaigns/:id/plan`, `GET /campaigns/:id`, `GET /capture/count`, `GET /dashboard/home`, `GET /fundraising/campaigns`, `GET /giving-page-templates`, `GET /giving-pages`, `GET /imports`, `POST /acknowledgments/letters/preview`, `POST /acknowledgments/mark`, `POST /acknowledgments/templates`, `POST /campaigns/from-template`, `POST /fundraising/campaigns`, `POST /giving-pages`, `POST /imports`, `PUT /acknowledgments/settings`, `PUT /campaigns/:id/match`, `PUT /campaigns/:id`, `PUT /fundraising/campaigns/:id` |
 | `client/src/components/Fundraising.jsx` | `DELETE /campaigns/:id`, `GET /acknowledgments/backlog`, `GET /acknowledgments/templates`, `GET /campaigns/:id/plan`, `GET /campaigns/:id`, `GET /capture/count`, `GET /dashboard/home`, `GET /fundraising/campaigns`, `GET /giving-page-templates`, `GET /giving-pages`, `GET /imports`, `POST /acknowledgments/letters/preview`, `POST /acknowledgments/mark`, `POST /acknowledgments/templates`, `POST /campaigns/from-template`, `POST /fundraising/campaigns`, `POST /giving-pages`, `POST /imports`, `PUT /acknowledgments/settings`, `PUT /campaigns/:id/match`, `PUT /campaigns/:id`, `PUT /fundraising/campaigns/:id` |
 | `client/src/components/fundraising/BeforeSteward.jsx` | `POST /thank-yous/before/clear` |
 | `client/src/components/fundraising/CampaignPages.jsx` | `GET /giving-pages`, `POST /giving-pages` |
