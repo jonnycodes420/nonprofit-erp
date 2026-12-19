@@ -90,7 +90,7 @@ const FIRST_LOAD_MS = 3000;   // FLOWS-16 item 2: every page's first load, its r
 // Pages that open with more than DEFAULT_BUDGET today, at today's count.
 const BUDGET = {
   "Events": 6,       // today's count; PROFILE-SPEED-1 lists it for the next brief (its four year figures are four reads)
-  "One event": 8,    // today's count; PROFILE-SPEED-1 lists it for the next brief (/events/:id read twice)
+  "One event": 8,    // today's count; PROFILE-SPEED-1 FIX-68: /events/:id is read once now, and the page's own card took its place
   "Volunteers": 6,   // today's count; PROFILE-SPEED-1 lists it for the next brief (five volunteer-hub reads)
 };
 const PROFILE_BEFORE_DRAWN = 3;
@@ -154,6 +154,8 @@ async function fixture() {
     if (!r.url().startsWith(BASE)) return;
     const path = r.method() + " " + r.url().slice(BASE.length);
     if (/^POST \/perf\/page-ready/.test(path)) return;   // the beacon, not a read
+    // FIX-68: a picture is not a read. Live, it is a cached file on the site's own address; only this local build asks the API for it.
+    if (r.resourceType() === "image" && /^GET \/portal-assets\//.test(path)) return;
     const e = { path, start: now() }; live.set(r, e); log.push(e);
   });
   page.on("requestfinished", r => { const e = live.get(r); if (e) e.end = now(); });

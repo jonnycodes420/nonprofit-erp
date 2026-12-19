@@ -19,11 +19,25 @@ import { T } from "../shared";
 const Draw = lazy(() => retryImport(loadPageDrawing));
 const PAGE_W = 1240, EMAIL_W = 640;
 
+// True once the element has come near the screen: what is drawn or read for it waits until then.
+export function useNear(ref) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (near || !el) return undefined;
+    if (typeof IntersectionObserver !== "function") { setNear(true); return undefined; }
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setNear(true); }, { rootMargin: "240px" });
+    io.observe(el);
+    return () => io.disconnect();
+  });
+  return near;
+}
+
 // children(stageHeight) draws at `stage` px wide; the frame shows it at the width it has.
 function Frame({ stage, ratio, label, testid, style, children, ...data }) {
   const ref = useRef(null);
   const [w, setW] = useState(0);
-  const [near, setNear] = useState(false);
+  const near = useNear(ref);
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
@@ -31,12 +45,7 @@ function Frame({ stage, ratio, label, testid, style, children, ...data }) {
     size();
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(size) : null;
     if (ro) ro.observe(el);
-    let io = null;
-    if (typeof IntersectionObserver === "function") {
-      io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: "240px" });
-      io.observe(el);
-    } else setNear(true);
-    return () => { if (ro) ro.disconnect(); if (io) io.disconnect(); };
+    return () => { if (ro) ro.disconnect(); };
   }, []);
   return (
     <div ref={ref} role="img" aria-label={label} data-testid={testid} {...data}
@@ -55,7 +64,7 @@ function Frame({ stage, ratio, label, testid, style, children, ...data }) {
 export function PagePicture({ picture, brand, sample = null, ratio = "4 / 3", label, style, testid = "page-picture" }) {
   return (
     <Frame stage={PAGE_W} ratio={ratio} label={label} testid={testid} style={style} data-look-thumb={(picture && picture.look) || "classic"}>
-      <Suspense fallback={null}><Draw picture={picture || {}} brand={brand || {}} sample={sample} /></Suspense>
+      {picture && <Suspense fallback={null}><Draw picture={picture} brand={brand || {}} sample={sample} /></Suspense>}
     </Frame>
   );
 }
@@ -83,10 +92,10 @@ function Mounted({ then }) { useEffect(() => { then(); }, []);   // eslint-disab
   return null; }
 
 // One kind's cards and the brand they wear: GET /public-pages/cards.
-export function usePageCards(kind, topics = ["org", "volunteer"], key = "") {
+export function usePageCards(kind, topics = ["org", "volunteer"], key = "", when = true) {
   const [state, setState] = useState({ loading: true, brand: null, cards: [] });
-  const load = () => { apiFetch(`/public-pages/cards?kind=${kind}`).then(d => setState({ loading: false, brand: d.brand, cards: d.cards || [] })).catch(() => setState(s => ({ ...s, loading: false }))); };
-  useEffect(load, [kind, key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => { if (when) apiFetch(`/public-pages/cards?kind=${kind}`).then(d => setState({ loading: false, brand: d.brand, cards: d.cards || [] })).catch(() => setState(s => ({ ...s, loading: false }))); };
+  useEffect(load, [kind, key, when]);   // eslint-disable-line react-hooks/exhaustive-deps
   useChanged(topics, load);
   return state;
 }

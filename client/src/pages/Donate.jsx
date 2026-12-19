@@ -26,7 +26,6 @@ import { displayDate } from "../../../shared/displayDate";
 // PARITY-2 Part 1: the share row and the membership page live in their own files
 // so the membership page can use the row too.
 import ShareRow from "./ShareRow";
-import MembershipsPage from "./MembershipsPage";
 import Picture from "../components/Picture";
 import InlineText, { INLINE_CSS } from "../components/InlineText";
 import PortalBanner, { PORTAL_HEADER_RATIO } from "../components/PortalBanner";
@@ -37,6 +36,7 @@ import { PageNotOpen } from "./OrgBrandHeader";   // FLOWS-13 item 2: "Not open 
 import { GiftConfirmation } from "./GiftConfirmation";
 import JoinedWelcome from "./JoinedWelcome";   // MEMBERS-3 item 3: the membership, the card and Your page   // HONEST-9 item 1: the amount, the org and a reference
 // DONOR-1: Evening, Morning, Editorial and Bold, fetched only by a page that wears one, so a Classic page loads not a byte more.
+const MembershipsPage = lazy(() => import("./MembershipsPage"));   // FIX-68: only the memberships link downloads it
 const LookPage = lazy(() => import("./looks/LookPage")), P2PLook = lazy(() => import("./looks/P2PLook"));   // DONOR-2: a fundraiser's page in its campaign's look
 import { ProgressBar, ExampleNote } from "./giveParts";   // HONEST-3: the bar moved out; the demo's example line
 import { layoutFor, storyParagraphs, impactFor as designImpact, trustLines, waysLines, READ_MORE_AFTER } from "../../../shared/givingPageDesign.js";
@@ -1349,12 +1349,12 @@ export default function Donate({ preview = null }) {
   if (ticketEventId) return <TicketsPage orgSlug={orgSlug} eventId={ticketEventId} th={th} BASE={BASE} card={card} />;
   if (membershipLevelId) return <MembershipPage orgSlug={orgSlug} levelId={membershipLevelId} th={th} BASE={BASE} card={card} />;
   if (membershipsMode) return (
-    <MembershipsPage orgSlug={orgSlug} th={th} BASE={BASE} card={card} monogram={monogram}
+    <Suspense fallback={null}><MembershipsPage orgSlug={orgSlug} th={th} BASE={BASE} card={card} monogram={monogram}
       portalBase={PORTAL_BASE} sessionTick={sessionTick}
       signIn={<>
         <DonorSignIn orgSlug={orgSlug} enabled signedInAs={signedInAs} th={th} returnTo={`/give/${orgSlug}?memberships`} />
         {signInNote && !signedInAs && <div role="status" style={{ fontSize: 13, color: T.ink2, marginBottom: 14 }}>{signInNote}</div>}
-      </>} />
+      </>} /></Suspense>
   );
 
   // The form, drawn once and placed by whichever layout the page uses.
