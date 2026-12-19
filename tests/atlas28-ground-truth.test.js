@@ -150,10 +150,13 @@ async function build() {
     if (process.env.SHOW) for (const [k, l] of Object.entries(v.runs)) console.log(`      ${k}: ${l[0].text}`);
   }
   // In the Ask box each amount opens its rows, and what opens is the amount said.
+  const M = await import("../client/src/lib/money.js");
   for (const [text, key] of [["What is our lifetime total raised?", "gifts-all"], [ERASED_Q, "gifts-erased"], [`How much did we raise in ${w.d.month}?`, "gifts"], ["How many gifts are waiting to be thanked?", "unthanked"]]) {
     const r = (await api("POST", "/ask", tok[MID], { text })).body, f = (r.figures || {}).value || {}, s = f.source || {};
     const opened = (await api("GET", `/figures/${s.key}/rows?${new URLSearchParams({ ...(s.params || {}), pageSize: "1" })}`, tok[MID])).body;
     ok(s.key === key && opened.value === f.value && r.sentenceParts.some(x => x && x.fig === "value"), `Ask, "${text.slice(0, 40)}": the amount opens its rows`, { f, opened: opened.value, parts: r.sentenceParts });
+    const drawn = r.sentenceParts.map(x => (typeof x === "string" ? x : (r.figures[x.fig].cents ? M.fmtCents : M.fmtFull)(r.figures[x.fig].value))).join("");
+    ok(r.sentence.startsWith(drawn), `Ask, "${text.slice(0, 40)}": what is drawn is the sentence, to the cent`, { drawn, sentence: r.sentence });
   }
   asked = 0;
   const planted = await HC.run({ base: process.env.BASE, token: tok[TINY], runs: 2, askRuns: 1, plant: "month", now: new Date(testNow()) });

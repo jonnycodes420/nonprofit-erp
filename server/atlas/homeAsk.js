@@ -109,12 +109,12 @@ function opens(shape, answer) {
     if (i < 0 || at.some(x => i < x.i + x.words.length && x.i < i + words.length)) continue;
     const fig = Object.keys(figures).length ? `v${Object.keys(figures).length}` : "value";
     const source = p.source.key === "unthanked" ? { ...p.source, params: { ...p.source.params, measure: "sum" } } : p.source;
-    figures[fig] = { value: p.cents / 100, kind: "money", label: p.label, definition: answer.definition || `${p.label}. ${shape.counted}`, source };
+    figures[fig] = { value: p.cents / 100, kind: "money", label: p.label, definition: answer.definition || `${p.label}. ${shape.counted}`, source, cents: words.includes(".") };   // drawn to the cent when the sentence says it to the cent
     at.push({ i, words, fig });
   }
   if (!at.length) return {};
   const parts = []; let from = 0;
-  for (const x of at.sort((a, b) => a.i - b.i)) { parts.push(head.slice(from, x.i), { fig: x.fig }); from = x.i + x.words.length; }
+  for (const x of at.sort((a, b) => a.i - b.i)) { parts.push(head.slice(from, x.i), { fig: x.fig, words: x.words }); from = x.i + x.words.length; }
   return { figures, sentenceParts: [...parts, head.slice(from)].filter(x => x !== "") };
 }
 
