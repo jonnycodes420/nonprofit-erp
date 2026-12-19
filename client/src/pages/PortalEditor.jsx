@@ -40,9 +40,9 @@ import { hintsLeft, FILL_IN_NOTE } from "../../../shared/placeholderCopy.js";
 // EDITOR-1 — the one editor shell every donor-facing thing opens in.
 import StewardEditor, { RailSection, DeviceFrame, RailPhoto, PhotoTools, useNarrow, stockPhotoForBlock, scrollWithinPane, PAGE_SHELL } from "../components/StewardEditor";
 import InlineText, { INLINE_CSS } from "../components/InlineText";
-import { retryImport } from "../lib/lazyRetry";
-import PageThemeRail from "../components/PageThemeRail";
-import HistoryPanel from "../components/PageHistoryPanel";
+import { retryImport, later } from "../lib/lazyRetry";
+const PageThemeRail = later(() => import("../components/PageThemeRail"));   // FIX-68 item 5: drawn only on a page with its own theme,
+const HistoryPanel = later(() => import("../components/PageHistoryPanel"));   // and only while History is open
 import { keepTyped } from "../lib/keepTyped";   // INPUT-1: an autosave never eats a space she is typing
 import WidgetOptions, { E, btnQuiet, inp, lbl } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
 import { pageVarsFor, PAGE_BUTTON_CSS } from "./VolunteerPage";   // PAGES-1: the same theme CSS as the public page

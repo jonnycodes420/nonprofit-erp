@@ -39,7 +39,9 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        if (response.status === 200) {
+        // FIX-68: an /assets/ file answered with a page is a file that is gone, not that file.
+        const gone = new URL(event.request.url).pathname.startsWith('/assets/') && /text\/html/.test(response.headers.get('content-type') || '');
+        if (response.status === 200 && !gone) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
         }

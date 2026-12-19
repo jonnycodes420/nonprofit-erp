@@ -32,7 +32,7 @@ function Wordmark({ name, dark }) {
 function SafeImg({ src, alt, style, fallback }) {
   const [bad, setBad] = useState(false);
   if (!src || bad) return fallback || null;
-  return <img src={resolveAssetUrl(src)} alt={alt} style={style} onError={() => setBad(true)}/>;
+  return <img src={resolveAssetUrl(src, 400)} alt={alt} style={style} onError={() => setBad(true)}/>;
 }
 
 function LogoSlot({ title, says, value, dark, orgName, isAdmin, onSave }) {

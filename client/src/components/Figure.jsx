@@ -25,8 +25,13 @@ import { fmtCents } from "../lib/money";   // MIGRATE-1: `cents` always prints t
 import { displayDate } from "../../../shared/displayDate";
 import { apiFetch } from "../api";
 import { retryImport } from "../lib/lazyRetry";
+import { quietly } from "../lib/chunkReload.js";
 // SWEEP-6 (PERF-1): the rows behind a figure load when it is opened.
-const MetricBreakdownPanel = lazy(() => retryImport(() => import("./MetricBreakdownPanel")));
+const loadPanel = () => import("./MetricBreakdownPanel");
+const MetricBreakdownPanel = lazy(() => retryImport(loadPanel));
+// FIX-68 item 4: in hand ten seconds after the first number is on screen, so a number in a tab left open
+// across a Ship opens on the first press. Never part of the page's own loading.
+if (typeof window !== "undefined") setTimeout(() => quietly(loadPanel).catch(() => {}), 10000);
 
 // The screen that draws figures says how a person row opens that person, once.
 // HOTFIX-RHYTHM: `panelZ` lifts the rows above a modal the figure sits in (the readout).

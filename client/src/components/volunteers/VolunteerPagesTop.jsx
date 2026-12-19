@@ -91,8 +91,20 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
     } catch (e) { setErr(errorMessage(e, "The page could not be made. Try again in a moment.")); }
     setBusy(false);
   };
-  const openSignup = () => (signup ? go(signup.edit) : make());
-  const openHours = () => (hours && hours.edit ? go(hours.edit) : make("hours"));
+  // A press before the pages have loaded waits for them: "not loaded yet" is never "not made yet" (FIX-68).
+  const open = async tab => {
+    let now = data;
+    if (!now) {
+      setBusy(true); setErr("");
+      try { now = await apiFetch("/public-pages/volunteers"); setData(now); }
+      catch (e) { setErr(errorMessage(e, "Your volunteer pages did not load. Try again in a moment.")); setBusy(false); return; }
+      setBusy(false);
+    }
+    const page = tab === "hours" ? now.hours : now.signup;
+    return page && page.edit ? go(page.edit) : make(tab);
+  };
+  const openSignup = () => open();
+  const openHours = () => open("hours");
   const openConfirmation = async () => {
     const c = hours && hours.confirmation;
     if (!c) return;
@@ -124,8 +136,8 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
   return (
     <div data-testid="vol-pages-top" style={{ marginBottom: 6 }}>
       <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap", marginTop: -8, marginBottom: 12 }}>
-        <button type="button" data-testid="vol-signup-page-btn" style={btn} disabled={busy || (!signup && isReadOnly)} title={busy ? "Opening" : !signup && isReadOnly ? "Your role can open pages but not make one" : undefined} onClick={openSignup}>Sign-up page</button>
-        <button type="button" data-testid="vol-hours-page-btn" style={btn} disabled={busy || (!signup && isReadOnly)} title={busy ? "Opening" : !signup && isReadOnly ? "Your role can open pages but not make one" : undefined} onClick={openHours}>Hours page</button>
+        <button type="button" data-testid="vol-signup-page-btn" style={btn} disabled={busy || (!!data && !signup && isReadOnly)} title={busy ? "Opening" : data && !signup && isReadOnly ? "Your role can open pages but not make one" : undefined} onClick={openSignup}>Sign-up page</button>
+        <button type="button" data-testid="vol-hours-page-btn" style={btn} disabled={busy || (!!data && !signup && isReadOnly)} title={busy ? "Opening" : data && !signup && isReadOnly ? "Your role can open pages but not make one" : undefined} onClick={openHours}>Hours page</button>
       </div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginBottom: 8 }}>{err}</div>}
       {d && d.parts && d.parts.length > 0 && (

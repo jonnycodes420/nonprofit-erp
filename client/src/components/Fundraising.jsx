@@ -1228,7 +1228,7 @@ function NewGivingPage({ onClose }) {
     setBusy(key); setErr("");
     try {
       const row = await apiFetch("/giving-pages", { method: "POST", body: JSON.stringify({ template: key, ...(title.trim() ? { title: title.trim() } : {}) }) });
-      window.location.href = `/portal-editor?page=${encodeURIComponent(row.id)}`;
+      window.location.href = editPageHref(`page=${encodeURIComponent(row.id)}`);
     } catch (e) { setErr(errorMessage(e, "Could not start the page.")); setBusy(""); }
   };
   return (

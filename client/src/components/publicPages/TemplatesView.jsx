@@ -20,6 +20,7 @@ import { PagePicture, EmailPicture } from "./PagePicture";
 import { askEventPage } from "../../lib/openEventPage";
 import DateInput from "../inputs/LazyDateInput";
 
+import { editPageHref } from "../../lib/appUrls";
 const BACK = "/app/publicpages?view=templates";
 
 function Chip({ on, onClick, children }) {
@@ -185,7 +186,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
       } else {
         await put(`/giving-pages/${encodeURIComponent(id)}/page/settings`, { settings: { design: { look: entry.look } } });
       }
-      window.location.href = `/portal-editor?page=${encodeURIComponent(id)}`;
+      window.location.href = editPageHref("page=" + encodeURIComponent(id), BACK);
     } catch (e) { setErr(said(e, "The look could not be applied.")); setBusy(""); }
   };
   const openEntry = async (entry, ev) => {

@@ -37,6 +37,9 @@
 //     downloads help article text (shared/help/*.json, fetched when the panel
 //     opens), Donors downloads neither Home's code nor the profile's, and the
 //     giving page downloads none of the CRM (App, main, api.js).
+//   · FIX-68 item 5: the entry chunk (main-*.js, on every page of the site) and the
+//     page editor have ceilings too. They move only in a brief that says so. And no
+//     picture in the editor is fetched far larger than it is drawn.
 //
 // HOW IT GOES RED (planted, seen red before green; PROFILE-SPEED-1 report):
 //   * a page firing 12 calls on open: twelve apiFetch calls added to Settings'
@@ -52,6 +55,10 @@
 //     imported by HelpPanel again → "no first load downloads help article
 //     text" red; giveMain.jsx importing API from api.js again → "the giving
 //     page downloads none of the CRM" red. Each reverted → green (SPLIT-6 report).
+//   * FIX-68: 3 KB of noise added to main-*.js → "the main chunk is at most 32 KB" red. main 28fa45cac's own build
+//     → "the first load of Page editor" red at 325.6 KB, with the volunteer and membership looks, the shifts pane
+//     and the QR package in it. The width ladder put back to its exact list (w=240 not on it) → "a picture asked
+//     for at a tile's width" red with 240 answered by the whole master.
 //
 // Browser suite conventions (BUILD-44 Part 6): SKIPs cleanly without
 // Playwright or a localhost-API dist; REQUIRE_BROWSER=1 makes that a failure.
@@ -88,7 +95,11 @@ const BUDGET = {
 };
 const PROFILE_BEFORE_DRAWN = 3;
 // SPLIT-6 item 4: first-load JavaScript, KB gzipped over the wire. Ceilings only go down.
-const FIRST_LOAD_KB = { "Home": 275, "Donors": 520, "Giving page": 135 };
+// FIX-68: the page editor joins them (before DONOR-1 254, main 28fa45cac 326, FIX-68 296).
+const FIRST_LOAD_KB = { "Home": 275, "Donors": 520, "Giving page": 135, "Page editor": 305 };
+// FIX-68 item 5: the entry, gzipped, as built: main-*.js (31.2 before DONOR-1, 31.1 on main 28fa45cac, 31.7 with
+// FIX-68's first-press fix) and everything app.html loads with it. Raised only by a brief that says so.
+const MAIN_CHUNK_KB = 32, ENTRY_KB = 92;
 const EXPECTED_5XX = /\/ai\/stream/;
 // [page, rail label, then the name to click inside it]
 const PAGES = [
@@ -261,7 +272,19 @@ async function fixture() {
   try {
     const helpText = [...require("../shared/help/articles.json"), ...require("../shared/help/docs.json")]
       .map(x => String(x.summary || "").slice(0, 48)).filter(t => t.length >= 30 && !/["\\]/.test(t));
-    const firstLoads = [["Home", "/dashboard", true], ["Donors", "/donors", true], ["Giving page", "/give/page-budget-trust", false]];
+    const zlib = require("zlib"), gz = f => zlib.gzipSync(fs.readFileSync(path.join(assetDir, f))).length / 1024;
+    const entry = [...new Set([...fs.readFileSync(path.join(DIST, "app.html"), "utf8").matchAll(/(?:<script[^>]*type="module"[^>]*src|<link[^>]*rel="modulepreload"[^>]*href)="\/assets\/([^"]+\.js)"/g)].map(m => m[1]))];
+    const main = entry.filter(f => /^main-/.test(f)), entryKb = entry.reduce((t, f) => t + gz(f), 0);
+    ok(`FIX-68 the main chunk is at most ${MAIN_CHUNK_KB} KB gzipped (${main.map(f => gz(f).toFixed(1))})`, main.length === 1 && gz(main[0]) <= MAIN_CHUNK_KB, main);
+    ok(`FIX-68 everything app.html loads at once is at most ${ENTRY_KB} KB gzipped (${entryKb.toFixed(1)})`, entryKb <= ENTRY_KB, entry.map(f => `${f} ${gz(f).toFixed(1)}`));
+    // A giving page in a look, and one of Steward's photos in the library, for the editor below.
+    const gp = await api("POST", "/giving-pages", a.token, { title: "Budget Lantern Fund", look: "evening" });
+    const photo = await api("POST", "/stock-photos/kids-rope-swing/use", a.token, {});
+    const photoUrl = String((photo.body && (photo.body.url || (photo.body.picture && photo.body.picture.url))) || "").split("?")[0];
+    const widthOf = async w => { const r = await fetch(BASE + photoUrl + (w ? "?w=" + w : "")); return (await require("sharp")(Buffer.from(await r.arrayBuffer())).metadata()).width; };
+    const widths = photoUrl ? { master: await widthOf(0), 240: await widthOf(240), 320: await widthOf(320), 900: await widthOf(900) } : {};
+    ok("FIX-68 a picture asked for at a tile's width is sent at that size, not whole", widths.master > 1200 && widths[240] === 240 && widths[320] === 320 && widths[900] <= 1280 && widths[900] >= 900, { photo: photo.status, photoUrl, widths });
+    const firstLoads = [["Home", "/dashboard", true], ["Donors", "/donors", true], ["Giving page", "/give/page-budget-trust", false], ["Page editor", `/portal-editor?page=${gp.body && gp.body.id}`, true]];
     const kb = {};
     for (const [name, url, signedIn] of firstLoads) {
       const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
@@ -288,6 +311,11 @@ async function fixture() {
         // Marks that only Home's code (Dashboard.jsx) and the profile's (DonorProfile.jsx) carry, wherever a build puts them.
         const other = local.filter(f => /"(home-rail-meetings|dp-main-column)"/.test(fs.readFileSync(f, "utf8")));
         ok("SPLIT-6 the first load of Donors downloads neither Home's code nor the profile's", other.length === 0, other.map(f => path.basename(f)));
+      }
+      if (name === "Page editor") {
+        const ready = await pg.evaluate(() => (window.__stewardReady || {}).page || null);
+        ok("FIX-68 the page editor says when it can be used (its goal bar is no wait)", ready === "giving-page-editor", ready);
+        ok("FIX-68 the giving page editor downloads no other kind of page's parts", !names.some(f => /^(VolunteerLook|MembershipLook|P2PLook|ShiftsPane|browser|DoorQr|PageHistoryPanel)-/.test(f)), names);
       }
       if (name === "Giving page") {
         const crm = local.filter(f => /^(App|main|Dashboard|Donors)-/.test(path.basename(f)) || fs.readFileSync(f, "utf8").includes("Your session expired, please log in again."));

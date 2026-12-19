@@ -44,6 +44,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import { usePreviewChoice, PreviewToggle, StagedNotice } from "./import/ImportPreview";   // ONBOARD-1: "Preview first"
 import { previewHeadline } from "../../../shared/importHeadline.js";   // NUMBERS-10: the headline foots the file
 import { ImportReceiptExtras } from "./settings/ImportReceiptExtras";   // DATA-1 items 2 and 3
+import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
 const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" };
@@ -218,7 +219,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
   useEffect(() => { if (result) track("import_finished", Object.fromEntries(Object.entries(result).filter(([, v]) => typeof v === "number"))); }, [result]);
   // SPEED-2: the spreadsheet reader starts downloading when the window opens,
   // not after she picks a file (about 300 ms off the preview at prod's round trip).
-  useEffect(() => { import("xlsx").catch(() => {}); }, []);
+  useEffect(() => { quietly(() => import("xlsx")).catch(() => {}); }, []);
   // Reopened while an import is running (a refresh, a closed tab): follow it.
   useEffect(() => {
     let live = true;
