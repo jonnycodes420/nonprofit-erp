@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1109 | 147 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1111 | 147 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 357 | 99 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 311 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 192 | 59 |
@@ -1050,7 +1050,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/fundraising/`: BeforeSteward.jsx, CampaignPages.jsx, MoneyPeriod.jsx, OverviewPeriodBar.jsx, RollupThermometer.jsx, RowsPanel.jsx
 - `client/src/components/gifts/`: AttributionField.jsx, ConfirmAmount.jsx, DepositLineExtras.jsx, EventField.jsx, FromPerson.jsx, FundField.jsx, GiftForm.jsx, MarkNotThanked.jsx, NewPersonFields.jsx, PersonField.jsx, PledgeSchedule.jsx, PropertyFields.jsx, RecordGiftDialog.jsx, RefundDialog.jsx, SameAsLast.jsx, TributeFields.jsx, UndoRefundDialog.jsx
 - `client/src/components/groups/`: GroupPickers.jsx, RenameGroup.jsx
-- `client/src/components/inputs/`: DateInput.jsx, DateTimeInput.jsx, FieldMsg.jsx, LazyDateInput.jsx, LeaveGuarded.jsx, TimeInput.jsx
+- `client/src/components/inputs/`: AmountInput.jsx, DateInput.jsx, DateTimeInput.jsx, FieldMsg.jsx, LazyDateInput.jsx, LeaveGuarded.jsx, TimeInput.jsx
 - `client/src/components/merge/`: CompareGroup.jsx, KeptHeads.jsx, SameGifts.jsx
 - `client/src/components/onboarding/`: DayThirty.jsx, FirstWin.jsx, GettingSetUp.jsx, GuidedSetup.jsx, HomeOnboarding.jsx, SettingsSetup.jsx, useOnboarding.js
 - `client/src/components/profile/`: ByYear.jsx, ContactTab.jsx, DeceasedDialog.jsx, DeletePersonConfirm.jsx, ErasedBanner.jsx, ErasedProfile.jsx, FieldTools.jsx, GivingTab.jsx, HouseholdShared.jsx, ListTabs.jsx, MaterialName.jsx, MergeWith.jsx, MergedFromBanner.jsx, MoreActions.jsx, NotesBanner.jsx, ProfileDialogs.jsx, ProfileFinish.jsx, ProfileHeader.jsx, ProfileNumbers.jsx, ProfilePhoto.jsx, ProfileTabsRow.jsx, RailAbout.jsx, RailCards.jsx, RailFacts.jsx, RelatedModal.jsx, StartCard.jsx, TagChip.jsx, columns.js, donorSince.js, headerParts.jsx, modals.jsx, profileShared.jsx, stageTone.js, useProfileActions.jsx, useProfileFiles.jsx, useProfileGiving.jsx, useProfileRail.jsx, useProfileRecord.jsx, useStuckTabs.js
@@ -1086,7 +1086,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/groups/`: atlasExpiry.js, groups.js, reportSource.js, starterCounts.js, starterReport.js
 - `server/insights/`: engagement.js
 - `server/jobs/`: bootGate.js, jobAudit.js, jobQueue.js, jobTick.js, wake.js
-- `server/money/`: campaignMatch.js, cents.js, creditTotals.js, creditTypes.js, giftAudit.js, giftAuditFields.js, giftTypeStored.js, historyGifts.js, matchingGifts.js, negativeGift.js, recordGifts.js, takenOut.js
+- `server/money/`: campaignMatch.js, cents.js, creditTotals.js, creditTypes.js, giftAudit.js, giftAuditFields.js, giftTypeStored.js, historyGifts.js, matchingGifts.js, negativeGift.js, recordGifts.js, takenOut.js, typedAmounts.js
 - `server/numbers/`: cameDue.js, numberCheck.js, screenTotals.js
 - `server/onboard/`: alreadyHeld.js, board.js, dayOne.js, firstPassword.js, firstSession.js, firstWinRoutes.js, guided.js, guidedRoutes.js, january.js, januaryChecks.js, januaryRoutes.js, jobs.js, offered.js, opsBoardRoutes.js, routes.js, sampleData.js, setup.js, setupData.js, setupPageRoutes.js, setupRoutes.js, setupSite.js, setupSources.js, signals.js, stages.js, stuck.js
 - `server/org/`: aiBudget.js, apiCheck.js, atlasAgent.js, booksSwitch.js, branding.js, data.js, einLine.js, helpers.js, integrations.js, inviteMail.js, invites.js, joinOrg.js, me.js, menu.js, migrationReads.js, navTurnOn.js, p2pLook.js, publicPages.js, routes.js, switchOrg.js, teamAccess.js
