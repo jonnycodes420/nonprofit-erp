@@ -190,7 +190,7 @@ function parseMoneyOrThrow(input, field = "amount") {
     throw err;
   }
   if (cents === null) {
-    const err = new Error(`${field} is not a valid money amount: ${JSON.stringify(input)}`);
+    const err = new Error(require("./typedAmounts").refusal(input ?? ""));
     err.code = "invalid_money";
     err.field = field;
     throw err;
