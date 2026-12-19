@@ -718,8 +718,8 @@ app.post("/tasks/:id/thank", requireAuth, checkWriteAccess, wrap(async (req, res
     `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                       acknowledged_via=COALESCE(acknowledged_via, 'email')
-      WHERE org_id=? AND id=?`, [actor(req).id, whoName, orgId, g.id]));
-  const drafts = await query("UPDATE thank_you_drafts SET sent_at=NOW() WHERE org_id=? AND (gift_id=? OR ? = ANY(also_gift_ids)) AND sent_at IS NULL AND skipped_at IS NULL RETURNING id", [orgId, g.id, g.id]).catch(() => []);
+      WHERE org_id=? AND id=?`, [actor(req).id, whoName, orgId, g.id]), { keepTask: t.id, keepThread: t.thread_id });   // FIX-70: this task's own Done is below
+  const drafts = (await require("../outreach/draftGifts").settle(query, orgId, [g.id])).map(id => ({ id }));
   const linked = await linkedTaskChange(req, t.id, { done: 1 });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
   if (!linked) await run("UPDATE tasks SET done=1, updated_at=NOW() WHERE id=? AND org_id=?", [t.id, orgId]);
@@ -736,6 +736,7 @@ app.post("/tasks/:id/thank/undo", requireAuth, checkWriteAccess, wrap(async (req
   const giftId = String((req.body && req.body.giftId) || "");
   if (giftId && !(b.thanked === true || (b.thanked === undefined && b.acknowledgement_sent === true))) {   // THANKS-1, ACK-READ-OK: an older tab's Undo body; a receipt's mark stays
     await run(`UPDATE gifts SET ${require("../../shared/numbers/thanks").UNTHANK_SET} WHERE org_id=? AND id=?`, [orgId, giftId]);
+    await require("../donors/giftSignals").unthanked(orgId, giftId, actor(req));   // FIX-70
   }
   const ids = Array.isArray(req.body && req.body.draftIds) ? req.body.draftIds.map(String) : [];
   if (ids.length) await run("UPDATE thank_you_drafts SET sent_at=NULL WHERE org_id=? AND id = ANY(?)", [orgId, ids]);

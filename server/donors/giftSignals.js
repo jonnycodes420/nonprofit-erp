@@ -1,7 +1,9 @@
 // server/donors/giftSignals.js · SIGNALS-1. WHAT A CHANGE TO A GIFT TELLS CORE, FOR EVERY DOOR THAT CHANGES ONE.
 //
 //   changed(orgId, what, before, after, who, { on })   gift.changed: edited, deleted, restored, confirmed, refund undone
-//   thanked(orgId, giftIds, who, write)                the "Thanked" stamp and its thanks.sent, saved together
+//   thanked(orgId, giftIds, who, write, opts)          the "Thanked" stamp, its thanks.sent and the thank-you task and
+//                                                      step it closes (FIX-70, server/thanks/giftCloses.js), saved together
+//   unthanked(orgId, giftIds, who)                     the stamp was taken back: what it closed is open again
 //
 // An edit that moved nothing the gift states (the same amount, day, fund, kind, campaign, method) tells nothing.
 "use strict";
@@ -30,9 +32,17 @@ async function pledgeChanged(orgId, before, after, who) {
   if (!before.donor_id || (c === storedCents(before.amount) && due === civilOf(before.due_date) && after.status === before.status)) return null;
   return SIG.signal(before.donor_id, "pledge.made", { what: "changed", cents: c, dueDate: due }, who, { orgId, sourceId: before.id, key: `${before.id}:${newId("chg")}` });
 }
-const thanked = (orgId, giftIds, who, write) => SIG.together(async () => {
+const thanked = (orgId, giftIds, who, write, opts = {}) => SIG.together(async () => {
   const out = await write();
   await SIG.tell(orgId, "thanks.sent", giftIds, who);
+  const closed = await closes().close(orgId, giftIds, who, opts);
+  if (opts.onClosed) opts.onClosed(closed);
   return out;
 });
-module.exports = { changed, pledgeChanged, thanked };
+const unthanked = (orgId, giftIds, who) => closes().reopen(orgId, giftIds, who);
+// Outreach owns the tasks, steps and drafts, so it says what a thanked gift closes; the one file that names every product
+// (server/boot/signalReaders.js) loads it.
+let CLOSES = null;
+const onThanks = impl => { CLOSES = impl; };
+const closes = () => { if (!CLOSES) require("../boot/signalReaders"); return CLOSES; };
+module.exports = { changed, pledgeChanged, thanked, unthanked, onThanks };

@@ -52,6 +52,7 @@ const JOB_WRITES = {
   syncHubspotCloses:                 "CLOSE-1: mints a close link for a HubSpot deal in \"Send close link\" (close_links, stamped system:hubspot-close) and writes the link and Stripe's outcome back to the deal; no org's data changes",
   expireAtlasGroups:                 "TIDY-1: removes a list Atlas made over 30 days ago that nobody renamed, pinned or used in a campaign (the people stay)",
   // AUDIT-3: the jobs registered straight on jobQueue.define, which passed no seam until now.
+  thankedGiftTasks:                  "closes a 'send a thank-you' task or step whose gift was already thanked (into Done, with the reason)",
   giftStartSteps:                    "opens a task for a gift started on the org's form and not finished, and closes it (into Done, with the reason) when a gift comes or someone sets it aside",
   runJourneySweep:                   "advances each person on a journey to their next step, opening the step on their Thread (and so its task)",
   processJourneyAutoSends:           "sends a journey email step an admin turned on to send itself, one audit row per send",
