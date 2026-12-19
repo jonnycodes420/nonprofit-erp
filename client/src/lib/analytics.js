@@ -26,7 +26,7 @@
 // walk found the donor list carrying names and emails, in text and in title
 // attributes. No replay at all where a card or a signature goes in (NO_REPLAY:
 // the order and start link, a quote, the Checkout landing).
-import { quietly } from "./chunkReload";   // FIX-68: a background chunk never reopens the page
+import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 // The project's public, write-only browser key (PostHog's own word for it).
 // It is meant to ship in client code; it is not a secret.

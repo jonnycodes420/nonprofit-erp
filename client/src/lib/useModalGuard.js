@@ -5,7 +5,7 @@
 // (perf-app FIRST_KB). Until it arrives nobody has typed yet, so a way out simply closes; Escape is still answered
 // only by the topmost dialog, so a dialog over a dialog closes alone.
 import { useEffect, useRef } from "react";
-import { quietly } from "./chunkReload";   // FIX-68: a background chunk never reopens the page
+import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 let guardModule = null;
 const loadModalGuard = () => (guardModule = guardModule || quietly(() => import("./modalGuard")));

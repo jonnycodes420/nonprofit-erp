@@ -16,7 +16,7 @@
 // forms does not close it, so it loses nothing and asks nothing.
 import { useCallback, useEffect, useRef } from "react";
 import { typedInto, askLeave, formSaved } from "./dirtyGuard";
-import { quietly } from "./chunkReload";   // FIX-68: a background chunk never reopens the page
+import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 export function useFormLeave(onClose, dirty = false) {
   const box = useRef(null);

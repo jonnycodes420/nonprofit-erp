@@ -8,7 +8,7 @@ import { openRecentChanges } from "../lib/openRecentChanges";
 import { AtlasBell } from "./AtlasNote";   // AGENT-5
 import { orgsSeenCount } from "../lib/orgBinding"; // HARDEN-1
 import { useMyOrgs } from "../lib/myOrgs";   // ACCESS-1
-import { quietly } from "../lib/chunkReload";   // FIX-68: a background chunk never reopens the page
+import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 const OrgSwitcher = lazy(() => import("./OrgSwitcher"));   // ACCESS-1: only when opened
 const WhatsNewPanel = lazy(() => import("./WhatsNewPanel"));   // PERF-5: the panel and every entry, only when opened
 

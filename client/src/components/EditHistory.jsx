@@ -21,7 +21,7 @@ import { T, firstNameOf } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { rememberOffer, markUndone, announceUndone } from "../lib/recentUndo";
 import { openRecentChanges } from "../lib/openRecentChanges";
-import { quietly } from "../lib/chunkReload";   // FIX-68: a background chunk never reopens the page
+import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" };
 const UNDO_TOAST_SECONDS = 60;   // FIX-45: a minute, or until dismissed

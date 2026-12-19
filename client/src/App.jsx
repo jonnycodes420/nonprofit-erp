@@ -36,8 +36,8 @@ import { usePortfolio, portfolioNav } from "./lib/portfolioAccess";   // ACCESS-
 import { NavIcon, NAV_ICON_SIZE } from "./components/NavIcon";
 import { openRecentChanges } from "./lib/openRecentChanges";
 import { retryImport } from "./lib/lazyRetry";
-import { quietly } from "./lib/chunkReload";   // FIX-68
-import { sentHome } from "./lib/sentHome";   // FIX-68: a redirect to Home nobody asked for is reported
+import { quietly } from "./lib/chunkReload.js";   // FIX-68
+import { sentHome } from "./lib/sentHome.js";   // FIX-68: a redirect to Home nobody asked for is reported
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
 import { routeMajorGifts, mgInFundraising } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2
 import { startPageReads } from "./lib/pageReads";   // PROFILE-SPEED-1

@@ -22,9 +22,9 @@ import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHer
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
-import { installChunkReload, reopenAfterUpdate, quietly, REOPENING_WORDS } from "./lib/chunkReload";   // FRESH-1 item 2
+import { installChunkReload, reopenAfterUpdate, quietly, REOPENING_WORDS } from "./lib/chunkReload.js";   // FRESH-1 item 2
 import { safeNext } from "./lib/appUrls";
-import { sentHome } from "./lib/sentHome";   // FIX-68
+import { sentHome } from "./lib/sentHome.js";   // FIX-68
 import { start as startAnalytics, identifyFrom, forget as forgetAnalytics } from "./lib/analyticsDoor";   // ANALYTICS-1
 import { SkeletonAppShell, SkeletonPublic } from "./components/Skeleton";
 // The marketing site (LANDING-2) is route-split too since HARDEN-2: main.jsx

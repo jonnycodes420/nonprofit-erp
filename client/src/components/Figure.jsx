@@ -25,7 +25,7 @@ import { fmtCents } from "../lib/money";   // MIGRATE-1: `cents` always prints t
 import { displayDate } from "../../../shared/displayDate";
 import { apiFetch } from "../api";
 import { retryImport } from "../lib/lazyRetry";
-import { quietly } from "../lib/chunkReload";
+import { quietly } from "../lib/chunkReload.js";
 // SWEEP-6 (PERF-1): the rows behind a figure load when it is opened.
 const loadPanel = () => import("./MetricBreakdownPanel");
 const MetricBreakdownPanel = lazy(() => retryImport(loadPanel));

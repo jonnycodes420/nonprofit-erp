@@ -7,7 +7,7 @@
 // fails too, the screen says "Steward was updated" with a Reload button,
 // instead of drawing nothing. JSX-free, so it can sit under any lazy().
 import { createElement, lazy, Suspense } from "react";
-import { reopenAfterUpdate } from "./chunkReload";
+import { reopenAfterUpdate } from "./chunkReload.js";
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
