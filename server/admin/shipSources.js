@@ -23,6 +23,7 @@ const STAGING_API = () => (process.env.STAGING_API_URL || "").replace(/\/+$/, ""
 const STAGING_FRONTEND = () => (process.env.STAGING_FRONTEND_URL || "https://staging.stewardapp.dev").replace(/\/+$/, "");
 const SHIP_WORKFLOW = "ship.yml";
 const WALK_CONTEXT = "staging/walk";
+const ATLAS_CONTEXT = "staging/atlas";   // ATLAS-28: scripts/ci/atlas-consistency.js, after the walk
 const HELD_CONTEXT = "staging/deploy";   // STAGE-3 (scripts/lib/stagingWindow.js)
 const SHA = /^[0-9a-f]{40}$/;
 const short = s => (s ? String(s).slice(0, 7) : "none");
@@ -183,6 +184,7 @@ async function readCard({ run, query, prodSha }) {
   const staging = await readStaging();
   const pending = staging.configured && staging.web ? await settle("the builds on staging", () => pendingBuilds(prodSha, staging.web), null) : null;
   const walk = staging.web && SHA.test(staging.web) ? await settle("staging's walk", () => walkOf(staging.web), null) : null;
+  const atlas = staging.web && SHA.test(staging.web) ? await settle("Atlas's answers on staging", () => statusOf(staging.web, ATLAS_CONTEXT), null) : null;
   const held = staging.web && SHA.test(staging.web) ? await settle("the held staging deploys", () => heldBuilds(staging.web), null) : null;
   // STAGE-4 · what reached staging between 11:30 PM and 7:30 AM, for the fleet to re-check.
   const landed = staging.configured ? await settle("what landed during the walk", () => LANDED.landedDuringWalk({ gh, repo: REPO(), live: `${staging.web}|${staging.frontend}` }), null) : null;
@@ -190,7 +192,7 @@ async function readCard({ run, query, prodSha }) {
   const ships = await settle("the ships", shipRuns, []);
   const previous = await settle("the previous prod commit", () => previousSha({ run, query, current: prodSha }), null);
   const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous });
-  return { prodSha, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, inFlight, held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
+  return { prodSha, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, atlas, inFlight, held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
 }
 
 module.exports = { readCard, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };

@@ -66,7 +66,8 @@ async function figure(input, ctx) {
     // FIX-64 item 5: Home's own window (it was the last 365 days, with no words for it)
     const since = await require("../../../shared/numbers/stewardStart").stewardStartFor(require("../../../db").query, ctx.orgId);
     const s = await sourceFigure(ctx, "unthanked", { since }, "count", `Gifts not yet thanked ${require("../../../shared/numbers/thankWindow").sinceWords(since)}`);
-    return s ? { result: { figures: [s.fig] } } : err("That figure couldn't be read.");
+    const m = await sourceFigure(ctx, "unthanked", { since, measure: "sum" }, "money", "What those gifts come to");   // ATLAS-28: it gave a count and no dollars
+    return s && m ? { result: { figures: [s.fig, m.fig] } } : err("That figure couldn't be read.");
   }
   if (input.name === "calls_to_make") {
     const r = await ctx.get("/home/calls");

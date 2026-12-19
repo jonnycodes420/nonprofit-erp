@@ -7,3 +7,5 @@ require("../events/signals");
 require("../volunteers/signals");
 require("../grants/signals");
 require("../outreach/signals");
+require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
+require("../mail/featureState");
