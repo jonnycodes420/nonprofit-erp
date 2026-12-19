@@ -296,7 +296,7 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
   const map = await api("POST", "/statement-mappings", tok, { name: "Bank file", mapping: { date: "Posting Date", amount: "Amount", donorName: "Description" } });
   const TA = require("../server/money/typedAmounts"), sent = { mapping: { amount: "Amount" }, installments: [{ amount: "$1,250.00" }], amountCents: "abc" };
   ok("a saved column mapping (amount: \"Amount\") isn't an amount, a nested one is read, and cents sent as letters are refused",
-    !/not a real amount/.test(JSON.stringify(map.body)) && same(TA.readAmounts(sent), { field: "amountCents", value: "abc" }) && sent.installments[0].amount === "1250", [map.status, map.body, sent]);
+    !/not a real amount/.test(JSON.stringify(map.body)) && JSON.stringify(TA.readAmounts(sent)) === JSON.stringify({ field: "amountCents", value: "abc" }) && sent.installments[0].amount === "1250", [map.status, map.body, sent]);
 
   await require("./lib/money1Boxes").walk({ org: ORG, email: "money1@test.local", password: "loadtest1234", donorId: pid, written });
 

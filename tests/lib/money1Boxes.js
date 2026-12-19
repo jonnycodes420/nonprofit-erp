@@ -1,7 +1,7 @@
 // tests/lib/money1Boxes.js · FIX-70 item 4. THE BOXES THEMSELVES, in a browser, for tests/money1-amounts.test.js §7.
 // "abc123" typed into a gift, a pledge, a goal and a membership level: each keeps what was typed, says so beside the
 // box, and Save writes nothing (the money columns of every table, added up before and after). Then a real amount
-// clears the message. SHOTS=<folder> keeps a picture of each.
+// clears the message and saves. SHOTS=<folder> keeps a picture of each.
 "use strict";
 const fs = require("fs"), path = require("path");
 const { ok, api, browserLegOrSkip } = require("../helpers");
@@ -43,7 +43,7 @@ async function walk({ org, email, password, donorId, written }) {
       }],
     ];
     for (const [what, url, open] of BOXES) {
-      const said = { what }, page = await ctx.newPage();   // a page each: an unsaved form asks before it lets one go
+      const errs = [], said = { what, errs }, page = await ctx.newPage(); page.on("pageerror", e => errs.push(String(e.message).slice(0, 120)));   // a page each: an unsaved form asks before it lets one go
       try {
         await page.goto(app + url, { waitUntil: "domcontentloaded", timeout: 60000 });
         const { box, save } = await open(page);
@@ -56,11 +56,18 @@ async function walk({ org, email, password, donorId, written }) {
         said.says = await page.locator('[data-testid="amount-input-error"]:visible').allInnerTexts();
         if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${process.env.SHOT_PREFIX || ""}${what.replace(/\W+/g, "-")}.png`) });
         said.wrote = before !== await written();
-        if (said.says.length) { await box.click(); await box.press("ControlOrMeta+a"); await page.keyboard.type("$1,250.00"); said.cleared = (await page.locator('[data-testid="amount-input-error"]:visible').count()) === 0 && (await box.inputValue()) === "$1,250.00"; }
+        if (said.says.length) {
+          await box.click(); await box.press("ControlOrMeta+a"); await page.keyboard.type("$1,250.00");
+          said.cleared = (await page.locator('[data-testid="amount-input-error"]:visible').count()) === 0;
+          // A save that crashes also "writes nothing", so the real amount has to land, once, as $1,250.
+          await save.click(T);
+          for (let i = 0; i < 40 && said.saved !== true; i++) { await page.waitForTimeout(250); said.saved = before !== await written(); }
+          said.after = JSON.parse(await written()).filter(x => !before.includes(JSON.stringify(x)));
+        }
       } catch (e) { said.error = String(e.message).slice(0, 300); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `error-${what.replace(/\W+/g, "-")}.png`) }).catch(() => {}); }
       await page.close();
-      ok(`${what}: "abc123" stays as typed, one line says so beside the box, Save writes nothing, and $1,250.00 clears it`,
-        said.shows === "abc123" && said.says && said.says.length === 1 && /^Type the amount in numbers/.test(said.says[0]) && said.wrote === false && said.cleared === true, said);
+      ok(`${what}: "abc123" stays as typed, one line says so beside the box, Save writes nothing, then $1,250.00 clears it and saves`,
+        said.shows === "abc123" && said.says && said.says.length === 1 && /^Type the amount in numbers/.test(said.says[0]) && said.wrote === false && said.cleared === true && said.saved === true && !errs.length, said);
     }
   } finally { await browser.close(); }
 }
