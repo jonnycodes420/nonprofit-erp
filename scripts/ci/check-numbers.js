@@ -147,6 +147,7 @@ async function checkOrg(orgId, opts = {}) {
   // FIX-66: and a gift dated after today is not received yet, whatever door wrote it (countsInTotals.js).
   const due = g => !(g.scheduled_on && day(g.scheduled_on) > today) && !(g.date && day(g.date) > today)
     && !(g.amount_asked_at && !g.amount_confirmed_at);   // FIX-66: and a gift nobody has confirmed counts nowhere yet
+  const counting = gifts.filter(due);   // what every sum of money below adds up: households, campaigns, goals, funds and the year
   const one = async d => {
     const gs = (byDonor.get(d.id) || []).filter(due);
     // FIX-49: soft and matching credit rows are not money: not in Lifetime or the count.
@@ -263,7 +264,7 @@ async function checkOrg(orgId, opts = {}) {
   households = [...new Set(donors.map(d => d.household_id).filter(Boolean))];
   const lifeOf = new Map(donors.map(d => {
     const through = d.imported_total != null ? day(d.imported_through) : null;
-    const it = (byDonor.get(d.id) || []).filter(g => (!through || !day(g.date) || day(g.date) > through) && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
+    const it = (byDonor.get(d.id) || []).filter(due).filter(g => (!through || !day(g.date) || day(g.date) > through) && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     return [d.id, (d.imported_total != null ? c(d.imported_total) : 0) + it];
   }));
   for (const h of households) {
@@ -350,7 +351,7 @@ async function checkOrg(orgId, opts = {}) {
   const grants = await query(`SELECT campaign_id, COALESCE(SUM(amount),0)::text AS t FROM grants WHERE org_id = ? AND campaign_id IS NOT NULL AND awarded_at IS NOT NULL GROUP BY campaign_id`, [orgId]);
   const grantOf = new Map(grants.map(r => [r.campaign_id, c(r.t)]));
   for (const k of camps) {
-    const attributed = gifts.filter(g => (g.campaign_id === k.id || (!g.campaign_id && g.campaign && g.campaign === k.name))
+    const attributed = counting.filter(g => (g.campaign_id === k.id || (!g.campaign_id && g.campaign && g.campaign === k.name))
       && !CREDIT.has(String(g.type || "").trim().toLowerCase()));   // FIX-49: credits count toward no campaign
     const counted = attributed.filter(g => NUM.inWindow(g.date, k.start_date, k.end_date));
     const want = counted.reduce((s, g) => s + c(g.amount), 0);   // FIX-49: the full gift, a covered fee included
@@ -374,7 +375,7 @@ async function checkOrg(orgId, opts = {}) {
     if (c(bar) !== wantBar) add("public-bar", { campaign: k.id, shown: c(bar), want: wantBar });
   }
   // FIX-49: what each goal'd campaign counts, for the parent roll-up below.
-  const giftIdsOf = new Map(camps.map(k => [k.id, new Set(gifts.filter(g => (g.campaign_id === k.id || (!g.campaign_id && g.campaign && g.campaign === k.name))
+  const giftIdsOf = new Map(camps.map(k => [k.id, new Set(counting.filter(g => (g.campaign_id === k.id || (!g.campaign_id && g.campaign && g.campaign === k.name))
     && !CREDIT.has(String(g.type || "").trim().toLowerCase()) && NUM.inWindow(g.date, k.start_date, k.end_date)).map(g => g.id))]));
   const giftById = new Map(gifts.map(g => [g.id, g]));
 
@@ -401,7 +402,7 @@ async function checkOrg(orgId, opts = {}) {
   if (opts.screens && opts.screens.orgGoalRaised) {
     const goals = await query(`SELECT * FROM fundraising_goals WHERE org_id = ? AND goal_type <> 'lapsed_recovery'`, [orgId]);
     for (const gl of goals) {
-      const want = gifts.filter(g => day(g.date) >= gl.period_start && day(g.date) <= gl.period_end && !CREDIT.has(String(g.type || "").trim().toLowerCase()))
+      const want = counting.filter(g => day(g.date) >= gl.period_start && day(g.date) <= gl.period_end && !CREDIT.has(String(g.type || "").trim().toLowerCase()))
         .reduce((s, g) => s + c(g.amount), 0);
       const shown = c(await opts.screens.orgGoalRaised(orgId, gl));
       if (shown !== want) add("goal-period", { goal: gl.id, shown, gifts: want });
@@ -411,12 +412,12 @@ async function checkOrg(orgId, opts = {}) {
   // ── funds, the year, statements ──────────────────────────────────────
   const funds = await query(`SELECT id FROM fin_funds WHERE org_id = ?`, [orgId]);
   for (const f of funds) {
-    const want = gifts.filter(g => g.fund_id === f.id && g.date >= yearStart && g.date <= today && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
+    const want = counting.filter(g => g.fund_id === f.id && g.date >= yearStart && g.date <= today && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     const v = await FS.figureValue(orgId, { key: "gifts", params: { from: yearStart, to: today, fund: f.id } }, {});
     if ((v.totalRows ? v.cents : 0) !== want) add("fund", { fund: f.id, shown: v.cents, gifts: want });
   }
   {
-    const want = gifts.filter(g => g.date >= yearStart && g.date <= today && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
+    const want = counting.filter(g => g.date >= yearStart && g.date <= today && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     const v = await FS.figureValue(orgId, { key: "gifts", params: { from: yearStart, to: today } }, {});
     if ((v.totalRows ? v.cents : 0) !== want) add("report-year", { shown: v.cents, gifts: want });
     const ft = await FS.footCheck(orgId, { key: "gifts", params: { from: yearStart, to: today } }, {});
