@@ -1449,3 +1449,24 @@ jobs:
           fi
           gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state="$state" -f context=staging/walk -f description="$line" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null
           echo "staging/walk on ${GITHUB_SHA:0:7}: $state · $line"
+      # ATLAS-28 item 4: the seven questions directors ask most, five times each, against the screens' own figures. Code answers
+      # all seven, so it spends nothing on AI (scripts/ci/atlas-consistency.js).
+      - name: Ask Atlas the same questions five times
+        if: always()
+        timeout-minutes: 10
+        env:
+          STAGING_WALK_PASSWORD: ${{ secrets.STAGING_WALK_PASSWORD }}
+        run: node scripts/ci/atlas-consistency.js --out atlas.json
+      - name: Write Atlas's result on the commit
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f atlas.json ]; then
+            state=$(node -e "process.stdout.write(require('./atlas.json').ok ? 'success' : 'failure')")
+            line=$(node -e "process.stdout.write(require('./atlas.json').line.slice(0,140))")
+          else
+            state=failure; line="Atlas's consistency check did not finish (see the run)."
+          fi
+          gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state="$state" -f context=staging/atlas -f description="$line" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null
+          echo "staging/atlas on ${GITHUB_SHA:0:7}: $state · $line"

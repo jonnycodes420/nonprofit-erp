@@ -548,7 +548,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
   // about the whole org (Ask) and the org's Top 100 read everyone, so they are
   // said once and left out.
   if (require("../server/auth/portfolio").isScoped(req.user)) {
-    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble" && x.kind !== "year_end" && x.kind !== "thanks_sent" && x.kind !== "waiting_post" && x.kind !== "data_changes");   // ATLAS-22: the org's today   // ATLAS-8, ATLAS-9: the org's lists too
+    const kept = steps.filter(x => x.kind !== "question" && x.kind !== "top100" && x.kind !== "population" && x.kind !== "population_call" && x.kind !== "home_figure" && x.kind !== "campaign_ask" && x.kind !== "period_total" && x.kind !== "retention" && x.kind !== "lifetime_total" && x.kind !== "recurring_trouble" && x.kind !== "year_end" && x.kind !== "thanks_sent" && x.kind !== "waiting_post" && x.kind !== "data_changes" && x.kind !== "erased_ask" && x.kind !== "thank_first");   // ATLAS-28: the erased line and the thank-you queue are the org's   // ATLAS-22: the org's today   // ATLAS-8, ATLAS-9: the org's lists too
     if (kept.length < steps.length) await logAction(req, { ...base, kind: "refused", state: "refused",
       line: "You see the people assigned to you, so I can only answer about them. Questions about the whole organization are for colleagues who see everyone." });
     steps = kept;
@@ -812,7 +812,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       case "campaign_ask": {   // ATLAS-11 item 1: Home's own card for the goal she named
-        const o11 = await CA.run(st, { query, orgId, get: p => asHer(req, "GET", p) });
+        const o11 = await (st.truth ? require("../server/atlas/groundTruth") : CA).run(st, { query, orgId, get: p => asHer(req, "GET", p) });
         const aid11 = await log({ kind: "answer", state: "done", line: o11.line, ...(o11.link ? { link: o11.link } : {}) });
         if (o11.answer) await saveAnswer(orgId, m.id, aid11, o11.answer);
         break;
@@ -972,7 +972,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   req.atlasQuestion = text;   // ATLAS-8 item 6: kept on every line this request writes
   // SPEED-3: the four reads before the model are independent, so they go at once.
   let [[org], tz, onPage0, prior] = await Promise.all([
-    query("SELECT agent_paused_at FROM orgs WHERE id=?", [orgId]),
+    query("SELECT name, agent_paused_at FROM orgs WHERE id=?", [orgId]),
     orgTz(orgId),
     req.body.donorId ? query("SELECT id, name, erased_at FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(req.body.donorId), orgId]).then(r => r[0] || null) : null,
     // ATLAS-3 · Tell me more: the request before this one carries who it was about.
@@ -1015,7 +1015,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
-  const other = erasedLine || pageNo || inCtx || group ? null : require("../server/atlas/typedSums").read(asked) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
+  const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/groundTruth").readAll(asked, { query, orgId, orgName: (org || {}).name }) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
   const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);

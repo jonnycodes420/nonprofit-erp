@@ -17,6 +17,7 @@ const btn = (primary, disabled) => ({ minHeight: 40, padding: "8px 16px", border
 const short = s => (s ? String(s).slice(0, 7) : "none");
 const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "passed" : w.state === "pending" ? "walking" : "failed");
 const walkGood = w => (!w || !w.state || w.state === "pending" ? null : w.state === "success");
+const atlasWord = a => (!a || !a.state ? "not checked" : a.state === "success" ? "agree with the app" : a.state === "pending" ? "checking" : "failed");   // ATLAS-28
 const runWord = r => (!r ? "none yet" : r.status !== "completed" ? "running" : r.conclusion === "success" ? "live, smoke passed" : r.conclusion || "stopped");
 
 // GATE-1 item 4: what the fleet has not verified yet, by its check ID.
@@ -41,6 +42,9 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <tr><td style={{ ...cell, fontWeight: 600 }}>Staging</td><td style={cell}>{!st.configured ? "not set up yet" : st.error ? st.error
         : <>web {short(st.web)} · worker {short(st.worker)} · frontend {short(st.frontend)} · walk <span style={pill(walkGood(data.walk))}>{walkWord(data.walk)}</span>
           {data.walk && data.walk.url ? <> <a href={data.walk.url} style={{ color: EMERALD }}>the run</a></> : null}</>}</td></tr>
+      <tr data-testid="ship-atlas"><td style={{ ...cell, fontWeight: 600 }}>Atlas's answers</td><td style={cell}><span style={pill(walkGood(data.atlas))}>{atlasWord(data.atlas)}</span>
+        {data.atlas && data.atlas.says ? <> {data.atlas.says}</> : null}
+        {data.atlas && data.atlas.url ? <> <a href={data.atlas.url} style={{ color: EMERALD }}>the run</a></> : null}</td></tr>
       <tr><td style={{ ...cell, fontWeight: 600 }}>Muse on staging</td><td style={cell}>{data.muse ? `${data.muse.date}: ${data.muse.fail} fail · ${data.muse.pass} pass · ${data.muse.skip} skip` : "no staging walk imported yet"}</td></tr>
       <tr><td style={{ ...cell, fontWeight: 600 }}>Last ship</td><td style={cell}>{data.lastShip ? <><span style={pill(data.lastShip.status !== "completed" ? null : data.lastShip.conclusion === "success")}>{runWord(data.lastShip)}</span> {data.lastShip.title} · <a href={data.lastShip.url} style={{ color: EMERALD }}>the run</a></> : "none yet"}</td></tr>
     </tbody></table>

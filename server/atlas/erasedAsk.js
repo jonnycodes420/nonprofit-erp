@@ -1,10 +1,13 @@
-// server/atlas/erasedAsk.js · ATLAS-27 item 3. ATLAS EXPLAINS THE ERASED LINE.
+// server/atlas/erasedAsk.js · ATLAS-27 item 3, ATLAS-28 item 1. THE ERASED LINE, WORD FOR WORD.
 //
-// Jarvis (17 to 18 Dec): "What is the $233 erased line, which gifts, is it in our totals?" got no answer. Finance's total and
-// the Donors tab's differ by the gifts of people who were erased (FIX-63 item 6, shared/numbers/allGifts.js erased): their
-// names are gone, their money stays. Atlas says it from that one read: how many gifts, how much, from how many people,
-// that it is in Finance's all-gifts total and not in the Donors tab's, and why. It never names an erased person; the
-// figure opens the gifts, each with no name (giftPerson.js).
+// FIX-66 took erased people's gifts out of every total, and this file went on saying the accounting from before it: "in
+// Finance's All gifts and not in the Donors tab's total", with the $233 taken off a total that no longer held it. Jarvis
+// (18 to 19 Dec) read $4,991,444.36 here while Finance and Donors both printed $4,991,677.36. Nothing is worked out here any
+// more: the total, the count of people and the sentence are shared/numbers/allGifts.js (allGifts, erasedLine), the function
+// those two pages print. It never names an erased person; the figure opens the gifts, each with no name (giftPerson.js).
+//
+// A period she names ("in December, and how much of it was erased?") gives that period's total and the erased gifts dated in
+// it, said as dated in it, and the printed all-time line after it: 13 people in a year is not the 14 on the line.
 "use strict";
 const AG = require("../../shared/numbers/allGifts");
 const C = require("../../shared/numbers/compute");
@@ -16,23 +19,32 @@ function read(text) {
   if (!t || t.length > 300 || !ERASED.test(t) || !QUESTION.test(t)) return null;
   // "Erase Jane Doe" is a request, never this question.
   if (/^\s*(?:please\s+)?erase\b/i.test(t)) return null;
-  return { kind: "erased_ask", words: t };
+  const period = require("./monthTotal").periodIn(t);
+  return { kind: "erased_ask", words: t, ...(period ? { period } : {}) };
 }
 
+const ERASED_SOURCE = { key: "gifts-erased", params: {} }, ALL_SOURCE = { key: "gifts-all", params: {} };
+const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : many}`;
+
 async function run(st, { query, orgId }) {
-  const all = await AG.allGifts(query, orgId);
-  const e = all.erased;
-  if (!e.cents && !e.gifts) return { line: "No erased person has a gift on file, so Finance's total and the Donors tab's total have no erased line between them. Includes every gift on file; nobody erased gave any of it." };
-  const people = `${e.people.toLocaleString("en-US")} erased ${e.people === 1 ? "person" : "people"}`;
-  const gifts = `${e.gifts.toLocaleString("en-US")} ${e.gifts === 1 ? "gift" : "gifts"}`;
-  const donorsTab = all.cents - e.cents;
-  const line = `The erased line is ${C.usd(e.cents)}: ${gifts} from ${people}. It is in Finance's All gifts on file (${C.usd(all.cents)}) and not in the Donors tab's total (${C.usd(donorsTab)}): ${C.usd(all.cents)} − ${C.usd(e.cents)}. `
-    .replace(" − ", ` ${C.MINUS} `)
-    + `Why: erasing a person removes their name and record, and keeps their gifts as money with no name, so the totals still match the bank to the cent. Finance counts gifts, so it keeps them; the Donors tab counts people, and they are no longer on it. The figure opens the gifts, none with a name. Includes ${people}'s gifts.`;
-  return { line, answer: { type: "figure", question: st.words, parts: [
-    { label: "Gifts of erased people", cents: e.cents, source: { key: "gifts-erased", params: {} } },
-    { label: "Finance: All gifts on file", cents: all.cents, source: { key: "gifts-all", params: {} } },
-    { label: "Donors tab: without them", cents: donorsTab }] } };
+  const all = await AG.allGifts(query, orgId), e = all.erased, printed = AG.erasedLine(all, "finance");
+  const total = `Your lifetime total is ${C.usd(all.cents)} in ${n(all.n, "gift", "gifts")}, the same on Finance, Reports' All time and the Donors tab`;
+  const parts = [{ label: "Gifts of erased people", cents: e.cents, count: e.gifts, source: ERASED_SOURCE }, { label: "Raised all time", cents: all.cents, source: ALL_SOURCE }];
+  const answer = { type: "figure", topic: "erased", question: st.words, parts, erased: { people: e.people, gifts: e.gifts, cents: e.cents } };
+  if (!printed) return { line: `None of it is erased money: no erased person has a gift on file. ${total}.`, answer: { ...answer, parts: parts.slice(1) } };
+  let lead = "";
+  if (st.period) {
+    const { org, today } = await require("../core/orgRow").orgRow(query, orgId);
+    const s = await require("./orgTotal").spanOf(st.period, { org, today });
+    if (!s.cant) {
+      const source = { key: "gifts", params: { from: s.from, to: s.to } };
+      const [f, x] = await Promise.all([require("../figures").figureValue(orgId, source, {}), AG.erasedIn(query, orgId, { from: s.from, to: s.to })]);
+      const cents = require("../../shared/numbers/amount").centsOf(String(f.value || 0));
+      lead = `You raised ${C.usd(cents)} ${s.words}, none of it erased money. ${x.people ? `Of the erased gifts, ${C.usd(x.cents)} from ${n(x.people, "person", "people")} is dated in those days.` : "No erased person's gift is dated in those days."} All time: `;
+      answer.parts = [{ label: `Raised ${s.words.replace(/\s*\([^)]*\)$/, "")}`, cents, source }, ...parts];
+    }
+  }
+  return { line: `${lead}${printed.sentence} ${total}, and it doesn't include that ${C.usd(e.cents)}. The erased figure opens ${e.gifts === 1 ? "the gift" : `the ${n(e.gifts, "gift", "gifts")}`}, with no name on ${e.gifts === 1 ? "it" : "any"}.`, answer };
 }
 
 module.exports = { read, run };
