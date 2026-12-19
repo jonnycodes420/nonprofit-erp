@@ -29,9 +29,9 @@ amount she types is the amount saved.
 
 | | Harborlight-sized (4,600 donors) | Pantry (40 donors) | $3M (30,000 donors) |
 |---|---|---|---|
-| Statements, status and runs read | under 0.2 s each | under 0.05 s each | 0.6 to 1.2 s cold, under 0.05 s after; a page of the list 0.3 s (main: a 503 at 10 s) |
+| Statements, status and runs read | under 0.2 s each | under 0.05 s each | 1.5 to 2.4 s cold with all three at once, under 0.05 s after; a page of the list 0.35 s (main: a 503 at 10 s). The same with the database's row counts out of date, as they are just after an import |
 | Making them | 862 in about 10 s | 38 in under 5 s | about 75 a second: 30,000 in 6 to 7 minutes, in the background |
-| Thank-you queue | same dollars on all five surfaces | the same | 2,000 drafts in about 1 s |
+| Thank-you queue | 862 gifts, $80,812.50 on the queue, Home, the tile and Atlas | 38 gifts, $3,462.50 on all four | 30,000 gifts, $2,812,500 on all four, 0.2 to 0.5 s each |
 | Amounts | the rule looks only at what was typed, so it is the same for every org | | |
 | A page's progress | one computation | no goal, no bar | a campaign of 120,000 gifts in about 0.3 s |
 
