@@ -427,6 +427,9 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     }, [login.body.token, JSON.stringify(login.body.user), JSON.stringify(login.body.org)]);
     await page.goto(`${APP}/app/fundraising?fr=pages`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForSelector('[data-testid="page-card"]', { timeout: 20000 }).catch(() => {});
+    // FIX-68: a card's sharing buttons draw first; its page (picture, state, Edit page) comes from a second read. Look once every card has its page.
+    await page.waitForFunction(() => { const c = [...document.querySelectorAll('[data-testid="page-card"],[data-testid="volunteer-page-card"],[data-testid="org-donation-share"]')];
+      return c.length > 0 && c.every(x => x.querySelector('[data-testid="page-picture"]')); }, null, { timeout: 20000 }).catch(() => {});
     const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="page-card"],[data-testid="volunteer-page-card"],[data-testid="org-donation-share"]')]
       .map(c => ({ share: [...c.querySelectorAll('[data-testid="page-action"]')].map(b => b.textContent.trim()), id: (c.querySelector('[data-testid="page-card-top"]') || { dataset: {} }).dataset.pageId || null,
         picture: !!c.querySelector('[data-testid="page-picture"]'), state: (c.querySelector('[data-testid="page-card-state"]') || {}).textContent || "",
