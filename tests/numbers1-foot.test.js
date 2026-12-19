@@ -406,7 +406,8 @@ async function shrink(seq, today) {
   // now waits for that work before the checker reads.
   for (const [seed, n, what] of [[695574508, 146, "a matching gift credit dated before an imported first gift"],
     [407634524, 66, "an undated gift, then a person gone quiet, read after midnight UTC"],
-    [803447600, 18, "two gifts of one day, one refunded in full, then the other deleted (FIX-61)"]]) {
+    [803447600, 18, "two gifts of one day, one refunded in full, then the other deleted (FIX-61)"],
+    [559900493, 305, "a gift split in two, then one part raised far above the other, so it waits to be confirmed (FIX-66)"]]) {
     const log = [];
     const why = await runSequence(sequenceOf(seed, n), today, log);
     ok(`§3a seed ${seed} sequence ${n} (${what}) keeps every rule`, !why, { steps: log, why });
