@@ -143,7 +143,7 @@ export function BlockSettings({ b, set, setStyle, pick, events = [], pages = [],
     case "hero": return <>{typed}<Sec title="Photo"><PhotoChoice value={b.image} alt={b.alt} pick={pick} onChange={({ src, alt }) => set({ image: src, alt }, "photo")} /></Sec>
       <AltField value={b.alt} needed={!!b.image} onChange={v => set({ alt: v }, "alt")} /><HeroFirstGift b={b} set={set} /></>;
     case "richtext": {
-      if (b.locked) return <Sec><div style={paneNote} data-testid="email-locked-block">These are your tax lines, from Brand. A receipt has to carry them, so they stay in this email.</div>
+      if (b.locked) return <Sec><div style={paneNote} data-testid="email-locked-block">These are your tax lines, from Brand. A receipt has to carry them, so they can't be removed.</div>
         <div style={{ marginTop: 8 }}><EditBrandButton field="tax" onChanged={onBrand} /></div></Sec>;
       const used = tokensIn(wordsOf(b));
       return <>
