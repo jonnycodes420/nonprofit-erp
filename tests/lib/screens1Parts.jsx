@@ -31,6 +31,7 @@ import * as PrivacyAi from "../../client/src/components/settings/PrivacyAi.jsx";
 import * as TrashLink from "../../client/src/components/settings/TrashLink.jsx";   // FLOWS-4
 import * as DataSectionTop from "../../client/src/components/settings/DataSectionTop.jsx";   // FLOWS-4
 import * as GiftCheckCard from "../../client/src/components/settings/GiftCheckCard.jsx";   // HONEST-16
+import * as StatementList from "../../client/src/components/settings/StatementList.jsx";   // FIX-70
 import * as StatementLedger from "../../client/src/components/settings/StatementLedger.jsx";   // HONEST-16
 import * as GivingLevelsCard from "../../client/src/components/settings/GivingLevelsCard.jsx";
 import * as GivingPagesManager from "../../client/src/components/settings/GivingPagesManager.jsx";
@@ -149,6 +150,7 @@ export const CASES = [
   ["settings/TrashLink", () => <TrashLink.TrashLink isAdmin lead="People you deleted are in the "/>, /People you deleted are in the Trash \(1\)/],
   ["settings/DataSectionTop", () => <DataSectionTop.DataSectionTop isAdmin/>, /restored from Trash \(1\)[\s\S]*Change of address/],
   ["settings/GiftCheckCard", () => <GiftCheckCard.GiftCheckCard isAdmin isReadOnly={false}/>, /^$/],   // nothing until its sentence has loaded
+  ["settings/StatementList", () => <StatementList.StatementList run={{ id: "yer_1", year: 2026 }} list="all" testid="sl" find/>, /Fiona Faketon[\s\S]*\$250\.00[\s\S]*1 to 10 of 41/],
   ["settings/StatementLedger", () => <StatementLedger.StatementLedger ledger={{ year: 2026, today: 3, standing: 2, ever: 2, sentence: "3 people or households get a 2026 statement as the gifts stand today.",
     lines: [{ key: "unmade", n: -1, sentence: "person or household has none yet.", rows: [] }], made: [{ key: "standing", n: 2, sentence: "standing today." }], runSentence: "2 made in all: 2 by 1 run.", files: [] }}/>, /accounted for[\s\S]*3 people or households[\s\S]*Issued and standing today/],
   ["settings/GivingLevelsCard", () => <GivingLevelsCard.GivingLevelsCard isAdmin isReadOnly={false}/>, /level/i],

@@ -534,3 +534,16 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
   that many cents exactly, "250-300" (or "$250 - $300", "250 to 300") the range with both ends; anything else searches the
   words. Cents come from the digits typed, never a float; a line's amount is the size it shows (`lineView`), so a $250
   refund is found too. A new box that searches money uses this parser and says so in its placeholder.
+
+## FIX-70 · Amounts as typed, unconfirmed gifts, and a page's progress (2026-12-19)
+
+- **A money box keeps what was typed and refuses what is not an amount.** `components/inputs/AmountInput.jsx` is the one box and
+  `readTyped` (`shared/numbers/amount.js`) the one reader. `server/money/typedAmounts.js` checks the same on the server, by field
+  name: a new money field with a new name is added to its list. Guard: arch-check `raw-amount-input`.
+- **A gift nobody has confirmed counts, ranks and suggests nothing.** Every read that sums, ranks or suggests takes
+  `countsInTotals.js`. The `bare-gift-rules` guard sees largest, average, median and top-of-list reads too. Confirming the gift
+  releases the follow-ups it held back.
+- **A giving page's goal, raised and givers are `shared/numbers/pageProgress.js`.** A page linked to a campaign shows the
+  campaign's; any other shows its own. No goal, no bar.
+- **A started gift that was finished stays finished (`gift_starts.closed_at`),** even if the gift is voided later. The Thread
+  shows one step with the dollars still unfinished, over the same 60 days as the list.
