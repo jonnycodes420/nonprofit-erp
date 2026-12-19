@@ -2,6 +2,8 @@
 // won, MRR brought, owed, paid), each partner's page with its terms, its
 // organizations, its payout ledger (mark a month paid with a day and a note)
 // and its statement as CSV. Nothing is sent to a partner from here.
+import { amountsOk, typedCents } from "../../../lib/amountInput";
+import AmountInput from "../../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
 import DateInput from "../../../components/inputs/LazyDateInput";
@@ -14,17 +16,17 @@ const monthWords = k => { const [y, m] = String(k).split("-").map(Number); retur
 
 function TermForm({ onAdd }) {
   const [t, setT] = useState({ kind: "finder", custom_name: "", how: "percent", amount: "", recurring: true, months: "", cap: "" });
-  const add = () => onAdd({ kind: t.kind, custom_name: t.custom_name, recurring: t.recurring, months: t.months === "" ? null : Number(t.months),
-    cap_cents: t.cap === "" ? null : Math.round(Number(t.cap) * 100),
-    ...(t.how === "percent" ? { percent: Number(t.amount) } : { flat_cents: Math.round(Number(t.amount) * 100) }) });
+  const add = () => amountsOk(t.amount, t.cap) && onAdd({ kind: t.kind, custom_name: t.custom_name, recurring: t.recurring, months: t.months === "" ? null : Number(t.months),
+    cap_cents: t.cap === "" ? null : typedCents(t.cap),
+    ...(t.how === "percent" ? { percent: Number(t.amount) } : { flat_cents: typedCents(t.amount) }) });
   return <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", background: CREAM, padding: 8, borderRadius: 8 }} data-term-form="1">
     <select value={t.kind} onChange={e => setT(x => ({ ...x, kind: e.target.value }))} style={box} aria-label="Type">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     {t.kind === "custom" ? <input value={t.custom_name} onChange={e => setT(x => ({ ...x, custom_name: e.target.value }))} placeholder="Name" style={{ ...box, width: 110 }} aria-label="Custom name" /> : null}
     <select value={t.how} onChange={e => setT(x => ({ ...x, how: e.target.value }))} style={box} aria-label="Percent or flat"><option value="percent">% of MRR</option><option value="flat">Flat $</option></select>
-    <input value={t.amount} onChange={e => setT(x => ({ ...x, amount: e.target.value }))} placeholder={t.how === "percent" ? "10" : "250"} style={{ ...box, width: 70 }} aria-label="Amount" data-term-amount="1" />
+    <AmountInput value={t.amount} onChange={e => setT(x => ({ ...x, amount: e.target.value }))} placeholder={t.how === "percent" ? "10" : "250"} style={{ ...box, width: 70 }} aria-label="Amount" data-term-amount="1" />
     <select value={t.recurring ? "r" : "o"} onChange={e => setT(x => ({ ...x, recurring: e.target.value === "r" }))} style={box} aria-label="Recurring"><option value="r">Every month</option><option value="o">One-time</option></select>
     {t.recurring ? <input value={t.months} onChange={e => setT(x => ({ ...x, months: e.target.value }))} placeholder="months (blank: no end)" style={{ ...box, width: 150 }} aria-label="Months" /> : null}
-    <input value={t.cap} onChange={e => setT(x => ({ ...x, cap: e.target.value }))} placeholder="cap $ (optional)" style={{ ...box, width: 120 }} aria-label="Cap" />
+    <AmountInput value={t.cap} onChange={e => setT(x => ({ ...x, cap: e.target.value }))} placeholder="cap $ (optional)" style={{ ...box, width: 120 }} aria-label="Cap" />
     <button type="button" style={btn} onClick={add} disabled={!t.amount} data-term-add="1">Add term</button>
   </div>;
 }

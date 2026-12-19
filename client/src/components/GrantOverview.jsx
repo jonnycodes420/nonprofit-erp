@@ -18,6 +18,8 @@ import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import Figure from "./Figure";
 import { plural } from "../../../shared/countWords.js";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const card = { background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px" };
 const h2 = { fontSize: 15, fontWeight: 700, color: T.ink, margin: "0 0 4px" };
@@ -39,6 +41,7 @@ function GoalEditor({ goal, onSaved }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const save = async clear => {
+    if (!amountsOk(text)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const cents = clear ? null : dollarsToCents(text);
     if (!clear && cents === null) { setMsg("Write the goal in dollars, for example 250,000."); return; }
     setBusy(true); setMsg("");
@@ -62,7 +65,7 @@ function GoalEditor({ goal, onSaved }) {
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
       <label style={{ fontSize: 13, color: T.ink }}>
         Goal in dollars{" "}
-        <input style={inp} value={text} inputMode="decimal" autoFocus data-testid="grant-goal-input"
+        <AmountInput style={inp} value={text} autoFocus data-testid="grant-goal-input"
           onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter") save(false); if (e.key === "Escape") setEditing(false); }} />
       </label>
       <button type="button" style={primaryBtn} disabled={busy} onClick={() => save(false)}>Save</button>

@@ -40,6 +40,7 @@ import JoinedWelcome from "./JoinedWelcome";   // MEMBERS-3 item 3: the membersh
 const LookPage = lazy(() => import("./looks/LookPage")), P2PLook = lazy(() => import("./looks/P2PLook"));   // DONOR-2: a fundraiser's page in its campaign's look
 import { ProgressBar, ExampleNote } from "./giveParts";   // HONEST-3: the bar moved out; the demo's example line
 import { layoutFor, storyParagraphs, impactFor as designImpact, trustLines, waysLines, READ_MORE_AFTER } from "../../../shared/givingPageDesign.js";
+import AmountInput, { amountsOk, typedCents } from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // BUILD-60 — THE GIVING PAGE IS THE ORG'S PAGE.
 // Every control, color, logo, type pairing, banner and name on this page comes
@@ -182,7 +183,7 @@ function StartFundraiserModal({ orgSlug, pageSlug, th, onClose, onCreated, initi
 
   async function submit(e) {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) { setErr("Please enter your name and email."); return; }
+    if (!amountsOk(form.personalGoalAmount, teamChoice === "new" ? newTeam.goalAmount : "")) return; if (!form.name.trim() || !form.email.trim()) { setErr("Please enter your name and email."); return; }
     setSaving(true); setErr("");
     try {
       const body = { ...form };
@@ -237,11 +238,11 @@ function StartFundraiserModal({ orgSlug, pageSlug, th, onClose, onCreated, initi
         </select>
         {teamChoice === "new" && <>
           <input value={newTeam.name} onChange={e => setNewTeam(t => ({ ...t, name: e.target.value }))} placeholder="Team name" style={{ ...inp, marginBottom: 8 }} />
-          <input type="number" value={newTeam.goalAmount} onChange={e => setNewTeam(t => ({ ...t, goalAmount: e.target.value }))} placeholder="Team goal ($, optional)" style={{ ...inp, marginBottom: 12 }} />
+          <AmountInput value={newTeam.goalAmount} onChange={e => setNewTeam(t => ({ ...t, goalAmount: e.target.value }))} placeholder="Team goal ($, optional)" style={{ ...inp, marginBottom: 12 }} />
         </>}
 
         <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Personal goal ($, optional)</div>
-        <input type="number" value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 500" style={{ ...inp, marginBottom: 12 }} />
+        <AmountInput value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 500" style={{ ...inp, marginBottom: 12 }} />
 
         <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your story (optional)</div>
         <textarea value={form.story} onChange={e => setForm(f => ({ ...f, story: e.target.value }))} rows={3} placeholder="Tell people why this cause matters to you." style={{ ...inp, resize: "vertical", marginBottom: 12 }} />
@@ -1012,7 +1013,7 @@ export default function Donate({ preview = null }) {
   // GIVE-2 §5 — this org's own gross-up, from the rate the public payload
   // carried. Declared above every line that reads it (the TDZ rule).
   const grossUpCents = grossUpWith(org?.feeRate);
-  const effectiveAmount = isCustom ? parseFloat(customAmt) || 0 : (preset || 0);
+  const effectiveAmount = isCustom ? (typedCents(customAmt) || 0) / 100 : (preset || 0);
   const baseCents = Math.round(effectiveAmount * 100);
   const feeCents = baseCents >= 100 ? grossUpCents(baseCents) - baseCents : 0;
   // GIVE-EDIT-1 — a page may hide the fee-cover box; the org's switch still wins.
@@ -1063,6 +1064,7 @@ export default function Donate({ preview = null }) {
     if (!firstName.trim() || !lastName.trim() || !email.trim()) {
       setSubmitErr("Please fill in your name and email."); return;
     }
+    if (isCustom && !amountsOk(customAmt)) return;
     if (effectiveAmount < 1) { setSubmitErr("Please enter a valid amount."); return; }
     setSubmitting(true); setSubmitErr("");
     try {
@@ -1447,13 +1449,11 @@ export default function Donate({ preview = null }) {
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(activeLadder.length, 5)}, 1fr)`, gap: 8, marginBottom: 12 }}>
             {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); setIsCustom(false); setCustomAmt(""); }))}
           </div>
-          <input
-            type="number" placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
+          <AmountInput placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
             value={customAmt}
             onChange={e => { setCustomAmt(e.target.value); setIsCustom(true); }}
             onFocus={() => setIsCustom(true)}
             style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.bg3}`, fontWeight: 700, fontSize: 16 }}
-            min="1" step="1"
           />
           {/* GIVE-3 — the line the picked amount carries, when the page gave it one. */}
           {designImpact(givingPage?.design, Math.round(effectiveAmount * 100)) ? (

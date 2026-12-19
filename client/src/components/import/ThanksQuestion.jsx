@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // LIVE-1 · how many thank-you drafts these gifts will make, before saving.
 // FIX-37: when the file would draft any, it asks whether they were thanked
@@ -44,7 +45,7 @@ export function ThanksQuestion({ preview, answer, onChange }) {
       {opt("none","Yes, don't draft thank-yous")}
       {opt("all","No, draft them all")}
       {opt("min", a.mode==="min" ? "Only gifts of $" : "Only gifts of $___ or more", a.mode==="min"&&(
-        <><input type="number" min="1" step="1" data-testid="import-thanks-min" value={a.min||""}
+        <><AmountInput hold data-testid="import-thanks-min" value={a.min||""}
             onChange={e=>onChange({ mode:"min", min:Number(e.target.value)||0 })}
             style={{width:90,border:"1px solid "+T.bg3,borderRadius:6,padding:"3px 6px",fontSize:12.5,fontFamily:"inherit"}}/>
           <span>or more</span></>))}

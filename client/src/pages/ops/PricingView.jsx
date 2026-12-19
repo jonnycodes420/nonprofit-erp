@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import DateInput from "../../components/inputs/LazyDateInput";   // POLISH-6: the one date box
+import AmountInput from "../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const usd = n => (n == null ? null : "$" + Number(n).toLocaleString("en-US"));
@@ -31,6 +33,7 @@ function TermForm({ org, kinds, onDone }) {
   const [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
   const money = kind === "rate" || kind === "quote";
   const save = async () => {
+    if (!amountsOk(monthly, annual)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setMsg("");
     try {
       await apiFetch(`/ops/pricing/${encodeURIComponent(org.id)}/terms`, { method: "POST",
@@ -44,8 +47,8 @@ function TermForm({ org, kinds, onDone }) {
       <select aria-label="Term" value={kind} onChange={e => setKind(e.target.value)} style={INP}>
         {kinds.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}
       </select>
-      {money && <><input aria-label="Monthly dollars" type="number" min={0} value={monthly} onChange={e => setMonthly(e.target.value)} placeholder="Monthly $" style={{ ...INP, width: 100 }} />
-        <input aria-label="Annual dollars" type="number" min={0} value={annual} onChange={e => setAnnual(e.target.value)} placeholder="Annual $ (10× if empty)" style={{ ...INP, width: 170 }} /></>}
+      {money && <><AmountInput aria-label="Monthly dollars" value={monthly} onChange={e => setMonthly(e.target.value)} placeholder="Monthly $" style={{ ...INP, width: 100 }} />
+        <AmountInput aria-label="Annual dollars" value={annual} onChange={e => setAnnual(e.target.value)} placeholder="Annual $ (10× if empty)" style={{ ...INP, width: 170 }} /></>}
       {kind === "free_until" && <DateInput aria-label="Last free day" value={until} onChange={e => setUntil(e.target.value)} style={INP} />}
       <input aria-label="Reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why (every term carries its reason)" style={{ ...INP, flex: 1, minWidth: 220 }} />
       <button data-testid="pricing-term-save" style={{ ...BTN, opacity: busy ? 0.7 : 1 }} disabled={busy || reason.trim().length < 3} title={reason.trim().length < 3 ? "Say why first: every term carries its reason" : undefined} onClick={save}>Set term</button>

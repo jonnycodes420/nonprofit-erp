@@ -27,6 +27,8 @@ import { offerUndo } from "./EditHistory";   // EVENTS-4: a recorded winner has 
 import { countLabel } from "../../../shared/countWords.js";
 import { dismissDrafts, DismissX } from "./DraftDismiss";   // HONEST-11 item 4: discard a draft here
 import DateTimeInput from "./inputs/DateTimeInput";   // FORMS-1 item 6: typed digits, not the browser's datetime-local
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -70,6 +72,7 @@ function ItemForm({ initial, donors, onSave, onCancel, saving, itemId = null }) 
   const [f, setF] = useState(initial);
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const save = async () => {
+    if (!amountsOk(f.fmv, f.startingBid, f.bidIncrement, f.buyNow)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const name = f.donorName.trim().toLowerCase();
     // SCALE-2: the person with exactly this name, highest giving first, from the server.
     const d = name ? await personNamed(name).catch(() => null) : null;
@@ -83,10 +86,10 @@ function ItemForm({ initial, donors, onSave, onCancel, saving, itemId = null }) 
         <label style={lab}>Title<input style={inp} value={f.title} onChange={e => set("title", e.target.value)} /></label>
         <label style={lab}>Category<input style={inp} value={f.category} onChange={e => set("category", e.target.value)} placeholder="Getaways, Dining, Art" /></label>
         <label style={lab}>Donated by<input style={inp} list="auction-donors" value={f.donorName} onChange={e => set("donorName", e.target.value)} placeholder="Type a name on file" /></label>
-        <label style={lab}>Fair market value<input style={inp} inputMode="decimal" value={f.fmv} onChange={e => set("fmv", e.target.value)} placeholder="0.00" /></label>
-        <label style={lab}>Starting bid<input style={inp} inputMode="decimal" value={f.startingBid} onChange={e => set("startingBid", e.target.value)} /></label>
-        <label style={lab}>Bid increment<input style={inp} inputMode="decimal" value={f.bidIncrement} onChange={e => set("bidIncrement", e.target.value)} /></label>
-        <label style={lab}>Buy now (optional)<input style={inp} inputMode="decimal" value={f.buyNow} onChange={e => set("buyNow", e.target.value)} /></label>
+        <label style={lab}>Fair market value<AmountInput style={inp} value={f.fmv} onChange={e => set("fmv", e.target.value)} placeholder="0.00" /></label>
+        <label style={lab}>Starting bid<AmountInput style={inp} value={f.startingBid} onChange={e => set("startingBid", e.target.value)} /></label>
+        <label style={lab}>Bid increment<AmountInput style={inp} value={f.bidIncrement} onChange={e => set("bidIncrement", e.target.value)} /></label>
+        <label style={lab}>Buy now (optional)<AmountInput style={inp} value={f.buyNow} onChange={e => set("buyNow", e.target.value)} /></label>
       </div>
       <PeopleDatalist id="auction-donors" text={f.donorName} />
       <label style={lab}>Description<textarea style={{ ...inp, minHeight: 70 }} value={f.description} onChange={e => set("description", e.target.value)} /></label>
@@ -155,6 +158,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
   const copy = t => navigator.clipboard && navigator.clipboard.writeText(t).then(() => setMsg("Copied."));
   // JOURNEYS-4 · a live auction or a paper bid sheet: the name and the number.
   const saveWinner = async it => {
+    if (!amountsOk(wf.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const name = wf.name.trim().toLowerCase();
     const p = name ? await personNamed(name).catch(() => null) : null;   // SCALE-2
     if (!p) { setMsg("Pick the winner's name from the list, or add the person first."); return; }
@@ -258,7 +262,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
               <div data-testid="auction-winner-form" style={{ flex: "1 1 100%", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
                 <label style={{ ...lab, flex: "2 1 200px" }}>Who won it<input style={inp} list="auction-winner-donors" value={wf.name} autoFocus
                   onChange={e => setWf(x => ({ ...x, name: e.target.value }))} placeholder="Type a name on file" data-testid="auction-winner-name" /></label>
-                <label style={{ ...lab, flex: "1 1 120px" }}>Winning bid<input style={inp} inputMode="decimal" value={wf.amount}
+                <label style={{ ...lab, flex: "1 1 120px" }}>Winning bid<AmountInput style={inp} value={wf.amount}
                   onChange={e => setWf(x => ({ ...x, amount: e.target.value }))} placeholder="e.g. 450" data-testid="auction-winner-amount" /></label>
                 <button style={btn(true)} disabled={isReadOnly || !wf.name.trim() || !wf.amount.trim()} onClick={() => saveWinner(it)} data-testid="auction-winner-save">Save the winner</button>
                 <button style={btn(false)} onClick={() => setWinnerFor(null)}>Cancel</button>

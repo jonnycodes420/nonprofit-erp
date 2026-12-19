@@ -12,6 +12,8 @@ import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import RecordGiftDialog from "./gifts/RecordGiftDialog";   // GIFTS-1: a payment received is a gift from the funder
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ""; };
@@ -83,6 +85,7 @@ export function GrantAwardPlan({ grantId, isReadOnly, onChanged, onLink }) {
   useEffect(() => { load(); }, [grantId]);   // eslint-disable-line react-hooks/exhaustive-deps
   useChanged(["grant", "pledge"], () => load());   // STALE-1: a payment recorded anywhere (the funder's profile, Atlas) moves Received
   const record = async () => {
+    if (!amountsOk(form.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     try {
       await apiFetch(`/grants/${grantId}/award`, { method: "PUT", body: JSON.stringify({ amountAwarded: form.amount, installmentCount: Number(form.count) || 1, frequency: form.frequency, firstDue: form.firstDue || undefined }) });
@@ -131,7 +134,7 @@ export function GrantAwardPlan({ grantId, isReadOnly, onChanged, onLink }) {
         <button type="button" data-testid="grant-award-link" onClick={onLink} style={{ marginTop: 8, background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Link to funder</button>)}
       {!d.pledge && d.canRecord && !(d.awardedCents > 0) && !isReadOnly && (form ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          <input aria-label="Amount awarded" type="number" placeholder="Awarded $" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...inp, width: 130 }} />
+          <AmountInput aria-label="Amount awarded" placeholder="Awarded $" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...inp, width: 130 }} />
           <input aria-label="Instalments" type="number" min="1" max="24" value={form.count} onChange={e => setForm({ ...form, count: e.target.value })} style={{ ...inp, width: 80 }} />
           <select aria-label="How often" value={form.frequency} onChange={e => setForm({ ...form, frequency: e.target.value })} style={inp}>
             {[["monthly", "Monthly"], ["quarterly", "Quarterly"], ["semiannual", "Every six months"], ["annual", "Yearly"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}

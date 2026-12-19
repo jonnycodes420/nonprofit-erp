@@ -4,6 +4,7 @@
 // goal) is a plain figure. Before, the goal was a disabled button reading
 // "None set", which the fleet read as a dead control.
 import { T } from "../shared";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const box = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px", textAlign: "left" };
 const head = { fontSize: 9.5, fontWeight: 800, color: T.ink3 };
@@ -22,6 +23,6 @@ export function EventCardFigure({ label, value, sentence, onOpen }) {
 export function EventGoalInput({ value, onChange, labelStyle, inputStyle }) {
   return (
     <div><label style={labelStyle} htmlFor="ev-new-goal">Goal ($)</label>
-      <input id="ev-new-goal" data-testid="ev-new-goal" type="number" min="0" value={value} onChange={onChange}
+      <AmountInput id="ev-new-goal" data-testid="ev-new-goal" value={value} onChange={onChange}
         placeholder="What this event is aiming to raise" style={inputStyle} /></div>);
 }

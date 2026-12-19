@@ -16,6 +16,8 @@ import { orgTodayCivil } from "../lib/orgToday";   // POLISH-14 item 2
 import { Figure, FigureContext } from "./Figure";
 import { DonorLink } from "./RecordLink";
 import { GoalRow } from "./GoalRow";   // PERF-2: not the dashboards
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const dollars = c => "$" + (Math.round(Number(c) || 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const smallBtn = { background: "transparent", border: "1px solid " + T.bg3, borderRadius: 7, padding: "4px 9px", fontSize: 12,
@@ -52,6 +54,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
     setBusy(null);
   }
   async function saveFloor() {
+    if (!amountsOk(floorIn)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(null);
     try {
       await apiFetch("/settings/call-floor", { method: "PUT", body: JSON.stringify({ amount: floorIn }) });
@@ -120,7 +123,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
               <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 10 }}>
                 {editFloor ? (
                   <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                    Gifts of $<input aria-label="Gift size for a thank-you call" value={floorIn} onChange={e => setFloorIn(e.target.value)} inputMode="decimal"
+                    Gifts of $<AmountInput aria-label="Gift size for a thank-you call" value={floorIn} onChange={e => setFloorIn(e.target.value)}
                       style={{ width: 80, border: "1px solid " + T.bg3, borderRadius: 6, padding: "3px 6px", fontSize: 12, fontFamily: "inherit" }} /> or more
                     <button onClick={saveFloor} style={{ ...smallBtn, color: T.greenDk, borderColor: T.greenDk }}>Save</button>
                     <button onClick={() => setEditFloor(false)} style={smallBtn}>Cancel</button>

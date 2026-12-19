@@ -25,6 +25,8 @@ import { offerUndo } from "./EditHistory";
 import { askConfirm } from "./ConfirmDialog";   // SAFE-4 item 3: Turn it on asks once
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { endOnName } from "../../../shared/endOnName.js";   // POLISH-12
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -85,6 +87,7 @@ function FundraiserDetail({ f, page, orgSlug, canEdit, onSaved }) {
     apiFetch(`/peer-fundraisers/${f.id}/gifts`).then(setG).catch(e => setErr(errorMessage(e, "Their gifts did not load.")));
   }, [f.id]);
   const save = async () => {
+    if (!amountsOk(edit.goal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     try {
       await apiFetch(`/peer-fundraisers/${f.id}`, { method: "PUT", body: JSON.stringify({
@@ -133,7 +136,7 @@ function FundraiserDetail({ f, page, orgSlug, canEdit, onSaved }) {
           <input aria-label="Name" value={edit.name} onChange={e => setEdit(x => ({ ...x, name: e.target.value }))} style={inp} />
           <textarea aria-label="Story" rows={4} value={edit.story} onChange={e => setEdit(x => ({ ...x, story: e.target.value }))} style={{ ...inp, fontFamily: "inherit" }} />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <input aria-label="Goal" placeholder="Goal ($)" type="number" value={edit.goal} onChange={e => setEdit(x => ({ ...x, goal: e.target.value }))} style={{ ...inp, width: 110 }} />
+            <AmountInput aria-label="Goal" placeholder="Goal ($)" value={edit.goal} onChange={e => setEdit(x => ({ ...x, goal: e.target.value }))} style={{ ...inp, width: 110 }} />
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <button style={btn(true)} onClick={save} data-testid="p2p-fundraiser-save">Save</button>
@@ -182,6 +185,7 @@ function NewCampaignForm({ orgSlug, onMade, onCancel }) {
   const [saving, setSaving] = useState(false);
   const slug = slugTouched ? slugify(f.slug) : slugify(f.title);
   const save = async () => {
+    if (!amountsOk(f.goalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     if (!f.title.trim()) { setErr("Give the campaign a name."); return; }
     setSaving(true);
@@ -200,7 +204,7 @@ function NewCampaignForm({ orgSlug, onMade, onCancel }) {
         <label style={{ ...lab, flex: "1 1 220px" }}>Name
           <input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} style={inp} data-testid="p2p-new-name" autoFocus /></label>
         <label style={lab}>Goal ($)
-          <input type="number" min="1" value={f.goalAmount} onChange={e => setF({ ...f, goalAmount: e.target.value })} style={{ ...inp, width: 120 }} data-testid="p2p-new-goal" /></label>
+          <AmountInput value={f.goalAmount} onChange={e => setF({ ...f, goalAmount: e.target.value })} style={{ ...inp, width: 120 }} data-testid="p2p-new-goal" /></label>
         <label style={lab}>Ends on{" "}
           <DateInput value={f.endsOn} onChange={e => setF({ ...f, endsOn: e.target.value })} style={inp} data-testid="p2p-new-ends" /></label>
       </div>
@@ -228,6 +232,7 @@ function AddFundraiserForm({ pageId, teams, onMade, onCancel }) {
   const [f, setF] = useState({ name: "", email: "", personalGoalAmount: "", teamId: "" });
   const [err, setErr] = useState("");
   const save = async () => {
+    if (!amountsOk(f.personalGoalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     try {
       const r = await apiFetch(`/giving-pages/${pageId}/fundraisers`, { method: "POST", body: JSON.stringify({
@@ -240,7 +245,7 @@ function AddFundraiserForm({ pageId, teams, onMade, onCancel }) {
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <input placeholder="Their name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} style={{ ...inp, width: 180 }} data-testid="p2p-addf-name" />
         <input placeholder="Their email" type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} style={{ ...inp, width: 210 }} data-testid="p2p-addf-email" />
-        <input placeholder="Goal ($)" type="number" value={f.personalGoalAmount} onChange={e => setF({ ...f, personalGoalAmount: e.target.value })} style={{ ...inp, width: 110 }} />
+        <AmountInput placeholder="Goal ($)" value={f.personalGoalAmount} onChange={e => setF({ ...f, personalGoalAmount: e.target.value })} style={{ ...inp, width: 110 }} />
         {teams.length > 0 && <select value={f.teamId} onChange={e => setF({ ...f, teamId: e.target.value })} style={inp} aria-label="Team">
           <option value="">No team</option>
           {teams.filter(t => t.status === "active").map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -331,6 +336,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
     } catch (e) { setMsg(errorMessage(e, "That did not go through.")); }
   };
   const addTeam = async () => {
+    if (!amountsOk(newTeam.goalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     try {
       await apiFetch(`/giving-pages/${pageId}/teams`, { method: "POST", body: JSON.stringify(newTeam) });
@@ -545,7 +551,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
             </div>))}
           {newTeam && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
             <input placeholder="Team name" value={newTeam.name} onChange={e => setNewTeam(x => ({ ...x, name: e.target.value }))} style={{ ...inp, width: 190 }} />
-            <input placeholder="Goal ($)" type="number" value={newTeam.goalAmount} onChange={e => setNewTeam(x => ({ ...x, goalAmount: e.target.value }))} style={{ ...inp, width: 110 }} />
+            <AmountInput placeholder="Goal ($)" value={newTeam.goalAmount} onChange={e => setNewTeam(x => ({ ...x, goalAmount: e.target.value }))} style={{ ...inp, width: 110 }} />
             <button style={btn(true)} onClick={addTeam} data-testid="p2p-team-save">Save</button>
             <button style={btn(false)} onClick={() => setNewTeam(null)}>Cancel</button>
           </div>}

@@ -3,6 +3,7 @@
 //
 // FIX-1 split: moved VERBATIM out of Donors.jsx. Nothing in it changed.
 // Tests read it through readSource("client/src/components/Donors.jsx").
+import { amountsOk } from "../lib/amountInput";
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api";
 import { MoveStart } from "./MoveIn";
@@ -686,6 +687,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
 
   // ── Submit import (chunked, with progress — the hang fix) ──
   const doImport = async () => {
+    if (!amountsOk()) return;   // FIX-70 item 4: "Only gifts of $___ or more" must read first
     // BUILD-79 Part 2 — shape is a decision with evidence, or a question.
     if (effectiveShape === "unknown") { setErr("Choose how this file is shaped before importing, we couldn't tell from the columns."); return; }
     // FIX (2026-09-09) item 2 — two columns mapped to one field is a refusal by
@@ -1150,6 +1152,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
   }, [bothPayload]);
 
   const doImportBoth = async () => {
+    if (!amountsOk()) return;   // FIX-70 item 4: "Only gifts of $___ or more" must read first
     if (!bothPayload) return;
     const { donors: rawDonors, gifts, error } = bothPayload;
     if (error) { setErr("Failed to prepare import data, " + error + ". Check the browser console."); return; }

@@ -1,3 +1,4 @@
+import { amountsOk } from "../lib/amountInput";
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { HomeMailLine } from "./home/HomeMailLine";   // SEND-GATE-2
 import { apiFetch, adaptDonor, prefetch, takeParked } from "../api";
@@ -623,6 +624,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   };
 
   const saveGoal=async()=>{
+    if (!amountsOk(goalForm.goalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!goalForm.label.trim()||!goalForm.goalAmount||!goalForm.periodStart||!goalForm.periodEnd)return;
     setSavingGoal(true);
     try{

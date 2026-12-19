@@ -15,6 +15,7 @@
 //     an explicit Publish; Revert restores the last published page.
 //   • Device toggle: phone and desktop, PHONE DEFAULT (donors arrive from
 //     email on a phone).
+import { amountsOk, amountReads } from "../lib/amountInput";
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense, cloneElement } from "react";
 import { WIDGETS, typesForSurface, defaultWidget } from "../../../shared/pageWidgets";
 import { apiFetch } from "../api";
@@ -59,6 +60,7 @@ import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
 import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
+import AmountInput, { CentsInput } from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // Part 3: Steward's photos, opened from the cover and from a photo block.
 const LazyStockPicker = lazy(() => retryImport(() => import("../components/StockPhotoPicker")));
@@ -514,7 +516,7 @@ export default function PortalEditor() {
   };
 
   const publish = async () => {
-    if (publishing) return;
+    if (publishing || !amountsOk()) return;   // FIX-70 item 4
     // FLOWS-8 (W-1112-Fundraising-35): publishing a page that can't take gifts says so first.
     const noGifts = meta && meta.takesGifts === false;
     // SAFE-2 item 1: a Draft page goes live on Publish, so it waits for Stripe; no "Publish anyway".
@@ -1160,8 +1162,7 @@ function DesignRail({ ps, onSet, note }) {
       <div style={lbl}>EIN</div>
       <div data-testid="pe-ein-source" style={{ fontSize: 12.5, color: E.muted, lineHeight: 1.5, marginBottom: 8 }}>{ps.ein_line ? `${ps.ein_line}, from Settings → Tax Receipts. Change it there; the footer, receipts and statements all read it.` : "Add your EIN in Settings → Tax Receipts. The footer, receipts and statements all read it from there."}</div>
       <div style={lbl}>Minimum recurring amount ($)</div>
-      <input style={inp} inputMode="numeric" value={(Number(ps.min_recurring_cents) || 500) / 100}
-        onChange={e => onSet("min_recurring_cents", Math.round((parseFloat(e.target.value) || 5) * 100))} />
+      <CentsInput style={inp} cents={Number(ps.min_recurring_cents) || 500} refill onCents={c => { if (c > 0) onSet("min_recurring_cents", c); }} />
 
       {group("Footer")}
       <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, color: E.body, cursor: "pointer", marginTop: 8, lineHeight: 1.5 }}>
@@ -1206,6 +1207,7 @@ function AmountList({ valueDollars, onChange, min = 0, max = 8, whole = false, t
   useEffect(() => { if (key !== lastSent.current && !typingIn()) { setText((valueDollars || []).map(String)); lastSent.current = key; } }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   const push = (next) => {
     setText(next);
+    if (!next.every(amountReads)) return;   // FIX-70 item 4: the draft keeps the amounts it has until every box reads
     const nums = next.map(t => amountOf(t, whole)).filter(n => n != null).sort((x, y) => x - y);
     lastSent.current = nums.join(",");
     onChange(nums);
@@ -1224,7 +1226,7 @@ function AmountList({ valueDollars, onChange, min = 0, max = 8, whole = false, t
       {text.map((t, i) => (
         <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
           <span style={{ fontSize: 13, color: E.muted }}>$</span>
-          <input style={{ ...inp, width: 110 }} inputMode="decimal" value={t} aria-label={`Amount ${i + 1}`}
+          <AmountInput style={{ ...inp, width: 110 }} value={t} aria-label={`Amount ${i + 1}`}
             onChange={e => push(text.map((x, j) => j === i ? e.target.value : x))} onBlur={tidy} />
           {text.length > min && <button type="button" onClick={() => push(text.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: E.muted, fontSize: 12, cursor: "pointer" }}>Remove</button>}
         </div>
@@ -1374,8 +1376,8 @@ function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, f
       {ds.showGoal !== false && !ds.campaignId && (
         <>
           <div style={lbl}>Goal ($)</div>
-          <input style={inp} inputMode="decimal" value={ds.goalAmount == null ? "" : ds.goalAmount}
-            onChange={e => { const v = e.target.value.replace(/[^0-9.]/g, ""); onSet("goalAmount", v === "" ? null : Number(v)); }} />
+          <AmountInput style={inp} hold value={ds.goalAmount == null ? "" : ds.goalAmount}
+            onChange={e => { const v = e.target.value; onSet("goalAmount", v === "" ? null : Number(v)); }} />
         </>
       )}
       {ds.showGoal !== false && ds.campaignId && <div style={{ fontSize: 11.5, color: E.muted, marginTop: 6 }}>The bar shows the campaign's own goal and what it has raised.</div>}

@@ -2,6 +2,7 @@
 // state and handlers for this part, as a hook the profile calls in the same place,
 // so every hook runs in the same order. Nothing it does changed.
 // Tests read it through readSource("client/src/components/DonorProfile.jsx").
+import { amountsOk } from "../../lib/amountInput";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
@@ -87,6 +88,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   // GIFTS-3 item 1: the edit sends the one gift body (lib/giftForm.js), the
   // same one New gift sends, and its soft credit, tribute and match when changed.
   const saveGiftEdit=async(giftId,setErr=()=>{})=>{
+    if (!amountsOk(giftEditForm.amount, giftEditForm.scAmount, giftEditForm.matchAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     const unpicked=unpickedProblem(giftEditForm);
     if(unpicked){setErr(unpicked);return;}
@@ -162,6 +164,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   // employer) is a record she picked from the matches, never a name guessed at
   // Save; text typed and not picked stops the save with a sentence.
   const addGift=async()=>{
+    if (!amountsOk(f.amount, f.scAmount, f.matchAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const f=addGiftForm;
     if(giftAmountProblem(f.amount)){setGiftErr(giftAmountProblem(f.amount));return;}   // INPUT-1: said, never flipped
     if(!String(f.amount||"").trim()||isNaN(Number(String(f.amount).replace(/[$,]/g,"")))){setGiftErr("Type the amount.");return;}
@@ -212,6 +215,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   };
 
   const addPledge=async()=>{
+    if (!amountsOk(pledgeForm.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!pledgeForm.amount||isNaN(Number(pledgeForm.amount))||!pledgeForm.dueDate)return;
     setPledgeSaving(true);
     // BUILD-72 Part 2 — one key per pledge, minted on first submit and cleared
@@ -260,6 +264,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   // FIX-14 Part 3 — a pledge is edited in place: amount, due date, note.
   const [pledgeEdit,setPledgeEdit]=useState(null);
   const savePledgeEdit=async()=>{
+    if (!amountsOk(pledgeEdit && pledgeEdit.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!pledgeEdit)return;
     try{
       await apiFetch(`/pledges/${pledgeEdit.id}`,{method:"PUT",body:JSON.stringify({amount:Number(pledgeEdit.amount),dueDate:pledgeEdit.dueDate,notes:pledgeEdit.notes})});
@@ -278,7 +283,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   };
 
   const addPlannedGift=async()=>{
-    if(!pgForm.type)return;
+    if(!pgForm.type||!amountsOk(pgForm.estimated_value))return;
     setPgSaving(true);
     try{
       await apiFetch(`/donors/${donor.id}/planned-gifts`,{method:"POST",body:JSON.stringify(pgForm)});

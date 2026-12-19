@@ -3,6 +3,8 @@ import { useParams } from "react-router-dom";
 import { API } from "../api";
 import { QrCodeBlock, EmbedCodeBlock } from "../components/ShareBlocks";
 import { T, fmtMoney } from "./publicTheme";
+import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const inp = {
   width: "100%", boxSizing: "border-box",
@@ -69,6 +71,7 @@ export default function ManageFundraiser() {
 
   async function save(e) {
     e.preventDefault();
+    if (!amountsOk(form.personalGoalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!form.name.trim()) return;
     setSaving(true); setSaved(false);
     try {
@@ -229,7 +232,7 @@ export default function ManageFundraiser() {
         <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your name</div>
         <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={inp} required />
         <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Personal goal ($, optional)</div>
-        <input type="number" value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 1000" style={inp} />
+        <AmountInput value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 1000" style={inp} />
         <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your story</div>
         <textarea value={form.story} onChange={e => setForm(f => ({ ...f, story: e.target.value }))} rows={4} placeholder="Tell people why this cause matters to you." style={{ ...inp, resize: "vertical" }} />
         <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Photo URL (optional)</div>

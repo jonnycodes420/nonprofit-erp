@@ -1,4 +1,6 @@
 // components/profile/RailFacts.jsx (PROFILE-3): part of the donor profile, cut from DonorProfile.jsx.
+import { amountsOk } from "../../lib/amountInput";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { RAIL, RailSection } from "../ProfileRail";
@@ -27,6 +29,7 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
               return String(v);
             };
             const saveCf=async f=>{
+              if(f.type==="money"&&!amountsOk(cfEditVal))return;   // FIX-70 item 4
               try{
                 const r=await apiFetch(`/donors/${donor.id}/custom-fields`,{method:"PUT",body:JSON.stringify({values:{[f.key]:cfEditVal}})});
                 setCfData(prev=>prev.map(x=>x.key===f.key?{...x,value:r.customFields[f.key]!==undefined?r.customFields[f.key]:null}:x));
@@ -70,10 +73,13 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
                       ):f.type==="long_text"?(
                         <textarea value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)} rows={3}
                           style={{...inputStyle,resize:"vertical"}} autoFocus/>
+                      ):f.type==="money"?(
+                        <span style={{flex:1}} onKeyDown={e=>{if(e.key==="Enter")saveCf(f);else if(e.key==="Escape"){setCfEditing(null);setCfError("");}}}>
+                          <AmountInput value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)} aria-label={f.label} style={{...inputStyle,width:"100%",boxSizing:"border-box"}} autoFocus/></span>
                       ):(
                         <input value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)}
                           type={f.type==="date"?"date":"text"}
-                          inputMode={f.type==="number"||f.type==="money"?"decimal":undefined}
+                          inputMode={f.type==="number"?"decimal":undefined}
                           style={inputStyle}
                           onKeyDown={e=>{
                             if(e.key==="Enter"){saveCf(f);}

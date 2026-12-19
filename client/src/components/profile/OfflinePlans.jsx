@@ -21,6 +21,8 @@ import { told } from "../../lib/stewardTold";
 import { useChanged } from "../../lib/changes";
 import { countLabel } from "../../../../shared/countWords.js";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const FREQS = [["monthly", "Monthly"], ["weekly", "Weekly"], ["quarterly", "Quarterly"], ["annually", "Annually"]];
 const STATE = { active: { label: "On track", color: T.greenDk }, behind: { label: "Behind", color: T.gold700 },
@@ -46,11 +48,11 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
     if (!funds.length) apiFetch("/finance/funds").then(r => setFunds(Array.isArray(r) ? r : [])).catch(() => {});
   };
   const act = async (fn) => { setErr(""); try { await fn(); told({ donorId, gift: true }); await load(); } catch (e) { setErr(errorMessage(e, "That did not save.")); } };
-  const save = () => act(async () => {
+  const save = () => amountsOk(form.amount) && act(async () => {
     await apiFetch(`/donors/${encodeURIComponent(donorId)}/offline-plans`, { method: "POST", body: JSON.stringify({ ...form, endDate: form.endDate || undefined, fundId: form.fundId || undefined }) });
     setForm(null);
   });
-  const addPayment = () => act(async () => {
+  const addPayment = () => amountsOk(pay.amount) && act(async () => {
     await apiFetch(`/offline-plans/${pay.planId}/payments`, { method: "POST", body: JSON.stringify({ date: pay.date, amount: pay.amount, idempotencyKey: pay.key }) });
     setPay(null);
   });
@@ -72,7 +74,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
       </div>
       {err && <div role="alert" style={{ fontSize: 12, color: T.ink, marginBottom: 6 }}>{err}</div>}
       {form && <div data-testid="offline-plan-form" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: 14, marginBottom: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <span><input aria-label="Amount" placeholder="Amount ($)" type="number" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...input, width: 110 }} data-testid="offline-plan-amount" {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></span>
+        <span><AmountInput aria-label="Amount" placeholder="Amount ($)" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...input, width: 110 }} data-testid="offline-plan-amount" {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></span>
         <select aria-label="How often" value={form.frequency} onChange={e => setForm({ ...form, frequency: e.target.value })} style={input}>{FREQS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <label style={{ fontSize: 12, color: T.ink3 }}>From <DateInput aria-label="Start date" value={form.startDate} onChange={e => setForm({ ...form, startDate: e.target.value })} style={input} /></label>
         <label style={{ fontSize: 12, color: T.ink3 }}>Until <DateInput aria-label="End date" value={form.endDate} onChange={e => setForm({ ...form, endDate: e.target.value })} style={input} /></label>
@@ -80,7 +82,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
           <option value="">No fund</option>{funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
         <select aria-label="Paid by" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} style={input}>
           {[["check", "Check"], ["bank draft", "Bank draft"], ["payroll", "Employer payroll"], ["cash", "Cash"], ["other", "Other"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <button type="button" data-testid="offline-plan-save" onClick={() => { if (req.check([["amount", Number(form.amount) > 0, "Type the amount of each payment."], ["start", !!form.startDate, "Pick the date the plan starts."]])) save(); }} style={btn(true)}>Save plan</button>
+        <button type="button" data-testid="offline-plan-save" onClick={() => { if (!amountsOk(form.amount)) return; if (req.check([["amount", Number(form.amount) > 0, "Type the amount of each payment."], ["start", !!form.startDate, "Pick the date the plan starts."]])) save(); }} style={btn(true)}>Save plan</button>
         <FieldMsg {...req.msg("start")} />
         <button type="button" onClick={() => setForm(null)} style={{ ...btn(false), border: "none" }}>Cancel</button>
       </div>}
@@ -102,7 +104,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
               {pay && pay.planId === p.id
                 ? <>
                     <DateInput aria-label="Payment date" value={pay.date} onChange={e => setPay({ ...pay, date: e.target.value })} style={input} />
-                    <input aria-label="Payment amount" type="number" value={pay.amount} onChange={e => setPay({ ...pay, amount: e.target.value })} style={{ ...input, width: 100 }} />
+                    <AmountInput aria-label="Payment amount" value={pay.amount} onChange={e => setPay({ ...pay, amount: e.target.value })} style={{ ...input, width: 100 }} />
                     <button type="button" data-testid="offline-plan-pay-save" onClick={addPayment} style={btn(true)}>Record payment</button>
                     <button type="button" onClick={() => setPay(null)} style={{ ...btn(false), border: "none" }}>Cancel</button>
                   </>

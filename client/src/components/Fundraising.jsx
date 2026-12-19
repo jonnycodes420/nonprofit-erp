@@ -50,6 +50,7 @@ import { LostAndFoundPart } from "./fundraising/LostAndFoundPart";   // FLOWS-2
 import { RollupThermometer } from "./fundraising/RollupThermometer";   // FLOWS-2: moved out, verbatim
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { MoneyPeriod } from "./fundraising/MoneyPeriod";   // FLOWS-7: each money card names its period
+import AmountInput, { amountsOk } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // FIX-14 Part 5: a campaign is /app/fundraising?fr=campaigns&campaign=<id>:
 // the Campaigns part, scrolled to that campaign's card and marked.
@@ -785,8 +786,7 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
   const [goal, setGoal] = useState("");
 
   async function create(key) {
-    if (busy) return;
-    setBusy(key); setErr("");
+    if (!amountsOk(goal)) return; if (busy) return; setBusy(key); setErr("");
     try {
       const out = await apiFetch("/campaigns/from-template", {
         method: "POST",
@@ -841,8 +841,8 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
                       ))}
                     </ol>
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-                      <input className="camp-tpl-goal" placeholder="Goal (optional)" value={goal} inputMode="decimal"
-                        onChange={e => setGoal(e.target.value.replace(/[^0-9.]/g, ""))}
+                      <AmountInput className="camp-tpl-goal" placeholder="Goal (optional)" value={goal}
+                        onChange={e => setGoal(e.target.value)}
                         style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px",
                                  color: T.ink, fontSize: 13, fontFamily: "inherit", width: 140 }} />
                       <button className="camp-tpl-go" onClick={() => create(t.key)} disabled={!!busy}
@@ -880,7 +880,7 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
   }, [campaignId]);
 
   async function saveMatch(clear) {
-    if (busy) return;
+    if (!amountsOk(match.amount)) return; if (busy) return;
     setBusy(true); setErr(""); setMatchMsg("");
     try {
       const cents = clear ? null : Math.round(Number(match.amount || 0) * 100);
@@ -931,8 +931,8 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
         </div>
         {!isReadOnly ? (
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <input className="camp-match-amount" placeholder="Amount" value={match.amount} inputMode="decimal"
-              onChange={e => setMatch({ ...match, amount: e.target.value.replace(/[^0-9.]/g, "") })} style={{ ...inp, width: 120 }} />
+            <AmountInput className="camp-match-amount" placeholder="Amount" value={match.amount}
+              onChange={e => setMatch({ ...match, amount: e.target.value })} style={{ ...inp, width: 120 }} />
             <input className="camp-match-sponsor" placeholder="Who is matching (optional)" value={match.sponsor}
               onChange={e => setMatch({ ...match, sponsor: e.target.value })} style={{ ...inp, minWidth: 220, flex: 1 }} />
             <button className="camp-match-save" onClick={() => saveMatch(false)} disabled={busy || !match.amount}
@@ -982,7 +982,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
   const parentOptions = campaigns.filter(c => c.id !== campaign?.id && !c.parentGoalId);
 
   const save = async () => {
-    setErr("");
+    if (!amountsOk(goal)) return; setErr("");
     if (!name.trim()) { setErr("Give your goal a name."); return; }
     const g = parseFloat(goal);
     if (!Number.isFinite(g) || g <= 0) { setErr("Enter a positive goal amount."); return; }
@@ -1036,7 +1036,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
         </div>
         <div style={{ marginBottom: 16 }}>
           <label style={lbl}>Goal amount</label>
-          <input value={goal} onChange={e => setGoal(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="e.g. 15000" inputMode="decimal" style={field} />
+          <AmountInput value={goal} onChange={e => setGoal(e.target.value)} placeholder="e.g. 15000" style={field} />
         </div>
         <div style={{ marginBottom: 16 }}>
           <label style={lbl}>Type</label>

@@ -12,6 +12,7 @@ import { T, fmtFull } from "../shared";
 import { FundBadge } from "../FundName";
 import { fundDisplayName, FUND_RESTRICTED_BADGE } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
 import { emptyFund, emptyFundLabel } from "../../lib/fundChoice";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const base = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
 const cents = x => { const n = Number(String(x == null ? "" : x).replace(/[$,\s]/g, "")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -77,7 +78,7 @@ export default function FundField({ value, onChange, amount, style, testid = "gi
             <option value="">Choose a fund</option>
             {fundOpts}
           </select>
-          <input aria-label={`Amount for line ${i + 1}`} type="number" placeholder="Amount ($)" value={l.amount} data-testid={`${testid}-line-amount-${i}`}
+          <AmountInput aria-label={`Amount for line ${i + 1}`} placeholder="Amount ($)" value={l.amount} data-testid={`${testid}-line-amount-${i}`}
             onChange={e => set({ lines: v.lines.map((x, j) => j === i ? { ...x, amount: e.target.value } : x) })}
             style={{ ...base, ...pad, flex: "1 1 90px", minWidth: 0 }} />
           {v.lines.length > 2 && (
