@@ -416,14 +416,16 @@ async function reset() {
     let c0 = await look("story-page");
     ok("§9 a page never given a look is Classic", c0.lk && c0.lk.key === "classic" && c0.lk.tokens === null, c0.lk && c0.lk.key);
     // Switching looks keeps the words, fund, amounts and photos.
-    const keep = gp => JSON.stringify([gp.title, gp.story, gp.fundId, gp.form, gp.imageUrl, (gp.design || {}).impact, (gp.design || {}).photos]);
+    const keep = gp => JSON.stringify([gp.title, gp.story, gp.fundId, gp.form, gp.imageUrl, (gp.design || {}).impact]);
+    const photosOf = gp => JSON.stringify((gp.design || {}).photos || []);
+    let photos0 = null;   // FIX-68: the first look fills the photo slots of a page with none; every look after keeps them
     const base = keep((await look("simple-page")).gp);
     const seenKeys = [];
     for (const k of ["evening", "morning", "editorial", "bold"]) {
       const pr = await wear(PAGES.simple, k);
       const now = await look("simple-page");
       seenKeys.push(now.lk && now.lk.key);
-      ok(`§9 ${k}: publishes and keeps the words, fund, amounts and photos`, pr.status === 200 && keep(now.gp) === base, { status: pr.status, k });
+      ok(`§9 ${k}: publishes and keeps the words, fund, amounts and photos`, pr.status === 200 && keep(now.gp) === base && photosOf(now.gp) !== "[]" && photosOf(now.gp) === (photos0 = photos0 || photosOf(now.gp)), { status: pr.status, k, photos: photosOf(now.gp) });
     }
     ok("§9 the page wore each look in turn", JSON.stringify(seenKeys) === JSON.stringify(["evening", "morning", "editorial", "bold"]), seenKeys);
     await wear(PAGES.simple, "morning");
