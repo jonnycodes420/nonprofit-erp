@@ -566,6 +566,9 @@ async function coverFeePayload(org) {
   const R = await ratesMod();
   const rates = R.orgRates(org || {});
   return {
+    // HOTFIX-FEE: whether the box starts ticked. The org's own setting, off by default; every form reads it through
+    // client/src/lib/feeBox.js and no form decides for itself.
+    coverFeesStartChecked: !!org && org.cover_fees_start_checked === true,
     feeRate: { pct: rates.card.pct, flatCents: rates.card.flatCents, capCents: rates.card.capCents },
     feeRateSentence: R.rateSentence(rates.card),
     coverFeeDefinition: `Adds the card processing fee (${R.rateSentence(rates.card)}) so the full amount reaches the organization.`,

@@ -637,6 +637,9 @@ app.patch("/orgs/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
       await run(`UPDATE orgs SET form_upsell_monthly_cents=? WHERE id=?`, [c, req.params.id]);
     }
   }
+  if (req.body.coverFeesStartChecked !== undefined) {   // HOTFIX-FEE: only a plain true starts a donor's box ticked
+    await run(`UPDATE orgs SET cover_fees_start_checked=? WHERE id=?`, [req.body.coverFeesStartChecked === true, req.params.id]);
+  }
   if (req.body.coverFeesEnabled !== undefined) {
     await run(`UPDATE orgs SET cover_fees_enabled=? WHERE id=?`, [!!req.body.coverFeesEnabled, req.params.id]);
   }

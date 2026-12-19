@@ -479,6 +479,7 @@
       "client/src/lib/bookkeeperCell.js",
       "client/src/lib/budgetWords.js",
       "client/src/lib/financeMatch.js",
+      "client/src/lib/feeBox.js",
       "client/src/lib/givePrefetch.js",
       "client/src/lib/pagePublish.js",
       "client/src/lib/planNames.js",

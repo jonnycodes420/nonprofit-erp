@@ -13,6 +13,7 @@
 //   · "Your tax receipt comes by email" only when a receipt really would.
 import { useState } from "react";
 import { lookFeeCents, lookTotalCents } from "../../../../shared/lookTruth.js";
+import { useFeeBox } from "../../lib/feeBox";
 import AMOUNT from "../../../../shared/numbers/amount.js";
 
 const DEFAULT_AMOUNTS = [2500, 5000, 10000];
@@ -35,7 +36,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   const [freq, setFreq] = useState(freqs.includes(amount.defaultFrequency) ? amount.defaultFrequency : freqs[0]);
   const [picked, setPicked] = useState(ladder[Math.min(1, ladder.length - 1)]);
   const [other, setOther] = useState(null);   // a string while "Other" is open
-  const [cover, setCover] = useState(!!truth.fee);
+  const [cover, setCover] = useFeeBox(truth.fee && truth.fee.startChecked);   // HOTFIX-FEE: the org's setting, never "the box is offered"
   const [fundId, setFundId] = useState("");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");

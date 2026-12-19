@@ -8,7 +8,7 @@ import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../
 
 // Donor-covers-fees org switch (BUILD-08 Phase B) — controls whether the
 // public donate flow offers the optional "add a little to cover processing
-// costs" checkbox (checkbox itself always defaults unchecked donor-side).
+// costs" checkbox (the box starts unchecked unless the org sets it to start checked, HOTFIX-FEE).
 // Module scope like the other managers; saves via PATCH /orgs/:id.
 // Org branding (BUILD-13 Part 2) — tasteful white-label: logo + one accent
 // color. The accent is normalized server-side to an accessible range, so the

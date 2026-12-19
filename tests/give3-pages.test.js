@@ -37,6 +37,11 @@
 //      its own instead of through grossUpCents (the button's total and the
 //      charge part by a cent); a #FFFF00 button left as she set it on a light
 //      look (unreadable). Each line is asserted with its setting and without.
+//  10. HOTFIX-FEE: the cover-the-fee box starts as the org set it, unchecked
+//      unless she says otherwise, on every form that takes a gift → §10. Red
+//      on main (28fa45cac): all four looks and the fundraiser's page loaded it
+//      checked, so the button read $52.00 for a $50 gift and Stripe was asked
+//      for it. Re-plant by seeding any form's box from truth.fee.
 // On main the whole suite is red: the preview route, the design field and the
 // layouts do not exist. 1, 3 and 6 were planted and watched go red.
 //
@@ -405,13 +410,15 @@ async function reset() {
     await browser.close();
   }
 
+  const wear = async (id, key) => { await setDraft(id, { design: { look: key } }); return publish(id); };
+  const wearClassic = id => wear(id, "classic");
+
   // ── §9 · DONOR-1: every line a look prints is true ────────────────────────
   console.log("\n— §9 · the four looks: words kept, lines true, the fee foots, colours readable —");
   {
     const L = await import("../shared/lookTruth.js");
     const PT = await import("../shared/pageTheme.js");
     const look = async slug => { const b = (await pub(slug)).body; return { b, gp: b.givingPage, lk: b.givingPage && b.givingPage.look }; };
-    const wear = async (id, key) => { await setDraft(id, { design: { look: key } }); return publish(id); };
     // An untouched page is Classic, and Classic carries no look tokens.
     let c0 = await look("story-page");
     ok("§9 a page never given a look is Classic", c0.lk && c0.lk.key === "classic" && c0.lk.tokens === null, c0.lk && c0.lk.key);
@@ -484,6 +491,107 @@ async function reset() {
     const said = brand.body && brand.body.check && brand.body.check.changes.find(c => c.slot === "button");
     ok("§9 and Brand and photos says so", brand.status === 200 && !!said && /adjust/.test(said.sentence) && brand.body.colours.button === "#FFFF00", said || brand.body);
     await q(`UPDATE portal_settings SET button_color=NULL WHERE org_id=$1`, [ORG]);
+  }
+
+  // ── §10 · HOTFIX-FEE: the fee box starts as the org set it, on every form ──
+  // Read in the browser, because the bug was the box's first state. The button
+  // is compared with the plain amount, and the charge with the button.
+  console.log("\n— §10 · the cover-the-fee box starts the way the org set it —");
+  {
+    // One place decides the starting state: no form that sends coverFees keeps its own.
+    const CL = path.join(ROOT, "client/src");
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.jsx?$/.test(e.name) ? [path.join(d, e.name)] : []);
+    const senders = walk(CL).filter(f => /\bcoverFees:/.test(fs.readFileSync(f, "utf8")));
+    const own = senders.filter(f => { const t = fs.readFileSync(f, "utf8"); return !/useFeeBox\(/.test(t) || /\[\s*(cover|coverFees|expressCover)\s*,[^\]]*\]\s*=\s*useState/.test(t); });
+    ok("§10 every form that sends coverFees reads the one starting state (useFeeBox)", senders.length >= 3 && own.length === 0, { senders: senders.length, own: own.map(f => path.relative(ROOT, f)) });
+
+    // The setting itself: off for a new org, and only a real change turns it on.
+    await q(`UPDATE orgs SET cover_fees_enabled=true WHERE id=$1`, [ORG]);
+    const orgOf = async () => (await pub("simple-page")).body.org;
+    ok("§10 by default the page is told the box starts unchecked", (await orgOf()).coverFeesStartChecked === false, (await orgOf()).coverFeesStartChecked);
+
+    if (!browserLegOrSkip(why, "(§10 browser leg)")) {
+      await q(`INSERT INTO peer_fundraisers (id,org_id,giving_page_id,name,email,slug,personal_goal_amount,status,edit_token)
+               VALUES ('pf_give3',$1,$2,'Dana Shore','dana@give3.test','dana',500,'active','tok_give3')`, [ORG, PAGES.simple]);
+      await q(`UPDATE giving_pages SET p2p_enabled=true WHERE id=$1`, [PAGES.simple]);
+      // The campaign page takes the three-step form (a configured one), which the embed draws too.
+      await q(`UPDATE giving_pages SET form_config='{"amountsCents":[2500,5000],"offerMonthly":false,"defaultFrequency":"once"}'::jsonb WHERE id=$1`, [PAGES.campaign]);
+      await wearClassic(PAGES.campaign); await wearClassic(PAGES.story);
+      const { chromium } = require(PW);
+      const browser = await chromium.launch();
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
+      await ctx.route(/checkout\.stripe\.test/, r => r.fulfill({ status: 200, contentType: "text/html", body: "<p>stripe</p>" }));
+      const BOX = 'label:has-text("card fee") input[type=checkbox], label:has-text("card-processing costs") input[type=checkbox]';
+      const dollars = t => { const m = /\$([\d,]+(?:\.\d\d)?)/.exec(String(t || "")); return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : null; };
+      const open = async (url, steps) => {
+        const p = await ctx.newPage();
+        await p.goto(`${APP}${url}`, { waitUntil: "networkidle" });
+        if (steps) {
+          await p.click('.give-amt[data-cents="5000"]'); await p.click(".give-next");
+          if (await p.locator(".give-upsell-no").count()) await p.click(".give-upsell-no");
+          await p.fill(".give-first", "Fay"); await p.fill(".give-last", "Plain"); await p.fill(".give-email", "fay.plain@give3.test");
+          await p.click(".give-next");
+        }
+        await p.locator(BOX).first().waitFor({ timeout: 15000 }).catch(() => {});
+        return p;
+      };
+      const isLook = p => p.locator('[data-testid="look-give"]').count();
+      const button = async (p, steps) => dollars(await p.locator(steps ? ".give-pay" : (await isLook(p)) ? '[data-testid="look-give"]' : 'form button[type="submit"]').first().textContent());
+      // Press Give; what Stripe was asked for is the charge.
+      const give = async (p, steps) => {
+        const n = seen.length;
+        if (!steps && await isLook(p)) { const f = p.locator('[data-testid="look-form"]');
+          await f.getByLabel("First name").fill("Fay"); await f.getByLabel("Last name").fill("Plain"); await f.getByLabel("Email").fill("fay.plain@give3.test"); }
+        await p.locator(steps ? ".give-pay" : '[data-testid="look-give"]').first().click();
+        for (let i = 0; i < 50 && seen.length === n; i++) await p.waitForTimeout(100);
+        return seen[n] || {};
+      };
+      const PAGES10 = [...["evening", "morning", "editorial", "bold"].map(k => ({ n: k, url: `/give/${SLUG}/simple-page`, look: k, charge: true })),
+        { n: "a fundraiser's page", url: `/give/${SLUG}/simple-page/dana`, look: "evening", charge: true },
+        { n: "Classic", url: `/give/${SLUG}/story-page` }, { n: "the org's own form", url: `/give/${SLUG}` },
+        { n: "the three-step form", url: `/give/${SLUG}/campaign-page`, steps: true, charge: true },
+        { n: "the embed", url: `/embed/${PAGES.campaign}`, steps: true, charge: true }];
+      for (const start of [false, true]) {
+        const word = start ? "checked" : "unchecked";
+        if (start) {
+          const set = await api("PATCH", `/orgs/${ORG}`, TOK, { coverFeesStartChecked: true });
+          ok("§10 the org sets the box to start checked", set.status === 200 && (await orgOf()).coverFeesStartChecked === true, set.status);
+        }
+        for (const t of PAGES10) {
+          if (t.look) await wear(PAGES.simple, t.look);
+          let p = await open(t.url, t.steps);
+          const box = p.locator(BOX).first();
+          const there = await box.count() === 1;
+          const first = there && await box.isChecked(), b0 = there && await button(p, t.steps);
+          ok(`§10 ${t.n}: the box starts ${word}`, there && first === start, { there, first });
+          if (there) {
+            await box.click();
+            const b1 = await button(p, t.steps);
+            const [plain, total] = start ? [b1, b0] : [b0, b1];
+            ok(`§10 ${t.n}: unticked the button is the plain amount, ticked it adds the fee`, plain > 0 && plain % 500 === 0 && total > plain, { plain, total });
+            if (t.charge) {
+              const asked = await give(p, t.steps);
+              ok(`§10 ${t.n}: the charge is the button after the box changed`, asked.amount === b1 && (asked.metadata || {}).cover_fees === (start ? "" : "true"), { asked: asked.amount, button: b1 });
+              await p.close(); p = await open(t.url, t.steps);
+              const b2 = await button(p, t.steps), a2 = await give(p, t.steps);
+              ok(`§10 ${t.n}: and with the box left alone`, a2.amount === b2 && b2 === b0, { asked: a2.amount, button: b2 });
+            }
+          }
+          await p.close();
+        }
+        // The editor's preview is the same page.
+        const ed = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+        await ed.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+          [TOK, JSON.stringify(login.body.user), JSON.stringify(login.body.org)]);
+        const ep = await ed.newPage();
+        await ep.goto(`${APP}/portal-editor?page=${PAGES.simple}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+        const eb = ep.locator('[data-testid="look-form"] [data-testid="look-fee"] input').first();
+        await eb.waitFor({ timeout: 20000 }).catch(() => {});
+        ok(`§10 the editor's preview: the box starts ${word}`, await eb.count() === 1 && (await eb.isChecked()) === start);
+        await ed.close();
+      }
+      await browser.close();
+    }
   }
 
   if (mock) mock.close();
