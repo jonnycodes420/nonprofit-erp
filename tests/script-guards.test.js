@@ -446,6 +446,8 @@ const PROD_READONLY = [
   "integrity3-trash-rows",
   // BILL-1: each org's next charge, Steward beside Stripe; a READ ONLY session, Stripe reads only, no --apply.
   "bill1-next-charges",
+  // HOTFIX-FEE: counts gifts that carried a covered fee since the Ship; counts and totals only, in a read-only session.
+  "hotfix-fee-count-readonly",
   // ASKS-1: lists sheet imports that kept an auction sheet's columns as custom fields; SELECTs only, no --apply.
   "asks1-auction-sheets-readonly",
   // PRICING-2: every org's plan today and its band under the new prices, by id; one READ ONLY session, SELECT only, no --apply.

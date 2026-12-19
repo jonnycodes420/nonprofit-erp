@@ -151,7 +151,7 @@ export default function EmbeddedForm() {
         spec={data.form.spec}
         formId={data.form.id}
         theme={th}
-        coverFeesEnabled={data.org.coverFeesEnabled}
+        coverFeesEnabled={data.org.coverFeesEnabled} coverFeesStartChecked={data.org.coverFeesStartChecked}
         upsellThresholdCents={data.form.upsellThresholdCents}
         upsellMonthlyCents={data.form.upsellMonthlyCents}
         feeRateSentence={data.org.feeRateSentence}

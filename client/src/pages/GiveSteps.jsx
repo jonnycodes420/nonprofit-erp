@@ -34,6 +34,7 @@ import { upsellFor, upsellSentence, utmFrom } from "../../../shared/formConfig.j
 // are the audited public set). No raw hex here — the palette census RATCHETS DOWN
 // and it caught eleven literals in the first cut of this file.
 import { T } from "./publicTheme";
+import { useFeeBox } from "../lib/feeBox";
 
 // A refusal on this page is BRASS, never red. Nothing a donor typed is
 // dangerous — it is just not what the form offers — and the standing design rule
@@ -104,7 +105,7 @@ function countFormEvent(apiBase, formId, kind, variant) {
 }
 
 export default function GiveSteps({
-  spec, formId, theme: th, coverFeesEnabled, upsellThresholdCents,
+  spec, formId, theme: th, coverFeesEnabled, coverFeesStartChecked, upsellThresholdCents,
   // MONEY-3 item 4: a receipt is promised only when the org's receipts are on (Donate.jsx, receiptPromised).
   receipts = false,
   // GIVE-2 §6 — the monthly amount the org suggests (null = a third of the gift).
@@ -137,7 +138,7 @@ export default function GiveSteps({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
-  const [coverFees, setCoverFees] = useState(false);   // always opt-in, never pre-checked
+  const [coverFees, setCoverFees] = useFeeBox(coverFeesStartChecked);   // HOTFIX-FEE: the org's setting, unchecked by default
   // GIVE-2 §4 — "remember me", for a one-time gift. Opt-in, never pre-ticked:
   // a saved card nobody asked to save is the worst thing a donation form can do.
   const [rememberMe, setRememberMe] = useState(false);
