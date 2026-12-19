@@ -290,7 +290,8 @@ async function checkOrg(orgId, opts = {}) {
     // gift is worked out here, from the gift rows.
     const L = require("../../shared/numbers/lapse");
     const inputs = await L.inputsFor(query, orgId, today);
-    for (const [donorId, gs] of byDonor) {
+    for (const [donorId, all] of byDonor) {
+      const gs = all.filter(due);   // FIX-70 item 5: an unconfirmed gift moves neither a level nor a last gift, as on the screens
       // TRUTH-1: a credit row is not a gift: it neither keeps anyone current nor counts toward a level
       const hardGs = gs.filter(g => !CREDIT.has(String(g.type || "").trim().toLowerCase()));
       // NUMBERS-7: their last gift is a gift (money.js isGift: above zero, not a credit row,
@@ -329,11 +330,11 @@ async function checkOrg(orgId, opts = {}) {
     `SELECT sc.id FROM gift_soft_credits sc LEFT JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
       WHERE sc.org_id = ? AND (g.id IS NULL OR sc.amount > g.amount OR sc.donor_id = g.donor_id)`, [orgId]);
   for (const r of scBad) add("soft-credit", { softCredit: r.id });
-  // FIX-49: the profile's Soft credit figure is the credits and credit rows behind it.
-  const scSum = await query(`SELECT sc.donor_id, SUM(sc.amount)::text AS t FROM gift_soft_credits sc JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id
-                               WHERE sc.org_id = ? AND d.deleted_at IS NULL GROUP BY sc.donor_id`, [orgId]);
+  // FIX-49: the profile's Soft credit figure is the credits and credit rows behind it. FIX-70 item 5: credit on a gift nobody has confirmed waits with it.
+  const scSum = await query(`SELECT sc.donor_id, SUM(sc.amount)::text AS t FROM gift_soft_credits sc JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
+                               WHERE sc.org_id = ? AND d.deleted_at IS NULL AND NOT (g.amount_asked_at IS NOT NULL AND g.amount_confirmed_at IS NULL) GROUP BY sc.donor_id`, [orgId]);
   const scWant = new Map(scSum.map(r => [r.donor_id, c(r.t)]));
-  for (const g of gifts) if (CREDIT.has(String(g.type || "").trim().toLowerCase())) scWant.set(g.donor_id, (scWant.get(g.donor_id) || 0) + c(g.amount));
+  for (const g of gifts) if (CREDIT.has(String(g.type || "").trim().toLowerCase()) && !(g.amount_asked_at && !g.amount_confirmed_at)) scWant.set(g.donor_id, (scWant.get(g.donor_id) || 0) + c(g.amount));
   for (const [donorId, want] of scWant) {
     if (sample && !sample.has(donorId)) continue;
     const f = await FS.figureValue(orgId, { key: "donor-soft-credit", params: { donor: donorId } }, {});
