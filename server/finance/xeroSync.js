@@ -138,6 +138,7 @@ function pendingRowsSql(orgId, since, { giftIds = null } = {}) {
   let where = `g.org_id = ? AND d.deleted_at IS NULL AND g.amount > 0
      AND COALESCE(g.is_sample, false) = false AND g.date >= ?
      AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})
+     AND ${require("../../shared/numbers/money").MONEY("g")}   -- FIX-70: a gift nobody has confirmed is not sent to the books, as QuickBooks (qboSync.js)
      AND (s.id IS NULL OR s.status = 'failed'
           OR (s.status = 'sending' AND s.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes'))`;
   if (giftIds) { where += ` AND g.id = ANY(?)`; args.push(giftIds); }

@@ -10,7 +10,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
 | **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1116 | 147 |
-| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 364 | 99 |
+| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 360 | 99 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 313 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 192 | 59 |
 | **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 192 | 18 |
@@ -1116,8 +1116,8 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/qbo/`: QboChecklist.jsx, SyncPreview.jsx
 - `client/src/components/settings/`: BillingMore.jsx, CoverFeesCard.jsx, GivingPagesManager.jsx, GivingSourcesManager.jsx, IssuedReceipts.jsx, MatchingEmployersCard.jsx, PortalWebsiteSnippet.jsx, ProcessingRatesCard.jsx, TaxReceiptsManager.jsx, YearEndStatements.jsx
 - `client/src/lib/`: abVariant.js, bookkeeperCell.js, budgetWords.js, feeBox.js, financeMatch.js, givePrefetch.js, pagePublish.js, planNames.js, portalCrop.js, portalHint.js, portalScale.js, portalScrim.js, portalTheme.js, previewForm.js, receiptBadge.js, storyBlocks.js
-- `client/src/pages/`: AgreementPage.jsx, Donate.jsx, EmbeddedForm.jsx, GiftConfirmation.jsx, GiveSteps.jsx, GiveSteps.jsx, GiveSteps.jsx, GivingDashboard.jsx, JoinNetwork.jsx, ManageFundraiser.jsx, Portal.jsx, PortalEditor.jsx, PortalEditorBlockOptions.jsx, QuotePage.jsx, ReferralPage.jsx, ShareRow.jsx, StartPage.jsx, giveParts.jsx
-- `client/src/pages/looks/`: LookForm.jsx, LookForm.jsx, LookForm.jsx, LookPage.jsx, LookRail.jsx, P2PLook.jsx
+- `client/src/pages/`: AgreementPage.jsx, Donate.jsx, EmbeddedForm.jsx, GiftConfirmation.jsx, GiveSteps.jsx, GivingDashboard.jsx, JoinNetwork.jsx, ManageFundraiser.jsx, Portal.jsx, PortalEditor.jsx, PortalEditorBlockOptions.jsx, QuotePage.jsx, ReferralPage.jsx, ShareRow.jsx, StartPage.jsx, giveParts.jsx
+- `client/src/pages/looks/`: LookForm.jsx, LookPage.jsx, LookRail.jsx, P2PLook.jsx
 - `client/src/pages/ops/`: PricingView.jsx
 - `client/src/pages/ops/sales/`: Board.jsx, Cadences.jsx, CallMode.jsx, CustomersView.jsx, DealBooking.jsx, DealHeader.jsx, DealOrders.jsx, DealPartners.jsx, EmailDraft.jsx, HealthSettings.jsx, ImportPanel.jsx, ListView.jsx, MailboxSettings.jsx, MakeOrg.jsx, MeetingForm.jsx, NewRecord.jsx, NowView.jsx, PartnerCodes.jsx, PartnerReferrals.jsx, PartnersView.jsx, PipelineView.jsx, PlanSettings.jsx, ProspectSettings.jsx, ProspectsPanel.jsx, QuotePanel.jsx, RecordPage.jsx, SalesView.jsx, Scoreboard.jsx, SendToSign.jsx, SettingsPanel.jsx, TasksView.jsx, Timeline.jsx, salesBits.jsx
 - `client/src/pages/order/`: OrderView.jsx

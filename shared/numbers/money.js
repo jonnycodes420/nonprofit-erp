@@ -24,7 +24,7 @@ const MONEY = (g = "g") => CT.COUNTS_ROW(g);
 // SQL: gift row `g` is a gift: money above zero (a refund is not a gift).
 // MONEY-4: a gift refunded in full (Record a refund) stays on file, netted to
 // $0 by its refund row, and is no longer a gift: the count drops only then.
-const GIFT = (g = "g") => `(${CT.COUNTS_ROW(g)} AND ${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE)`;
+const GIFT = (g = "g", asOf = null) => `(${CT.COUNTS_ROW(g, asOf)} AND ${g}.amount > 0 AND ${g}.refunded_in_full IS NOT TRUE)`;
 // HOUSE-2 item 2 · SQL: gift row `g` was not refunded in full, and is above $0 and not refunded in full: GIFT's
 // parts, for a read that leaves out credit rows its own way. They live here because they decide which gift rows
 // count; arch-check's `money-predicates` fails a copy written anywhere else.

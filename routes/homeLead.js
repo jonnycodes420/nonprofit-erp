@@ -80,20 +80,21 @@ async function readFacts(req, nowMs) {
 
   // ── A gift that arrived in the last 36 hours, live (not from a file), not thanked.
   const since = new Date(nowMs - 36 * 3600e3).toISOString();
+  const { GIFT } = require("../shared/numbers/money");   // FIX-70: counts as of the day this Home is for
   const giftRows = await query(
     `SELECT g.id, g.donor_id, g.amount, g.date, g.received_at, g.created_at, d.name,
-            (SELECT MAX(p.amount) FROM gifts p WHERE p.org_id=g.org_id AND p.donor_id=g.donor_id AND p.id<>g.id AND p.date <= g.date AND ${require("../shared/numbers/money").GIFT("p")}) AS prior_max,
-            (SELECT COUNT(*) FROM gifts p WHERE p.org_id=g.org_id AND p.donor_id=g.donor_id AND p.id<>g.id AND p.date <= g.date AND ${require("../shared/numbers/money").GIFT("p")})::int AS prior_count,
+            (SELECT MAX(p.amount) FROM gifts p WHERE p.org_id=g.org_id AND p.donor_id=g.donor_id AND p.id<>g.id AND p.date <= g.date AND ${GIFT("p", "g.date")}) AS prior_max,
+            (SELECT COUNT(*) FROM gifts p WHERE p.org_id=g.org_id AND p.donor_id=g.donor_id AND p.id<>g.id AND p.date <= g.date AND ${GIFT("p", "g.date")})::int AS prior_count,
             t.id AS draft_id, t.body AS draft
        FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id=g.donor_id AND d.org_id=g.org_id
        LEFT JOIN thank_you_drafts t ON t.org_id=g.org_id AND t.gift_id=g.id AND t.sent_at IS NULL AND t.skipped_at IS NULL
-      WHERE g.org_id=? AND g.import_id IS NULL AND g.is_sample IS NOT TRUE AND ${require("../shared/numbers/money").GIFT("g")}
+      WHERE g.org_id=? AND g.import_id IS NULL AND g.is_sample IS NOT TRUE AND ${GIFT("g", "?")}
         AND NOT ${require("../shared/numbers/thanks").THANKED("g")}   -- THANKS-1: a receipt is not a thank-you
         AND COALESCE(g.received_at, g.created_at) > ? AND COALESCE(g.received_at, g.created_at) <= ?
         AND g.date >= ? AND g.date <= ?
         AND COALESCE(g.created_by,'') <> ?
         AND d.deleted_at IS NULL${M}
-      ORDER BY g.amount DESC LIMIT 3`, [orgId, since, nowIso, orgTime.addDays(today, -1), today, scope.userId, ...Ma]);
+      ORDER BY g.amount DESC LIMIT 3`, [orgId, today, since, nowIso, orgTime.addDays(today, -1), today, scope.userId, ...Ma]);
   // When it arrived: its own arrival time when it has one (a webhook, a
   // capture), its write time when that is on its own date, else just the day.
   const civil = d => (d instanceof Date ? orgToday(org, d) : String(d).slice(0, 10));   // ORG_TZ_SEAM_OK
