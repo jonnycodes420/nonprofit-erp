@@ -306,11 +306,14 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
 
   // ── §5 · the planted defect ───────────────────────────────────────────────
   console.log("\n§5 the planted defect: drop the cents in the one reader");
-  const src = fs.readFileSync(path.join(__dirname, "..", "shared", "numbers", "amount.js"), "utf8");
+  const numbers = path.join(__dirname, "..", "shared", "numbers"), read1 = f => fs.readFileSync(path.join(numbers, f), "utf8");
+  const src = read1("typedAmount.js");   // FIX-70: the digits to cents live here, and amount.js reads through it
   const planted = src.replace(`let c = w * 100 + Number((f + "00").slice(0, 2));`, "let c = w * 100;");
   ok("the plant applies (the line it changes is still the reader's)", planted !== src, null);
-  const mod = new Module("planted-amount");
-  mod._compile(planted, path.join(__dirname, "..", "shared", "numbers", "amount.planted.js"));
+  const digits = new Module("planted-digits"), mod = new Module("planted-amount");
+  digits._compile(planted, path.join(numbers, "typedAmount.planted.js"));
+  mod.require = id => id === "./typedAmount" ? digits.exports : require(id);
+  mod._compile(read1("amount.js"), path.join(numbers, "amount.planted.js"));
   const red = CASES.filter(([v, c]) => mod.exports.readAmount(v).cents !== c).map(([v]) => v);
   // Three of the nine carry cents ($6,345.50, 6345.5, $0.99): each of them must go red.
   ok(`with its cents dropped, §1 goes red (${red.length} of ${CASES.length} cases wrong, every one that carries cents)`, same(red.map(v => CASES.findIndex(c => c[0] === v)), [0, 1, 5]), red);
