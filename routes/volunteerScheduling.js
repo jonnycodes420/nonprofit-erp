@@ -2283,7 +2283,7 @@ function shapeApp(a, matches) {
 async function onFileByEmail(orgId, email) {
   // "Gives" is read from the gifts themselves, not the stored total.
   return query(`SELECT d.id, d.name,
-                       CASE WHEN EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id AND g.amount > 0) THEN 1 ELSE 0 END AS total_giving
+                       CASE WHEN EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id AND ${require("../shared/numbers/money").GIFT("g")}) THEN 1 ELSE 0 END AS total_giving
                   FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND LOWER(d.email)=? ORDER BY d.created_at LIMIT 5`, [orgId, String(email || "").toLowerCase()]);
 }
 // VOL-3 item 3: an approved application whose person is no longer on file. Only such a row
@@ -2374,7 +2374,7 @@ app.post("/volunteer-hub/applications/:id/approve", requireAuth, checkWriteAcces
   if (out.choose) return res.status(409).json({ error: "choose_person", choices: out.choose.map(m => ({ id: m.id, name: m.name })),
     message: `${out.choose.length} people on file share ${email}. Choose which one this is.` });
   maybeStartJourneyFromServer(orgId, out.personId, "new_volunteer", {}).catch(e => console.error("[journey] approve:", e.message));
-  const [p] = await query(`SELECT d.name, (SELECT COUNT(*) FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id AND g.amount > 0)::int AS total_giving
+  const [p] = await query(`SELECT d.name, (SELECT COUNT(*) FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id AND ${require("../shared/numbers/money").GIFT("g")})::int AS total_giving
                              FROM donors d WHERE d.id=?`, [out.personId]);
   res.json({ ok: true, personId: out.personId, matchedExisting: out.matched,
     message: out.matched

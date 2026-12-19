@@ -15,7 +15,8 @@ async function yearend1Agree({ orgId, get, q, agree, diffs, skip }) {
   const r = await get("/receipts/year-end/ready").catch(() => null);
   if (!r || !r.year) return;
   const money = c => `$${(Number(c) / 100).toFixed(2)}`, cents = v => Math.round(Number(v || 0) * 100);
-  const off = a => `(COALESCE(${a}.type,'') ~* '^\\s*(soft[ _-]?credit|match(ing|ed) gift credit|hard credit reversal)\\s*$' OR COALESCE(${a}.is_sample,false) OR COALESCE(${a}.dispute_status,'') = 'lost')`;
+  const off = a => `(COALESCE(${a}.type,'') ~* '^\\s*(soft[ _-]?credit|match(ing|ed) gift credit|hard credit reversal)\\s*$' OR COALESCE(${a}.is_sample,false) OR COALESCE(${a}.dispute_status,'') = 'lost'
+    OR (${a}.amount_asked_at IS NOT NULL AND ${a}.amount_confirmed_at IS NULL))`;   // FIX-70 item 5: nobody has confirmed its amount, so no statement says it
   const kind = a => `LOWER(TRIM(COALESCE(${a}.type,'')))`, stock = a => `${kind(a)} IN ('stock','securities','shares')`;
   const prop = a => `(${stock(a)} OR ${kind(a)} IN ('in_kind','in-kind','in kind','inkind','gik'))`;
   const held = `(${prop("g")} AND g.amount > COALESCE((SELECT -SUM(b.amount) FROM gifts b WHERE b.org_id = g.org_id AND b.refund_of = g.id AND LEFT(b.date::text,4) = LEFT(g.date::text,4)), 0))`;
@@ -52,7 +53,7 @@ async function taxReceiptsAgree({ orgId, get, q, agree, diffs, money, year }) {
   const credit = `COALESCE(g.type,'') ~* '^\\s*(soft[ _-]?credit|match(ing|ed) gift credit|hard credit reversal)\\s*$'`;
   const [w] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE d.erased_at IS NULL),0)::bigint AS given, COALESCE(SUM(ROUND(g.amount * 100)) FILTER (WHERE d.erased_at IS NOT NULL),0)::bigint AS erased
       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-     WHERE g.org_id = $1 AND g.date >= $2 AND g.date <= LEAST($3, $4) AND d.deleted_at IS NULL AND NOT ${credit}`, [orgId, `${year}-01-01`, `${year}-12-31`, require("../clock").civilDay()]);
+     WHERE g.org_id = $1 AND g.date >= $2 AND g.date <= LEAST($3, $4) AND d.deleted_at IS NULL AND NOT ${credit} AND NOT (g.amount_asked_at IS NOT NULL AND g.amount_confirmed_at IS NULL)`, [orgId, `${year}-01-01`, `${year}-12-31`, require("../clock").civilDay()]);
   agree(`Tax Receipts ${year}: all giving beside the statements`, [["the gift rows", Number(w.given)], ["Beside the books", b.givenCents]], money);
   agree(`Tax Receipts ${year}: the difference`, [["giving less the statements", b.givenCents - v.cents], ["the lines added up", sum(b.lines)]], money);
   for (const l of b.lines) if (l.key !== "unexplained") agree(`Tax Receipts ${year}: the "${l.key}" line`, [["the line", l.cents], ["its rows", sum(l.rows) + (l.rest ? l.rest.cents : 0)]], money);

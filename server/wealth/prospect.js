@@ -72,10 +72,10 @@ async function loadFacts(orgId, donorIds = null, q = query) {
   const [gifts, undated, scores, subs, events, hours, screening] = await Promise.all([
     q(`SELECT donor_id, id, LEFT(date, 10) AS date, amount::text AS amount, fund_id, COALESCE(campaign_id, NULLIF(campaign, '')) AS camp,
              COALESCE(payment_method, '') || ' ' || COALESCE(type, '') AS method, match_employer_id, recurring_subscription_id
-             FROM gifts WHERE org_id = ? AND amount <> 0 AND date IS NOT NULL${only}`, a),
+             FROM gifts WHERE org_id = ? AND amount <> 0 AND date IS NOT NULL AND ${require("../../shared/numbers/money").MONEY("gifts")}${only}`, a),
     // IMPORT-4: gifts with no date are not read here (room to give is by year),
     // but they are gifts, so "No gifts on file" must not be said about them.
-    q(`SELECT donor_id, COUNT(*)::int AS n FROM gifts WHERE org_id = ? AND amount > 0 AND date IS NULL${only} GROUP BY donor_id`, a),
+    q(`SELECT donor_id, COUNT(*)::int AS n FROM gifts WHERE org_id = ? AND date IS NULL AND ${require("../../shared/numbers/money").GIFT("gifts")}${only} GROUP BY donor_id`, a),
     q(`SELECT donor_id, engagement, generosity FROM donor_scores WHERE org_id = ?${only}`, a),
     q(`SELECT donor_id, amount::text AS amount, interval FROM recurring_subscriptions
              WHERE org_id = ? AND status IN ('active','past_due','recovering','recovered')${only}`, a),

@@ -294,7 +294,7 @@ const ACTIVITY_SQL = {
     args: [orgId, p.donor, p.to, p.from] }),
   fundraising: (orgId, p) => ({
     sql: `SELECT pf.id, 'fundraiser' AS type, pf.person_id AS donor_id, pf.name, TO_CHAR(pf.created_at AT TIME ZONE ${orgTz('pf')}, 'YYYY-MM-DD') AS date,
-                 ROUND(COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id
+                 ROUND(COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
                                   AND g.date >= ? AND g.date <= ?), 0)::numeric, 2) AS amount,
                  'Peer-to-peer page, ' || COALESCE(pf.status, 'open') AS detail
             FROM peer_fundraisers pf WHERE pf.org_id = ? AND pf.person_id = ?
@@ -863,7 +863,7 @@ async function groupFigureValues(orgId, m, sources) {
       scalars.push(`(SELECT COUNT(*)::int FROM mem) AS n${i}`);
     } else if (key === "group-never-gave") {
       scalars.push(`(SELECT COUNT(*)::int FROM mem WHERE NOT EXISTS
-                      (SELECT 1 FROM gifts ng WHERE ng.org_id = ? AND ng.donor_id = mem.id AND ng.amount > 0)) AS n${i}`);
+                      (SELECT 1 FROM gifts ng WHERE ng.org_id = ? AND ng.donor_id = mem.id AND ${require("../../shared/numbers/money").GIFT("ng")})) AS n${i}`);
       scalarArgs.push(orgId);
     } else {
       if (p.kind && !GROUP_KINDS.includes(p.kind)) throw new FigureParamError("kind is total, count or average.");

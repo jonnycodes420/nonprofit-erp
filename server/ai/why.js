@@ -134,9 +134,9 @@ async function appeal(orgId, { campaign } = {}) {
   // NEW to the organisation: no gift anywhere before their first gift here.
   const ids = [...T.keys()].filter(id => !L.has(id));
   const before = ids.length ? new Set((await query(
-    `SELECT DISTINCT g.donor_id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?)
+    `SELECT DISTINCT g.donor_id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?) AND ${require("../../shared/numbers/money").GIFT("g")}
         AND NOT (COALESCE(g.campaign_id, '') = ? OR (g.campaign_id IS NULL AND COALESCE(g.campaign, '') = ?))
-        AND LEFT(g.date, 10) < (SELECT MIN(LEFT(h.date, 10)) FROM gifts h WHERE h.org_id = g.org_id AND h.donor_id = g.donor_id
+        AND LEFT(g.date, 10) < (SELECT MIN(LEFT(h.date, 10)) FROM gifts h WHERE h.org_id = g.org_id AND h.donor_id = g.donor_id AND ${require("../../shared/numbers/money").GIFT("h")}
                                   AND (h.campaign_id = ? OR (h.campaign_id IS NULL AND h.campaign = ?)))`,
     [orgId, ids, c.id, c.name, c.id, c.name])).map(r => r.donor_id)) : new Set();
 
@@ -251,11 +251,11 @@ async function call(orgId, { user } = {}, deps = {}) {
   // A big gift not yet thanked: a live gift (never an import) in the last 60
   // days, at least $250 and at least the org's own 75th percentile gift.
   const [p75] = await query(`SELECT COALESCE(PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY amount), 0) AS v FROM gifts
-     WHERE org_id = ? AND amount > 0 AND LEFT(date,10) >= ?`, [orgId, orgTime.addDays(t, -730)]);
+     WHERE org_id = ? AND ${require("../../shared/numbers/money").GIFT("gifts")} AND LEFT(date,10) >= ?`, [orgId, orgTime.addDays(t, -730)]);
   const orgFloor = await orgCallFloorCents(orgId);
   const floor = Math.max(orgFloor, toC(p75 && p75.v));
   for (const g of await query(`SELECT id, donor_id, amount, LEFT(date,10) AS date FROM gifts
-     WHERE org_id = ? AND import_id IS NULL AND NOT ${require("../../shared/numbers/thanks").THANKED("gifts")} AND amount * 100 >= ?
+     WHERE org_id = ? AND import_id IS NULL AND NOT ${require("../../shared/numbers/thanks").THANKED("gifts")} AND ${require("../../shared/numbers/money").GIFT("gifts")} AND amount * 100 >= ?
        AND LEFT(date,10) >= ? AND LEFT(date,10) <= ?`, [orgId, floor, orgTime.addDays(t, -BIG_GIFT_DAYS), t]))
     push("thank", g.donor_id, toC(g.amount), g.date, `Gave ${fmt(toC(g.amount))} ${ago(g.date)} and hasn't been thanked yet.`);
   // An open ask past its expected date.
@@ -347,7 +347,7 @@ function channelOf(g) {
 }
 async function retentionCohort(orgId, year, md) {
   const gifts = await query(`SELECT donor_id, LEFT(date,10) AS date, amount, event_id, giving_page_id, stripe_payment_id, payment_method, recurring_subscription_id
-       FROM gifts g WHERE g.org_id = ? AND amount > 0
+       FROM gifts g WHERE g.org_id = ? AND ${require("../../shared/numbers/money").GIFT("g")}
         AND EXISTS (SELECT 1 FROM donors d WHERE d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL)
       ORDER BY date, id`, [orgId]);
   const y = String(year), py = String(year - 1);

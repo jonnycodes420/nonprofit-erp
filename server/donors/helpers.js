@@ -20,7 +20,7 @@ async function calcWealthScore(donorId, orgId) {
   try {
     const [donorRows, gifts, interactions] = await Promise.all([
       query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [donorId, orgId]),
-      query("SELECT amount FROM gifts WHERE donor_id = ? AND org_id = ? ORDER BY date DESC NULLS LAST", [donorId, orgId]),
+      query(`SELECT amount FROM gifts WHERE donor_id = ? AND org_id = ? AND ${require("../../shared/numbers/money").MONEY("gifts")} ORDER BY date DESC NULLS LAST`, [donorId, orgId]),
       query("SELECT type, note FROM interactions WHERE donor_id = ? AND org_id = ? ORDER BY date DESC NULLS LAST", [donorId, orgId]),
     ]);
     if (!donorRows.length) return null;

@@ -206,7 +206,7 @@ async function stoppedRecurring(orgId, { asOf, today }) {
               ROW_NUMBER() OVER (PARTITION BY donor_id ORDER BY date DESC NULLS LAST) AS rn,
               COUNT(*) OVER (PARTITION BY donor_id) AS n
          FROM gifts
-        WHERE org_id=? AND amount > 0
+        WHERE org_id=? AND ${require("../../shared/numbers/money").GIFT("gifts")}
           AND (type ILIKE '%recurr%' OR type ILIKE '%monthly%' OR recurring_subscription_id IS NOT NULL OR provider_recurring_ref IS NOT NULL))
      SELECT r.donor_id, r.id, r.date, r.amount FROM r
        JOIN donors d ON d.id = r.donor_id AND d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
@@ -243,16 +243,16 @@ async function writeReadout(orgId, { sourceKind, sourceId, sourceName, giftIds =
   const people = [...new Set([...donorIds])];
   const giftRows = people.length ? await q(
     `SELECT id, donor_id, date, amount, type, recurring_subscription_id, provider_recurring_ref
-       FROM gifts WHERE org_id=? AND donor_id = ANY(?)`, [orgId, people]) : [];
+       FROM gifts WHERE org_id=? AND donor_id = ANY(?) AND ${require("../../shared/numbers/money").MONEY("gifts")}`, [orgId, people]) : [];
   for (const g of giftRows) if (newIds.has(g.id) && !people.includes(g.donor_id)) people.push(g.donor_id);
   const [med] = await q(
     `SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) AS m FROM gifts
-      WHERE org_id=? AND amount > 0 AND NOT (id = ANY(?))`, [orgId, [...newIds]]);
+      WHERE org_id=? AND ${require("../../shared/numbers/money").GIFT("gifts")} AND NOT (id = ANY(?))`, [orgId, [...newIds]]);
   let medianCents = med && med.m != null ? cents(med.m) : null;
   if (medianCents == null && newIds.size) {
     // A first import: nothing was on file before it, so the middle gift is
     // the file's own.
-    const [m2] = await q(`SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) AS m FROM gifts WHERE org_id=? AND amount > 0 AND id = ANY(?)`,
+    const [m2] = await q(`SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) AS m FROM gifts WHERE org_id=? AND ${require("../../shared/numbers/money").GIFT("gifts")} AND id = ANY(?)`,
       [orgId, [...newIds]]);
     medianCents = m2 && m2.m != null ? cents(m2.m) : null;
   }
@@ -356,7 +356,7 @@ async function whatWorked(orgId) {
   if (!rows.length) return { people: 0, cents: 0, since: null, rows: [], sentence: null };
   const gifts = await q(
     `SELECT g.id, g.donor_id, g.date, g.amount, g.created_at FROM gifts g
-      WHERE g.org_id=? AND g.donor_id = ANY(?) AND g.amount > 0`, [orgId, [...new Set(rows.map(r => r.donor_id))]]);
+      WHERE g.org_id=? AND g.donor_id = ANY(?) AND ${require("../../shared/numbers/money").GIFT("g")}`, [orgId, [...new Set(rows.map(r => r.donor_id))]]);
   const out = [];
   const seen = new Set();
   for (const r of rows) {

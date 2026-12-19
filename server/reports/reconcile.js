@@ -216,7 +216,7 @@ async function checkSheet(orgId, sheetId) {
         const imports = reportTotal === f.cents ? [] : (await query(
           `SELECT g.import_id AS id, COALESCE(MAX(i.name), g.import_id) AS name, COUNT(*)::int AS n, COALESCE(SUM(g.amount),0)::text AS s
              FROM gifts g LEFT JOIN imports i ON i.id = g.import_id AND i.org_id = g.org_id
-            WHERE g.org_id=? AND g.date >= ? AND g.date <= ? AND g.import_id IS NOT NULL
+            WHERE g.org_id=? AND g.date >= ? AND g.date <= ? AND g.import_id IS NOT NULL AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
             GROUP BY g.import_id ORDER BY COUNT(*) DESC LIMIT 5`, [orgId, P.from, P.to])).map(r => ({ id: r.id, name: r.name, gifts: r.n, cents: toCents(r.s) }));
         lines.push(line({ key: "total", label: `Total raised, ${pl}`, kind: "money", reportCents: reportTotal, stewardCents: f.cents, steward: f.value, source: src,
           ...(imports.length ? { imports, action: { kind: "open_import" } } : {}) }));
@@ -380,7 +380,7 @@ async function whyDiffer(orgId, { P, pl, reportTotal, stewardTotal, people, unma
       if (d > 0 && p.stewardCents === 0) { near.none.push({ name: p.name, donorId: p.donorId, cents: d }); continue; }
       if (d > 0) {
         const [sc] = await query(`SELECT COALESCE(SUM(s.amount),0)::text AS s FROM gift_soft_credits s JOIN gifts g ON g.id = s.gift_id AND g.org_id = s.org_id
-                                   WHERE s.org_id=? AND s.donor_id=? AND g.date >= ? AND g.date <= ?`, [orgId, p.donorId, P.from, P.to]);
+                                   WHERE s.org_id=? AND s.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} AND g.date >= ? AND g.date <= ?`, [orgId, p.donorId, P.from, P.to]);
         if (toCents(sc.s) === d) { near.soft.push({ name: p.name, donorId: p.donorId, cents: d }); continue; }
         const [rf] = await query(`SELECT COALESCE(SUM(amount),0)::text AS s FROM gifts WHERE org_id=? AND donor_id=? AND amount < 0 AND date >= ? AND date <= ?`, [orgId, p.donorId, P.from, P.to]);
         if (-toCents(rf.s) === d) { near.refund.push({ name: p.name, donorId: p.donorId, cents: d }); continue; }

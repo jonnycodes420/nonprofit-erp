@@ -3,7 +3,7 @@
 // Fleet, 16 Dec: a $999,999.99 test gift saved with no question "and immediately suggested a $1,499,000 ask". A gift
 // saved through the question "Save anyway?" (giftOutlier.js) carries amount_asked_at, and until
 // a person presses "The amount is right" on the profile (amount_confirmed_at) it is UNCONFIRMED:
-//   · it is money: it is in every total, the ledger and the receipts, because somebody said to save it;
+//   · it is on file and counts nowhere: no total, ranking, suggestion, ledger figure or receipt (countsInTotals.js, FIX-66, FIX-70);
 //   · nobody in that person's household is asked for anything (mayAsk.js, the hold "check");
 //   · it is in no suggested ask (ask.js), no at-stake figure (atRisk.js, Insights) and no usual gift (Drift);
 //   · it does not feed the org's line for the next question (giftOutlier.js), so one mistyped gift never

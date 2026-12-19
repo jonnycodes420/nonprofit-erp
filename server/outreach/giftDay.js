@@ -13,11 +13,17 @@
 // and the after-change step are not held: they already leave a scheduled gift
 // out until its day (shared/numbers/scheduled.js, server/numbers/cameDue.js).
 //
+// FIX-70 item 5: a gift whose amount nobody has confirmed is held the same way. It counts nowhere, and a drafted
+// "Thank you for your gift of $9,999,999" was still waiting to be sent. Pressing "The amount is right" releases its
+// steps at once (server/donors/giftConfirm.js); an amount corrected by an edit, on the next tick.
+//
 // A gift deleted before its day releases nothing. A gift whose date was moved
 // later waits for the new day; moved to today or earlier, it is released on
 // the next tick.
 "use strict";
 
+const { isUnconfirmed } = require("../../shared/numbers/giftCheck");
+const { centsOf } = require("../../shared/numbers/money");
 const ACTOR = { id: "system:gift-day", name: "Steward (on the gift's day)" };
 
 async function today(deps, orgId) {
@@ -27,14 +33,15 @@ async function today(deps, orgId) {
 // True when this step must wait for the gift's day (and the wait is written).
 async function held(p, deps, handler) {
   if (!p || !p.giftId || p.dayCame === true) return false;
-  const [g] = await deps.query(`SELECT scheduled_on FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]);
-  if (!g || !g.scheduled_on) return false;
-  if (String(g.scheduled_on) <= await today(deps, p.orgId)) return false;
+  const [g] = await deps.query(`SELECT scheduled_on, amount_asked_at, amount_confirmed_at FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]);
+  if (!g || (!g.scheduled_on && !isUnconfirmed(g))) return false;
+  const now = await today(deps, p.orgId);
+  if (!isUnconfirmed(g) && String(g.scheduled_on) <= now) return false;
   const { eventId, orgId, donorIds, ready, only, ...payload } = p;
   await deps.query(
     `INSERT INTO gift_day_holds (gift_id, org_id, handler, due_on, payload, created_by, created_by_name)
      VALUES (?,?,?,?,?::jsonb,?,?) ON CONFLICT (gift_id, handler) DO NOTHING`,
-    [p.giftId, p.orgId, handler, String(g.scheduled_on), JSON.stringify(payload), ACTOR.id, ACTOR.name]);
+    [p.giftId, p.orgId, handler, String(g.scheduled_on || now), JSON.stringify(payload), ACTOR.id, ACTOR.name]);
   return true;
 }
 
@@ -49,7 +56,7 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
   for (const { org_id } of orgs) {
     const t = await today(deps, org_id);
     const rows = await deps.query(
-      `SELECT h.gift_id, h.handler, h.payload, h.due_on, g.id AS live, g.scheduled_on
+      `SELECT h.gift_id, h.handler, h.payload, h.due_on, g.id AS live, g.scheduled_on, g.amount, g.amount_asked_at, g.amount_confirmed_at
          FROM gift_day_holds h LEFT JOIN gifts g ON g.id = h.gift_id AND g.org_id = h.org_id
         WHERE h.org_id = ? AND h.released_at IS NULL AND h.due_on <= ?`, [org_id, t]);
     const byGift = new Map();
@@ -59,11 +66,15 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
         await deps.query(`UPDATE gift_day_holds SET due_on = ? WHERE gift_id = ? AND handler = ?`, [String(r.scheduled_on), r.gift_id, r.handler]);
         continue;
       }
-      if (!byGift.has(r.gift_id)) byGift.set(r.gift_id, { payload: r.payload, only: [] });
+      if (isUnconfirmed(r)) continue;   // FIX-70: still waiting for "The amount is right"
+      if (!byGift.has(r.gift_id)) byGift.set(r.gift_id, { payload: r.payload, amount: r.amount, only: [] });
       byGift.get(r.gift_id).only.push(r.handler);
     }
     for (const [giftId, h] of byGift) {
       const payload = typeof h.payload === "string" ? JSON.parse(h.payload) : (h.payload || {});
+      const cents = centsOf(h);   // the amount as it stands now: it may have been corrected while it waited
+      if (payload.cents !== undefined) payload.cents = cents;
+      if (payload.amount !== undefined) payload.amount = cents / 100;
       const ev = OUTBOX.rowFor(org_id, "gift.recorded", { ...payload, giftId, dayCame: true, only: h.only },
         { donorIds: [payload.donorId], ready: true, actor: ACTOR, id: `ev_day_${giftId}`.slice(0, 64) });
       const ins = await deps.query(

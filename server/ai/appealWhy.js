@@ -23,7 +23,7 @@ async function campaignGifts(orgId, c) {
   const rows = await query(
     `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, LEFT(g.date, 10) AS date, g.amount::text AS amount
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL
+      WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}
         AND (g.campaign_id = ? OR (g.campaign_id IS NULL AND g.campaign = ?))
       ORDER BY g.date DESC NULLS LAST, g.id`, [orgId, c.id, c.name]);
   return rows.map(r => ({ ...r, cents: cents(r.amount) }));
@@ -80,9 +80,9 @@ async function parts(orgId, campaignId, compareId) {
   for (const g of tg) if (g.donor_id) if (!firstHere.has(g.donor_id) || g.date < firstHere.get(g.donor_id)) firstHere.set(g.donor_id, g.date);
   const ids = [...firstHere.keys()];
   const earlier = ids.length ? new Set((await query(
-    `SELECT DISTINCT g.donor_id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?)
+    `SELECT DISTINCT g.donor_id FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?) AND ${require("../../shared/numbers/money").GIFT("g")}
         AND NOT (COALESCE(g.campaign_id, '') = ? OR (g.campaign_id IS NULL AND COALESCE(g.campaign, '') = ?))
-        AND LEFT(g.date, 10) < (SELECT MIN(LEFT(h.date, 10)) FROM gifts h WHERE h.org_id = g.org_id AND h.donor_id = g.donor_id
+        AND LEFT(g.date, 10) < (SELECT MIN(LEFT(h.date, 10)) FROM gifts h WHERE h.org_id = g.org_id AND h.donor_id = g.donor_id AND ${require("../../shared/numbers/money").GIFT("h")}
                                   AND (h.campaign_id = ? OR (h.campaign_id IS NULL AND h.campaign = ?)))`,
     [orgId, ids, c.id, c.name, c.id, c.name])).map(r => r.donor_id)) : new Set();
 

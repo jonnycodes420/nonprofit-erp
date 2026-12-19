@@ -659,12 +659,12 @@ function audienceClauses(audience = {}, alias = "d") {
     // major donor is the kind of quiet wrong that reaches a real person.
     if (minCents) {
       sql.push(`(SELECT COALESCE(MAX(ROUND(g.amount*100)),0) FROM gifts g
-                  WHERE g.donor_id=${alias}.id AND g.org_id=${alias}.org_id) >= ?`);
+                  WHERE g.donor_id=${alias}.id AND g.org_id=${alias}.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) >= ?`);
       params.push(Number(minCents));
     }
     if (maxCents) {
       sql.push(`(SELECT COALESCE(MAX(ROUND(g.amount*100)),0) FROM gifts g
-                  WHERE g.donor_id=${alias}.id AND g.org_id=${alias}.org_id) <= ?`);
+                  WHERE g.donor_id=${alias}.id AND g.org_id=${alias}.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) <= ?`);
       params.push(Number(maxCents));
     }
   }

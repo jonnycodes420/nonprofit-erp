@@ -57,7 +57,7 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       if (armed) {
         const due = await query(
           `SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
-            WHERE g.org_id=? AND g.amount > 0
+            WHERE g.org_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
             GROUP BY g.donor_id
            HAVING SUBSTRING(MIN(LEFT(g.date,10)), 6, 5) = ? AND LEFT(MIN(LEFT(g.date,10)), 4) < ?`,
           [orgId, today.slice(5, 10), today.slice(0, 4)]);
@@ -204,8 +204,8 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
                 FROM peer_fundraisers f JOIN donors d ON d.id=f.person_id AND d.org_id=f.org_id AND ${LIVE_PERSON}
                WHERE f.org_id=? AND COALESCE(f.personal_goal_amount, 0) > 0
                  AND (SELECT COALESCE(SUM(x.amount),0) FROM gifts x
-                       WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND x.amount > 0) >= f.personal_goal_amount
-                 AND EXISTS (SELECT 1 FROM gifts x WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id
+                       WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) >= f.personal_goal_amount
+                 AND EXISTS (SELECT 1 FROM gifts x WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/money").GIFT("x")}
                                AND COALESCE(x.date,'') <> '' AND x.date::date >= ?::date - ?::int)`, [orgId, today, w]);
   }
   // ── JOURNEYS-4 · EVERYTHING ELSE A DONOR DOES ────────────────────────────
@@ -233,7 +233,7 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
   if (key === "page_first_gift") {
     return P(`SELECT g.donor_id, 'page_first_gift' AS event_key
                 FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND ${LIVE_PERSON}
-               WHERE g.org_id=? AND g.giving_page_id IS NOT NULL AND g.amount > 0 AND COALESCE(g.date,'') <> ''
+               WHERE g.org_id=? AND g.giving_page_id IS NOT NULL AND ${require("../../shared/numbers/money").GIFT("g")} AND COALESCE(g.date,'') <> ''
                GROUP BY g.donor_id HAVING MIN(LEFT(g.date,10))::date >= ?::date - ?::int`, [orgId, today, w]);
   }
   if (key === "p2p_created") {

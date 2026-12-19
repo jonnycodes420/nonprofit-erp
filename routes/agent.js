@@ -319,7 +319,7 @@ async function agentReadGifts(orgId, win, ids = null) {
     `SELECT g.id, g.donor_id, g.amount, g.date, d.name AS donor_name, d.deceased, d.do_not_contact, d.is_sample
        FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND COALESCE(g.is_sample, false) = false
-        AND g.amount > 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
+        AND ${require("../shared/numbers/money").GIFT("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
         AND (?::text[] IS NULL OR g.donor_id = ANY(?::text[]))
       ORDER BY LEFT(g.date, 10), g.id
       LIMIT 1000`, [orgId, win.from, win.to, only, only]);
@@ -1088,13 +1088,13 @@ async function agentObjects(orgId, ids, today) {
     safe(query(`SELECT id, donor_id, amount, due_date, status FROM pledges WHERE org_id = ? AND donor_id = ANY(?::text[]) AND status = 'open'
                  ORDER BY due_date NULLS LAST LIMIT 2000`, [orgId, only])),
     safe(query(`SELECT g.id, g.donor_id, g.amount, LEFT(g.date,10) AS date, c.name AS campaign FROM gifts g JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
-                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND COALESCE(g.is_sample, false) = false
+                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
                  ORDER BY LEFT(g.date,10) DESC LIMIT 3000`, [orgId, only])),
     safe(query(`SELECT g.id, g.donor_id, g.amount, LEFT(g.date,10) AS date, p.title AS page FROM gifts g JOIN giving_pages p ON p.id = g.giving_page_id AND p.org_id = g.org_id
-                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND COALESCE(g.is_sample, false) = false
+                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
                  ORDER BY LEFT(g.date,10) DESC LIMIT 3000`, [orgId, only])),
     safe(query(`SELECT f.id, f.person_id AS donor_id, f.status, f.personal_goal_amount, p.title AS page,
-                       (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND x.amount > 0) AS raised
+                       (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
                   FROM peer_fundraisers f JOIN giving_pages p ON p.id = f.giving_page_id AND p.org_id = f.org_id
                  WHERE f.org_id = ? AND f.person_id = ANY(?::text[]) AND COALESCE(f.status,'') NOT IN ('rejected','removed') LIMIT 2000`, [orgId, only])),
     safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, ai.paid_at, au.title AS auction
@@ -1196,7 +1196,7 @@ async function agentDraftGifts(orgId, A, text, today, people) {
   if (win) return (await agentReadGifts(orgId, win, ids)).filter(g => !g.deceased && !g.do_not_contact && !g.is_sample);
   return query(
     `SELECT DISTINCT ON (g.donor_id) g.id, g.donor_id, g.amount, g.date
-       FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND COALESCE(g.is_sample, false) = false
+       FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
       ORDER BY g.donor_id, LEFT(g.date, 10) DESC, g.id`, [orgId, ids]);
 }
 // AGENT-3: an email template's words as plain text, for a draft to start
@@ -3320,7 +3320,7 @@ app.get("/workflows", requireAuth, wrap(async (req, res) => {
     const yearAgo = orgTime.addDays(orgToday(await orgTz(req.user.orgId)), -365);   // ORG_TZ_SEAM_OK
     const pct = await query(
       `SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY amount) AS p95, COUNT(*)::int AS n
-         FROM gifts WHERE org_id = ? AND date >= ? AND amount > 0`,
+         FROM gifts WHERE org_id = ? AND date >= ? AND ${require("../shared/numbers/money").GIFT("gifts")}`,
       [req.user.orgId, yearAgo]);
     if ((pct[0]?.n || 0) >= 20 && pct[0].p95 != null) {
       suggestedThreshold = Math.round(parseFloat(pct[0].p95) / 50) * 50 || null;   // rounded to a sayable $50 step

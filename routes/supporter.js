@@ -151,7 +151,7 @@ async function whatTheyHave(orgId, personId, email) {
   const fundraisers = email ? await query(
     `SELECT f.id, f.name, f.slug, f.personal_goal_amount::float AS goal, f.status,
             gp.slug AS page_slug, gp.title AS page_title,
-            (SELECT COALESCE(SUM(g.amount),0)::float FROM gifts g WHERE g.peer_fundraiser_id=f.id) AS raised
+            (SELECT COALESCE(SUM(g.amount),0)::float FROM gifts g WHERE g.peer_fundraiser_id=f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("g")}) AS raised
        FROM peer_fundraisers f JOIN giving_pages gp ON gp.id=f.giving_page_id
       WHERE f.org_id=? AND LOWER(f.email)=? AND f.status='active'
       ORDER BY f.created_at DESC`, [orgId, String(email).toLowerCase()]) : [];

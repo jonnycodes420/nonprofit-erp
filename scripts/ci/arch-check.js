@@ -284,9 +284,9 @@ const CHECKS = {
   },
   // FIX-66 item 1: a total that sums gifts reads the one counts rule (scripts/ci/countsRule.js).
   "counts-rule": {
-    what: "SQL that sums a gift amount FROM gifts and reads none of MONEY/GIFT/countsInTotals (shared/numbers/countsInTotals.js)",
+    what: "SQL that sums or ranks a gift amount FROM gifts and reads none of MONEY/GIFT/countsInTotals (shared/numbers/countsInTotals.js)",
     measure: files => { const CR = require("./countsRule"); return Object.fromEntries(files.filter(CR.inScope).map(f => [f, CR.unruled(read(f))]).filter(([, n]) => n > 0)); },
-    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} gift total(s) that skip the counts rule (baseline ${base || 0}); read NUM.money.MONEY / GIFT, or countsInTotals` : null,
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} gift total(s) or ranking(s) that skip the counts rule (baseline ${base || 0}); read NUM.money.MONEY / GIFT, or countsInTotals` : null,
   },
   "route-gift-sql": {
     what: "lines in server code (outside shared/numbers/) that sum an amount or window a gift's date",

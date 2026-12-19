@@ -111,9 +111,9 @@ async function donorByYear(query, org, donorId, today) {
   const soft = await query(
     `SELECT LEFT(g.date, 10) AS date, sc.amount::text AS amount
        FROM gift_soft_credits sc JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
-      WHERE sc.org_id = ? AND sc.donor_id = ?
+      WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("./giftCheck").CONFIRMED("g")}
      UNION ALL
-     SELECT LEFT(g.date, 10), g.amount::text FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")}`,
+     SELECT LEFT(g.date, 10), g.amount::text FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")} AND ${require("./giftCheck").CONFIRMED("g")}`,
     [orgId, donorId, orgId, donorId]);
 
   const dated = gifts.filter(g => /^\d{4}-\d{2}-\d{2}$/.test(g.date || ""));
@@ -392,11 +392,11 @@ function donorSoftYearSql(orgId, p) {
             JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
             JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
             LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-           WHERE sc.org_id = ? AND sc.donor_id = ? AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
+           WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("./giftCheck").CONFIRMED("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
           UNION ALL
           SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), INITCAP(TRIM(g.type))
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
-           WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?`,
+           WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")} AND ${require("./giftCheck").CONFIRMED("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?`,
     args: [orgId, p.donor, p.from, p.to, orgId, p.donor, p.from, p.to],
     order: "date DESC NULLS LAST, id",
   };

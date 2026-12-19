@@ -194,7 +194,7 @@ app.post("/surveys/:id/drafts", requireAuth, checkWriteAccess, wrap(async (req, 
        WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.email,'') <> '' AND s.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("d.org_id"))} - 365)::text LIMIT 200`, [orgId]);
   } else {
     people = await query(`SELECT d.id, d.name, d.email FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.email,'') <> ''
-       AND EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND g.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("d.org_id"))} - 730)::text)
+       AND EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND ${require("../shared/numbers/money").GIFT("g")} AND g.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("d.org_id"))} - 730)::text)
        ORDER BY d.last_gift_date DESC NULLS LAST LIMIT 200`, [orgId]);
   }
   const key = `survey:${r.id}`;

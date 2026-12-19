@@ -29,7 +29,9 @@ const GIFT = (g = "g") => `(${CT.COUNTS_ROW(g)} AND ${g}.amount > 0 AND ${g}.ref
 // parts, for a read that leaves out credit rows its own way. They live here because they decide which gift rows
 // count; arch-check's `money-predicates` fails a copy written anywhere else.
 const NOT_REFUNDED = (g = "g") => `${g}.refunded_in_full IS NOT TRUE`;
-const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)})`;
+// FIX-70 item 5: and somebody confirmed its amount. KEPT alone decided a first gift, a last gift, a rhythm, a lapse, a
+// donor count and which gift waits for a thank-you, so a $9,999,999 gift nobody had confirmed was still "their latest gift".
+const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)} AND ${require("./giftCheck").CONFIRMED(g)})`;
 // SQL: person `d` counts: not deleted, and (FIX-66) not erased. An erased person's gifts are on the named erased line only.
 const LIVE = (d = "d") => CT.PERSON_COUNTS(d);
 // TRASH-1 · SQL: ledger row `t` (fin_transactions) is not the money of a person
