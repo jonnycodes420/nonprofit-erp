@@ -9,10 +9,11 @@ const DIST = path.join(__dirname, "..", "..", "client", "dist");
 
 async function walk({ org, email, password, donorId, written }) {
   console.log("\n§7 abc123 typed into the boxes themselves (browser)");
-  const PW = path.join(process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa"), "node_modules", "playwright");
-  const why = !fs.existsSync(path.join(DIST, "index.html")) ? "(no client dist)" : !fs.existsSync(PW) ? "(playwright is not installed)" : null;
-  if (browserLegOrSkip(why, "(browser leg)")) return;
   const app = process.env.APP_URL || "http://localhost:4173";
+  const PW = path.join(process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa"), "node_modules", "playwright");
+  const why = !fs.existsSync(path.join(DIST, "index.html")) ? "(no client dist)" : !fs.existsSync(PW) ? "(playwright is not installed)"
+    : !(await fetch(app).then(r => r.ok).catch(() => false)) ? `(no client is served at ${app})` : null;
+  if (browserLegOrSkip(why, "(browser leg)")) return;
   const lg = await api("POST", "/auth/login", null, { email, password });
   const browser = await require(PW).chromium.launch();
   try {
@@ -21,7 +22,8 @@ async function walk({ org, email, password, donorId, written }) {
     const T = { timeout: 20000 };
     const BOXES = [
       ["a gift", `/donors/${donorId}`, async page => {
-        await page.locator('button:visible', { hasText: /^\+? ?(Add|Log|Record) (a )?gift$/i }).first().click(T);
+        await page.locator('button:visible', { hasText: /^Giving/ }).first().click(T);
+        await page.locator('button:visible', { hasText: /^\+ Add Gift$/ }).first().click(T);
         return { box: page.locator('[data-testid$="-amount"][data-testid*="gift"]:visible').first(), save: page.locator('[data-testid="dp-add-gift-form"] button:visible', { hasText: /^Save/ }).first() };
       }],
       ["a pledge", `/donors/${donorId}`, async page => {
@@ -36,7 +38,7 @@ async function walk({ org, email, password, donorId, written }) {
       }],
       ["a campaign's goal", "/app/fundraising?fr=campaigns", async page => {
         await page.locator('button:visible', { hasText: /New campaign/ }).first().click(T);
-        await page.locator('input[placeholder*="Annual" i]:visible, input[placeholder*="campaign" i]:visible').first().fill("Boathouse two");
+        await page.locator('input[placeholder="e.g. Spring Studio Scholarships"]').fill("Boathouse two");
         return { box: page.locator('input[placeholder="e.g. 15000"]'), save: page.locator('button:visible', { hasText: /^(Save|Create)/ }).last() };
       }],
     ];

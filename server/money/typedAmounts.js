@@ -20,6 +20,9 @@ const ON_ROUTE = [[/^\/settings\/giving-levels/, ["mid", "major"]], [/^\/(receip
 const CENTS = /(?:^c|C|_c)ents$/;
 const OWN_READER = /^\/(donors\/import|gifts\/import|grants\/import|screening\/import|history-import|old-reports|import|sheet|deposits\/(preview|read|parse)|reconcile|atlas|agent|ask|voice|talk|webhooks?|stripe\/webhook|billing\/webhook|push|ops\/(imports|sales\/import)|setup\/runs|admin\/orgs\/[^/]+\/setup|journeys\/preview|email|templates|portal-page|reports)(\/|-|$)/;
 
+// A saved mapping says which column is the amount ({ amount: "Amount" }); words and designs aren't amounts either.
+const NOT_AMOUNTS = new Set(["mapping", "mappings", "columns", "headers", "fields", "labels", "where", "blocks", "design", "draft"]);
+
 const refusal = typed => `"${String(typed).trim().slice(0, 40)}" is not a real amount. Type it in numbers, like 250 or 1,250.00. Nothing was saved.`;
 const PLAIN = /^-?\d+(?:\.\d{0,2})?$/;
 
@@ -28,6 +31,7 @@ function readAmounts(body, also = new Set(), depth = 0) {
   if (depth > 5 || !body || typeof body !== "object") return null;
   for (const k of Object.keys(body)) {
     const v = body[k];
+    if (NOT_AMOUNTS.has(k)) continue;
     if (v && typeof v === "object") { const bad = readAmounts(v, also, depth + 1); if (bad) return bad; continue; }
     if (typeof v !== "string" || Array.isArray(body) || !v.trim()) continue;
     if (CENTS.test(k)) { if (!/^-?\d+(?:\.0+)?$/.test(v.trim())) return { field: k, value: v }; continue; }

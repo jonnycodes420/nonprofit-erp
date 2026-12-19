@@ -275,7 +275,8 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
     JOIN information_schema.tables b ON b.table_name=c.table_name AND b.table_schema=c.table_schema AND b.table_type='BASE TABLE'
     WHERE c.table_schema='public' AND c.data_type IN ('numeric','integer','bigint','double precision') AND c.column_name ~ '(amount|price|fmv|goal|value|target|floor|over|mid|major|cents|revenue|cost)'
       AND c.table_name !~ '(audit|log|jobs|summary|changes|cache)'`);
-  const written = async () => JSON.stringify((await Promise.all(COLS.map(async x => { const [r] = await q(`SELECT COUNT(*)::int AS n, COALESCE(SUM("${x.c}"),0)::text AS s FROM "${x.t}" WHERE org_id=$1`, [ORG]).catch(() => [null]); return r && r.n ? `${x.t}.${x.c} ${r.n} ${r.s}` : null; }))).filter(Boolean).sort());
+  const sums = COLS.map(x => `SELECT '${x.t}.${x.c}' AS k, COUNT(*)::int AS n, COALESCE(SUM("${x.c}"),0)::text AS s FROM "${x.t}" WHERE org_id=$1`).join(" UNION ALL ");
+  const written = async () => JSON.stringify((await q(`SELECT * FROM (${sums}) x WHERE n>0 ORDER BY k`, [ORG])));   // one statement: a read that fails is an error, never "nothing"
   for (const [what, method, url, body] of DOORS) {
     const before6 = await written(), says = [];
     for (const typed of ["abc123", "xyz45", "12abc"]) says.push(await api(method, url, tok, body(typed)));
@@ -291,6 +292,11 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
   const [gl] = await q(`SELECT goal_amount::text AS g FROM fundraising_goals WHERE org_id=$1`, [ORG]);
   ok("real amounts still save as typed: \"$1,250.00\" for a campaign and \"1,250\" for the goal are $1,250 (the goal was $1)",
     good.status < 300 && camp && Number(camp.g) === 1250 && goodGoal.status < 300 && gl && Number(gl.g) === 1250, [good.status, camp, goodGoal.status, gl]);
+
+  const map = await api("POST", "/statement-mappings", tok, { name: "Bank file", mapping: { date: "Posting Date", amount: "Amount", donorName: "Description" } });
+  const TA = require("../server/money/typedAmounts"), sent = { mapping: { amount: "Amount" }, installments: [{ amount: "$1,250.00" }], amountCents: "abc" };
+  ok("a saved column mapping (amount: \"Amount\") isn't an amount, a nested one is read, and cents sent as letters are refused",
+    !/not a real amount/.test(JSON.stringify(map.body)) && same(TA.readAmounts(sent), { field: "amountCents", value: "abc" }) && sent.installments[0].amount === "1250", [map.status, map.body, sent]);
 
   await require("./lib/money1Boxes").walk({ org: ORG, email: "money1@test.local", password: "loadtest1234", donorId: pid, written });
 
