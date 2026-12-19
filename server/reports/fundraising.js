@@ -578,7 +578,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7"
     ),
     fundraisingCampaignRows(orgId),
     query(
-      `SELECT gp.id, gp.title, gp.slug, gp.goal_amount, gp.status, gp.page_kind, gp.campaign_id, gp.is_campaign_page, gp.image_url, gp.image_meta, gp.design->>'look' AS look,   -- DONOR-2: each campaign's own page
+      `SELECT gp.id, gp.title, gp.slug, gp.goal_amount, gp.status, gp.page_kind, gp.campaign_id, gp.is_campaign_page, ${require("../shared/startPhotos").THUMB_COLS("gp")}, gp.design->>'look' AS look, gp.story, gp.design, gp.draft_settings,   -- DONOR-2: each campaign's own page
               ${require("../../shared/numbers/pageProgress").PAGE_RAISED("gp")} AS raised
          FROM giving_pages gp WHERE gp.org_id = ? AND COALESCE(gp.page_kind,'give') = 'give' ORDER BY gp.created_at DESC`,
       [orgId]

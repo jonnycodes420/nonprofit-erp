@@ -18,6 +18,7 @@
 import { useState } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
+import { resolveAssetUrl } from "../../lib/assetUrl";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { visibleSectionIds, isHidden, normalizeLayers } from "../../../../shared/pageLayers.js";
 import AMOUNT from "../../../../shared/numbers/amount.js";
@@ -62,7 +63,7 @@ function Mark({ mark, onPhoto, dark }) {
   const logo = (dark || onPhoto) && mark.logoLight ? mark.logoLight : mark.logo;
   return (
     <span className={"lk-mark" + (onPhoto ? " lk-onphoto" : "")} data-testid="look-mark">
-      {logo && !broken ? <img src={logo} alt={mark.name || ""} onError={() => setBroken(true)} />
+      {logo && !broken ? <img src={resolveAssetUrl(logo)} alt={mark.name || ""} onError={() => setBroken(true)} />
         : <span className="lk-word" data-testid="look-wordmark">{mark.name}{mark.town ? <small>{mark.town}</small> : null}</span>}
     </span>
   );

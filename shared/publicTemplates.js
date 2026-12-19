@@ -31,12 +31,18 @@ export const SECTIONS = [
 ];
 export const SECTION_KEYS = SECTIONS.map(s => s.key);
 
-// Pages made on their own screens, one entry each.
-const SCREENS = [
-  { id: "screen:membership", section: "membership", name: "Membership page", blurb: "Your levels for sale on one page, with the member card.", open: { tab: "memberships" } },
-  { id: "screen:volunteer", section: "volsignup", name: "Volunteer sign-up page", blurb: "Your shifts and roles, with a sign-up form.", open: { tab: "volunteers", opts: { view: "pages" } } },
-  { id: "screen:event", section: "events", name: "Event page", blurb: "A public page for an event, with tickets and a calendar link.", open: { tab: "events" } },
-  { id: "screen:p2p", section: "p2p", name: "Peer-to-peer page", blurb: "A giving page supporters make their own pages under.", open: { tab: "p2p" } },
+// Pages that aren't a giving page, one entry each. `make` is what picking one creates (POST
+// /giving-pages, or an event by name and date) and `picture` is how that page starts: the same
+// look and words, so the picture on the card is the page she gets.
+export const SCREENS = [
+  { id: "screen:membership", section: "membership", name: "Membership page", blurb: "Your levels for sale on one page, with the member card.",
+    make: { page_kind: "membership", title: "Become a member", look: "morning" }, picture: { look: "morning", headline: "Become a member", lede: "Members keep the doors open all year. Choose the level that fits you.", cta: "Become a member" } },
+  { id: "screen:volunteer", section: "volsignup", name: "Volunteer sign-up page", blurb: "Your shifts and roles, with a sign-up form.",
+    make: { page_kind: "volunteer", title: "Volunteer with us", look: "evening" }, picture: { look: "evening", headline: "Volunteer with us", lede: "Pick a shift that suits you. Bring a friend.", cta: "Pick a shift" } },
+  { id: "screen:event", section: "events", name: "Event page", blurb: "A public page for an event, with tickets and a calendar link.",
+    make: { event: true }, picture: { look: "classic", headline: "Your event", lede: "When it is, where it is, and what it's for.", cta: "Get tickets" } },
+  { id: "screen:p2p", section: "p2p", name: "Peer-to-peer page", blurb: "A giving page supporters make their own pages under.",
+    make: { p2pEnabled: true, title: "Fundraise with us", look: "bold" }, picture: { look: "bold", headline: "Fundraise with us", lede: "Start your own page and ask the people who would want to help.", cta: "Start your page" } },
 ];
 
 const words = (...xs) => xs.filter(Boolean).join(" ").toLowerCase();

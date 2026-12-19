@@ -13,8 +13,9 @@
 // NEVER A PLACEHOLDER (WALKB-1): every block here renders nothing when there
 // is nothing true to show. The editor says so in its own words instead
 // (`ctx.editing`), and those words never reach a public page.
-import { LevelCard } from "../pages/MembershipsPage";
+import { lazy, Suspense } from "react";
 import { resolveAssetUrl } from "../lib/assetUrl";
+const LevelCard = lazy(() => import("../pages/MembershipsPage").then(m => ({ default: m.LevelCard })));   // FIX-68: a giving page has no levels, so it downloads none of this
 
 const MUTED = "var(--pt-muted, #6b6b6b)";
 const card = {
@@ -59,7 +60,7 @@ export function PageBlock({ w, ctx = {} }) {
       return (
         <header data-testid="block-pageheader" style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0 18px", marginBottom: 6, borderBottom: "1px solid var(--pt-hair, #e8e2d9)" }}>
           {logo
-            ? <img src={logo} alt={name} style={{ height: 40, maxWidth: 160, objectFit: "contain", display: "block" }} />
+            ? <img src={logo} alt={name} style={{ height: 44, maxWidth: 240, objectFit: "contain", display: "block" }} />
             : <span aria-hidden style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--pt-primary)", color: "var(--pt-primary-fg, #fff)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "var(--pt-serif,Georgia,serif)", fontSize: 18 }}>{name.slice(0, 1)}</span>}
           {(!logo || th.showNameWithLogo) && <span style={{ fontFamily: "var(--pt-serif,Georgia,serif)", fontSize: 20 }}>{name}</span>}
         </header>
@@ -93,9 +94,9 @@ export function PageBlock({ w, ctx = {} }) {
           {w.heading && <h2 style={h2}>{w.heading}</h2>}
           {ctx.pageData.join && ctx.pageData.join.open === false && <div role="status" data-testid="membership-closed" style={{ fontSize: 15, marginBottom: 12, textAlign: "center" }}>{ctx.pageData.join.sentence}</div>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 14 }}>
-            {levels.map(l => (
+            <Suspense fallback={null}>{levels.map(l => (
               <LevelCard key={l.id} l={l} th={lth} card={{ ...card }} orgSlug={ctx.orgSlug} prefill={null} mine={null} isMember={false} closed={ctx.pageData.join && ctx.pageData.join.open === false} />
-            ))}
+            ))}</Suspense>
           </div>
           <div style={{ fontSize: 12, color: MUTED, marginTop: 12, lineHeight: 1.5, textAlign: "center" }}>
             Payments are processed securely by Stripe. {th.displayName || ctx.orgName || "We"} never {th.displayName || ctx.orgName ? "stores" : "store"} your card details.

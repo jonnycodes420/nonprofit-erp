@@ -9,7 +9,7 @@
 // A colour she set is kept as she set it; donor pages adjust it where it can't
 // be read, and this screen says so in a sentence per colour.
 // No logo: the org's name as a wordmark in the display serif. No photos: a
-// calm gradient. Never a broken image, a stock stranger, or Steward's logo.
+// new page starts with Steward's, marked so. Never a broken image or Steward's logo.
 import { useState } from "react";
 import { T } from "../shared";
 import Uploader, { IMAGE_MAX_BYTES } from "../Uploader";
@@ -32,7 +32,7 @@ function Wordmark({ name, dark }) {
 function SafeImg({ src, alt, style, fallback }) {
   const [bad, setBad] = useState(false);
   if (!src || bad) return fallback || null;
-  return <img src={resolveAssetUrl(src)} alt={alt} style={style} onError={() => setBad(true)}/>;
+  return <img src={resolveAssetUrl(src, 400)} alt={alt} style={style} onError={() => setBad(true)}/>;
 }
 
 function LogoSlot({ title, says, value, dark, orgName, isAdmin, onSave }) {
@@ -65,7 +65,7 @@ function Colours({ data, isAdmin, onSave }) {
   const bad = BRAND_SLOTS.filter(s => draft[s.key] && !HEX.test(draft[s.key]));
   const save = async () => { setBusy(true); await onSave({ colours: draft }); setBusy(false); };
   return (
-    <div style={card} data-testid="pp-colours">
+    <div style={card} data-testid="pp-colours" data-brand-field="colours">
       <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Your four colors</div>
       <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 12px", lineHeight: 1.45 }}>Each look uses them in its own places. Leave one empty and the look uses its own.</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 14 }}>
@@ -119,7 +119,7 @@ function Words({ data, isAdmin, onSave, onNavigate }) {
           onChange={e => setSigner(s => ({ ...s, title: e.target.value }))}/>
       </div>
       <div style={lbl}>Replies go to</div>
-      <div style={{ fontSize: 13.5, color: T.ink }}>
+      <div data-brand-field="reply" style={{ fontSize: 13.5, color: T.ink }}>
         {data.replyTo || "Not set yet"}{" "}
         <button type="button" style={{ ...linkBtn, fontSize: 12.5 }} onClick={() => onNavigate("settings", { section: "going-out" })}>Change in Settings</button>
       </div>
@@ -128,7 +128,7 @@ function Words({ data, isAdmin, onSave, onNavigate }) {
         onChange={e => setLine(e.target.value)}/>
       <div style={{ fontSize: 12, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>Pages print this only in your words, and only when it is set.</div>
       <div style={lbl}>Tax line</div>
-      <div data-testid="pp-tax" data-tax-ready={data.tax && data.tax.ready ? "yes" : "no"} style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>
+      <div data-testid="pp-tax" data-brand-field="tax" data-tax-ready={data.tax && data.tax.ready ? "yes" : "no"} style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>
         {data.tax && data.tax.ready ? `Pages say gifts are tax-deductible, with ${data.tax.line}.` : (data.tax && data.tax.missingSentence)}{" "}
         <button type="button" style={{ ...linkBtn, fontSize: 12.5 }} onClick={() => onNavigate("settings", { section: "receipts" })}>Open Tax receipts</button>
       </div>
@@ -152,12 +152,12 @@ function Photos({ data, isReadOnly, reload }) {
         <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Photos <span style={{ color: T.ink3, fontWeight: 600 }}>{data.photoCount || 0}</span></div>
         {!isReadOnly && !adding && <button type="button" style={quietBtn} onClick={() => setAdding(true)}>Upload a photo</button>}
       </div>
-      <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 12px", lineHeight: 1.45 }}>Your own photos, for every page and email. Steward never fills in a stranger's face.</div>
+      <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 12px", lineHeight: 1.45 }}>Your own photos, for every page and email. A new page starts with these; with none here, it starts with a stock photo until you add yours.</div>
       {adding && <AddPhotoForm onCancel={() => setAdding(false)} onAdded={r => { setAdding(false); setNote((r && r.sentence) || "Added to your library."); reload(); }}/>}
       {note && <div role="status" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{note}</div>}
       {photos.length === 0
         ? <div data-testid="pp-no-photos" style={{ height: 120, borderRadius: 10, background: `linear-gradient(135deg, ${T.bg}, ${T.bg2})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.ink3, textAlign: "center", padding: 12 }}>
-            No photos yet. Pages show a calm wash of your colors until you add one.
+            No photos yet. New pages start with a stock photo until you add yours.
           </div>
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
             {photos.map(p => (
@@ -188,7 +188,7 @@ export default function BrandPhotos({ data, setData, reload, orgName, isAdmin, i
     <div data-testid="pp-brand" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {!canEdit && <div style={{ fontSize: 13, color: T.ink3 }}>An admin changes the brand. You can see it here.</div>}
       {(msg || err) && <div role={err ? "alert" : "status"} style={{ ...card, fontSize: 13.5, color: T.ink }}>{err || msg}</div>}
-      <div style={card}>
+      <div style={card} data-brand-field="logo">
         <div style={eyebrow}>Your logo</div>
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 8 }}>
           <LogoSlot title="Main version" says="On light pages and in emails." value={data.logo} orgName={orgName} isAdmin={canEdit} onSave={v => save({ logo: v })}/>

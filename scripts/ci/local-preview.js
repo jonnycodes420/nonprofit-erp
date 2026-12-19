@@ -170,6 +170,8 @@ const srv = http.createServer(async (req, res) => {
   if (url === "/giving") file = path.join(DIST, "giving.html");
   // HARDEN-2: a giving page has its own small entry, as vercel.json serves it.
   if (/^\/give\/./.test(url) && fs.existsSync(path.join(DIST, "give.html"))) file = path.join(DIST, "give.html");
+  // FIX-68: a build file that is not in this build is a 404, as vercel.json's catch-all (which leaves /assets/ out) answers it.
+  if (url.startsWith("/assets/") && !fs.existsSync(file)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("Not found"); }
   // CONTENT-1: a marketing page is prerendered to <path>/index.html, as Vercel
   // serves it; anything else gets the app shell (app.html), as vercel.json's
   // catch-all does. A dist from before the prerender has no app.html.

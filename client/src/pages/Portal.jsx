@@ -160,7 +160,7 @@ function PortalHeader({ theme }) {
   const plaque = (
     <div className="pt-col" style={{ display: "flex", alignItems: "center", gap: "var(--pt-sp-3, 14px)", paddingBottom: "var(--pt-sp-4, 18px)", paddingTop: "var(--pt-sp-5, 24px)" }}>
       {theme.logo
-        ? <img src={resolveAssetUrl(theme.logo)} alt="" style={{ height: 46, maxWidth: 150, objectFit: "contain", background: "rgba(255,255,255,0.92)", borderRadius: 10, padding: "4px 8px" }} />
+        ? <img src={resolveAssetUrl(theme.logo)} alt="" style={{ height: 46, maxWidth: 220, objectFit: "contain", background: "rgba(255,255,255,0.92)", borderRadius: 10, padding: "4px 8px" }} />
         : <Monogram theme={theme} />}
       <div style={{ fontFamily: "var(--pt-serif, 'DM Serif Display',Georgia,serif)", fontSize: "var(--pt-fs-display, clamp(26px, 3.4vw, 34px))", lineHeight: 1.1, color: "var(--pt-primary-fg, "+PAL.white+")" }}>
         {theme.displayName}

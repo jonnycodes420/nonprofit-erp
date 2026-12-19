@@ -12,9 +12,9 @@ const PAGES = [
   {
     id: "gp_b72_studio", slug: "after-school-studio", fund: "fund_b72demo_yaa", goal: 12000,
     title: "Every kid deserves somewhere to go at 3:15.",
-    story: "Three afternoons a week, the studio on Wharf Street is open to any kid in Salem who wants a wheel, a brush or a seat in the choir. It costs them nothing, because neighbours like you cover it.",
+    story: "Three afternoons a week, the studio on Wharf Street is open to any kid in Salem who wants a wheel, a brush or a seat in the choir. It costs them nothing, because neighbors like you cover it.",
     look: "evening",
-    photos: ["med_b72_p03", "med_b72_p15", "med_b72_p01", "med_b72_p02"],
+    photos: ["med_b72_p15", "med_b72_p03", "med_b72_p01", "med_b72_p02"],
     impact: { 2500: "buys a week of art supplies for 10 kids.", 5000: "covers a month of after-school snacks for the studio.", 10000: "pays for a mentor's training day." },
     words: { formTitle: "Keep the studio open this winter", portraitEyebrow: "From the studio", portraitTitle: "Hands in the clay, every Tuesday.",
              portraitText: "Most of our kids have never touched a wheel before their first week. By spring they are firing their own bowls.",
@@ -25,7 +25,7 @@ const PAGES = [
     title: "Saturday mornings on the water.",
     story: "Every Saturday from May to October, forty kids learn to row from the boathouse at the end of the pier. A scholarship covers the season for a child whose family can't.",
     look: "morning",
-    photos: ["med_b72_p07", "med_b72_p08", "med_b72_p03"],   // not p16: its file is a shelter photo though the library calls it the boathouse
+    photos: ["med_b72_p16", "med_b72_p17", "med_b72_p07"],   // the harbor, a canoe out on the water, the crew
     impact: { 5000: "covers one Saturday for a whole crew.", 25000: "puts one child on the water for the season." },
     words: { formTitle: "Give a season on the water", portraitEyebrow: "At the boathouse", portraitTitle: "The first time out past the pier.",
              portraitText: "Coaches say the first morning past the pier is the one the kids remember." },

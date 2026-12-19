@@ -27,16 +27,13 @@ const readers = () => (typeof ctx.publicPagesReaders === "function" ? ctx.public
 const app = routers.r1;
 const FS = () => require("../figures");
 const P = require("../donors/peopleByIds");   // Core: who a person is
+const SPH = require("../shared/startPhotos");   // FIX-68: the photo a page is known by
 const PF = require("../shared/publicFacts");   // Core: the org record
 
 async function figureOf(orgId, source, label, measure) {
   const v = await FS().figureValue(orgId, source).catch(() => ({ value: 0 }));
   return { label, value: Number(v.value) || 0, measure, source };
 }
-const thumbOf = r => {
-  const meta = r.image_meta && typeof r.image_meta === "object" ? r.image_meta : {};
-  return r.image_url && meta.stock !== true ? { url: r.image_url, fx: meta.fx ?? 0.5, fy: meta.fy ?? 0.5 } : null;
-};
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const back = encodeURIComponent("/app/volunteers");
 
@@ -59,7 +56,7 @@ app.get("/public-pages/volunteers", requireAuth, wrap(async (req, res) => {
   };
   const [org, words, pages, facts, thanks] = await Promise.all([
     PF.orgPayState(orgId), PF.orgPageWords(orgId),
-    query(`SELECT id, slug, title, status, published_at, image_url, image_meta, to_char(ends_on,'YYYY-MM-DD') AS ends_on
+    query(`SELECT id, slug, title, status, page_kind, design->>'look' AS look, ${SPH.THUMB_COLS("giving_pages")}, to_char(ends_on,'YYYY-MM-DD') AS ends_on
              FROM giving_pages WHERE org_id = ? AND page_kind = 'volunteer' AND status <> 'archived'
             ORDER BY created_at DESC, id LIMIT 50`, [orgId]),
     R.volunteers ? R.volunteers(orgId, { keep }).catch(() => null) : null,
@@ -79,7 +76,7 @@ app.get("/public-pages/volunteers", requireAuth, wrap(async (req, res) => {
   ]);
   const signup = page ? {
     id: page.id, title: page.title, status: isLive ? "live" : "draft", statusWords: isLive ? "Live" : "Draft",
-    thumb: thumbOf(page), edit: `/portal-editor?page=${encodeURIComponent(page.id)}&back=${back}`,
+    thumb: SPH.pageThumb(page), edit: `/portal-editor?page=${encodeURIComponent(page.id)}&back=${back}`,
     preview: path, link: isLive ? site + path : null,
     shifts: facts ? facts.shifts : 0, open: openFig, signups: signupsFig,
     note: isLive ? null : "Not published yet. Open it, check it, then publish it.",

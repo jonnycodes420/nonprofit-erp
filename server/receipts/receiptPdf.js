@@ -54,7 +54,12 @@ function draw(doc, snapshot, { logos = null } = {}) {
   const orgY = Math.max(68, 40 + nameH + 4);
   const BAND = Math.max(90, orgY + orgH + 11 + (snapshot.demo ? 12 : 0));
   doc.rect(0, 0, PW, BAND).fill(HEADER);
-  if (logo) { try { doc.image(logo, PW - 50 - 54, 18, { fit: [54, 54], align: "right" }); } catch { /* a logo that won't draw is left off */ } }
+  {
+    // the widest line of words on the left: the name as it wraps, or the EIN and address under it
+    doc.font("Helvetica-Bold").fontSize(nameSize); const nw = Math.min(nameW, doc.widthOfString(snapshot.orgLegalName || ""));
+    doc.font("Helvetica").fontSize(9); const ow = Math.min(PW - 170, Math.max(...String(org).split("\n").map(l => doc.widthOfString(l))));
+    require("../shared/pdfLogo").drawLogoRight(doc, logo, { right: PW - 50, y: 18, nameRight: 50 + Math.max(nw, ow), maxH: 54, least: 54 });
+  }
   doc.font("Helvetica").fontSize(9); sub().text(spaced(isYearEnd ? "YEAR-END" : "DONATION") + "   " + (isYearEnd ? spaced("GIVING") + "   " + spaced("STATEMENT") : spaced("RECEIPT")), 50, 24);
   doc.font("Helvetica-Bold").fontSize(nameSize).fillColor(HEADER_FG, 1).text(snapshot.orgLegalName, 50, 40, { width: nameW });
   // RECEIPTS-1: the org's EIN and address live in the band (and the footer), never in the donor block.

@@ -11,6 +11,7 @@ const express = require("express");
 const VP = require("../volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const MP = require("../memberships/membershipPage");  // PAGES-1: so is a membership page, of kind membership
 const GPE = require("./givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
+const SPH = require("../shared/startPhotos");   // FIX-68: the photos a new page starts with
 const PL = require("./pageLive");   // SAFE-2 item 1: born a Draft; Publish refuses while Stripe can't take a gift
 const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6: a page's goal, raised and givers, once
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -162,6 +163,11 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
     await run(`INSERT INTO giving_pages (id, org_id, slug, title, story, image_url, status, page_kind, draft, draft_updated_at, created_by, created_by_name)
                VALUES (?,?,?,?,'','','active',?,?,NOW(),?,?)`,
       [id, req.user.orgId, finalSlug, title.trim(), K.KIND, JSON.stringify(v.widgets), actor(req).id, actor(req).name]);
+    if (req.body.look !== undefined && req.body.look !== "classic") {   // FIX-68: started from Templates, it wears the look its picture showed
+      if (!(await import("../../shared/looks.js")).isNewLook(req.body.look)) return res.status(400).json({ error: "unknown_look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
+      const own = (v.widgets.find(w => w && w.type === "hero" && w.image) || {}).image || "";
+      await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look: req.body.look, photos: await SPH.lookStartPhotos(req.user.orgId, id, own) }), id, req.user.orgId]);
+    }
     const [row] = await query("SELECT * FROM giving_pages WHERE id=?", [id]);
     return res.status(201).json(row);
   }
@@ -181,17 +187,19 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   // EDITOR-1 · THERE IS ALWAYS A PHOTO. A new page with no photo of its own
   // starts with one of Steward's, matched to the org's mission, marked stock
   // until somebody replaces it. Only here, at creation; never on an old page.
+  // FIX-68: her own photo library first, then one of Steward's.
+  let coverUrl = imageUrl || "";
   if (!imageUrl) {
-    const pic = await require("../../routes/stockPhotos").stockPictureForOrg(req.user.orgId, id);
-    if (pic) await run(`UPDATE giving_pages SET image_url = ?, image_meta = ?::jsonb WHERE id = ? AND org_id = ?`,
-      [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, stock: true }), id, req.user.orgId]);
+    const [pic] = await SPH.pickStartPhotos(req.user.orgId, id, 1, { store: true });
+    if (pic) { coverUrl = pic.url; await run(`UPDATE giving_pages SET image_url = ?, image_meta = ?::jsonb WHERE id = ? AND org_id = ?`,
+      [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, ...(pic.stock ? { stock: true } : {}) }), id, req.user.orgId]); }
   }
   // DONOR-1: a page started from a look in Templates is born wearing it. A look
   // is part of the page's design, drafted and published like the rest of it.
   if (req.body.look !== undefined && req.body.look !== "classic") {
     const LK = await import("../../shared/looks.js");
     if (!LK.isNewLook(req.body.look)) return res.status(400).json({ error: "unknown_look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
-    await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look: req.body.look }), id, req.user.orgId]);
+    await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look: req.body.look, photos: await SPH.lookStartPhotos(req.user.orgId, id, coverUrl) }), id, req.user.orgId]);
   }
   // MONEY-5 item 2: a peer-to-peer campaign is a row in the one campaigns list too.
   if (p2pEnabled === true && !campaignId) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, id);
@@ -430,9 +438,9 @@ app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, chec
      JSON.stringify(plan.formConfig)]);
   // EDITOR-1 · THERE IS ALWAYS A PHOTO: the new page's cover is one of
   // Steward's, matched to the org's mission, until somebody replaces it.
-  const pagePic = await require("../../routes/stockPhotos").stockPictureForOrg(orgId, pageId);
+  const [pagePic] = await SPH.pickStartPhotos(orgId, pageId, 1, { store: true });
   if (pagePic) await run(`UPDATE giving_pages SET image_url = ?, image_meta = ?::jsonb WHERE id = ? AND org_id = ?`,
-    [pagePic.url, JSON.stringify({ alt: pagePic.alt, fx: pagePic.fx, fy: pagePic.fy, stock: true }), pageId, orgId]);
+    [pagePic.url, JSON.stringify({ alt: pagePic.alt, fx: pagePic.fx, fy: pagePic.fy, ...(pagePic.stock ? { stock: true } : {}) }), pageId, orgId]);
 
   // THE PLAN. Dated tasks, unassigned: whoever picks one up owns it, which is
   // how a two-person shop actually divides a fortnight.
@@ -855,6 +863,21 @@ async function pageSettingsPayload(pg, orgId) {
   };
 }
 
+// FIX-68: a page that changes from Classic into a look with no photos chosen is given a
+// full set, in the draft, so nothing opens on a flat dark field. "Stock" is believed only
+// of a photo that IS one of Steward's, and only a photo new to the page is checked.
+async function designPhotos(pg, was, next) {
+  const LK = await import("../../shared/looks.js");
+  const d = next.design;
+  if (LK.isNewLook(d.look) && !LK.isNewLook(was.look) && !(d.photos || []).length) {
+    const hero = (Array.isArray(pg.draft) ? pg.draft : Array.isArray(pg.published) ? pg.published : []).find(w => w && w.type === "hero" && w.image);
+    d.photos = await SPH.lookStartPhotos(pg.org_id, pg.id, next.imageUrl || (hero && hero.image) || "").catch(() => []);
+    return;
+  }
+  const had = new Set((was.photos || []).filter(p => p.stock).map(p => p.url));
+  for (const p of d.photos || []) if (p.stock && !had.has(p.url) && !(await require("../../routes/stockPhotos").isStockUrl(pg.org_id, p.url))) delete p.stock;
+}
+
 // PUT /giving-pages/:id/page/settings — a DRAFT of the page's own fields. The
 // live page does not change until somebody presses Publish.
 app.put("/giving-pages/:id/page/settings", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
@@ -890,6 +913,7 @@ app.put("/giving-pages/:id/page/settings", requireAuth, requireAdmin, checkWrite
   if (sent.formSet === true || base.formSet === true) v.settings.formSet = true;
   // EDITOR-1: "stock" is believed only of a photo that IS one of Steward's.
   if (v.settings.imageMeta && v.settings.imageMeta.stock && !(await require("../../routes/stockPhotos").isStockUrl(req.user.orgId, v.settings.imageUrl))) delete v.settings.imageMeta.stock;
+  if (v.settings.design) await designPhotos(pg, base.design || {}, v.settings);
   await run(`UPDATE giving_pages SET draft_settings = ?, draft_updated_at = NOW(), updated_at = NOW() WHERE id = ? AND org_id = ?`,
     [JSON.stringify(v.settings), pg.id, req.user.orgId]);
   // FIX-41: a drafted cover is a pointer too, and its history says who saved

@@ -40,7 +40,7 @@ function startSink(port = SINK_PORT) {
       let parsed = {}; try { parsed = JSON.parse(b); } catch (_) { /* not json */ }
       state.captured.push(parsed);
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ id: "sunk_" + state.captured.length }));
+      res.end(JSON.stringify(state.noId ? {} : { id: "sunk_" + state.captured.length }));
     });
   });
   return new Promise(resolve => {
@@ -112,6 +112,17 @@ function startSink(port = SINK_PORT) {
   ok("§2 with donor and staff mail off, her test to herself goes (was 502 send_failed)", t1.status === 200 && t1.body.sent === true && to(OWNER).length === before2 + 1, t1);
   const t2 = await api("POST", `/campaigns/${CID}/test`, tok, { to: OWNER.toUpperCase() });
   ok("§2 her own address in capitals goes too", t2.status === 200 && t2.body.sent === true, t2);
+  // FIX-68 item 3: while the send is held (no EIN, so the receipt line isn't true), the test is real and says so.
+  const tp = await api("POST", "/email-templates", tok, { starterKey: "person_receipt" });
+  const TID = tp.body && tp.body.template && tp.body.template.id, before4 = to(OWNER).length;
+  const t4 = await api("POST", `/email-templates/${TID}/test`, tok, {});
+  await settle();
+  ok("§2 a held email's test goes, and says both: it went to her, and the email itself is held and why", t4.status === 200 && t4.body.sent === true && to(OWNER).length === before4 + 1
+    && /^A real test went to /.test(t4.body.sentence) && /still held\. .*isn't true/.test(t4.body.sentence), t4);
+  state.noId = true;   // the email service answers 200 and takes nothing
+  const t5 = await api("POST", `/email-templates/${TID}/test`, tok, {}), t5c = await api("POST", `/campaigns/${CID}/test`, tok, {});
+  state.noId = false;
+  ok("§2 no message id from the email service is not a send, on an email or a campaign", [t5, t5c].every(r => r.status === 502 && r.body.sent !== true && /did not take the test/.test(r.body.sentence || "")), [t5, t5c]);
   await q(`UPDATE orgs SET is_demo_org=true WHERE id=$1`, [ORG]);
   await settle(5100);
   const t3 = await api("POST", `/campaigns/${CID}/test`, tok, {});

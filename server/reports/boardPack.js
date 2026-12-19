@@ -67,7 +67,8 @@ async function renderBoardPackPdf(pack) {
   }
 
   // ── the cover band, on page one only ──
-  if (logo) { try { doc.image(logo, PW - L - 60, 46, { fit: [60, 46] }); } catch { /* a logo that will not draw costs the logo, not the pack */ } }
+  doc.font("Helvetica-Bold").fontSize(23);
+  require("../shared/pdfLogo").drawLogoRight(doc, logo, { right: PW - L, y: 46, nameRight: L + Math.min(W - 90, doc.widthOfString(pack.title || "")), maxH: 46 });
   doc.font("Helvetica-Bold").fontSize(11).fillColor(GREY).text(pack.orgName, L, 50, { width: W - 90 });
   doc.font("Helvetica-Bold").fontSize(23).fillColor(INK).text(pack.title, L, doc.y + 6, { width: W - 90 });
   doc.font("Helvetica").fontSize(11).fillColor(GREY)

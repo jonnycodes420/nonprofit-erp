@@ -690,6 +690,7 @@ const PARAM_EXEMPT = [
   // shared/stockPhotos.js, never a row id. "use" stores that photo for the
   // token's own org (assetStore, content-addressed per org); the thumbnail is
   // a bundled file with no org at all.
+  [/^\/email-templates\/starters\/:key\/picture$/, "param is a starter's key from the bundled catalog, not a row id; the brand it wears is the token's org (FIX-68)"],
   [/^\/stock-photos\/(thumb\/)?:id(\/use)?$/, "param is a STOCK PHOTO id from a fixed bundled catalog, not a row id; the org is the token's"],
   // FIX-2 A — the param is a SOURCE NAME from the fixed registry in
   // figureSources.js (gifts · givers · retention · …), never a row id. The org

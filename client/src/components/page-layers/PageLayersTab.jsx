@@ -3,8 +3,9 @@
 // The page editor's left pane, first tab: the page as a tree of sections and
 // their parts (shared/pageLayers.js reads it from the page). Drag a section to
 // reorder it; open or close a section; hide a section or a part (the eye); find
-// a layer by name. Parts that come from Brand (the logo, the footer, the tax
-// line) carry a lock: their words change in Brand, everywhere at once. Clicking
+// a layer by name. Parts that come from Brand (the logo, the tax line) wear a
+// "From Brand" tag (FIX-68: never a padlock): they change in Brand, everywhere at
+// once. A section that keeps its place says why when someone tries to drag it. Clicking
 // a row selects that layer, outlined on the page, with only its settings on the
 // right. The row drawing is the email's Layers tab's (DONOR-3), so the two
 // editors read alike.
@@ -18,7 +19,8 @@ import { useState, useMemo, Fragment } from "react";
 import { T } from "../shared";
 import { paneInput, paneNote } from "../email-builder/controls";
 import { LayerIcon } from "../LayerIcon";
-import { findLayers } from "../../../../shared/pageLayers.js";
+import { BrandTag } from "../BrandSheet";
+import { findLayers, staysSentence } from "../../../../shared/pageLayers.js";
 
 const DRAG = "application/x-steward-page-layer";
 const ICON = {
@@ -36,11 +38,13 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
   const [closed, setClosed] = useState(() => new Set());
   const [drag, setDrag] = useState(null);     // the section being dragged
   const [over, setOver] = useState(null);     // { id, after }
+  const [why, setWhy] = useState("");         // why a section didn't move
   const shown = useMemo(() => findLayers(tree, q), [tree, q]);
   const searching = !!q.trim();
   const movable = n => !readOnly && !n.fixed && !n.pin;
 
   const drop = (target, after) => {
+    if (drag && drag.id !== target.id && !movable(target)) setWhy(staysSentence(target));
     if (!drag || !movable(target) || drag.id === target.id) { setDrag(null); setOver(null); return; }
     // "After" the target is "before" the section that follows it in the page.
     const ids = tree.map(s => s.id);
@@ -57,16 +61,17 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
     const on = selected === n.id;
     const line = over && over.id === n.id;
     const canDrag = !isPart && movable(n);
+    const stays = !readOnly && !isPart && !canDrag;   // a try at dragging it says why it stays
     const canHide = !readOnly && n.hideable;
     const tid = layerTestId(n.name);
     return (
       <Fragment key={n.id}>
         <div role="treeitem" aria-selected={on} aria-expanded={kids.length ? open : undefined} aria-level={depth + 1}
           data-testid={"page-layer-" + tid} data-layer-id={n.id} data-hidden={dim ? "1" : undefined} data-locked={n.locked ? "1" : undefined}
-          draggable={canDrag}
-          onDragStart={e => { if (!canDrag) return; try { e.dataTransfer.setData(DRAG, n.id); e.dataTransfer.effectAllowed = "move"; } catch { /* older browser */ } setDrag(n); }}
+          draggable={canDrag || stays}
+          onDragStart={e => { setWhy(""); if (stays) { e.preventDefault(); setWhy(staysSentence(n)); return; } if (!canDrag) return; try { e.dataTransfer.setData(DRAG, n.id); e.dataTransfer.effectAllowed = "move"; } catch { /* older browser */ } setDrag(n); }}
           onDragEnd={() => { setDrag(null); setOver(null); }}
-          onDragOver={e => { if (!drag || isPart || !movable(n)) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); const after = e.clientY > r.top + r.height / 2; if (!over || over.id !== n.id || over.after !== after) setOver({ id: n.id, after }); }}
+          onDragOver={e => { if (!drag || isPart) return; e.preventDefault(); if (!movable(n)) { setOver(null); return; } const r = e.currentTarget.getBoundingClientRect(); const after = e.clientY > r.top + r.height / 2; if (!over || over.id !== n.id || over.after !== after) setOver({ id: n.id, after }); }}
           onDragLeave={() => { if (over && over.id === n.id) setOver(null); }}
           onDrop={e => { e.preventDefault(); if (!isPart) drop(n, over ? over.after : false); }}
           onClick={() => onSelect(n.id)}
@@ -82,11 +87,10 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
           ) : <span style={{ width: 12, flexShrink: 0 }} />}
           <span style={{ color: on ? T.green : T.ink3, lineHeight: 0 }}><LayerIcon name={iconOf(n)} /></span>
           <span style={{ fontWeight: isPart ? 500 : 600, flexShrink: 0 }}>{n.name}</span>
-          {n.brand && <span style={{ color: T.ink3 }}>from Brand</span>}
           {dim && n.hidden && <span style={{ color: T.ink3 }}>hidden</span>}
           {!dim && n.note && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.note}</span>}
           <span style={{ flex: 1 }} />
-          {n.locked && <span title="From Brand: changes everywhere at once" aria-label="Locked, from Brand" data-testid="page-layer-lock" style={{ color: T.gold, lineHeight: 0 }}><LayerIcon name="lock" size={13} /></span>}
+          {(n.brand || (n.locked && !(n.parts || []).length)) && <BrandTag />}
           {canDrag && <span aria-hidden="true" style={{ color: T.ink3, lineHeight: 0, opacity: 0.6 }}><LayerIcon name="grip" size={12} /></span>}
           {canHide && (
             <button type="button" aria-label={n.hidden ? `Show ${n.name}` : `Hide ${n.name}`} aria-pressed={!!n.hidden} data-testid={"page-layer-eye-" + tid}
@@ -111,7 +115,8 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
         {!shown.length && <div style={{ ...paneNote, padding: "8px 14px" }}>No layer is called “{q.trim()}”.</div>}
       </div>
       <div data-testid="page-layers-note" style={{ ...paneNote, padding: "12px 14px 4px", borderTop: "1px solid " + T.bg2, marginTop: 10 }}>
-        Drag to reorder. <b>Locked</b> layers come from Brand and change everywhere at once. A hidden layer stays here, dimmed, and is left off the page.
+        {why && <div role="status" data-testid="page-layers-why" style={{ color: T.ink, marginBottom: 6 }}>{why}</div>}
+        Drag to reorder. A layer <b>from Brand</b> changes on every page at once. A hidden layer stays here, dimmed, and is left off the page.
       </div>
     </div>
   );

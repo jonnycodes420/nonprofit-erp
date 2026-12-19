@@ -9,14 +9,18 @@
 //
 // Picking a look applies it to the page being edited (?page=<id>, from the
 // editor) and goes back there, or starts a new Draft page wearing it. An email
-// opens in Communications, never a copy here. A screen opens its own screen.
+// opens in Communications, never a copy here. Every card is a picture of the real thing
+// (PagePicture.jsx), and picking one opens it in its editor.
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { catalog, searchCatalog, sectionCounts, SECTIONS } from "../../../../shared/publicTemplates.js";
-import { card, eyebrow, inp, linkBtn, primaryBtn, quietBtn, post, put, said, LookThumb } from "./ppParts";
-import { openTarget } from "./YourPages";
+import { card, eyebrow, inp, linkBtn, quietBtn, post, put, said } from "./ppParts";
+import { PagePicture, EmailPicture } from "./PagePicture";
+import { askEventPage } from "../../lib/openEventPage";
+import DateInput from "../inputs/LazyDateInput";
 
+import { editPageHref } from "../../lib/appUrls";
 const BACK = "/app/publicpages?view=templates";
 
 function Chip({ on, onClick, children }) {
@@ -59,31 +63,33 @@ function SaveToFolder({ entry, folders, onSaved, isReadOnly }) {
   );
 }
 
-function LookCard({ entry, org, brand, photo, size, picking, onPick, folders, onFolderSaved, isReadOnly }) {
-  const headline = entry.title || org.headline || org.name;
+// One card for everything on offer (FIX-68, F12): a tall picture of the real page or email, what
+// kind it is, its name and one line. The picture and "Use this" both open it in its editor.
+function TemplateCard({ entry, picture, sample, brand, busy, onUse, folders, onFolderSaved, isReadOnly }) {
+  const [asking, setAsking] = useState(false);
+  const [ev, setEv] = useState({ name: "", date: "" });
+  const email = entry.kind === "email", asks = !!(entry.make && entry.make.event);
+  const use = () => (asks && !asking ? setAsking(true) : onUse(entry, ev));
+  const label = `${entry.name}, as ${email ? "it arrives" : "donors see it"}`;
+  const off = busy || isReadOnly, why = isReadOnly ? "Your role can read templates but not make one" : busy ? "Opening" : undefined;
   return (
-    <div data-template={entry.id} style={{ ...card, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-      <LookThumb look={entry.look} brand={brand.colours} photo={photo} headline={headline} orgName={org.name} logo={brand.logo} height={size} label={`${entry.name}, in your words`}/>
-      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{entry.name}</div>
+    <div data-template={entry.id} style={{ ...card, padding: 10, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+      <button type="button" data-testid="template-picture" aria-label={`Use ${entry.name}`} disabled={off} title={why} onClick={use}
+        style={{ position: "relative", display: "block", width: "100%", border: "none", background: "none", padding: 0, cursor: off ? "default" : "pointer", font: "inherit", textAlign: "left" }}>
+        {email ? <EmailPicture starterKey={entry.starterKey} ratio="43 / 50" label={label} /> : <PagePicture picture={picture} sample={sample} brand={brand} ratio="43 / 50" label={label} />}
+        <span style={{ position: "absolute", top: 8, left: 8, background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 99, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>{email ? "Email" : "Page"}</span>
+      </button>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginTop: 2 }}>{entry.name}</div>
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45, flex: 1 }}>{entry.blurb}</div>
+      {asking && (
+        <div style={{ display: "grid", gap: 6 }}>
+          <input style={{ ...inp, fontSize: 12.5 }} value={ev.name} maxLength={120} autoFocus onChange={e => setEv(v => ({ ...v, name: e.target.value }))} placeholder="What is the event called?" aria-label="Event name"/>
+          <DateInput style={{ ...inp, fontSize: 12.5 }} value={ev.date} onChange={e => setEv(v => ({ ...v, date: e.target.value }))} aria-label="Event date"/>
+        </div>
+      )}
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        {!isReadOnly && <button type="button" style={{ ...primaryBtn, opacity: picking ? 0.6 : 1 }} disabled={picking} title={picking ? "Making the page" : undefined} onClick={() => onPick(entry)}>{picking ? "Working…" : "Use this look"}</button>}
-        <SaveToFolder entry={entry} folders={folders} onSaved={onFolderSaved} isReadOnly={isReadOnly}/>
-      </div>
-    </div>
-  );
-}
-
-function ListCard({ entry, onOpen, busy, folders, onFolderSaved, isReadOnly }) {
-  return (
-    <div data-template={entry.id} style={{ ...card, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={eyebrow}>{entry.kind === "email" ? "Email" : "Page"}</div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{entry.name}</div>
-      <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45, flex: 1 }}>{entry.blurb}</div>
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <button type="button" style={{ ...quietBtn, opacity: busy ? 0.6 : 1 }} disabled={busy || (isReadOnly && entry.kind === "email")} title={isReadOnly && entry.kind === "email" ? "Your role can read templates but not make one" : busy ? "Opening" : undefined} onClick={() => onOpen(entry)}>
-          {entry.kind === "email" ? "Open in Communications" : "Open"}
-        </button>
+        {!isReadOnly && <button type="button" data-testid="template-use" style={{ ...linkBtn, fontSize: 13 }} disabled={busy || (asking && (!ev.name.trim() || !ev.date))}
+          title={busy ? "Opening" : asking && (!ev.name.trim() || !ev.date) ? "Add its name and date first" : undefined} onClick={use}>{busy ? "Opening…" : asking ? "Make its page" : "Use this"}</button>}
         <SaveToFolder entry={entry} folders={folders} onSaved={onFolderSaved} isReadOnly={isReadOnly}/>
       </div>
     </div>
@@ -139,7 +145,8 @@ function Folders({ folders, setFolders, current, onPick, isReadOnly }) {
 export default function TemplatesView({ data, brand, isReadOnly, onNavigate, editingPageId }) {
   const gp = (data && data.sample && data.sample.givingPage) || {};
   const org = { name: (data && data.org && data.org.name) || "", headline: gp.title || "" };
-  const photo = (gp.look && gp.look.hero && gp.look.hero.url) || null;
+  const photo = (gp.look && gp.look.hero) || null;
+  const screens = (data && data.screens) || {};
   const purposes = useMemo(() => (data && data.purposes) || [], [data]);
   const emails = useMemo(() => (data && data.emails) || [], [data]);
   const all = useMemo(() => catalog(purposes, emails), [purposes, emails]);
@@ -161,7 +168,10 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
   const more = looks.filter(e => !e.recommended && (!madeFor || e.madeFor === madeFor));
   const others = shown.filter(e => e.kind !== "look");
   const onFolderSaved = f => setFolders(fs => fs.map(x => (x.id === f.id ? f : x)));
-  const b = brand || {};
+  const mark = (gp.look && gp.look.mark) || {};
+  const b = useMemo(() => ({ ...(brand || {}), name: org.name, town: mark.town || "" }), [brand, org.name, mark.town]);
+  const own = (gp.look && gp.look.lede) || gp.story || "";
+  const pictures = useMemo(() => Object.fromEntries(all.filter(e => e.kind === "look").map(e => [e.id, { look: e.look, headline: e.title || org.headline || org.name, lede: e.story || own, cta: "Give now", photo, starter: !!e.title }])), [all, org.headline, org.name, own, photo]);
 
   // A look applied to the page being edited, or a new Draft page wearing it.
   // Only the look changes: the page's words, fund, amounts and photos stay.
@@ -176,22 +186,34 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
       } else {
         await put(`/giving-pages/${encodeURIComponent(id)}/page/settings`, { settings: { design: { look: entry.look } } });
       }
-      window.location.href = `/portal-editor?page=${encodeURIComponent(id)}`;
+      window.location.href = editPageHref("page=" + encodeURIComponent(id), BACK);
     } catch (e) { setErr(said(e, "The look could not be applied.")); setBusy(""); }
   };
-  const openEntry = async entry => {
-    if (entry.kind === "screen") { openTarget(entry.open, onNavigate); return; }
-    // An email opens in Communications: the org's own copy of the starter.
+  const openEntry = async (entry, ev) => {
+    if (entry.kind === "look") return pick(entry);
     setBusy(entry.id); setErr("");
     try {
+      if (entry.kind === "screen") {
+        const sc = screens[entry.id] || {};
+        if (sc.edit) { window.location.href = sc.edit; return; }   // she has this page: its own editor
+        if (entry.make.event) {
+          const made = await post("/events", { name: ev.name.trim(), date: ev.date, eventType: "community" });
+          askEventPage(made.id); onNavigate("events", { eventId: made.id }); return;
+        }
+        const made = await post("/giving-pages", entry.make);
+        window.location.href = `/portal-editor?page=${encodeURIComponent(made.id)}&back=${encodeURIComponent(BACK)}`; return;
+      }
+      // An email opens in Communications: the org's own copy of the starter.
       const r = await post("/email-templates", { starterKey: entry.starterKey });
       const id = (r && r.template && r.template.id) || (r && r.id);
       onNavigate("communications", { subtab: "templates", templateId: id, back: BACK });
-    } catch (e) { setErr(said(e, "The email could not be opened.")); }
+    } catch (e) { setErr(said(e, entry.kind === "email" ? "The email could not be opened." : "The page could not be made.")); }
     setBusy("");
   };
 
-  const grid = min => ({ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 12 });
+  const grid = () => ({ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(200px, 100%), 1fr))", gap: 14 });
+  const one = e => <TemplateCard key={e.id} entry={e} picture={e.kind === "look" ? pictures[e.id] : (screens[e.id] || {}).picture} sample={e.kind === "look" ? data.sample : null} brand={b}
+    busy={busy === e.id} onUse={openEntry} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>;
   const showFilters = looks.length > 0 || (!q && !folder && section === "giving");
   return (
     <div data-testid="pp-templates" className="pp-templates" style={{ display: "grid", gridTemplateColumns: "minmax(200px, 240px) minmax(0, 1fr)", gap: 20 }}>
@@ -226,22 +248,22 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
         {recommended.length > 0 && (
           <div style={{ marginBottom: 22 }} data-testid="pp-recommended">
             <h2 style={{ fontSize: 17, fontWeight: 700, color: T.ink, margin: "0 0 10px" }}>Recommended for {org.name || "you"}</h2>
-            <div style={grid(230)}>
-              {recommended.map(e => <LookCard key={e.id} entry={e} org={org} brand={b} photo={photo} size={170} picking={busy === e.id} onPick={pick} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>)}
+            <div style={grid()}>
+              {recommended.map(one)}
             </div>
           </div>
         )}
         {more.length > 0 && (
           <div style={{ marginBottom: 22 }} data-testid="pp-more-looks">
             <h2 style={{ fontSize: 17, fontWeight: 700, color: T.ink, margin: "0 0 10px" }}>More looks</h2>
-            <div style={grid(190)}>
-              {more.map(e => <LookCard key={e.id} entry={e} org={org} brand={b} photo={photo} size={120} picking={busy === e.id} onPick={pick} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>)}
+            <div style={grid()}>
+              {more.map(one)}
             </div>
           </div>
         )}
         {others.length > 0 && (
-          <div style={grid(220)}>
-            {others.map(e => <ListCard key={e.id} entry={e} onOpen={openEntry} busy={busy === e.id} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly}/>)}
+          <div style={grid()}>
+            {others.map(one)}
           </div>
         )}
         {shown.length === 0 && <div style={{ ...card, fontSize: 14, color: T.ink3 }}>{folder ? "This folder is empty. Save a template to it from its card." : "Nothing matches. Try fewer words."}</div>}

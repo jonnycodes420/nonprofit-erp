@@ -207,7 +207,7 @@ async function main() {
           // §editor: the other screens in docs/fix-39/edit-everywhere.md
           for (const [where, url] of [["Fundraising pages", "/app/fundraising?fr=pages"], ["Journeys", "/app/journeys?journey=ct_b72_emails"]]) {
             await page.goto(b.APP + url, { waitUntil: "domcontentloaded" }); await settle(page);
-            const btns = page.locator('[data-testid="edit-in-editor"], [data-edit-in-editor]');
+            const btns = page.locator('[data-testid="edit-in-editor"], [data-edit-in-editor], [data-testid="page-card-edit"]');
             const n2 = await btns.count();
             ok(`§editor ${where} shows Edit in editor`, n2 > 0, n2);
             if (!n2) continue;

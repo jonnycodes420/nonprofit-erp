@@ -11,7 +11,7 @@
 //   · the footer's tax status only when the legal name, a real EIN and the
 //     receipt address are all on file (shared/receiptsReady.js, the rule
 //     shared/lookTruth.js taxReady reads);
-//   · a page with no photograph shows the look's calm gradient, never a stock face.
+//   · every photo the panel lists is drawn, one of Steward's included (FIX-68); a slot with none shows the look's calm gradient.
 //
 // It reads one org row (lookOrg) and writes strings; it changes nothing.
 "use strict";
@@ -115,7 +115,7 @@ html,body{margin:0}
 .lk-eyebrow{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:var(--lk-acc);overflow-wrap:anywhere}
 .lk-label{display:block;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--lk-muted);margin:0 0 6px}
 .lk-mark{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none}
-.lk-mark img{display:block;height:44px;width:auto;max-width:200px;object-fit:contain}
+.lk-mark img{display:block;height:44px;width:auto;max-width:min(300px,62vw);object-fit:contain}
 .lk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .lk-word{font-family:var(--lk-serif);font-size:1.15rem;line-height:1.15;color:var(--lk-text);overflow-wrap:anywhere}
 .lk-word small{display:block;font-family:'DM Sans',sans-serif;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--lk-muted);margin-top:3px}

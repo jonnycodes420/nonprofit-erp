@@ -18,6 +18,7 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const SPH = require("../shared/startPhotos");   // FIX-68: the photo a page is known by, and the photos a slot starts with
 const PF = require("../shared/publicFacts");   // Core's org record, funds and photo library
 
 const routers = { r1: express.Router() };
@@ -42,22 +43,16 @@ const { query, run, wrap, requireAuth, requireAdmin, checkWriteAccess, actor, pu
 const readers = () => (typeof ctx.publicPagesReaders === "function" ? ctx.publicPagesReaders() : {});
 const app = routers.r1;
 const FS = () => require("../figures");
-const PL = require("./pageLive");
 const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6
 const GPE = require("./givingPageEdit");
 const cents = require("../money/cents");
+const PC = require("./pageCards");   // FIX-68
 
 async function figureOf(orgId, source, label, measure, sentence) {
   const v = await FS().figureValue(orgId, source).catch(() => ({ value: 0 }));
   return { label, value: Number(v.value) || 0, measure, source, sentence: sentence || null };
 }
 
-// A page row's thumbnail: its own cover, never a stock photo (the row would
-// show a stranger as if they were the org's).
-const thumbOf = r => {
-  const meta = r.image_meta && typeof r.image_meta === "object" ? r.image_meta : {};
-  return r.image_url && meta.stock !== true ? { url: r.image_url, fx: meta.fx ?? 0.5, fy: meta.fy ?? 0.5 } : null;
-};
 const lookOf = r => (r.design && typeof r.design === "object" ? r.design.look : null) || "classic";
 
 // ── YOUR PAGES ───────────────────────────────────────────────────────────
@@ -69,8 +64,8 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
   const site = publicAppUrl();
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK: whether a page has ended is the org's own day
   const pages = await query(
-    `SELECT gp.id, gp.slug, gp.title, gp.status, gp.page_kind, gp.p2p_enabled, gp.image_url, gp.image_meta, gp.design,
-            gp.published_at, gp.updated_at, gp.campaign_id, gp.goal_amount, gp.show_goal, gp.fund_id, to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on, gp.created_by_name,
+    `SELECT gp.id, gp.slug, gp.title, gp.status, gp.page_kind, gp.p2p_enabled, gp.story, gp.draft_settings, ${SPH.THUMB_COLS("gp")}, gp.design,
+            gp.updated_at, gp.campaign_id, gp.goal_amount, gp.show_goal, gp.fund_id, to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on, gp.created_by_name,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.giving_page_id = gp.id AND pf.org_id = gp.org_id AND pf.status = 'active') AS fundraisers
        FROM giving_pages gp
       WHERE gp.org_id = ? AND gp.status <> 'archived'
@@ -85,27 +80,17 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
   for (const r of pages) { r.fund_name = r.fund_id ? funds[String(r.fund_id)] || null : null; r.campaign_name = r.campaign_id ? campaigns[r.campaign_id] || null : null; }
   const offThanks = k => thanks[k] || { on: false, templateId: null, starterKey: null, label: "Thank-you email: off" };
 
-  const kindOf = r => {
-    const k = r.page_kind || "give";
-    if (k === "volunteer") return "volunteers";
-    if (k === "membership") return "membership";
-    return r.p2p_enabled === true ? "p2p" : "giving";
-  };
-  const statusOf = (r, kind) => {
-    if (r.ends_on && r.ends_on < today) return "ended";
-    if (kind === "giving" || kind === "p2p") return PL.isLivePage(r, org) ? "live" : "draft";
-    return r.status === "active" && r.published_at ? "live" : "draft";
-  };
-  const STATUS_WORDS = { live: "Live", draft: "Draft", ended: "Ended" };
+  const kindOf = PC.kindOf, STATUS_WORDS = PC.STATUS_WORDS;   // FIX-68: one state for a page, on every screen that names it
+  const levels = R.membership ? await R.membership(orgId).catch(() => null) : null;
 
   const rowsBy = { giving: [], membership: [], volunteers: [], events: [], p2p: [] };
   await Promise.all(pages.map(async r => {
     const kind = kindOf(r);
-    const status = statusOf(r, kind);
+    const st = PC.stateOf(r, org, { today, levels: levels ? levels.forSale : null }), status = st.status;
     const look = lookOf(r);
     const base = {
-      id: r.id, kind, title: r.title, status, statusWords: STATUS_WORDS[status], look,
-      lookLabel: (L.LOOKS[L.normalizeLook(look)] || {}).label || "Classic", thumb: thumbOf(r),
+      id: r.id, kind, title: r.title, status, statusWords: st.statusWords, why: st.why, look, picture: PC.pictureOf(r),
+      lookLabel: (L.LOOKS[L.normalizeLook(look)] || {}).label || "Classic", thumb: SPH.pageThumb(r),
       edit: `/portal-editor?page=${encodeURIComponent(r.id)}`,
       thankYou: offThanks(kind),
     };
@@ -118,7 +103,7 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
       const path = `/membership-page/${slug}/${encodeURIComponent(r.slug)}`;
       Object.assign(base, { preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "members", params: { status: "active" } }, "active members", "count"),
-        note: status === "draft" ? "Not published yet" : "Your active members, across every level" });
+        note: status === "draft" ? "Not published yet" : status === "waiting" ? st.why : "Your active members, across every level" });
     } else {
       const path = `/give/${slug}/${encodeURIComponent(r.slug)}`;
       // FIX-70 item 6: the figure is what came through this page; the note says what its public bar shows, goal and all.
@@ -127,7 +112,7 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
         pr.showBar ? `its bar shows ${usd(pr.raised)} of ${usd(pr.goal)}` : ""].filter(Boolean).join(" · ").replace(/^its/, "Its");
       Object.assign(base, { preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "page-raised", params: { gpage: r.id } }, pr.basis === "campaign" ? "raised through this page" : "raised", "money"),
-        note: [status === "draft" ? (orgTakesGifts(org) ? "Not published yet" : "Connect payments to go live") : linked,
+        note: [status === "draft" ? (orgTakesGifts(org) ? "Not published yet" : "Connect payments to go live") : status === "waiting" ? st.why : linked,
                kind === "p2p" ? `${r.fundraisers} ${r.fundraisers === 1 ? "fundraiser" : "fundraisers"}` : "",
                r.created_by_name && r.status === "draft" ? `Made by ${r.created_by_name}` : ""].filter(Boolean).join(" · ") });
     }
@@ -136,34 +121,35 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
 
   // The org's own membership page (/give/<org>?memberships) when no membership
   // page was built: a row while a level is for sale.
-  if (!rowsBy.membership.length && R.membership) {
-    const m = await R.membership(orgId).catch(() => null);
-    if (m && m.levels > 0) {
+  if (!rowsBy.membership.length && levels) {
+    const m = levels;
+    if (m.levels > 0) {
+      const lp = PC.levelsPage(m, org, (org && org.org_slug) || "");
       const path = `/give/${slug}?memberships`;
       rowsBy.membership.push({ id: "membership-levels", kind: "membership", title: "Become a member",
-        status: m.forSale > 0 ? "live" : "draft", statusWords: m.forSale > 0 ? "Live" : "Draft", look: "classic", lookLabel: "Classic", thumb: null,
+        status: lp.status, statusWords: lp.statusWords, why: lp.why, look: "classic", lookLabel: "Classic", thumb: null,
+        picture: { look: "classic", headline: "Become a member", lede: "", cta: "Join", photo: null },
         edit: "/app/memberships", preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "members", params: { status: "active" } }, "active members", "count"),
-        note: m.forSale > 0 ? `${m.forSale} ${m.forSale === 1 ? "level" : "levels"} for sale` : "No level is for sale, so the page is closed",
+        note: lp.why ? lp.why : m.forSale > 0 ? `${m.forSale} ${m.forSale === 1 ? "level" : "levels"} for sale` : "No level is for sale, so the page is closed",
         thankYou: offThanks("membership") });
     }
   }
   if (R.events) {
     const DD = await import("../../shared/displayDate.js");
-    const evs = await R.events(orgId).catch(() => []);
+    const evs = (await (R.eventCards || R.events)(orgId).catch(() => [])).filter(e => e.public_slug);
     for (const e of evs) {
       const path = `/e/${encodeURIComponent(e.public_slug)}`;
-      const ended = e.date && e.date < today;
-      const status = e.status === "cancelled" || ended ? "ended" : "live";
-      rowsBy.events.push({ id: e.id, kind: "events", title: e.name, status, statusWords: STATUS_WORDS[status], look: "classic", lookLabel: "Classic", thumb: null,
-        edit: `/app/events?event=${encodeURIComponent(e.id)}`, preview: path, link: site + path, date: e.date, dateWords: e.date ? DD.displayDate(e.date) : "",
+      const c = PC.eventCard(e, org, today), status = c.status;
+      rowsBy.events.push({ id: e.id, kind: "events", title: e.name, status, statusWords: c.statusWords, why: c.why, look: L.normalizeLook(e.look), lookLabel: L.LOOKS[L.normalizeLook(e.look)].label, thumb: e.hero_image_url ? { url: e.hero_image_url, ...(e.hero_meta || {}) } : null,
+        picture: c.picture, edit: c.edit, preview: path, link: site + path, date: e.date, dateWords: e.date ? DD.displayDate(e.date) : "",
         figure: await figureOf(orgId, { key: "event-registered", params: { event: e.id } }, "registered", "count"),
         note: [e.date ? `On ${DD.displayDate(e.date)}` : "", e.status === "cancelled" ? "Cancelled" : "", e.capacity ? `${e.capacity} places` : ""].filter(Boolean).join(" · "),
         thankYou: offThanks("events") });
     }
   }
   // Live first, then by the row's figure, largest first; ties by name.
-  const RANK = { live: 0, draft: 1, ended: 2 };
+  const RANK = { live: 0, waiting: 1, draft: 2, ended: 3 };
   for (const k of Object.keys(rowsBy)) rowsBy[k].sort((a, b) => (RANK[a.status] - RANK[b.status]) || (b.figure.value - a.figure.value) || a.title.localeCompare(b.title));
 
   const tabs = TABS.map(t => ({ ...t, count: rowsBy[t.key].length, rows: rowsBy[t.key], sentence: decision(t.key, rowsBy[t.key], org) }));
@@ -245,25 +231,30 @@ app.get("/public-pages/templates", requireAuth, wrap(async (req, res) => {
     const pages = await query(gpPageSql("gp.org_id = ? AND COALESCE(gp.page_kind,'give') = 'give' AND gp.status <> 'archived'") + " ORDER BY (gp.p2p_enabled IS NOT TRUE) DESC, (COALESCE(gp.image_meta->>'stock','') <> 'true' AND COALESCE(gp.image_url,'') <> '') DESC, (gp.status = 'active') DESC, raised_amount DESC, gp.created_at DESC LIMIT 1", [orgId]);
     const page = pages[0] || { id: null, slug: "", title: `Give to ${orgRow.name}`, story: orgRow.mission || "", image_url: "", design: {}, goal_amount: null, raised_amount: 0, show_goal: false, form_config: null };
     sample = await givingPagePublicPayload(orgRow, page, {}, { editing: true });
-    // The Recommended looks are drawn with the org's own photos: the page's,
-    // then its library's (never a stock photo), so a look's tiles are its own.
+    // Every look is drawn with a full set of photos: the page's, then its library's,
+    // then Steward's from the org's mission group (named, never stored, on a GET).
     const lk = sample && sample.givingPage && sample.givingPage.look;
     if (lk) {
-      const have = new Set([lk.hero && lk.hero.url, ...lk.photos.map(p => p.url)].filter(Boolean));
-      const lib = await PF.libraryPhotos(orgId, 12);
-      for (const m of lib) {
-        const url = m.url;
-        if (have.has(url)) continue;
-        if (!lk.hero) lk.hero = { url, alt: m.alt || "", fx: 0.5, fy: 0.5 };
-        else if (lk.photos.length < 4) lk.photos.push({ url, alt: m.alt || "", fx: 0.5, fy: 0.5 });
-        have.add(url);
-      }
+      const need = (lk.hero ? 0 : 1) + Math.max(0, 5 - lk.photos.length);
+      const more = need ? await SPH.pickStartPhotos(orgId, page.id || orgId, need, { base: `${req.protocol}://${req.get("host")}`, skip: [lk.hero && lk.hero.url, ...lk.photos.map(p => p.url)] }) : [];
+      if (!lk.hero) lk.hero = more.shift() || null;
+      lk.photos = [...lk.photos, ...more];
     }
   }
   const folders = await query("SELECT id, name, items FROM template_folders WHERE org_id = ? ORDER BY created_at, id", [orgId]);
   const RD = readers();
   const emails = RD.emailStarters ? await RD.emailStarters() : [];
-  res.json({ emails, org: { name: orgRow ? (orgRow.donor_facing_name || orgRow.name) : "", slug: orgRow ? orgRow.org_slug : "" },
+  // FIX-68 (F12): the pages made on their own screens are pictures too. One she has is drawn
+  // as it is; one she hasn't is drawn as picking it will make it, in the look and words it starts with.
+  const lkS = (sample && sample.givingPage && sample.givingPage.look) || {}, photoAt = i => [lkS.hero, ...(lkS.photos || [])].filter(Boolean)[i] || lkS.hero || null;
+  const P = await templatesMod(), screens = {};
+  const have = await query(`SELECT DISTINCT ON (gp.page_kind) gp.id, ${PC.PICTURE_COLS("gp")} FROM giving_pages gp WHERE gp.org_id = ? AND gp.status <> 'archived' AND gp.page_kind IN ('volunteer','membership') ORDER BY gp.page_kind, gp.published_at DESC NULLS LAST, gp.created_at DESC`, [orgId]);
+  for (const [i, s] of P.SCREENS.entries()) {
+    const own = have.find(r => r.page_kind === s.make.page_kind);
+    const pic = own ? PC.pictureOf(own) : null;
+    screens[s.id] = { edit: own ? `/portal-editor?page=${encodeURIComponent(own.id)}` : null, picture: pic ? { ...pic, photo: pic.photo || photoAt(i + 1) } : { ...s.picture, photo: photoAt(i + 1) } };
+  }
+  res.json({ emails, screens, org: { name: orgRow ? (orgRow.donor_facing_name || orgRow.name) : "", slug: orgRow ? orgRow.org_slug : "" },
     sample, purposes, folders: folders.map(f => ({ id: f.id, name: f.name, items: Array.isArray(f.items) ? f.items : [] })) });
 }));
 
@@ -334,6 +325,7 @@ async function brandOut(orgId) {
     return r.image_url === url || [d, dd].some(x => Array.isArray(x.photos) && x.photos.some(ph => ph && ph.url === url));
   }).length;
   return {
+    orgName: (o && o.name) || "",
     logo: (o && (o.logo_url || o.ps_logo_data || o.logo_data)) || null,
     logoLight: (o && o.logo_light_url) || null,
     colours,
@@ -350,7 +342,7 @@ async function brandOut(orgId) {
 }
 
 app.get("/public-pages/brand", requireAuth, wrap(async (req, res) => {
-  res.json(await brandOut(req.user.orgId));
+  res.json({ ...(await brandOut(req.user.orgId)), canEdit: req.user.role === "admin" });
 }));
 
 const DATA_IMAGE = /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,(.+)$/s;
@@ -402,7 +394,7 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
     if (st.error) { errors.push({ field: key, message: st.error }); continue; }
     await run(`UPDATE portal_settings SET ${col} = ? WHERE org_id = ?`, [st.url, orgId]);
   }
-  const out = await brandOut(orgId);
+  const out = { ...(await brandOut(orgId)), canEdit: true };
   if (errors.length) return res.status(400).json({ ...out, error: errors[0].message, errors });
   res.json(out);
 }));

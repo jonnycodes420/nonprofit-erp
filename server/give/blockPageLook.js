@@ -5,7 +5,7 @@
 // the look is Evening, Morning, Editorial or Bold, its public read (and the
 // editor's preview of its draft) carries `look`, built by the very function a
 // giving page's is (server/give/lookPayload.js): the org's colours after the
-// contrast check, its mark, its photos (never a stock one) and the truth of
+// contrast check, its mark, its photos (one of Steward's included, FIX-68) and the truth of
 // the tax line. Classic (no look) carries nothing, and the page draws exactly
 // as it did before.
 //

@@ -5,9 +5,10 @@
 // (perf-app FIRST_KB). Until it arrives nobody has typed yet, so a way out simply closes; Escape is still answered
 // only by the topmost dialog, so a dialog over a dialog closes alone.
 import { useEffect, useRef } from "react";
+import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 let guardModule = null;
-const loadModalGuard = () => (guardModule = guardModule || import("./modalGuard"));
+const loadModalGuard = () => (guardModule = guardModule || quietly(() => import("./modalGuard")));
 
 const isTopDialog = el => {
   const all = typeof document === "undefined" ? [] : document.querySelectorAll(".modal-sheet-inner");
@@ -23,7 +24,7 @@ export function useModalGuard({ dialogRef, onCloseRef, dirtyRef }) {
     let live = true;
     loadModalGuard().then(m => {
       if (live) loaded.current = m.makeModalGuard({ box: () => dialogRef.current, onClose: () => onCloseRef.current, dirty: () => dirtyRef.current });
-    });
+    }).catch(() => { guardModule = null; });   // FIX-68: gone with a Ship: the dialog still opens and closes, unguarded
     return () => { live = false; loaded.current?.stop?.(); };   // FIX-66 item 5: the dialog's draft watch (lib/modalGuard.js)
   }, []);
   return handle.current;

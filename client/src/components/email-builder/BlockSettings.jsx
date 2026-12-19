@@ -12,6 +12,7 @@ import { claimsOf, blockHint } from "../../../../shared/pastGiving.js";   // FLO
 import { BUTTON_ACTION_LABEL } from "../../../../shared/emailBlocks.js";
 import { LIMITS } from "../../../../shared/emailBlockStyle.js";
 import { Sec, Row, Slider, Segmented, Switch, Swatches, paneInput, paneBtn, paneNote } from "./controls";
+import { EditBrandButton, LawTag } from "../BrandSheet";   // FIX-68
 import { MoreSettings } from "./MoreSettings";   // BUILDER-2B: Columns, Box, Social, Code
 
 const BUTTON_ACTIONS = Object.entries(BUTTON_ACTION_LABEL).map(([id, label]) => ({ id, label }));
@@ -122,17 +123,28 @@ function SignaturePicture({ b, set }) {
 
 // b: the block. set(patch, tag) → null or a sentence. setStyle(patch, tag).
 // pick(kind, onPick): the photo or media picker. brand: the swatches.
-export function BlockSettings({ b, set, setStyle, pick, events = [], pages = [], brand = {}, fieldLabel = k => k, onOpenBrand, onFieldsTab, role = null }) {
+export function BlockSettings({ b, set, setStyle, pick, events = [], pages = [], brand = {}, fieldLabel = k => k, onOpenBrand, onBrand, onFieldsTab, role = null }) {
   const st = b.style || {};
   const typed = <Sec><div style={paneNote}>Type its words in the email.</div></Sec>;
   switch (b.type) {
-    case "header": return <Sec title="Logo"><div style={paneNote}>Your logo and name, from Brand, so it matches every email.</div>
-      {onOpenBrand && <button type="button" style={{ ...paneBtn, marginTop: 8 }} onClick={onOpenBrand}>Open Brand</button>}</Sec>;
-    case "footer": return <Sec title="Footer"><div style={paneNote}>Your legal name, mailing address and an unsubscribe link. Always included, so it can't be removed.</div></Sec>;
+    case "header": return <Sec title="Logo"><div style={paneNote}>This comes from Brand, so it changes in every email and on every page at once.</div>
+      <div style={{ marginTop: 8 }}><EditBrandButton field="logo" onChanged={onBrand} /></div></Sec>;
+    // FIX-68: the footer's words are hers; only the address and the unsubscribe link are the law's.
+    case "footer": return <>
+      <Sec title="Footer words" testid="footer-words">
+        <textarea aria-label="Footer words" data-testid="footer-text" style={{ ...paneInput, minHeight: 64, resize: "vertical", lineHeight: 1.45 }} maxLength={600} value={b.text || ""}
+          placeholder="For example, your office hours, a phone number or your motto" onChange={e => set({ text: e.target.value || undefined }, "text")} />
+        <div style={{ ...paneNote, marginTop: 6 }}>Printed above the address, in this email only. Leave it empty and nothing is printed.</div>
+      </Sec>
+      <Sec title="Always at the foot" testid="footer-law">
+        {[["Mailing address", "From Settings, Tax receipts."], ["Unsubscribe link", "Each person gets their own."]].map(([n, says]) => (
+          <div key={n} style={{ marginBottom: 8 }}><div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: T.ink }}><span>{n}</span><LawTag /></div><div style={paneNote}>{says}</div></div>))}
+      </Sec></>;
     case "hero": return <>{typed}<Sec title="Photo"><PhotoChoice value={b.image} alt={b.alt} pick={pick} onChange={({ src, alt }) => set({ image: src, alt }, "photo")} /></Sec>
       <AltField value={b.alt} needed={!!b.image} onChange={v => set({ alt: v }, "alt")} /><HeroFirstGift b={b} set={set} /></>;
     case "richtext": {
-      if (b.locked) return <Sec><div style={paneNote} data-testid="email-locked-block">Your tax lines, from your brand kit. This email must carry them, so this block can't be removed or changed.</div></Sec>;
+      if (b.locked) return <Sec><div style={paneNote} data-testid="email-locked-block">These are your tax lines, from Brand. A receipt has to carry them, so they can't be removed.</div>
+        <div style={{ marginTop: 8 }}><EditBrandButton field="tax" onChanged={onBrand} /></div></Sec>;
       const used = tokensIn(wordsOf(b));
       return <>
         <Sec title="Text" testid="block-text">

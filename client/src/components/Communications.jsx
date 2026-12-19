@@ -1678,7 +1678,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                 {/* The org's band and logo, because this is THEIR email. */}
                 <div style={{ background: brand?.band || T.greenDk, color: brand?.bandFg || T.white, borderRadius: 10, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, minHeight: 20 }}>
                   {brand?.logo
-                    ? <img src={brand.logo} alt="" style={{ height: 22, maxWidth: 110, objectFit: "contain" }} />
+                    ? <img src={brand.logo} alt="" style={{ height: 32, maxWidth: 170, objectFit: "contain" }} />
                     : <span style={{ fontFamily: "'DM Serif Display',serif", fontSize: 15 }}>{brand?.displayName || previewOrgName}</span>}
                 </div>
                 <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 21, color: T.ink, lineHeight: 1.2 }}>{tpl.label}</div>

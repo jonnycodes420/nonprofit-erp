@@ -125,7 +125,7 @@ export function AddVideoForm({ onAdded, onCancel }) {
 // One tile: the picture (or a plain panel when a video has none), the title,
 // and the words that describe it.
 export function MediaThumb({ item, height = 120 }) {
-  const src = item.thumbUrl ? resolveAssetUrl(item.thumbUrl) : null;
+  const src = item.thumbUrl ? resolveAssetUrl(item.thumbUrl, 640) : null;
   return src
     ? <img src={src} alt={item.alt || item.title || ""} loading="lazy" style={{ width: "100%", height, objectFit: "cover", display: "block", borderRadius: 8, background: T.bg2 }} />
     : <div style={{ width: "100%", height, borderRadius: 8, background: T.bg2, color: T.ink3, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, textAlign: "center", padding: 8, boxSizing: "border-box" }}>

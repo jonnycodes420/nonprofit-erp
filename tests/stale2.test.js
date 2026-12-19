@@ -33,6 +33,11 @@
 //   §5 Settings → Trash: Empty trash takes the row, the sentence and "Trash (n)", no reload
 //   §6 a chunk gone with a deploy reopens the page once ("Steward was just updated.
 //      Reopening…"); gone again at once, the error shows with Reload and nothing loops
+//      FIX-68 item 4 (Jonathan, after a Ship: "sent back to Home, or nothing happened, and the second press
+//      worked"): a chunk nobody waited for never reopens the page over her press; a press a reopening did
+//      swallow is asked for by name; a tab she comes back to after a Ship is already on the new build;
+//      an address this build does not know opens on the new build, once, and only then Home, reported.
+//      Red on main 28fa45cac: 1 reload and no dialog, no notice, 0 reloads, Home with no second look.
 //
 // FRESH-2 (Jarvis's mega sweep, 25 Nov: "list and count surfaces do not re-read"):
 //   §E the screen census (static, tests/lib/surfaceCensus.js): every list and count surface in
@@ -702,6 +707,19 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     ok("§10 after a gift, the rail says Lifetime giving $75, with no reload", st < 300 && moved, { status: st, rail: await text(rail) });
   });
 
+  // FIX-68: a signed-in tab whose chunks named in `re` are a 404 once `gone`, and whose host names another
+  // build once `shipped` (GET /app.html, which lib/shipWatch.js reads).
+  const tab6 = async re => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+    await ctx.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+      [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
+    const t = { ctx, page: await ctx.newPage(), loads: 0, missed: 0, gone: false, shipped: false };
+    await t.page.route(u => re.test(u.pathname), r => { if (!t.gone) return r.continue(); t.missed++; return r.fulfill({ status: 404, contentType: "text/plain", body: "Not found" }); });
+    await t.page.route(u => u.pathname === "/app.html", r => (t.shipped ? r.fulfill({ contentType: "text/html", body: '<script src="/assets/main-shipped1.js"></script>' }) : r.continue()));
+    t.page.on("request", r => { if (r.isNavigationRequest() && r.frame() === t.page.mainFrame()) { t.loads++; t.gone = false; } });
+    return t;
+  };
+
   // ── §6 · A CHUNK GONE WITH A DEPLOY REOPENS THE PAGE ONCE ─────────────────
   // After a deploy the open page's own chunks still load (they came with it) and every chunk it has
   // not asked for yet is gone. The route answers those as the host does once the old file is gone;
@@ -742,6 +760,51 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   const reloadBtn = await page6.getByRole("button", { name: "Reload" }).count();
   ok("§6 gone again within the minute: no second reopen, the error with a Reload button", blocked > b1 && loads6 === l1 && reloadBtn >= 1, { blocked: blocked - b1, loads: loads6 - l1, reloadBtn });
   await ctx6.close();
+
+  // ── §6b · FIX-68 item 4: THE FIRST PRESS AFTER A SHIP ──
+  for (const f of [
+    async () => {   // the dialog's typing guard is gone: the dialog she pressed for still opens, no reload
+      const t = await tab6(/\/(modalGuard|formDraft|vercelBeacons)-/);
+      await t.page.goto(`${APP}/app/fundraising?fr=pages`, { waitUntil: "networkidle", timeout: 60000 });
+      const b = t.page.locator('button:has-text("New giving page")').first(); await b.waitFor({ timeout: 30000 });
+      const l = t.loads; t.gone = true; await b.click();
+      await t.page.waitForTimeout(3000);
+      const open = await t.page.locator('[data-testid="new-page-title"]').count();
+      ok("§6b a background chunk gone with a Ship: the first press opens its dialog, with no reload", t.missed >= 1 && t.loads === l && open === 1, { missed: t.missed, reloads: t.loads - l, open });
+      return t;
+    },
+    async () => {   // what a figure opens has no address: the reopened page asks for the press again
+      const t = await tab6(/\/MetricBreakdownPanel-/);
+      await t.page.goto(`${APP}/app/fundraising`, { waitUntil: "networkidle", timeout: 60000 });
+      const b = t.page.locator("button[data-figure]").first(); await b.waitFor({ timeout: 30000 });
+      const l = t.loads; t.gone = true; await b.click();
+      const note = t.page.locator('[data-testid="steward-press-again"]');
+      await note.waitFor({ timeout: WAIT }).catch(() => {});
+      const words = (await note.count()) ? await note.innerText() : "";
+      ok("§6b a press whose panel was gone: reopened once at the same address, and the page says to press again", t.loads - l === 1 && /^Steward was just updated\. Press .+ once more/.test(words), { reloads: t.loads - l, words });
+      return t;
+    },
+    async () => {   // back to a tab left open across a Ship: it is on the new build before she presses
+      const t = await tab6(/never/);
+      await t.page.goto(`${APP}/app/tasks`, { waitUntil: "networkidle", timeout: 60000 });
+      await t.page.waitForTimeout(16000);
+      const l = t.loads; t.shipped = true;
+      const back = () => t.page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+      await back(); await t.page.waitForTimeout(4000);
+      const first = t.loads - l;
+      await t.page.waitForTimeout(16000); await back(); await t.page.waitForTimeout(3000);
+      ok("§6b a tab she comes back to after a Ship reopens once on the new build, where she was", first === 1 && t.loads - l === 1 && /\/app\/tasks/.test(t.page.url()), { first, reloads: t.loads - l, url: t.page.url() });
+      return t;
+    },
+    async () => {   // a screen that shipped after this tab opened, then one no build has
+      const t = await tab6(/never/); t.shipped = true;
+      await t.page.goto(`${APP}/app/brandnewscreen`, { waitUntil: "networkidle", timeout: 60000 });
+      await t.page.waitForFunction(() => (window.__stewardSentHome || []).length > 0, null, { timeout: WAIT }).catch(() => {});
+      const told = await t.page.evaluate(() => window.__stewardSentHome || []);
+      ok("§6b an address this build has no screen for is asked of the new build once, then Home, reported with its route", t.loads === 2 && told.length === 1 && told[0].route === "brandnewscreen" && /\/dashboard$/.test(t.page.url()), { loads: t.loads, told, url: t.page.url() });
+      return t;
+    },
+  ]) await f().then(t => t.ctx.close(), e => ok("§6b ran", false, e.message.split("\n")[0].slice(0, 200)));
 
   // ── §12 · FRESH-3 (staging re-check): A WRITE IN ONE TAB MOVES THE OTHER TAB AT ONCE ──
   // Staging, d6903a8: Pledges and Recurring giving open in another tab still showed the old row at

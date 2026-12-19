@@ -70,9 +70,9 @@ export function normalizeLookWords(raw) {
 
 // ── THE PAGE'S OWN PHOTOS ────────────────────────────────────────────────
 // Picked from the org's photo library, in the order the look uses them: the
-// hero, the portrait beside the form, then the tiles. Only the org's own
-// stored photos (an asset path) or a full https address; never a stock photo
-// (a look shows a calm gradient instead of a stranger's face).
+// hero, the portrait beside the form, then the tiles. Only photos stored for
+// the org (an asset path) or a full https address. FIX-68: one of Steward's
+// photos counts, and keeps its `stock` mark until she replaces it.
 const PHOTO_PATH = /^\/portal-assets\/pa_[a-f0-9]{24}$/;
 export const MAX_LOOK_PHOTOS = 6;
 export function normalizeLookPhotos(raw) {
@@ -82,8 +82,7 @@ export function normalizeLookPhotos(raw) {
   for (const p of raw) {
     const url = String((p && p.url) || "").trim();
     if (!PHOTO_PATH.test(url) && !/^https:\/\/\S{3,1990}$/.test(url)) continue;
-    if (p && p.stock === true) continue;
-    out.push({ url, alt: str(p.alt, 200), fx: n(p.fx ?? 0.5), fy: n(p.fy ?? 0.5) });
+    out.push({ url, alt: str(p.alt, 200), fx: n(p.fx ?? 0.5), fy: n(p.fy ?? 0.5), ...(p.stock === true ? { stock: true } : {}) });
     if (out.length >= MAX_LOOK_PHOTOS) break;
   }
   return out;

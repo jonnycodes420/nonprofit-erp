@@ -6,6 +6,7 @@
 // address and the one line for the org's site, built on the server with publicAppUrl()) and
 // GET /org/menu (whether Memberships is on the sidebar). Each step that is not done shows the one
 // control that does it; nothing here says "done" about a thing that isn't (HONEST-11's rule).
+// The page itself comes first (FIX-68): its picture, its state, Edit page, View as a donor. The steps go under it.
 //
 // When Join can't work yet, the card says why in ONE sentence and names the step, the same
 // reason the public page gives a supporter in its own words (server/memberships/embed.js joinState).
@@ -16,6 +17,8 @@ import { errorMessage } from "../lib/domainError";
 import { orgNavLayout, setNavVisible, flattenNav } from "../lib/navGroups";
 import { QrCodeBlock } from "./ShareBlocks";
 import { useChanged } from "../lib/changes";
+import PageCard from "./publicPages/PageCard";
+import { usePageCards } from "./publicPages/PagePicture";
 import { countLabel } from "../../../shared/countWords.js";
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
@@ -42,6 +45,7 @@ export default function MembershipSetup({ where = "members", isAdmin = false, is
     apiFetch("/memberships/embed").then(setE).catch(err => setMsg(errorMessage(err, "The membership setup did not load.")));
     apiFetch("/org/menu").then(setMenu).catch(() => setMenu(null));
   };
+  const pages = usePageCards("membership", ["org", "totals"], refreshKey);   // FIX-68: the page itself comes first
   useEffect(load, [refreshKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   // A level added, hidden or highlighted, or Stripe connected, in this tab or another, re-reads the steps.
   useChanged(["org", "totals"], () => load());
@@ -70,6 +74,10 @@ export default function MembershipSetup({ where = "members", isAdmin = false, is
       <p style={{ margin: "0 0 10px", fontSize: 12.5, color: T.ink3, lineHeight: 1.6, maxWidth: 620 }}>
         Sell membership levels on a page of your own and on your website. A membership payment is a gift, and its receipt states the deductible part.
       </p>
+      {pages.cards[0] && <div style={{ margin: "14px 0 16px", paddingBottom: 16, borderBottom: "1px solid " + T.bg3 }}>
+        <PageCard card={pages.cards[0]} brand={pages.brand} isReadOnly={isReadOnly} back={where === "settings" ? "/app/settings?section=giving" : MEMBERS_HREF}
+          make={() => apiFetch("/giving-pages", { method: "POST", body: JSON.stringify({ title: "Become a member", page_kind: "membership" }) })} />
+      </div>}
       {!live && (
         <div role="status" data-testid="membership-blocker" style={{ fontSize: 13.5, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold500, padding: "8px 12px", borderRadius: 8, marginBottom: 8 }}>
           {e.join.staffSentence}

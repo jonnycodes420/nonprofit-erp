@@ -21,6 +21,7 @@ import { T, firstNameOf } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { rememberOffer, markUndone, announceUndone } from "../lib/recentUndo";
 import { openRecentChanges } from "../lib/openRecentChanges";
+import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" };
 const UNDO_TOAST_SECONDS = 60;   // FIX-45: a minute, or until dismissed
@@ -213,7 +214,7 @@ export function HistoryList({ donorId }) {
   // POLISH-7: the words for a list or object load with the history, never on
   // Home's first look (this file hosts the undo toast, which Home carries).
   const [words, setWords] = useState(null);
-  useEffect(() => { let alive = true; import("../lib/auditWords").then(m => { if (alive) setWords(() => m.auditValue); }).catch(() => {}); return () => { alive = false; }; }, []);
+  useEffect(() => { let alive = true; quietly(() => import("../lib/auditWords")).then(m => { if (alive) setWords(() => m.auditValue); }).catch(() => {}); return () => { alive = false; }; }, []);
   useEffect(() => {
     let alive = true;
     apiFetch(`/donors/${encodeURIComponent(donorId)}/history`)

@@ -352,14 +352,13 @@ app.post("/campaigns/:id/test", requireAuth, checkWriteAccess, wrap(async (req, 
   if (process.env.RESEND_API_KEY) {
     let failed = null;
     try {
-      const { error } = await resend.emails.send({
+      TW.taken(await resend.emails.send({
         from: identity.from, ...(identity.replyTo ? { replyTo: identity.replyTo } : {}),
         to, subject: `[Test] ${testSubject}`,
         _stewardOrgId: orgId, _stewardKind: "campaign_test",   // MAIL-1: waits for onboarding like the campaign
         html: blocksHtml ? html : T.renderMergeFields(html, { first_name: first }),
-      });
-      if (error) failed = error;
-      else delivered = true;
+      }));
+      delivered = true;
     } catch (e) { failed = e; }
     if (failed) {
       console.error("[campaign] test send failed:", failed.message);

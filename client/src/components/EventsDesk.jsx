@@ -17,6 +17,8 @@ import { RecordLink, useUrlWriter } from "./RecordLink";
 import { tabHref, urlParam, donorHref } from "../lib/appUrls";
 import { EventKiosk } from "./Events";
 import { EventPageEditor } from "./EventPageEditor";
+import PageCard from "./publicPages/PageCard";
+import { usePageCards } from "./publicPages/PagePicture";
 import EventTicketTypes from "./events/EventTicketTypes";   // EVENTS-4
 import { SaveAsGroup } from "./groups/GroupPickers";
 import RemoveMenu, { removeMany } from "./RemoveMenu";
@@ -193,6 +195,14 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
     try { const e = await apiFetch("/events", { method: "POST", body: JSON.stringify({ ...form, eventType: "gala" }) }); setForm({ name: "", date: "", location: "" }); await load(); setOpen(e); }
     catch (e) { setMsg(errorMessage(e, "That event could not be created.")); }
   };
+  const pages = usePageCards("events", ["org", "event"], (events || []).length);   // FIX-68: each event's page, drawn on its row
+  const cardOf = id => pages.cards.find(c => c.id === id) || null;
+  const rowOf = e => (
+          <RecordLink to={hrefOf(e)} onOpen={() => setOpen(e)} data-record-link="event" style={{ display: "block", textAlign: "left", cursor: "pointer", color: T.ink, textDecoration: "none" }}>
+            <div style={{ fontWeight: 800, fontSize: 14 }}>{e.name}</div>
+            <div style={{ fontSize: 12, color: T.ink3 }}>{displayDate(e.date)}{e.location ? ` · ${e.location}` : ""}</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: T.greenDk, marginTop: 4 }}>Tickets, guests and sponsors</div>
+          </RecordLink>);
   if (open) return <EventDetail event={open} orgSlug={orgSlug} donors={donors} isReadOnly={isReadOnly} onBack={() => { setOpen(null); load(); }} />;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="events-desk">
@@ -209,10 +219,9 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
       {!events ? <div style={{ color: T.ink3, fontSize: 13 }}>Loading…</div> : events.length === 0
         ? <div style={{ color: T.ink3, fontSize: 13 }}>No events yet. Create one above and add its tickets.</div>
         : events.map(e => (
-          <RecordLink key={e.id} to={hrefOf(e)} onOpen={() => setOpen(e)} data-record-link="event" style={{ display: "block", textAlign: "left", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px", cursor: "pointer", color: T.ink }}>
-            <div style={{ fontWeight: 800, fontSize: 14 }}>{e.name}</div>
-            <div style={{ fontSize: 12, color: T.ink3 }}>{displayDate(e.date)}{e.location ? ` · ${e.location}` : ""}</div>
-          </RecordLink>))}
+          <Card key={e.id} style={{ padding: "14px 16px" }}>
+            {cardOf(e.id) ? <PageCard card={cardOf(e.id)} brand={pages.brand} isReadOnly={isReadOnly} heading={rowOf(e)} /> : rowOf(e)}
+          </Card>))}
     </div>
   );
 }

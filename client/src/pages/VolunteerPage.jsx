@@ -148,7 +148,7 @@ export default function VolunteerPage({ kind = "volunteer" }) {
         <header style={{ background: "var(--pt-primary)", color: "var(--pt-primary-fg)" }}>
           <div style={{ maxWidth: 920, margin: "0 auto", padding: "14px 16px", display: "flex", alignItems: "center", gap: 12 }}>
             {logo
-              ? <img src={logo} alt="" style={{ height: 34, maxWidth: 120, objectFit: "contain", background: "#fff", borderRadius: 6, padding: 3 }} />
+              ? <img src={logo} alt="" style={{ height: 44, maxWidth: 200, objectFit: "contain", background: "#fff", borderRadius: 6, padding: 3 }} />
               : <div aria-hidden style={{ width: 34, height: 34, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.5)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "var(--pt-serif,Georgia,serif)", fontSize: 17 }}>{name.slice(0, 1)}</div>}
             <div style={{ fontFamily: "var(--pt-serif, Georgia,serif)", fontSize: 19, lineHeight: 1.2 }}>{name}</div>
           </div>

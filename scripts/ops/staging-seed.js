@@ -35,6 +35,9 @@
 // (main-fix, 30 Nov: the shared account ran out mid-walk three times). Add only the CI account, without
 // rebuilding anything:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --ci-walker-only
+// FIX-68 item 8: the walk org is dressed as a made-up nonprofit (stagingWalkOrg.js: name, logo, colors, photos). To dress
+// the one already on staging, and give its pages titled with a run's code a readable title, without rebuilding anything:
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --dress-walk-only
 // ORDER-5 item 6: every run makes the founder's super-admin (FOUNDER_EMAIL) in org_steward_internal, with no
 // password anybody knows. Jonathan sets it once, from a one-time link printed to his own terminal only:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --founder-only --founder-link
@@ -56,6 +59,7 @@ const DEMO = "org_b72demo", WALK = "org_stagewalk", FIX = "org_stagefixtures", C
 const FOUNDER = require("./stagingFounder");
 const KNOWN_ORGS = new Set([DEMO, WALK, FIX, CREO, "org_riverbend_demo", "org_meadowbrook_demo", FOUNDER.INTERNAL_ORG]);
 const WALK_EMAIL = "walker@walk.staging.invalid";
+const { dressWalkOrg, tidyWalkTitles, IDENTITY } = require("./stagingWalkOrg");
 const CI_WALK_EMAIL = "ci-walker@walk.staging.invalid";   // CI's staging-walk signs in as this one (.github/workflows/ci.yml)
 const OFFICER_EMAIL = "officer@walk.staging.invalid";   // GATE-1 item 7
 const MESSY = path.join(ROOT, "tests", "fleet", "fixtures", "messy");
@@ -145,6 +149,16 @@ async function main() {
   const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
   const [{ current_database: dbName }] = await q("SELECT current_database()");
   if (dbName !== health.database) { console.error(`REFUSED: ${BASE} serves database "${health.database}" but this connection is to "${dbName}".`); process.exit(1); }
+  if (argv.includes("--dress-walk-only")) {
+    if (!(await q(`SELECT 1 FROM orgs WHERE id=$1`, [WALK])).length) { console.error(`REFUSED: ${WALK} does not exist; run the whole seed first.`); process.exit(1); }
+    await q("BEGIN");
+    const d = await dressWalkOrg(q, WALK), tidied = await tidyWalkTitles(q, WALK);
+    await q("COMMIT");
+    await client.end();
+    for (const t of tidied) console.log(`  ${t.table} ${t.id}: "${t.from}" is now "${t.to}"`);
+    console.log(`[staging] ${WALK} is dressed as ${d.name}: logo, four colors, ${d.photos} photos; ${tidied.length} test titles made readable (nothing else changed).`);
+    return;
+  }
   console.log(`[staging] ${BASE} is staging, database "${dbName}". Rebuilding.\n`);
 
   // 1. the demo, by its one writer
@@ -170,8 +184,10 @@ async function main() {
   };
 
   // 2. the walk org: people through the app's own routes, each gift through recordGift
-  const wt = await freshOrg(WALK, "Staging walk (made-up people)", WALK_EMAIL, "Walk Account");
+  const wt = await freshOrg(WALK, IDENTITY.name, WALK_EMAIL, "Walk Account");
   await ensureCiWalker(q);
+  const dressed = await dressWalkOrg(q, WALK);
+  console.log(`[staging] ${WALK}: dressed as ${dressed.name}, ${dressed.photos} photos in its library`);
   // ORG-1: its background work is on by the org's own setting (the super admin's switch), not by its id in app code
   await q(`UPDATE orgs SET run_background_work = true WHERE id = $1`, [WALK]);
   for (const [i, name] of WALK_PEOPLE.entries()) {

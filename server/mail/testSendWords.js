@@ -30,4 +30,20 @@ function afterError(error, what = "campaign") {
     sentence: `The email service did not take the test just now. Nothing about the ${what} changed; try again in a minute.` } };
 }
 
-module.exports = { refusalBefore, afterError };
+// FIX-68 item 3: "went to you" is said only of a message the email service took and
+// numbered. An answer with no id was read as sent, so the screen said a test was on
+// its way and none came.
+function taken(out) {
+  if (out && out.error) throw Object.assign(new Error(out.error.message), { name: out.error.name });
+  if (!(out && out.data && out.data.id)) throw Object.assign(new Error("the email service gave no message id"), { name: "no_message_id" });
+  return out.data.id;
+}
+
+// What a test that went says. While the real send (or Publish) is held, the test is
+// still real, and both halves are said: it went to her, and the rest is waiting, with why.
+function wentSentence(to, checks) {
+  const held = (checks || []).filter(c => c && c.state === "block").map(c => c.sentence);
+  return `A real test went to ${to}, and to nobody else.${held.length ? ` The email itself is still held. ${held.join(" ")}` : ""}`;
+}
+
+module.exports = { refusalBefore, afterError, taken, wentSentence };

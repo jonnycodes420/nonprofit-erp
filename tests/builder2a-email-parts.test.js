@@ -151,7 +151,8 @@ const NEW_BLOCKS = {
     let sameWithDefaults = true;
     for (const s of LIB.EMAIL_STARTERS) for (const fields of sets) for (const editable of [false, true]) {
       const r = EB.renderEmail({ blocks: s.blocks, brand, fields, links, subject: s.subject, preheader: s.preheader, mode: "preview", editable });
-      h.update(r.html + "\n--\n" + r.text + "\n--\n" + JSON.stringify(r.problems));
+      // FIX-68: in a preview the footer's row names its block, so a click selects it. Nothing a donor is sent carries it.
+      h.update(r.html.replace(/<tr data-st-block="\d+" data-st-type="footer">(<td class="st-card"[^>]*>(?:(?!<td)[^])*<!--steward:footer-->)/, "<tr>$1") + "\n--\n" + r.text + "\n--\n" + JSON.stringify(r.problems));
       // A style of all defaults normalizes away, so the block is the old block.
       // A style a type cannot take (BUILDER-1's STYLE_CAPS) or a value off its list is dropped.
       const v = EB.validateEmailBlocks(s.blocks.map(b => ({ ...b, style: { bg: "white", hide: "never", border: "thick", nonsense: 1, ...(b.type === "footer" ? { pad: [9, 9, 9, 9] } : {}) } })), TYPES);

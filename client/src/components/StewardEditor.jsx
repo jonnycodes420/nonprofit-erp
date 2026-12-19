@@ -35,7 +35,7 @@
 //
 // Below 900 px both panes are sheets, as the rails are. Pages keep the rails
 // layout for now; a page editor moves to the builder by passing layout too.
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { T } from "./shared";
 import { apiFetch } from "../api";
 import { readPicture, pictureSrc, focusOf } from "./Picture";
@@ -85,6 +85,63 @@ export function useShellTop() {
 }
 // The style of an editor's outer box: fixed under the header, its own height, never scrolled.
 export const shellStyle = top => ({ position: "fixed", top, left: 0, right: 0, height: `calc(100dvh - ${top})`, bottom: "auto", zIndex: 200, overflow: "hidden" });
+// FIX-68: the same, for an editor that takes the whole window (a page, an event): everything under
+// the staging strip. `inset: 0` put the top bar's first 24 px under the strip.
+export const PAGE_SHELL = { position: "fixed", inset: "var(--steward-strip-h, 0px) 0 0 0", display: "flex", flexDirection: "column", overflow: "hidden" };
+// FIX-68: while an editor is open the window behind it has nothing to scroll.
+let editorsOpen = 0;
+function useWindowStill() {
+  useEffect(() => {
+    const el = document.documentElement;
+    if (editorsOpen++ === 0) el.style.overflow = "hidden";
+    return () => { if (--editorsOpen === 0) el.style.overflow = ""; };
+  }, []);
+}
+// FIX-68: the shell, and the fixed box around it, stay at scroll 0. Only the panes and the page scroll.
+function useShellPinned() {
+  const ref = useRef(null);
+  useWindowStill();
+  useEffect(() => {
+    const el = ref.current;
+    const offs = [pinShell(el), el && el.parentElement ? pinShell(el.parentElement) : () => {}];
+    return () => offs.forEach(f => f());
+  }, []);
+  return ref;
+}
+// FIX-68: the top bar never clips. Quiet actions that would push it to a second line fold into
+// More, last one first, until it is one line; if it still needs two, it wraps and nothing is cut.
+function useFoldingBar(actions, narrow) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  const bar = actions.filter(a => a && !a.more), more = actions.filter(a => a && a.more);
+  const key = [width, narrow, ...bar.map(a => a.label)].join("|");
+  const [fold, setFold] = useState({ key: "", n: 0 });
+  const n = fold.key === key ? Math.min(fold.n, bar.length) : 0;
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => { if (ref.current) setWidth(ref.current.clientWidth); });
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    if (narrow || !ref.current || n >= bar.length) return;
+    const kids = [...ref.current.children].map(c => c.getBoundingClientRect()).filter(b => b.height > 0);
+    if (kids.length && Math.max(...kids.map(b => b.top)) >= Math.min(...kids.map(b => b.bottom))) setFold({ key, n: n + 1 });
+  });
+  return { ref, shown: bar.slice(0, bar.length - n), more: [...bar.slice(bar.length - n), ...more] };
+}
+// The bars under the top bar: why the one action waits, then what the editor has to say. They keep
+// their height, up to a third of the window, so the columns always have the rest.
+function NoticeBars({ primary, notice }) {
+  const why = primary && primary.disabled && primary.reason;
+  if (!why && !notice) return null;
+  return (
+    <div data-testid="editor-notices" style={{ flexShrink: 0, maxHeight: "34vh", overflowY: "auto", overscrollBehavior: "contain" }}>
+      {why && <div data-testid="editor-primary-reason" style={{ background: T.gold50, color: T.ink, fontSize: 12.5, padding: "7px 16px", lineHeight: 1.45, borderBottom: "1px solid " + T.gold300 }}>{primary.reason}</div>}
+      {notice}
+    </div>
+  );
+}
 // Pins `el` (and every element under it marked data-shell-pin) at scroll 0. Scroll events do not
 // bubble, but they do pass through a capturing listener on an ancestor.
 export function pinShell(el) {
@@ -146,14 +203,17 @@ export function RailSection({ id, title, hint, defaultOpen = true, focus = 0, ch
 // The preview at the width a donor reads it. Phone is a 390 frame centred on
 // the canvas (on a real phone it is simply the screen); desktop fills the pane.
 export function DeviceFrame({ device, narrow, children, label, testid = "editor-frame", soft = false }) {
+  // FIX-68: the page keeps its whole height. As a flex child it shrank to the frame (and clipped
+  // itself), so the canvas had nothing to scroll and everything past the first screen was gone.
+  const whole = <div data-testid="editor-frame-page" style={{ flex: "1 0 auto", width: "100%", minWidth: 0, display: "flex", flexDirection: "column" }}>{children}</div>;
   if (device === "phone" && !narrow) {
     return (
-      <div style={{ flex: 1, minWidth: 0, overflow: "auto", display: "flex" }}>
+      <div data-testid="editor-frame-scroll" style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", display: "flex", containerType: "size" }}>
         <div style={{ margin: "auto", padding: 24 }}>
           <div style={{ background: T.ink, borderRadius: 40, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,0.45)" }}>
-            <div data-testid={testid} data-device="phone" style={{ width: 390, maxWidth: "calc(100vw - 120px)", height: "min(844px, calc(100vh - 150px))",
+            <div data-testid={testid} data-device="phone" style={{ width: 390, maxWidth: "calc(100cqw - 68px)", height: "clamp(360px, calc(100cqh - 94px), 844px)",
               background: T.white, borderRadius: 30, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-              <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column" }}>{children}</div>
+              <div style={{ flex: 1, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, display: "flex", flexDirection: "column" }}>{whole}</div>
             </div>
           </div>
           {label && <div style={{ textAlign: "center", fontSize: 11, color: T.green200, marginTop: 10 }}>{label}</div>}
@@ -162,9 +222,9 @@ export function DeviceFrame({ device, narrow, children, label, testid = "editor-
     );
   }
   return (
-    <div data-testid={testid} data-device={device} style={{ flex: 1, minWidth: 0, overflowY: "auto", display: "flex", flexDirection: "column", background: T.white,
+    <div data-testid={testid} data-device={device} style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", background: T.white,
       ...(soft && !narrow ? { borderRadius: "10px 10px 0 0", boxShadow: "0 4px 24px rgba(15,26,18,0.10), 0 0 0 1px rgba(15,26,18,0.05)" } : {}) }}>
-      {children}
+      {whole}
     </div>
   );
 }
@@ -200,6 +260,8 @@ function RailsLayout({
 }) {
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(null);   // "left" | "right" | null, below 900 only
+  const shellRef = useShellPinned();
+  const bar = useFoldingBar(actions, narrow);
   const backEl = back && (back.href
     ? <a data-testid="editor-back" href={back.href} style={{ color: ED.barFg, textDecoration: "none", fontSize: 13, fontWeight: 600, whiteSpace: "nowrap" }}>{"← "}{back.label || "Back"}</a>
     : <button type="button" data-testid="editor-back" onClick={back.onClick} style={{ background: "none", border: "none", color: ED.barFg, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", padding: 0, whiteSpace: "nowrap" }}>{"← "}{back.label || "Back"}</button>);
@@ -215,7 +277,7 @@ function RailsLayout({
       ))}
     </div>
   );
-  const quietActions = actions.filter(Boolean).map(a => (
+  const quietActions = bar.shown.map(a => (
     <button key={a.id} type="button" data-testid={a.testid || "editor-" + a.id} disabled={a.disabled} onClick={a.onClick}
       style={{ ...quiet(!!a.active), opacity: a.disabled ? 0.55 : 1, cursor: a.disabled ? "not-allowed" : "pointer" }}>{a.label}</button>
   ));
@@ -225,17 +287,19 @@ function RailsLayout({
   );
   // PAGES-1: the shell is exactly the window (100dvh where the browser has it),
   // so each rail scrolls on its own and its last section is always reachable.
-  const shell = { height: fixed ? "100%" : "100dvh", flex: fixed ? 1 : undefined, background: ED.canvas, fontFamily: "'DM Sans',system-ui,sans-serif", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0 };
+  const shell = { height: fixed ? "100%" : "100dvh", flex: fixed ? 1 : undefined, background: ED.canvas, fontFamily: "'DM Sans',system-ui,sans-serif", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0, overflow: "hidden" };
+  const moreEl = bar.more.length > 0 && <MoreMenu items={bar.more} look={quiet} />;
   return (
-    <div data-testid={testid} data-editor-kind={kind} style={shell}>
+    <div ref={shellRef} data-testid={testid} data-editor-kind={kind} data-shell-pin="" style={shell}>
       {/* ── Top bar ── */}
-      <div data-testid="editor-topbar" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "10px 16px", background: ED.bar, color: ED.barFg, flexWrap: "wrap", flexShrink: 0 }}>
+      <div ref={bar.ref} data-testid="editor-topbar" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "10px 16px", background: ED.bar, color: ED.barFg, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
-        <span data-testid="editor-name" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 16, minWidth: 0, maxWidth: narrow ? "52vw" : 340, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+        <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 16, minWidth: 0, maxWidth: narrow ? "52vw" : "max(340px, 28vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
         {badge && <span data-testid="editor-badge" style={{ fontSize: 11, fontWeight: 700, background: T.gold, color: T.ink, borderRadius: 20, padding: "3px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         {!narrow && <div style={{ marginLeft: 8 }}>{deviceBtns}</div>}
         <span data-testid="editor-status" style={{ marginLeft: "auto", fontSize: 12, color: T.green200, whiteSpace: "nowrap" }}>{status}</span>
         {!narrow && quietActions}
+        {!narrow && moreEl}
         {primaryEl}
         {narrow && (
           <div style={{ display: "flex", gap: 6, width: "100%", flexWrap: "wrap", alignItems: "center" }}>
@@ -243,21 +307,19 @@ function RailsLayout({
             {right && <button type="button" data-testid="editor-open-status" onClick={() => setSheet("right")} style={quiet(sheet === "right")}>{rightTitle}</button>}
             {deviceBtns}
             {quietActions}
+            {moreEl}
           </div>
         )}
       </div>
-      {primary && primary.disabled && primary.reason && (
-        <div data-testid="editor-primary-reason" style={{ background: T.gold50, color: T.ink, fontSize: 12.5, padding: "7px 16px", lineHeight: 1.45, borderBottom: "1px solid " + T.gold300 }}>{primary.reason}</div>
-      )}
-      {notice}
+      <NoticeBars primary={primary} notice={notice} />
 
-      <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
+      <div data-shell-pin="" style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
         {left && !narrow && (
           <aside data-testid="editor-left-rail" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderRight: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
             {left}
           </aside>
         )}
-        <main data-testid="editor-canvas" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0 }}>{children}</main>
+        <main data-testid="editor-canvas" data-shell-pin="" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden" }}>{children}</main>
         {right && !narrow && (
           <aside data-testid="editor-right-rail" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderLeft: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
             {right}
@@ -285,7 +347,7 @@ export const builderQuiet = bQuiet;
 // passes. `tools` sit after Desktop / Phone (Preview as, Undo, Redo); `crumb`
 // is the path line; `onCanvasClick` hears a click on the cream around the thing.
 // BUILDER-3 · MORE. The quiet actions that don't fit the bar. Closes on Escape and on a click outside.
-function MoreMenu({ items }) {
+function MoreMenu({ items, look = bQuiet }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -298,7 +360,7 @@ function MoreMenu({ items }) {
   const active = items.some(a => a.active);
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button type="button" data-testid="editor-more" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(o => !o)} style={bQuiet(open || active)}>More {"\u25BE"}</button>
+      <button type="button" data-testid="editor-more" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(o => !o)} style={look(open || active)}>More {"\u25BE"}</button>
       {open && <div role="menu" data-testid="editor-more-menu" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10,
         boxShadow: "0 12px 32px rgba(15,26,18,0.16)", padding: 6, minWidth: 170 }}>
         {items.map(a => (
@@ -319,12 +381,8 @@ function BuilderLayout({
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(null);
   // CAMPAIGN-2: the shell, and the fixed box around it, never scroll (only the panes and the email do).
-  const shellRef = useRef(null);
-  useEffect(() => {
-    const el = shellRef.current;
-    const offs = [pinShell(el), el && el.parentElement ? pinShell(el.parentElement) : () => {}];
-    return () => offs.forEach(f => f());
-  }, []);
+  const shellRef = useShellPinned();
+  const bar = useFoldingBar(actions, narrow);
   // An editor may ask for a sheet to open ({ side }) or to close ({ side: null }),
   // e.g. Settings from the path line, or the Elements sheet once a tile is added.
   useEffect(() => { if (narrow && sheetAsk) setSheet(sheetAsk.side || null); }, [sheetAsk, narrow]);
@@ -347,12 +405,11 @@ function BuilderLayout({
     </div>
   );
   // BUILDER-3: an action marked `more` goes in the More menu, so the bar keeps to one line.
-  const quietActions = actions.filter(a => a && !a.more).map(a => (
+  const quietActions = bar.shown.map(a => (
     <button key={a.id} type="button" data-testid={a.testid || "editor-" + a.id} disabled={a.disabled} onClick={a.onClick}
       style={{ ...bQuiet(!!a.active), opacity: a.disabled ? 0.5 : 1, cursor: a.disabled ? "not-allowed" : "pointer" }}>{a.label}</button>
   ));
-  const moreActions = actions.filter(a => a && a.more);
-  const moreEl = moreActions.length > 0 && <MoreMenu items={moreActions} />;
+  const moreEl = bar.more.length > 0 && <MoreMenu items={bar.more} />;
   const primaryEl = primary && (
     <button type="button" data-testid={primary.testid || "editor-primary"} data-commit onClick={primary.onClick} disabled={!!primary.disabled}
       title={primary.disabled && primary.reason ? primary.reason : undefined} style={bPrimary(!!primary.disabled)}>{primary.label}</button>
@@ -367,9 +424,9 @@ function BuilderLayout({
   return (
     <div ref={shellRef} data-testid={testid} data-editor-kind={kind} data-layout="builder" data-shell-pin=""
       style={{ height: "100%", overflow: "hidden", flex: 1, background: BL.canvas, fontFamily: "'DM Sans',system-ui,sans-serif", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0 }}>
-      <div data-testid="editor-topbar" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "9px 16px", background: T.white, borderBottom: "1px solid " + BL.line, flexWrap: "wrap", flexShrink: 0 }}>
+      <div ref={bar.ref} data-testid="editor-topbar" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "9px 16px", background: T.white, borderBottom: "1px solid " + BL.line, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
-        <span data-testid="editor-name" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, minWidth: 0, maxWidth: narrow ? "48vw" : 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+        <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, minWidth: 0, maxWidth: narrow ? "48vw" : "max(300px, 24vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
         {badge && <span data-testid="editor-badge" style={{ fontSize: 11.5, fontWeight: 700, background: T.gold50, border: "1px solid " + T.gold, color: T.ink, borderRadius: 99, padding: "1px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         <span style={{ flex: 1 }} />
         {!crumb && <span data-testid="editor-status" style={{ fontSize: 12, color: BL.dim, whiteSpace: "nowrap" }}>{status}</span>}
@@ -389,10 +446,7 @@ function BuilderLayout({
           </div>
         )}
       </div>
-      {primary && primary.disabled && primary.reason && (
-        <div data-testid="editor-primary-reason" style={{ background: T.gold50, color: T.ink, fontSize: 12.5, padding: "7px 16px", lineHeight: 1.45, borderBottom: "1px solid " + T.gold300 }}>{primary.reason}</div>
-      )}
-      {notice}
+      <NoticeBars primary={primary} notice={notice} />
       {crumb && <div style={{ fontSize: 12.5, color: BL.dim, padding: "7px 18px", background: T.white, borderBottom: "1px solid " + BL.line, flexShrink: 0, display: "flex", gap: 8, alignItems: "center", minHeight: 18 }}>
         <div data-testid="editor-crumb" style={{ display: "flex", gap: 8, alignItems: "center", flex: 1, minWidth: 0 }}>{crumb}</div>
         <span data-testid="editor-status" style={{ fontSize: 12, color: BL.dim, whiteSpace: "nowrap" }}>{status}</span>

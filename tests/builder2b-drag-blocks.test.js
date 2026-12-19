@@ -209,8 +209,8 @@ const lintOf = async html => { const EB = await import("../shared/emailBlocks.js
     await page.click('[data-testid="email-save"]');
     await page.waitForFunction(() => /^Saved/.test((document.querySelector('[data-testid="editor-status"]') || {}).innerText || ""), null, { timeout: 10000 }).catch(() => {});
     const saved = (await api("GET", "/email-templates", TOK)).body.templates.find(t => t.id === t1.id);
-    // The footer draws no row of its own (the send path fills its slot), so it is not in the email's order.
-    const savedOrder = (saved.blocks || []).map(x => x.type).filter(t => t !== "footer");
+    // FIX-68: the footer is a row a person can select, so it is in the order too.
+    const savedOrder = (saved.blocks || []).map(x => x.type);
     ok("§4 the dragged order is what saves", JSON.stringify(savedOrder) === JSON.stringify(o4), { savedOrder, o4 });
     // The renderer every send goes through, drawing every block (an empty quote included).
     const sendHtml = EB.renderEmail({ blocks: saved.blocks, brand: {}, fields: { first_name: "Ada" }, links: {}, mode: "preview", editable: true }).html;

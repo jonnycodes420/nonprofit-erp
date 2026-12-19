@@ -56,6 +56,7 @@ const MODULES = [
   "../server/memberships/giftDeleteAsk",   // SAFE-4 item 2
   "../server/give/p2pSwitch",   // SAFE-4 item 3
   "../server/give/publicPages",   // DONOR-1: every public page in one place
+  "../server/give/pageCards",   // FIX-68: a public page, as every screen that names it shows it
   "../server/give/volunteerEntry",   // DONOR-2: the Volunteers screen's two pages and its decision
   "../server/donors/interactions",
   "../server/donors/people",
@@ -127,6 +128,7 @@ routers.r0.use(require("../server/outreach/thanks").routers.r0);
 routers.r0.use(require("../server/donors/gifts").routers.r0);
 routers.r1.use(require("../server/org/me").routers.r1);
 routers.r1.use(require("../server/give/publicPages").routers.r1);   // DONOR-1: Public pages, Templates, Brand and photos
+routers.r1.use(require("../server/give/pageCards").routers.r1);   // FIX-68: GET /public-pages/cards
 routers.r1.use(require("../server/give/volunteerEntry").routers.r1);   // DONOR-2: GET /public-pages/volunteers
 routers.r1.use(require("../server/org/menu").routers.r1);   // NAV-1 (menu)
 routers.r1.use(require("../server/org/morningEmail").routers.r1);   // TIDY-1: preview and test the morning email

@@ -165,12 +165,12 @@ async function main() {
 
     // 5. an import, then its undo
     const runId = `imp_walk_${SHA}_${Date.now().toString(36)}`.slice(0, 44);
-    const who = `Walk Person ${SHA} ${Date.now().toString(36)}`;
+    const who = require("../lib/walkNames").personName(Math.floor(Date.now() / 1000));   // FIX-68: the run's code is in the email and the import id, never the name
     const email = `walk.${Date.now().toString(36)}@walk.staging.invalid`;
     const imp = await call("POST", "/donors/import-combined", token, { donors: [{ name: who, email }],
       gifts: [{ donorIndex: 0, amount: 40, date: "2026-01-15", type: "cash", paymentMethod: "check", externalId: runId }], importId: runId });
     if (step("5 an import goes in", imp.status === 200, `import-combined answered ${imp.status} ${JSON.stringify(imp.body).slice(0, 120)}`)) {
-      const rec = await call("POST", "/imports", token, { id: runId, name: "staging-walk.csv", sourceFilename: "staging-walk.csv", shape: "gift_file_with_donors", rowsIn: 1, donorsCreated: 1, giftsCreated: 1, dollars: 40 });
+      const rec = await call("POST", "/imports", token, { id: runId, name: "january-gifts.csv", sourceFilename: "january-gifts.csv", shape: "gift_file_with_donors", rowsIn: 1, donorsCreated: 1, giftsCreated: 1, dollars: 40 });
       step("5 the import's run is recorded", rec.status === 200 || rec.status === 201, `POST /imports answered ${rec.status}`);
       const undo = await call("POST", `/imports/${runId}/reverse`, token);
       step("5 Undo takes it back out", undo.status === 200 || undo.status === 202, `reverse answered ${undo.status} ${JSON.stringify(undo.body).slice(0, 120)}`);
@@ -209,7 +209,7 @@ async function membershipEmbedLeg(token, pw) {
   const forSale = ((lv.body && lv.body.levels) || []).filter(l => l.active && !l.hidden);
   let made = null;
   if (!forSale.length) {
-    const c = await call("POST", "/membership-levels", token, { name: "Walk Friend", price: 25, fmv: 0, term: "12_months", scope: "individual", benefits: ["A made-up benefit"] });
+    const c = await call("POST", "/membership-levels", token, { name: "Trail Friend", price: 25, fmv: 0, term: "12_months", scope: "individual", benefits: ["A guided walk each spring"] });
     if (!step("10 the walk org has a level for sale", c.status === 201 && c.body && c.body.id, `POST /membership-levels answered ${c.status}`)) return;
     made = c.body.id;
   }
@@ -231,8 +231,8 @@ async function membershipEmbedLeg(token, pw) {
       if (width === 1440 && n > 0) {
         const card = cards.first();
         await card.locator('[data-testid="membership-join"]').click();
-        await card.locator('input[aria-label="First name"]').fill("Walk");
-        await card.locator('input[aria-label="Last name"]').fill("Supporter");
+        await card.locator('input[aria-label="First name"]').fill("Juniper");
+        await card.locator('input[aria-label="Last name"]').fill("Alderman");
         await card.locator('input[aria-label="Email"]').fill(`walk.member+${(SHA || "local").slice(0, 7)}@walk.staging.invalid`);
         const nav = page.waitForRequest(r => /checkout\.stripe\.com/.test(r.url()) && r.isNavigationRequest(), { timeout: 30000 }).catch(() => null);
         await card.locator('button[type="submit"]').click();
