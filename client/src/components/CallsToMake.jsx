@@ -8,7 +8,7 @@
 //
 // Under it, the org's annual goal, drawn by the same GoalRow the Fundraising
 // dashboard uses from the same server row, so the raised figure opens its gifts.
-import { useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
 import { apiFetch } from "../api";
 import { T } from "./shared";
 import { displayDateShort } from "../../../shared/displayDate";
@@ -16,8 +16,10 @@ import { orgTodayCivil } from "../lib/orgToday";   // POLISH-14 item 2
 import { Figure, FigureContext } from "./Figure";
 import { DonorLink } from "./RecordLink";
 import { GoalRow } from "./GoalRow";   // PERF-2: not the dashboards
-import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
-import { amountsOk } from "../lib/amountInput";
+
+// FIX-70 item 4: the one money box, loaded when "Gifts of $" is being changed, so Home's first look doesn't carry it.
+const LazyAmount = lazy(() => import("./inputs/AmountInput"));
+const AmountInput = p => <Suspense fallback={<input type="text" disabled aria-busy="true" style={p.style}/>}><LazyAmount {...p}/></Suspense>;
 
 const dollars = c => "$" + (Math.round(Number(c) || 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const smallBtn = { background: "transparent", border: "1px solid " + T.bg3, borderRadius: 7, padding: "4px 9px", fontSize: 12,
@@ -54,6 +56,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
     setBusy(null);
   }
   async function saveFloor() {
+    const { amountsOk } = await import("../lib/amountInput");   // loaded with the box, not with Home
     if (!amountsOk(floorIn)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(null);
     try {
