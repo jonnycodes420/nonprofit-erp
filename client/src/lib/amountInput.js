@@ -3,7 +3,7 @@
 // "10,000.00", so the box starts that way, and what is sent is the plain
 // number again (the commas are only for reading). JSX-free so a suite imports it.
 
-import AMOUNT from "../../../shared/numbers/amount.js";
+import AMOUNT from "../../../shared/numbers/typedAmount.js";
 
 // 1000000 cents → "10,000.00". Nothing reads as nothing.
 export function toAmountInput(cents) {

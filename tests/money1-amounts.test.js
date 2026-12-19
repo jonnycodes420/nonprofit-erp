@@ -227,7 +227,7 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
   // Jarvis, 18 Dec: "abc123" saved $123 and "xyz45" saved $45. Every write that takes an amount refuses one it can't
   // read, with a plain sentence, and writes nothing. tests/lib/money1Boxes.js walks the boxes themselves.
   console.log("\n§6 a typed amount that isn't one saves nothing, at every door (org_money1)");
-  const read = AMOUNT.readTyped || (() => ({}));
+  const read = (() => { try { return require("../shared/numbers/typedAmount").readTyped; } catch { return () => ({}); } })();
   const TYPED = [["$1,250.00", 125000], ["1250", 125000], [" 40 ", 4000], ["0.99", 99], ["-5", -500], ["12.5", 1250], ["$ 75", 7500]];
   ok("a box reads $1,250.00 · 1250 · 40 · 0.99 · 12.5 as they are", same(TYPED.map(([v]) => read(v).cents), TYPED.map(([, c]) => c)), TYPED.map(([v]) => read(v)));
   const JUNK = ["abc123", "xyz45", "12abc", "5k", "1,2,3", "12.345", "1e5", "$", "--5", "USD 75"];

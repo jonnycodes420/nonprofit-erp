@@ -17,7 +17,7 @@
 //   · Anything that could be read two ways ("1.234": a dollar or a thousand?)
 //     is set aside with a reason, never guessed.
 //
-// CommonJS with no requires, so the server requires it and the browser and the
+// CommonJS (it requires typedAmount.js alone), so the server requires it and the browser and the
 // ES-module shared files import it (client/vite.config.js lists it).
 "use strict";
 
@@ -29,21 +29,9 @@ const REASONS = {
   commaInEuropean: v => `'${v}' could be dollars or cents in a file of European amounts, so it was set aside rather than guessed`,
 };
 
-// Half-up on the magnitude, so 1.005 is 101 cents and -1.005 is -101.
-function roundHalfUp(cents) {
-  const eps = Math.abs(cents) * Number.EPSILON * 4;
-  return Math.round(cents + (cents >= 0 ? eps : -eps));
-}
-
-// Whole digits and fraction digits (as written) → cents, exactly. A fraction
-// longer than two digits rounds half up on its third digit.
-function digitsToCents(whole, frac) {
-  const w = Number(whole || "0");
-  const f = String(frac || "");
-  let c = w * 100 + Number((f + "00").slice(0, 2));
-  if (f.length > 2 && Number(f[2]) >= 5) c += 1;
-  return c;
-}
+// The digits to cents live with the box's reader. Reached only inside the functions below: anything done while this file
+// loads makes the bundler keep it on screens that never read an amount (Home grew 2.5 KB).
+const TYPED = require("./typedAmount");
 
 // The number part, once signs and currency are off. Returns { cents } or { reason }.
 function readBody(s, raw, eu) {
@@ -51,37 +39,35 @@ function readBody(s, raw, eu) {
   // 1.234,56 · European grouped, comma for cents.
   if ((m = /^(\d{1,3}(?:\.\d{3})+),(\d{1,2})$/.exec(s))) {
     if (!eu) return { reason: REASONS.europeanNoEvidence(raw) };
-    return { cents: digitsToCents(m[1].replace(/\./g, ""), m[2]), convention: "comma-decimal" };
+    return { cents: TYPED.digitsToCents(m[1].replace(/\./g, ""), m[2]), convention: "comma-decimal" };
   }
   // 1 200,00 · 1 200.00 · space (or no-break space) between the thousands.
   if ((m = /^(\d{1,3}(?:[   ]\d{3})+)(?:[,.](\d{1,2}))?$/.exec(s))) {
-    return { cents: digitsToCents(m[1].replace(/[   ]/g, ""), m[2]), convention: "space-thousands" };
+    return { cents: TYPED.digitsToCents(m[1].replace(/[   ]/g, ""), m[2]), convention: "space-thousands" };
   }
   // 2000,00 · 45,5 · a bare comma for cents.
   if ((m = /^(\d+),(\d{1,2})$/.exec(s))) {
     if (!eu) return { reason: REASONS.europeanNoEvidence(raw) };
-    return { cents: digitsToCents(m[1], m[2]), convention: "comma-decimal" };
+    return { cents: TYPED.digitsToCents(m[1], m[2]), convention: "comma-decimal" };
   }
   // 6,345 · 6,345.50 · 6,345. · US grouped.
   if ((m = /^(\d{1,3}(?:,\d{3})+)(?:\.(\d{0,2}))?$/.exec(s))) {
     if (eu && m[2] === undefined) return { reason: REASONS.commaInEuropean(raw) };
-    return { cents: digitsToCents(m[1].replace(/,/g, ""), m[2]) };
+    return { cents: TYPED.digitsToCents(m[1].replace(/,/g, ""), m[2]) };
   }
   // 1.250 · 1.250.000 in a file of European amounts: dots are thousands.
   if (eu && (m = /^(\d{1,3}(?:\.\d{3})+)$/.exec(s))) {
-    return { cents: digitsToCents(m[1].replace(/\./g, ""), ""), convention: "comma-decimal" };
+    return { cents: TYPED.digitsToCents(m[1].replace(/\./g, ""), ""), convention: "comma-decimal" };
   }
   // 6345 · 6345.5 · 75. · .99 · plain.
   if ((m = /^(\d*)(?:\.(\d*))?$/.exec(s)) && /\d/.test(s)) {
     const whole = m[1], frac = m[2] || "";
     // "1.234": a dollar and change, or a European thousand. Never guessed.
     if (frac.length === 3 && whole.length >= 1 && whole.length <= 3 && whole !== "0") return { reason: REASONS.threeDecimals(raw) };
-    return { cents: digitsToCents(whole, frac) };
+    return { cents: TYPED.digitsToCents(whole, frac) };
   }
   return { reason: REASONS.unreadable(raw) };
 }
-
-const MAX_LENGTH = 200;   // longer than any amount; nothing below reads a page of spaces (FIX-70)
 
 // ANY amount from outside → { cents, reason, blank, convention }.
 //   cents      integer cents, or null when it can't be read
@@ -93,11 +79,11 @@ function readAmount(input, opts = {}) {
   if (input === null || input === undefined || input === "") return { cents: null, reason: null, blank: true };
   if (typeof input === "number") {
     if (!Number.isFinite(input)) return { cents: null, reason: REASONS.unreadable(String(input)) };
-    return { cents: roundHalfUp(input * 100), reason: null };
+    return { cents: TYPED.roundHalfUp(input * 100), reason: null };
   }
   if (typeof input === "bigint") return { cents: Number(input) * 100, reason: null };
   const raw = String(input).trim();
-  if (raw.length > MAX_LENGTH) return { cents: null, reason: REASONS.unreadable(raw.slice(0, 40) + "...") };   // text, not an amount
+  if (raw.length > TYPED.MAX_LENGTH) return { cents: null, reason: REASONS.unreadable(raw.slice(0, 40) + "...") };   // text, not an amount
   let s = raw;
   if (!s || /^(n\/a|na|tbd|-|—|unknown)$/i.test(s)) return { cents: null, reason: null, blank: true };
   const refuse = () => ({ cents: null, reason: REASONS.unreadable(raw) });
@@ -162,11 +148,11 @@ const IN_TEXT = [
 ];
 function scaledCents(num, scale) {
   const [whole, frac = ""] = String(num).replace(/,/g, "").split(".");
-  if (!scale || scale === 1) return digitsToCents(whole, frac);
+  if (!scale || scale === 1) return TYPED.digitsToCents(whole, frac);
   // Shift the point by the scale's zeros, then read the digits exactly.
   const zeros = String(scale).length - 1;
   const f = (frac + "0".repeat(zeros)).slice(0, zeros), rest = frac.slice(zeros);
-  return digitsToCents(String(Number(whole || "0")) + f, rest);
+  return TYPED.digitsToCents(String(Number(whole || "0")) + f, rest);
 }
 function amountInText(text) {
   const t = String(text || "").replace(/[–—]/g, "-");
@@ -180,21 +166,4 @@ function amountInText(text) {
   return null;
 }
 
-// FIX-70 item 4 · AN AMOUNT TYPED IN A BOX. Stricter than a file's cell: a box takes digits, commas in the right
-// places, a point and up to two decimals, with or without a $. Nothing is taken out of what was typed, so "abc123" is
-// refused and never becomes 123. Returns { blank } | { cents, plain } | { problem }. `plain` is the number a save
-// sends ("$1,250.00" is "1250.00"); `problem` is what the box says beside it.
-const TYPED_PROBLEM = "Type the amount in numbers, like 1,250.00. Nothing is saved yet.";
-const TYPED = /^(-)?\s*\$?\s*(-)?(\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{0,2}))?$/;
-function readTyped(input) {
-  if (typeof input === "number" && Number.isFinite(input)) return { cents: roundHalfUp(input * 100), plain: String(input) };
-  const s = String(input ?? "").trim();
-  if (!s) return { blank: true };
-  if (s.length > MAX_LENGTH) return { problem: TYPED_PROBLEM };
-  const m = TYPED.exec(s);
-  if (!m || (m[1] && m[2]) || !/\d/.test(s)) return { problem: TYPED_PROBLEM };
-  const minus = m[1] || m[2] ? "-" : "", whole = (m[3] || "0").replace(/,/g, "");
-  return { cents: (minus ? -1 : 1) * digitsToCents(whole, m[4]) || 0, plain: minus + whole + (m[4] ? "." + m[4] : "") };
-}
-
-module.exports = { readTyped, TYPED_PROBLEM, readAmount, centsOf, conventionOf, amountInText, scaledCents, REASONS, MARK };
+module.exports = { readAmount, centsOf, conventionOf, amountInText, scaledCents, REASONS, MARK };

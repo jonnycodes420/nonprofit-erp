@@ -5,7 +5,7 @@
 // ("$1,250.00" is "1250.00"), anything else goes up as typed, and the box says what is wrong beside it. The form's
 // save asks lib/amountInput.js amountsOk() first and sends nothing while a box says so.
 import { useEffect, useRef, useState } from "react";
-import AMOUNT from "../../../../shared/numbers/amount.js";
+import AMOUNT from "../../../../shared/numbers/typedAmount.js";
 import { AMOUNT_CHECK } from "../../lib/amountInput";
 export { amountsOk, typedCents } from "../../lib/amountInput";   // so a form needs one import
 
