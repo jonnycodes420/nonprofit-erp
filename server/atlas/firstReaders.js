@@ -3,7 +3,8 @@
 // POST /atlas asks the agent first (AGENT-6) when it is on. These questions are answered in code before it, whether it is on
 // or off, because a model must not be the one to get them right:
 //   typed_sums    arithmetic on amounts she typed (typedSums.js)              item 1
-//   erased_ask    what the erased line is (erasedAsk.js)                      item 3
+//   ground truth  the questions directors ask most (groundTruth.js): lifetime, erased, a threshold, a goal, a month, the thank-you
+//                 queue, who to thank first. ATLAS-28: read here and by the Ask box (homeAsk.js), so neither refuses the other's.
 //   which_one     "what about the other one?" is a question back (otherOne.js) item 4
 //   budget_ask    a budget question, with or without a budget (budgetAsk.js)  item 5
 //   about         "Brief me on …", "a briefing on …", "prep me for …": the person brief, every part of it (briefAsk.js,
@@ -12,9 +13,9 @@
 "use strict";
 const BRIEF_WORDS = /^\s*(?:(?:hey|ok|okay|so)\s+)?(?:atlas[,]?\s+)?(?:(?:please|can you|could you|would you)\s+)?(?:brief me (?:on|about)|give me (?:a )?brief(?:ing)? (?:on|about)|(?:a )?brief(?:ing)? (?:on|about)|prep me (?:for|on))\b/i;
 
-function read(text, { prior = null, all = [] } = {}) {
+function read(text, { prior = null, all = [], orgName = null } = {}) {
   const t = String(text || "");
-  const one = require("./otherOne").read(t, prior) || require("./erasedAsk").read(t) || require("./budgetAsk").read(t) || require("./typedSums").read(t);
+  const one = require("./otherOne").read(t, prior) || require("./groundTruth").read(t, { orgName }) || require("./budgetAsk").read(t);
   if (one) return one;
   if (BRIEF_WORDS.test(t)) {
     const b = require("./briefAsk").read(t, all);

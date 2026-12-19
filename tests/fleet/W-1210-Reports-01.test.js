@@ -28,7 +28,7 @@ run(async () => {
     const box = (await api("POST", "/ask", tok, { text: W })).body || {};
     const at = (await api("POST", "/atlas", tok, { text: W })).body || {};
     const atLine = String((((at.request || {}).lines || [])[0] || {}).line || "");
-    const drawn = Array.isArray(box.sentenceParts) ? box.sentenceParts.filter(p => typeof p === "string").join("").trim() : "";
+    const drawn = Array.isArray(box.sentenceParts) ? box.sentenceParts.map(p => (typeof p === "string" ? p : p.words || "#")).join("").trim() : "";
     ok(`ask ${i}: Reports' Ask box draws the sentence Atlas says, with a Counted line after it`,
       box.answered === true && AD.drawable(box) && drawn.length > 0 && atLine.startsWith(drawn) && String(box.counted || "").trim().length > 0 && /^Your lifetime total is \$/.test(drawn),
       { drawn, counted: box.counted, atLine });

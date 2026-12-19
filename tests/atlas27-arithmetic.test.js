@@ -188,7 +188,7 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
     ok(parts[0] && parts[0].cents === all.cents - fy.cents, "and the difference is theirs, to the cent", parts[0]);
 
     const e = await ask(tok, PROMPTS.erased);
-    ok(/The erased line is \$233: 2 gifts from 2 erased people\./.test(e.text) && /in Finance's All gifts on file/.test(e.text) && /not in the Donors tab's total/.test(e.text) && /Why:/.test(e.text), "the erased line: count, total, in Finance and not Donors, and why", e.text);
+    ok(/\$233(?:\.00)? is on file outside every total: the gifts of 2 erased people\./.test(e.text) && /the same on Finance, Reports' All time and the Donors tab, and it doesn't include that \$233/.test(e.text), "the erased line: Finance's printed sentence, and in no total (ATLAS-28)", e.text);
     ok(!/Erased Person/.test(JSON.stringify(e.req)) && e.answer && e.answer.parts[0].source.key === "gifts-erased", "and no erased person is named; the figure opens its gifts", e.answer);
 
     const two = await ask(tok, "How much did Fenwick Holdings and Wrenfield Trust give together?");
@@ -204,7 +204,7 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
     ok(/Open ask: \$50,000/.test(facts) && /3 gifts are not yet thanked/.test(facts) && /Thank them first, and hold any ask/.test(facts), "a brief: open asks, the unthanked count, and thank first", facts);
 
     const t = await ask(tok, "How much did we raise this fiscal year?");
-    ok(/Leaves out 2 erased people's gifts \(\$233\): they are on Finance's erased line, in no total\.$/.test(t.text), "a period total ends with what it leaves out (FIX-66: erased gifts are in no total)", t.text);
+    ok(/Leaves out 2 erased people's gifts dated in those days \(\$233\): they are on Finance's erased line, in no total\.$/.test(t.text), "a period total ends with what it leaves out (FIX-66: erased gifts are in no total)", t.text);
     const bu = await ask(tok, "How are we doing against budget this year?");
     ok(/^There's no budget in Steward yet/.test(bu.text) && (bu.text.match(/no budget/gi) || []).length === 1 && bu.lines.length === 1 && /Finance › Budgets/.test(bu.text), "no budget: one line, where a budget is set, said once", bu.lines.map(l => l.line));
   }
@@ -214,7 +214,7 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
     await setAgent(true);
     await prompts("on");
     const e = await ask(tok, PROMPTS.erased);
-    ok(e.model === 0 && /The erased line is \$233/.test(e.text), "on: the erased question is code's", e.text);
+    ok(e.model === 0 && /\$233(?:\.00)? is on file outside every total/.test(e.text), "on: the erased question is code's", e.text);
     const br = await ask(tok, "Give me a briefing on Fenwick Holdings");
     const facts = ((br.answer && br.answer.facts) || []).map(f => f.line).join(" ");
     ok(br.model === 0 && /\$26,175 of it this fiscal year/.test(facts) && /3 gifts are not yet thanked/.test(facts) && /Thank them first/.test(facts), "on: a briefing is code's, every part of it", { model: br.model, facts });
@@ -235,9 +235,9 @@ const setAgent = on => q("UPDATE orgs SET atlas_agent=$2 WHERE id=$1", [ORG, on]
       () => reply({ sentence: "You need $123.45 more." }), () => reply({ sentence: "You need $123.45 more." })]);
     ok(!b.text.includes("$123.45"), "agent: a sum the model made up is never shown", b.text);
     const raisedFig = figs.find(f => f.source && f.source.key && f.cents === raised) || {};
-    ok(/Leaves out 2 erased people's gifts \(\$233\)/.test(raisedFig.basis || "") && !("span" in raisedFig), "agent: a gift total ends with what it includes", raisedFig);
+    ok(/Leaves out 2 erased people's gifts dated in those days \(\$233\)/.test(raisedFig.basis || "") && !("span" in raisedFig), "agent: a gift total ends with what it includes", raisedFig);
     // A threshold list: strictly more, Wrenfield's $1,000 left out, each amount the fiscal year's, labelled so.
-    const L = await ask(tok, "How many donors gave more than $1,000 this fiscal year?", null, [
+    const L = await ask(tok, "Which donors gave more than $1,000 this fiscal year?", null, [
       () => use("find_people", { filters: [{ field: "gave", op: "between", value: `${w.fyFrom}..${w.today}` }, { field: "gave_total", op: "over", value: "1000" }], purpose: "look", only_last_list: false, sort: "lifetime", direction: "desc", limit: 50 }),
       x => { const r = results(x)[0]; return reply({ sentence: `${r.total_matching} donors gave more than $1,000 this fiscal year.`, person_ids: r.people.map(p => p.id) }); }]);
     const ids = (L.answer && L.answer.people || []).map(p => p.donorId);

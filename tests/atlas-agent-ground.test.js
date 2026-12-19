@@ -389,7 +389,10 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     const refs = x => results(x).flatMap(r => [...(r.figures || []), ...(r.open_pledges && r.open_pledges.figure ? [r.open_pledges.figure] : [])]).map(f => f.ref);
     const money = c => `$${(c / 100).toLocaleString("en-US", c % 100 ? { minimumFractionDigits: 2 } : {})}`;
     const fin = (await api("GET", "/finance/summary?yearMode=fiscal", wt)).body;
-    const all = await ask(wt, "What is the total giving of all time in this organization?", [() => fig("raised", { period: "all_time" }), () => reply({ sentence: `You have raised ${money(t.allTime)} in all.` })]);
+    // ATLAS-28: Jarvis's own words are code's answer now, the same figure, before any model is asked.
+    const said = (await api("POST", "/atlas", wt, { text: "What is the total giving of all time in this organization?", source: "typed" })).body.request.lines.find(l => l.answer);
+    ok(said && said.answer.type === "figure" && said.answer.parts[0].cents === t.allTime && said.answer.parts[0].source.key === "gifts-all" && /Finance's All gifts on file/.test(said.line), "all time, in Jarvis's words: code's answer, Finance's figure", said);
+    const all = await ask(wt, "Put the whole history of our giving into one number, start to finish", [() => fig("raised", { period: "all_time" }), () => reply({ sentence: `You have raised ${money(t.allTime)} in all.` })]);
     const f1 = all.a && all.a.figures[0];
     ok(f1 && f1.cents === t.allTime && f1.cents === Math.round(fin.giftHistoryTotal * 100) && /^All time, to /.test(f1.period) && /refunds taken off.*Finance's All gifts on file/i.test(f1.basis), "all time is Finance's All gifts on file, and says so, though the model pointed at no figure", all.a);
     if (t.fy.from === "2026-07-01") {

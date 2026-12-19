@@ -133,7 +133,7 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
 function F({ fig, variant = "inline" }) {
   if (!fig) return null;
   return <Figure variant={variant} value={fig.value} kind={fig.kind} label={fig.label} definition={fig.definition}
-    source={fig.source} blank={fig.blank} abs={!!fig.abs} suffix={fig.suffix || ""} />;
+    source={fig.source} blank={fig.blank} abs={!!fig.abs} cents={!!fig.cents} suffix={fig.suffix || ""} />;
 }
 
 export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = false, onUnpin, inRail = false }) {

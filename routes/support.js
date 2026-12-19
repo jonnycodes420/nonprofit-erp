@@ -53,6 +53,13 @@ const app = routers.r0;
 // ── WHAT THE AGENT MAY KNOW ABOUT THIS ORG ─────────────────────────────────
 // Connections and their last sync, the three most recent imports, and two
 // counts. No donor names, no amounts, nothing from another org.
+// ATLAS-28 item 5 · WHAT EACH FEATURE IS DOING RIGHT NOW, for an answer about it: year-end statements, tax receipts, donor
+// email and the AI. Each is the feature's own state in its own words, registered by its product (server/core/featureStates.js).
+async function featureStates(orgId) {
+  const [features, gate] = await Promise.all([require("../server/core/featureStates").states({ query, orgId }), aiGate(orgId)]);
+  return [...features, { key: "ai", route: null, ...(gate.ok ? { state: "on", text: "Steward's AI is on for your organization." } : { state: "off", text: "Steward's AI is off for your organization right now. Atlas still answers the questions code can work out." }) }];
+}
+
 async function orgFacts(orgId, role) {
   if (role === COORDINATOR) return { role, connections: [], imports: [], counts: null };
   const { PROVIDERS } = await import("../shared/givingSources.js");
@@ -94,6 +101,7 @@ async function orgFacts(orgId, role) {
   } catch (e) { console.error("[support] connection flow:", String(e && e.message || e).slice(0, 120)); }
   return {
     role,
+    features: await featureStates(orgId),
     connections,
     imports: imports.map(i => ({ name: i.name, committedOn: i.committed_on, rowsIn: Number(i.rows_in) || 0, giftsCreated: Number(i.gifts_created) || 0,
       donorsCreated: Number(i.donors_created) || 0, rowsSetAside: Number(i.rows_set_aside) || 0, rowsErrored: Number(i.rows_errored) || 0 })),

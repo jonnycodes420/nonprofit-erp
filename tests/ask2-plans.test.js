@@ -230,7 +230,7 @@ const pad = n => String(n).padStart(2, "0");
       const a = await (await fetch(B + "/ask", { method: "POST", headers: H, body: JSON.stringify({ text }) })).json();
       const at = await (await fetch(B + "/atlas", { method: "POST", headers: H, body: JSON.stringify({ text }) })).json();
       const atLine = String(((((at.request || {}).lines) || [])[0] || {}).line || "");
-      const drawn = Array.isArray(a.sentenceParts) ? a.sentenceParts.map(p => (typeof p === "string" ? p : "#")).join("").trim() : "";
+      const drawn = Array.isArray(a.sentenceParts) ? a.sentenceParts.map(p => (typeof p === "string" ? p : p.words || "#")).join("").trim() : "";
       ok(`§4 "${text}": the box draws a sentence and a Counted line, and its words are Atlas's`,
         a.answered === true && a.kind === "answer" && drawn.length > 0 && String(a.counted || "").trim().length > 0 && AD.drawable(a) && atLine.length > 0 && atLine.startsWith(drawn) && a.sentence === atLine,
         { drawn, counted: a.counted, sentence: a.sentence, atLine });
