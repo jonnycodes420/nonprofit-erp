@@ -1163,10 +1163,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
 }
 
 // ── GIVE-EDIT-1 · One row of actions on every page card ──────────────────
-// The volunteer card's row, now on every giving page and on the org's own
-// donation form: Edit in editor, Open page, Copy link, QR and embed. One set
-// of labels everywhere (FIX-39: "Edit in editor" is the one label for opening
-// any email or page in its editor, with a Back to this screen).
+// Every public page's two sharing buttons, the same on each card.
 const pageActionQuiet = { fontSize: 12, color: T.ink2, fontWeight: 600, textDecoration: "none", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontFamily: "inherit" };
 
 // Edit page and View as a donor are the card's own (publicPages/PageCard.jsx); these two share the link.

@@ -62,8 +62,8 @@ async function emailStarterEntries() {
     if (STARTER_SECTION[s.key]) out.push({ starterKey: s.key, section: STARTER_SECTION[s.key], name: s.name, blurb: s.purpose || "" });
   }
   for (const t of TEMPLATE_KINDS) {
-    if (PERSON_SECTION[t.kind] && personKindOf(PERSON_PREFIX + t.kind)) out   // FIX-68: only what the editor can open
-      out.push({ starterKey: PERSON_PREFIX + t.kind, section: PERSON_SECTION[t.kind], name: t.label,
+    if (!PERSON_SECTION[t.kind] || !personKindOf(PERSON_PREFIX + t.kind)) continue;   // FIX-68: only what the editor can open
+    out.push({ starterKey: PERSON_PREFIX + t.kind, section: PERSON_SECTION[t.kind], name: t.label,
       blurb: t.channel === "letter" ? "A letter that prints, or goes as an email." : "An email a person reviews and sends." });
   }
   return out;

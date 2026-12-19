@@ -8,9 +8,10 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
+import { retryImport } from "../lib/lazyRetry";
 import { errorMessage } from "../lib/domainError";
 
-const BrandPhotos = lazy(() => import("./publicPages/BrandPhotos"));
+const BrandPhotos = lazy(() => retryImport(() => import("./publicPages/BrandPhotos")));
 
 const TAG = { flexShrink: 0, fontSize: 10.5, fontWeight: 700, lineHeight: 1, padding: "3px 6px", borderRadius: 999, background: T.bg2, color: T.ink2, whiteSpace: "nowrap" };
 export const BrandTag = () => <span data-testid="from-brand" title="It comes from Brand, so a change there shows on every page and email" style={TAG}>From Brand</span>;

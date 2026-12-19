@@ -86,7 +86,9 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   };
   const photos = Array.isArray(look.photos) ? look.photos : [];
   const portraitPhoto = photos[0] || null;
-  const tilePhotos = photos.slice(1);
+  // Three tiles want three photos. With fewer chosen, the story photo and then the top photo fill in,
+  // so no tile is an empty dark box (FIX-68).
+  const tilePhotos = [...photos.slice(1), photos[0], look.hero].filter(p => p && p.url);
   const quotePhoto = photos[photos.length - 1] && photos.length > 1 ? photos[photos.length - 1] : null;
   const cta = words.cta || "Give now";
   const toForm = e => { e.preventDefault(); const el = document.getElementById("look-give-form"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
@@ -141,7 +143,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   ) : null;
 
   // With no quote, its photo is a band of its own, unless the tiles above already show it.
-  const bandPhoto = words.quote || !impacts.length ? quotePhoto : null;
+  const bandPhoto = edit || words.quote || !impacts.length ? quotePhoto : null;
   const quote = edit || words.quote || bandPhoto ? (
     <Photo value={bandPhoto} className="lk-quote" testid="look-quote" layer="quote">
       <div className="lk-shade" style={bandPhoto && (edit || words.quote) ? undefined : { display: "none" }} />

@@ -12,10 +12,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { useChanged } from "../../lib/changes";
+import { loadPageDrawing } from "../../lib/publicPageParts";
 import { retryImport } from "../../lib/lazyRetry";
 import { T } from "../shared";
 
-const Draw = lazy(() => retryImport(() => import("./PagePictureDraw")));
+const Draw = lazy(() => retryImport(loadPageDrawing));
 const PAGE_W = 1240, EMAIL_W = 640;
 
 // children(stageHeight) draws at `stage` px wide; the frame shows it at the width it has.
