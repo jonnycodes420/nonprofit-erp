@@ -575,7 +575,8 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     ok("§2 the lead card is the gala, nobody came yet", /Heron Spring Gala/.test(before) && /Came\s*0/.test(before), before.slice(0, 160));
     await page.locator('[data-fr-section="campaigns"]').first().click();
     await page.getByRole("button", { name: "Tickets & sponsors" }).first().click();
-    await page.getByText("Heron Spring Gala").first().click();
+    // FIX-70: the event's own row, never the name drawn inside its page's picture (FIX-68). The picture is a second read, so "the first match" was whichever came in first.
+    await page.locator(':text("Heron Spring Gala"):not([data-testid="page-picture"] *)').first().click();
     const row = page.locator('[data-testid="event-guest-row"]', { hasText: "Eli Strand" });
     await row.getByRole("button", { name: "Came" }).click({ timeout: 15000 });
     await page.locator('[data-testid="event-save-attendance"]').click();
