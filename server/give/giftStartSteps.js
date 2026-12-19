@@ -40,22 +40,19 @@ function stepTitle(r) {
   return `Started a${amount}${monthly} gift on ${page} and didn't finish`;
 }
 
-// FIX-70 item 6 · CLOSED FOR GOOD, THE MOMENT A GIFT COMES. Every start a gift has finished is marked closed, with the gift:
-// for the people a change touched (server/give/handlers/giftStarts.js, off every door that writes a gift), or for the
-// whole org (the sweep), which also closes the ones whose gift was voided before anything marked them.
-async function closeFinished(orgId, { donorIds = null } = {}) {
+// FIX-70 item 6 · CLOSED FOR GOOD, THE MOMENT A GIFT COMES. Every start a gift has finished is marked closed, with the
+// gift, and its step closes with it: after any door writes a gift (server/give/handlers/giftStarts.js) and on the hourly
+// sweep. So is one whose gift was deleted before anything marked it. Set-based: one read of the org's unclosed starts.
+async function closeFinished(orgId) {
   const GS = require("../figures");
-  if (donorIds && !donorIds.filter(Boolean).length) return { closed: 0 };
-  const whose = donorIds ? `AND ${GS.giftStartOfSql("x")}` : "";
-  const ids = donorIds ? donorIds.filter(Boolean) : null;
-  const closed = await query(
+  const gave = await query(
     `UPDATE gift_starts s SET closed_at = COALESCE(s.closed_at, NOW()), closed_reason = 'gave', closed_gift_id = f.gift_id
-       FROM (SELECT x.id, ${GS.giftStartFinishedSql("x")} AS gift_id FROM gift_starts x WHERE x.org_id = ? AND x.closed_gift_id IS NULL ${whose}) f
-      WHERE s.id = f.id AND f.gift_id IS NOT NULL RETURNING s.id`, ids ? [orgId, ids, ids] : [orgId]);
-  const voided = donorIds ? [] : await query(
+       FROM (SELECT x.id, ${GS.giftStartFinishedSql("x")} AS gift_id FROM gift_starts x WHERE x.org_id = ? AND x.closed_gift_id IS NULL) f
+      WHERE s.id = f.id AND f.gift_id IS NOT NULL RETURNING s.id`, [orgId]);
+  const voided = await query(
     `UPDATE gift_starts s SET closed_at = NOW(), closed_reason = 'voided' WHERE s.org_id = ? AND s.closed_at IS NULL AND ${GS.giftStartVoidedSql("s")} RETURNING s.id`, [orgId]);
-  if (donorIds && closed.length) await settle(orgId);
-  return { closed: closed.length + voided.length };
+  const steps = gave.length || voided.length ? await settle(orgId) : 0;
+  return { closed: gave.length + voided.length, steps };
 }
 
 // Settle: a step whose start is no longer open (a gift came, someone set it aside) is CLOSED,
@@ -83,7 +80,7 @@ async function sweep(orgId = null) {
   let opened = 0, closed = 0;
   const changed = new Set();
   for (const o of orgs) {
-    await closeFinished(o.id);
+    const landed = await closeFinished(o.id);
     // Raise: open for a day, a person on file, no note about this form yet, no step for it yet.
     const due = await query(
       `SELECT s.id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
@@ -111,7 +108,7 @@ async function sweep(orgId = null) {
         if (ins && ins.changes) { opened++; changed.add(o.id); }
       }
     }
-    const n = await settle(o.id);
+    const n = landed.steps + await settle(o.id);
     if (n) { closed += n; changed.add(o.id); }
   }
   // jobTick writes one "background job" row per org this changed.

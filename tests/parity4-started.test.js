@@ -265,6 +265,13 @@ async function wipe() {
   await STEPS.sweep(ORG);
   says("an old start whose gift was voided", await all3(), 1, 5000, ["pia@p4gs.test"]);
 
+  // An import's thousand gifts are one look at the org's starts, not a thousand jobs the undo waits behind.
+  const OB = require("../server/shared/outbox");
+  for (let i = 0; i < 40; i++) await OB.write(ORG, "donor.changed", {}, { donorIds: [pia] });
+  await settle(6500);
+  const [{ n: jobs8 }] = await q("SELECT COUNT(*)::int AS n FROM job_queue WHERE org_id=$1 AND name='handler:giftStarts'", [ORG]);
+  ok("§8 a gift's landing closes starts without a job per gift", jobs8 === 0, jobs8);
+
   // A start outside the window is in none of them; and 300 rows on screen never claim to be all 320.
   await start8("gs8_ancient", "older@p4gs.test", 999, "once", { ago: "70 days" });
   says("one started 70 days ago", await all3(), 1, 5000);
