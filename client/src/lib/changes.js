@@ -25,6 +25,7 @@
 // A view that is not mounted hears nothing and asks for nothing.
 import { useEffect, useRef, useState } from "react";
 import { pageOrgId } from "./orgBinding.js";   // FRESH-3: a write is told only to tabs on the same org
+import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales", "invariant", "report"];   // FIX-66: report = a saved report or dashboard
 const ALL = KINDS;
@@ -300,7 +301,7 @@ if (typeof window !== "undefined") {
 // Loaded on the bell's first answer (the baseline), so Home's first download does not
 // carry it (perf-app's budget); by the next answer it is in.
 let topics = null;
-const loadTopics = () => import("../../../shared/changeTopics.cjs").then(m => (topics = m.default || m));
+const loadTopics = () => quietly(() => import("../../../shared/changeTopics.cjs")).then(m => (topics = m.default || m));
 const kindsOfTable = t => { const k = topics.topicsOfTable(t); return k.includes("import") ? ALL : k; };
 let seen = null;
 // LAG-1: `covered` is the kinds a write just announced itself (lib/catchUp.js):

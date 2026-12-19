@@ -219,7 +219,7 @@
       "destination": "/give.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/).*)",
       "destination": "/app.html"
     }
   ]

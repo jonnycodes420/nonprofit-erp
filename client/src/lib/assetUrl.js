@@ -5,9 +5,12 @@
 // CDN-cacheable. Locally (capture stack, vite dev) the path is resolved
 // against the API origin. Legacy data: URIs (unmigrated orgs) and absolute
 // URLs pass through untouched, so both generations render.
-export function resolveAssetUrl(v) {
+// FIX-68 item 5: `w` asks for the picture at about the width it is shown (double it for a sharp screen);
+// the server answers with the next size up (give/portalSettings.js). Only a stored asset has sizes.
+export function resolveAssetUrl(v, w) {
   if (!v || typeof v !== "string") return v || null;
   if (!v.startsWith("/portal-assets/")) return v;
+  if (w && !v.includes("?")) v += "?w=" + w;
   // BUILD-59 — VITE_ASSET_ORIGIN is the local-capture override: a `vite build`
   // is PROD to Vite but the scratch preview server has no /portal-assets proxy,
   // so the capture recipe points assets at the API origin. Unset in real prod

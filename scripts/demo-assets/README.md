@@ -45,6 +45,9 @@ shows the "Add a photo" empty state too.
 | `auction-camera.jpg` | Photography session | Nicola Perantoni | https://unsplash.com/photos/irUQaBK3ydI |
 | `auction-cooking.jpg` | Cooking class for six | Monstruo Estudio | https://unsplash.com/photos/lQy6mHZ7fYk |
 
+`walk-logo.png` and `walk-logo-light.png` (FIX-68) are Steward's own drawing for the staging walk org's made-up
+nonprofit (`scripts/ops/stagingWalkOrg.js`); no outside art is in them.
+
 The watercolour and the dinnerware reuse `demo-impact-exhibition.jpg` and
 `demo-impact-studio.jpg` above. The giving pages and the volunteer page reuse
 the photographs already here and in `client/public/landing/` (provenance in

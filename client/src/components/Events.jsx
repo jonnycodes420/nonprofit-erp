@@ -1564,7 +1564,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
             <EventSeating eventId={eventId} />
             <EventVolunteerTeam eventId={eventId} initial={event.volunteerTeam || null} />
             <EventKiosk eventId={eventId} />
-            <EventPageEditor eventId={eventId} />
+            <EventPageEditor eventId={eventId} event={event} />
             <div style={{ marginTop: 14 }}><EventTicketTypes eventId={eventId} initial={event.levels} paymentsConnected={event.payments_connected} onChanged={() => eventRowsChanged(eventId)} /></div>
             <EventAuction eventId={eventId} />
           </div>

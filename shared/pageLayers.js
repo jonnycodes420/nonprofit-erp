@@ -73,6 +73,14 @@ export function toggleHidden(layers, id, hide) {
   return { order: l.order, hidden: on ? (l.hidden.includes(id) ? l.hidden : [...l.hidden, id]) : l.hidden.filter(x => x !== id) };
 }
 
+// Why a section that keeps its place keeps it, in one line (FIX-68: said when someone tries to drag it).
+export function staysSentence(n) {
+  if (n.pin === "last" || n.type === "pagefooter") return "The footer stays last: it closes the page with your name and the tax line.";
+  if (n.type === "pageheader") return "The header stays first, so every page opens with your logo.";
+  if (n.pin === "first") return `${n.name} stays first: it is what people see when the page opens.`;
+  return `${n.name} keeps its place on this page. The sections you can move have a handle.`;
+}
+
 // ── THE SECTIONS OF EACH KIND OF PAGE ────────────────────────────────────
 // A section: { id, name, parts, settings, fixed?, pin?, locked?, hideable? }
 // A part:    { id, name, settings, locked?, hideable?, brand? }

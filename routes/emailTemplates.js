@@ -29,6 +29,8 @@ const express = require("express");
 const { publicAppUrl } = require("../server/shared/publicUrl");
 const { aiGate, anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 const mailPolicy = require("../server/mail/mailPolicy");
+const SPH = require("../server/shared/startPhotos");   // FIX-68: every photo slot starts with a real photo
+const TW = require("../server/mail/testSendWords");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const EX = require("../server/mail/emailEditorExtras");   // DONOR-3: the receipt line, a thank-you's look, Before it sends, shorter headlines
 
@@ -267,38 +269,57 @@ starterTemplateImpl = async function (orgId, starterKey, who = {}) {
   await run(`INSERT INTO email_templates (id, org_id, starter_key, name, purpose, subject, preheader, blocks, created_by, created_by_name)
              VALUES (?,?,?,?,?,?,?,?::jsonb,?,?)`,
     [id, orgId, s.key, s.name, s.purpose, s.subject || "", s.preheader || "",
-     JSON.stringify(fillStarterLinks(LIB.signStarterBlocks(s.blocks, await signerOf(orgId, who)), ectx)), who.id || null, who.name || null]);
+     JSON.stringify(await SPH.fillEmailPhotos(LIB.withPhotoSlot(fillStarterLinks(LIB.signStarterBlocks(s.blocks, await signerOf(orgId, who)), ectx)), orgId, s.key, { store: true })), who.id || null, who.name || null]);
   return id;
 };
+
+// FIX-68 · ONE PLACE SAYS WHAT A STARTER OPENS AS. Opening one saves this; its picture in
+// Templates draws this; so the picture is the email she gets. Every photo slot is filled
+// (her library, then Steward's photos), and an email with no slot of its own gets one under
+// the header. store: false names the photos without keeping them, for the picture's GET.
+async function starterBase(req, key, { store = false, base = "" } = {}) {
+  const orgId = req.user.orgId;
+  const personKind = LIB.personKindOf(key), campaignKey = LIB.campaignKeyOf(key);
+  let out = null;
+  if (personKind) {
+    const w = await personWords(orgId, personKind);
+    if (w) out = { starter_key: key, name: w.label, purpose: "person", subject: w.subject, preheader: "", blocks: LIB.personBlocksFromText(personKind, w.body) };
+  } else if (campaignKey) {
+    const c = await campaignStarter(orgId, campaignKey);
+    if (c) out = { starter_key: key, name: c.label, purpose: c.blurb || "appeal", subject: c.subject, preheader: "", blocks: LIB.campaignBlocksFromHtml(campaignKey, CS.normalizeMergeFields(c.body)) };
+  } else {
+    const s = LIB.starterByKey(key);
+    if (s) out = { starter_key: s.key, name: s.name, purpose: s.purpose, subject: s.subject, preheader: s.preheader,
+      blocks: fillStarterLinks(LIB.signStarterBlocks(s.blocks, signLines(await me(req))), await buildEmailContext(orgId)) };
+  }
+  if (out) out.blocks = await SPH.fillEmailPhotos(LIB.withPhotoSlot(out.blocks), orgId, key, { store, base });
+  return out;
+}
+
+// FIX-68 · A STARTER'S PICTURE: the email itself, drawn by the one renderer with this
+// org's brand, words and photos. Reading only: nothing is saved and no photo is stored.
+app.get("/email-templates/starters/:key/picture", requireAuth, wrap(async (req, res) => {
+  await READY;
+  const row = await starterBase(req, String(req.params.key), { base: `${req.protocol}://${req.get("host")}` });
+  if (!row) return res.status(404).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
+  const p = await previewHtml(req, row);
+  res.json({ html: EB.previewScheme(p.html, false), subject: p.subject });
+}));
 
 app.post("/email-templates", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
   const orgId = req.user.orgId;
   const b = req.body || {};
   let base;
-  const personKind = LIB.personKindOf(b.starterKey), campaignKey = LIB.campaignKeyOf(b.starterKey);
-  if (personKind || campaignKey) {
-    // FIX-30: one saved template per bridged email. Opening it twice opens the same one.
-    const [had] = await query(`SELECT * FROM email_templates WHERE org_id=? AND starter_key=? AND archived_at IS NULL ORDER BY created_at LIMIT 1`,
-      [orgId, String(b.starterKey)]);
-    if (had) return res.json({ template: shape(had), existing: true });
-    if (personKind) {
-      const w = await personWords(orgId, personKind);
-      base = { starter_key: b.starterKey, name: w.label, purpose: "person", subject: w.subject, preheader: "",
-               blocks: LIB.personBlocksFromText(personKind, w.body) };
-    } else {
-      const c = await campaignStarter(orgId, campaignKey);
-      if (!c) return res.status(400).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
-      base = { starter_key: b.starterKey, name: c.label, purpose: c.blurb || "appeal", subject: c.subject, preheader: "",
-               blocks: LIB.campaignBlocksFromHtml(campaignKey, CS.normalizeMergeFields(c.body)) };
+  if (b.starterKey) {
+    const key = String(b.starterKey);
+    if (LIB.personKindOf(key) || LIB.campaignKeyOf(key)) {
+      // FIX-30: one saved template per bridged email. Opening it twice opens the same one.
+      const [had] = await query(`SELECT * FROM email_templates WHERE org_id=? AND starter_key=? AND archived_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, key]);
+      if (had) return res.json({ template: shape(had), existing: true });
     }
-  } else if (b.starterKey) {
-    const s = LIB.starterByKey(String(b.starterKey));
-    if (!s) return res.status(400).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
-    const person = await me(req);
-    const ectx = await buildEmailContext(orgId);
-    base = { starter_key: s.key, name: s.name, purpose: s.purpose, subject: s.subject, preheader: s.preheader,
-             blocks: fillStarterLinks(LIB.signStarterBlocks(s.blocks, signLines(person)), ectx) };
+    base = await starterBase(req, key, { store: true });
+    if (!base) return res.status(400).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
   } else if (b.copyOf) {
     const src = await templateRow(orgId, b.copyOf);
     if (!src) return res.status(404).json({ error: "Template not found" });
@@ -694,23 +715,22 @@ app.post("/email-templates/:id/test", requireAuth, checkWriteAccess, wrap(async 
   let delivered = false;
   if (process.env.RESEND_API_KEY) {
     try {
-      const { error } = await resend.emails.send({
+      TW.taken(await resend.emails.send({
         from: identity.from, ...(identity.replyTo ? { replyTo: identity.replyTo } : {}),
         to, subject: `[Test] ${subj}`,
         _stewardOrgId: orgId, _stewardKind: "campaign_test",
         html: p.html,
-      });
-      if (error) throw Object.assign(new Error(error.message), { name: error.name });
+      }));
       delivered = true;
     } catch (e) {
       console.error("[email-template] test send failed:", e.message);
       // SENDS-3 item 2: a refusal is 409 with its words; only the provider is a 502 (with words too).
-      const w = require("../server/mail/testSendWords").afterError(e, "template");
+      const w = TW.afterError(e, "template");
       return res.status(w.status).json({ ...w.body, message: w.body.message || w.body.sentence });
     }
   }
   res.json({ sent: delivered, to, from: identity.from, problems: p.problems, counted: false,
-    sentence: delivered ? `A test is on its way to ${to}. Nobody else received it.` : "Email is not configured on this server, so nothing was sent." });
+    sentence: delivered ? TW.wentSentence(to, p.facts && p.facts.checks) : "Email is not configured on this server, so nothing was sent." });
 }));
 
 // ── DRAFT WITH AI ──────────────────────────────────────────────────────────

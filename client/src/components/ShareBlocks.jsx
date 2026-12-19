@@ -34,7 +34,7 @@ const PAL = {
 // Settings. Small literal constants here, close enough to both palettes to
 // look intentional in either context, are the fix — not a third import path
 // or a props-based theme override for two buttons and an image border.
-const green = "#10b981", greenDk = "#1a6b4a", bg = "#f0ede6", bg3 = "#d4cfc6", ink = "#0f1a12", ink3 = "#6b6b6b";
+const green = "#0d5c3a", greenDk = "#0d5c3a", bg = "#f0ede6", bg3 = "#d4cfc6", ink = "#0f1a12", ink3 = "#6b6b6b";
 export function QrCodeBlock({url,filenameBase}){
   const [qrDataUrl,setQrDataUrl]=useState("");
   const [qrLoading,setQrLoading]=useState(false);

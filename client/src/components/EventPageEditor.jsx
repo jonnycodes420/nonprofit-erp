@@ -16,7 +16,10 @@ import { askConfirm } from "./ConfirmDialog";
 import { errorMessage } from "../lib/domainError";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import StockPhotoPicker from "./StockPhotoPicker";
-import StewardEditor, { RailSection, DeviceFrame, RailPhoto, useNarrow, railLabel, railInput, railQuietBtn, railNote } from "./StewardEditor";
+import PageCard from "./publicPages/PageCard";
+import { usePageCards, useNear } from "./publicPages/PagePicture";
+import { takeEventPage } from "../lib/openEventPage";
+import StewardEditor, { RailSection, DeviceFrame, RailPhoto, useNarrow, railLabel, railInput, railQuietBtn, railNote, PAGE_SHELL } from "./StewardEditor";
 import { toggleHidden } from "../../../shared/pageLayers";
 import { suggestEventSlug, parseEventVideo, galleryShows, civil, VIDEO_HOSTS_SENTENCE } from "../../../shared/eventPage";
 
@@ -34,17 +37,21 @@ a,button,summary,input,select,textarea{pointer-events:none}
 const readFile = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
 
 // The card on the event screens.
-export function EventPageEditor({ eventId, isReadOnly }) {
-  const [ev, setEv] = useState(null);
-  const [open, setOpen] = useState(false);
+export function EventPageEditor({ eventId, isReadOnly, event = null }) {
+  const [ev, setEv] = useState(event);   // FIX-68: a screen that has just read the event hands it over
+  const [open, setOpen] = useState(() => takeEventPage(eventId));
   const [msg, setMsg] = useState("");
+  const [drawn, setDrawn] = useState(0);
+  const box = useRef(null);
+  const pages = usePageCards(`events&id=${encodeURIComponent(eventId)}`, ["org", "event"], drawn, useNear(box));   // FIX-68: the page itself, first; read once it is near the screen
   const load = useCallback(() => apiFetch(`/events/${eventId}`).then(setEv).catch(e => setMsg(errorMessage(e, "Could not load this event's page."))), [eventId]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (event) setEv(event); else load(); }, [load, event]);
   if (!ev) return msg ? <div role="alert" style={{ fontSize: 13, color: T.ink }}>{msg}</div> : null;
   const published = !!ev.public_slug;
   return (
-    <div data-testid="event-page-editor" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", color: T.ink }}>
+    <div ref={box} data-testid="event-page-editor" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", color: T.ink }}>
       <div style={head}>The public page</div>
+      <div style={{ marginBottom: 14 }}><PageCard card={pages.cards[0] || { id: eventId, title: ev.name }} brand={pages.brand} onEdit={() => setOpen(true)} editLabel={isReadOnly ? "See the page" : "Edit page"} noView={pages.cards[0] ? "No address to open yet." : null} /></div>
       <div style={{ fontSize: 13, color: T.ink3, marginBottom: 12, lineHeight: 1.55 }}>
         {/* EVENTS-4: a free ticket opens the page with no payments; paid tickets wait for them. */}
         {ev.payments_connected === false && ev.has_free_ticket
@@ -59,8 +66,7 @@ export function EventPageEditor({ eventId, isReadOnly }) {
           : "Not published yet. Give it an address and people can buy tickets, sponsor and give from it."}
       </div>
       <div style={{ marginTop: -6, marginBottom: 10 }}><MailTypeSwitches keys={["event_ticket", "waitlist_offer"]} from="event_editor" /></div>
-      <button type="button" style={btn(true)} data-testid="event-page-open" onClick={() => setOpen(true)}>{isReadOnly ? "See the page" : "Edit the page"}</button>
-      {open && <EventPageStudio eventId={eventId} isReadOnly={isReadOnly} onClose={() => { setOpen(false); load(); }} />}
+      {open && <EventPageStudio eventId={eventId} isReadOnly={isReadOnly} onClose={() => { setOpen(false); load(); setDrawn(n => n + 1); }} />}
     </div>
   );
 }
@@ -239,7 +245,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
     </fieldset>
   );
   return (
-    <div data-testid="event-page-studio" style={{ position: "fixed", inset: 0, zIndex: 390 }}>
+    <div data-testid="event-page-studio" style={{ ...PAGE_SHELL, zIndex: 390 }}>
       <StewardEditor kind="event" back={{ onClick: back, label: "Event" }} name={form.name || ev.name} badge="Event page"
         device={device} onDevice={setDevice}
         status={busy ? "Saving…" : dirty ? "Unsaved changes" : published ? "Live" : "Not published"}

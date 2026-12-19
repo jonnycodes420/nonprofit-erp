@@ -15,15 +15,16 @@ if (import.meta.env.VITE_SENTRY_DSN) {
 }
 import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { apiFetch, API, handleAuthFailure, forgetReads } from "./api";
+import { apiFetch, API, handleAuthFailure, forgetReads, headStart } from "./api";
 import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
 import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
-import { installChunkReload, reopenAfterUpdate, REOPENING_WORDS } from "./lib/chunkReload";   // FRESH-1 item 2
+import { installChunkReload, reopenAfterUpdate, quietly, REOPENING_WORDS } from "./lib/chunkReload.js";   // FRESH-1 item 2
 import { safeNext } from "./lib/appUrls";
+import { sentHome } from "./lib/sentHome.js";   // FIX-68
 import { start as startAnalytics, identifyFrom, forget as forgetAnalytics } from "./lib/analyticsDoor";   // ANALYTICS-1
 import { SkeletonAppShell, SkeletonPublic } from "./components/Skeleton";
 // The marketing site (LANDING-2) is route-split too since HARDEN-2: main.jsx
@@ -91,7 +92,7 @@ const PrivacyPage        = React.lazy(() => import("./pages/PrivacyPage"));
 // start misses none of them. A chunk that will not load (offline, a deploy
 // since) draws nothing: drawn outside the error boundary, its failure would
 // otherwise take the whole screen with it.
-const VercelBeacons      = React.lazy(() => import("./lib/vercelBeacons").catch(() => ({ default: () => null })));
+const VercelBeacons      = React.lazy(() => quietly(() => import("./lib/vercelBeacons")).catch(() => ({ default: () => null })));
 const BEACONS_AFTER_LOAD_MS = 3000;
 function LaterBeacons() {
   const [on, setOn] = React.useState(false);
@@ -139,7 +140,7 @@ installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 installCommitGuard();
 installCopyFallback();
 installNumberWheel();
-installChunkReload();
+installChunkReload(APP_PATHS);
 function RouteFallback() {
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
   return APP_PATHS.test(path) ? <SkeletonAppShell /> : <SkeletonPublic />;
@@ -254,7 +255,7 @@ function RequireSuperAdmin({ children }) {
   const raw = localStorage.getItem("npe_user");
   try {
     const user = JSON.parse(raw);
-    if (!user?.isSuperAdmin) return <Navigate to="/dashboard" replace />;
+    if (!user?.isSuperAdmin) { sentHome(window.location.pathname, "super-admins only"); return <Navigate to="/dashboard" replace />; }
   } catch {
     return <Navigate to="/login" replace />;
   }
@@ -469,6 +470,9 @@ else {
     installPageReady(m => fetch(`${API}/perf/page-ready`, { method: "POST", keepalive: true,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("npe_token")}` },
       body: JSON.stringify(m) }).catch(() => {}));
+  // FIX-68: the page editor asks for its page while its code downloads, not after.
+  const pageId = here === "/portal-editor" && new URLSearchParams(window.location.search).get("page");
+  if (pageId) { const at = `/giving-pages/${pageId}/page`; headStart([at, at + "/preview", "/portal-settings"]); import("./pages/PortalEditor").catch(() => {}); }
   // PAGES-1: a public volunteer or membership page carries the same mark, with no beacon.
   if (/^\/(volunteer-page|membership-page)\/[^/]+\/[^/]+$/.test(here)) installPageReady(null);
   if (APP_PATHS.test(here) && localStorage.getItem("npe_token")) {

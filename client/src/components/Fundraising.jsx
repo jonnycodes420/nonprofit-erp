@@ -48,6 +48,8 @@ import { RowsPanel } from "./fundraising/RowsPanel";   // FLOWS-2
 import { MG_VIEWS } from "../lib/majorGiftsTab";   // ASKS-1
 import { LostAndFoundPart } from "./fundraising/LostAndFoundPart";   // FLOWS-2
 import { RollupThermometer } from "./fundraising/RollupThermometer";   // FLOWS-2: moved out, verbatim
+import PageCard from "./publicPages/PageCard";   // FIX-68: the page itself, first on its card
+import { usePageCards } from "./publicPages/PagePicture";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { MoneyPeriod } from "./fundraising/MoneyPeriod";   // FLOWS-7: each money card names its period
 
@@ -1161,14 +1163,11 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
 }
 
 // ── GIVE-EDIT-1 · One row of actions on every page card ──────────────────
-// The volunteer card's row, now on every giving page and on the org's own
-// donation form: Edit in editor, Open page, Copy link, QR and embed. One set
-// of labels everywhere (FIX-39: "Edit in editor" is the one label for opening
-// any email or page in its editor, with a Back to this screen).
-const pageActionPrimary = { fontSize: 12, color: T.white, background: T.green, fontWeight: 700, textDecoration: "none", border: "1px solid " + T.green, borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontFamily: "inherit" };
+// Every public page's two sharing buttons, the same on each card.
 const pageActionQuiet = { fontSize: 12, color: T.ink2, fontWeight: 600, textDecoration: "none", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontFamily: "inherit" };
 
-function PageActions({ editHref, url, live = true, shareOpen, onToggleShare }) {
+// Edit page and View as a donor are the card's own (publicPages/PageCard.jsx); these two share the link.
+function PageActions({ url, shareOpen, onToggleShare }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     try { navigator.clipboard?.writeText(url); } catch { /* the link is on screen to copy by hand */ }
@@ -1176,8 +1175,6 @@ function PageActions({ editHref, url, live = true, shareOpen, onToggleShare }) {
   };
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-      <a data-testid="page-action" data-edit-in-editor="1" href={editHref} style={pageActionPrimary}>Edit in editor</a>
-      {url && live && <a data-testid="page-action" href={url} target="_blank" rel="noreferrer" style={pageActionQuiet}>Open page</a>}
       {url && <button data-testid="page-action" type="button" onClick={copy} style={pageActionQuiet}>{copied ? "Copied" : "Copy link"}</button>}
       {url && <button data-testid="page-action" type="button" aria-expanded={!!shareOpen} onClick={onToggleShare} style={pageActionQuiet}>QR and embed</button>}
     </div>
@@ -1198,17 +1195,18 @@ function SharePanel({ url, embedUrl, filenameBase }) {
 // Moved here from Settings, Integrations: the QR code and the embed code are
 // not connections, they are the org-wide giving page's share tools, and they
 // belong beside the giving pages and forms. Same blocks, same URL.
-function OrgDonationShare({ orgSlug, orgName }) {
+function OrgDonationShare({ orgSlug, orgName, card = null, brand = null, isReadOnly = false }) {
   const [open, setOpen] = useState(false);
   if (!orgSlug) return null;
   const url = `${window.location.origin}/give/${orgSlug}`;
   return (
     <div data-testid="org-donation-share" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", marginBottom: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+      {card && <PageCard card={card} brand={brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />}
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Your donation form</div>
+        {!card && <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Your donation form</div>}
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 2, overflowWrap: "anywhere" }}>{url.replace(/^https?:\/\//, "")}: the page every gift link points to when it names no campaign.</div>
       </div>
-      <PageActions editHref={editPageHref("form=org")} url={url} shareOpen={open} onToggleShare={() => setOpen(o => !o)} />
+      <PageActions url={url} shareOpen={open} onToggleShare={() => setOpen(o => !o)} />
       {open && <SharePanel url={url} filenameBase={(orgName || "donate").toLowerCase().replace(/[^a-z0-9]+/g, "-")} />}
     </div>
   );
@@ -1230,7 +1228,7 @@ function NewGivingPage({ onClose }) {
     setBusy(key); setErr("");
     try {
       const row = await apiFetch("/giving-pages", { method: "POST", body: JSON.stringify({ template: key, ...(title.trim() ? { title: title.trim() } : {}) }) });
-      window.location.href = `/portal-editor?page=${encodeURIComponent(row.id)}`;
+      window.location.href = editPageHref(`page=${encodeURIComponent(row.id)}`);
     } catch (e) { setErr(errorMessage(e, "Could not start the page.")); setBusy(""); }
   };
   return (
@@ -1257,7 +1255,6 @@ function NewGivingPage({ onClose }) {
 
 // HONEST-9 item 1 (fleet: "The page card still reads 'Draft waiting' even though the page took the gift"): saved edits are edits waiting; a page taking gifts says Live.
 const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Edits not published yet</span>;
-const liveBadge = <span data-testid="page-live" title="Published and taking gifts." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.green, color: T.white, border: "1px solid " + T.green }}>Live</span>;
 
 // ── Giving Pages ────────────────────────────────────────────────────────────
 function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, takesGifts = true }) {
@@ -1265,6 +1262,9 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
   const [newOpen, setNewOpen] = useState(false);
   const active = pages.filter(p => p.status === "active" || isDraftPage(p));   // POLISH-8: an unpublished (Draft) page stays on the list
   const toggleShare = id => setShareId(s => s === id ? null : id);
+  const drawn = usePageCards("giving", ["org", "gift"], active.length), volDrawn = usePageCards("volunteers", ["org", "volunteer"], active.length), memDrawn = usePageCards("membership", ["org", "totals"], active.length);   // FIX-68: each card starts with the page itself
+  const cardOf = id => [...drawn.cards, ...volDrawn.cards, ...memDrawn.cards].find(c => c.id === id) || null;
+  const top = p => <PageCard compact card={cardOf(p.id)} brand={drawn.brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />;
   const newButton = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
       <button type="button" data-testid="new-giving-page" onClick={() => setNewOpen(true)} style={{ background: T.green, border: "none", borderRadius: 10, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>New giving page</button>
@@ -1273,7 +1273,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
   if (active.length === 0) {
     return (
       <>
-        <OrgDonationShare orgSlug={orgSlug} />
+        <OrgDonationShare orgSlug={orgSlug} card={cardOf("org_form")} brand={drawn.brand} isReadOnly={isReadOnly} />
         {newButton}
         <StartHere line="Giving pages are your public, shareable donate pages, one per campaign, each with its own link, QR code and embed. Start one from a template with New giving page; its live progress shows up here." actionLabel="New giving page" onAction={() => setNewOpen(true)} dismissKey="fundraising_pages_intro" />
         <div style={{ marginTop: 20 }}>
@@ -1285,7 +1285,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
   }
   return (
     <div>
-      <OrgDonationShare orgSlug={orgSlug} />
+      <OrgDonationShare orgSlug={orgSlug} card={cardOf("org_form")} brand={drawn.brand} isReadOnly={isReadOnly} />
       {newButton}
       {newOpen && <NewGivingPage onClose={() => setNewOpen(false)} />}
       {!takesGifts && (
@@ -1313,10 +1313,10 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
           // numbers open the rows behind them like every other figure here.
           if (isVol) return (
             <div key={p.id} data-testid="volunteer-page-card" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 22px", boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 14 }}>
+              {top(p)}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>
+                {!cardOf(p.id) && <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>}
                 <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Volunteer page</span>
-                {!p.published_at && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Not published yet</span>}
                 {p.published_at && p.has_draft && draftBadge}
                 {/* FIX-45: a page can be removed. The server decides: archived when
                     sign-ups or gifts came through it, deleted when nothing did. */}
@@ -1332,7 +1332,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
                   </div>
                 ))}
               </div>
-              <PageActions editHref={editPageHref(`page=${encodeURIComponent(p.id)}`)} url={url} live={!!p.published_at} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
+              <PageActions url={url} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
               {shareId === p.id && url && <SharePanel url={url} embedUrl={(p.public_url ? `${window.location.origin}${p.public_url}` : url) + "?embed=1"} filenameBase={`volunteer-page-${p.slug}`} />}
             </div>
           );
@@ -1349,12 +1349,11 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
           ];
           return (
             <div key={p.id} data-testid="page-card" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 22px", boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 14 }}>
+              {top(p)}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>
+                {!cardOf(p.id) && <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>}
                 {linked && p.campaign_name && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Counts toward {p.campaign_name}</span>}
-                {(p.is_live != null ? p.is_live : takesGifts && !isDraftPage(p)) && liveBadge}{p.has_draft && draftBadge}{/* HONEST-10: Live is pageLive.isLivePage, the tile's rule */}
-                {/* FUNDRAISING-2: never "live" before it can take money. */}
-                {!takesGifts && <span data-testid="page-not-live" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Not taking gifts · Connect Stripe</span>}
+                {p.has_draft && draftBadge}{/* FIX-68: the page's state is said by its card above, server/give/pageCards.js */}
                 {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}{isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
               </div>
               {goal > 0 && p.show_goal !== false && (
@@ -1371,7 +1370,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
               {p.through_page_sentence && <div data-testid="page-card-sentence" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{p.through_page_sentence}</div>}
               {linked && p.campaign_line_sentence && <div data-testid="page-card-campaign" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>
                 {p.campaign_raised_source ? <Figure variant="inline" kind="money" value={raised} label={`The whole ${p.campaign_name || "campaign"}, every channel`} source={p.campaign_raised_source} /> : null} {p.campaign_line_sentence}</div>}
-              <PageActions editHref={editPageHref(`page=${encodeURIComponent(p.id)}`)} url={url} live={takesGifts && !isDraftPage(p)} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
+              <PageActions url={url} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
               {shareId === p.id && url && <SharePanel url={url} filenameBase={`giving-page-${p.slug}`} />}
             </div>
           );

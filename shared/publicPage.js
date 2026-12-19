@@ -24,7 +24,7 @@ export function publicPage({ title, brand, body, wide = false, footer = "Steward
   *{box-sizing:border-box}
   body{margin:0;background:#f0ede6;color:#0f1a12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;line-height:1.5}
   .band{background:${brand.band};color:${brand.bandFg};padding:18px 16px;display:flex;align-items:center;gap:12px}
-  .band img{height:34px;width:auto;display:block}
+  .band img{height:40px;width:auto;max-width:240px;object-fit:contain;display:block}
   .band .nm{font-size:17px;font-weight:700;letter-spacing:-0.01em}
   .wrap{max-width:${wide ? 720 : 560}px;margin:0 auto;padding:20px 16px 56px}
   .card{background:#fff;border:1px solid #e8e4db;border-radius:14px;padding:18px 16px;margin:0 0 14px}

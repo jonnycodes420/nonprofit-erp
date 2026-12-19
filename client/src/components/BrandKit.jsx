@@ -80,7 +80,7 @@ export function BrandKitManager({ isAdmin, isReadOnly }) {
         <div aria-hidden="true" style={{ border: "1px solid " + T.bg3, borderRadius: 8, overflow: "hidden" }}>
           <div style={{ height: 8, background: k.primary }} />
           <div style={{ padding: "10px 14px" }}>
-            {k.logo && <img src={k.logo} alt="" style={{ height: 30, maxWidth: 140, objectFit: "contain", display: "block", marginBottom: 6 }} />}
+            {k.logo && <img src={k.logo} alt="" style={{ height: 34, maxWidth: 170, objectFit: "contain", display: "block", marginBottom: 6 }} />}
             <div style={{ fontWeight: 700, fontSize: 13, color: T.ink }}>{k.orgName}</div>
             <div style={{ fontSize: 11.5, color: T.ink3, whiteSpace: "pre-line" }}>{k.address || "Your address appears here"}</div>
             <div style={{ height: 2, background: k.secondary, marginTop: 8 }} />
@@ -196,7 +196,7 @@ export function TemplateEditor({ t, fields, donors, isReadOnly, onClose, onSaved
           <div data-testid="template-preview" style={{ border: "1px solid " + T.bg3, borderRadius: 8, overflow: "hidden" }}>
             <div style={{ height: 8, background: brand ? brand.primary : T.greenDk }} />
             <div style={{ padding: "10px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
-              {brand && brand.logo && <img src={brand.logo} alt="" style={{ height: 26, maxWidth: 120, objectFit: "contain" }} />}
+              {brand && brand.logo && <img src={brand.logo} alt="" style={{ height: 32, maxWidth: 150, objectFit: "contain" }} />}
               <div style={{ fontSize: 12, color: T.ink3 }}>To {pv.donor.name}{pv.donor.email ? ` · ${pv.donor.email}` : ""}</div>
               <div style={{ fontWeight: 700, color: T.ink, fontSize: 13.5 }}>{pv.subject}</div>
               <div style={{ height: 2, background: brand ? brand.secondary : T.gold }} />

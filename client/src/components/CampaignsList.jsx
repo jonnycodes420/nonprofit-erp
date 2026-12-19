@@ -20,6 +20,7 @@ import { tabHref } from "../lib/appUrls";
 import LettersButton from "./letters/LettersButton";   // LETTERS-1
 import { SaveAsGroup } from "./groups/GroupPickers";
 import { CampaignPeople } from "./CampaignPeople";   // JOURNEYS-5: its people and its reports
+import { usePageCards } from "./publicPages/PagePicture";
 import { CampaignPageTile, PublicPagesRow, PagesDecision } from "./fundraising/CampaignPages";   // DONOR-2: each campaign shows its own page
 import { displayDate } from "../../../shared/displayDate";
 import { countLabel } from "../../../shared/countWords.js";
@@ -136,6 +137,7 @@ function CampaignFacts({ g }) {
 }
 
 export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roTip, onNew, onEdit, openId, onOpenCampaign, onBack, onNavigate, templates, planPanel, commitPanel, onRemoved }) {
+  const { brand: pageBrand } = usePageCards("brand", ["org"]);   // FIX-68: each page's picture wears the org's mark and colours
   const [tpl, setTpl] = useState(null);
   const loadTpl = () => apiFetch("/campaign-templates").then(setTpl).catch(() => setTpl({ templates: [] }));
   useEffect(() => { loadTpl(); }, []);
@@ -208,7 +210,7 @@ export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roT
         goals.length > 0 && <><div data-testid="campaign-list-filter" style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>{`All campaigns with a goal · ${topGoals.length}`}</div>
         <div data-testid="campaign-list" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(340px,100%),1fr))", gap: 16 }}>
           {topGoals.map(g => (
-            <CampaignCard key={g.id} g={g} allGoals={goals} editBtn={editBtn} onOpenCampaign={onOpenCampaign} isReadOnly={isReadOnly} />
+            <CampaignCard pageBrand={pageBrand} key={g.id} g={g} allGoals={goals} editBtn={editBtn} onOpenCampaign={onOpenCampaign} isReadOnly={isReadOnly} />
           ))}
         </div></>
       )}
@@ -222,7 +224,7 @@ export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roT
 
 // The campaign's name opens its page; a click anywhere else on the card that
 // is not a figure or a button opens it too.
-function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly }) {
+function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly, pageBrand }) {
   const over = g.isOverarching;
   const children = over ? allGoals.filter(x => g.childIds.includes(x.id)) : [];
   const name = (c, body) => <RecordLink to={campaignHref(c.id)} onOpen={onOpenCampaign ? () => onOpenCampaign(c.id) : undefined} data-record-link="campaign" data-testid="campaign-title">{body}</RecordLink>;
@@ -273,7 +275,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly }) {
           <CampaignFacts g={g} />
         </div>
       )}
-      {g.page && <div style={{ marginTop: 12 }}><CampaignPageTile page={g.page} isReadOnly={isReadOnly} /></div>}
+      {g.page && <div style={{ marginTop: 12 }}><CampaignPageTile page={g.page} isReadOnly={isReadOnly} brand={pageBrand} /></div>}
     </div>
   );
 }

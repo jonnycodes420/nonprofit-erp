@@ -11,7 +11,6 @@
 // very page the editor publishes. The PNG is made in the browser (the qrcode
 // package) and saved with the app's one file saver; nothing is sent anywhere.
 import { useState } from "react";
-import QRCode from "qrcode";
 import { T } from "../../components/shared";
 import { saveFile, sayOnScreen } from "../../lib/saveFile";
 
@@ -32,6 +31,7 @@ export default function DoorQr({ path, filenameBase = "page", label = "QR code f
     if (!url || busy) return;
     setBusy(true);
     try {
+      const QRCode = (await import("qrcode")).default;   // FIX-68: fetched on the press
       const dataUrl = await QRCode.toDataURL(url, { width: 1024, margin: 2, color: { dark: T.ink, light: T.white } });
       const bytes = Uint8Array.from(atob(dataUrl.split(",")[1] || ""), c => c.charCodeAt(0));
       saveFile(new Blob([bytes], { type: "image/png" }), `${filenameBase}-qr.png`);

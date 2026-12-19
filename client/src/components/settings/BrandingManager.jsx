@@ -103,7 +103,7 @@ export function BrandingManager({orgId,isAdmin,isReadOnly,onSaved}){
           <div data-testid="brand-preview-label" style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:8}}>Preview, addressed to a sample donor</div>
           <div style={{border:"1px solid "+T.bg3,borderRadius:12,overflow:"hidden",background:T.bg}}>
             <div style={{background:effAccent,padding:"14px 18px",display:"flex",alignItems:"center",gap:10}}>
-              {logo&&<img data-testid="brand-preview-logo" src={logo} alt="" style={{height:26,maxWidth:90,objectFit:"contain"}}/>}
+              {logo&&<img data-testid="brand-preview-logo" src={logo} alt="" style={{height:32,maxWidth:150,objectFit:"contain"}}/>}
               <span data-testid="brand-preview-name" style={{color:T.white,fontWeight:800,fontSize:15}}>{orgName||"Your organization"}</span>
             </div>
             <div style={{padding:"16px 18px",display:"flex",flexDirection:"column",gap:12}}>

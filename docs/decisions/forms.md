@@ -373,8 +373,9 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   (`shared/looks.js`). A look is a layout plus tokens: its colours come from `resolveLookTokens`, the org's own colours
   first, and any pair under WCAG AA (4.5 text, 3 for the button) is adjusted on the page and said on Brand and photos;
   a look never hard-codes over a colour the org set. Switching looks keeps the words, fund, amounts and photos. A
-  look never shows a stock photo (a calm gradient instead), never Steward's logo (the org's name as a wordmark
-  instead). Its lines come from one function, `pageTruth`: the tax line and EIN only when legal name, a real EIN and
+  look draws every photo its panel lists, one of Steward's included, and a page made in a look starts with every
+  slot filled from the org's library and then Steward's (FIX-68, `server/shared/startPhotos.js`; until then a stock
+  photo was listed and never drawn); never Steward's logo (the org's name as a wordmark instead). Its lines come from one function, `pageTruth`: the tax line and EIN only when legal name, a real EIN and
   the receipt address are set (YEAREND-2's `statementFieldsMissing`, the same gate now on Classic's trust and DAF
   lines; never "501(c)(3)": Steward doesn't store the subsection); the fee line only with fee coverage on, at
   `coverFeePayload`'s rate, and the button total is `grossUpCents`, the very sum the checkout charges; "100% goes

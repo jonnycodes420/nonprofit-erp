@@ -233,7 +233,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       && /useAuth/.test(SRC_TEXT["client/src/marketing/pages/pricing.jsx"]));
     ok("/lost-and-found stays the app's audit", appPaths.includes("/lost-and-found") && !ROUTES.some(r => r.path === "/lost-and-found"));
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    const rw = (vj.rewrites || []).map(r => r.source).filter(s => s !== "/(.*)");
+    const rw = (vj.rewrites || []).filter(r => r.destination !== "/app.html").map(r => r.source);
     const rwRe = s => new RegExp("^" + s.replace(/:[a-z]+\*/gi, ".*").replace(/:[a-z]+/gi, "[^/]+") + "$");
     const rwClash = ROUTES.filter(r => rw.some(s => rwRe(s).test(r.path))).map(r => r.path);
     ok("no marketing route is swallowed by a vercel.json rewrite to the API", rwClash.length === 0, rwClash);
@@ -681,7 +681,10 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       && ["/dashboard", "/donors", "/app/", "/login", "/signup", "/admin"].every(p => dis.includes(p))
       && ROUTES.every(r => !dis.some(d => r.path === d || r.path.startsWith(d.endsWith("/") ? d : d + "/"))), dis);
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-    ok("paths without a prerendered file get the app shell, never the homepage's HTML", (vj.rewrites || []).some(r => r.source === "/(.*)" && r.destination === "/app.html")
+    // FIX-68: a file under /assets/ that is gone with an old build is a 404, never app.html at 200 (cached for a year as a script).
+    const shellRw = (vj.rewrites || []).filter(r => r.destination === "/app.html").map(r => new RegExp("^" + r.source + "$"));
+    ok("FIX-68 a missing /assets/ file is never answered with the app shell", shellRw.length === 1 && !shellRw[0].test("/assets/App-gone123.js") && shellRw[0].test("/app/publicpages"), shellRw.map(String));
+    ok("paths without a prerendered file get the app shell, never the homepage's HTML", shellRw.some(x => ["/dashboard", "/app/tasks", "/portal-editor", "/"].every(u => x.test(u)))
       && /"build": "[^"]*vite build -c vite\.prerender\.config\.js[^"]*node scripts\/prerender\.mjs[^"]*"/.test(fs.readFileSync(path.join(CLIENT, "package.json"), "utf8")));
 
     // 17 · the glossary: one page per term, each one complete.
@@ -774,7 +777,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const viaModule = srcFiles.filter(f => /["'][./]*\/?lib\/analytics["'.]|["']\.\/analytics["']/.test(fs.readFileSync(f, "utf8"))).map(rel);
     const door = fs.readFileSync(path.join(CS, "lib", "analyticsDoor.js"), "utf8");
     ok("screens call lib/analyticsDoor.js, which alone loads lib/analytics.js, lazily", viaModule.length === 1 && viaModule[0] === "client/src/lib/analyticsDoor.js"
-      && /import\(\s*"\.\/analytics"\s*\)/.test(door) && !/^\s*import\s/m.test(door), viaModule);
+      && /import\(\s*"\.\/analytics"\s*\)/.test(door) && (door.match(/^\s*import\s.*$/gm) || []).every(l => /^import \{ quietly \} from "\.\/chunkReload\.js";/.test(l)), viaModule);   // FIX-68: chunkReload is in the entry already
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "client", "package.json"), "utf8"));
     ok("posthog-js is pinned to an exact version", /^\d+\.\d+\.\d+$/.test(pkg.dependencies["posthog-js"] || ""), pkg.dependencies["posthog-js"]);
     ok("no replay where a card or a signature goes in", ["/start/tok", "/quote/tok", "/signed-up"].every(p => A.NO_REPLAY.test(p)) && !A.NO_REPLAY.test("/dashboard")

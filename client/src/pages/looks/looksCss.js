@@ -27,7 +27,7 @@ export const LOOK_CSS = `
 .lk-eyebrow{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:var(--lk-acc);overflow-wrap:anywhere}
 /* the mark: the org's logo, or its name as a wordmark in the display serif */
 .lk-mark{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none}
-.lk-mark img{display:block;height:44px;width:auto;max-width:200px;object-fit:contain}
+.lk-mark img{display:block;height:44px;width:auto;max-width:min(300px,62vw);object-fit:contain}
 .lk-word{font-family:var(--lk-serif);font-size:1.2rem;line-height:1.1;color:var(--lk-text);overflow-wrap:anywhere}
 .lk-word small{display:block;font-family:'DM Sans',sans-serif;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--lk-muted);margin-top:3px}
 .lk-onphoto .lk-word,.lk-onphoto .lk-word small{color:rgba(255,255,255,.94)}

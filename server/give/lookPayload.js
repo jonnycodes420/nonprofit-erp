@@ -6,9 +6,9 @@
 // contrast check, the truth of every line (shared/lookTruth.js pageTruth), the
 // page's own words and photos, and the org's mark.
 //
-// Never a stock photo: a page whose cover is one of Steward's stock photos
-// shows a calm gradient in a look instead (Brand and photos' rule), and the
-// look's photos are the org's own library only.
+// FIX-68: the photo chosen in the editor's panel is the photo drawn, one of
+// Steward's included. A look used to drop a stock cover for a flat field, so the
+// panel showed a photo the canvas, Preview and the live page did not.
 //
 // Pure apart from the import() of the shared module; the caller hands in rows.
 "use strict";
@@ -42,11 +42,10 @@ async function lookPayload(org, page, design, facts) {
     raised, goal, showGoal: page.showGoal !== false,
     donorCount: page.donorCount,
   });
-  const coverIsStock = !!(page.cover && page.cover.stock === true);
   const photos = (design && Array.isArray(design.photos)) ? design.photos : [];
-  // The hero: the page's own cover unless it is stock, else the first of the
+  // The hero: the page's own cover, else the first of the
   // page's photos, else nothing (the look draws its gradient).
-  const hero = page.cover && !coverIsStock ? { url: page.cover.url, alt: page.cover.alt || "", fx: page.cover.fx ?? 0.5, fy: page.cover.fy ?? 0.5 }
+  const hero = page.cover ? { url: page.cover.url, alt: page.cover.alt || "", fx: page.cover.fx ?? 0.5, fy: page.cover.fy ?? 0.5 }
     : (photos[0] || null);
   const rest = hero && photos[0] && hero.url === photos[0].url ? photos.slice(1) : photos;
   return {

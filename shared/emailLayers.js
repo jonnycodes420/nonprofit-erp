@@ -12,7 +12,7 @@
 // block or paragraph carries `hidden: true` and is drawn nowhere: not in the
 // preview, not in a test, not in a send (shared/emailBlocks.js skips it). The
 // Header (the logo) and the Footer (address and unsubscribe) are LOCKED: they
-// come from Brand, they never hide and never go, and the footer is drawn in every
+// never hide and never go (the header comes from Brand), and the footer is drawn in every
 // email whatever the blocks say. The tax lines of a receipt are locked too.
 
 const GREETING = /^\s*(dear|hi|hello|hey|greetings|good (?:morning|afternoon|evening))\b/i;
@@ -42,10 +42,10 @@ export function blockLayerName(b, { firstLetter = false } = {}) {
   if (!b) return { name: "", detail: "" };
   switch (b.type) {
     case "header": return { name: "Header", detail: "" };
-    case "footer": return { name: "Footer", detail: "address, unsubscribe" };
+    case "footer": return { name: "Footer", detail: "" };
     case "hero": return { name: "Opening", detail: short(b.heading) };
     case "richtext": {
-      if (b.locked) return { name: "Tax lines", detail: "from Brand" };
+      if (b.locked) return { name: "Tax lines", detail: "" };
       const f = firstText(b);
       return { name: firstLetter ? "Letter" : "Text", detail: f ? short(f.type === "ul" ? (f.items || [])[0] : f.text) : "" };
     }
@@ -63,7 +63,13 @@ export function blockLayerName(b, { firstLetter = false } = {}) {
 // photo, headline and small line; the header's logo.
 function partsOf(b, i) {
   const out = [];
-  if (b.type === "header") out.push({ key: `t:${i}:logo`, kind: "part", index: i, part: "logo", name: "Logo", detail: "from Brand", icon: "photo", locked: true });
+  if (b.type === "header") out.push({ key: `t:${i}:logo`, kind: "part", index: i, part: "logo", name: "Logo", detail: "", icon: "photo", locked: true, from: "brand" });
+  // FIX-68: the footer's words are hers; the law asks only for the address and the unsubscribe link.
+  if (b.type === "footer") {
+    out.push({ key: `t:${i}:text`, kind: "part", index: i, part: "text", name: "Footer words", detail: short(b.text, 22) || "none yet", icon: "text" });
+    out.push({ key: `t:${i}:address`, kind: "part", index: i, part: "address", name: "Mailing address", detail: "", icon: "text", locked: true, from: "law" });
+    out.push({ key: `t:${i}:unsubscribe`, kind: "part", index: i, part: "unsubscribe", name: "Unsubscribe link", detail: "", icon: "link", locked: true, from: "law" });
+  }
   if (b.type === "hero") {
     if (b.image !== undefined) out.push({ key: `t:${i}:image`, kind: "part", index: i, part: "image", name: "Top photo", detail: short(b.alt, 22), icon: "photo" });
     out.push({ key: `t:${i}:heading`, kind: "part", index: i, part: "heading", name: "Headline", detail: short(b.heading, 22), icon: "text" });
@@ -93,7 +99,7 @@ export function layerTree(blocks) {
   const nodeOf = (b, i) => {
     const { name, detail } = blockLayerName(b, { firstLetter: i === firstLetterAt });
     return { key: b.id ? `b:${b.id}` : `b:${i}`, kind: "block", index: i, type: b.type, name, detail, icon: ICON[b.type] || "frame",
-      locked: isLockedBlock(b), hidden: !!b.hidden, children: partsOf(b, i), section: typeof b.section === "string" && b.section ? b.section : null };
+      locked: isLockedBlock(b), ...(b.type === "header" || b.locked ? { from: "brand" } : {}), hidden: !!b.hidden, children: partsOf(b, i), section: typeof b.section === "string" && b.section ? b.section : null };
   };
   const top = [];
   for (let i = 0; i < list.length; i++) {
@@ -163,7 +169,8 @@ export function layerPath(blocks, index, part = null) {
 export function setLayerHidden(blocks, node, hidden) {
   const list = (Array.isArray(blocks) ? blocks : []).map(b => b);
   if (!node) return { error: "That part is gone." };
-  const lockedSay = { error: "That part comes from Brand, so it is always in the email. Change it in Brand." };
+  const b0 = list[node.index];
+  const lockedSay = { error: b0 && b0.type === "footer" ? "The footer is in every email: the law asks for the address and the unsubscribe link." : "That part comes from Brand, so it is always in the email. Change it in Brand." };
   const flag = (o, on) => { const c = { ...o }; if (on) c.hidden = true; else delete c.hidden; return c; };
   if (node.kind === "section") {
     for (const i of node.indexes) if (!isLockedBlock(list[i])) list[i] = flag(list[i], hidden);
@@ -204,12 +211,18 @@ function moveRun(list, idx, to) {
 // MOVE A LAYER: `drag` dropped before (or `after`) `drop`, both nodes of
 // layerTree(blocks). A paragraph moves among its block's paragraphs; a block
 // among blocks (taking the section of where it lands); a section as one run.
+// Why a layer that keeps its place keeps it, in one line (FIX-68: said when someone tries to drag it).
+export function staysSentence(node) {
+  if (node.type === "header") return "The header stays first, so every email opens with your logo.";
+  if (node.type === "footer") return "The footer stays last: the address and the unsubscribe link close every email.";
+  return `${node.name} keeps its place: ${node.from === "law" ? "the law asks for it at the foot of every email." : "it comes from Brand."}`;
+}
 // The locked header and footer never move, and nothing goes above the header or
 // below the footer.
 export function moveLayer(blocks, drag, drop, after = false) {
   const list = Array.isArray(blocks) ? blocks : [];
   if (!drag || !drop || drag.key === drop.key) return { error: "It is already there." };
-  if (drag.locked) return { error: "That part comes from Brand and stays where it is." };
+  if (drag.locked) return { error: staysSentence(drag) };
   if (drag.kind === "part") return { error: "The parts of the Opening stay in their order. Move the whole Opening instead." };
   if (drag.kind === "para") {
     if (drop.kind !== "para" || drop.index !== drag.index) return { error: "A paragraph moves among the paragraphs of its own letter. Drop it on another paragraph there." };

@@ -80,7 +80,7 @@ function plainSection(org, L, { dateLine, signature }) {
   const logo = org.logo_data ? imageBuffer(String(org.logo_data).replace(/^data:image\/jpg/, "data:image/jpeg")) : null;
   const head = [];
   if (logo) {
-    const s = sizeOfImage(logo, 60, 44); const k = Math.min(60 / s.w, 44 / s.h);
+    const s = sizeOfImage(logo, 130, 44); const k = Math.min(130 / s.w, 44 / s.h);
     head.push(new d.Paragraph({ alignment: d.AlignmentType.RIGHT, children: [new d.ImageRun({ type: typeOf(org.logo_data), data: logo, transformation: { width: Math.round(s.w * k * 96 / 72), height: Math.round(s.h * k * 96 / 72) } })] }));
   }
   head.push(new d.Paragraph({ children: [new d.TextRun({ text: org.display || "", bold: true, size: 26, font: "Helvetica", color: "0F1A12" })] }));

@@ -8,6 +8,7 @@ import { openRecentChanges } from "../lib/openRecentChanges";
 import { AtlasBell } from "./AtlasNote";   // AGENT-5
 import { orgsSeenCount } from "../lib/orgBinding"; // HARDEN-1
 import { useMyOrgs } from "../lib/myOrgs";   // ACCESS-1
+import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 const OrgSwitcher = lazy(() => import("./OrgSwitcher"));   // ACCESS-1: only when opened
 const WhatsNewPanel = lazy(() => import("./WhatsNewPanel"));   // PERF-5: the panel and every entry, only when opened
 
@@ -473,7 +474,7 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
   const [switchOpen, setSwitchOpen] = useState(false);
   // The viewer's button gate is loaded only for a viewer (lib/viewOnlyGate.js).
   const viewer = auth?.user?.role === "viewer";
-  useEffect(() => { if (viewer) import("../lib/viewOnlyGate.js").then(m => m.installViewOnlyGate()).catch(() => {}); }, [viewer]);
+  useEffect(() => { if (viewer) quietly(() => import("../lib/viewOnlyGate.js")).then(m => m.installViewOnlyGate()).catch(() => {}); }, [viewer]);
   const orgLabel = (auth?.user?.isSuperAdmin || manyOrgs || orgsSeenCount() > 1) ? (auth?.org?.name || "") : "";
 
   return <div className="app-topbar" style={{height:52,background:T.ink,borderBottom:"1px solid "+T.bgElevated,display:"flex",alignItems:"center",gap:14,padding:"0 20px 0 0",position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:250,boxSizing:"border-box"}}>

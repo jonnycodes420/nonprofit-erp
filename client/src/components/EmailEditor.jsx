@@ -38,6 +38,7 @@ import { useTogether, Faces, CommentsPanel, SharePanel, ExportPanel, StylesTab }
 import { subjectWarning } from "../lib/lengthWords";   // INPUT-1
 import { useSendsFrom } from "./email-builder/EmailPanel";   // DONOR-3 item 2
 import { useDirtyGuard } from "../lib/dirtyGuard";   // POLISH-15
+import { EditBrandButton } from "./BrandSheet";   // FIX-68: what comes from Brand, changed without leaving the email
 // The builder's parts, under the names other screens already import.
 export { EmailFrame, insertChip, setAtPath } from "./email-builder/EmailFrame";
 export { withKeys, stripKeys } from "./email-builder/useEmailBuilder";
@@ -97,7 +98,7 @@ export function PreviewAs({ as, onPick, bar = false }) {
   );
 }
 
-export function BrandSummary({ onOpenBrand }) {
+export function BrandSummary() {
   const [ps, setPs] = useState(null);
   useEffect(() => { apiFetch("/portal-settings").then(setPs).catch(() => setPs({})); }, []);
   const sw = c => c ? <span title={c} style={{ display: "inline-block", width: 22, height: 22, borderRadius: 6, background: c, border: "1px solid " + T.bg3 }} /> : null;
@@ -106,7 +107,7 @@ export function BrandSummary({ onOpenBrand }) {
       <div style={railNote}>Your logo, colors and type come from Brand, so every email and page look like yours. A change there reaches every email at once.</div>
       {ps && <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 8 }}>{sw(ps.primary_color)}{sw(ps.accent_color)}{sw(ps.button_color)}
         {(ps.logo_url || ps.logo_data) && <span style={{ fontSize: 12, color: T.ink3, marginLeft: 4 }}>Logo set</span>}</div>}
-      {onOpenBrand && <button type="button" style={{ ...railQuietBtn, marginTop: 8 }} onClick={onOpenBrand}>Open Brand</button>}
+      <div style={{ marginTop: 8 }}><EditBrandButton field="colours" onChanged={() => apiFetch("/portal-settings").then(setPs).catch(() => {})} /></div>
     </div>
   );
 }
@@ -333,7 +334,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
     if (dirty) { tell("Save first, so the test is the email you see."); return; }
     try {
       const r = await apiFetch(`/email-templates/${template.id}/test`, { method: "POST", body: "{}" });
-      tell(r.sentence || (r.sent ? "The test is on its way to you." : "Nothing was sent."));
+      tell(r.sentence || (r.sent ? `A real test went to ${r.to}, and to nobody else.` : "Nothing was sent."));   // FIX-68: what happened, as the server says it
     } catch (e) { tell(say(e, "The test could not be sent.")); }
   };
   // CAMPAIGN-2 item 5: on the first click it drafts, or says beside the button why not and what
@@ -451,7 +452,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
           </div>
         )}
       </Sec>
-      <Sec title="Design"><BrandSummary onOpenBrand={onOpenBrand} /></Sec>
+      <Sec title="Design"><BrandSummary /></Sec>
     </fieldset>
   );
   const selBlock = b.selected != null ? blocks[b.selected] : null;

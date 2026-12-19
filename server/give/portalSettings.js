@@ -42,6 +42,11 @@ const {
 // (id,w) is a stable, immutable URL — the CDN caches each width once. SVGs and
 // non-raster types pass through untouched (they scale losslessly).
 const PORTAL_ASSET_WIDTHS = [400, 800, 1280, 1920, 2560];
+// FIX-68 item 5: a screen that asked for a width not on the list (?w=240, 320, 640, 900, 1600) got the whole
+// master, up to 1600 px for a 70 px tile. Any width now gets the next size up from this fixed ladder.
+const THUMB_WIDTHS = [160, 240, 320, 640];
+const LADDER = [...THUMB_WIDTHS, ...PORTAL_ASSET_WIDTHS].sort((a, b) => a - b);
+const servedWidth = w => (Number.isFinite(w) && w > 0 ? LADDER.find(x => x >= w) || null : null);
 // FIX-20 Part 0: only an asset an admin placed on a public page is served to
 // anyone. Any other asset needs a signed-in user of the org that owns it, and
 // every refusal is the same 404 as a missing id.
@@ -67,16 +72,16 @@ app.get("/portal-assets/:id", wrap(assetDoor), wrap(async (req, res) => {
     // SENDS-3 item 7: the JPEG an email points at (server/mail/emailImages.js); a WebP never reaches an inbox.
     try { buffer = await EI.jpegRendition(asset, PORTAL_ASSET_WIDTHS.includes(w) ? w : null); contentType = "image/jpeg"; variantTag = `-jpeg${PORTAL_ASSET_WIDTHS.includes(w) ? w : ""}`; }
     catch (e) { console.error("[portal-assets] jpeg rendition failed, serving master:", e.message); }
-  } else if (PORTAL_ASSET_WIDTHS.includes(w) && contentType !== "image/svg+xml" && contentType !== "image/gif") {
+  } else if (servedWidth(w) && contentType !== "image/svg+xml" && contentType !== "image/gif") {
     try {
       const sharp = require("sharp");
       const meta = await sharp(asset.buffer).metadata();
       // Never UPSCALE — a 900px master asked for 2560 stays 900 (upscaling is
       // the grain complaint). Re-encode as WebP for the resized variants.
-      if (meta.width && meta.width > w) {
-        buffer = await sharp(asset.buffer).resize({ width: w, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+      if (meta.width && meta.width > servedWidth(w)) {
+        buffer = await sharp(asset.buffer).resize({ width: servedWidth(w), withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
         contentType = "image/webp";
-        variantTag = `-w${w}`;
+        variantTag = `-w${servedWidth(w)}`;
       }
     } catch (e) { console.error("[portal-assets] resize failed, serving master:", e.message); }
   }

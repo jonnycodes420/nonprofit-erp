@@ -250,7 +250,7 @@ async function fixture(org, slug, name, mission) {
       return { tag: (d.querySelector(".st-name") || {}).textContent, removeShown: rm ? rm.style.display !== "none" : null,
         pane: (document.querySelector('[data-testid="email-locked-block"]') || {}).innerText || "" };
     }, FRAME);
-    ok("§3 in the receipt the tax block says it is required and has no Remove", /required/.test(handles.tag || "") && handles.removeShown === false && /can't be removed/.test(handles.pane), handles);
+    ok("§3 in the receipt the tax block says it is from Brand and has no Remove", /from Brand/.test(handles.tag || "") && handles.removeShown === false && /can't be removed/.test(handles.pane), handles);
 
     // ── §10 · BUILDER-1: the field with no caret, the image's words, a style ──
     const dz = await api("POST", "/email-templates", TOK, { starterKey: "thank_you" });

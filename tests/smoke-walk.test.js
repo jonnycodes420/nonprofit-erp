@@ -486,7 +486,7 @@ async function emailEditorEverywhere(browser) {
   const ev = await api("POST", "/events", a.token, { name: "Coat drive night", date: "2027-01-15", eventType: "community" });
   const evId = ev.body && (ev.body.id || (ev.body.event && ev.body.event.id));
   await page.goto(`${APP}/app/events?event=${encodeURIComponent(evId || "")}`, { waitUntil: "domcontentloaded", timeout: 45000 });
-  await page.locator('[data-testid="event-page-open"]').first().click({ timeout: 20000 }).catch(() => {});
+  await page.locator('[data-testid="event-page-editor"] [data-testid="page-card-edit"]').first().click({ timeout: 20000 }).catch(() => {});
   await page.locator('[data-testid="event-page-preview"]').first().waitFor({ timeout: 20000 }).catch(() => {});
   await page.waitForFunction(() => { const f = document.querySelector('[data-testid="event-page-preview"]'); try { return f && f.contentDocument.querySelector("[data-st-edit]"); } catch { return false; } }, null, { timeout: 15000 }).catch(() => {});
   shellOk("an event page", await shellOf('[data-testid="event-page-preview"]'));

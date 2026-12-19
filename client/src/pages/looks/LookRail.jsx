@@ -5,29 +5,29 @@
 // page's words, fund, amounts and photos stay exactly as they were; donors see
 // it only when she presses Publish, like every other draft change.
 //
-// Below the choices, the look's photos: up to six from the org's own library
-// (GET /media?kind=photo), in the order the look uses them (the hero when the
-// page has no cover of its own, the portrait beside the form, then the tiles).
-// Never a stock photo: the library holds only what the org uploaded.
-import { useMemo } from "react";
+// Below the choices, the look's photos: the very photos the canvas, Preview and
+// the live page draw, in the order the look uses them (the top when the page has
+// no cover of its own, the portrait beside the form, then the tiles), one of
+// Steward's included. Remove one, or choose another: Steward's, the library's, a
+// new one (FIX-68; before, a chosen Steward photo was listed nowhere and drawn nowhere).
+import { lazy, Suspense, useMemo, useState } from "react";
 import { LOOKS, LOOK_KEYS, MAX_LOOK_PHOTOS } from "../../../../shared/looks.js";
-import { useMediaList } from "../../components/MediaPicker";
-import { resolveAssetUrl } from "../../lib/assetUrl";
+import { pictureSrc, focusOf } from "../../components/Picture";
 import { T } from "../../components/shared";
 
+const StockPhotoPicker = lazy(() => import("../../components/StockPhotoPicker"));
 const row = on => ({ display: "flex", gap: 8, alignItems: "flex-start", border: "1px solid " + (on ? T.green : T.bg3), borderRadius: 8,
   padding: "7px 10px", background: on ? T.white : "transparent", cursor: "pointer", fontSize: 13 });
 
 export default function LookRail({ design, setDesign, keeps = "words, fund, amounts and photos", who = "Donors" }) {
   const current = LOOK_KEYS.includes(design.look) ? design.look : "classic";
   const picked = useMemo(() => (Array.isArray(design.photos) ? design.photos : []), [design.photos]);
-  const [lib] = useMediaList("photo");
-  const items = (lib.items || []).filter(i => i.kind === "photo" && !i.removed && i.url);
-  const isPicked = url => picked.some(p => p.url === url);
-  const toggle = it => {
-    if (isPicked(it.url)) { setDesign({ photos: picked.filter(p => p.url !== it.url) }); return; }
-    if (picked.length >= MAX_LOOK_PHOTOS) return;
-    setDesign({ photos: [...picked, { url: it.url, alt: it.alt || "", fx: 0.5, fy: 0.5 }] });
+  const [choosing, setChoosing] = useState(null);   // null, or the place in the list the next photo takes
+  const put = p => {
+    const photo = { url: p.url, alt: p.alt || "", fx: p.fx ?? 0.5, fy: p.fy ?? 0.5, ...(p.stock ? { stock: true } : {}) };
+    const rest = picked.filter((x, i) => i !== choosing && x.url !== photo.url);
+    rest.splice(Math.min(choosing, rest.length), 0, photo);
+    setDesign({ photos: rest.slice(0, MAX_LOOK_PHOTOS) }); setChoosing(null);
   };
   return (
     <div data-testid="rail-look">
@@ -45,24 +45,21 @@ export default function LookRail({ design, setDesign, keeps = "words, fund, amou
       {current !== "classic" && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>Photos for this look ({picked.length} of {MAX_LOOK_PHOTOS})</div>
-          {lib.loading ? <div style={{ fontSize: 12, color: T.ink3 }}>Loading your photos…</div>
-            : lib.err ? <div style={{ fontSize: 12, color: T.ink3 }}>{lib.err}</div>
-            : !items.length ? <div data-testid="look-photos-empty" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>Your photo library is empty, so this look shows a calm color wash instead. Add photos in Public pages, under Brand and photos.</div>
-            : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 6 }}>
-                {items.map(it => {
-                  const on = isPicked(it.url);
-                  const n = on ? picked.findIndex(p => p.url === it.url) + 1 : 0;
-                  return (
-                    <button key={it.id} type="button" onClick={() => toggle(it)} aria-pressed={on} aria-label={(on ? "Remove " : "Use ") + (it.alt || it.title || "this photo")}
-                      data-testid="look-photo" style={{ position: "relative", padding: 0, border: "2px solid " + (on ? T.green : "transparent"), borderRadius: 8, overflow: "hidden", cursor: "pointer", aspectRatio: "1 / 1", background: T.bg3 }}>
-                      <img src={resolveAssetUrl(it.thumbUrl || it.url) + "?w=240"} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                      {on && <span style={{ position: "absolute", top: 4, left: 4, background: T.green, color: T.white, borderRadius: 10, fontSize: 11, fontWeight: 700, padding: "1px 7px" }}>{n}</span>}
-                    </button>
-                  );
-                })}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 6 }}>
+            {picked.map((p, i) => (
+              <div key={p.url} data-testid="look-photo" style={{ position: "relative", borderRadius: 8, overflow: "hidden", aspectRatio: "1 / 1", background: T.bg2 }}>
+                <button type="button" onClick={() => setChoosing(i)} aria-label={`Change photo ${i + 1}${p.alt ? ": " + p.alt : ""}`} style={{ position: "absolute", inset: 0, padding: 0, border: "none", background: "none", cursor: "pointer" }}>
+                  <img src={pictureSrc(p, 240)} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: focusOf(p), display: "block" }} />
+                </button>
+                <button type="button" data-testid="look-photo-remove" onClick={() => setDesign({ photos: picked.filter((_, k) => k !== i) })} aria-label={`Remove photo ${i + 1}`}
+                  style={{ position: "absolute", top: 4, right: 4, border: "1px solid " + T.bg3, background: T.white, color: T.ink, borderRadius: 99, fontSize: 11, fontWeight: 700, padding: "1px 7px", cursor: "pointer", fontFamily: "inherit" }}>Remove</button>
               </div>
-            )}
+            ))}
+          </div>
+          {picked.length < MAX_LOOK_PHOTOS && (
+            <button type="button" data-testid="look-photo-add" onClick={() => setChoosing(picked.length)}
+              style={{ marginTop: 8, border: "1px solid " + T.bg3, background: T.white, color: T.ink, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{picked.length ? "Add a photo" : "Choose a photo"}</button>)}
+          {choosing !== null && <Suspense fallback={null}><StockPhotoPicker onPick={put} onClose={() => setChoosing(null)} current={picked[choosing] || null} /></Suspense>}
         </div>
       )}
     </div>
