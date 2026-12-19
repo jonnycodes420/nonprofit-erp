@@ -263,15 +263,18 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
     columns[s].sort(cmp);
     if (columns[s].length > PER_COLUMN_CAP) columns[s] = columns[s].slice(0, PER_COLUMN_CAP);
   }
-  // FIX-66 item 4: a card with an open ask carries the person's one next move (shared/numbers/nextMove.js), so the
-  // board says thank first where Home does. Only the shown cards with an ask are read (a 30,000-donor board ships 200 a column).
+  // FIX-66 item 4, FIX-70 item 3: a card carries the person's one next move (shared/numbers/nextMove.js), so the board says
+  // thank first where Home and This week's five do, with an open ask or without one. Only the shown cards are read, in two
+  // reads for all of them (a 30,000-donor board ships 200 a column).
   {
     const NM = require("../../shared/numbers/nextMove");
-    const asked = ALL_PIPELINE_STAGES.flatMap(s => columns[s]).filter(c => c.askAmount > 0);
-    const reads = await NM.readsFor(query, orgId, asked.map(c => c.donorId));
-    for (const c of asked) {
-      const m = NM.nextMove({ ...(reads.get(c.donorId) || {}), proposalCents: Math.round(c.askAmount * 100) });
-      c.move = { move: m.move, askHeld: m.askHeld, line: m.proposalLine };
+    const cards = ALL_PIPELINE_STAGES.flatMap(s => columns[s]).filter(c => !c.erased);
+    const reads = await NM.readsFor(query, orgId, cards.map(c => c.donorId));
+    for (const c of cards) {
+      const hasAsk = c.askAmount > 0;
+      const m = NM.nextMove({ ...(reads.get(c.donorId) || {}), proposalCents: hasAsk ? Math.round(c.askAmount * 100) : null });
+      // with no ask on the card there is nothing to wait for, so only thanking or confirming is said
+      if (hasAsk || m.move === "thank" || m.move === "check") c.move = { move: m.move, askHeld: m.askHeld, line: hasAsk ? m.proposalLine : m.line };
     }
   }
 
