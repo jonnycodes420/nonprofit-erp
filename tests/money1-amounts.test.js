@@ -232,6 +232,10 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
   ok("a box reads $1,250.00 · 1250 · 40 · 0.99 · 12.5 as they are", same(TYPED.map(([v]) => read(v).cents), TYPED.map(([, c]) => c)), TYPED.map(([v]) => read(v)));
   const JUNK = ["abc123", "xyz45", "12abc", "5k", "1,2,3", "12.345", "1e5", "$", "--5", "USD 75"];
   ok("and says what is wrong with abc123 · xyz45 · 12abc and their like, never a number", JUNK.every(v => /^Type the amount in numbers/.test(read(v).problem || "") && read(v).cents === undefined), JUNK.map(v => read(v)));
+  { // A page of spaces held the reader for 14 seconds (CodeQL js/polynomial-redos): text that long is refused before any pattern runs.
+    const t0 = Date.now(), long = ["1" + "\t".repeat(100000) + "x", "5" + " ".repeat(100000) + "USDx"].map(v => [AMOUNT.readAmount(v).cents, !!read(v).problem]);
+    ok("100,000 spaces in an amount is refused at once, in a file and in a box", same(long, [[null, true], [null, true]]) && Date.now() - t0 < 1000, { ms: Date.now() - t0, long });
+  }
   ok("an empty box is blank, not a problem", read("").blank === true && read("  ").blank === true && read(null).blank === true, read(""));
 
   const lvl = await api("POST", "/membership-levels", tok, { name: "Friend", price: "50", fmv: "", term: "12_months", scope: "individual" });

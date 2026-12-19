@@ -81,6 +81,8 @@ function readBody(s, raw, eu) {
   return { reason: REASONS.unreadable(raw) };
 }
 
+const MAX_LENGTH = 200;   // longer than any amount; nothing below reads a page of spaces (FIX-70)
+
 // ANY amount from outside → { cents, reason, blank, convention }.
 //   cents      integer cents, or null when it can't be read
 //   reason     why it was set aside (null when read)
@@ -95,7 +97,8 @@ function readAmount(input, opts = {}) {
   }
   if (typeof input === "bigint") return { cents: Number(input) * 100, reason: null };
   const raw = String(input).trim();
-  let s = String(input).replace(/[\t  ]+$/, "").replace(/^[\t  ]+/, "").trim();
+  if (raw.length > MAX_LENGTH) return { cents: null, reason: REASONS.unreadable(raw.slice(0, 40) + "...") };   // text, not an amount
+  let s = raw;
   if (!s || /^(n\/a|na|tbd|-|—|unknown)$/i.test(s)) return { cents: null, reason: null, blank: true };
   const refuse = () => ({ cents: null, reason: REASONS.unreadable(raw) });
   if (s.startsWith("'")) s = s.slice(1).trim();                       // Excel forcing text
@@ -187,6 +190,7 @@ function readTyped(input) {
   if (typeof input === "number" && Number.isFinite(input)) return { cents: roundHalfUp(input * 100), plain: String(input) };
   const s = String(input ?? "").trim();
   if (!s) return { blank: true };
+  if (s.length > MAX_LENGTH) return { problem: TYPED_PROBLEM };
   const m = TYPED.exec(s);
   if (!m || (m[1] && m[2]) || !/\d/.test(s)) return { problem: TYPED_PROBLEM };
   const minus = m[1] || m[2] ? "-" : "", whole = (m[3] || "0").replace(/,/g, "");
