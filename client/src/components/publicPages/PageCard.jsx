@@ -25,7 +25,7 @@ export function PageState({ card }) {
   );
 }
 
-export default function PageCard({ card, brand, isReadOnly = false, back = null, onEdit = null, make = null, editLabel = "Edit page", noView = null, children = null, testid = "page-card-top", compact = false }) {
+export default function PageCard({ card, brand, isReadOnly = false, back = null, onEdit = null, make = null, editLabel = "Edit page", noView = null, children = null, testid = "page-card-top", compact = false, heading = null }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!card) return null;
@@ -42,7 +42,7 @@ export default function PageCard({ card, brand, isReadOnly = false, back = null,
           <PagePicture picture={card.picture} brand={brand} ratio={compact ? "16 / 9" : "4 / 3"} label={`${card.title}, as donors see it`} />
         </div>
         <div style={{ flex: "1 1 210px", minWidth: 0, display: "grid", gap: 8, alignContent: "start" }}>
-          <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25, overflowWrap: "anywhere" }}>{card.title}</div>
+          {heading || <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25, overflowWrap: "anywhere" }}>{card.title}</div>}
           <PageState card={card} />
           {card.why && <div data-testid="page-card-why" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>{card.why}</div>}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>

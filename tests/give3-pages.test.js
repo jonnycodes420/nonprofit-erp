@@ -427,6 +427,10 @@ async function reset() {
       seenKeys.push(now.lk && now.lk.key);
       ok(`§9 ${k}: publishes and keeps the words, fund, amounts and photos`, pr.status === 200 && keep(now.gp) === base && photosOf(now.gp) !== "[]" && photosOf(now.gp) === (photos0 = photos0 || photosOf(now.gp)), { status: pr.status, k, photos: photosOf(now.gp) });
     }
+    // FIX-68: those photos are on a page a donor opens, so the 90-day asset sweep must count them as in use.
+    const liveRefs = await require("../server/shared/assetStore").collectLiveAssetRefs(ORG);
+    const photoIds = (JSON.parse(photos0 || "[]")).map(p => (/pa_[a-f0-9]{24}/.exec(p.url) || [])[0]);
+    ok("§9 a look's photos are never swept while the page uses them", photoIds.length > 0 && photoIds.every(i => i && liveRefs.has(i)), { photoIds, live: liveRefs.size });
     ok("§9 the page wore each look in turn", JSON.stringify(seenKeys) === JSON.stringify(["evening", "morning", "editorial", "bold"]), seenKeys);
     await wear(PAGES.simple, "morning");
 

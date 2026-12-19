@@ -1203,7 +1203,7 @@ function OrgDonationShare({ orgSlug, orgName, card = null, brand = null, isReadO
     <div data-testid="org-donation-share" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", marginBottom: 18, display: "flex", flexDirection: "column", gap: 12 }}>
       {card && <PageCard card={card} brand={brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />}
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Your donation form</div>
+        {!card && <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Your donation form</div>}
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 2, overflowWrap: "anywhere" }}>{url.replace(/^https?:\/\//, "")}: the page every gift link points to when it names no campaign.</div>
       </div>
       <PageActions url={url} shareOpen={open} onToggleShare={() => setOpen(o => !o)} />
@@ -1262,8 +1262,8 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
   const [newOpen, setNewOpen] = useState(false);
   const active = pages.filter(p => p.status === "active" || isDraftPage(p));   // POLISH-8: an unpublished (Draft) page stays on the list
   const toggleShare = id => setShareId(s => s === id ? null : id);
-  const drawn = usePageCards("giving", ["org", "gift"], active.length), volDrawn = usePageCards("volunteers", ["org", "volunteer"], active.length);   // FIX-68: each card starts with the page itself
-  const cardOf = id => [...drawn.cards, ...volDrawn.cards].find(c => c.id === id) || null;
+  const drawn = usePageCards("giving", ["org", "gift"], active.length), volDrawn = usePageCards("volunteers", ["org", "volunteer"], active.length), memDrawn = usePageCards("membership", ["org", "totals"], active.length);   // FIX-68: each card starts with the page itself
+  const cardOf = id => [...drawn.cards, ...volDrawn.cards, ...memDrawn.cards].find(c => c.id === id) || null;
   const top = p => <PageCard compact card={cardOf(p.id)} brand={drawn.brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />;
   const newButton = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
