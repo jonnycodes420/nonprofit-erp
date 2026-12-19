@@ -7,7 +7,7 @@
 "use strict";
 const { MONEY, GIFT } = require("./money");
 const { CONFIRMED } = require("./giftCheck");
-const { POSTED } = require("./ledgerStatus");
+const { postedGifts } = require("./ledgerStatus");
 
 const COLS = `g.id, g.donor_id, g.date, g.amount, g.type, g.payment_method, g.deductible_amount, g.quid_pro_quo_desc, g.quid_pro_quo_value,
   g.refund_of, g.refunded_in_full, g.is_sample, g.dispute_status, g.scheduled_on, g.campaign_id, g.campaign, g.notes, g.property_description, g.stock_shares, g.stock_ticker`;
@@ -33,20 +33,24 @@ async function refundParents(query, orgId, year, gifts) {
   return new Map(rows.map(r => [r.id, { gift: r, priorCents: Number(r.prior_c) || 0 }]));
 }
 
+// Everyone on file, as the year's gifts need them: gone to the Trash, or erased. Gifts and people are read once each and
+// put together here. Joined in the database, every gift read every person whenever its row counts were behind, which is
+// just after an import or a big run: the moment a director opens this screen (FIX-70; 9,000 givers, 45 seconds).
+const peopleOn = async (query, orgId) => new Map((await query(`SELECT id, deleted_at IS NOT NULL AS trashed, erased_at IS NOT NULL AS erased FROM donors WHERE org_id = ?`, [orgId])).map(d => [d.id, d]));
+
 // The year's rows as the books have them: whole cents, whether Reports counts the row, whether Finance has posted it.
 async function bookRows(query, orgId, year) {
-  const rows = await query(
-    `SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS c, g.date::text AS date, g.type, g.is_sample, g.dispute_status, (d.id IS NULL OR d.deleted_at IS NOT NULL) AS trashed, (d.erased_at IS NOT NULL) AS erased,
-            ${MONEY("g")} AS money, ${POSTED("g")} AS posted
-       FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?`, [orgId, ...days(year)]);
-  return rows.map(r => ({ ...r, cents: Number(r.c) || 0 }));
+  const [rows, people, posted] = [await query(
+    `SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS c, g.date::text AS date, g.type, g.is_sample, g.dispute_status, ${MONEY("g")} AS money
+       FROM gifts g WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?`, [orgId, ...days(year)]), await peopleOn(query, orgId), await postedGifts(query, orgId)];
+  return rows.map(r => { const d = people.get(r.donor_id); return { ...r, cents: Number(r.c) || 0, trashed: !d || d.trashed, erased: !!d && d.erased, posted: posted.has(r.id) }; });
 }
 
 // Everyone on file Reports counts as having given in the year, up to today.
 async function giversIn(query, orgId, year, today) {
-  return new Set((await query(`SELECT DISTINCT g.donor_id AS id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${GIFT("g")} AND g.date >= ? AND g.date <= ? AND g.date <= ?`, [orgId, ...days(year), today])).map(r => r.id));
+  const people = await peopleOn(query, orgId);
+  return new Set((await query(`SELECT DISTINCT g.donor_id AS id FROM gifts g WHERE g.org_id = ? AND ${GIFT("g")} AND g.date >= ? AND g.date <= ? AND g.date <= ?`, [orgId, ...days(year), today]))
+    .map(r => r.id).filter(id => { const d = people.get(id); return d && !d.trashed && !d.erased; }));
 }
 
 // What a run made: its papers, their sum, and how many are new, changed or the same as before.

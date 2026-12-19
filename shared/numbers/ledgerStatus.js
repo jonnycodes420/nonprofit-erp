@@ -16,6 +16,9 @@
 const { MONEY, LIVE, GIFT } = require("./money");
 
 const POSTED = (g = "g") => `EXISTS (SELECT 1 FROM fin_transactions ftp WHERE ftp.org_id = ${g}.org_id AND ftp.gift_id = ${g}.id)`;
+// The ids of every gift with a ledger row, read once: for a list that has the org's gifts already (FIX-70: asked per gift,
+// the database read the whole ledger for each one whenever its row counts were behind).
+const postedGifts = async (query, orgId) => new Set((await query(`SELECT gift_id FROM fin_transactions WHERE org_id = ? AND gift_id IS NOT NULL`, [orgId])).map(r => r.gift_id));
 // `fyFrom` is a bound parameter placeholder ("?") for the fiscal year's first day.
 const HISTORY = (g = "g", fyFrom = "?") => `(NOT ${POSTED(g)} AND ${g}.import_id IS NOT NULL AND COALESCE(LEFT(${g}.date, 10), '') <> '' AND LEFT(${g}.date, 10) < ${fyFrom})`;
 const STATUS = (g = "g", fyFrom = "?") => `CASE WHEN ${POSTED(g)} THEN 'posted' WHEN ${HISTORY(g, fyFrom)} THEN 'history' ELSE 'waiting' END`;
@@ -107,4 +110,4 @@ async function ledgerSplit(query, orgId, fyFrom) {
   return out;
 }
 
-module.exports = { FILE_KIND, POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit };
+module.exports = { FILE_KIND, POSTED, postedGifts, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit };

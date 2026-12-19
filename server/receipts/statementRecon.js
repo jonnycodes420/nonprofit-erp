@@ -86,7 +86,7 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
     for (const p of papers) if (!now.has(p.key) && p.cents) behind.push({ id: p.key, donorId: p.donorId, name: p.name, date: null, cents: -p.cents });
     if (behind.length) lines.push(lineOf("changed", behind));
   }
-  const figure = await givingBetween(query, orgId, { from, to, today });
+  const figure = await givingBetween(query, orgId, { from, to, today, byId: true });
   const unexplained = figure.cents - (shown + add(lines, l => l.cents));
   if (unexplained) lines.push({ key: "unexplained", cents: unexplained, gifts: null, rows: [], rest: null, sentence: `Not explained by any of these. Don't send until it is: open the gifts for ${year} and tell Steward support.` });
   // People: Reports' count of who gave, and where each of them is.

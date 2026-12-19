@@ -18,11 +18,11 @@ const { paperFieldsMissing } = require("../../shared/receiptsReady.js");
 
 const FACTS = r => `COALESCE(${r}.facts, steward_statement_facts(${r}.snapshot))`;
 const NOBODY_GONE = r => `NOT (CASE WHEN ${r}.type = 'year_end' THEN ${PERSON_GONE(`${r}.donor_id`, `${r}.org_id`)} ELSE ${ANYONE_GONE(`${FACTS(r)} -> 'memberIds'`, `${r}.org_id`)} END)`;
-// A run's statements that still stand (args: run, org), each looked up by its own id. The CASE above and the LATERAL here
+// A run's statements that still stand (args: run, org), each looked up by its own id and nothing else. The CASE above and the LATERAL here
 // hold that shape whatever the planner believes: right after a big run its row counts are old, and left to choose it read
 // the year's statements once for each one in the run, which is the moment she opens them.
 const RUN_STANDING = `(SELECT run_id, org_id, entry_key, receipt_id, change FROM statement_run_items WHERE run_id = ? AND org_id = ? OFFSET 0) i
-      CROSS JOIN LATERAL (SELECT * FROM receipts x WHERE x.id = i.receipt_id AND x.org_id = i.org_id AND x.voided_at IS NULL OFFSET 0) r WHERE ${NOBODY_GONE("r")}`;
+      CROSS JOIN LATERAL (SELECT * FROM receipts x WHERE x.id = i.receipt_id OFFSET 0) r WHERE r.org_id = i.org_id AND r.voided_at IS NULL AND ${NOBODY_GONE("r")}`;
 
 const keyOf = r => (r.type === "household_year_end" ? `h:${r.household_id}` : `d:${r.donor_id}`);
 // `say` writes a civil day the way the paper has it.
