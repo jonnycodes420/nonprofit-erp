@@ -57,6 +57,8 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
   const left = new Map(plan.leftOut.map(x => [x.donorId, x.reason])), leftCents = new Map();
   const nameOf = new Map(plan.people.map(d => [d.id, d.erased_at ? null : d.name]));
   const rows = await bookRows(query, orgId, year);
+  // Every gift with a ledger row (ledgerStatus.js POSTED), read once: asked per gift it reads the ledger per gift (FIX-70).
+  const inLedger = new Set((await query(`SELECT gift_id FROM fin_transactions WHERE org_id = ? AND gift_id IS NOT NULL`, [orgId])).map(r => r.gift_id));
   const diff = new Map(), credits = { n: 0, cents: 0 }, waiting = { n: 0, cents: 0 };
   let posted = 0, stated = 0;
   for (const r of rows) {
@@ -64,7 +66,7 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
     const counts = r.money === true && !r.trashed && !r.erased && r.date <= today;   // as givingBetween counts: never past today, never an erased person's (FIX-66)
     const g = counts ? c : 0, s = on.get(r.id) || 0;
     stated += s;
-    if (counts && r.posted === true) posted += c; else if (counts && c) { waiting.n++; waiting.cents += c; }
+    if (counts && inLedger.has(r.id)) posted += c; else if (counts && c) { waiting.n++; waiting.cents += c; }
     if (offStatement(r) === "credit" && !r.trashed) { credits.n++; credits.cents += c; }
     // An erased person's row in "Left out" says what they gave (kept on Finance's erased line), though no total counts it.
     const kept = r.erased && r.money === true && !r.trashed && r.date <= today ? c : g;
