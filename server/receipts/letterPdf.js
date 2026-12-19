@@ -135,7 +135,8 @@ function drawPlain(doc, org, L, { dateLine, logo, signature }) {
   const PW = doc.page.width;
   // Letterhead: the org's name and return address, top left; the logo right.
   doc.rect(0, 0, PW, 6).fill(accent);
-  if (logo) { try { doc.image(logo, PW - 72 - 60, 22, { fit: [60, 44] }); } catch { /* a logo that will not draw costs the logo, not the letter */ } }
+  doc.font("Helvetica-Bold").fontSize(13);
+  require("../shared/pdfLogo").drawLogoRight(doc, logo, { right: PW - 72, y: 22, nameRight: 72 + doc.widthOfString(org.display || ""), maxH: 44 });
   doc.font("Helvetica-Bold").fontSize(13).fillColor(INK).text(org.display, 72, 26, { width: PW - 220, lineBreak: false });
   if (org.receipt_address) doc.font("Helvetica").fontSize(8.5).fillColor(SUB).text(org.receipt_address, 72, 44, { width: PW - 220 });
   doc.font("Helvetica").fontSize(10).fillColor(INK).text(dateLine, 72, 100, { width: PW - 144, align: "right" });

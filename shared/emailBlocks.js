@@ -351,7 +351,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
         let inner;
         if (logo) {
           images.push({ src: logo, alt: orgName || "Logo" });
-          inner = `<img src="${esc(logo)}" height="40" alt="${esc(orgName || "Logo")}" style="display:block;height:40px;width:auto;max-width:240px;border:0;margin:0 auto;">`;
+          inner = `<img src="${esc(logo)}" height="40" alt="${esc(orgName || "Logo")}" style="display:block;height:auto;max-height:48px;width:auto;max-width:280px;border:0;margin:0 auto;">`;
         } else {
           inner = `<span style="font-family:${fonts.serif};font-size:22px;color:${bandFg};">${esc(orgName)}</span>`;
         }

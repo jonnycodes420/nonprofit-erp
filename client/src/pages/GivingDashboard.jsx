@@ -269,7 +269,7 @@ function AuthCard({ onSignedIn, mode, setMode }) {
     <div style={{ ...S.card, margin: 0, padding: "26px 28px", boxShadow: "0 18px 50px rgba(15,26,18,0.35)" }}>
       {fromTheme && mode === "signup" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, paddingBottom: 12, marginBottom: 14, borderBottom: `2px solid ${fromTheme.accent || G.brass}` }}>
-          {fromTheme.logo && <img src={resolveAssetUrl(fromTheme.logo)} alt="" style={{ height: 30, maxWidth: 90, objectFit: "contain" }} />}
+          {fromTheme.logo && <img src={resolveAssetUrl(fromTheme.logo)} alt="" style={{ height: 34, maxWidth: 150, objectFit: "contain" }} />}
           <span style={{ ...S.muted, fontSize: 13 }}>You're connecting with <b style={{ color: G.ink }}>{fromTheme.displayName}</b></span>
         </div>
       )}
@@ -503,7 +503,7 @@ function ImpactCard({ u, t, eyebrow }) {
       ) : (
         <div style={{ height: 96, background: bandColor, display: "flex", alignItems: "center", justifyContent: "center" }}>
           {u.logo
-            ? <img src={resolveAssetUrl(u.logo)} alt="" style={{ height: 44, maxWidth: 150, objectFit: "contain" }} />
+            ? <img src={resolveAssetUrl(u.logo)} alt="" style={{ height: 44, maxWidth: 220, objectFit: "contain" }} />
             : <div aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 9, border: `2px solid ${bandFg}`, color: bandFg, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: t.serif, fontSize: 22 }}>{monogram}</div>}
         </div>
       )}
@@ -622,7 +622,7 @@ function TakeoverHeader({ org, onSignOut }) {
         </div>
         <div style={{ maxWidth: 1060, margin: "0 auto", padding: "0 24px" }}>
           <div className="gd-tkplaque" style={{ ...t.chrome, background: G.white, borderBottom: `3px solid ${t.accent}`, display: "flex", alignItems: "center", gap: 18, padding: "20px 28px" }}>
-            {t.logo && <img src={t.logo} alt="" style={{ height: 54, maxWidth: 160, objectFit: "contain", flexShrink: 0 }} />}
+            {t.logo && <img src={t.logo} alt="" style={{ height: 54, maxWidth: 220, objectFit: "contain", flexShrink: 0 }} />}
             <div className="gd-tkname" style={{ fontFamily: t.serif, fontSize: "clamp(24px, 2.6vw, 34px)", lineHeight: 1.15, minWidth: 0 }}>{name}</div>
           </div>
         </div>
@@ -637,7 +637,7 @@ function TakeoverHeader({ org, onSignOut }) {
       <div style={{ background: primary, borderBottom: `3px solid ${t.accent}`, marginTop: 8 }}>
         <div style={{ maxWidth: 1060, margin: "0 auto", padding: "38px 24px 34px", display: "flex", alignItems: "center", gap: 18 }}>
           {t.logo
-            ? <img src={t.logo} alt="" style={{ height: 54, maxWidth: 160, objectFit: "contain", flexShrink: 0 }} />
+            ? <img src={t.logo} alt="" style={{ height: 54, maxWidth: 220, objectFit: "contain", flexShrink: 0 }} />
             : <div style={{ width: 54, height: 54, borderRadius: 10, border: `2px solid ${fg}`, color: fg, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: t.serif, fontSize: 26, flexShrink: 0 }}>{(name || "?")[0]}</div>}
           <div className="gd-tkname" style={{ fontFamily: t.serif, fontSize: "clamp(26px, 2.8vw, 36px)", lineHeight: 1.15, color: fg, minWidth: 0 }}>{name}</div>
         </div>

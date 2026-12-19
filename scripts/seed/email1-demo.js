@@ -1,15 +1,13 @@
 // scripts/seed/email1-demo.js · EMAIL-1. THE DEMO SHOWS ALL OF IT.
 //
 // Harborlight's one brand (logo, colours, type) in portal_settings, read by
-// its giving pages and its emails alike; a media library of sixteen photos
-// (JPEG, each with alt text) and three videos; every template from the
-// library saved with Harborlight's words, photos and two videos; the year-end
-// giving page showing the same photo and video; a spring appeal sent from a
+// its giving pages and its emails alike; a media library of seventeen photos
+// (JPEG, each with alt text); every template from the
+// library saved with Harborlight's words and photos; the year-end
+// giving page showing the same photo; a spring appeal sent from a
 // template with its results; a year-end appeal scheduled and waiting for
 // approval; and a journey whose three steps start from templates.
 //
-// The videos are open films (Blender Foundation, CC BY) standing in for the
-// org's own, and are titled as samples so nobody mistakes them for footage.
 // Demo orgs send nothing; the sent appeal's recipients and opens are seeded
 // rows, never a send.
 "use strict";
@@ -21,23 +19,26 @@ const ROOT = path.join(__dirname, "..", "..");
 const sha = b => crypto.createHash("sha256").update(b).digest("hex");
 const S = "u_b72demo", SN = "Dana Reyes";
 
+// FIX-68 item 8: each title and alt says what its file really shows (every one was opened and looked at).
+// A swapped file keeps its row's place: the ids are med_b72_p01, p02 and on, and the pages name them.
 const PHOTOS = [
-  ["scripts/demo-assets/demo-hero-choir.jpg", "The youth choir at the spring concert", "Young singers in a row on stage, mid-song"],
-  ["scripts/demo-assets/demo-impact-exhibition.jpg", "Student art show", "Visitors looking at student paintings on a gallery wall"],
-  ["scripts/demo-assets/demo-impact-studio.jpg", "In the pottery studio", "A student shaping a clay bowl on a wheel"],
+  ["scripts/demo-assets/demo-hero-choir.jpg", "The spring concert", "A choir and orchestra on stage in a full concert hall, seen from the balcony"],
+  ["scripts/demo-assets/demo-impact-exhibition.jpg", "Student art show", "Visitors gathered inside the open doors of a small gallery"],
+  ["scripts/demo-assets/demo-impact-studio.jpg", "In the pottery studio", "Hands shaping a clay pot on a spinning wheel"],
   ["scripts/demo-assets/demo-campaign-chapel.jpg", "The old chapel on the hill", "A small chapel with a bell tower on a grassy hill at dusk"],   // FLOWS-10 item 11
-  ["client/public/landing/two-young-volunteers-smiling-as-they-pack-food.jpg", "Packing the gift bags", "Two young volunteers smiling as they pack food"],
-  ["client/public/landing/four-volunteers-preparing-aid-boxes-and-helpin.jpg", "Saturday crew", "Four volunteers preparing boxes together"],
-  ["client/public/landing/three-smiling-volunteers-working-together-outd.jpg", "Out on the dock", "Three volunteers smiling while working outdoors"],
-  ["client/public/landing/three-volunteers-packing-food-aid-boxes-beside.jpg", "Getting ready for the run", "Three volunteers packing boxes beside a table"],
-  ["client/public/landing/volunteers-and-community-members-gathered-arou.jpg", "Community supper", "Volunteers and neighbours gathered around a long table"],
-  ["client/public/landing/volunteers-handing-supplies-to-people-at-a-com.jpg", "Handing out supplies", "Volunteers handing supplies to families at a community table"],
-  ["client/public/landing/volunteers-unloading-aid-boxes-from-a-van-and-.jpg", "Unloading the van", "Volunteers unloading boxes from a van"],
-  ["client/public/landing/smiling-volunteers-sorting-clothes-and-supplie.jpg", "Sorting the donations", "Smiling volunteers sorting clothes and supplies"],
-  ["client/public/landing/smiling-volunteers-sorting-clothes-and-toiletr.jpg", "The winter drive", "Volunteers sorting clothes and toiletries into bins"],
-  ["client/public/landing/a-nonprofit-team-gathering-around-a-table-to-r.jpg", "The staff meeting", "The Harborlight team around a table, planning the season"],
-  ["client/public/photos/potter-2x.webp", "Hands in the clay", "Close-up of hands centring clay on a potter's wheel"],
-  ["client/public/photos/shelter-2x.webp", "The boathouse", "A wooden boathouse at the water's edge"],
+  ["client/public/landing/two-young-volunteers-smiling-as-they-pack-food.jpg", "Packing donation boxes", "Two young volunteers smiling as they pack donation boxes"],
+  ["client/public/landing/four-volunteers-preparing-aid-boxes-and-helpin.jpg", "Saturday crew", "Four volunteers packing boxes of food and water at a long table"],
+  ["client/public/landing/three-smiling-volunteers-working-together-outd.jpg", "After the clean-up", "Three smiling volunteers outdoors, arm in arm, holding their tools"],
+  ["client/public/landing/three-volunteers-packing-food-aid-boxes-beside.jpg", "The food drive", "Three volunteers packing food boxes beside an open van"],
+  ["client/public/landing/volunteers-and-community-members-gathered-arou.jpg", "Meeting the neighbors", "Volunteers behind a table of boxes, waving to neighbors"],
+  ["client/public/landing/volunteers-handing-supplies-to-people-at-a-com.jpg", "Handing out supplies", "A volunteer passing a bottle of water to a neighbor across a table"],
+  ["client/public/landing/volunteers-unloading-aid-boxes-from-a-van-and-.jpg", "Unloading the van", "Volunteers unloading boxes from a van onto a table"],
+  ["client/public/landing/smiling-volunteers-sorting-clothes-and-supplie.jpg", "Sorting the donations", "Three volunteers sorting clothes into donation boxes"],
+  ["client/public/landing/smiling-volunteers-sorting-clothes-and-toiletr.jpg", "The winter drive", "A smiling volunteer holding a box of folded blankets, two more behind"],
+  ["client/public/landing/a-nonprofit-team-gathering-around-a-table-to-r.jpg", "The staff meeting", "Five people around a table, going over printed charts"],
+  ["assets/stock/arts/art-table.jpg", "Paint on the table", "A child's bright painting of flowers and hearts beside a palette of paints"],
+  ["scripts/demo-assets/auction-harbor-boats.jpg", "Boats in the harbor", "Wooden sailing boats tied up in a harbor"],
+  ["scripts/demo-assets/auction-lake-canoe.jpg", "Out on the water", "A paddler in a canoe on still water, seen from behind"],
 ];
 // HONEST-2 item 2: no placeholder video ships in the demo. These were open films (Big Buck Bunny,
 // Sintel, Tears of Steel) standing in for the org's own, and a public page showed a cartoon rabbit
@@ -200,4 +201,4 @@ async function seedEmail1(q, ORG, { TODAY, dAdd }) {
   return { photos: media.photos.length, videos: media.videos.length, templates: Object.keys(tplByKey).length };
 }
 
-module.exports = { seedEmail1 };
+module.exports = { seedEmail1, storeJpeg, PHOTOS };
