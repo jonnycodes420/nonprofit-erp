@@ -29,6 +29,8 @@ let groupDecided = false;   // a group was decided this session: keep its Undo b
 const GroupUndoBar = ({ cards, ...p }) => (groupDecided || (cards || []).some(c => c.kind === "review"))
   ? <Suspense fallback={null}><GroupUndoBarLazy {...p} /></Suspense> : null;
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when shown (Home's first look stays in budget)
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const SERIF = "'DM Serif Display', Georgia, serif";
 const money = c => {
@@ -187,6 +189,7 @@ function ReviewRows({ card, onChanged, isReadOnly }) {
   const grouped = useMemo(() => { const m = new Map(); for (const g of card.groups || []) for (const id of g.giftIds) m.set(id, g.key); return m; }, [card.groups]);
   const rows = card.items.filter(it => !grouped.has(it.giftId) || grouped.get(it.giftId) === openGroup);
   const decide = async (it, decision) => {
+    if (!amountsOk(value)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     if (decision === "partly") {
       // HOME-3: the value received, in dollars, more than $0 and less than the row
@@ -227,7 +230,7 @@ function ReviewRows({ card, onChanged, isReadOnly }) {
           {!isReadOnly && it.partly !== false && partlyOpen === it.giftId && (
             <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
               <label style={{ fontSize: 13, color: T.ink }}>Value they received $
-                <input aria-label="Value they received" inputMode="decimal" autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="0.00"
+                <AmountInput aria-label="Value they received" autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="0.00"
                   style={{ width: 96, marginLeft: 4, fontSize: 13, padding: "7px 8px", border: "1px solid " + T.bg3, borderRadius: 8, background: T.white, color: T.ink, fontFamily: "inherit" }} />
               </label>
               <button type="button" style={B1} onClick={() => decide(it, "partly")}>Save: partly a gift</button>

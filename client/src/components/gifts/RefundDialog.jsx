@@ -12,6 +12,8 @@ import { orgTodayCivil } from "../../lib/orgToday";
 import DateInput from "../inputs/LazyDateInput";
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
 const lbl = { fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" };
@@ -27,6 +29,7 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
   const [done, setDone] = useState(null);
   const req = useRequired();
   const send = async (stripeOk) => {
+    if (!amountsOk(f.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     const cents = Math.round(Number(f.amount) * 100);
     // NUMBERS-11 item 5: each missing or wrong field says so beside itself and takes the cursor.
@@ -64,7 +67,7 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
         </> : <>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <label><span style={lbl}>Amount ($), up to {usd(leftCents)}</span>
-              <input type="number" min="0" step="0.01" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="refund-amount" style={inp} autoFocus {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></label>
+              <AmountInput value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="refund-amount" style={inp} autoFocus {...req.field("amount")} /><FieldMsg {...req.msg("amount")} /></label>
             <label><span style={lbl}>Date</span>
               <DateInput value={f.date} onChange={e => setF({ ...f, date: e.target.value })} data-testid="refund-date" style={inp} /></label>
           </div>

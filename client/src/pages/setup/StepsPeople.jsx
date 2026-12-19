@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { C, MONTHS, Card, Choices, Message, label, side, input, why, btn, link, usd, count } from "./ui";
+import AmountInput from "../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const errText = (e, fallback) => (e && e.body && (e.body.message || e.body.sentence)) || (e && e.message) || fallback;
 const TRACK = ["Received", "Matched", "Ready for you to check", "Loaded"];
@@ -204,7 +205,7 @@ export function HowYouTalk({ registerSave }) {
     <span style={label}>A major gift here is</span>
     <Choices name="Major gift amount" testid="setup-major" value={major} options={d.majorChoices.map(c => ({ key: String(c), label: `${usd(c)}+` }))} onPick={setMajor} />
     {major && major.custom && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
-      <input aria-label="Major gift amount in dollars" inputMode="decimal" value={majorTyped} onChange={e => setMajorTyped(e.target.value)} style={{ ...input, width: 160, marginTop: 0 }} />
+      <AmountInput aria-label="Major gift amount in dollars" value={majorTyped} onChange={e => setMajorTyped(e.target.value)} style={{ ...input, width: 160, marginTop: 0 }} />
     </div>}
     <p style={{ ...side, marginTop: 8 }} data-testid="setup-major-sentence">{majorOk ? `Someone who gives ${usd(majorCents)} or more in a year is a major ${pair && wordOk ? pair[0] : "donor"}, everywhere in Steward.` : "Type a dollar amount, like 2500."}</p>
     <span style={{ ...label, marginTop: 20 }}>You call the people who give</span>

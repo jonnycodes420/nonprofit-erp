@@ -9,6 +9,8 @@ import { apiFetch } from "../api";
 import { T, fmtFull } from "./shared";
 import { Figure } from "./Figure";
 import { DonorLink } from "./RecordLink";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { typedCents } from "../lib/amountInput";
 
 const LABEL = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
@@ -37,7 +39,7 @@ export function NoRecentMeetingPanel({ officers = [], onSelectDonor, onClose, in
   const [min, setMin] = useState(initialMin);
   const [d, setD] = useState(null);
   const since = isoDaysAgo(90);
-  const params = { since, ...(owner ? { owner } : {}), ...(/^\d+$/.test(min) ? { min } : {}) };
+  const params = { since, ...(owner ? { owner } : {}), ...(typedCents(min) > 0 ? { min: typedCents(min) / 100 } : {}) };
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (onFilterChange) onFilterChange({ owner, min });
@@ -58,7 +60,7 @@ export function NoRecentMeetingPanel({ officers = [], onSelectDonor, onClose, in
             <option value="">Every owner</option>
             {officers.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </select>
-          <input aria-label="Given at least" inputMode="numeric" placeholder="Given at least $" value={min} onChange={e => setMin(e.target.value.replace(/[^\d]/g, ""))} style={{ ...field, width: 150 }}/>
+          <AmountInput aria-label="Given at least" placeholder="Given at least $" value={min} onChange={e => setMin(e.target.value)} style={{ ...field, width: 150 }}/>
           {onClose && <button type="button" onClick={onClose} style={{ ...field, cursor: "pointer" }}>Close</button>}
         </div>
       </div>

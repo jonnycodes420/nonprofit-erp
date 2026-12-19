@@ -15,6 +15,8 @@ import RemoveMenu from "../RemoveMenu";
 import PhotoField from "../PhotoField";
 import Picture from "../Picture";
 import { isFreeLevel } from "../../../../shared/eventShape";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
@@ -58,7 +60,7 @@ export default function EventTicketTypes({ eventId, isReadOnly, levels: given, i
   useEffect(() => { if (!given && !initial) readOwn(); }, [given, readOwn]);   // eslint-disable-line react-hooks/exhaustive-deps
   const reload = () => { if (onChanged) onChanged(); if (!given) readOwn(); };
   const act = async (fn, okMsg) => { setMsg(""); try { await fn(); if (okMsg) setMsg(okMsg); reload(); } catch (e) { setMsg(errorMessage(e, "That did not save.")); } };
-  const addLevel = () => act(() => apiFetch(`/events/${eventId}/levels`, { method: "POST", body: JSON.stringify(lv) }).then(() => setLv(BLANK)),
+  const addLevel = () => amountsOk(lv.price, lv.fmv, lv.memberPrice) && act(() => apiFetch(`/events/${eventId}/levels`, { method: "POST", body: JSON.stringify(lv) }).then(() => setLv(BLANK)),
     lv.kind === "ticket" && String(lv.price).trim() !== "" && Number(lv.price) === 0 ? `${lv.name.trim() || "The ticket"} is free: people register with no payment, and no gift is recorded.` : "");
   const saveBenefits = () => act(() => apiFetch(`/event-levels/${editBenefits.id}`, { method: "PUT", body: JSON.stringify({ benefits: editBenefits.text }) })
     .then(() => setEditBenefits(null)), "Saved. The sponsor card on the page shows it now.");
@@ -98,9 +100,9 @@ export default function EventTicketTypes({ eventId, isReadOnly, levels: given, i
               style={{ ...btn(false), padding: "6px 10px", background: lv.kind === k ? T.bg2 : T.white }}>{label}</button>))}
         </span>
         <input placeholder="Name (e.g. Dinner ticket)" value={lv.name} onChange={e => setLv({ ...lv, name: e.target.value })} style={{ ...inp, width: 170 }} />
-        <input placeholder={lv.kind === "ticket" ? "Price (0 = free)" : "Price"} aria-label="Price" type="number" min={0} value={lv.price} onChange={e => setLv({ ...lv, price: e.target.value })} style={{ ...inp, width: 80 }} />
-        <input placeholder="Value received" type="number" value={lv.fmv} onChange={e => setLv({ ...lv, fmv: e.target.value })} style={{ ...inp, width: 110 }} title="What the guest receives, such as the dinner. The receipt says only the rest is deductible." />
-        {lv.kind === "ticket" && <input placeholder="Member price" type="number" value={lv.memberPrice} onChange={e => setLv({ ...lv, memberPrice: e.target.value })} style={{ ...inp, width: 120 }} title="What a current member pays. Leave it empty and everybody pays the same. Steward checks the membership against the email at checkout, so the page never decides it." />}
+        <AmountInput placeholder={lv.kind === "ticket" ? "Price (0 = free)" : "Price"} aria-label="Price" value={lv.price} onChange={e => setLv({ ...lv, price: e.target.value })} style={{ ...inp, width: 80 }} />
+        <AmountInput placeholder="Value received" value={lv.fmv} onChange={e => setLv({ ...lv, fmv: e.target.value })} style={{ ...inp, width: 110 }} title="What the guest receives, such as the dinner. The receipt says only the rest is deductible." />
+        {lv.kind === "ticket" && <AmountInput placeholder="Member price" value={lv.memberPrice} onChange={e => setLv({ ...lv, memberPrice: e.target.value })} style={{ ...inp, width: 120 }} title="What a current member pays. Leave it empty and everybody pays the same. Steward checks the membership against the email at checkout, so the page never decides it." />}
         <input placeholder="Places" type="number" value={lv.capacity} onChange={e => setLv({ ...lv, capacity: e.target.value })} style={{ ...inp, width: 70 }} />
         {lv.kind === "sponsor" && <input placeholder="Recognition, e.g. {{name}}, Gold sponsor" value={lv.recognition} onChange={e => setLv({ ...lv, recognition: e.target.value })} style={{ ...inp, width: 240 }} />}
         {lv.kind === "sponsor" && <textarea placeholder={"What it comes with, one per line\nA table for ten\nYour name on the stage screen"} value={lv.benefits} onChange={e => setLv({ ...lv, benefits: e.target.value })} rows={3} style={{ ...inp, flexBasis: "100%", fontFamily: "inherit" }} />}

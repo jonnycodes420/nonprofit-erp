@@ -47,6 +47,8 @@ import { triggerLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { sequencesEmptyLine, sequenceStatusWord, sequencesMailOff } from "../lib/sequencesEmpty";   // ATLAS-4, SENDS-1
 import { useMailTypes } from "../lib/mailTypes";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // WIRE-1-ADDENDUM: "Templates" and "Email templates" were one thing twice, so
 // they are one Templates tab now. An old link to either (?subtab=templates,
@@ -69,6 +71,7 @@ function CampaignBriefing({ campaign }) {
   }, [campaign.id]);
 
   const save = useCallback(async () => {
+    if (!amountsOk(goal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setSaving(true); setSaved(false);
     try {
       await apiFetch(`/campaigns/${campaign.id}/briefing`, {
@@ -120,7 +123,7 @@ function CampaignBriefing({ campaign }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div>
             <div style={{ fontSize: 10, color: T.ink3, marginBottom: 4 }}>Campaign Goal ($)</div>
-            <input type="number" value={goal} onChange={e => setGoal(e.target.value)} onBlur={save} placeholder="e.g. 50000" style={{ width: "100%", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 12, outline: "none", boxSizing: "border-box" }} />
+            <AmountInput value={goal} onChange={e => setGoal(e.target.value)} onBlur={save} placeholder="e.g. 50000" style={{ width: "100%", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 12, outline: "none", boxSizing: "border-box" }} />
           </div>
           {goalAmt > 0 && (
             <div>

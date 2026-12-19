@@ -177,4 +177,20 @@ function amountInText(text) {
   return null;
 }
 
-module.exports = { readAmount, centsOf, conventionOf, amountInText, scaledCents, REASONS, MARK };
+// FIX-70 item 4 · AN AMOUNT TYPED IN A BOX. Stricter than a file's cell: a box takes digits, commas in the right
+// places, a point and up to two decimals, with or without a $. Nothing is taken out of what was typed, so "abc123" is
+// refused and never becomes 123. Returns { blank } | { cents, plain } | { problem }. `plain` is the number a save
+// sends ("$1,250.00" is "1250.00"); `problem` is what the box says beside it.
+const TYPED_PROBLEM = "Type the amount in numbers, like 1,250.00. Nothing is saved yet.";
+const TYPED = /^(-)?\s*\$?\s*(-)?(\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{0,2}))?$/;
+function readTyped(input) {
+  if (typeof input === "number" && Number.isFinite(input)) return { cents: roundHalfUp(input * 100), plain: String(input) };
+  const s = String(input ?? "").trim();
+  if (!s) return { blank: true };
+  const m = TYPED.exec(s);
+  if (!m || (m[1] && m[2]) || !/\d/.test(s)) return { problem: TYPED_PROBLEM };
+  const minus = m[1] || m[2] ? "-" : "", whole = (m[3] || "0").replace(/,/g, "");
+  return { cents: (minus ? -1 : 1) * digitsToCents(whole, m[4]) || 0, plain: minus + whole + (m[4] ? "." + m[4] : "") };
+}
+
+module.exports = { readTyped, TYPED_PROBLEM, readAmount, centsOf, conventionOf, amountInText, scaledCents, REASONS, MARK };

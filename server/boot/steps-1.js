@@ -1152,6 +1152,8 @@ app.use(express.json({ limit: "5mb" }));
 // SPLIT-2 server.js piece 148
 // SECURE-2 item 3: no text field longer than its cap, on any write (middleware/fieldCaps.js).
 app.use(require("../../middleware/fieldCaps").fieldCaps());
+// FIX-70 item 4: an amount that isn't one is refused before any route, never stripped to the digits in it.
+app.use(require("../money/typedAmounts").typedAmounts());
 // SAFE-7 item 1: a write or send that names an erased person is refused here, once, for every router below.
 app.use(require("../../middleware/erasedGuard").erasedGuard());
 // SPLIT-2 end

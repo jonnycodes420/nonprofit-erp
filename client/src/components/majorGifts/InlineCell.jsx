@@ -5,6 +5,8 @@
 // or leaving the box saves; Escape puts it back. A pencil shows on hover and
 // on focus, so she can tell the cell is editable. One save per change, and the
 // server's one audit write records each.
+import { typedCents } from "../../lib/amountInput";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { useEffect, useRef, useState } from "react";
 import { T } from "../shared";
 import DateInput from "../inputs/LazyDateInput";
@@ -36,7 +38,7 @@ export function InlineCell({ kind = "text", value, display, options = [], onSave
     if (kind === "money") {
       const t = String(v).replace(/[$,\s]/g, "");
       if (t === "") out = null;
-      else { const n = Number(t); if (!Number.isFinite(n) || n < 0) { done.current = false; setErr("An amount in dollars."); return; } out = Math.round(n * 100); }
+      else { const c = typedCents(v); if (c == null) { done.current = false; return; } if (c < 0) { done.current = false; setErr("An amount above zero."); return; } out = c; }   // FIX-70 item 4: the box says what it can't read
     } else if (v === "") out = null;
     const before = kind === "money" ? value : value == null ? null : String(value);
     if (out === before || (out == null && before == null)) { setEditing(false); return; }
@@ -59,8 +61,11 @@ export function InlineCell({ kind = "text", value, display, options = [], onSave
           </select>
         ) : kind === "date" ? (
           <span onKeyDown={keys}><DateInput value={draft} aria-label={label} onChange={e => setDraft(e.target.value)} onBlur={() => commit()} style={box} /></span>
+        ) : kind === "money" ? (
+          <span onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commit(); } else if (e.key === "Escape") keys(e); }}><AmountInput inputRef={ref} aria-label={label} value={draft} disabled={busy} placeholder={placeholder}
+            onChange={e => setDraft(e.target.value)} onBlur={() => commit()} style={box} /></span>
         ) : (
-          <input ref={ref} aria-label={label} value={draft} disabled={busy} inputMode={kind === "money" ? "decimal" : undefined} placeholder={placeholder}
+          <input ref={ref} aria-label={label} value={draft} disabled={busy} placeholder={placeholder}
             onChange={e => setDraft(e.target.value)} onKeyDown={keys} onBlur={e => commit(e.target.value)} style={box} />
         )}
         {err && <div role="alert" style={{ fontSize: 10.5, color: T.gold700, marginTop: 2 }}>{err}</div>}

@@ -10,6 +10,8 @@ import { QrCodeBlock, EmbedCodeBlock } from "../ShareBlocks";
 import MembershipSetup from "../MembershipSetup";   // MEMBERS-3
 import { fmtDollars } from "./TaxReceiptsManager";
 import { fundDisplayName } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 // QrCodeBlock/EmbedCodeBlock now live in ./ShareBlocks (factored out so
 // non-Settings pages, e.g. the public peer-fundraiser manage page, can
@@ -306,6 +308,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
   }
 
   async function save(){
+    if (!amountsOk(form.goalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!form.title.trim())return;
     setSaving(true);
     try{
@@ -604,7 +607,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             </div>
 
             <div style={{fontSize:12,fontWeight:600,color:T.ink3,marginBottom:4}}>Goal amount ($, optional)</div>
-            <input type="number" value={form.goalAmount} onChange={e=>setForm(f=>({...f,goalAmount:e.target.value}))}
+            <AmountInput value={form.goalAmount} onChange={e=>setForm(f=>({...f,goalAmount:e.target.value}))}
               placeholder="e.g. 25000" style={inp}
             />
 

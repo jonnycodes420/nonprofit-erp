@@ -10,6 +10,8 @@ import { T, fmtFull } from "./shared";
 import { askConfirm } from "./ConfirmDialog";   // SAFE-EDIT-1 item 5
 import { displayDate } from "../../../shared/displayDate.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { amountReads } from "../lib/amountInput";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // ── Shared consts ───────────────────────────────────────────────────────────
 export const EMPTY_WHERE = { join: "and", conditions: [] };
@@ -31,7 +33,9 @@ function emptyValue(input) {
 }
 function valueReady(input, v) {
   if (input === "none") return true;
-  if (input === "daterange" || input === "moneyrange") return !!(v && (String(v.from).trim() || String(v.to).trim()));
+  if (input === "moneyrange") return !!v && amountReads(v.from) && amountReads(v.to) && !!(String(v.from).trim() || String(v.to).trim());   // FIX-70 item 4
+  if (input === "money") return amountReads(v) && String(v ?? "").trim() !== "";
+  if (input === "daterange") return !!(v && (String(v.from).trim() || String(v.to).trim()));
   if (input === "zipmiles") return !!(v && String(v.zip).trim() && Number(v.miles) > 0);
   return String(v ?? "").trim() !== "";
 }
@@ -69,9 +73,9 @@ function ValueInput({ input, value, onChange, options, onEnter = null }) {
   );
   if (input === "moneyrange") return (
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-      <input type="number" min="0" aria-label="From dollars" value={value.from} onChange={e => onChange({ ...value, from: e.target.value })} placeholder="$ least" style={{ ...ctl, width: 100 }} />
+      <AmountInput aria-label="From dollars" value={value.from} onChange={e => onChange({ ...value, from: e.target.value })} placeholder="$ least" style={{ ...ctl, width: 100 }} />
       <span style={{ fontSize: 12, color: T.ink3 }}>and</span>
-      <input type="number" min="0" aria-label="To dollars" value={value.to} onChange={e => onChange({ ...value, to: e.target.value })} placeholder="$ most" style={{ ...ctl, width: 100 }} />
+      <AmountInput aria-label="To dollars" value={value.to} onChange={e => onChange({ ...value, to: e.target.value })} placeholder="$ most" style={{ ...ctl, width: 100 }} />
     </span>
   );
   if (input === "zipmiles") return (
@@ -87,11 +91,15 @@ function ValueInput({ input, value, onChange, options, onEnter = null }) {
       {(options || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );
-  const type = input === "number" || input === "money" ? "number" : input === "date" ? "date" : "text";
+  if (input === "money") return (
+    <span onKeyDown={e => { if (e.key === "Enter" && onEnter) { e.preventDefault(); onEnter(); } }}>
+      <AmountInput data-testid="filter-value" aria-label="Value" value={value} onChange={e => onChange(e.target.value)} placeholder="Dollars" style={{ ...ctl, minWidth: 120 }} /></span>
+  );
+  const type = input === "number" ? "number" : input === "date" ? "date" : "text";
   return (
     <input data-testid="filter-value" aria-label="Value" type={type} value={value} onChange={e => onChange(e.target.value)}
       onKeyDown={e => { if (e.key === "Enter" && onEnter) { e.preventDefault(); onEnter(); } }}
-      placeholder={input === "list" ? "Separate with commas" : input === "money" ? "Dollars" : ""}
+      placeholder={input === "list" ? "Separate with commas" : ""}
       style={{ ...ctl, minWidth: input === "list" ? 200 : 120 }} />
   );
 }

@@ -19,6 +19,8 @@ import { RESTRICTIONS, statusLabel } from "../../../shared/grantShape";
 import { toAmountInput, fromAmountInput } from "../lib/amountInput";
 import PledgeSchedule, { scheduleBody } from "./gifts/PledgeSchedule";   // GIFTS-1: the pledge form's own schedule
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
@@ -83,6 +85,7 @@ export function AwardStep({ grant, target = "awarded", onDone, onClose }) {
   const [msg, setMsg] = useState("");
   const set = (k, v) => setA(p => ({ ...p, [k]: v }));
   const confirm = async () => {
+    if (!amountsOk(a.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setMsg("");
     try {
       const body = { amountAwarded: fromAmountInput(a.amount), firstDue: a.firstDue, restriction: a.restriction || undefined,
@@ -115,7 +118,7 @@ export function AwardStep({ grant, target = "awarded", onDone, onClose }) {
             {target !== "awarded" ? ` Then the grant moves to ${statusLabel(target)}.` : ""}
           </div>
           <label><span style={lbl}>Amount awarded ($)</span>
-            <input aria-label="Amount awarded" inputMode="decimal" value={a.amount} onChange={e => set("amount", e.target.value)} style={inp} /></label>
+            <AmountInput aria-label="Amount awarded" value={a.amount} onChange={e => set("amount", e.target.value)} style={inp} /></label>
           <div>
             <span style={lbl}>Payment schedule</span>
             <PledgeSchedule testid="award-schedule" amount={a.amount} firstLabel={a.plan === "many" ? "First payment" : "Payment due"}

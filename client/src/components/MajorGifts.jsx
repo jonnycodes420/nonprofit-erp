@@ -11,6 +11,8 @@ import { ItemMenu, EditedMarker, offerUndo } from "./EditHistory";
 import { streamBrief } from "../lib/briefStream";   // ATLAS-3: first words at once
 import { citeWords } from "../../../shared/briefCite.js";   // ATLAS-3: "from 3 gifts", not "(1 row)"
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // ── Major gifts (BUILD-99) ──────────────────────────────────────────────────
 // Moves management on top of the stages Steward already has, for the
@@ -88,6 +90,7 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   const save = async () => {
+    if (!amountsOk(f.askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setSaving(true); setErr("");
     try {
       const body = {
@@ -126,7 +129,7 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
           <input style={inp} value={f.purpose} onChange={e => set("purpose", e.target.value)} placeholder="Lead gift for the new barn" /></div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div><label style={lbl}>Ask amount</label>
-            <input style={inp} value={f.askAmount} onChange={e => set("askAmount", e.target.value)} placeholder="e.g. 25,000" /></div>
+            <AmountInput style={inp} value={f.askAmount} onChange={e => set("askAmount", e.target.value)} placeholder="e.g. 25,000" /></div>
           <div><label style={lbl}>Expected close</label>
             <DateInput style={inp} value={f.expectedClose} onChange={e => set("expectedClose", e.target.value)} /></div>
         </div>

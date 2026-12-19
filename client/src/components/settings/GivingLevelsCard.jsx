@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { T, SectionLabel } from "../shared";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 // PARITY-1 — GIVING LEVELS. The two cut points between General, Mid and Major,
 // on what a person gave in the last 12 months. The tags under every donor's
@@ -16,6 +18,7 @@ export function GivingLevelsCard({isAdmin,isReadOnly}){
     apiFetch("/settings/giving-levels").then(r=>{setLv(r);setMid(String(r.midCents/100));setMajor(String(r.majorCents/100));}).catch(()=>setLv(false));
   },[]);
   async function save(){
+    if (!amountsOk(mid, major)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setSaving(true);setMsg(null);setFieldErr({});
     try{ const r=await apiFetch("/settings/giving-levels",{method:"PUT",body:JSON.stringify({mid,major})}); setLv(r); setMsg("Saved. Every donor's tag uses these now."); }
     catch(e){
@@ -33,9 +36,9 @@ export function GivingLevelsCard({isAdmin,isReadOnly}){
       <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginTop:6}}>{lv.sentence}</div>
       <div style={{display:"flex",gap:16,flexWrap:"wrap",alignItems:"flex-end",marginTop:14}}>
         <label style={{fontSize:12,color:T.ink3,display:"grid",gap:4}}>Mid starts at ($)
-          <input aria-label="Mid starts at" aria-invalid={!!fieldErr.mid} style={{...field,borderColor:fieldErr.mid?T.gold500:T.bg3}} value={mid} onChange={e=>setMid(e.target.value)} disabled={!isAdmin||isReadOnly} inputMode="decimal" maxLength={16}/>{fieldErr.mid&&<span role="alert" data-testid="giving-level-error-mid" style={{fontSize:12,color:T.ink,fontWeight:600,maxWidth:220,lineHeight:1.4}}>{fieldErr.mid}</span>}</label>
+          <AmountInput aria-label="Mid starts at" aria-invalid={!!fieldErr.mid} style={{...field,borderColor:fieldErr.mid?T.gold500:T.bg3}} value={mid} onChange={e=>setMid(e.target.value)} disabled={!isAdmin||isReadOnly} maxLength={16}/>{fieldErr.mid&&<span role="alert" data-testid="giving-level-error-mid" style={{fontSize:12,color:T.ink,fontWeight:600,maxWidth:220,lineHeight:1.4}}>{fieldErr.mid}</span>}</label>
         <label style={{fontSize:12,color:T.ink3,display:"grid",gap:4}}>Major starts at ($)
-          <input aria-label="Major starts at" aria-invalid={!!fieldErr.major} style={{...field,borderColor:fieldErr.major?T.gold500:T.bg3}} value={major} onChange={e=>setMajor(e.target.value)} disabled={!isAdmin||isReadOnly} inputMode="decimal" maxLength={16}/>{fieldErr.major&&<span role="alert" data-testid="giving-level-error-major" style={{fontSize:12,color:T.ink,fontWeight:600,maxWidth:220,lineHeight:1.4}}>{fieldErr.major}</span>}</label>
+          <AmountInput aria-label="Major starts at" aria-invalid={!!fieldErr.major} style={{...field,borderColor:fieldErr.major?T.gold500:T.bg3}} value={major} onChange={e=>setMajor(e.target.value)} disabled={!isAdmin||isReadOnly} maxLength={16}/>{fieldErr.major&&<span role="alert" data-testid="giving-level-error-major" style={{fontSize:12,color:T.ink,fontWeight:600,maxWidth:220,lineHeight:1.4}}>{fieldErr.major}</span>}</label>
         {isAdmin&&!isReadOnly&&<button onClick={save} disabled={saving}
           style={{background:T.greenDk,color:T.white,border:"none",borderRadius:8,padding:"8px 16px",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>{saving?"Saving":"Save"}</button>}
       </div>

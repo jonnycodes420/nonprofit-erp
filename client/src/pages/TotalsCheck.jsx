@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { Figure } from "../components/Figure";
+import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
 const SERIF = "'DM Serif Display',Georgia,serif";
@@ -46,7 +48,7 @@ function Year({ y, always, typed, onType, result, onBlur, onAsk, asked }) {
     <div style={{ flex: "1 1 240px", minWidth: 0 }}>
       <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>
         What does your old system say? <span style={{ fontWeight: 400, color: C.muted }}>Optional</span>
-        <input data-testid="totals-typed" inputMode="decimal" value={typed || ""} onChange={e => onType(e.target.value)} onBlur={onBlur}
+        <AmountInput data-testid="totals-typed" value={typed || ""} onChange={e => onType(e.target.value)} onBlur={onBlur}
           placeholder="$0" aria-label={`What your old system says for ${y.label}`}
           style={{ padding: "9px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit", maxWidth: 220 }} />
       </label>
@@ -74,6 +76,7 @@ export default function TotalsCheck() {
   useEffect(() => { apiFetch("/onboard/totals").then(setD).catch(e => setErr((e && e.message) || "Your totals could not be read. Try again in a minute.")); }, []);
 
   const compare = async () => {
+    if (!amountsOk(...Object.values(typed))) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     try {
       const r = await apiFetch("/onboard/totals/compare", { method: "POST", body: JSON.stringify({ typed }) });
       setResults(Object.fromEntries(r.rows.map(x => [x.key, x.result])));
@@ -97,6 +100,7 @@ export default function TotalsCheck() {
     } catch (e) { setErr((e && e.message) || "That did not reach Steward. Try again."); }
   };
   const looksRight = async () => {
+    if (!amountsOk(...Object.values(typed))) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setErr("");
     try {
       await apiFetch("/onboard/totals/looks-right", { method: "POST", body: JSON.stringify({ typed }) });

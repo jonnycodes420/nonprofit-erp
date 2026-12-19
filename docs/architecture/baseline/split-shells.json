@@ -9,7 +9,7 @@
     "routes/give.js": 76,
     "routes/webhooks.js": 64,
     "server.js": 22,
-    "server/db/ddl/part7.js": 1197,
+    "server/db/ddl/part7.js": 1191,
     "shared/importShape.js": 69,
     "shared/sheetRead.js": 32
   }

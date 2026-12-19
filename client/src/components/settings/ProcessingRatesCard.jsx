@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { T, SectionLabel } from "../shared";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 // ── GIVE-2 §2 and §5 · WHAT A DONOR IS OFFERED, AND WHAT IT COSTS ──────────
 // Two facts an organisation cannot see anywhere else, in one card beside the
@@ -40,6 +42,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
   },[]);
 
   async function save(){
+    if (!amountsOk(cardFlat, achCap)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(saving)return;
     setSaving(true);setErr("");
     try{
@@ -128,8 +131,8 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
           </div>
           <div>
             <label style={lbl}>Card flat (cents)</label>
-            <input className="rate-card-flat" value={cardFlat} disabled={!isAdmin||isReadOnly||saving}
-              onChange={e=>setCardFlat(e.target.value.replace(/[^0-9]/g,""))} style={num} inputMode="numeric"/>
+            <AmountInput className="rate-card-flat" value={cardFlat} disabled={!isAdmin||isReadOnly||saving}
+              onChange={e=>setCardFlat(e.target.value)} style={num}/>
           </div>
           <div>
             <label style={lbl}>Bank percent</label>
@@ -138,8 +141,8 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
           </div>
           <div>
             <label style={lbl}>Bank cap (cents)</label>
-            <input className="rate-ach-cap" value={achCap} disabled={!isAdmin||isReadOnly||saving}
-              onChange={e=>setAchCap(e.target.value.replace(/[^0-9]/g,""))} style={num} inputMode="numeric"/>
+            <AmountInput className="rate-ach-cap" value={achCap} disabled={!isAdmin||isReadOnly||saving}
+              onChange={e=>setAchCap(e.target.value)} style={num}/>
           </div>
         </div>
         {data?.rates&&(

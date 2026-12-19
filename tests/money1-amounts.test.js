@@ -223,6 +223,83 @@ const same = (a, b) => JSON.stringify([...a].sort((x, y) => x - y)) === JSON.str
     Number(gNow.a) === 6345.5 && (!ftNow || Number(ftNow.a) === 6345.5) && Number(dNow.t) === 12691 && !!audit, [app.slice(0, 400), gNow, ftNow, dNow, audit]);
   ok("a second census finds nothing left in this org", !/org_money1/.test(sh("money1-cents-census-readonly.js")), null);
 
+  // ── §6 · FIX-70 item 4: a typed amount is never changed ─────────────────
+  // Jarvis, 18 Dec: "abc123" saved $123 and "xyz45" saved $45. Every write that takes an amount refuses one it can't
+  // read, with a plain sentence, and writes nothing. tests/lib/money1Boxes.js walks the boxes themselves.
+  console.log("\n§6 a typed amount that isn't one saves nothing, at every door (org_money1)");
+  const read = AMOUNT.readTyped || (() => ({}));
+  const TYPED = [["$1,250.00", 125000], ["1250", 125000], [" 40 ", 4000], ["0.99", 99], ["-5", -500], ["12.5", 1250], ["$ 75", 7500]];
+  ok("a box reads $1,250.00 · 1250 · 40 · 0.99 · 12.5 as they are", same(TYPED.map(([v]) => read(v).cents), TYPED.map(([, c]) => c)), TYPED.map(([v]) => read(v)));
+  const JUNK = ["abc123", "xyz45", "12abc", "5k", "1,2,3", "12.345", "1e5", "$", "--5", "USD 75"];
+  ok("and says what is wrong with abc123 · xyz45 · 12abc and their like, never a number", JUNK.every(v => /^Type the amount in numbers/.test(read(v).problem || "") && read(v).cents === undefined), JUNK.map(v => read(v)));
+  ok("an empty box is blank, not a problem", read("").blank === true && read("  ").blank === true && read(null).blank === true, read(""));
+
+  const lvl = await api("POST", "/membership-levels", tok, { name: "Friend", price: "50", fmv: "", term: "12_months", scope: "individual" });
+  const lvlId = lvl.body && lvl.body.id;
+  const gp = await api("POST", "/giving-pages", tok, { title: "Roof fund", goalAmount: "5000" });
+  const gpId = gp.body && (gp.body.id || (gp.body.page && gp.body.page.id));
+  const ev = await api("POST", "/events", tok, { name: "Spring supper", eventType: "dinner", date: "2027-04-10" });
+  const evId = ev.body && (ev.body.id || (ev.body.event && ev.body.event.id));
+  const keep = await api("POST", `/donors/${pid}/pledges`, tok, { amount: "300", dueDate: "2026-12-31" });
+  const keepId = keep.body && (keep.body.id || (keep.body.pledge && keep.body.pledge.id));
+  ok("a level, a page, an event and a pledge to try them on", !!(lvlId && gpId && evId && keepId), [lvl.body, gp.body, ev.body, keep.body].map(x => JSON.stringify(x).slice(0, 120)));
+  const aGift = (await q(`SELECT id FROM gifts WHERE org_id=$1 AND donor_id=$2 ORDER BY amount DESC LIMIT 1`, [ORG, pid]))[0].id;
+  const DOORS = [
+    ["a gift", "POST", `/donors/${pid}/gifts`, a => ({ type: "one-time", amount: a, date: "2026-03-04" })],
+    ["a gift's edit", "PUT", `/gifts/${aGift}`, a => ({ amount: a })],
+    ["a refund", "POST", `/gifts/${aGift}/refund`, a => ({ amount: a, date: "2026-03-05", reason: "test" })],
+    ["a pledge", "POST", `/donors/${pid}/pledges`, a => ({ amount: a, dueDate: "2026-12-31" })],
+    ["a pledge's edit", "PUT", `/pledges/${keepId}`, a => ({ amount: a, dueDate: "2026-12-31" })],
+    ["a pledge's payments", "PUT", `/pledges/${keepId}/installments`, a => ({ installments: [{ dueDate: "2026-12-31", amount: a }] })],
+    ["the organization's goal", "POST", "/goals", a => ({ label: "Annual fund", goalAmount: a, goalType: "total_raised", periodStart: "2026-01-01", periodEnd: "2026-12-31" })],
+    ["a campaign's goal", "POST", "/fundraising/campaigns", a => ({ name: "Boathouse", goalAmount: a })],
+    ["a giving page's goal", "PUT", `/giving-pages/${gpId}`, a => ({ title: "Roof fund", goalAmount: a })],
+    ["a membership level", "POST", "/membership-levels", a => ({ name: "Patron", price: a, fmv: "0", term: "12_months", scope: "individual" })],
+    ["a level's edit", "PUT", `/membership-levels/${lvlId}`, a => ({ name: "Friend", price: a })],
+    ["what a level is worth", "PUT", `/membership-levels/${lvlId}`, a => ({ name: "Friend", fmv: a })],
+    ["an event's ticket", "POST", `/events/${evId}/levels`, a => ({ kind: "ticket", name: "Dinner", price: a })],
+    ["an event's goal", "PUT", `/events/${evId}`, a => ({ name: "Spring supper", goalAmount: a })],
+    ["a grant's ask", "POST", "/grants", a => ({ funder: "Meridian Foundation", amount: a, status: "prospect" })],
+    ["an ask", "POST", `/donors/${pid}/opportunities`, a => ({ name: "Ask", targetAmount: a })],
+    ["a planned gift", "POST", `/donors/${pid}/planned-gifts`, a => ({ type: "bequest", estimated_value: a })],
+    ["a plan's payment", "POST", `/donors/${pid}/offline-plans`, a => ({ amount: a, frequency: "monthly", startDate: "2026-12-01" })],
+    ["the major-gift lines", "PUT", "/settings/giving-levels", a => ({ mid: a, major: "2500" })],
+    ["the gift check", "PUT", "/settings/gift-check", a => ({ over: a })],
+    ["the calls floor", "PUT", "/settings/call-floor", a => ({ amount: a })],
+    ["other income", "PATCH", `/orgs/${ORG}`, a => ({ otherIncomeThisYear: a })],
+    ["Gave more than (statements)", "POST", "/receipts/year-end-run", a => ({ year: 2026, over: a, dryRun: true })],
+  ];
+  // Every money column of every table this organization has rows in, added up: what a write would move.
+  const COLS = await q(`SELECT c.table_name AS t, c.column_name AS c FROM information_schema.columns c
+    JOIN information_schema.columns o ON o.table_name=c.table_name AND o.table_schema=c.table_schema AND o.column_name='org_id'
+    JOIN information_schema.tables b ON b.table_name=c.table_name AND b.table_schema=c.table_schema AND b.table_type='BASE TABLE'
+    WHERE c.table_schema='public' AND c.data_type IN ('numeric','integer','bigint','double precision') AND c.column_name ~ '(amount|price|fmv|goal|value|target|floor|over|mid|major|cents|revenue|cost)'
+      AND c.table_name !~ '(audit|log|jobs|summary|changes|cache)'`);
+  const sums = COLS.map(x => `SELECT '${x.t}.${x.c}' AS k, COUNT(*)::int AS n, COALESCE(SUM("${x.c}"),0)::text AS s FROM "${x.t}" WHERE org_id=$1`).join(" UNION ALL ");
+  const written = async () => JSON.stringify((await q(`SELECT * FROM (${sums}) x WHERE n>0 ORDER BY k`, [ORG])));   // one statement: a read that fails is an error, never "nothing"
+  for (const [what, method, url, body] of DOORS) {
+    const before6 = await written(), says = [];
+    for (const typed of ["abc123", "xyz45", "12abc"]) says.push(await api(method, url, tok, body(typed)));
+    const after6 = await written();
+    const said = r => String((r.body && (r.body.sentence || r.body.message || r.body.error)) || "");
+    ok(`${what}: abc123, xyz45 and 12abc are each refused in words, and nothing is written`,
+      says.every(r => r.status === 400 && /not a real amount/.test(said(r)) && /Nothing was saved/.test(said(r))) && before6 === after6,
+      [says.map(r => [r.status, said(r).slice(0, 110)]), before6 === after6 ? "no row moved" : "ROWS MOVED"]);
+  }
+  const good = await api("POST", "/fundraising/campaigns", tok, { name: "Boathouse", goalAmount: "$1,250.00" });
+  const [camp] = await q(`SELECT goal_amount::text AS g FROM campaigns WHERE org_id=$1 AND name='Boathouse'`, [ORG]).catch(() => [null]);
+  const goodGoal = await api("POST", "/goals", tok, { label: "Annual fund", goalAmount: "1,250", goalType: "total_raised", periodStart: "2026-01-01", periodEnd: "2026-12-31" });
+  const [gl] = await q(`SELECT goal_amount::text AS g FROM fundraising_goals WHERE org_id=$1`, [ORG]);
+  ok("real amounts still save as typed: \"$1,250.00\" for a campaign and \"1,250\" for the goal are $1,250 (the goal was $1)",
+    good.status < 300 && camp && Number(camp.g) === 1250 && goodGoal.status < 300 && gl && Number(gl.g) === 1250, [good.status, camp, goodGoal.status, gl]);
+
+  const map = await api("POST", "/statement-mappings", tok, { name: "Bank file", mapping: { date: "Posting Date", amount: "Amount", donorName: "Description" } });
+  const TA = require("../server/money/typedAmounts"), sent = { mapping: { amount: "Amount" }, installments: [{ amount: "$1,250.00" }], amountCents: "abc" };
+  ok("a saved column mapping (amount: \"Amount\") isn't an amount, a nested one is read, and cents sent as letters are refused",
+    !/not a real amount/.test(JSON.stringify(map.body)) && JSON.stringify(TA.readAmounts(sent)) === JSON.stringify({ field: "amountCents", value: "abc" }) && sent.installments[0].amount === "1250", [map.status, map.body, sent]);
+
+  await require("./lib/money1Boxes").walk({ org: ORG, email: "money1@test.local", password: "loadtest1234", donorId: pid, written });
+
   // ── §5 · the planted defect ───────────────────────────────────────────────
   console.log("\n§5 the planted defect: drop the cents in the one reader");
   const src = fs.readFileSync(path.join(__dirname, "..", "shared", "numbers", "amount.js"), "utf8");

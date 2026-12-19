@@ -2,6 +2,7 @@
 // state and handlers for this part, as a hook the profile calls in the same place,
 // so every hook runs in the same order. Nothing it does changed.
 // Tests read it through readSource("client/src/components/DonorProfile.jsx").
+import { amountsOk, typedCents, TYPED_PROBLEM } from "../../lib/amountInput";
 import { emptyGiftForm } from "../../lib/giftForm";   // GIFTS-3
 import { profileFileTally } from "../../lib/profileFiles";
 import { apiFetch } from "../../api";
@@ -241,13 +242,14 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   };
   const dismissSuggestion=sug=>setDismissedSug(s=>[...s,sug.signal]);
   const addAsk=async()=>{
+    if (!amountsOk(askAmt)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const amt=parseFloat(askAmt);if(!(amt>0)){alert("Enter a positive target ask amount.");return;}
     try{await apiFetch(`/donors/${donor.id}/opportunities`,{method:"POST",body:JSON.stringify({name:askName.trim()||"Ask",targetAmount:amt})});
       setAskOpen(false);setAskName("");setAskAmt("");refreshPipeline();}catch(e){alert(errorMessage(e, "Could not add ask"));}
   };
   const closeAsk=async(o,status)=>{
     const body={status};
-    if(status==="won"){const amt=prompt(`Actual gift amount closed (asked ${fmtFull(o.target_amount)}):`,o.target_amount);if(amt==null)return;body.giftAmount=parseFloat(amt)||0;}
+    if(status==="won"){const amt=prompt(`Actual gift amount closed (asked ${fmtFull(o.target_amount)}):`,o.target_amount);if(amt==null)return;if(!amountsOk(amt)){alert(TYPED_PROBLEM);return;}body.giftAmount=(typedCents(amt)||0)/100;}
     try{await apiFetch(`/opportunities/${o.id}`,{method:"PUT",body:JSON.stringify(body)});refreshPipeline();}catch(e){alert(errorMessage(e, "Could not update ask"));}
   };
   return { givingOpen, handleReassign, showGiftModal, setShowGiftModal, seqOpen, setSeqOpen, seqId, setSeqId, seqLoading, setSeqLoading, seqToast, setSeqToast, dpTab, setDpTab, relatedOpen, setRelatedOpen, mergeOpen, setMergeOpen, mergeKeptRef, tlSearch, setTlSearch, tlSearchOpen, setTlSearchOpen, whyStopOpen, setWhyStopOpen, railRef, noteOpen, setNoteOpen, frameRef, isPhone, dpMoreOpen, setDpMoreOpen, pledges, setPledges, giftsFull, setGiftsFull, giftCountReal, refundRows, tlExtras, tlCounts, railData, railErr, giftEditId, setGiftEditId, giftEditForm, setGiftEditForm, addGiftForm, setAddGiftForm, giftErr, setGiftErr, giftMoreOpen, setGiftMoreOpen, addGiftIdemRef, addPledgeIdemRef, addGiftOpen, setAddGiftOpen, giftSaving, setGiftSaving, plannedGifts, setPlannedGifts, pgForm, setPgForm, addPgOpen, setAddPgOpen, pgSaving, setPgSaving, pledgeForm, setPledgeForm, addPledgeOpen, setAddPledgeOpen, pledgeSaving, setPledgeSaving, pledgeResendBusyId, setPledgeResendBusyId, pledgeResentIds, setPledgeResentIds, fundAffinity, setFundAffinity, fundLoading, setFundLoading, materials, setMaterials, matLoading, setMatLoading, matNote, setMatNote, matUploading, setMatUploading, actMode, stwOpen, setStwOpen, stwForm, setStwForm, stwSaving, setStwSaving, campaigns, setCampaigns, photoUrl, setPhotoUrl, recurringSub, recurResendBusy, recurResendSent, resendRecurringLink, household, setHousehold, fileTally, softCredit, designations, setDesignations, hhModalOpen, setHhModalOpen, hhPick, setHhPick, hhSearch, setHhSearch, hhPeople, giftPeopleQ, refreshSoftCredit, moves, opps, askOpen, setAskOpen, askName, setAskName, askAmt, setAskAmt, moveSuggestions, dismissedSug, refreshPipeline, acceptSuggestion, dismissSuggestion, addAsk, closeAsk };

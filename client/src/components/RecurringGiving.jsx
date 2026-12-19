@@ -14,6 +14,8 @@ import { Figure, FigureContext } from "./Figure";
 import { countLabel, plural } from "../../../shared/countWords";
 import { fundLabel } from "../../../shared/giftWords.js";   // FEEL-1: one name for "no fund"
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // FIX-15 Part 3 — "notified" only when the email provider took the message.
 const notified = (r, name) => (r && r.donorNotified === false
@@ -248,6 +250,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
   }, [search, isNew, donor]);
 
   const submit = () => {
+    if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(null);
     const donorId = isNew ? donor?.id : sub.donorId;
     if (!donorId) { setErr("Pick a donor first."); return; }
@@ -310,7 +313,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
       {(kind === "create" || kind === "amount") && (
         <>
           <label style={labelStyle}>{kind === "amount" ? `New amount (currently ${money(sub?.amount)}${sub ? per(sub.interval) : ""})` : "Amount"}</label>
-          <input style={inputStyle} type="number" min="1" step="1" value={amount} onChange={e => setAmount(e.target.value)} />
+          <AmountInput style={inputStyle} value={amount} onChange={e => setAmount(e.target.value)} />
         </>
       )}
       {(kind === "create" || kind === "frequency") && (

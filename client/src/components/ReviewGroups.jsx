@@ -9,6 +9,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { apiFetch } from "../api";
 import { T } from "./shared";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const shown = p => String(p || "").replace(/<year>/g, "(year)").replace(/<season>/g, "(season)").replace(/<month>/g, "(month)").replace(/#/g, "(number)");
 const WHAT = { not_gift: "marked not a gift", partly: "marked partly a gift", keep: "kept as gifts" };
@@ -48,6 +50,7 @@ export default function ReviewGroups({ card, onChanged, isReadOnly, open, onOpen
 
   const body = (g, decision, v) => JSON.stringify({ groupKey: g.key, giftIds: g.giftIds, decision, ...(decision === "partly" ? { value: String(v).replace(/[$,\s]/g, "") } : {}) });
   const ask = async (g, decision) => {
+    if (!amountsOk(value)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(""); setLast(null);
     if (decision === "partly") {
       const n = Number(String(value).replace(/[$,\s]/g, ""));
@@ -87,7 +90,7 @@ export default function ReviewGroups({ card, onChanged, isReadOnly, open, onOpen
           {!isReadOnly && g.partly && partlyFor === g.key && (!pending || pending.group.key !== g.key) && (
             <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
               <label style={{ fontSize: 13, color: T.ink }}>Value each person received $
-                <input aria-label="Value each person received" inputMode="decimal" autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="0.00"
+                <AmountInput aria-label="Value each person received" autoFocus value={value} onChange={e => setValue(e.target.value)} placeholder="0.00"
                   style={{ width: 96, marginLeft: 4, fontSize: 13, padding: "7px 8px", border: "1px solid " + T.bg3, borderRadius: 8, background: T.white, color: T.ink, fontFamily: "inherit" }} />
               </label>
               <button type="button" style={B1} disabled={busy} onClick={() => ask(g, "partly")}>See what changes</button>

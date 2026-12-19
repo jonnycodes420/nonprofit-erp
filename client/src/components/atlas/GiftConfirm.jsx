@@ -14,6 +14,8 @@ import DateInput from "../inputs/DateInput";
 import { useLiveRead } from "../../lib/liveRead";
 import { askConfirm } from "../ConfirmDialog";
 import { sendAsking } from "../../lib/farOutside";   // SAFE-5 item 1: far outside the pattern asks first
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
@@ -35,6 +37,7 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
   const loadErr = read.error ? said(read.error) : "";
   const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
   async function confirm() {
+    if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setErr("");
     try {
       const r = await sendAsking(a => post(`/atlas/actions/${encodeURIComponent(actionId)}/yes`, { confirm: { amount, date }, cardToken: s && s.token, ...a }), askConfirm);
@@ -65,7 +68,7 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
       {!s && !err && !loadErr && <div style={{ fontSize: 13.5, color: T.ink3 }}>Reading the suggestion…</div>}
       {s && (
         <div data-testid="gift-confirm" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {row("Amount", <input data-testid="gift-confirm-amount" aria-label="Amount" value={amount} onChange={e => setAmount(e.target.value)} style={field} />)}
+          {row("Amount", <AmountInput data-testid="gift-confirm-amount" aria-label="Amount" value={amount} onChange={e => setAmount(e.target.value)} style={field} />)}
           {row(pledge ? "Due" : "Date", <DateInput data-testid="gift-confirm-date" aria-label={pledge ? "Due" : "Date"} value={date} max={pledge ? undefined : s.date} onChange={e => setDate(e.target.value)} style={field} />)}
           {row("From", s.donor ? s.donor.name : "Nobody on file", "gift-confirm-donor")}
           {!pledge && row("Fund", s.fund ? s.fund.name : "Unrestricted", "gift-confirm-fund")}

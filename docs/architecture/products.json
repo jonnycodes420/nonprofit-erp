@@ -2621,6 +2621,7 @@
       "lib/matrixMoreIds.js",
       "lib/mergeSpeedLeg.js",
       "lib/migrateFiles.js",
+      "lib/money1Boxes.js",
       "lib/money2PostingChecks.js",
       "lib/money2ThanksChecks.js",
       "lib/money3TaskDraftChecks.js",

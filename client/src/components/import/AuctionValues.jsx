@@ -6,6 +6,8 @@
 import { useEffect, useState } from "react";
 import { T } from "../shared";
 import { auctionItemKey, auctionLine } from "../../../../shared/auctionSheet";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountReads } from "../../lib/amountInput";
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
 const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" };
@@ -24,7 +26,7 @@ export function AuctionValues({ u, answers, setAnswers, disabled }) {
   const value = valued.reduce((a, g) => a + g.auction.fmvCents, 0);
   const deductible = valued.reduce((a, g) => a + Math.max(0, g.cents - g.auction.fmvCents), 0);   // each row's, added up
   const choose = v => setAnswers(a => ({ ...a, auctionValue: v }));
-  const keep = () => setAnswers(a => ({ ...a, itemValues: { ...typed } }));
+  const keep = () => Object.values(typed).every(amountReads) && setAnswers(a => ({ ...a, itemValues: { ...typed } }));
   return (
     <div style={{ ...box, borderColor: q && q.missing ? T.gold500 : T.bg3 }} data-testid="sheet-auction">
       <div style={h3}>{sold.length === 1 ? "1 auction purchase" : `${sold.length.toLocaleString("en-US")} auction purchases`}</div>
@@ -45,7 +47,7 @@ export function AuctionValues({ u, answers, setAnswers, disabled }) {
                 <label key={x.key} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
                   <span style={{ flex: "1 1 200px", minWidth: 0 }}>{x.item}<span style={small}> · row {x.line}, {x.who}</span></span>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>$
-                    <input inputMode="decimal" data-testid="sheet-auction-value" aria-label={`What ${x.item} was worth`} disabled={disabled}
+                    <AmountInput data-testid="sheet-auction-value" aria-label={`What ${x.item} was worth`} disabled={disabled}
                       value={typed[auctionItemKey(x.item)] ?? ""} onBlur={keep}
                       onKeyDown={e => { if (e.key === "Enter") keep(); }}
                       onChange={e => setTyped(t => ({ ...t, [auctionItemKey(x.item)]: e.target.value }))}

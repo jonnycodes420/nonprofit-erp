@@ -9,6 +9,8 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const box = { background: T.white, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: 18, maxWidth: 560, width: "100%", boxSizing: "border-box", maxHeight: "92vh", overflowY: "auto" };
 const inp = { padding: "8px 10px", border: `1px solid ${T.bg3}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
@@ -48,6 +50,7 @@ export default function StartLinkPanel({ org, onClose }) {
   const pdf = (id, number) => downloadFile(`/admin/start-links/${encodeURIComponent(id)}/pdf`, `steward-order-${number}.pdf`);
 
   async function save(replace = false) {
+    if (!amountsOk(f.price)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setErr(null);
     try {
       if (editing) {
@@ -78,7 +81,7 @@ export default function StartLinkPanel({ org, onClose }) {
       <label style={lab}>Plan name<input data-testid="sl-plan" style={inp} value={f.planName} onChange={set("planName")} /></label>
       <label style={lab}>What it includes (one line)<input style={inp} value={f.planDetail} onChange={set("planDetail")} /></label>
       <div style={two}>
-        <label style={lab}>Price, in dollars<input data-testid="sl-price" style={inp} inputMode="decimal" value={f.price} onChange={set("price")} placeholder="149" /></label>
+        <label style={lab}>Price, in dollars<AmountInput data-testid="sl-price" style={inp} value={f.price} onChange={set("price")} placeholder="149" /></label>
         <label style={lab}>Per
           <select data-testid="sl-interval" style={inp} value={f.interval} onChange={set("interval")}><option value="month">month</option><option value="year">year</option></select>
         </label>

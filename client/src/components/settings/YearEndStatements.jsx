@@ -17,6 +17,8 @@ import { Figure } from "../Figure";
 import { StatementList } from "./StatementList";   // FIX-70: the run's statements, a page at a time
 import { StatementLedger } from "./StatementLedger";   // HONEST-16: the year's one sum
 import { fieldList } from "../../../../shared/receiptsReady.js";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const usd = c => { const n = Math.round(Number(c) || 0); return (n < 0 ? "-$" : "$") + (Math.abs(n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
 const num = n => Number(n || 0).toLocaleString("en-US");
@@ -264,12 +266,14 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
   const body = { campaign: campaign || null, group: group || null, over: over || null };
   const filtered = !!(campaign || group || Number(over) > 0);
   const see = async () => {
+    if (!amountsOk(over)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy("see"); setErr(""); setDry(null);
     try { setDry(await apiFetch("/receipts/year-end-run", { method: "POST", body: JSON.stringify({ year: Number(year), dryRun: true, includeHours:yearEndHours, ...body }) })); }
     catch (e) { setErr(said(e, "The list did not load.")); }
     setBusy("");
   };
   const make = async () => {
+    if (!amountsOk(over)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy("make"); setErr("");
     try {
       const r = await apiFetch("/receipts/year-end-run", { method: "POST", body: JSON.stringify({ year: Number(year), dryRun: false, includeHours:yearEndHours, ...body }) });
@@ -301,7 +305,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
           <select data-testid="year-end-campaign" aria-label="Only people who gave to a campaign" value={campaign} onChange={changed(setCampaign)} style={field}><option value="">Any campaign</option>{lists.campaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select data-testid="year-end-group" aria-label="Only people in a group" value={group} onChange={changed(setGroup)} style={field}><option value="">Any group</option>{lists.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-          <label style={{ fontSize: 13, color: T.ink, display: "inline-flex", gap: 6, alignItems: "center" }}>Gave more than $<input data-testid="year-end-over" inputMode="decimal" value={over} onChange={changed(setOver)} placeholder="0" style={{ ...field, width: 90 }} /></label>
+          <label style={{ fontSize: 13, color: T.ink, display: "inline-flex", gap: 6, alignItems: "center" }}>Gave more than $<AmountInput data-testid="year-end-over" value={over} onChange={changed(setOver)} placeholder="0" style={{ ...field, width: 90 }} /></label>
         </div>
         {filtered && <div style={{ ...small, marginBottom: 8 }}>This chooses who gets one. Each statement still has that person's whole year on it.</div>}
         <label data-testid="year-end-run-hours" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: T.ink, marginBottom: 12, cursor: "pointer" }}>

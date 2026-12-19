@@ -67,6 +67,8 @@ import SettingsSetup from "./onboarding/SettingsSetup";   // ONBOARD-2
 import { VIEWER, ROLES, ROLE_LABEL, roleWord } from "../../../shared/viewOnly.js"; import { ViewerExports } from "./settings/ViewerExports";   // ACCESS-1
 import { RoleTable } from "./settings/RoleTable";   // POLISH-14 item 5
 import { ExportManifest, readManifest } from "./settings/ExportManifest";   // HONEST-13 item 5
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 export { PortalWebsiteSnippet, PortalWebsiteSnippetCard } from "./settings/PortalWebsiteSnippet";
 export { ImpactUpdatesManager } from "./settings/ImpactUpdatesManager";
 export { GivingSourcesManager } from "./settings/GivingSourcesManager";
@@ -223,6 +225,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
     catch(e){ setVoiceSaved(errorMessage(e,"Those could not be saved.")); }
   }
   async function saveOtherIncome(){
+    if (!amountsOk(otherIncome)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setOtherIncomeSaved("");
     try{ await apiFetch(`/orgs/${auth?.org?.id}`,{method:"PATCH",body:JSON.stringify({otherIncomeThisYear:otherIncome})});
          setOtherIncomeSaved("Saved"); }
@@ -474,6 +477,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   }
 
   async function saveImMetric(){
+    if (!amountsOk(imForm.dollarThreshold)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!imForm.name.trim()||!imForm.dollarThreshold||!imForm.outcomeTemplate.trim())return;
     setImSaving(true);
     try{
@@ -1292,7 +1296,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             </label>
             {otherIncomeOn&&(
               <div style={{display:"flex",gap:8,alignItems:"center",marginTop:10,marginLeft:28,flexWrap:"wrap"}}>
-                <input value={otherIncome} onChange={e=>setOtherIncome(e.target.value)} inputMode="decimal"
+                <AmountInput value={otherIncome} onChange={e=>setOtherIncome(e.target.value)}
                   aria-label="Other income this year" data-testid="other-income-amount" placeholder="e.g. 41,250"
                   style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,outline:"none",width:160}}/>
                 <button onClick={saveOtherIncome}
@@ -1393,7 +1397,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               style={{width:"100%",boxSizing:"border-box",border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px",fontSize:14,color:T.ink,background:T.bg,outline:"none",marginBottom:14}}
             />
             <div style={{fontSize:12,fontWeight:600,color:T.ink3,marginBottom:4}}>Cumulative giving threshold ($)</div>
-            <input type="number" value={imForm.dollarThreshold} onChange={e=>setImForm(f=>({...f,dollarThreshold:e.target.value}))}
+            <AmountInput value={imForm.dollarThreshold} onChange={e=>setImForm(f=>({...f,dollarThreshold:e.target.value}))}
               placeholder="e.g. 2500"
               style={{width:"100%",boxSizing:"border-box",border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px",fontSize:14,color:T.ink,background:T.bg,outline:"none",marginBottom:14}}
             />

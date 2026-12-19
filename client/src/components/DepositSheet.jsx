@@ -29,6 +29,8 @@ import DepositLineExtras, { carriedAttribution, attributionBody } from "./gifts/
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { askConfirm } from "./ConfirmDialog";
 import { sendAsking } from "../lib/farOutside";   // SAFE-5 item 1: a line far outside the pattern asks first; SAFE-6: the one handler
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const STATE_META = {
   placed:           { label: "Placed",     colour: T.ink,      note: "" },
@@ -51,6 +53,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
   const fileRef = useRef(null);
 
   const askPlan = async (nextResolutions = resolutions) => {
+    if (!amountsOk(slipTotal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!paste.trim()) { setErr("Paste the slip's lines first."); return; }
     setBusy(true); setErr("");
     try {
@@ -195,6 +198,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
   };
 
   const commit = async () => {
+    if (!amountsOk(slipTotal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setErr("");
     try {
       // BUILD-95 — the cheque photographs ride the commit, keyed by line. The
@@ -277,7 +281,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
           </div>
           <div style={{ flex: "0 1 170px" }}>
             <span style={lbl}>Slip total</span>
-            <input value={slipTotal} onChange={e => setSlipTotal(e.target.value)} inputMode="decimal"
+            <AmountInput value={slipTotal} onChange={e => setSlipTotal(e.target.value)}
               placeholder="e.g. 4,973.83" aria-label="Slip total" data-testid="deposit-slip-total" style={{ ...inp, width: "100%" }} />
           </div>
         </div>

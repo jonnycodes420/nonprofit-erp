@@ -12,6 +12,8 @@ import { errorMessage } from "../lib/domainError";
 import { orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { countLabel } from "../../../shared/countWords.js";
 import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // The onboarding flow is a KEYED sequence, not a fixed numeric ladder, so a
 // Team org can slot in an extra "Invite your team" step while Core skips it
@@ -337,6 +339,7 @@ export default function WelcomePage() {
 
   // ── Step 3: goal ──
   async function submitGoal() {
+    if (!amountsOk(goalForm.goalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!goalForm.label.trim() || !goalForm.goalAmount) { setError("Give your goal a label and a target amount."); return; }
     setSavingGoal(true); setError("");
     try {
@@ -348,6 +351,7 @@ export default function WelcomePage() {
 
   // ── Step 4: impact metric(s) ──
   async function submitMetrics() {
+    if (!amountsOk(metric1.dollarThreshold, showMetric2 ? metric2.dollarThreshold : "")) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!metric1.name.trim() || !metric1.dollarThreshold || !metric1.outcomeTemplate.trim()) {
       setError("Fill in your first impact metric to continue."); return;
     }
@@ -802,7 +806,7 @@ export default function WelcomePage() {
             </div>
             <div style={{ marginBottom: 14 }}>
               <div style={label}>Target amount ($)</div>
-              <input type="number" value={goalForm.goalAmount} onChange={e => setGoalForm(f => ({ ...f, goalAmount: e.target.value }))} style={inp} placeholder="25000"/>
+              <AmountInput value={goalForm.goalAmount} onChange={e => setGoalForm(f => ({ ...f, goalAmount: e.target.value }))} style={inp} placeholder="25000"/>
             </div>
             <div style={{ marginBottom: 14 }}>
               <div style={label}>Goal type</div>
@@ -851,7 +855,7 @@ export default function WelcomePage() {
             </div>
             <div style={{ marginBottom: 14 }}>
               <div style={label}>Cumulative giving threshold ($)</div>
-              <input type="number" value={metric1.dollarThreshold} onChange={e => setMetric1(m => ({ ...m, dollarThreshold: e.target.value }))} style={inp}/>
+              <AmountInput value={metric1.dollarThreshold} onChange={e => setMetric1(m => ({ ...m, dollarThreshold: e.target.value }))} style={inp}/>
             </div>
             <div style={{ marginBottom: 8 }}>
               <div style={label}>Outcome template</div>
@@ -873,7 +877,7 @@ export default function WelcomePage() {
                   <button onClick={() => setShowMetric2(false)} style={{ background: "none", border: "none", color: ink3, fontSize: 16, cursor: "pointer", lineHeight: 1 }}>×</button>
                 </div>
                 <input value={metric2.name} onChange={e => setMetric2(m => ({ ...m, name: e.target.value }))} placeholder="e.g. Full-Year Scholarship" style={{ ...inp, marginBottom: 8 }}/>
-                <input type="number" value={metric2.dollarThreshold} onChange={e => setMetric2(m => ({ ...m, dollarThreshold: e.target.value }))} placeholder="e.g. 2500" style={{ ...inp, marginBottom: 8 }}/>
+                <AmountInput value={metric2.dollarThreshold} onChange={e => setMetric2(m => ({ ...m, dollarThreshold: e.target.value }))} placeholder="e.g. 2500" style={{ ...inp, marginBottom: 8 }}/>
                 <textarea value={metric2.outcomeTemplate} onChange={e => setMetric2(m => ({ ...m, outcomeTemplate: e.target.value }))} rows={2} placeholder="e.g. Your ${amount} has covered {n} full-year scholarships" style={{ ...inp, resize: "vertical", lineHeight: 1.5 }}/>
               </div>
             )}

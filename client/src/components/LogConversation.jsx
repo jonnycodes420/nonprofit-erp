@@ -31,6 +31,8 @@ import { TouchIcon } from "./touchIcons";
 import { noteOver, cutSentence } from "../../../shared/noteLimit.js";   // FIX-65 item 5: one limit, said before she saves
 import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: the morning email as it really is
 import { morningEmailSentence } from "../../../shared/morningEmailState.js";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 // PERF-2: the Thread's row menus live in ThreadMenus.jsx; still importable from here.
 export { ThreadDismissMenu, PutItOnMyCalendar } from "./ThreadMenus";
 
@@ -136,6 +138,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
   const over = editing && editing.type === "email" ? 0 : noteOver(line.trim());   // a synced email's body is the email's
 
   const save = async () => {
+    if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (busy || over) return;
     if (!noteMode && !kind) { setErr("Pick what you did."); return; }
     if (needsWords && !line.trim()) { setErr(noteMode ? "Write the note first." : "Say what you did, in your words."); return; }
@@ -264,7 +267,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
           </div>}
           {!editing && <div style={{ flex: "0 1 130px" }}>
             <span style={lbl}>A gift they gave (optional)</span>
-            <input value={amount} onChange={e => setAmount(e.target.value)} inputMode="decimal" aria-label="Gift amount" data-testid="conv-gift-amount" placeholder="e.g. 250" style={inp} />
+            <AmountInput value={amount} onChange={e => setAmount(e.target.value)} aria-label="Gift amount" data-testid="conv-gift-amount" placeholder="e.g. 250" style={inp} />
           </div>}
         </div>
         {amountTyped && (

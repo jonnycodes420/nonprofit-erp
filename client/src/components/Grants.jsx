@@ -30,6 +30,8 @@ import FieldMsg from "./inputs/FieldMsg";
 import { useRequired } from "../lib/required";   // NUMBERS-11 item 5
 import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import { grantAmountProblem } from "../../../shared/formChecks.js";   // SAFE-5 item 6: the server's own sentence
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // FIX-63 item 2: a typed ask ("124.50", "$1,240") in dollars, to the cent; nothing typed is 0. What can't be read is said
 // by grantAmountProblem before this runs.
@@ -160,6 +162,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
   };
 
   const saveEdit=async()=>{
+    if (!amountsOk(ef.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const says=grantAmountProblem(ef.amount);setEfSays(says||"");if(says)return;
     // GRANTS-FIX: a stage into Awarded from the edit form is the award step first; the rest saves after it.
     const to=normalizeStatus(ef.status)||ef.status,from=normalizeStatus(grant.status)||grant.status;
@@ -238,7 +241,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
           ))}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
             <div><div style={{fontSize:11,color:T.ink3,marginBottom:4}}>Ask Amount ($)</div>
-              <input type="text" inputMode="decimal" aria-label="Ask amount in dollars" data-testid="grant-edit-amount" value={ef.amount} onChange={e=>{setEfSays("");setEf(p=>({...p,amount:e.target.value}));}} style={inp}/>
+              <AmountInput aria-label="Ask amount in dollars" data-testid="grant-edit-amount" value={ef.amount} onChange={e=>{setEfSays("");setEf(p=>({...p,amount:e.target.value}));}} style={inp}/>
               {efSays&&<div role="alert" data-testid="grant-edit-amount-error" style={{fontSize:12,color:T.ink,marginTop:4}}>{efSays}</div>}</div>
             {/* GIFTS-1: Received is the payments recorded on the award, never typed. */}
             <div><div style={{fontSize:11,color:T.ink3,marginBottom:4}}>Received ($)</div>
@@ -486,6 +489,7 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
   const [addLoading,setAddLoading]=useState(false);
 
   const addGrant=async()=>{
+    if (!amountsOk(newGrant.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const amountSays=grantAmountProblem(newGrant.amount);
     if(!grantReq.check([["funder",!!newGrant.funder.trim(),"Name the funder, so the grant has someone to belong to."],["amount",!amountSays,amountSays]]))return;
     setAddLoading(true);
@@ -579,7 +583,8 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
           {[["funder","Funder *","text","e.g. Meridian Foundation"],["program","Program","text","e.g. After-school sailing"],["amount","Ask ($)","decimal","e.g. 50,000"],["officer","Program officer","text",""]].map(([k,l,t,ph])=>(
             <div key={k} style={{display:"flex",flexDirection:"column",gap:4}}>
               <label style={{fontSize:11,fontWeight:700,color:T.ink3}}>{l}</label>
-              <input type="text" inputMode={t==="decimal"?"decimal":undefined} value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"||k==="amount"?grantReq.field(k):{})}/>
+              {k==="amount"?<AmountInput value={newGrant.amount} onChange={e=>setNewGrant(p=>({...p,amount:e.target.value}))} placeholder={ph} style={inp} data-testid="grant-new-amount" {...grantReq.field("amount")}/>
+              :<input type="text" value={newGrant[k]} onChange={e=>setNewGrant(p=>({...p,[k]:e.target.value}))} placeholder={ph} style={inp} data-testid={`grant-new-${k}`} {...(k==="funder"?grantReq.field(k):{})}/>}
               {(k==="funder"||k==="amount")&&<FieldMsg {...grantReq.msg(k)}/>}
             </div>
           ))}
