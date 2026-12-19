@@ -620,7 +620,7 @@ const G3_CSS = `
 .g3 *{box-sizing:border-box}
 .g3 button,.g3 select{min-height:44px}
 .g3-bar{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--g3-white);border-bottom:1px solid var(--g3-hair)}
-.g3-bar img{display:block;height:40px;width:auto;max-width:200px;object-fit:contain}
+.g3-bar img{display:block;height:44px;width:auto;max-width:min(300px,62vw);object-fit:contain}
 .g3-bar-name{font-family:var(--g3-serif);font-size:18px;font-weight:700}
 .g3-wrap{max-width:1180px;margin:0 auto;padding:16px 16px 64px}
 .g3-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;grid-template-areas:"top" "side" "body"}

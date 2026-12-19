@@ -43,7 +43,7 @@ const AUCTION = {
   aui_b72_01: [A("auction-lake-canoe.jpg"), "A woman paddling a canoe on a still lake under pine trees", 0.45, 0.6],
   aui_b72_02: [A("auction-chef-table.jpg"), "Onions, greens and peppercorns on a wooden board", 0.5, 0.5],
   aui_b72_03: [A("auction-harbor-boats.jpg"), "Sailing boats moored in a harbor", 0.5, 0.5],
-  aui_b72_05: [A("demo-impact-exhibition.jpg"), "Paintings hung on a gallery wall", 0.5, 0.45],
+  aui_b72_05: [A("demo-impact-exhibition.jpg"), "Visitors inside the open doors of a small gallery", 0.5, 0.45],
   aui_b72_06: [A("auction-aquarium.jpg"), "An orange jellyfish drifting in blue water", 0.4, 0.5],
   aui_b72_07: [A("auction-wine-grapes.jpg"), "Dark grapes on the vine", 0.5, 0.5],
   aui_b72_08: [A("auction-ski-snow.jpg"), "Snowy mountains above a valley", 0.5, 0.5],
@@ -61,8 +61,8 @@ const MORE_PHOTOS = {
 };
 // The giving pages without a cover, in order, take these in turn.
 const PAGE_PHOTOS = [
-  [A("demo-hero-choir.jpg"), "Young singers on stage, mid-song", 0.5, 0.4],
-  [L("two-young-volunteers-smiling-as-they-pack-food.jpg"), "Two young people smiling as they pack food", 0.5, 0.4],
+  [A("demo-hero-choir.jpg"), "A choir and orchestra on stage in a full concert hall", 0.5, 0.4],
+  [L("two-young-volunteers-smiling-as-they-pack-food.jpg"), "Two young volunteers smiling as they pack donation boxes", 0.5, 0.4],
   [A("demo-campaign-chapel.jpg"), "A small chapel with a bell tower on a grassy hill at dusk", 0.5, 0.45],   // FLOWS-10 item 11: what the photo shows
   [L("a-nonprofit-team-gathering-around-a-table-to-r.jpg"), "A team gathered around a table", 0.5, 0.45],
   [A("demo-impact-studio.jpg"), "Hands shaping clay on a potter's wheel", 0.5, 0.5],
@@ -91,11 +91,11 @@ async function seedFix41Media(q, ORG) {
   }
   const volUrl = await storePhoto(q, ORG, L("volunteers-handing-supplies-to-people-at-a-com.jpg"));
   const vol = await q(`UPDATE giving_pages SET image_url=$1, image_meta=$2::jsonb WHERE org_id=$3 AND page_kind='volunteer' RETURNING id`,
-    [volUrl, JSON.stringify({ alt: "Volunteers handing out supplies at a community table", fx: 0.5, fy: 0.45 }), ORG]);
+    [volUrl, JSON.stringify({ alt: "A volunteer passing a bottle of water to a neighbor across a table", fx: 0.5, fy: 0.45 }), ORG]);
   await q(`UPDATE events SET hero_meta=$1::jsonb WHERE id='ev_b72_gala' AND org_id=$2 AND hero_image_url IS NOT NULL`,
-    [JSON.stringify({ alt: "Young singers on stage at the gala", fx: 0.5, fy: 0.4 }), ORG]);
+    [JSON.stringify({ alt: "A choir and orchestra on stage in a full concert hall", fx: 0.5, fy: 0.4 }), ORG]);
   await q(`UPDATE events SET hero_meta=$1::jsonb WHERE id='ev_b72_5k' AND org_id=$2 AND hero_image_url IS NOT NULL`,
-    [JSON.stringify({ alt: "Three volunteers working together outdoors", fx: 0.5, fy: 0.45 }), ORG]);
+    [JSON.stringify({ alt: "Three smiling volunteers outdoors, arm in arm, holding their tools", fx: 0.5, fy: 0.45 }), ORG]);
   console.log(`[seed] pictures: ${items} auction items with a photo (two of them with several, to show reordering; two left without, to show "Add a photo"), ${pages.length} giving page covers, ${vol.length} volunteer page cover`);
 }
 

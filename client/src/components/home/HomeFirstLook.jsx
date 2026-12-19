@@ -29,7 +29,7 @@ export function homeHead({ scoped, onMovesSettled, onWeekData, agentDaily, cance
           name and the date started 33 px right of it.) */}
       <div className="home-head" style={{display:"flex",flexDirection:"column",padding:0}}>
         <div style={{display:"flex",alignItems:"center",gap:10,minWidth:0,minHeight:22}}>
-        {data.org?.logo&&<img src={data.org.logo} alt={data.org.name} style={{height:22,maxWidth:100,objectFit:"contain",borderRadius:4,flexShrink:0}}/>}
+        {data.org?.logo&&<img src={data.org.logo} alt={data.org.name} style={{height:30,maxWidth:140,objectFit:"contain",borderRadius:4,flexShrink:0}}/>}
         <div style={{flex:1,minWidth:0}}>
           {/* BUILD-88d — ONE GREETING LINE, 14px, warm grey. The org's name
               keeps its place and loses its accent: on this line the brand

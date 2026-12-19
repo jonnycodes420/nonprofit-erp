@@ -59,7 +59,7 @@ export function PageBlock({ w, ctx = {} }) {
       return (
         <header data-testid="block-pageheader" style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 0 18px", marginBottom: 6, borderBottom: "1px solid var(--pt-hair, #e8e2d9)" }}>
           {logo
-            ? <img src={logo} alt={name} style={{ height: 40, maxWidth: 160, objectFit: "contain", display: "block" }} />
+            ? <img src={logo} alt={name} style={{ height: 44, maxWidth: 240, objectFit: "contain", display: "block" }} />
             : <span aria-hidden style={{ width: 38, height: 38, borderRadius: "50%", background: "var(--pt-primary)", color: "var(--pt-primary-fg, #fff)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "var(--pt-serif,Georgia,serif)", fontSize: 18 }}>{name.slice(0, 1)}</span>}
           {(!logo || th.showNameWithLogo) && <span style={{ fontFamily: "var(--pt-serif,Georgia,serif)", fontSize: 20 }}>{name}</span>}
         </header>

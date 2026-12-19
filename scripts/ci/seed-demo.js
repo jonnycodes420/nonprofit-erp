@@ -1875,7 +1875,7 @@ async function main() {
   // ── PARITY-3 Part 2 · THE RECRUITMENT PAGE AND SIX APPLICATIONS ────────
   // The public volunteer page, written the way a coordinator would, with two
   // photographs from the landing set (the potter's hands and the museum
-  // students, both cleared in client/public/ASSETS.md) and a video; four
+  // students, both cleared in client/public/ASSETS.md); four
   // questions, one of them a waiver upload; and six people waiting for a
   // decision, one of whom already gives (approving them must not make a
   // second record). Plus the default Volunteers group, by rule.
@@ -1947,7 +1947,7 @@ async function main() {
                VALUES ($1,$2,$3,$4,'{"mode":"group"}'::jsonb,'dynamic',$5::jsonb,'u_b72demo','Dana Reyes')
                ON CONFLICT DO NOTHING`, [id, ORG, name, desc, JSON.stringify(rules)]);
     }
-    console.log(`[seed] recruitment page with two photos and a video; ${na} pending applications (${giver ? giver.name + " already gives" : "none already on file"}); the Volunteers group`);
+    console.log(`[seed] recruitment page with two photos; ${na} pending applications (${giver ? giver.name + " already gives" : "none already on file"}); the Volunteers group`);
   }
 
   // ── FIX-27 Part 8 · THE ROSTER SAYS WHEN THEY CAN HELP ─────────────────
@@ -3479,7 +3479,7 @@ async function main() {
 
   // ── VOL-PAGE-1 · "VOLUNTEER WITH HARBORLIGHT", BUILT LIKE A GIVING PAGE ──
   // A published volunteer page (a giving_pages row of kind volunteer) on the
-  // org's brand, with the media library's photos and one video, the three
+  // org's brand, with the media library's photos, the three
   // roles (now with what each asks of you), the upcoming shifts the schedule
   // above already holds, and five people who signed up through it: two who
   // already give (matched to their own record, never a second one) and three
@@ -3491,7 +3491,7 @@ async function main() {
     const photo = n => photos.find(p => p.id === `med_b72_p${String(n).padStart(2, "0")}`) || photos[0];
     const [video] = await q(`SELECT provider, video_id FROM media_items WHERE org_id=$1 AND kind='video' ORDER BY id LIMIT 1`, [ORG]);
     const W = (n, w) => ({ id: `wid_7a${String(n).padStart(6, "0")}`, ...w });
-    const hero = photo(7), g = [photo(6), photo(8), photo(10), photo(11)];   // the dock, then four volunteer photos
+    const hero = photo(7), g = [photo(6), photo(8), photo(10), photo(11)];   // the clean-up crew, then four volunteer photos
     const widgets = [
       W(1, { type: "hero", heading: "Volunteer with Harborlight", sub: "Give a Saturday morning, an hour a week or one evening a year. Every shift is with people who will be glad you came.",
              image: hero.url, alt: hero.alt, imageCrop: null, size: "tall" }),

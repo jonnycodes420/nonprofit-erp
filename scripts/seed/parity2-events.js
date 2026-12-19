@@ -46,7 +46,7 @@ async function seedParity2Events(q, ORG) {
   const galaGallery = [
     { path: await storePhoto(q, ORG, "scripts/demo-assets/demo-impact-exhibition.jpg"), caption: "The student art show at the door" },
     { path: await storePhoto(q, ORG, "scripts/demo-assets/demo-impact-studio.jpg"), caption: "A bowl thrown live, then sold in the paddle raise" },
-    { path: await storePhoto(q, ORG, "client/public/landing/two-young-volunteers-smiling-as-they-pack-food.jpg"), caption: "Students packing the gift bags" },
+    { path: await storePhoto(q, ORG, "client/public/landing/two-young-volunteers-smiling-as-they-pack-food.jpg"), caption: "Volunteers packing donation boxes" },
   ];
   await q(`UPDATE events SET start_time='18:30', end_time='22:30', hero_image_url=$1, gallery=$2::jsonb
             WHERE id='ev_b72_gala' AND org_id=$3`, [galaHero, JSON.stringify(galaGallery), ORG]);

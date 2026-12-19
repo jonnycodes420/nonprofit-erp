@@ -601,6 +601,7 @@ const EXEMPT = {
   "ack-read-scan": "THANKS-1 — a pure SOURCE scan for a read of gifts.acknowledgement_sent (the receipt's IRS mark) as \"thanked\"; it names UPDATE … SET only in its self-test fixture and opens no database, no server and no network",
   "delete-scan": "TRASH-1 — a pure SOURCE scan (server, routes, the DDL) for an app.delete( that hard-deletes a money or person table without removal.js. Its text names DELETE FROM only as the pattern it looks for and in its self-test fixture; it opens no database, no server and no network",
   "stagingFounder": "ORDER-5 — a module, not a command: exports ensureFounder(q, email) and issueLink(q, url), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
+  "stagingWalkOrg": "FIX-68 — a module, not a command: exports dressWalkOrg(q, org) and tidyWalkTitles(q, org), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging).",
   "sales-staging-seed": "SALES-1 — a module, not a command: exports seedSales(q) and is called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). It has no require.main entry and reads no BASE, DATABASE_URL or network",
   "sales-staging-prospects": "SALES-2 — a module, not a command: exports seedProspects(q, owner) and is called only by sales-staging-seed.js (itself called only by staging-seed.js, which refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stored-totals-guard": "NUMBERS-6 — a pure SOURCE scan for SQL that writes a person's stored totals outside shared/numbers/donorTotals.js. No BASE, no DB, no network, no writes",
@@ -1062,8 +1063,35 @@ function runClockDaysGuard() {
     "…and leaves a day taken from tests/clock.js alone");
 }
 
+// FIX-68 item 8 · NO SCRIPT MAKES A TITLE OUT OF ITS OWN RUN'S CODE. The fleet judged a giving page headed "Walk page
+// mwtwyt8w". A run's code goes in the slug, the address or the id (scripts/lib/walkNames.js); this reads every script, and
+// the staging walk's server half, for a title or name written with one. With that, and the two facts below it, nothing a
+// donor reads on prod can carry a test's code: the walk stops before its first write unless /health says staging, and the
+// two scripts that run against prod on their own make no page, event, campaign or person.
+function runReadableTitlesGuard() {
+  const CODE = /\$\{[^}]*(?:\bSHA\b|\bstamp\b|\btag\b|\brunId\b|Date\.now\(|randomBytes|Math\.random|toString\(36\))[^}]*\}/;
+  const SETS = /(?:\b(?:title|name|subject|heading|who|buyer)\b["']?\s*[:=]\s*)`([^`]*)`/g;
+  const coded = src => [...src.matchAll(SETS)].map(m => m[1]).filter(t => CODE.test(t));
+  const files = [];
+  const walk = dir => { for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    if (e.isDirectory()) walk(`${dir}/${e.name}`); else if (e.name.endsWith(".js")) files.push(`${dir}/${e.name}`); } };
+  walk("scripts"); files.push("server/admin/sales/walkDeal.js", "server/onboard/walkOrder.js", "server/onboard/walkNewOrg.js");
+  const hits = files.flatMap(f => coded(fs.readFileSync(path.join(root, f), "utf8")).map(t => `${f}: ${t}`));
+  ok(hits.length === 0, `no script titles a record with its run's code (${files.length} files read)` + (hits.length ? ": " + hits.slice(0, 5).join(" · ") : ""));
+  ok(coded("const who = `Walk Person ${SHA} 1`;").length === 1 && coded("title: `Walk page ${stamp}`").length === 1 && coded("slug: `drive-${stamp}`").length === 0,
+    "…and the old names are caught (proven able to fail), while a code in a slug is not");
+  const N = require("../scripts/lib/walkNames.js");
+  ok(N.isRunCoded("Walk page mwtwyt8w") && N.isRunCoded("Walk Person 5b6f341 mwtwyt8w") && !N.isRunCoded("Walk the mountain") && !N.isRunCoded("Winter Drive") && !N.isRunCoded("Riverside Walk 2026")
+    && !Array.from({ length: 460 }, (_, n) => [N.pageTitle(n), N.personName(n)]).flat().some(N.isRunCoded), "the staging tidy renames only the walk's own coded titles, and writes none");
+  const sw = fs.readFileSync(path.join(root, "scripts/ci/staging-walk.js"), "utf8"), main = sw.slice(sw.indexOf("async function main()"));
+  ok(/health\.env === "staging"/.test(main) && main.indexOf('health.env === "staging"') < main.indexOf('call("POST"'), "the staging walk stops before its first write unless /health says staging");
+  const makes = ["scripts/ci/prod-ai-smoke.js", "scripts/ci/status.js"].filter(f => /["'`]\/(?:giving-pages|events|campaigns|donors|email-templates|auctions|surveys)["'`]/.test(fs.readFileSync(path.join(root, f), "utf8").split("\n").filter(l => /POST|PUT/.test(l)).join("\n")));
+  ok(makes.length === 0, "the scripts that run against prod make no page, event, campaign or person" + (makes.length ? ": " + makes.join(", ") : ""));
+}
+
 (async () => {
   runClockDaysGuard();
+  runReadableTitlesGuard();
   await guardWithoutCurl();
   const { Client } = require("pg");
   const { execFileSync } = require("child_process");

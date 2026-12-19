@@ -716,7 +716,7 @@ ${INLINE_CSS}`;
   const pageHeader = (
     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0 18px" }}>
       {(ps.logo_data || ps.logo_url) && (
-        <img src={ps.logo_data || resolveAssetUrl(ps.logo_url)} alt="" style={{ height: 28, maxWidth: 90, objectFit: "contain" }} />
+        <img src={ps.logo_data || resolveAssetUrl(ps.logo_url)} alt="" style={{ height: 34, maxWidth: 150, objectFit: "contain" }} />
       )}
       <div style={{ fontFamily: "var(--pt-serif,Georgia,serif)", fontSize: 22 }}>{surface !== "portal" ? (meta?.pageTitle || (isVolunteer ? "Your volunteer page" : "Your giving page")) : (ps.display_name || "Your portal")}</div>
     </div>

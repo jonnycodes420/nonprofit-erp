@@ -8,6 +8,14 @@
 const { newId } = require("../../shared/newId");
 const Q = require("./quotes");
 
+// The organization a run's fresh order is for (it has no Steward org yet), one of 120 made-up names.
+const PLACES = ["Larkhollow", "Millbrook Vale", "Fennimarrow", "Ashwhistle", "Quarry Hill", "Saltmarsh", "Winterbourne", "Coppermead", "Juniper Flats", "Thistle Creek", "Oakmere", "Pennywhistle"];
+const KINDS = ["Food Pantry", "Reading Room", "Youth Orchestra", "Animal Haven", "Community Garden", "Neighbors Fund", "Arts Center", "Shelter", "Science Club", "Riding School"];
+function madeUpOrg(tag) {
+  const n = [...String(tag || "")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return `${PLACES[n % PLACES.length]} ${KINDS[Math.floor(n / PLACES.length) % KINDS.length]}`;
+}
+
 // A deal for `orgId` (ORDER-4: or null, an organization with no Steward org yet) with a contact and a yearly quote starting `startOn`. Returns
 // { ok, dealId, quoteCents, planName } or { error, message }.
 // HONEST-8 item 2: `bandId` is the walk org's own band (its record count), so the order is priced at the band it names.
@@ -21,12 +29,14 @@ async function make(ctx, { orgId, orgName, tag, startOn, signer, who, bandId = n
   const plans = (await Q.plansOf(query)).plans || [];
   const plan = (bandId && plans.find(p => p.tier === bandId)) || plans.find(p => p.tier === "r2500") || plans[0];
   if (!plan) return { error: "no_plan", message: "Sales settings have no plan to quote." };
+  // FIX-68 item 8: names a person might write. The run's tag is in the signer's address, and every row is found by its id.
+  const buyer = orgId ? orgName : madeUpOrg(tag);
   const ids = { sor: newId("sor"), sco: newId("sco"), sde: newId("sde") };
-  await run(`INSERT INTO sales_orgs (id, name, steward_org_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?)`, [ids.sor, `${orgName} (walk ${tag})`, orgId, who.id, who.name]);
+  await run(`INSERT INTO sales_orgs (id, name, steward_org_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?)`, [ids.sor, buyer, orgId, who.id, who.name]);
   await run(`INSERT INTO sales_contacts (id, first_name, last_name, title, emails, created_by, created_by_name) VALUES (?, ?, ?, ?, ?::jsonb, ?, ?)`,
     [ids.sco, signer.first, signer.last, signer.title, JSON.stringify([`signer.${tag}@walk.staging.invalid`]), who.id, who.name]);
   await run(`INSERT INTO sales_deals (id, name, pipeline_id, stage_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?)`,
-    [ids.sde, `Staging walk order ${tag}`, stage.pipeline_id, stage.id, who.id, who.name]);
+    [ids.sde, `${buyer}, yearly plan`, stage.pipeline_id, stage.id, who.id, who.name]);
   await run(`INSERT INTO sales_links (id, a_type, a_id, b_type, b_id, is_primary, created_by, created_by_name) VALUES (?, 'deal', ?, 'org', ?, true, ?, ?), (?, 'deal', ?, 'contact', ?, true, ?, ?)`,
     [newId("sli"), ids.sde, ids.sor, who.id, who.name, newId("sli"), ids.sde, ids.sco, who.id, who.name]);
   const saved = await Q.save(ctx, ids.sde, { plan: plan.key, billing: "yearly", start_on: startOn, term: "month_to_month" }, who);
