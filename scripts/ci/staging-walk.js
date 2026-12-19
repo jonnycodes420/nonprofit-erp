@@ -107,6 +107,9 @@ async function main() {
     health && health.error ? `no answer from ${API}/health` : `/health says env ${JSON.stringify(health && health.env)}; the walk writes, so it walks staging only`)) return;
 
   // 1. sign in
+  // FIX-68: after a Ship an old tab asks for a file that is gone. It must hear 404, never a page kept for a year.
+  const gone = await fetch(`${APP}/assets/not-a-file-${Date.now()}.js`).catch(() => null);
+  step("a script that is gone answers 404, not a page", !!gone && gone.status === 404, `it answered ${gone ? `${gone.status} ${gone.headers.get("content-type")}` : "nothing"}`);
   const login = await call("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD });
   const token = login.body && login.body.token;
   if (!step("1 sign in", login.status === 200 && token, `the walk account could not sign in (${login.status})`)) return;
