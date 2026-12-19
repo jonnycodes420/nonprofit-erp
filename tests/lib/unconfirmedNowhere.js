@@ -47,6 +47,9 @@ async function unconfirmedNowhere({ ok, api, q, freshOrg, surfaces }) {
   ok("§F70 nothing counts, ranks or suggests from a $9,999,999 gift nobody has confirmed", said.length === 0, said);
   const st = JSON.stringify((await api("GET", `/donors/${s.rex}/status`, s.tok)).body || {}), w = (await api("GET", `/donors/${s.rex}/wealth-score`, s.tok)).body || {};
   ok("§F70 the profile's Highlights still say his real gifts", /\$60/.test(st) && !/9,999,999/.test(st), st.slice(0, 400));
+  // A level is a word, not a dollar figure, so the sweep above cannot see it: the chip said Major donor on $150 of giving.
+  const level = async () => { const t = (await api("GET", `/donors/${s.rex}/status`, s.tok)).body || {}; return (t.tags || []).filter(x => x.kind === "level").map(x => x.key).join(); };
+  ok("§F70 and he is not tagged a Major donor for it", await level() !== "major", await level());
   ok("§F70 and the wealth read is the one his $40, $50 and $60 make", w.suggestion ? Number(w.suggestion.cents) <= 15000 : w.score != null, w);
   ok("§F70 no thank-you is drafted for an amount nobody has confirmed", (await rows(DRAFTS)).length === 0);
   const credit = async () => (await api("GET", `/figures/donor-soft-credit/rows?donor=${s.ada}`, s.tok)).body.value;
@@ -57,6 +60,7 @@ async function unconfirmedNowhere({ ok, api, q, freshOrg, surfaces }) {
   ok("§F70 and the thank-you that waited is drafted now, once", (await settled(DRAFTS, r => r.length > 0)).length === 1);
   const after = new Set((await ask({ api, ORG, s })).filter(x => x.hits.length).map(x => x.path.replace(/\?.*/, "").replace(s.rex, ":id")));
   ok("§F70 and the person credited with it is credited now", Number(await credit()) === 9999999);
+  ok("§F70 and he is a Major donor once it is confirmed", await level() === "major", await level());
   const silent = MUST_SAY.filter(p => !after.has(p));
   ok("§F70 once confirmed it counts on all of them", silent.length === 0, silent);
   // reports6 left out here only: the deck's PDF drops ".00" at ten million dollars, and that check compares the two as typed.

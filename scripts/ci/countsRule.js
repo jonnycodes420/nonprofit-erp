@@ -47,9 +47,13 @@ function statements(src) {
   return out;
 }
 
+// A rule on another column's aggregate is not the sum's: "MAX(g.date) FILTER (WHERE KEPT)" and "BOOL_OR(KEPT ...)" beside a
+// bare SUM(g.amount) tagged a person Major off a gift nobody had confirmed (server/donors/donorStatus.js, FIX-70).
+const BESIDE = /\bBOOL_OR\(\s*\$\{[^}]*\}|\b(?:MIN|MAX)\((?:(?!amount)[^;]){0,60}?\)\s*FILTER\s*\(\s*WHERE\s*\$\{[^}]*\}/gi;
+
 // How many statements in `src` sum or rank a gift amount FROM gifts without reading the rule.
 function unruled(src) {
-  return statements(src).filter(s => FROM_GIFTS.test(s) && (SUM_AMOUNT.test(s) || RANKS_AMOUNT.test(s) || TOP_BY_AMOUNT(s)) && !READS_RULE.test(s)).length;
+  return statements(src).filter(s => FROM_GIFTS.test(s) && (SUM_AMOUNT.test(s) || RANKS_AMOUNT.test(s) || TOP_BY_AMOUNT(s)) && !READS_RULE.test(s.replace(BESIDE, ""))).length;
 }
 
 module.exports = { inScope, statements, unruled, READS_RULE };
