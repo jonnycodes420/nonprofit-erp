@@ -22,8 +22,9 @@ import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHer
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
-import { installChunkReload, reopenAfterUpdate, REOPENING_WORDS } from "./lib/chunkReload";   // FRESH-1 item 2
+import { installChunkReload, reopenAfterUpdate, quietly, REOPENING_WORDS } from "./lib/chunkReload";   // FRESH-1 item 2
 import { safeNext } from "./lib/appUrls";
+import { sentHome } from "./lib/sentHome";   // FIX-68
 import { start as startAnalytics, identifyFrom, forget as forgetAnalytics } from "./lib/analyticsDoor";   // ANALYTICS-1
 import { SkeletonAppShell, SkeletonPublic } from "./components/Skeleton";
 // The marketing site (LANDING-2) is route-split too since HARDEN-2: main.jsx
@@ -91,7 +92,7 @@ const PrivacyPage        = React.lazy(() => import("./pages/PrivacyPage"));
 // start misses none of them. A chunk that will not load (offline, a deploy
 // since) draws nothing: drawn outside the error boundary, its failure would
 // otherwise take the whole screen with it.
-const VercelBeacons      = React.lazy(() => import("./lib/vercelBeacons").catch(() => ({ default: () => null })));
+const VercelBeacons      = React.lazy(() => quietly(() => import("./lib/vercelBeacons")).catch(() => ({ default: () => null })));
 const BEACONS_AFTER_LOAD_MS = 3000;
 function LaterBeacons() {
   const [on, setOn] = React.useState(false);
@@ -139,7 +140,7 @@ installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 installCommitGuard();
 installCopyFallback();
 installNumberWheel();
-installChunkReload();
+installChunkReload(APP_PATHS);
 function RouteFallback() {
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
   return APP_PATHS.test(path) ? <SkeletonAppShell /> : <SkeletonPublic />;
@@ -254,7 +255,7 @@ function RequireSuperAdmin({ children }) {
   const raw = localStorage.getItem("npe_user");
   try {
     const user = JSON.parse(raw);
-    if (!user?.isSuperAdmin) return <Navigate to="/dashboard" replace />;
+    if (!user?.isSuperAdmin) { sentHome(window.location.pathname, "super-admins only"); return <Navigate to="/dashboard" replace />; }
   } catch {
     return <Navigate to="/login" replace />;
   }

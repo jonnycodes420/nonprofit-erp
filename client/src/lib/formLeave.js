@@ -16,6 +16,7 @@
 // forms does not close it, so it loses nothing and asks nothing.
 import { useCallback, useEffect, useRef } from "react";
 import { typedInto, askLeave, formSaved } from "./dirtyGuard";
+import { quietly } from "./chunkReload";   // FIX-68: a background chunk never reopens the page
 
 export function useFormLeave(onClose, dirty = false) {
   const box = useRef(null);
@@ -27,7 +28,7 @@ export function useFormLeave(onClose, dirty = false) {
   // FIX-66 item 5: the form keeps a local draft, and gets it back when it opens again (lib/formDraft.js).
   useEffect(() => {
     let live = true, stop = null;
-    import("./formDraft").then(m => { if (live) stop = m.watchForm(box.current); }).catch(() => {});
+    quietly(() => import("./formDraft")).then(m => { if (live) stop = m.watchForm(box.current); }).catch(() => {});
     return () => { live = false; if (stop) stop(); };
   }, []);
   // Cancel and Escape: asks first when there is anything to lose.

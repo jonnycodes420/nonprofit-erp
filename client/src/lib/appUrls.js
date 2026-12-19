@@ -163,7 +163,7 @@ export function parseAppUrl(pathname, search, hash) {
     const word = decodeURIComponent(tabMatch[1]);
     const alias = Object.prototype.hasOwnProperty.call(ADDRESS_ALIASES, word) ? ADDRESS_ALIASES[word] : null;
     if (alias) return { tab: alias.tab, opts: { ...alias.opts, ...(anchor ? { focus: anchor } : {}) }, legacy: true };
-    if (!knownTabId(word)) return { tab: "dashboard", opts: {}, legacy: true };
+    if (!knownTabId(word)) return { tab: "dashboard", opts: {}, legacy: true, unknown: word };
     const opts = {};
     for (const [k, q] of QUERY_KEYS) if (qs.get(q) != null) opts[k] = qs.get(q);
     if (anchor && opts.focus == null) opts.focus = anchor;

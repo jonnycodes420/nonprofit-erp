@@ -54,14 +54,14 @@ export function LookThumb({ look, brand, photo, headline, orgName, logo, height 
   const key = normalizeLook(look);
   const L = LOOKS[key];
   const t = (L.tokens ? resolveLookTokens(key, brand || {}).tokens : null) || CLASSIC();
-  const src = photo ? resolveAssetUrl(photo) : null;
+  const src = photo ? resolveAssetUrl(photo, 640) : null;
   const [a, b] = splitHeadline(headline || "Every child deserves a safe place after school");
   const ground = src
     ? { backgroundImage: `url("${src}")`, backgroundSize: "cover", backgroundPosition: "center" }
     : { backgroundImage: `linear-gradient(135deg, ${t.surf}, ${t.bg})` };
   const serif = `'${L.font || "Lora"}', Georgia, serif`;
   const mark = logo
-    ? <img src={resolveAssetUrl(logo)} alt="" style={{ height: 12, maxWidth: 70, objectFit: "contain" }}/>
+    ? <img src={resolveAssetUrl(logo, 160)} alt="" style={{ height: 12, maxWidth: 70, objectFit: "contain" }}/>
     : <span style={{ fontFamily: serif, fontSize: 10, fontWeight: 600, color: t.text }}>{orgName || ""}</span>;
   const button = <span style={{ display: "inline-block", background: t.act, color: t.actText || T.white, fontSize: 8, fontWeight: 800, padding: "4px 8px", borderRadius: 4 }}>Give</span>;
   const words = (

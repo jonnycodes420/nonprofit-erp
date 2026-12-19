@@ -36,6 +36,8 @@ import { usePortfolio, portfolioNav } from "./lib/portfolioAccess";   // ACCESS-
 import { NavIcon, NAV_ICON_SIZE } from "./components/NavIcon";
 import { openRecentChanges } from "./lib/openRecentChanges";
 import { retryImport } from "./lib/lazyRetry";
+import { quietly } from "./lib/chunkReload";   // FIX-68
+import { sentHome } from "./lib/sentHome";   // FIX-68: a redirect to Home nobody asked for is reported
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
 import { routeMajorGifts, mgInFundraising } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2
 import { startPageReads } from "./lib/pageReads";   // PROFILE-SPEED-1
@@ -358,6 +360,7 @@ function AppShell() {
   const [navNonce,setNavNonce]=useState(0);
   const [busyRetry,setBusyRetry]=useState(0);   // POOL-2 item 4: Try again on the busy notice re-opens the page
   const navigateTo=(t,opts,how)=>{
+    const askedFor=t;
     // SAFE-EDIT-1 item 2: an edit with changes is never left without a question, whatever moved
     // (Back, a rail link, a card's link). "Keep editing" after Back puts the address back.
     if(!how?.leaving&&isDirty()){
@@ -370,6 +373,7 @@ function AppShell() {
     // are Settings > Atlas.
     if(t==="settings"&&opts?.section==="agent")opts={...opts,section:"atlas"};
     const lg=legacyTab(t);
+    const sentFrom=lg?null:askedFor;   // the old Agent address lands on Home by design, with Atlas open
     if(lg){
       const view=opts?.agentView;
       t=lg.tab;opts={};
@@ -407,6 +411,7 @@ function AppShell() {
       setTimeout(()=>setNavRefused(null),8000);
       if(tab==="dashboard")return false;
     }
+    if(t==="dashboard"&&sentFrom&&sentFrom!=="dashboard")sentHome(sentFrom,canMG===false?"not open to this person":"hidden on this plan");   // FIX-68
     // an address that named the old place is replaced by the new one (Back does not return to it)
     if(how?.fromUrl&&t!==mgFrom)routerNavigate(tabHref(t,opts),{replace:true,state:{internal:true}});
     if(t!==tab&&!confirmIfDirty())return;   // BUILD-54 §6 — unsaved-state guard
@@ -450,6 +455,7 @@ function AppShell() {
   // GET /me has said so, they go Home, replacing the address (Back does not return here).
   useEffect(()=>{
     if(tab!=="majorgifts"||canMG!==false)return;
+    sentHome("majorgifts","not open to this person");   // FIX-68
     setTab("dashboard");
     routerNavigate(tabHref("dashboard"),{replace:true,state:{internal:true}});
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -471,6 +477,9 @@ function AppShell() {
     const r=parseAppUrl(location.pathname,location.search,location.hash);
     if(!r)return;
     if(navigateTo(r.tab,r.opts,{fromUrl:true})===false)return;   // SAFE-EDIT-1: she kept editing
+    // FIX-68 item 4: a word this build has no screen for is often a screen the newest build does have (a link
+    // to a page that shipped while this tab was open). Ask, and open the address on the new build; else Home stands, reported.
+    if(r.unknown)quietly(()=>import("./lib/shipWatch.js")).then(m=>m.openOnNewBuild(here)).catch(()=>false).then(gone=>{if(!gone)sentHome(r.unknown,"no such screen");});
     shownHref.current=here;
     if(r.legacy){
       // ASKS-1: the old Pipeline, Top 100, Portfolios and Plans addresses canonicalise to Major Gifts

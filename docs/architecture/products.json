@@ -263,6 +263,8 @@
       "client/src/lib/required.js",
       "client/src/lib/rowOpen.js",
       "client/src/lib/saveFile.js",
+      "client/src/lib/sentHome.js",
+      "client/src/lib/shipWatch.js",
       "client/src/lib/signOutClear.js",
       "client/src/lib/signedOutTab.js",
       "client/src/lib/stagingStrip.js",

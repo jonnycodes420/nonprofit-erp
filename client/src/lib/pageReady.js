@@ -26,7 +26,7 @@
 // the app's content column, so it is timed from its own root.
 const QUIET_MS = 150;
 const GIVE_UP_MS = 30000;
-const SPINNER = '[data-testid^="skeleton"],[data-testid$="-loading"],[aria-busy="true"],[role="progressbar"]';
+const SPINNER = '[data-testid^="skeleton"],[data-testid$="-loading"],[aria-busy="true"],[role="progressbar"]:not([aria-valuenow])';   // FIX-68: a bar with a value is a goal bar, not a wait (the editor's preview draws one, and never counted as ready)
 const SPINNER_TEXT = /^(Loading|Reading)\b[^.]{0,60}…$/;
 const PAGES = [
   [/^\/portal-editor\/?$/, () => "giving-page-editor"],

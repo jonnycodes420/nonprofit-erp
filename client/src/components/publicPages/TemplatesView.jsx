@@ -17,6 +17,7 @@ import { catalog, searchCatalog, sectionCounts, SECTIONS } from "../../../../sha
 import { card, eyebrow, inp, linkBtn, primaryBtn, quietBtn, post, put, said, LookThumb } from "./ppParts";
 import { openTarget } from "./YourPages";
 
+import { editPageHref } from "../../lib/appUrls";
 const BACK = "/app/publicpages?view=templates";
 
 function Chip({ on, onClick, children }) {
@@ -176,7 +177,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
       } else {
         await put(`/giving-pages/${encodeURIComponent(id)}/page/settings`, { settings: { design: { look: entry.look } } });
       }
-      window.location.href = `/portal-editor?page=${encodeURIComponent(id)}`;
+      window.location.href = editPageHref("page=" + encodeURIComponent(id), BACK);
     } catch (e) { setErr(said(e, "The look could not be applied.")); setBusy(""); }
   };
   const openEntry = async entry => {

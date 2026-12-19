@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { T } from "../shared";
 import { Figure } from "../Figure";
+import { editPageHref } from "../../lib/appUrls";
 import { card, linkBtn, quietBtn, post, said, LookThumb, Segments } from "./ppParts";
 
 const KINDS = [
@@ -19,6 +20,8 @@ const KINDS = [
   { key: "p2p", label: "Peer to peer" },
 ];
 
+// FIX-68: the editor's Back with no `back` went Home; it comes back to this screen.
+const withBack = href => (/^\/portal-editor\?/.test(href) && !/[?&]back=/.test(href) ? editPageHref(href.split("?")[1]) : href);
 // Where a stated `open` goes: an app tab with its options, or a path. An
 // /app/<tab>?… path opens in the app without a reload.
 export function openTarget(o, onNavigate) {
@@ -27,9 +30,9 @@ export function openTarget(o, onNavigate) {
     const m = o.match(/^\/app\/([a-z]+)(?:\?(.*))?$/);
     if (m && m[1] === "events" && m[2]) { const id = new URLSearchParams(m[2]).get("event"); onNavigate("events", id ? { eventId: id } : {}); return; }
     if (m && !m[2]) { onNavigate(m[1], {}); return; }
-    window.location.href = o; return;
+    window.location.href = withBack(o); return;
   }
-  if (o.href) { window.location.href = o.href; return; }
+  if (o.href) { window.location.href = withBack(o.href); return; }
   if (o.tab) onNavigate(o.tab, o.opts || {});
 }
 

@@ -6,7 +6,7 @@
 // once more (a network blip is the other way it fails), and if the second ask
 // fails too, the screen says "Steward was updated" with a Reload button,
 // instead of drawing nothing. JSX-free, so it can sit under any lazy().
-import { createElement } from "react";
+import { createElement, lazy, Suspense } from "react";
 import { reopenAfterUpdate } from "./chunkReload";
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -31,4 +31,11 @@ export function retryImport(load, { delayMs = 600 } = {}) {
     if (typeof console !== "undefined") console.warn("[lazy] a chunk did not load twice; showing the reload notice", err && err.message);
     return new Proxy({}, { get: (_, k) => (k === "then" ? undefined : UpdatedNotice) });
   });
+}
+
+// FIX-68 item 5: a part of a screen that loads only when it is drawn, waiting in its own place (the rest of
+// the screen stays up): const HistoryPanel = later(() => import("./HistoryPanel")).
+export function later(load, name = "default") {
+  const Part = lazy(() => retryImport(load).then(m => ({ default: m[name] })));
+  return function Later(props) { return createElement(Suspense, { fallback: null }, createElement(Part, props)); };
 }
