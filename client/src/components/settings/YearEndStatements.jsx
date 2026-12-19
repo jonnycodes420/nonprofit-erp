@@ -226,7 +226,8 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
     try {
       const r = await apiFetch(`/receipts/year-end/ready${y ? `?year=${y}` : ""}`);
       if (mine !== seq.current) return;
-      setReady(r); setErr("");   // FIX-70: the screen opens on this; the runs under it land on their own
+      setReady(r); setErr("");   // FIX-70: the screen opens on this, the newest run opens with it, and the runs' history lands on its own
+      if (r.lastRun) setOpenId(id => id || r.lastRun.id);
       const h = await apiFetch(`/receipts/year-end/runs?year=${r.year}`);
       if (mine !== seq.current) return;
       setRuns(h.runs); setLedger(h.ledger || null); if (!y) setYear(r.year);
@@ -327,6 +328,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
       {making && <div data-testid="year-end-making" role="status" style={panel}>Making the {run.year} statements: {num(run.done)} of {num(run.total)}. You can leave this page. Nothing is emailed.</div>}
       {run && run.status === "stopped" && <Say text={`This run stopped. ${run.error || ""} Make them again; what was already made is kept.`} testid="year-end-stopped" />}
       {run && run.status === "void" && <Say text={`${run.error || "This run is void."} Make the statements again.`} testid="year-end-void" />}
+      {!run && openId && ready.lastRun && ready.lastRun.id === openId && ready.lastRun.status === "done" && <div><H>Open a few before they go</H><StatementList run={{ id: openId, year: ready.year }} list="all" testid="year-end-first" find={ready.statements > 10} /></div>}
       {run && run.status === "done" && <Review v={view} wait={unsavedWait} reload={() => setPoke(n => n + 1)} onFill={onFill} isReadOnly={isReadOnly} />}
 
       <StatementLedger ledger={ledger} />
