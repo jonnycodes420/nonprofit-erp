@@ -7,6 +7,7 @@
 // the layer uses, and closing it comes back to the same layer with nothing lost.
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiFetch } from "../api";
+import { useChanged } from "../lib/changes";
 import { T, Modal } from "./shared";
 import { retryImport } from "../lib/lazyRetry";
 import { errorMessage } from "../lib/domainError";
@@ -34,6 +35,7 @@ function BrandSheet({ field, onChanged, onClose }) {
   const [err, setErr] = useState("");
   const load = () => apiFetch("/public-pages/brand").then(setData).catch(e => setErr(errorMessage(e, "Your brand could not be loaded.")));
   useEffect(() => { load(); }, []);
+  useChanged(["org"], load);
   // Open on the field, once it is drawn: in view and outlined. Only this dialog scrolls.
   const land = el => {
     const at = el && el.querySelector(`[data-brand-field="${field}"]`);
