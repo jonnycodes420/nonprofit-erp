@@ -91,7 +91,7 @@ async function fire(evt) {
 }
 
 async function reset() {
-  const CHILD = ["giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
+  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
     "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -484,6 +484,69 @@ async function reset() {
     const said = brand.body && brand.body.check && brand.body.check.changes.find(c => c.slot === "button");
     ok("§9 and Brand and photos says so", brand.status === 200 && !!said && /adjust/.test(said.sentence) && brand.body.colours.button === "#FFFF00", said || brand.body);
     await q(`UPDATE portal_settings SET button_color=NULL WHERE org_id=$1`, [ORG]);
+  }
+
+  // ── §10 · FIX-70 item 6: the goal, raised and givers have one source ─────
+  // Fleet, 18 Dec: the editor's goal was blank, the list said "$175, 7 gifts, 7 donors", the public page "$22,500 of
+  // $150,000" and then nothing, and the line under the form "10 neighbors have given". Here one page is linked to a
+  // campaign that also holds offline gifts, one has its own goal, one has no goal; each has a gift refunded in full and
+  // one whose amount nobody has confirmed. The keys are added up by hand below.
+  console.log("\n— §10 · one goal, one raised, one count of givers, on every surface —");
+  {
+    const day = civilPlusDays(-1);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,status,goal_amount,created_by,created_by_name) VALUES
+             ('gp_give3goal',$1,'own-goal','Own goal','x','active',1000,'system:test','Test'),('gp_give3none',$1,'no-goal','No goal','x','active',NULL,'system:test','Test')`, [ORG]);
+    await q(`INSERT INTO campaigns (id,org_id,name,goal_amount,created_by,created_by_name) VALUES ('camp_give3w',$1,'Winter Shelves',150000,'system:test','Test')`, [ORG]);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,status,campaign_id,created_by,created_by_name) VALUES ('gp_give3w',$1,'winter','Winter','x','active','camp_give3w','system:test','Test')`, [ORG]);
+    for (let i = 0; i < 10; i++) await q(`INSERT INTO donors (id,org_id,name,email,status) VALUES ($1,$2,$3,$4,'active')`, ["d_give3w" + i, ORG, "Shelf Giver " + i, `shelf${i}@give3.test`]);
+    const gift = (id, d, amt, page, camp, x = "") => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,giving_page_id,campaign_id,type${x ? "," + x.split("=")[0] : ""},created_by,created_by_name)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,'one-time'${x ? "," + x.split("=")[1] : ""},'system:test','Test')`, [id, ORG, "d_give3w" + d, amt, day, page, camp]);
+    for (let i = 0; i < 7; i++) await gift("g3w" + i, i, 25, "gp_give3w", "camp_give3w");        // seven online, $175
+    for (const [i, amt] of [[7, 7500], [8, 7500], [9, 7325]]) await gift("g3w" + i, i, amt, null, "camp_give3w");   // three by check
+    for (const p of ["gp_give3w", "gp_give3goal", "gp_give3none"]) {
+      await gift("g3u" + p, 0, 9999999, p, p === "gp_give3w" ? "camp_give3w" : null, "amount_asked_at=NOW()");   // nobody has confirmed it
+      await gift("g3f" + p, 1, 60, p, null, "refunded_in_full=true"); await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,giving_page_id,type,refund_of,created_by,created_by_name) VALUES ($1,$2,'d_give3w1',-60,$3,$4,'refund',$5,'system:test','Test')`, ["g3r" + p, ORG, day, p, "g3f" + p]);
+      if (p !== "gp_give3w") { await gift("g3a" + p, 2, 40, p, null); await gift("g3b" + p, 2, 10, p, null); await gift("g3c" + p, 3, 50, p, null); }
+    }
+    // [page, goal, raised, givers, and what came through the page itself]
+    const KEYS = [["gp_give3w", "winter", 150000, 22500, 10, 175], ["gp_give3goal", "own-goal", 1000, 100, 2, 100], ["gp_give3none", "no-goal", null, 100, 2, 100]];
+    const list = (await api("GET", "/giving-pages", TOK)).body, publicList = JSON.stringify((await api("GET", "/public-pages", TOK)).body);
+    for (const [id, slug, goal, raised, givers, own] of KEYS) {
+      const card = (list || []).find(p => p.id === id) || {}, ed = (await prev(id)).body.givingPage || {}, pubd = (await pub(slug)).body.givingPage || {};
+      const read = pr => pr && [pr.goal, cents(pr.raised), pr.givers, pr.showBar];
+      const want = [goal, cents(raised), givers, goal != null];
+      ok(`§10 ${slug}: the list, the editor and the public page read the same goal, raised and givers`, [card.progress, ed.progress, pubd.progress].every(p => JSON.stringify(read(p)) === JSON.stringify(want)),
+        { want, list: read(card.progress), editor: read(ed.progress), public: read(pubd.progress), old: { listRaised: card.raised_amount, publicRaised: pubd.campaignRaised ?? pubd.raisedAmount, publicGoal: pubd.campaignGoal ?? pubd.goalAmount } });
+      ok(`§10 ${slug}: what came through the page itself is the card's separate line`, cents(card.raised_amount) === cents(own), card.raised_amount);
+      const t = (pubd.look && pubd.look.truth) || {};
+      ok(`§10 ${slug}: the look's bar and "neighbors have given" line are those numbers`, (goal == null ? t.bar === null : !!t.bar && cents(t.bar.raised) === cents(raised) && Number(t.bar.goal) === goal)
+        && t.donorsLine === `${givers} neighbors have given so far`, { bar: t.bar, line: t.donorsLine });
+      const opened = async src => { const r = await api("GET", `/figures/${src.key}/rows?` + new URLSearchParams(src.params), TOK); return r.body && r.body.value; };
+      const pr = card.progress || {};
+      ok(`§10 ${slug}: opening either figure finds the rows that make it`, pr.raisedSource && cents(await opened(pr.raisedSource)) === cents(raised) && Number(await opened(pr.giversSource)) === givers, pr.raisedSource);
+      ok(`§10 ${slug}: the staff sentence says it all in words`, pr.words && pr.words.includes(goal ? `of $${goal.toLocaleString("en-US")}` : "no goal set") && pr.words.includes(`${givers} people have given`), pr.words);
+    }
+    ok("§10 the Public pages list says what the public bar shows", /its bar shows \$22,500 of \$150,000/.test(publicList), (publicList.match(/Counts toward[^"]{0,120}/) || [])[0]);
+    // Leaving grants off the public bar changes every reader at once.
+    await q(`INSERT INTO grants (id,org_id,funder,program,amount,status,campaign_id,awarded_at,created_by,created_by_name) VALUES ('gr_give3w',$1,'Harbor Fund','Shelves',2500,'awarded','camp_give3w',NOW(),'system:test','Test')`, [ORG]);
+    for (const [off, want] of [[false, 25000], [true, 22500]]) {
+      await q(`UPDATE campaigns SET grants_off_public_bar=$1 WHERE id='camp_give3w'`, [off]);
+      const c = ((await api("GET", "/giving-pages", TOK)).body || []).find(p => p.id === "gp_give3w").progress || {}, p = (await pub("winter")).body.givingPage.progress || {};
+      const r = c.raisedSource ? (await api("GET", `/figures/${c.raisedSource.key}/rows?` + new URLSearchParams(c.raisedSource.params), TOK)).body.value : null;
+      ok(`§10 with grants ${off ? "left off" : "on"} the bar, the list, the page and the opened rows move together`, [c.raised, p.raised, r].every(v => cents(v) === cents(want)), [c.raised, p.raised, r]);
+    }
+    if (fs.existsSync(PW)) {
+      const { chromium } = require(PW);
+      const browser = await chromium.launch();
+      const pg = await browser.newPage();
+      for (const [, slug, goal, , givers] of KEYS) {
+        await pg.goto(`${APP}/give/${SLUG}/${slug}`); await pg.getByText("How often").first().waitFor({ timeout: 15000 }).catch(() => {});
+        const bar = await pg.locator('[data-testid="goal-bar"]').count(), words = bar ? await pg.locator('[data-testid="goal-bar"]').innerText() : "";
+        ok(`§10 ${slug}: the page a donor opens ${goal ? "draws the bar with its goal" : "draws no goal bar"}`, goal ? bar === 1 && words.includes(`of $${goal.toLocaleString("en-US")} goal`) : bar === 0, words || bar);
+        if (slug === "winter") ok("§10 winter: and the same ten givers", new RegExp(`\\b${givers} donors`).test(words), words);
+      }
+      await browser.close();
+    }
   }
 
   if (mock) mock.close();
