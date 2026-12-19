@@ -104,6 +104,13 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   `statement_run_items`) that makes papers and emails nobody. Email goes through the send-plan gate (`kind: "year_end"`),
   print is one file, and "I mailed them" is its own click. A donor's own page lists a statement only once it was emailed
   or marked as mailed (`server/receipts/statementOut.js`).
+- **"Made" means every one is built (FIX-70, `server/receipts/statementFacts.js`).** `built()` counts who gets a statement today
+  and has one that still says what is on file, with its legal fields; `builtSentence()` is the one sentence for it ("Making
+  them: 419 of 862 so far", "850 of 862 made"). Home, the statements screen and Help say the same thing. Making is still her
+  click, and still a job.
+- **A list never opens the papers (FIX-70).** It reads `receipts.facts` (name, members, legal fields, property lines), which a
+  trigger keeps whenever a snapshot is written, so an erasure changes both. Read it with `FACTS(r)`. A run's statements come a
+  page at a time (`/runs/:id/statements`). The year's count and runs are stored answers (`OS.cached`, `stale: false`).
 - **One plan and one issuer for every statement (YEAREND-1).** `statementPlan.js` says who gets one and why the others
   don't; `statementIssue.js` makes it. The run, the preview, the profile's button, the household's and Reissue all go
   through both. Who is left out: erased, deceased (the profile can still make one when a family asks), no name, refunded in

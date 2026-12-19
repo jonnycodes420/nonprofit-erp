@@ -10,6 +10,7 @@
 // Each line carries who it is, so a number opens. Someone erased is counted and never named. Writes nothing.
 "use strict";
 const PEOPLE = require("../../shared/numbers/statementPeople");
+const { FACTS } = require("./statementFacts");
 
 const num = n => Number(n || 0).toLocaleString("en-US");
 const is = (n, one, many) => (n === 1 ? one : many);
@@ -20,10 +21,10 @@ const VOIDED = r => (/^Superseded by|Reissued as|replaced by/i.test(r.void_reaso
 
 async function ledger(query, orgId, year, { plan, channels }) {
   const papers = await query(
-    `SELECT r.id, r.type, r.donor_id, r.household_id, r.void_reason, r.voided_at IS NOT NULL AS voided, r.created_at, r.snapshot::jsonb ->> 'donorName' AS name,
-            r.snapshot::jsonb -> 'memberIds' AS members,
+    `SELECT r.id, r.type, r.donor_id, r.household_id, r.void_reason, r.voided_at IS NOT NULL AS voided, r.created_at, ${FACTS("r")} AS facts,
             (SELECT i.run_id FROM statement_run_items i WHERE i.receipt_id = r.id AND i.change IN ('new','changed') ORDER BY i.run_id LIMIT 1) AS made_in
        FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type IN ('year_end','household_year_end') ORDER BY r.created_at DESC, r.id`, [orgId, year]);
+  for (const r of papers) { r.name = (r.facts || {}).donorName; r.members = (r.facts || {}).memberIds; }
   const runs = await query(`SELECT r.id, r.status, r.created_at, r.filter IS NOT NULL AS filtered, COUNT(i.*)::int AS items FROM statement_runs r LEFT JOIN statement_run_items i ON i.run_id = r.id
       WHERE r.org_id = ? AND r.tax_year = ? GROUP BY r.id ORDER BY r.created_at DESC`, [orgId, year]);
   const ids = [...new Set(papers.flatMap(r => [r.donor_id, ...(Array.isArray(r.members) ? r.members : [])]).filter(Boolean))];

@@ -13,10 +13,11 @@ async function standingOf(query, orgId, ids) {
 // The Donors export with households together: everyone on the Donors tab, and the others in their households.
 async function exportRows(query, orgId) {
   const [x] = await query(
-    `WITH tab AS (SELECT d.id, d.household_id FROM donors d WHERE d.org_id = ? AND ${ON_DONORS_TAB("d")})
-     SELECT (SELECT COUNT(*) FROM tab)::int AS tab,
-            (SELECT COUNT(*) FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.household_id IN (SELECT household_id FROM tab WHERE household_id IS NOT NULL)
-               AND NOT EXISTS (SELECT 1 FROM tab WHERE tab.id = d.id))::int AS others`, [orgId, orgId]);
+    // FIX-70: one pass over the people, each household's "has someone on the tab" beside them. Joined to itself, the list
+    // was read once per person whenever the database's counts were behind (just after an import or a big run).
+    `SELECT COUNT(*) FILTER (WHERE p.tab)::int AS tab, COUNT(*) FILTER (WHERE p.live AND NOT p.tab AND p.household_id IS NOT NULL AND p.home)::int AS others
+       FROM (SELECT x.*, BOOL_OR(x.tab) OVER (PARTITION BY x.household_id) AS home
+               FROM (SELECT d.household_id, COALESCE((${ON_DONORS_TAB("d")}), false) AS tab, (d.deleted_at IS NULL AND d.erased_at IS NULL) AS live FROM donors d WHERE d.org_id = ?) x) p`, [orgId]);
   return { tab: x.tab, others: x.others, rows: x.tab + x.others };
 }
 
