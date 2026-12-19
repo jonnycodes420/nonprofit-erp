@@ -15,13 +15,15 @@ import { T } from "../shared";
 import { Figure } from "../Figure";
 import { useChanged } from "../../lib/changes";
 import { errorMessage } from "../../lib/domainError";
-import { CopyLinkButton, PageThumb } from "../fundraising/CampaignPages";
+import { CopyLinkButton } from "../fundraising/CampaignPages";
+import PageCard from "../publicPages/PageCard";
+import { usePageCards } from "../publicPages/PagePicture";
 import { downloadQr } from "./doorQr";
 
 const BACK = "/app/volunteers";
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
 const link = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit", textDecoration: "none" };
-const cardStyle = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: 16, display: "flex", gap: 14, alignItems: "flex-start", minWidth: 0 };
+const cardStyle = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: 16, minWidth: 0 };
 const fig = (f, kind = "count") => f ? <Figure variant="inline" kind={kind} value={f.value} label={f.label} source={f.source} why={false} /> : null;
 
 function Draft({ draft, onClose }) {
@@ -71,6 +73,14 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
 
   const signup = data && data.signup, hours = data && data.hours, d = data && data.decision;
   const go = href => { window.location.href = href; };
+  const pages = usePageCards("volunteers", ["org", "volunteer"]);   // FIX-68: the page itself, drawn
+  const cardOf = id => pages.cards.find(c => c.id === id) || null;
+  // The hours page is the volunteer's own, opened from the link in each shift reminder, so it has no
+  // address of its own to view; its picture is the sign-up page's look with the hours words.
+  const own = (signup && cardOf(signup.id)) || null;
+  const hoursCard = data ? { id: "hours", title: "Log your hours", status: own ? own.status : "draft", statusWords: own ? own.statusWords : "Not made yet", why: own ? own.why : "It is made with your sign-up page.",
+    edit: hours && hours.edit, view: null, picture: { ...((own && own.picture) || { look: "evening" }), headline: "Log your hours", lede: "Tell us when you served. It takes a minute.", cta: "Log hours" } } : null;
+  const makeRow = () => apiFetch("/giving-pages", { method: "POST", body: JSON.stringify({ title: "Volunteer with us", page_kind: "volunteer" }) });
   // No page yet: make one through the one creation path, then open it in the editor.
   const make = async (tab) => {
     if (isReadOnly) return;
@@ -134,42 +144,33 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
       {data && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(380px,100%),1fr))", gap: 14, marginBottom: 14 }}>
           <div data-testid="vol-signup-card" data-page-status={signup ? signup.status : "none"} style={cardStyle}>
-            {signup ? <PageThumb thumb={signup.thumb} title={signup.title} width={112} height={84} /> : null}
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Volunteer sign-up page</div>
-              {signup ? (
-                <>
-                  <div style={{ fontSize: 12.5, fontWeight: 700, color: signup.status === "live" ? T.greenDk : T.gold700, display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-                    <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: signup.status === "live" ? T.greenDk : T.gold }} />{signup.statusWords}
-                    <span style={{ color: T.ink3, fontWeight: 400 }}>{signup.title}</span>
-                  </div>
-                  <div style={{ fontSize: 13, color: T.ink2, marginTop: 6 }}>
-                    {signup.shifts} {signup.shifts === 1 ? "shift" : "shifts"} · {fig(signup.open)} open {signup.open && signup.open.value === 1 ? "place" : "places"} · {fig(signup.signups)} {signup.signups && signup.signups.value === 1 ? "sign-up" : "sign-ups"} from the page
-                  </div>
-                  {signup.note && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>{signup.note}</div>}
-                  <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10 }}>
-                    <a href={signup.edit} data-testid="vol-signup-edit" style={link}>Edit page</a>
-                    {signup.link ? <CopyLinkButton href={signup.link} testid="vol-signup-copy" /> : <span style={{ fontSize: 12.5, color: T.ink3 }}>No link until it is live</span>}
-                    {signup.link && <button type="button" data-testid="vol-signup-qr" style={link} onClick={qr}>QR for the door</button>}
-                  </div>
-                  {qrErr && <div role="alert" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{qrErr}</div>}
-                </>
-              ) : (
-                <>
-                  <div style={{ fontSize: 13, color: T.ink2, marginTop: 6 }}>No sign-up page yet. Make one, and people can pick a shift themselves; each sign-up lands here.</div>
-                  {!isReadOnly && <button type="button" data-testid="vol-signup-make" style={{ ...btn, marginTop: 10 }} disabled={busy} title={busy ? "Making the page" : undefined} onClick={() => make()}>{busy ? "Making…" : "Make the sign-up page"}</button>}
-                </>
-              )}
-            </div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3, marginBottom: 10 }}>Volunteer sign-up page</div>
+            {signup ? (
+              <PageCard card={cardOf(signup.id)} brand={pages.brand} isReadOnly={isReadOnly} back={BACK}>
+                <div style={{ fontSize: 13, color: T.ink2, marginTop: 12 }}>
+                  {signup.shifts} {signup.shifts === 1 ? "shift" : "shifts"} · {fig(signup.open)} open {signup.open && signup.open.value === 1 ? "place" : "places"} · {fig(signup.signups)} {signup.signups && signup.signups.value === 1 ? "sign-up" : "sign-ups"} from the page
+                </div>
+                {signup.note && signup.status !== "draft" && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>{signup.note}</div>}
+                {signup.link && <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10 }}>
+                  <CopyLinkButton href={signup.link} testid="vol-signup-copy" />
+                  <button type="button" data-testid="vol-signup-qr" style={link} onClick={qr}>QR for the door</button>
+                </div>}
+                {qrErr && <div role="alert" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{qrErr}</div>}
+              </PageCard>
+            ) : (
+              <>
+                <div style={{ fontSize: 13, color: T.ink2 }}>No sign-up page yet. Make one, and people can pick a shift themselves; each sign-up lands here.</div>
+                {!isReadOnly && <button type="button" data-testid="vol-signup-make" style={{ ...btn, marginTop: 10 }} disabled={busy} title={busy ? "Making the page" : undefined} onClick={() => make()}>{busy ? "Making…" : "Make the sign-up page"}</button>}
+              </>
+            )}
           </div>
           <div data-testid="vol-hours-card" style={cardStyle}>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Hours page</div>
-              <div style={{ fontSize: 13, color: T.ink2, marginTop: 6 }}>{fig(hours && hours.figure)} {hours && hours.figure ? hours.figure.label : ""}</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3, marginBottom: 10 }}>Hours page</div>
+            <PageCard card={hoursCard} brand={pages.brand} isReadOnly={isReadOnly} onEdit={hours && hours.edit ? () => go(hours.edit) : null} make={makeRow} back={BACK}
+              editLabel={hours && hours.edit ? "Edit page" : "Make the page"} noView="Volunteers open it from their own link.">
+              <div style={{ fontSize: 13, color: T.ink2, marginTop: 12 }}>{fig(hours && hours.figure)} {hours && hours.figure ? hours.figure.label : ""}</div>
               <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>{hours && hours.note}</div>
               <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10 }}>
-                {hours && hours.edit ? <a href={hours.edit} data-testid="vol-hours-edit" style={link}>Edit page</a>
-                  : !isReadOnly && <button type="button" data-testid="vol-hours-make" style={link} disabled={busy} title={busy ? "Making the page" : undefined} onClick={() => make("hours")}>Make the page</button>}
                 {hours && hours.confirmation && (
                   <button type="button" data-testid="vol-confirmation-email" data-thank-you={hours.confirmation.on ? "on" : "off"} style={link}
                     disabled={busy || (!hours.confirmation.templateId && isReadOnly)} title={busy ? "Opening" : !hours.confirmation.templateId && isReadOnly ? "Your role can read emails but not make one" : undefined} onClick={openConfirmation}>
@@ -177,7 +178,7 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
                   </button>
                 )}
               </div>
-            </div>
+            </PageCard>
           </div>
         </div>
       )}

@@ -7,7 +7,7 @@
 //   · LookShell: the CSS variables from `look.tokens` (the org's colours after
 //     the contrast check), the fonts and the stylesheets;
 //   · Photo: the org's photograph, or the look's calm gradient when there is
-//     none or it fails to load. Never a broken image, never a stock photo;
+//     none or it fails to load. Never a broken image;
 //   · Mark: the org's logo (its light version on a dark ground), else its name
 //     as a wordmark. Never Steward's;
 //   · Headline: the italic second half in the look's accent (the server
@@ -19,6 +19,7 @@
 import { useState } from "react";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { LOOK_PAGES_CSS } from "./lookPagesCss";
+import { resolveAssetUrl } from "../../lib/assetUrl";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { isHidden } from "../../../../shared/pageLayers.js";
 
@@ -63,7 +64,7 @@ export function Mark({ mark, dark, onPhoto }) {
   return (
     <span className={"lk-mark" + (onPhoto ? " lk-onphoto" : "")} data-testid="look-mark">
       {logo && !broken
-        ? <img src={logo} alt={mark.name || ""} onError={() => setBroken(true)} />
+        ? <img src={resolveAssetUrl(logo)} alt={mark.name || ""} onError={() => setBroken(true)} />
         : <span className="lk-word" data-testid="look-wordmark">{mark.name}{mark.town ? <small>{mark.town}</small> : null}</span>}
     </span>
   );

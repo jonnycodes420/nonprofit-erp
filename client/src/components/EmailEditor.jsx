@@ -333,7 +333,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
     if (dirty) { tell("Save first, so the test is the email you see."); return; }
     try {
       const r = await apiFetch(`/email-templates/${template.id}/test`, { method: "POST", body: "{}" });
-      tell(r.sentence || (r.sent ? "The test is on its way to you." : "Nothing was sent."));
+      tell(r.sentence || (r.sent ? `A real test went to ${r.to}, and to nobody else.` : "Nothing was sent."));   // FIX-68: what happened, as the server says it
     } catch (e) { tell(say(e, "The test could not be sent.")); }
   };
   // CAMPAIGN-2 item 5: on the first click it drafts, or says beside the button why not and what

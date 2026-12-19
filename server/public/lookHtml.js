@@ -11,7 +11,7 @@
 //   · the footer's tax status only when the legal name, a real EIN and the
 //     receipt address are all on file (shared/receiptsReady.js, the rule
 //     shared/lookTruth.js taxReady reads);
-//   · a page with no photograph shows the look's calm gradient, never a stock face.
+//   · every photo the panel lists is drawn, one of Steward's included (FIX-68); a slot with none shows the look's calm gradient.
 //
 // It reads one org row (lookOrg) and writes strings; it changes nothing.
 "use strict";

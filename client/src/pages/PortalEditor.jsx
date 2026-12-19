@@ -38,7 +38,7 @@ import Donate from "./Donate";
 import { LAYOUTS, TRUST_KEYS, TRUST_LABELS, normalizeDesign, wayNeeds, layoutFor } from "../../../shared/givingPageDesign.js";
 import { hintsLeft, FILL_IN_NOTE } from "../../../shared/placeholderCopy.js";
 // EDITOR-1 — the one editor shell every donor-facing thing opens in.
-import StewardEditor, { RailSection, DeviceFrame, RailPhoto, PhotoTools, useNarrow, stockPhotoForBlock, scrollWithinPane } from "../components/StewardEditor";
+import StewardEditor, { RailSection, DeviceFrame, RailPhoto, PhotoTools, useNarrow, stockPhotoForBlock, scrollWithinPane, PAGE_SHELL } from "../components/StewardEditor";
 import InlineText, { INLINE_CSS } from "../components/InlineText";
 import { retryImport } from "../lib/lazyRetry";
 import PageThemeRail from "../components/PageThemeRail";
@@ -141,7 +141,7 @@ function ScaledDesktop({ children, width = 1280 }) {
     return () => ro.disconnect();
   }, [width]);
   return (
-    <div ref={outer} data-testid="scaled-desktop" style={{ width: "100%", height: h ? h * scale : undefined, overflow: "hidden" }}>
+    <div ref={outer} data-testid="scaled-desktop" style={{ width: "100%", height: h ? h * scale : undefined, flexShrink: 0, overflow: "hidden" }}>
       <div ref={inner} style={{ width, transform: `scale(${scale})`, transformOrigin: "top left" }}>{children}</div>
     </div>
   );
@@ -948,7 +948,7 @@ ${INLINE_CSS}`;
         <PaneTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab}
           tabs={[...(isVolunteer ? [{ id: "shifts", label: "Shifts" }] : []), { id: "layers", label: "Layers" }, { id: "add", label: "Add" }]} />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
-          {leftTab === "shifts" && isVolunteer ? <ShiftsPane pageId={givingPageId} shifts={(volData && volData.shifts) || []} opportunities={(volData && volData.opportunities) || []} onChanged={reloadVol} />
+          {leftTab === "shifts" && isVolunteer ? <div style={{ padding: "12px 14px 24px" }}><ShiftsPane pageId={givingPageId} shifts={(volData && volData.shifts) || []} opportunities={(volData && volData.opportunities) || []} onChanged={reloadVol} /></div>
             : leftTab === "layers" ? <PageLayersTab tree={L.tree} selected={L.sel} onSelect={selectLayer} onMove={L.move} onHide={L.hide} /> : addPane}
         </div>
       </div>
@@ -961,7 +961,7 @@ ${INLINE_CSS}`;
     const lookLabel = { classic: "Classic", evening: "Evening", morning: "Morning", editorial: "Editorial", bold: "Bold" }[lookKey] || "Classic";
     const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : "Live";
     return (
-      <div data-page-root="giving-page-editor" style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column" }}>
+      <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
         <style>{`[data-layer-sel]{outline:2px solid ${E.green} !important;outline-offset:3px;position:relative}
 [data-layer-sel]::before{content:attr(data-layer-name);position:absolute;top:-22px;left:0;z-index:20;background:${E.green};color:${E.white};font:700 11px/20px 'DM Sans',system-ui,sans-serif;padding:0 8px;border-radius:5px;white-space:nowrap;pointer-events:none}
@@ -974,7 +974,7 @@ ${INLINE_CSS}`;
             (surface === "give" || isBlockPage) && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); setHistoryOpen(false); setPreviewOnly(false); } },
             surface === "give" && { id: "test", testid: "editor-send-test", label: "Send me a test", onClick: async () => {
               setTestNote("Sending…");
-              try { const r = await pageTestSend(givingPageId); setTestNote(r.sentence); } catch (e) { setTestNote(errorMessage(e, "The test could not be sent.")); }
+              try { const r = await pageTestSend(givingPageId, blocked ? blockedSentence(check) : null); setTestNote(r.sentence); } catch (e) { setTestNote(errorMessage(e, "The test could not be sent.")); }
             } },
             { id: "preview", testid: "editor-preview", label: previewOnly ? "Back to editing" : "Preview", active: previewOnly, onClick: () => { setPreviewOnly(p => !p); selectLayer(null); } },
             { id: "history", label: "History", active: historyOpen, more: true, onClick: () => setHistoryOpen(o => !o) },
@@ -982,19 +982,21 @@ ${INLINE_CSS}`;
           ].filter(Boolean)}
           primary={{ label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: publishing || blocked, testid: "editor-publish",
             reason: blocked ? blockedSentence(check) : null }}
-          notice={err ? <div style={{ background: E.terra100, color: E.terra, fontSize: 13, padding: "8px 16px" }}>{err}</div>
-            : testNote ? <div data-testid="editor-test-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>{testNote}</div>
-            : meta && meta.takesGifts === false ? <div data-testid="editor-no-gifts" style={{ background: E.cream, color: E.ink, borderBottom: "2px solid " + E.gold, fontSize: 13, padding: "8px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          notice={<>{err ? <div style={{ background: E.terra100, color: E.terra, fontSize: 13, padding: "8px 16px" }}>{err}</div>
+              : null}
+            {testNote ? <div data-testid="editor-test-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>{testNote}</div>
+              : null}
+            {meta && meta.takesGifts === false ? <div data-testid="editor-no-gifts" style={{ background: E.cream, color: E.ink, borderBottom: "2px solid " + E.gold, fontSize: 13, padding: "8px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                 <span>{meta.notTakingWhy}</span>
                 <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.green, fontWeight: 700 }}>Connect Stripe</a></div>
-            : null}
+            : null}</>}
           left={previewOnly ? null : left} leftTitle="Layers"
           right={previewOnly ? null : right} rightTitle="Settings"
           onCanvasClick={() => selectLayer(null)}>
-          <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          <div data-shell-pin="" style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
           {isVolunteer && <VolunteerTabs tab={volTab} onTab={setVolTab} thankYou={volThanks} />}
-          {isVolunteer && volTab === "hours" ? <div style={{ flex: 1, minWidth: 0, overflow: "auto", display: "flex" }}><HoursPreview /></div> : (
-          <div style={{ flex: 1, minWidth: 0, overflow: "auto", display: "flex" }}
+          {isVolunteer && volTab === "hours" ? <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", display: "flex" }}><HoursPreview /></div> : (
+          <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", display: "flex" }}
             onClickCapture={e => { if (previewOnly) return; const id = layerAt(e.target); if (id) selectLayer(id); }}>
             <DeviceFrame device={device} narrow={narrow}
               label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
@@ -1013,7 +1015,7 @@ ${INLINE_CSS}`;
   }
 
   return (
-    <div data-page-root="giving-page-editor" style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column" }}>{/* SPEED-3: the page-ready mark times the editor from here (lib/pageReady.js) */}
+    <div data-page-root="giving-page-editor" style={PAGE_SHELL}>{/* SPEED-3: the page-ready mark times the editor from here (lib/pageReady.js) */}
       <style>{`
         .pe-wrap { max-width: 860px; margin: 0 auto; padding: 18px 20px 64px; }
         @media (min-width: 1280px) {

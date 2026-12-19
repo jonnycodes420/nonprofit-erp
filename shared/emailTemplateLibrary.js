@@ -327,6 +327,15 @@ export function personBlocksFromText(kind, body) {
   return out;
 }
 
+// FIX-68: an email with nowhere for a photo gets one, under its header. The words a draft,
+// a journey or a printed letter reads (below) are the text alone, so no photo reaches those.
+export function withPhotoSlot(blocks) {
+  const list = Array.isArray(blocks) ? blocks : [];
+  if (list.some(b => b && ["hero", "image", "photos2"].includes(b.type))) return list;
+  const at = list.findIndex(b => b && b.type === "header") + 1;
+  return [...list.slice(0, at), { type: "image", image: null, alt: "", caption: "" }, ...list.slice(at)];
+}
+
 // And back: the words a draft, a journey or the volunteer sweep will read.
 export function personTextFromBlocks(blocks) {
   const paras = [];

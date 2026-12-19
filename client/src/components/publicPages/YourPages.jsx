@@ -9,7 +9,9 @@
 import { useState } from "react";
 import { T } from "../shared";
 import { Figure } from "../Figure";
-import { card, linkBtn, quietBtn, post, said, LookThumb, Segments } from "./ppParts";
+import { card, linkBtn, quietBtn, post, said, Segments } from "./ppParts";
+import { PagePicture } from "./PagePicture";
+import { askEventPage } from "../../lib/openEventPage";
 
 const KINDS = [
   { key: "giving", label: "Giving" },
@@ -25,7 +27,7 @@ export function openTarget(o, onNavigate) {
   if (!o) return;
   if (typeof o === "string") {
     const m = o.match(/^\/app\/([a-z]+)(?:\?(.*))?$/);
-    if (m && m[1] === "events" && m[2]) { const id = new URLSearchParams(m[2]).get("event"); onNavigate("events", id ? { eventId: id } : {}); return; }
+    if (m && m[1] === "events" && m[2]) { const qs = new URLSearchParams(m[2]), id = qs.get("event"); if (id && qs.get("edit") === "page") askEventPage(id); onNavigate("events", id ? { eventId: id } : {}); return; }
     if (m && !m[2]) { onNavigate(m[1], {}); return; }
     window.location.href = o; return;
   }
@@ -74,9 +76,8 @@ function PageRow({ row, brand, orgName, isReadOnly, onNavigate }) {
   const f = row.figure;
   return (
     <div data-public-page={row.id} data-kind={row.kind}
-      style={{ display: "grid", gridTemplateColumns: "120px minmax(0, 1fr)", gap: 14, padding: "14px 0", borderTop: "1px solid " + T.bg2, alignItems: "center" }}>
-      <LookThumb look={row.look} brand={brand.colours} photo={row.thumb && row.thumb.url} headline={row.title} orgName={orgName} logo={brand.logo}
-        height={76} label={`${row.title}, as donors see it`}/>
+      style={{ display: "grid", gridTemplateColumns: "148px minmax(0, 1fr)", gap: 14, padding: "14px 0", borderTop: "1px solid " + T.bg2, alignItems: "center" }}>
+      <PagePicture picture={row.picture} brand={{ ...brand, name: orgName }} label={`${row.title}, as donors see it`}/>
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
           <span style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{row.title}</span>

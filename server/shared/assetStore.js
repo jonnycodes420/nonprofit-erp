@@ -344,12 +344,14 @@ async function collectLiveAssetRefs(orgId) {
   ];
   // GIVE-EDIT-1: a giving page's own photo, its drafted photo, and every kept
   // version of a page (a version that can be restored keeps its photos).
-  for (const r of await query(`SELECT image_url, draft_settings->>'imageUrl' AS draft_image FROM giving_pages${w}`, p)) {
-    add(r.image_url); add(r.draft_image);
+  // FIX-68: and the photos its look draws (the portrait, the tiles, the quote), live and drafted.
+  const lookPhotos = d => { for (const ph of (d && Array.isArray(d.photos) ? d.photos : [])) add(ph && ph.url); };
+  for (const r of await query(`SELECT image_url, draft_settings->>'imageUrl' AS draft_image, design, draft_settings->'design' AS draft_design FROM giving_pages${w}`, p)) {
+    add(r.image_url); add(r.draft_image); lookPhotos(r.design); lookPhotos(r.draft_design);
   }
   for (const r of await query(`SELECT snapshot FROM giving_page_versions${w}`, p).catch(() => [])) {
     const snap = typeof r.snapshot === "string" ? JSON.parse(r.snapshot) : (r.snapshot || {});
-    add(snap.settings && snap.settings.imageUrl);
+    add(snap.settings && snap.settings.imageUrl); lookPhotos(snap.settings && snap.settings.design);
     pageRows.push({ draft: Array.isArray(snap.widgets) ? snap.widgets : [], published: null });
   }
   for (const r of pageRows) {

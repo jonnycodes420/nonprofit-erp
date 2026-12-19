@@ -4,8 +4,8 @@
 // query (server/reports/fundraising.js). This module, handed those rows, puts
 // each campaign's page on its card: the campaign's own page (`is_campaign_page`)
 // when it has one, else its newest page, with Live or Draft from the one rule
-// for "live" (server/give/pageLive.js isLivePage, handed in), the thumbnail
-// (never a stock photo), the editor and the public link. One read, no query per card.
+// for "live" (server/give/pageLive.js isLivePage, handed in), the thumbnail,
+// the editor and the public link. One read, no query per card.
 //
 // The decision (WHY-1): of the campaigns running today with a goal, the one
 // with the most dollars still to raise whose page can't take a gift (a draft,
@@ -17,11 +17,7 @@
 // Pure apart from the rows it is handed: no SQL, no import of another product.
 "use strict";
 
-// A page's thumbnail: its own cover, never one of Steward's stock photos.
-function thumbOf(r) {
-  const meta = r.image_meta && typeof r.image_meta === "object" ? r.image_meta : {};
-  return r.image_url && meta.stock !== true ? { url: r.image_url, fx: meta.fx ?? 0.5, fy: meta.fy ?? 0.5 } : null;
-}
+const { pageThumb, pictureOf } = require("../shared/startPhotos");   // FIX-68: the photo a page is known by, the same on every list
 
 // rows: giving_pages rows with id, title, slug, status, campaign_id, is_campaign_page, image_url, image_meta, look, published_at.
 // Newest first, as the overview reads them.
@@ -35,12 +31,12 @@ function pagesByCampaign(rows, { isLive, orgSlug, site }) {
     const live = !!isLive(r);
     const path = `/give/${encodeURIComponent(orgSlug || "")}/${encodeURIComponent(r.slug || "")}`;
     out[r.campaign_id] = {
-      id: r.id, title: r.title, isCampaignPage: r.is_campaign_page === true,
+      id: r.id, title: r.title, picture: pictureOf(r), isCampaignPage: r.is_campaign_page === true,
       // Three states, as the giving-pages list draws them: live (takes a gift now), a draft, or published and
       // waiting on payments (pageLive.js NOT_LIVE_SENTENCE). A published page is never called a draft.
       status: live ? "live" : r.status === "active" ? "waiting" : r.status === "draft" ? "draft" : "archived",
-      statusWords: live ? "Live page" : r.status === "active" ? "Published, can't take a gift yet" : r.status === "draft" ? "Draft page" : "Archived page",
-      look: r.look || "classic", thumb: thumbOf(r),
+      statusWords: live ? "Live page" : r.status === "active" ? "Not open yet" : r.status === "draft" ? "Draft page" : "Archived page",
+      look: r.look || "classic", thumb: pageThumb(r),
       edit: `/portal-editor?page=${encodeURIComponent(r.id)}&back=${encodeURIComponent("/app/fundraising")}`,
       preview: path, link: live && site ? site + path : null,
     };
@@ -101,4 +97,4 @@ function attach(goals, pages, opts) {
   return { goals: withPages, pagesDecision: decision(withPages, opts) };
 }
 
-module.exports = { pagesByCampaign, decision, attach, thumbOf };
+module.exports = { pagesByCampaign, decision, attach };

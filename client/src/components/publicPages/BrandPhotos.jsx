@@ -9,7 +9,7 @@
 // A colour she set is kept as she set it; donor pages adjust it where it can't
 // be read, and this screen says so in a sentence per colour.
 // No logo: the org's name as a wordmark in the display serif. No photos: a
-// calm gradient. Never a broken image, a stock stranger, or Steward's logo.
+// new page starts with Steward's, marked so. Never a broken image or Steward's logo.
 import { useState } from "react";
 import { T } from "../shared";
 import Uploader, { IMAGE_MAX_BYTES } from "../Uploader";

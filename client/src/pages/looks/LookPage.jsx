@@ -10,14 +10,16 @@
 //     look's palette elsewhere, every unreadable pair already adjusted);
 //   · the mark: the org's logo (its light version on a dark look), else the
 //     org's name as a wordmark in the display serif; never Steward's;
-//   · photos: the page's own cover unless it is stock, then the photos picked
+//   · photos: the page's own cover, then the photos picked
 //     for the look; with none, a calm gradient. Never a broken image: an image
 //     that fails to load is removed and the gradient behind it shows;
 //   · every sentence: the org's own words, or nothing. A section with no words
-//     of hers (the portrait, the tiles, the quote) is left out, not filled in.
+//     of hers is not filled in: its photo stands alone (FIX-68: the live page draws
+//     every photo the canvas draws), and with no photo either it is left out.
 import { useState, Fragment } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
+import { resolveAssetUrl } from "../../lib/assetUrl";
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { splitHeadline } from "../../../../shared/looks.js";
 import { contrastRatio } from "../../../../shared/pageTheme.js";
@@ -44,7 +46,7 @@ function Mark({ mark, dark, onPhoto }) {
   return (
     <span className={"lk-mark" + (onPhoto ? " lk-onphoto" : "")} data-testid="look-mark">
       {logo && !broken
-        ? <img src={logo} alt={mark.name || ""} onError={() => setBroken(true)} />
+        ? <img src={resolveAssetUrl(logo)} alt={mark.name || ""} onError={() => setBroken(true)} />
         : <span className="lk-word" data-testid="look-wordmark">{mark.name}{mark.town ? <small>{mark.town}</small> : null}</span>}
     </span>
   );
@@ -101,16 +103,17 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
     </div>
   );
 
-  // The portrait beside the form: her photo and her words, or nothing.
-  const hasPortrait = shows("story") && (edit || !!(words.portraitTitle || words.portraitText));
+  // The portrait beside the form: her photo, with her words when she wrote some.
+  const hasPortrait = shows("story") && (edit || !!(words.portraitTitle || words.portraitText || portraitPhoto));
+  const captioned = edit || !!(words.portraitEyebrow || words.portraitTitle || words.portraitText);
   const portrait = hasPortrait ? (
     <Photo value={portraitPhoto} className="lk-portrait" testid="look-portrait" layer="story">
-      <div className="lk-fade" />
-      <div className="lk-cap">
+      {captioned && <div className="lk-fade" />}
+      {captioned && <div className="lk-cap">
         {edit ? wordEdit("portraitEyebrow", "div", "A short label") : words.portraitEyebrow ? <div className="lk-eyebrow">{words.portraitEyebrow}</div> : null}
         {edit ? wordEdit("portraitTitle", "h3", "Who a gift reaches") : words.portraitTitle ? <h3>{words.portraitTitle}</h3> : null}
         {edit ? wordEdit("portraitText", "p", "A sentence or two about them", { multiline: true }) : words.portraitText ? <p>{words.portraitText}</p> : null}
-      </div>
+      </div>}
     </Photo>
   ) : null;
   const giveGrid = (first, second) => (
@@ -137,15 +140,17 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
     </section>
   ) : null;
 
-  const quote = edit || words.quote ? (
-    <Photo value={quotePhoto} className="lk-quote" testid="look-quote" layer="quote">
-      <div className="lk-shade" style={quotePhoto ? undefined : { display: "none" }} />
-      <div className="lk-in" style={{ width: "100%" }}>
+  // With no quote, its photo is a band of its own, unless the tiles above already show it.
+  const bandPhoto = words.quote || !impacts.length ? quotePhoto : null;
+  const quote = edit || words.quote || bandPhoto ? (
+    <Photo value={bandPhoto} className="lk-quote" testid="look-quote" layer="quote">
+      <div className="lk-shade" style={bandPhoto && (edit || words.quote) ? undefined : { display: "none" }} />
+      {(edit || words.quote) && <div className="lk-in" style={{ width: "100%" }}>
         <div className="lk-q">
           {edit ? wordEdit("quote", "blockquote", "Something a person you serve said", { multiline: true }) : <blockquote>{"“" + words.quote + "”"}</blockquote>}
           {!shows("quote.who") ? null : edit ? wordEdit("quoteWho", "div", "Who said it") : words.quoteWho ? <div className="lk-who">{words.quoteWho}</div> : null}
         </div>
-      </div>
+      </div>}
     </Photo>
   ) : null;
 

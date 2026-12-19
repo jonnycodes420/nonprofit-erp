@@ -936,9 +936,10 @@ app.post("/events", requireAuth, checkWriteAccess, async (req, res) => {
     // EDITOR-1 · THERE IS ALWAYS A PHOTO: a new event's page starts with one
     // of Steward's, matched to the org's mission and marked stock until it is
     // replaced. Only at creation, and only when the event has no picture.
-    const pic = await require("../../routes/stockPhotos").stockPictureForOrg(orgId, id);
+    // FIX-68: her own photo library first.
+    const [pic] = await require("../shared/startPhotos").pickStartPhotos(orgId, id, 1, { store: true }).catch(() => []);
     if (pic) await run(`UPDATE events SET hero_image_url=$1, hero_meta=$2::jsonb WHERE id=$3 AND org_id=$4 AND hero_image_url IS NULL`,
-      [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, stock: true }), id, orgId]);
+      [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, ...(pic.stock ? { stock: true } : {}) }), id, orgId]);
     const [row] = await query("SELECT * FROM events WHERE id=$1", [id]);
     res.json({ ...row, attendee_count: 0, confirmed_count: 0, no_show_count: 0, invited_count: 0, total_revenue: 0 });
   } catch(e) { res.status(500).json({ error: e.message }); }
