@@ -125,7 +125,10 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
-            {/* FIX-66 item 4: while their move is to thank (or confirm), the card says that first; the ask keeps its amount. */}
+            {/* FIX-66 item 4: while their move is to thank (or confirm), the card says that first; the ask keeps its amount.
+                FIX-70 item 3: with no ask on the card too (Fenwick's), the rule This week's five leads with. */}
+            {!(card.askAmount > 0) && card.move && (card.move.move === "thank" || card.move.move === "check") &&
+              <span data-testid="pipeline-card-first" title={card.move.line || undefined} style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{card.move.move === "check" ? "Confirm first" : "Thank first"}</span>}
             {card.askAmount > 0 && (card.move && card.move.askHeld
               ? <span data-testid="pipeline-card-held" title={card.move.line || undefined} style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{card.move.move === "check" ? "Confirm first" : card.move.move === "wait" ? "Note first" : "Thank first"}<span style={{ fontWeight: 600, color: T.ink3 }}>{` · ${fmt(card.askAmount)} ask waits`}</span></span>
               : <span title={card.move && card.move.line ? card.move.line : undefined} style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>)}

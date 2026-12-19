@@ -10,6 +10,7 @@
 const SEND_GATE = require("../mail/sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 const FIGURE_CHECK = require("../drafts/figureCheck");   // TRUTH-2
+const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders
 
 function mount(ctx) {
@@ -29,6 +30,9 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   const steward = !stored.source || String(stored.source).startsWith("workflow:");
   const draft = steward ? await DRAFT_RENDERER.renderDraft(req.user.orgId, stored)
     : { ...stored, ...(await DRAFT_RENDERER.fillOnly(req.user.orgId, stored)) };
+  const [one] = await query(`SELECT ${ONE.LISTED("md", "milestone_drafts")} AS listed FROM milestone_drafts md WHERE md.id = ? AND md.org_id = ?`, [draft.id, req.user.orgId]);
+  const nothing = ONE.refusalOf(draft, one && one.listed);   // FIX-70: "$0", "0 hours", or an older letter at another number
+  if (nothing) return { status: 409, error: nothing, code: "stale_figure" };
   const donorRows = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [draft.donor_id, req.user.orgId]);
   const donor = donorRows[0];
   if (!donor || !donor.email) return { status: 400, error: "Donor has no email on file" };

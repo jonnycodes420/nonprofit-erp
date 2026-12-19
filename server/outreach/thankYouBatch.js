@@ -32,12 +32,12 @@ async function recentRows(query, orgId, userId) {
 }
 
 // Undo the batch: every draft in it waits again, each gift's mark back as it was.
-async function unsendBatch({ query, unsend }, orgId, batchId) {
+async function unsendBatch({ query, unsend }, orgId, batchId, who = null) {
   const drafts = await query("SELECT id FROM thank_you_drafts WHERE org_id=? AND sent_batch_id=? AND sent_at IS NOT NULL", [orgId, batchId]);
   if (!drafts.length) return { status: 404, body: { error: "not_found", sentence: "Those thank-yous are no longer marked sent." } };
   let back = 0, late = 0;
   for (const d of drafts) {
-    const r = await unsend(orgId, d.id);
+    const r = await unsend(orgId, d.id, { who });
     if (r.status === 200) back++; else if (r.body && r.body.error === "too_late") late++;
   }
   if (!back && late) return { status: 409, body: { error: "too_late", sentence: "These were marked sent over an hour ago, so they stay sent. The timeline keeps the record." } };

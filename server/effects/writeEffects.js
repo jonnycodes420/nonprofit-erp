@@ -84,6 +84,31 @@ async function record(db, { orgId, kind: parentKind, id: parentId, donorId = nul
      causeThreadId, donorId, (who && who.id) || "system:effects", (who && who.name) || null]);
 }
 
+// Many side effects of one write in one statement (FIX-70: a letter batch can thank a thousand gifts). Each item names its
+// own parent row (`id`) and is otherwise what record() takes.
+async function recordMany(db, { orgId, kind: parentKind, who }, items) {
+  if (!items.length) return;
+  for (const e of items) {
+    if (!KINDS.has(e.kind)) throw new Error(`write_effects: unknown kind ${e.kind}`);
+    if (!RESTORABLE[e.table]) throw new Error(`write_effects: ${e.table} cannot be reversed`);
+  }
+  await db.run(
+    `INSERT INTO write_effects (id, org_id, parent_kind, parent_id, kind, table_name, row_id, before, donor_id, created_by, created_by_name)
+     SELECT x.id, ?, ?, x.parent_id, x.kind, x.table_name, x.row_id, x.before, x.donor_id, ?, ?
+       FROM jsonb_to_recordset(?::jsonb) AS x(id text, parent_id text, kind text, table_name text, row_id text, before jsonb, donor_id text)`,
+    [orgId, parentKind, (who && who.id) || "system:effects", (who && who.name) || null,
+     JSON.stringify(items.map(e => ({ id: newId("wfx"), parent_id: String(e.id), kind: e.kind, table_name: e.table, row_id: String(e.rowId), before: pick(e.before, RESTORABLE[e.table]), donor_id: e.donorId || null })))]);
+}
+// The rows these parents' effects still stand on: [{ t: table, row_id }].
+const standing = (db, orgId, parentKind, parentIds) => db.query(
+  "SELECT DISTINCT table_name AS t, row_id FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ANY(?::text[]) AND undone_at IS NULL", [orgId, parentKind, parentIds]);
+// The effects of these parents were taken back by their own door (server/thanks/giftCloses.js).
+async function undone(db, orgId, parentKind, parentIds, who, reason) {
+  await db.run(`UPDATE write_effects SET undone_at = NOW(), undone_by = ?, undone_by_name = ?, undo_reason = ?
+                 WHERE org_id = ? AND parent_kind = ? AND parent_id = ANY(?::text[]) AND undone_at IS NULL`,
+    [(who && who.id) || "system:effects", (who && who.name) || null, reason, orgId, parentKind, parentIds]);
+}
+
 // Put ONE effect back. Returns { ok } or { ok:false, why }.
 async function reverseOne(db, e, who) {
   const t = e.table_name;
@@ -172,4 +197,4 @@ function keptSentence(results) {
   return kept.map(r => `${(WORD[r.kind] || "One change").replace(/^./, c => c.toUpperCase())} stayed as it is: ${r.why}.`).join(" ");
 }
 
-module.exports = { begin, record, reverse, finish, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };
+module.exports = { begin, record, recordMany, standing, undone, reverse, finish, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };

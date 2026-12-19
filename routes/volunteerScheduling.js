@@ -27,7 +27,7 @@
 //   · An hour milestone writes a DRAFT for the coordinator. It does not thank
 //     anybody. The line that is never crossed.
 const SL = require("../server/mail/surveyLinks");   // SURVEY-1: the volunteer follow-up link
-const orgTime = require("../shared/numbers/orgTime");   // CAL-1: weekly repeat of a shift (civil days)
+const ONE = require("../shared/numbers/oneDraft"), orgTime = require("../shared/numbers/orgTime");   // FIX-70 item 3: one hours letter a person; CAL-1: weekly repeat of a shift (civil days)
 const express = require("express");
 const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one record per person
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -1210,9 +1210,9 @@ app.post("/volunteer-hub/checkin", requireAuth, checkWriteAccess, wrap(async (re
       { via: "staff", who });
     await run("UPDATE volunteer_signups SET checked_in_at=NOW(), status='confirmed', hours_shift_id=?, updated_at=NOW() WHERE id=?", [shiftId, su.id]);
     const milestone = await noteMilestone(orgId, su.person_id, before.hundredths);
-    const thanksDraft = await draftThanksFor(orgId, su.id).catch(e => { console.error("[volunteer] thanks draft:", e.message); return null; });
+    const thanksDraft = milestone && milestone.draftId ? milestone.draftId : await draftThanksFor(orgId, su.id).catch(e => { console.error("[volunteer] thanks draft:", e.message); return null; });   // FIX-70: one letter for the hours: crossing a milestone wrote it
     return res.json({ ok: true, state: "checked_in", hours: hundredths / 100, shiftId, milestone, thanksDraft,
-      message: `${su.person_name} is checked in. ${hundredths / 100} ${hundredths === 100 ? "hour" : "hours"} logged from the shift's times; change them on their record if they came late or left early. A thank-you is drafted for you to send.` });
+      message: `${su.person_name} is checked in. ${hundredths / 100} ${hundredths === 100 ? "hour" : "hours"} logged from the shift's times; change them on their record if they came late or left early.${thanksDraft ? " A thank-you is drafted for you to send." : ""}` });
   }
   if (su.checked_out_at) {
     return res.json({ ok: true, state: "already_out", message: `${su.person_name} is already checked out.` });
@@ -1223,6 +1223,7 @@ app.post("/volunteer-hub/checkin", requireAuth, checkWriteAccess, wrap(async (re
   // the clock below.
   if (su.hours_shift_id) {
     await run("UPDATE volunteer_signups SET checked_out_at=NOW(), status='completed', updated_at=NOW() WHERE id=?", [su.id]);
+    if (orgTime.orgToday(await orgTz(orgId), new Date(su.checked_in_at)) < String(su.date).slice(0, 10)) await draftThanksFor(orgId, su.id).catch(e => console.error("[volunteer] thanks draft:", e.message));   // ORG_TZ_SEAM_OK FIX-70: checked in early, so no hours and no thank-you until now
     return res.json({ ok: true, state: "checked_out", shiftId: su.hours_shift_id,
       message: `${su.person_name} is checked out. Their hours were logged at check-in.` });
   }
@@ -1328,14 +1329,11 @@ async function noteMilestone(orgId, personId, previousHundredths) {
     // INTO `milestone_drafts`, which is the table the review queue already
     // reads — not a second drafts table nobody opens. `milestone_key` makes
     // it idempotent by name as well as by the column above.
-    await run(
-      `INSERT INTO milestone_drafts (id, org_id, donor_id, milestone_key, subject, body, status)
-       VALUES (?,?,?,?,?,?, 'pending_review')`,
-      [newId("md"), orgId, personId, `volunteer_hours_${crossed}`,
-       `Thank you for ${crossed} hours`, body])
-      .catch(e => console.error("[volunteer] milestone draft:", e.message));
+    const draftId = newId("md"), wrote = await run(
+      `INSERT INTO milestone_drafts (id, org_id, donor_id, milestone_key, subject, body, status) VALUES (?,?,?,?,?,?, 'pending_review')`,
+      [draftId, orgId, personId, `volunteer_hours_${crossed}`, `Thank you for ${crossed} hours`, body]).catch(e => { console.error("[volunteer] milestone draft:", e.message); return null; });
     console.log(`[volunteer] ${personId} crossed ${crossed} hours on ${today} — draft written for the coordinator`);
-    return { hours: crossed };
+    return { hours: crossed, draftId: wrote ? draftId : null };
   } catch (e) { console.error("[volunteer] milestone:", e.message); return null; }
 }
 
@@ -1923,7 +1921,7 @@ app.get("/volunteer-hub/drafts", requireAuth, wrap(async (req, res) => {
             (md.created_at < NOW() - make_interval(days => ?)) AS older
        FROM milestone_drafts md JOIN donors d ON d.id=md.donor_id AND d.org_id=md.org_id
       WHERE md.org_id=? AND md.status='pending_review' AND md.source = ANY(?)
-        AND (md.source <> 'volunteer_reminder' OR ${TO_SEND.SHIFT_DATE_SQL} = ?)
+        AND (md.source <> 'volunteer_reminder' OR ${TO_SEND.SHIFT_DATE_SQL} = ?) AND ${ONE.LISTED("md", "milestone_drafts")}
         ${kind ? "AND md.source = ?" : ""} ${req.query.slotId ? "AND md.slot_id = ?" : ""}
       ORDER BY md.source, md.created_at, md.id LIMIT 500`,
     [TO_SEND.OLDER_DAYS, orgId, VOL_SOURCES, tomorrow, ...(kind ? [kind] : []), ...(req.query.slotId ? [String(req.query.slotId)] : [])]);
@@ -2020,6 +2018,8 @@ async function draftThanksFor(orgId, signupId) {
        JOIN volunteer_slots s ON s.id=su.slot_id JOIN volunteer_opportunities o ON o.id=s.opportunity_id
       WHERE su.id=? AND su.org_id=?`, [signupId, orgId]);
   if (!r || !r.email) return null;
+  const [kept] = await query(`SELECT id FROM milestone_drafts md WHERE org_id=? AND donor_id=? AND ${ONE.IS_HOURS("md")} AND status='pending_review' AND reviewed_at IS NOT NULL ORDER BY created_at DESC LIMIT 1`, [orgId, r.person_id]);
+  if (kept) return kept.id;   // FIX-70: a thank-you she has read and kept is the person's one letter
   const B = await import("../shared/brandKit.js");
   const def = B.kindDef("volunteer_thanks");
   const [tpl] = await query("SELECT subject, body FROM message_templates WHERE org_id=? AND kind='volunteer_thanks'", [orgId]);
@@ -2027,7 +2027,7 @@ async function draftThanksFor(orgId, signupId) {
   const orgName = await donorFacingOrgName(orgId, org.name || "").catch(() => org.name || "");
   const today = orgToday(await orgTz(orgId));                     // ORG_TZ_SEAM_OK
   const [yr] = await query(`SELECT COALESCE(SUM(round(hours*100)),0)::bigint AS h FROM volunteer_shifts WHERE org_id=? AND person_id=? AND LEFT(date,4)=? AND ${SERVED_RULE.SERVED(null, today)}`,
-    [orgId, r.person_id, today.slice(0, 4)]);
+    [orgId, r.person_id, today.slice(0, 4)]); if (!(Number(yr.h) > 0)) return null;   // FIX-70: checked in before the shift's day: no hours given yet, so nothing to thank for
   const signature = [org.receipt_signature_name, org.receipt_signature_title, org.brand_signature_extra].filter(Boolean).join("\n") || orgName;
   const GR = await import("../shared/greeting.js");
   const values = { first_name: GR.firstNames(r), greeting: GR.greetingName(r), full_name: r.name, org_name: orgName, year: today.slice(0, 4),

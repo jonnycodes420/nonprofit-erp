@@ -13,12 +13,13 @@
 // Admin only, the bar /milestone-drafts/:id/send has. Each one still goes
 // through sendMilestoneDraft, so every mail rule is asked at the press.
 const SEND_PLAN = require("../mail/sendPlan");
+const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 
 function mount(ctx) {
   const { query, sendMilestoneDraft } = ctx;
 
   const read = (orgId, ids) => ids.length ? query(
-    `SELECT md.*, d.name AS donor_name, d.email AS donor_email
+    `SELECT md.*, d.name AS donor_name, d.email AS donor_email, ${ONE.LISTED("md", "milestone_drafts")} AS listed
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) ORDER BY md.created_at, md.id`, [orgId, ids]) : Promise.resolve([]);
   const fp = d => SEND_PLAN.fingerprint(d.subject, d.body, d.status, d.donor_id, d.donor_email, d.reviewed_at ? 1 : 0);
@@ -40,7 +41,7 @@ function mount(ctx) {
         const orgId = req.user.orgId;
         let drafts;
         if (reviewedOnly && !ids.length) {
-          const pick = await query(`SELECT id FROM milestone_drafts WHERE org_id = ? AND status = 'pending_review' AND reviewed_at IS NOT NULL
+          const pick = await query(`SELECT id FROM milestone_drafts md WHERE org_id = ? AND status = 'pending_review' AND reviewed_at IS NOT NULL AND ${ONE.LISTED("md", "milestone_drafts")}
                                       ORDER BY created_at ASC LIMIT 200`, [orgId]);
           drafts = await read(orgId, pick.map(r => r.id));
         } else drafts = await read(orgId, ids);
@@ -51,6 +52,7 @@ function mount(ctx) {
           if (d.status !== "pending_review") refused.push({ ...who, why: "Already sent or dismissed." });
           else if (reviewedOnly && !d.reviewed_at) refused.push({ ...who, why: "Not marked reviewed yet." });
           else if (!d.donor_email) refused.push({ ...who, why: "There is no email address on this record." });
+          else if (ONE.refusalOf(d, d.listed)) refused.push({ ...who, why: ONE.refusalOf(d, d.listed) });   // FIX-70: for $0 or 0 hours, or replaced by a newer letter
           else if (held.get(d.id)) refused.push({ ...who, why: held.get(d.id) });
           else items.push({ ...who, donorId: d.donor_id, subject: d.subject, fp: fp(d) });
         }

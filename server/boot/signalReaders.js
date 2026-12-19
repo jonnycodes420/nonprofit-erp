@@ -7,3 +7,4 @@ require("../events/signals");
 require("../volunteers/signals");
 require("../grants/signals");
 require("../outreach/signals");
+require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)

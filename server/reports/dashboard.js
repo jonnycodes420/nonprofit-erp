@@ -803,7 +803,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT md.id AS draft_id, md.donor_id, md.subject, md.created_at, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
-    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' ${scopeClause}
+    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND ${require("../../shared/numbers/oneDraft").LISTED("md", "milestone_drafts")} ${scopeClause}
     ORDER BY md.created_at DESC
     LIMIT 5
   `, [orgId, ...scopeParams]),
@@ -812,7 +812,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT md.id AS draft_id, md.donor_id, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
-    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND md.milestone_key = 'at_risk' ${scopeClause}
+    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND md.milestone_key = 'at_risk' AND ${require("../../shared/numbers/oneDraft").LISTED("md", "milestone_drafts")} ${scopeClause}
     ORDER BY md.created_at DESC
     LIMIT 10
   `, [orgId, ...scopeParams]),

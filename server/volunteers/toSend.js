@@ -12,6 +12,7 @@
 //   · More than one at a time goes through a send plan (server/mail/sendPlan.js,
 //     kind "volunteer"): she sees every name before anything goes.
 const SEND_PLAN = require("../mail/sendPlan");
+const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const orgTime = require("../../shared/numbers/orgTime");
 
 const VOL_SOURCES = ["volunteer_reminder", "volunteer_thanks", "volunteer_message",
@@ -49,7 +50,8 @@ async function readDrafts(ctx, orgId, ids) {
   if (!ids.length) return [];
   return ctx.query(
     `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.status, md.created_at, d.name, d.email,
-            CASE WHEN md.source = 'volunteer_reminder' THEN ${SHIFT_DATE_SQL} END AS shift_date
+            CASE WHEN md.source = 'volunteer_reminder' THEN ${SHIFT_DATE_SQL} END AS shift_date,
+            ${ONE.LISTED("md", "milestone_drafts")} AS listed
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) AND md.source = ANY(?)
       ORDER BY md.created_at, md.id`, [orgId, ids, VOL_SOURCES]);
@@ -60,7 +62,7 @@ async function refusals(ctx, orgId, drafts) {
   const { today, tomorrow } = await tomorrowFor(ctx, orgId);
   const out = new Map();
   for (const d of drafts) {
-    const why = reminderWhy(d, tomorrow, today);
+    const why = reminderWhy(d, tomorrow, today) || (d.status === "pending_review" ? ONE.refusalOf(d, d.listed) : null);   // FIX-70
     if (why) out.set(d.id, why);
   }
   return out;

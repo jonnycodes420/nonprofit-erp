@@ -62,16 +62,16 @@ const OPEN_DRAFT = (t = "td", g = "g", d = "d") =>
 const READY = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date >= ?)`;
 const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date < ?)`;
 
-// { n, cents, drafted, ready, since } for one org. `ready` is the drafts READY (the headline's number).
+// { n, cents, drafted, ready, since } for one org: THE QUEUE'S GIFTS AND DOLLARS. The thank-you list's headline and sentence,
+// Home's rail, the Dashboard tile and Atlas all read this (FIX-70 item 2); none of them adds up the drafts it shows. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
-            COUNT(*) FILTER (WHERE ${DRAFTED("g")})::int AS drafted,
-            (SELECT COUNT(*)::int FROM thank_you_drafts td JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
-               JOIN donors d ON d.id = td.donor_id AND d.org_id = td.org_id
+            COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}))::int AS drafted,
+            (SELECT COUNT(*)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")}
               WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, since, orgId, since]);
+      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since, orgId, since]);
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Number(r && r.drafted) || 0, ready: Number(r && r.ready) || 0, since };
 }
 
@@ -114,8 +114,19 @@ const OLDER_ROWS = (orgId, before) => ({
   args: [orgId, EVER, before],
 });
 
-// SQL: the gift and the person behind draft `t`, for a query over thank_you_drafts that asks READY, BEFORE or OPEN_DRAFT.
-const OF_DRAFT = (t = "t", g = "g", d = "d") => `JOIN gifts ${g} ON ${g}.id = ${t}.gift_id AND ${g}.org_id = ${t}.org_id JOIN donors ${d} ON ${d}.id = ${t}.donor_id AND ${d}.org_id = ${t}.org_id`;
+// SQL: the gifts draft `t` was written for, as `w`, each read by its own id. (As `id = ANY(…)` beside the org, Postgres read
+// the org's whole index for every draft: 2,000 drafts over 90,000 gifts took 10 s; by id it is under 0.2 s.)
+const GIFTS_OF = (t, w) => `unnest(${t}.gift_id || ${t}.also_gift_ids) AS one(id) JOIN gifts ${w} ON ${w}.id = one.id AND ${w}.org_id = ${t}.org_id`;
+// SQL: the person and the gift behind draft `t`, for a query over thank_you_drafts that asks READY, BEFORE or OPEN_DRAFT.
+// FIX-70 item 2: a draft can thank for a day's several gifts, and its first may be thanked another way while the others still
+// wait. The gift read is therefore the draft's newest one still WAITING (its own first on a tie), never simply its first: the
+// draft left the list with $40 still unthanked, so the list's dollars fell short of the backlog's. None waiting: no row.
+const OF_DRAFT = (t = "t", g = "g", d = "d") => `JOIN donors ${d} ON ${d}.id = ${t}.donor_id AND ${d}.org_id = ${t}.org_id
+  JOIN LATERAL (SELECT w.* FROM ${GIFTS_OF(t, "w")} WHERE ${WAITING("w", d, `'${EVER}'`)}
+                 ORDER BY LEFT(w.date, 10) DESC, (w.id = ${t}.gift_id) DESC, w.created_at, w.id LIMIT 1) ${g} ON true`;
+
+// SQL: gift `n`, each gift draft `t` still thanks for (beside OF_DRAFT): never one refunded or thanked another way.
+const NAMED = (t = "t", n = "n", d = "d") => `JOIN LATERAL (SELECT w.* FROM ${GIFTS_OF(t, "w")} WHERE ${WAITING("w", d, `'${EVER}'`)}) ${n} ON true`;
 
 // FIX-63 item 4: of these gift ids, the ones that still wait for thanks since `since`, newest first, each with what a
 // letter needs to name it (server/outreach/handlers/mergedThanks.js).
@@ -161,4 +172,4 @@ function backlogWords(b, sinceWords, drafts = null) {
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
 }
 
-module.exports = { OF_DRAFT, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };
+module.exports = { OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };

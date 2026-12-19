@@ -442,7 +442,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
        req.params.id, req.user.orgId]
     );
     if (now) await GSIG.changed(req.user.orgId, "edited", g, now, actor(req));   // SIGNALS-1: the edit and what it tells, one transaction
-    if (now && thanked === true) await SIG.tell(req.user.orgId, "thanks.sent", now.id, actor(req)); });
+    if (now && thanked === true) await GSIG.thanked(req.user.orgId, now.id, actor(req), async () => now);   // FIX-70: its thank-you task and step close with it
+    if (now && thanked === false) await GSIG.unthanked(req.user.orgId, now.id, actor(req)); });
     await require("./giftConfirm").afterAmountEdit({ query, run }, { orgId: req.user.orgId, g, newCents: Math.round(newAmt * 100), answers: GA.answersOf(req.body) });   // HONEST-16
     // NUMBERS-1: a soft credit follows the gift's new amount.
     for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);

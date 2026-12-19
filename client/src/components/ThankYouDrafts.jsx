@@ -72,11 +72,11 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   const refs = useRef({});
   // NUMBERS-9 item 6: the gifts waiting to be thanked behind these drafts (shared/numbers/thankBacklog.js),
   // said only org-wide and only when the two counts differ.
-  const [backlogLine, setBacklogLine] = useState(null);
+  const [queue, setQueue] = useState(null);   // FIX-70 item 2: the queue's gifts, dollars and sentence, from the one backlog (shared/numbers/thankBacklog.js)
   const [old, setOld] = useState(null);
 
   const read = useLiveRead("comms.thank-yous", ["draft"],
-    () => apiFetch("/thank-yous").then(r => { if (!donorId) setBacklogLine((r && r.backlog && r.backlog.sentence) || null); const mine = d => !donorId || d.donorId === donorId;
+    () => apiFetch("/thank-yous").then(r => { if (!donorId) setQueue((r && r.backlog) || null); const mine = d => !donorId || d.donorId === donorId;
       setOld(r && r.before ? { ...r.before, drafts: r.before.drafts.filter(mine) } : null);
       return ((r && r.drafts) || []).filter(mine); }).catch(() => []),
     [donorId]);
@@ -186,11 +186,13 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   return (
     <section data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}, <Figure variant="inline" kind="money" value={SUMS.draftsCents(rows) / 100} label="Gifts these thank-yous are for" source={{ key: "thanks-ready", params: donorId ? { donor: donorId } : {} }} /></span> : ""}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{title}{rows.length ? <span data-testid="ty-drafts-count"> · {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "draft" : "drafts"}{donorId || !queue
+          ? <>, <Figure variant="inline" kind="money" value={SUMS.draftsCents(rows) / 100} label="Gifts these thank-yous are for" source={{ key: "thanks-ready", params: donorId ? { donor: donorId } : {} }} /></>
+          : <> · {queue.n.toLocaleString("en-US")} {queue.n === 1 ? "gift" : "gifts"} waiting, <Figure variant="inline" kind="money" value={queue.cents / 100} label="Gifts waiting to be thanked" definition={queue.definition} source={{ ...queue.source, params: { ...queue.source.params, measure: "sum" } }} /></>}</span> : ""}</div>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>
           {intro || "Steward wrote these for you. Read one, send it from your own email, then mark it sent."}
         </div>
-        {backlogLine && <div data-testid="ty-backlog-line" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{backlogLine}</div>}
+        {queue && queue.sentence && <div data-testid="ty-backlog-line" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{queue.sentence}</div>}
       </div>
       {!rows.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}
       {rows.length > 0 && (

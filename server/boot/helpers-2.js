@@ -719,9 +719,11 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
       const ids = [...new Set([...DG.giftIdsOf(open), giftId])];
       // NUMBERS-10 item 4: the draft names each gift ("your gifts of $1,000 and $25"), never their sum
       // as one gift; and it names the fund only when every gift went to it.
-      const dayGifts = await query(`SELECT ROUND(amount * 100)::bigint AS cents, fund_id, date FROM gifts WHERE org_id=? AND id = ANY(?) ORDER BY created_at, id`, [orgId, ids]);
+      // FIX-70 item 3: after refunds, and only those still owed thanks ("your gifts of $25 and $0" named a refunded one).
+      const dayGifts = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, g.date FROM gifts g
+        WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, giftId]);
       const oneFund = dayGifts.every(r => (r.fund_id || null) === (fundId || null));
-      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), fundName: oneFund ? (fundPublic || fund?.name || null) : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
+      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? (fundPublic || fund?.name || null) : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
       await query(`UPDATE thank_you_drafts SET body=?, also_gift_ids=? WHERE id=? AND org_id=? AND sent_at IS NULL AND skipped_at IS NULL`,
         [day.body, ids.filter(x => x !== open.gift_id), open.id, orgId]);
       return { id: open.id, voice: day.voice, folded: true };

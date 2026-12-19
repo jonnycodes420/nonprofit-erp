@@ -2570,11 +2570,10 @@ async function approveWaitingItem(req, kind, id) {
       [intId, orgId, d.donor_id, "stewardship", "Thank-you sent.", today, who.id, actorName, d.gift_id,
        JSON.stringify({ via: "approval_queue", draftId: d.id })]);
     await run("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=?", [d.id, orgId]);
-    await GSIG.thanked(orgId, d.gift_id, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id=? AND org_id=?", [d.gift_id, orgId]));
-    await query(
-      `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-        WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND next_step_type IN ('thank','thank_you_note') RETURNING id`,
-      [intId, orgId, d.donor_id]);
+    // FIX-70: every gift the letter names is thanked (it thanked only the first), and its task and step close (giftCloses.js)
+    const named = await TH_RULE.namedOf(query, orgId, d);
+    await GSIG.thanked(orgId, named, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [named, orgId]),
+      { interactionId: intId });
     return { status: 200, body: { ok: true, sentence: "Marked as sent, and logged on their record in your name." } };
   }
 
@@ -2621,8 +2620,7 @@ async function approveWaitingItem(req, kind, id) {
         `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                           acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                           acknowledged_via=COALESCE(acknowledged_via, 'email')
-          WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]));
-      await run("UPDATE thank_you_drafts SET sent_at=COALESCE(sent_at, NOW()) WHERE org_id=? AND (gift_id = ANY(?) OR also_gift_ids && ?::text[]) AND sent_at IS NULL AND skipped_at IS NULL", [orgId, giftIds, giftIds]).catch(() => {});
+          WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]), { keepThread: d.thread_id, drafts: true });   // FIX-70: its own step closes below, with the line
     }
     const line = await TLa.timelineLine({ orgId, donorId: d.donor_id, actorId: who.id, actorName, date: today, key: `agent_draft_approved:${d.id}`,
       note: `${d.purpose === "thank_you" ? "Thank-you" : ((await agentShapeMod()).PURPOSE_LABEL[d.purpose] || "Note")} approved to send by ${actorName}${d.subject ? `: "${String(d.subject).slice(0, 120)}"` : ""}.`,
@@ -2688,6 +2686,7 @@ app.post("/agent/waiting/agent_draft/:id/reopen", requireAuth, checkWriteAccess,
   const marked = Array.isArray(d.marked_gift_ids) ? d.marked_gift_ids.map(String) : [];
   if (d.status === "approved" && marked.length) await run(
     `UPDATE gifts SET ${TH_RULE.UNTHANK_SET} WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [orgId, d.donor_id, marked]);   // THANKS-1: a receipt's mark stays
+  if (d.status === "approved") await GSIG.unthanked(orgId, marked, actor(req));   // FIX-70
   if (d.approved_line_id) await run("DELETE FROM interactions WHERE id=? AND org_id=?", [d.approved_line_id, orgId]);
   const PL = (await agentShapeMod()).PURPOSE_LABEL;
   const label = d.purpose === "thank_you" ? "Thank-you draft ready, review and send" : PL[d.purpose] ? `${PL[d.purpose]} draft ready, review and send` : "Draft ready, review and send";

@@ -41,15 +41,15 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
   const open = await query(
-    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
+    `SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
-            ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds f.name AS fund_name, f.public_name AS fund_public, g.fund_id,
-            -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount
+            ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
+            f.name AS fund_name, f.public_name AS fund_public, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
+            -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount.
+            -- FIX-70: only the ones still waiting; a gift refunded to $0 or thanked another way is not named
             (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
-               FROM gifts ag WHERE ag.org_id = t.org_id AND ag.id = ANY(t.also_gift_ids)) AS also_gifts
-       FROM thank_you_drafts t
-       JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
-       JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id
+               FROM ${TB_LIST.GIFTS_OF("t", "ag")} WHERE ag.id <> g.id AND ${TB_LIST.WAITING("ag", "d", `'${TB_LIST.EVER}'`)}) AS also_gifts
+       FROM thank_you_drafts t ${TB_LIST.OF_DRAFT("t", "g", "d")}
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
       WHERE t.org_id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d")}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
       ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId]);
@@ -86,9 +86,11 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // IMPORT-14 item 5: the headline's number is the backlog's own count of ready drafts, the call its detail
   // line and Reports read; the list above is that same set (READY), so the two cannot part.
   const ready = bl.ready;
+  // FIX-70 item 2: the queue's dollars and gifts are the backlog's, the one function Home's rail, the Dashboard tile and Atlas
+  // read; never a second sum over the drafts, which leaves out a waiting gift with no draft.
   const centsOf = list => list.reduce((n, r) => n + giftNow(r).cents.reduce((a, b) => a + b, 0), 0);
   res.json({
-    count: ready, cents: centsOf(rows),   // FIX-63 item 5: the dollars of the drafts listed
+    count: ready, gifts: bl.n, cents: bl.cents,
     backlog,
     // The sentence Home shows. Numbers under ten spelled, BUILD-86 C.2's rule.
     headline: ready === 0 ? null
@@ -165,7 +167,7 @@ app.post("/thank-yous/:id/sent", requireAuth, checkWriteAccess, wrap(async (req,
   // COMMS-3: what the gift said before, so Undo puts back only what this changed (thankYouUnsend.js).
   const [prevGift] = await query("SELECT acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id=? AND org_id=?", [d.gift_id, orgId]);   // ACK-READ-OK: kept only so Undo can put the mark back exactly as it was
   // ONE-MOVE-1: a draft for one day's gifts thanks every one; Undo puts each back (previousGifts)
-  const dayIds = require("./draftGifts").giftIdsOf(d);
+  const dayIds = await require("../../shared/numbers/thanks").namedOf(query, orgId, d);   // FIX-70: the gifts the letter names
   const previousGifts = Object.fromEntries((await query("SELECT id, acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]))   // ACK-READ-OK: kept only so Undo can put each mark back
     .map(g => [g.id, { acknowledgement_sent: g.acknowledgement_sent, acknowledgement_sent_at: g.acknowledgement_sent_at, thanked_at: g.thanked_at }]));   // ACK-READ-OK: kept only so Undo can put each mark back
   await run(
@@ -179,27 +181,25 @@ app.post("/thank-yous/:id/sent", requireAuth, checkWriteAccess, wrap(async (req,
     const [dn] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [d.donor_id, orgId]);
     req.audit.summary(TYB.auditWords(1, dn && dn.name), { count: 1 });
   }
-  await GSIG.thanked(orgId, dayIds, { id: act.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]));
-  // The thread cycle: a thank-you thread this closes closes as an OUTCOME.
-  const closed = await query(
-    `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-      WHERE org_id=? AND donor_id=? AND closed_at IS NULL
-        AND next_step_type IN ('thank','thank_you_note') RETURNING id`,
-    [intId, orgId, d.donor_id]);
-  res.json({ ok: true, interactionId: intId, threadClosed: closed[0]?.id || null });
+  // The thread cycle: a thank-you thread this closes closes as an OUTCOME (FIX-70: giftCloses.js, with the gift's task).
+  let closed = { threads: [] };
+  await GSIG.thanked(orgId, dayIds, { id: act.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]),
+    { interactionId: intId, onClosed: c => { closed = c; } });
+  res.json({ ok: true, interactionId: intId, threadClosed: closed.threads[0] || null });
 }));
 
 // COMMS-3 item 1: Undo on "I sent it" (server/outreach/thankYouUnsend.js).
+require("../thanks/giftCloses");   // FIX-70: loaded at boot, for its hourly job
 const TYB = require("./thankYouBatch");   // SAFE-3 item 5
 const unsendThankYou = require("./thankYouUnsend").makeUnsend({ query, run });
 app.post("/thank-yous/:id/unsent", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const r = await unsendThankYou(req.user.orgId, req.params.id);
+  const r = await unsendThankYou(req.user.orgId, req.params.id, { who: actor(req) });
   res.status(r.status).json(r.body);
 }));
 
 // SAFE-3 item 5: a Mark sent batch's Undo, from Recent changes once the toast is gone.
 app.post("/thank-yous/batches/:id/unsend", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const r = await TYB.unsendBatch({ query, unsend: unsendThankYou }, req.user.orgId, String(req.params.id).slice(0, 64));
+  const r = await TYB.unsendBatch({ query, unsend: unsendThankYou }, req.user.orgId, String(req.params.id).slice(0, 64), actor(req));
   if (req.audit && r.status === 200) req.audit.summary(`undid marking ${r.body.back === 1 ? "a thank-you" : `${r.body.back} thank-yous`} sent`, { count: r.body.back });
   res.status(r.status).json(r.body);
 }));
@@ -253,16 +253,16 @@ app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async 
   const batchId = newId("tyb");   // SAFE-3 item 5: the whole Mark all is one batch, undone as one
   for (const d of open) {
     const [full] = await query("SELECT donor_id, gift_id, also_gift_ids FROM thank_you_drafts WHERE id=?", [d.id]);
+    const fullIds = await require("../../shared/numbers/thanks").namedOf(query, orgId, full), intId = newId("int");
     // SAFE-3 item 5: what each gift said before, so the batch's Undo puts back only what this changed
-    const previousGifts = Object.fromEntries((await query("SELECT id, acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id = ANY(?) AND org_id=?", [require("./draftGifts").giftIdsOf(full), orgId]))   // ACK-READ-OK: kept only so Undo can put each mark back
+    const previousGifts = Object.fromEntries((await query("SELECT id, acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id = ANY(?) AND org_id=?", [fullIds, orgId]))   // ACK-READ-OK: kept only so Undo can put each mark back
       .map(g => [g.id, { acknowledgement_sent: g.acknowledgement_sent, acknowledgement_sent_at: g.acknowledgement_sent_at, thanked_at: g.thanked_at }]));   // ACK-READ-OK: kept only so Undo can put each mark back
     await run(
       `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)
        VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [newId("int"), orgId, full.donor_id, "stewardship", "Thank-you sent.", today, act.id, actorNameAll,
+      [intId, orgId, full.donor_id, "stewardship", "Thank-you sent.", today, act.id, actorNameAll,
        full.gift_id, JSON.stringify({ via: "thank_you_queue_all", draftId: d.id, previousGifts })]);
-    const fullIds = require("./draftGifts").giftIdsOf(full);
-    await GSIG.thanked(orgId, fullIds, { id: act.id, name: actorNameAll }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [fullIds, orgId]));   // ONE-MOVE-1: the day's gifts
+    await GSIG.thanked(orgId, fullIds, { id: act.id, name: actorNameAll }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [fullIds, orgId]), { interactionId: intId });   // ONE-MOVE-1: the day's gifts
     marked++;
   }
   await run("UPDATE thank_you_drafts SET sent_at=NOW(), sent_batch_id=?, sent_by=? WHERE org_id=? AND id = ANY(?) AND sent_at IS NULL AND skipped_at IS NULL", [batchId, req.user.userId, orgId, open.map(d => d.id)]);
@@ -466,15 +466,15 @@ app.post("/acknowledgments/mark", requireAuth, checkWriteAccess, wrap(async (req
     `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                       acknowledged_via=COALESCE(acknowledged_via, ?)
-      WHERE org_id=? AND id = ANY(?) RETURNING id`, [actor(req).id, who, via, req.user.orgId, ids]));
+      WHERE org_id=? AND id = ANY(?) RETURNING id`, [actor(req).id, who, via, req.user.orgId, ids]), { drafts: true });
   // The drafted thank-you (88b) for these gifts is done too; leaving it in the
-  // queue would ask her to thank somebody twice.
-  await run("UPDATE thank_you_drafts SET sent_at=COALESCE(sent_at, NOW()) WHERE org_id=? AND (gift_id = ANY(?) OR also_gift_ids && ?::text[]) AND sent_at IS NULL AND skipped_at IS NULL", [req.user.orgId, ids, ids]).catch(() => {});
+  // queue would ask her to thank somebody twice. FIX-70: `drafts` above does it, and a draft with a gift still waiting stays for that gift.
   res.json({ marked: rows.length });
 }));
 
 // ── Milestone drafts (AI-drafted, staff-reviewed before sending — see
 // processSequences()'s 'milestone' branch for why this isn't auto-sent) ────
+const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 app.get("/milestone-drafts", requireAuth, wrap(async (req, res) => {
   const status = req.query.status || "pending_review";
   const rows = await query(
@@ -482,14 +482,14 @@ app.get("/milestone-drafts", requireAuth, wrap(async (req, res) => {
     `SELECT md.*, d.name AS donor_name, d.email AS donor_email, ${require("../../shared/numbers/lifetime").LIFETIME("d")} AS donor_total_giving
      FROM milestone_drafts md
      JOIN donors d ON d.id = md.donor_id AND d.org_id = md.org_id
-     WHERE d.erased_at IS NULL AND md.org_id = ? AND md.status = ?
+     WHERE d.erased_at IS NULL AND md.org_id = ? AND md.status = ?${status === "pending_review" ? ` AND ${ONE.LISTED("md", "milestone_drafts")}   -- FIX-70: one of each, and none thanking for nothing` : ""}
      ORDER BY md.created_at DESC`,
     [req.user.orgId, status]
   );
   // TRUTH-3: the words are filled from the person's figures today (server/drafts/render.js).
   // FLOWS-7: every link checked and any video claim backed, before she reads it (server/drafts/linkCheck.js).
   res.json(status === "pending_review"
-    ? await require("../drafts/linkCheck").checkDrafts(req.user.orgId, await require("../drafts/render").renderDrafts(req.user.orgId, rows))
+    ? await require("../drafts/linkCheck").checkDrafts(req.user.orgId, (await require("../drafts/render").renderDrafts(req.user.orgId, rows)).filter(d => !ONE.isOurs(d) || !ONE.emptyWords(d)))
     : rows);
 }));
 
