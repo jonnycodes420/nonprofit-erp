@@ -83,7 +83,7 @@ function wrong(topic, a, t) {
   const plain = s => String(s).replace(/(\$[\d,]+)\.00\b/g, "$1"), text = plain(a.text);
   for (const s of t.say) {
     const want = plain(s), bare = /^[−]?\$?[\d,.]+$/.test(want);
-    const has = bare ? new RegExp(`(?<![\\d,.$])${want.replace(/[.$]/g, "\\$&")}(?![\\d]|[,.]\\d)`).test(text) : text.includes(want);
+    const has = bare ? new RegExp(`(?<![\\d,.$])${want.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![\\d]|[,.]\\d)`).test(text) : text.includes(want);
     if (!has) return `doesn't say "${want}"`;
   }
   if (t.oneOf && !t.oneOf.some(n => text.includes(`Thank ${n} first`))) return "names someone who isn't owed the most";
