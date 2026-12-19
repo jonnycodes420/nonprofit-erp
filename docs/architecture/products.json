@@ -252,6 +252,7 @@
       "client/src/lib/pageEditorParts.js",
       "client/src/lib/pageReads.js",
       "client/src/lib/pageReady.js",
+      "client/src/lib/publicPageParts.js",
       "client/src/lib/pages.js",
       "client/src/lib/people.js",
       "client/src/lib/periodRead.js",
