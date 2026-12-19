@@ -439,9 +439,8 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
         const isMem=p.page_kind==="membership";   // PAGES-1: drawn like a volunteer page's card
         const isVol=p.page_kind==="volunteer"||isMem;
         const linked=!!p.campaign_id;
-        const raised=linked?(parseFloat(p.campaign_raised)||0):(parseFloat(p.raised_amount)||0);
-        const goal=linked?(p.campaign_goal!=null?parseFloat(p.campaign_goal):null):(p.goal_amount!=null?parseFloat(p.goal_amount):null);
-        const pct=goal>0?Math.min(100,Math.round((raised/goal)*100)):null;
+        // FIX-70 item 6: the public page's own goal, raised and givers (shared/numbers/pageProgress.js).
+        const pr=p.progress||null;
         const url=isVol?(p.public_url?`${window.location.origin}${p.public_url}`:""):(orgSlug?`${window.location.origin}/give/${orgSlug}/${p.slug}`:"");
         const meta=GP_STATUS_META[p.status]||GP_STATUS_META.active;
         const shareOpen=shareOpenId===p.id;
@@ -465,12 +464,12 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                   </div>
                 ):(
                 <div style={{fontSize:12,color:T.ink3,marginTop:4}}>
-                  {fmtDollars(raised)}{goal?` of ${fmtDollars(goal)} raised`:" raised"}{pct!=null?` · ${pct}%`:""}
+                  {pr?pr.words:""}
                 </div>
                 )}
-                {!isVol&&goal>0&&(
+                {!isVol&&pr&&pr.showBar&&(
                   <div style={{background:T.bg,borderRadius:99,height:6,overflow:"hidden",marginTop:6,maxWidth:320}}>
-                    <div style={{height:"100%",width:`${pct}%`,background:T.greenDk,borderRadius:99}}/>
+                    <div style={{height:"100%",width:`${pr.pct}%`,background:T.greenDk,borderRadius:99}}/>
                   </div>
                 )}
               </div>

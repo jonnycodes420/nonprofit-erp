@@ -7,6 +7,8 @@
 // outside the pieces only wire the files together.
 "use strict";
 const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, NOT_CREDIT, orgTime, auctionCore, EVF, EVENT_GIFT_MATCH, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_PLEDGE_OPEN, auctionWinsSql, figure } = require("./engine");
+const PROG = require("../../shared/numbers/pageProgress");
+const { GIFT } = require("../../shared/numbers/money");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [4, {
@@ -19,13 +21,13 @@ module.exports = [
     // MONEY-2 item 4 (fleet, 6 to 7 Dec): `gpage`, never `page`. The drawer route keeps `page` for paging,
     // so the id never reached the source and the dialog said "page is required." with no rows.
     params: { gpage: "id:required" },
-    sentence: () => "Every gift given through this page, at the full amount the donor paid (a processing fee they chose to cover is part of the gift), which is what the page's own progress bar shows.",
+    sentence: () => "Every gift given through this page, at the full amount the donor paid (a processing fee they chose to cover is part of the gift), refunds taken off.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, g.date,
                    ROUND(g.amount::numeric, 2) AS amount,
                    CASE WHEN COALESCE(g.cover_fee_amount, 0) > 0 THEN 'Gift, fee covered' ELSE 'Gift' END AS detail
               FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND g.giving_page_id = ? AND (d.id IS NULL OR ${PERSON_COUNTS("d")}) AND ${COUNTS_ROW("g")}`,
+             WHERE g.org_id = ? AND ${PROG.PAGE_GIFT_MATCH("g")}`,
       args: [orgId, p.gpage],
     }),
   },
@@ -40,10 +42,23 @@ module.exports = [
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, g.date,
                    ROUND(g.amount::numeric, 2) AS amount, 'Gift' AS detail
               FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND g.giving_page_id = ?`,
+             WHERE g.org_id = ? AND ${PROG.PAGE_GIFT_MATCH("g")} AND ${GIFT("g")}`,
       args: [orgId, p.gpage],
       order: "date DESC NULLS LAST, id",
     }),
+  },
+  // FIX-70 item 6: who a page with no campaign counts as having given. (A linked page counts its campaign's: campaign-donors.)
+  "page-givers": {
+    label: "People who have given",
+    measure: () => "count",
+    params: { gpage: "id:required" },
+    sentence: () => "Each person who gave through this page, once, with what they gave in all.",
+    sql: (orgId, p) => ({
+      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(g.date) AS date, ROUND(${PROG.RAISED("g")}::numeric, 2) AS amount, 'Gave' AS detail
+              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+             WHERE g.org_id = ? AND ${PROG.PAGE_GIFT_MATCH("g")}
+             GROUP BY d.id, d.name HAVING BOOL_OR(${GIFT("g")})`,
+      args: [orgId, p.gpage], order: "amount DESC NULLS LAST, id" }),
   },
   "page-views": {
     label: "Views of this giving page",
@@ -123,13 +138,13 @@ module.exports = [
     label: "Raised through this page",
     measure: () => "sum",
     params: { fundraiser: "id:required" },
-    sentence: () => "Every gift given through this fundraiser's own page, added up to the cent. Hard credit stays with each donor.",
+    sentence: () => "Every gift given through this fundraiser's own page, refunds taken off, added up to the cent. Hard credit stays with each donor.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, g.date,
                    ROUND(g.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
               FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-             WHERE g.org_id = ? AND pf.id = ? AND g.amount > 0`,
+             WHERE g.org_id = ? AND pf.id = ? AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}`,
       args: [orgId, p.fundraiser], order: "date DESC NULLS LAST, id",
     }),
   },

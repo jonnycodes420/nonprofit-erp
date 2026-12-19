@@ -7,7 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
-const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6: a page's goal, raised and givers, once
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
@@ -30,17 +30,7 @@ const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein,
 const gpPageSql = where => `SELECT gp.*, f.name AS fund_name, c.name AS campaign_name, c.goal_amount AS campaign_goal,
        to_char(c.end_date,'YYYY-MM-DD') AS campaign_end_date, c.match_cents AS campaign_match_cents,
        to_char(gp.ends_on,'YYYY-MM-DD') AS page_ends_on,
-       COALESCE((SELECT SUM(amount) FROM gifts WHERE giving_page_id = gp.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount,
-       CASE WHEN gp.campaign_id IS NOT NULL THEN
-         0   -- FIX-49: filled below by numbers.publicBarRaised, the one public-bar rule
-       END AS campaign_raised,
-       -- PARITY-2 Part 2: THE DONOR COUNT BESIDE THE BAR, over the SAME rows
-       -- the bar sums (the page's, or its campaign's when it counts toward
-       -- one): each person once, however many gifts they made.
-       (SELECT COUNT(DISTINCT donor_id)::int FROM gifts WHERE giving_page_id = gp.id AND amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("gifts.donor_id")} AND ${NOT_DELETED("gifts")}) AS page_donors,
-       CASE WHEN gp.campaign_id IS NOT NULL THEN
-         (SELECT COUNT(DISTINCT g.donor_id)::int FROM gifts g WHERE g.org_id = gp.org_id AND g.amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("g.donor_id")} AND ${CAMPAIGN_GIFT_MATCH("g", "c")})
-       END AS campaign_donors
+       ${PROG.PAGE_RAISED("gp")} AS raised_amount   -- FIX-70 item 6: goal, raised and givers are pageProgress.js's, read in the payload
      FROM giving_pages gp
      LEFT JOIN fin_funds f ON f.id = gp.fund_id
      LEFT JOIN campaigns c ON c.id = gp.campaign_id AND c.org_id = gp.org_id
@@ -50,22 +40,14 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   const req = { query: reqQuery || {}, params: { orgSlug: org.org_slug } };
   org.donor_facing_name = String(org.display_name || "").trim() || org.name; // W-2 white-label
   const funds = await query("SELECT id, name, restricted FROM fin_funds WHERE org_id = ? ORDER BY name ASC", [org.id]);
-  // GIVE-3 · THE GOAL BAR FOOTS. A page that counts toward a campaign shows
-  // the campaign's own total from NUMBERS-1's one query (numbers.campaignGiftTotals,
-  // CAMPAIGN_GIFT_MATCH: inside the campaign's dates, deleted people out), the
-  // number Fundraising shows. Read by the page's campaign id, so a draft that
-  // points at another campaign previews that campaign's bar.
-  if (page.campaign_id) {
-    const [c] = await query("SELECT name, goal_amount, to_char(end_date,'YYYY-MM-DD') AS end_date FROM campaigns WHERE id = ? AND org_id = ?", [page.campaign_id, org.id]);
-    if (c) {
-      const tot = (await require("../numbers/screenTotals").campaignGiftTotals(query, org.id)).find(r => r.cid === page.campaign_id);
-      Object.assign(page, { campaign_name: c.name, campaign_goal: c.goal_amount, campaign_end_date: c.end_date });
-      if (tot) { page.campaign_raised = tot.raised; page.campaign_donors = Number(tot.donor_count) || 0; }
-      // FIX-49: the bar counts the campaign's gifts and, unless the campaign says
-      // "Leave grants off the public bar", its awarded grants.
-      page.campaign_raised = await require("../numbers/screenTotals").publicBarRaised(query, org.id, page.campaign_id);
-    } else page.campaign_id = null;
-  }
+  // GIVE-3 · THE GOAL BAR FOOTS. FIX-70 item 6: the page's goal, raised and
+  // givers are pageProgress.js's one answer, the Fundraising list's and the
+  // editor's. Read by the page's campaign id, so a draft that points at
+  // another campaign previews that campaign's bar.
+  const prog = await PROG.pageProgress(query, org.id, page);
+  const linked = prog.basis === "campaign";
+  if (linked) Object.assign(page, { campaign_name: prog.campaignName, campaign_end_date: prog.campaignEndDate });
+  else Object.assign(page, { campaign_id: null, campaign_name: null, campaign_end_date: null });
   const GD = await import("../../shared/givingPageDesign.js");
   // WALKB-1: a hint is never published, and a placeholder EIN never reaches a stranger.
   const PH = await import("../../shared/placeholderCopy.js");
@@ -98,7 +80,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   // fundraiser. Live every call, never cached, same rule as raised_amount.
   const fundraiserRows = await query(
     `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug,
-       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
+       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf
      WHERE pf.giving_page_id = ? AND pf.status = 'active'
      ORDER BY raised_amount DESC, pf.created_at ASC`,
@@ -112,7 +94,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
   const teamBoard = p2pOn ? await p2pTeamBoard(org.id, page.id) : [];
   const p2pEndDate = page.campaign_end_date || page.page_ends_on || null;
   const p2pToday = orgToday(await orgTz(org.id));                 // ORG_TZ_SEAM_OK: a countdown is the org's own day
-  const shownDonors = page.campaign_id && page.campaign_donors != null ? Number(page.campaign_donors) : Number(page.page_donors || 0);
+  const shownDonors = prog.givers;
 
   const out = {
     org: { name: org.donor_facing_name, mission: org.mission, slug: req.params.orgSlug, coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!(await givingAccountEntry({ id: org.id, org_slug: req.params.orgSlug })), theme: giveThemePayload(org), portalSignIn: org.portal_enabled === true,
@@ -129,12 +111,14 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       // FIX-41: the cover with its words and focal point (pictures.js).
       cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null,
       goalAmount: page.goal_amount != null ? parseFloat(page.goal_amount) : null,
-      raisedAmount: parseFloat(page.raised_amount) || 0,
+      raisedAmount: prog.own.raised,
+      // FIX-70 item 6: what the bar, its sentence and the donor line are drawn from, on every surface.
+      progress: prog,
       // GIVE-EDIT-1: the goal bar's switch, set in the page editor.
       showGoal: page.show_goal !== false,
       // GIVE-3: how the page looks, and the campaign figures its goal bar draws.
       design: (await import("../../shared/looks.js")).withLook(GD.normalizeDesign(page.design), page.design),   // DONOR-1: the look normalized here
-      campaignDonors: page.campaign_id && page.campaign_donors != null ? Number(page.campaign_donors) : null,
+      campaignDonors: linked ? prog.givers : null,
       campaignDaysLeft: daysLeft,
       ends: pageEnds,   // FLOWS-18: { endsOn, daysLeft, state: open|last_day|ended|none, words }
       fundId: page.fund_id, fundName: page.fund_name || null,
@@ -142,8 +126,8 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       // thermometer shows the campaign's progress, not a second page-local goal.
       campaignId: page.campaign_id || null,
       campaignName: page.campaign_name || null,
-      campaignGoal: page.campaign_goal != null ? parseFloat(page.campaign_goal) : null,
-      campaignRaised: page.campaign_raised != null ? parseFloat(page.campaign_raised) : null,
+      campaignGoal: linked ? prog.goal : null,
+      campaignRaised: linked ? prog.raised : null,
       // ── CAMPAIGN-2 · THE SENTENCE UNDER THE GOAL BAR ─────────────────────
       // Every number has a sentence, and a thermometer is the number a stranger
       // is most likely to doubt. It says WHAT IT COUNTS, including the two
@@ -155,13 +139,10 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
       // function, so the bar and its sentence cannot disagree.
       goalSentence: await (async () => {
         const CP = await campaignPageMod();
-        const linked = !!page.campaign_id;
-        const raised = linked && page.campaign_raised != null ? parseFloat(page.campaign_raised) : parseFloat(page.raised_amount || 0);
-        const goal = linked ? (page.campaign_goal != null ? parseFloat(page.campaign_goal) : 0) : parseFloat(page.goal_amount || 0);
         return CP.goalBarSentence({
-          raisedCents: Math.round((raised || 0) * 100),
-          goalCents: Math.round((goal || 0) * 100),
-          hasPeerPages: page.p2p_enabled === true,
+          raisedCents: Math.round(prog.raised * 100),
+          goalCents: Math.round((prog.goal || 0) * 100),
+          hasPeerPages: page.p2p_enabled === true, ofPage: !linked,
         });
       })(),
       // BUILD-95 §5B — the BUILT page, resolved through the ONE pipeline the
@@ -256,7 +237,7 @@ async function p2pTeamBoard(orgId, pageId) {
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id = t.id AND pf.org_id = t.org_id AND pf.status = 'active') AS members,
             COALESCE((SELECT SUM(g.amount) FROM gifts g
                         JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
-                       WHERE pf.team_id = t.id AND g.org_id = t.org_id), 0)::float AS raised
+                       WHERE pf.team_id = t.id AND g.org_id = t.org_id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}), 0)::float AS raised
        FROM p2p_teams t
       WHERE t.org_id = ? AND t.giving_page_id = ? AND t.status = 'active'
       ORDER BY raised DESC, t.name LIMIT 500`, [orgId, pageId]);

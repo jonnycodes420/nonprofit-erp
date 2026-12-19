@@ -106,7 +106,7 @@ function campaignGiftTotals(query, orgId) {
   return query(
     `SELECT c.id AS cid,
             COALESCE(SUM(g.amount), 0) AS raised,
-            COUNT(DISTINCT g.donor_id) FILTER (WHERE g.amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("g.donor_id")}) AS donor_count
+            ${require("../../shared/numbers/pageProgress").GIVERS("g")} AS donor_count
        FROM campaigns c
        LEFT JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
       WHERE c.org_id = ? AND c.goal_amount IS NOT NULL AND c.goal_amount > 0
@@ -145,11 +145,24 @@ function goalRollupGiftTotals(query, orgId) {
 // plus its awarded grants, unless "Leave grants off the public bar" is on.
 // The giving page's bar and the checker read this one function.
 async function publicBarRaised(query, orgId, campaignId) {
-  const [r] = await query(
-    `SELECT COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}), 0)
-            + ${PUBLIC_BAR_GRANTS("c")} AS raised
-       FROM campaigns c WHERE c.org_id = ? AND c.id = ?`, [orgId, campaignId]);
-  return r ? Number(r.raised) || 0 : null;
+  const bar = (await campaignBars(query, orgId, [campaignId])).get(String(campaignId));
+  return bar ? bar.raised : null;
+}
+// FIX-70 item 6: the same bar with its goal, givers and gifts, for any number of campaigns in one statement
+// (shared/numbers/pageProgress.js, what every giving page prints). Map id -> { name, goal, raised, givers, gifts, endDate, noGrants }.
+async function campaignBars(query, orgId, ids) {
+  const want = [...new Set((ids || []).filter(Boolean).map(String))];
+  if (!want.length) return new Map();
+  const { GIVERS, GIFTS, RAISED } = require("../../shared/numbers/pageProgress"), money = require("../money/cents");
+  const rows = await query(
+    `SELECT c.id, c.name, c.goal_amount, to_char(c.end_date, 'YYYY-MM-DD') AS end_date, COALESCE(c.grants_off_public_bar, false) AS no_grants,
+            ${PUBLIC_BAR_GRANTS("c")} AS grants, COALESCE(t.raised, 0) AS raised, COALESCE(t.givers, 0) AS givers, COALESCE(t.gifts, 0) AS gifts
+       FROM campaigns c
+       LEFT JOIN LATERAL (SELECT ${RAISED("g")} AS raised, ${GIVERS("g")} AS givers, ${GIFTS("g")} AS gifts
+                            FROM gifts g WHERE g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}) t ON true
+      WHERE c.org_id = ? AND c.id = ANY(?::text[])`, [orgId, want]);
+  return new Map(rows.map(r => [String(r.id), { name: r.name, goal: money.storedCentsOr0(r.goal_amount) / 100, endDate: r.end_date, noGrants: r.no_grants === true,
+    raised: (money.storedCentsOr0(r.raised) + money.storedCentsOr0(r.grants)) / 100, givers: Number(r.givers) || 0, gifts: Number(r.gifts) || 0 }]));
 }
 
 // HARDEN-1 · ONE "VS LAST YEAR". Home said "Giving this year is $63,984
@@ -319,4 +332,4 @@ async function pledgeSummary(orgId, { yearEnd, today }) {
 // screen draws (scripts/ci/check-numbers.js). Empty in a bare script.
 const screens = {};
 
-module.exports = { importedWords, undatedWords, CAMPAIGN_GIFT_MATCH, inWindow, campaignWindowRefusal, donorGlance, campaignGiftTotals, goalRollupGiftTotals, publicBarRaised, lastYearSpan, vsLastYear, eventsRaised, screens, eventStory, pledgeSummary };
+module.exports = { importedWords, undatedWords, CAMPAIGN_GIFT_MATCH, inWindow, campaignWindowRefusal, donorGlance, campaignGiftTotals, goalRollupGiftTotals, publicBarRaised, campaignBars, lastYearSpan, vsLastYear, eventsRaised, screens, eventStory, pledgeSummary };

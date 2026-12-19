@@ -1300,10 +1300,9 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
           // campaign — its thermometer shows the campaign's live figures, not a
           // separate page-local goal. An unlinked page keeps its own goal.
           const linked = !!p.campaign_id;
-          const raised = linked ? (parseFloat(p.campaign_raised) || 0) : (parseFloat(p.raised_amount) || 0);
-          const raisedSource = linked ? p.campaign_raised_source : p.raised_source;   // REPORTS-4
-          const goal = linked ? (p.campaign_goal != null ? parseFloat(p.campaign_goal) : null) : (p.goal_amount != null ? parseFloat(p.goal_amount) : null);
-          const pct = goal > 0 ? Math.min(100, Math.round((raised / goal) * 100)) : null;
+          // FIX-70 item 6: the bar, its goal and the givers are the public page's
+          // own, one computation on the server (shared/numbers/pageProgress.js).
+          const pr = p.progress || null;
           const isVol = p.page_kind === "volunteer";
           // HONEST-3 item 5: a volunteer page shares its short link (/volunteer/<org>) when that is the page it opens.
           const url = isVol ? (p.short_url ? `${window.location.origin}${p.short_url}` : p.public_url ? `${window.location.origin}${p.public_url}` : "")
@@ -1357,9 +1356,10 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
                 {!takesGifts && <span data-testid="page-not-live" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Not taking gifts · Connect Stripe</span>}
                 {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}{isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
               </div>
-              {goal > 0 && p.show_goal !== false && (
-                <Thermometer raised={raised} goal={goal} percent={pct} raisedSource={raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />
+              {pr && pr.showBar && (
+                <Thermometer raised={pr.raised} goal={pr.goal} percent={Math.round(pr.pct)} raisedSource={pr.raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />
               )}
+              {pr && <div data-testid="page-card-progress" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{pr.words} <Figure variant="inline" kind="count" value={pr.givers} label={`People who have given · ${p.title}`} source={pr.giversSource} suffix={pr.givers === 1 ? " giver" : " givers"} /></div>}
               <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
                 {stats.map(([label, node]) => (
                   <div key={label}>
@@ -1370,7 +1370,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
               </div>
               {p.through_page_sentence && <div data-testid="page-card-sentence" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{p.through_page_sentence}</div>}
               {linked && p.campaign_line_sentence && <div data-testid="page-card-campaign" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>
-                {p.campaign_raised_source ? <Figure variant="inline" kind="money" value={raised} label={`The whole ${p.campaign_name || "campaign"}, every channel`} source={p.campaign_raised_source} /> : null} {p.campaign_line_sentence}</div>}
+                {p.campaign_raised_source ? <Figure variant="inline" kind="money" value={parseFloat(p.campaign_raised) || 0} label={`The whole ${p.campaign_name || "campaign"}, every channel`} source={p.campaign_raised_source} /> : null} {p.campaign_line_sentence}</div>}
               <PageActions editHref={editPageHref(`page=${encodeURIComponent(p.id)}`)} url={url} live={takesGifts && !isDraftPage(p)} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
               {shareId === p.id && url && <SharePanel url={url} filenameBase={`giving-page-${p.slug}`} />}
             </div>

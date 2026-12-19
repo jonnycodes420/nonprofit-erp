@@ -261,6 +261,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
   "shared/numbers/unpostedGifts.js": "counted gifts the ledger does not carry yet, by month (Monthly Breakdown and revenue)",
   "shared/numbers/countsInTotals.js": "whether a gift counts in a total: confirmed, received, not undone, its person not erased; the Waiting to confirm line",
+  "shared/numbers/pageProgress.js": "a giving page's goal, raised and givers: its campaign's, or its own",
   "shared/numbers/amount.js": "reads an amount from text, to the cent",
   "shared/numbers/compute.js": "Atlas's calculator: add, subtract, difference, remaining and percent, in whole cents, with the working",
   "shared/numbers/migrationLedger.js": "an import's gifts as they stand now, for its verification sheet",

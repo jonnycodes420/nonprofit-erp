@@ -9,7 +9,6 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const TL = require("../donors/timelineLine");
-const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -220,7 +219,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/public", wrap(async (req, res) => {
 async function p2pIndividualBoard(orgId, pageId) {
   const rows = await query(
     `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug, t.name AS team_name, t.slug AS team_slug,
-            COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND org_id = pf.org_id AND ${NOT_DELETED("gifts")}), 0)::float AS raised
+            COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND org_id = pf.org_id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0)::float AS raised
        FROM peer_fundraisers pf
        LEFT JOIN p2p_teams t ON t.id = pf.team_id AND t.org_id = pf.org_id AND t.status = 'active'
       WHERE pf.org_id = ? AND pf.giving_page_id = ? AND pf.status = 'active'
@@ -317,7 +316,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/teams", donateLimiter, wrap(async (
     `SELECT t.id, t.name, t.slug, t.goal_amount,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id=t.id AND pf.status='active') AS members,
             COALESCE((SELECT SUM(g.amount) FROM gifts g JOIN peer_fundraisers pf ON pf.id=g.peer_fundraiser_id
-                       WHERE pf.team_id=t.id AND g.amount > 0),0)::float AS raised
+                       WHERE pf.team_id=t.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised
        FROM p2p_teams t WHERE t.giving_page_id=? AND t.org_id=? AND t.status='active'
       ORDER BY raised DESC, t.name LIMIT 200`, [pg.id, org.id]);
   res.json({ teams: rows.map(t => ({ id: t.id, name: t.name, slug: t.slug, members: t.members,
@@ -494,7 +493,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public",
   const page = pageRows[0];
 
   const fRows = await query(
-    `SELECT pf.*, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
+    `SELECT pf.*, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf WHERE pf.giving_page_id=? AND pf.slug=? AND pf.status='active'`,
     [page.id, req.params.fundraiserSlug]
   );
@@ -511,10 +510,10 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public",
   const recentRows = await query(
     `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.peer_fundraiser_id = ? AND g.amount > 0
+      WHERE g.org_id = ? AND g.peer_fundraiser_id = ? AND g.amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
       ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 10`, [org.id, f.id]);
   const [{ n: donorN } = { n: 0 }] = await query(
-    `SELECT COUNT(DISTINCT donor_id)::int AS n FROM gifts WHERE org_id = ? AND peer_fundraiser_id = ? AND amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("gifts.donor_id")}`, [org.id, f.id]);
+    `SELECT COUNT(DISTINCT donor_id)::int AS n FROM gifts WHERE org_id = ? AND peer_fundraiser_id = ? AND amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}`, [org.id, f.id]);
   const [camp] = page.campaign_id ? await query(`SELECT to_char(end_date,'YYYY-MM-DD') AS end_date FROM campaigns WHERE id=? AND org_id=?`, [page.campaign_id, org.id]) : [];
   const endDate = camp?.end_date || page.page_ends_on || null;
   const raisedCents = Math.round((parseFloat(f.raised_amount) || 0) * 100);

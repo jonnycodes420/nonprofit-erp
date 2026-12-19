@@ -59,20 +59,20 @@ module.exports = [
   "goal-raised": {
     label: "Raised toward the goal",
     measure: () => "sum",
-    params: { campaign: "id:required" },
-    sentence: () => "Every gift given to this goal, at the full amount the donor paid, and every grant awarded toward it. Soft and matching credits are not counted.",
+    params: { campaign: "id:required", noGrants: "bool" },   // FIX-70: a public bar that leaves grants off opens the gifts alone
+    sentence: p => p.noGrants ? "Every gift given to this goal, at the full amount the donor paid. Its grants are left off the public bar, so they are not here." : "Every gift given to this goal, at the full amount the donor paid, and every grant awarded toward it. Soft and matching credits are not counted.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date,
                    ROUND(g.amount::numeric, 2) AS amount, 'Gift' AS detail
               FROM campaigns c
               JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE c.org_id = ? AND c.id = ?
+             WHERE c.org_id = ? AND c.id = ?${p.noGrants ? "" : `
             UNION ALL
             SELECT gr.id, 'grant', gr.funder_donor_id, gr.funder, TO_CHAR(gr.awarded_at, 'YYYY-MM-DD'),
                    ROUND(COALESCE(gr.amount, 0)::numeric, 2), 'Grant awarded'
-              FROM grants gr WHERE gr.org_id = ? AND gr.campaign_id = ? AND gr.awarded_at IS NOT NULL`,
-      args: [orgId, p.campaign, orgId, p.campaign],
+              FROM grants gr WHERE gr.org_id = ? AND gr.campaign_id = ? AND gr.awarded_at IS NOT NULL`}`,
+      args: p.noGrants ? [orgId, p.campaign] : [orgId, p.campaign, orgId, p.campaign],
     }),
   },
 // SPLIT-2 end
