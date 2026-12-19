@@ -22,7 +22,7 @@ async function truthMod() { return LT || (LT = await import("../../shared/lookTr
 // page: the payload's own givingPage fields, already built.
 // design: the normalized design (shared/givingPageDesign.js).
 // facts: { legalName, ein (publicEin applied), receiptAddress, receiptsEmailed,
-//          coverFeesEnabled, feeRate, contactEmail }
+//          coverFeesEnabled, coverFeesStartChecked, feeRate, contactEmail }
 async function lookPayload(org, page, design, facts) {
   const L = await looksMod();
   const key = L.normalizeLook(design && design.look);
@@ -33,6 +33,7 @@ async function lookPayload(org, page, design, facts) {
     legalName: facts.legalName, ein: facts.ein, receiptAddress: facts.receiptAddress,
     receiptsEmailed: facts.receiptsEmailed === true,
     coverFeesEnabled: facts.coverFeesEnabled === true,
+    coverFeesStartChecked: facts.coverFeesStartChecked === true,
     showCoverFee: page.form ? page.form.showCoverFee !== false : true,
     feeRate: facts.feeRate,
     fullGiftLine: org.full_gift_line || "",

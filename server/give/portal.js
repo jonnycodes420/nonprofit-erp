@@ -361,7 +361,7 @@ function verifyExpressSession(token) {
 // donation path is not a place to make two.
 async function expressOrg(orgSlug) {
   const [org] = await query(
-    `SELECT id, name, org_slug, plan, stripe_account_id, stripe_connected, cover_fees_enabled,
+    `SELECT id, name, org_slug, plan, stripe_account_id, stripe_connected, cover_fees_enabled, cover_fees_start_checked,
             fee_rate_card_pct, fee_rate_card_flat_cents,
             fee_rate_ach_pct, fee_rate_ach_flat_cents, fee_rate_ach_cap_cents
        FROM orgs WHERE org_slug = ?`, [orgSlug]);
@@ -479,6 +479,7 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
     amountsSentence: ladder ? ladder.sentence : "",
     defaultIndex: ladder ? ladder.defaultIndex : 0,
     coverFeesEnabled: org.cover_fees_enabled !== false,
+    coverFeesStartChecked: org.cover_fees_start_checked === true,   // HOTFIX-FEE
     coverFeeRateSentence: R.rateSentence(R.orgRates(org).card),
     definition: "One tap uses the card you saved with this organization. Steward never sees your card number.",
   });

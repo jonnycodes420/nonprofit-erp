@@ -609,7 +609,7 @@ app.put("/giving-pages/:id/ab-test", requireAuth, requireAdmin, checkWriteAccess
 app.get("/forms/:id/public", wrap(async (req, res) => {
   const F = await formConfigMod();
   const [page] = await query(
-    `SELECT gp.*, o.id AS org_id, o.name AS org_name, o.org_slug, o.cover_fees_enabled, o.receipts_enabled,
+    `SELECT gp.*, o.id AS org_id, o.name AS org_name, o.org_slug, o.cover_fees_enabled, o.cover_fees_start_checked, o.receipts_enabled,
             o.form_upsell_threshold_cents, o.form_upsell_monthly_cents,
             o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
             o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,

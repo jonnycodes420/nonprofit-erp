@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import * as RATES from "../../../shared/processingRates.js";
 import { emailStepSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
+import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T, fmtMoney } from "./publicTheme";
 import { fmtFull } from "../lib/money";
@@ -719,7 +720,7 @@ export default function Donate({ preview = null }) {
   const [express, setExpress] = useState(null);      // null = not an express visit
   const [expressErr, setExpressErr] = useState("");
   const [expressAmt, setExpressAmt] = useState(null);
-  const [expressCover, setExpressCover] = useState(false);   // opt-in, never pre-ticked
+  const [expressCover, setExpressCover] = useFeeBox(express && express.coverFeesStartChecked);   // HOTFIX-FEE
   const [expressBusy, setExpressBusy] = useState(false);
   const [expressDone, setExpressDone] = useState("");
   // ── GIVE-2 §8 — the employers this organisation knows match, shown on the
@@ -739,7 +740,7 @@ export default function Donate({ preview = null }) {
   const [customAmt, setCustomAmt] = useState("");
   const [isCustom, setIsCustom] = useState(false);
   const [fundId, setFundId] = useState("");
-  const [coverFees, setCoverFees] = useState(false); // always opt-in, never pre-checked
+  const [coverFees, setCoverFees] = useFeeBox(org?.coverFeesStartChecked);   // HOTFIX-FEE: the org's setting, unchecked by default
   // BUILD-103 — a donor's own choice about their first name reaching the
   // fundraiser. Unticked by default, and the default IS the decision.
   const [showNameToFundraiser, setShowNameToFundraiser] = useState(false);
@@ -1378,7 +1379,7 @@ export default function Donate({ preview = null }) {
             impactFor={c => designImpact(givingPage?.design, c)}
             formId={givingPage?.id}
             theme={th}
-            coverFeesEnabled={!!org?.coverFeesEnabled && giveSpec.showCoverFee !== false}
+            coverFeesEnabled={!!org?.coverFeesEnabled && giveSpec.showCoverFee !== false} coverFeesStartChecked={org?.coverFeesStartChecked}
             upsellThresholdCents={givingPage?.upsellThresholdCents}
             upsellMonthlyCents={givingPage?.upsellMonthlyCents}
             feeRateSentence={org?.feeRateSentence} receipts={receiptComing}
@@ -1463,7 +1464,7 @@ export default function Donate({ preview = null }) {
           ) : null}
         </div>
 
-        {/* Donor-covers-fees — optional, always unchecked by default. */}
+        {/* Donor-covers-fees — optional; it starts as the org set it, unchecked by default. */}
         {showCoverFees && (
           <label style={{ ...card, padding: "16px 20px", display: "flex", alignItems: "flex-start", gap: 12, cursor: "pointer" }}>
             <input type="checkbox" checked={coverFees} onChange={e => setCoverFees(e.target.checked)}

@@ -29,7 +29,7 @@ amount she types is the amount saved.
 
 | | Harborlight-sized (4,600 donors) | Pantry (40 donors) | $3M (30,000 donors) |
 |---|---|---|---|
-| Statements, status and runs read | SHAPE_WALK | SHAPE_PANTRY | SHAPE_BIG |
+| Statements, status and runs read | under 0.2 s each | under 0.05 s each | 0.6 to 1.2 s cold, under 0.05 s after; a page of the list 0.3 s (main: a 503 at 10 s) |
 | Making them | 862 in about 10 s | 38 in under 5 s | about 75 a second: 30,000 in 6 to 7 minutes, in the background |
 | Thank-you queue | same dollars on all five surfaces | the same | 2,000 drafts in about 1 s |
 | Amounts | the rule looks only at what was typed, so it is the same for every org | | |
