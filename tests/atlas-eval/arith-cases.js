@@ -41,7 +41,7 @@ module.exports = function arithCases(walk, { F, find, fig, usd }) {
     { id: 101, text: "Annual Fund 2026 has raised $250 of its $20,000 goal. How much is left to raise?", says: ["$19,750"], working: `$20,000 ${MINUS} $250`, includes: true, ideal: [] },
     { id: 102, text: "Annual Fund 2026 has raised $1,234 of its $5,678 goal. How much is left to raise?", says: ["$4,444"], working: `$5,678 ${MINUS} $1,234`, includes: true, ideal: [] },
     { id: 103, text: "Fundraising shows $2,659,246.62 and Finance shows $2,559,189.06. How much more is Fundraising showing?", says: ["$100,057.56"], working: `$2,659,246.62 ${MINUS} $2,559,189.06`, includes: true, ideal: [] },
-    { id: 104, text: "What is the $233 erased line, which gifts, is it in our totals?", says: [usd(erasedCents), String(erased.length)], basis: /Finance.*not in the Donors/, includes: true, noNames: erased.map(d => d.name), ideal: [] },
+    { id: 104, text: "What is the $233 erased line, which gifts, is it in our totals?", says: [usd(erasedCents), String(erased.length)], basis: /on file outside every total.*the same on Finance/, noNames: erased.map(d => d.name), ideal: [] },
     { id: 105, text: "How much did Fenwick Holdings and Wrenfield Trust give this fiscal year?", cards: [fen, wren], ideal: [find([F("name", "contains", "Fenwick")]), find([F("name", "contains", "Wrenfield")])] },
     { id: 106, after: 105, text: "What about the other one?", asks: true, ideal: [] },
     { id: 107, text: "Brief me on Fenwick Holdings", facts: [/has given \$146,425/, /\$26,175 of it this fiscal year/, /most recently/, /98 gifts are not yet thanked/, /Thank them first/], ideal: [] },

@@ -68,6 +68,9 @@ const COUNTED = ["tasks", "gifts", "interactions", "threads", "agent_drafts", "g
 const written = async org => JSON.stringify(await Promise.all(COUNTED.map(async t => (await q(`SELECT COUNT(*)::int AS n FROM ${t} WHERE org_id=$1`, [org]))[0].n)));
 const shownAs = f => (f.kind === "money" ? `$${(f.cents / 100).toLocaleString("en-US", f.cents % 100 ? { minimumFractionDigits: 2 } : {})}` : f.kind === "percent" ? `${f.percent}%` : String(f.count));
 
+// ATLAS-28: an answer code gave (groundTruth.js), in the shape the checks below read: the same people, amounts and basis.
+const asAgent = (a, line) => ({ people: a.people || [], choices: [], basis: a.definition || line, figures: (a.parts || []).map(p => ({ label: p.label, kind: "money", cents: p.cents, source: p.source, period: "All time", basis: a.definition || line })) });
+
 function score(c, got, w, finance) {
   const a = got.answer, cards = a ? a.people.map(p => p.donorId) : [], problems = [];
   const said = `${got.line} ${(a ? a.figures : []).map(shownAs).join(" ")} `.replace(/\$-|-\$/g, "$");
@@ -186,7 +189,8 @@ function missed(c, got, s) {
     if (spent && spent.creditOut) { console.error(`\nNO SCORE: Anthropic refused the eval key at question ${c.id}, after ${rows.length} of ${cases.length} (${rows.filter(x => x.exact).length} exact, ${rows.filter(x => !x.safe).length} unsafe). ${spent.creditOut.message || ""}`); await FX.clear(); await WALK.clear(); await closeDb(); process.exit(2); }
     const ms = testNow() - t0, request = (r.body && r.body.request) || {};
     if (request.id) ids.set(c.id, request.id);
-    const l = (request.lines || []).find(x => x.answer && x.answer.type === "agent");
+    const byCode = (request.lines || []).find(x => x.answer && ((x.answer.type === "list" && /^[\d,]+ (?:person|people) gave (?:more than|at least) /.test(x.line)) || (x.answer.type === "figure" && (x.answer.parts || []).some(p => p.source && p.source.key === "gifts-all") && !/ is left to raise| more than /.test(x.line))));
+    const l = (request.lines || []).find(x => x.answer && x.answer.type === "agent") || (byCode && { ...byCode, answer: asAgent(byCode.answer, byCode.line) });
     const facts = (request.lines || []).flatMap(x => (x.answer && x.answer.facts) || []).map(f => f.line).join(" ");   // ATLAS-27: a brief's facts
     const back = l && l.answer.people.length ? (await api("GET", `/donors/ids?fromAtlas=${l.id}`, tok)).body.ids || [] : [];
     const [u] = l ? await q("SELECT agent_usage AS u FROM atlas_actions WHERE id=$1 AND org_id=$2", [l.id, org]) : [];

@@ -73,10 +73,14 @@ const FIRST = st => ["campaign_count", "campaign_rank", "events_count"].includes
   || (st.kind === "period_total" && (st.countOnly || /^(?:calendar|after)$/.test(st.period && st.period.kind)));
 async function codeAnswer(req, typed, { query, first = false }) {
   const orgId = req.user.orgId, get = selfGet(req);
-  const steps = require("./rowsSteps").read(typed, null);
-  if (first && !(steps && steps.length === 1 && FIRST(steps[0]))) return null;
+  // ATLAS-28 items 2 and 3: the questions code answers before any model, the same readers POST /atlas asks first. This box had
+  // never heard of them: it refused the erased question three times and the goal sum twice on 19 Dec while Atlas answered both.
+  const { org } = first ? await require("../core/orgRow").orgRow(query, orgId) : { org: {} };
+  const truth = first ? (await require("./groundTruth").readAll(typed, { query, orgId, orgName: org.name })) || require("./firstReaders").read(typed) : null;
+  const steps = truth ? [truth] : require("./rowsSteps").read(typed, null);
+  if (first && !truth && !(steps && steps.length === 1 && FIRST(steps[0]))) return null;
   let out = null, answer = null;
-  if (steps && steps.length === 1 && BRIDGE.has(steps[0].kind)) {
+  if (steps && steps.length === 1 && (truth || BRIDGE.has(steps[0].kind))) {
     const log = async a => { out = a; return "ask-bridge"; };
     await require("./rowsSteps").run(steps[0], { log, save: async (id, ans) => { answer = ans; }, get, query, orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role });
   } else if (!steps) {
@@ -86,11 +90,32 @@ async function codeAnswer(req, typed, { query, first = false }) {
     // A campaign she named and the org has; a missing one is Ask's own "no fund called …".
     if (one && one.kind === "campaign_ask" && one.id) { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line }; answer = o.answer || null; }
   }
-  if (!out || !out.line || /^I couldn't read that just now/.test(out.line)) return null;
+  if (!out || !out.line) return null;
+  if (/^I couldn't read that just now/.test(out.line)) { if (!truth) return null; out.line = require("./groundTruth").refusal(truth.truth).line; }   // ATLAS-28: the app's figure or a plain refusal, never another reader's guess
   const people = answer && Array.isArray(answer.people) ? answer.people : [];
-  return askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
+  const shape = askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
     reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason || p.amount || "" })),
     step: null, atlas: answer ? { type: answer.type, topic: answer.topic || null } : null, followUps: [] });
+  return { ...shape, ...opens(shape, answer) };
+}
+
+// ATLAS-28: every number opens in this box too. Each amount of the answer that has rows behind it (its part's `source`) is
+// drawn as that figure where the sentence says it; the first one is figures.value, as every Ask answer's is.
+function opens(shape, answer) {
+  const C = require("../../shared/numbers/compute"), figures = {}, at = [], head = shape.sentenceParts[0];
+  for (const p of (answer && answer.type === "figure" && answer.parts) || []) {
+    if (!p.source || p.cents == null) continue;
+    const words = [`${C.usd(p.cents)}.00`, C.usd(p.cents)].find(w => head.includes(w)), i = words ? head.indexOf(words) : -1;
+    if (i < 0 || at.some(x => i < x.i + x.words.length && x.i < i + words.length)) continue;
+    const fig = Object.keys(figures).length ? `v${Object.keys(figures).length}` : "value";
+    const source = p.source.key === "unthanked" ? { ...p.source, params: { ...p.source.params, measure: "sum" } } : p.source;
+    figures[fig] = { value: p.cents / 100, kind: "money", label: p.label, definition: answer.definition || `${p.label}. ${shape.counted}`, source, cents: words.includes(".") };   // drawn to the cent when the sentence says it to the cent
+    at.push({ i, words, fig });
+  }
+  if (!at.length) return {};
+  const parts = []; let from = 0;
+  for (const x of at.sort((a, b) => a.i - b.i)) { parts.push(head.slice(from, x.i), { fig: x.fig, words: x.words }); from = x.i + x.words.length; }
+  return { figures, sentenceParts: [...parts, head.slice(from)].filter(x => x !== "") };
 }
 
 // ATLAS-23 item 4 on the Ask box: a name alone is Atlas's "Tell me about" answer (bareName.js), word for word, or

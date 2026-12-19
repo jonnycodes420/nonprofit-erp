@@ -772,7 +772,7 @@ function families(S) {
     const today = F.today, ty = Number(today.slice(0, 4));
     const AD = await import("../shared/askDrawable.js");
     const box = async (w, tok = F.tok) => (await api("POST", "/ask", tok, { text: w })).body || {};
-    const drawn = a => (Array.isArray(a.sentenceParts) ? a.sentenceParts.map(p => (typeof p === "string" ? p : "#")).join("").trim() : "");
+    const drawn = a => (Array.isArray(a.sentenceParts) ? a.sentenceParts.map(p => (typeof p === "string" ? p : p.words || "#")).join("").trim() : "");
     const LIFE = require("../shared/numbers/lifetime").LIFETIME("d");
     const bad = [];
     // Two Annual Funds, last year's and this one (dates hold today), the walk org's shape; this one raised $250 from two people.
