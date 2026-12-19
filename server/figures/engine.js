@@ -234,17 +234,29 @@ const MONTHLY = "ROUND(CASE WHEN s.interval='year' THEN s.amount/12.0 ELSE s.amo
 // PARITY-4 Part 2 · the one definition of a started gift that is NOT FINISHED.
 // The gift that would close it is any gift from a person with the same email,
 // recorded after the start and dated no earlier than the day before it (an
-// import of old gifts does not close it); read here every time, never stored.
+// import of old gifts does not close it), or (FIX-70) the gift its own Stripe
+// payment became, or one from the person the attempt was put on: somebody may
+// pay with another address than the one they typed. NULL when there is none.
 function giftStartFinishedSql(a) {
-  return `(SELECT g.id FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-            WHERE g.org_id = ${a}.org_id AND LOWER(gd.email) = LOWER(${a}.email) AND g.created_at >= ${a}.started_at
-              AND g.date >= TO_CHAR(${a}.started_at - INTERVAL '1 day', 'YYYY-MM-DD')
-            ORDER BY g.created_at LIMIT 1)`;
+  const since = `g.created_at >= ${a}.started_at AND g.date >= TO_CHAR(${a}.started_at - INTERVAL '1 day', 'YYYY-MM-DD')`;
+  return `COALESCE((SELECT g.id FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
+            WHERE g.org_id = ${a}.org_id AND LOWER(gd.email) = LOWER(${a}.email) AND ${since}
+            ORDER BY g.created_at LIMIT 1),
+          CASE WHEN ${a}.payment_intent_id IS NOT NULL THEN (SELECT g.id FROM gifts g WHERE g.org_id = ${a}.org_id AND g.stripe_payment_id = ${a}.payment_intent_id LIMIT 1) END,
+          CASE WHEN ${a}.donor_id IS NOT NULL THEN (SELECT g.id FROM gifts g WHERE g.org_id = ${a}.org_id AND g.donor_id = ${a}.donor_id AND ${since} ORDER BY g.created_at LIMIT 1) END)`;
+}
+// FIX-70 item 6: a gift finished it and was then deleted, so no gift is on file to say so; the delete's own record does
+// (write_effects 'gift_delete', server/donors/giftDeleteUndo.js, the gift as it was in after.gift).
+// Read only where starts are closed for good (server/give/giftStartSteps.js closeFinished), never on a screen.
+function giftStartVoidedSql(a) {
+  return `EXISTS (SELECT 1 FROM write_effects we JOIN donors vd ON vd.id = we.donor_id AND vd.org_id = we.org_id
+            WHERE we.org_id = ${a}.org_id AND we.parent_kind = 'gift_delete' AND we.created_at >= ${a}.started_at AND LOWER(vd.email) = LOWER(${a}.email)
+              AND (we.after->'gift'->>'created_at')::timestamptz >= ${a}.started_at)`;
 }
 // CONNECT-5: not open once they paid and the payment became a "Same gift?" question, or went onto the gift already here.
 // (Said here and not in the SQL: a question mark inside a query is read as a parameter.)
 function giftStartOpenSql(a) {
-  return `${a}.dismissed_at IS NULL AND (${a}.expired_at IS NOT NULL OR ${a}.declined_at IS NOT NULL OR ${a}.started_at < NOW() - INTERVAL '60 minutes')
+  return `${a}.dismissed_at IS NULL AND ${a}.closed_at IS NULL AND ${a}.gave_after_decline_at IS NULL AND (${a}.expired_at IS NOT NULL OR ${a}.declined_at IS NOT NULL OR ${a}.started_at < NOW() - INTERVAL '60 minutes')
           AND ${giftStartFinishedSql(a)} IS NULL
           AND NOT EXISTS (SELECT 1 FROM gift_duplicate_questions dq WHERE dq.org_id = ${a}.org_id AND dq.door = 'stripe'
                              AND LOWER(dq.candidate->>'donorEmail') = LOWER(${a}.email) AND dq.created_at >= ${a}.started_at)`;
@@ -294,7 +306,7 @@ const ACTIVITY_SQL = {
     args: [orgId, p.donor, p.to, p.from] }),
   fundraising: (orgId, p) => ({
     sql: `SELECT pf.id, 'fundraiser' AS type, pf.person_id AS donor_id, pf.name, TO_CHAR(pf.created_at AT TIME ZONE ${orgTz('pf')}, 'YYYY-MM-DD') AS date,
-                 ROUND(COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id
+                 ROUND(COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
                                   AND g.date >= ? AND g.date <= ?), 0)::numeric, 2) AS amount,
                  'Peer-to-peer page, ' || COALESCE(pf.status, 'open') AS detail
             FROM peer_fundraisers pf WHERE pf.org_id = ? AND pf.person_id = ?
@@ -863,7 +875,7 @@ async function groupFigureValues(orgId, m, sources) {
       scalars.push(`(SELECT COUNT(*)::int FROM mem) AS n${i}`);
     } else if (key === "group-never-gave") {
       scalars.push(`(SELECT COUNT(*)::int FROM mem WHERE NOT EXISTS
-                      (SELECT 1 FROM gifts ng WHERE ng.org_id = ? AND ng.donor_id = mem.id AND ng.amount > 0)) AS n${i}`);
+                      (SELECT 1 FROM gifts ng WHERE ng.org_id = ? AND ng.donor_id = mem.id AND ${require("../../shared/numbers/money").GIFT("ng")})) AS n${i}`);
       scalarArgs.push(orgId);
     } else {
       if (p.kind && !GROUP_KINDS.includes(p.kind)) throw new FigureParamError("kind is total, count or average.");
@@ -910,4 +922,4 @@ async function figureSentence(source) {
 }
 
 // SPLIT-2 end
-module.exports = { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, querySetwise, CAMPAIGN_GIFT_MATCH, LAST_GIFT_ORDER, LG9, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, auctionCore, EVF, NMONEY, FUND_LINES, THANKED_AT_G, EVENT_GIFT_MATCH, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, DATE_RE, ID_RE, WORD_RE, PAGE_MAX, FigureParamError, _dd, displayDateMod, _ps, proposalShapeMod, _gs, _gm, _gsReady, _gmReady, grantShapeMod, grantMsMod, GRANT_DEADLINE_WINDOWS, grantStatusSql, grantBaseSql, funderTypeFilter, funderTypeWords, BOOKKEEPER_EXCLUDED_TYPES, FIRST_GIFT_IN, LAPSED_MEMBER_SQL, T, readParams, MONTHLY, giftStartFinishedSql, giftStartOpenSql, STATUS_WORD, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, sameDatesLastYear, ROUND2, DONOR_GIFT_SELECT, ONLINE_GIFT_SQL, pledgesDueSql, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GIVERS_SQL, EVENT_PLEDGE_OPEN, giftsWhere, topGiversSql, auctionWinsSql, retentionOf, cohortRows, firstGiftDate, addYears, retentionBlank, GIVING_KIND_RANK, historicalGiving, sourceDef, num, shapeRow, sumCents, valueOf, orderClause, plainFigure, medianOf, allRows, footCheck, figure, blankShortOf, figureValue, GROUP_KINDS, groupFigureValues, figureSentence };
+module.exports = { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, querySetwise, CAMPAIGN_GIFT_MATCH, LAST_GIFT_ORDER, LG9, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, auctionCore, EVF, NMONEY, FUND_LINES, THANKED_AT_G, EVENT_GIFT_MATCH, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, DATE_RE, ID_RE, WORD_RE, PAGE_MAX, FigureParamError, _dd, displayDateMod, _ps, proposalShapeMod, _gs, _gm, _gsReady, _gmReady, grantShapeMod, grantMsMod, GRANT_DEADLINE_WINDOWS, grantStatusSql, grantBaseSql, funderTypeFilter, funderTypeWords, BOOKKEEPER_EXCLUDED_TYPES, FIRST_GIFT_IN, LAPSED_MEMBER_SQL, T, readParams, MONTHLY, giftStartFinishedSql, giftStartOpenSql, giftStartVoidedSql, STATUS_WORD, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, sameDatesLastYear, ROUND2, DONOR_GIFT_SELECT, ONLINE_GIFT_SQL, pledgesDueSql, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GIVERS_SQL, EVENT_PLEDGE_OPEN, giftsWhere, topGiversSql, auctionWinsSql, retentionOf, cohortRows, firstGiftDate, addYears, retentionBlank, GIVING_KIND_RANK, historicalGiving, sourceDef, num, shapeRow, sumCents, valueOf, orderClause, plainFigure, medianOf, allRows, footCheck, figure, blankShortOf, figureValue, GROUP_KINDS, groupFigureValues, figureSentence };

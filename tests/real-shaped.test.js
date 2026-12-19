@@ -42,6 +42,8 @@
 //   §S4 SAFE-4: a deposit line matching an imported gift (donor, amount, date), typed without ", Inc." or
 //      "The", is "Already on file" and left out; no new person; the truth check after.
 //   §F66 FIX-66: an unconfirmed gift, an undone posting and a future-dated gift count in no total (tests/lib/fix66Section.js)
+//   §F70 FIX-70 item 5: a $9,999,999 gift nobody has confirmed shows in no answer of any GET route or figure source, and in
+//      all of them once its amount is confirmed (tests/lib/unconfirmedNowhere.js)
 //   §M2 MONEY-2 item 1: an import posted, then undone through Imports: Finance and Recent changes say
 //      "Undone <date>" with no Undo, and a second Undo is refused in a sentence (tests/lib/money2PostingChecks.js).
 //   §FJ FIX-60: the combined Finding Joy workbook (jp-finding-joy-combined-443,
@@ -271,6 +273,9 @@ async function main() {
   // FIX-66 items 1 and 2: REAL_SHAPED_ONLY=F66 runs §F66 alone (tests/lib/fix66Section.js); CI runs everything.
   const f66 = () => require("./lib/fix66Section").fix66Money({ ok, api, q, freshOrg, surfaces, login });
   if (process.env.REAL_SHAPED_ONLY === "F66") { await f66(); await closeDb(); summary(); return; }
+  // FIX-70 item 5: REAL_SHAPED_ONLY=F70 runs §F70 alone (tests/lib/unconfirmedNowhere.js); CI runs everything.
+  const f70 = () => require("./lib/unconfirmedNowhere").unconfirmedNowhere({ ok, api, q, freshOrg, surfaces });
+  if (process.env.REAL_SHAPED_ONLY === "F70") { await f70(); await closeDb(); summary(); return; }
   // NUMBERS-10 items 3 and 5: REAL_SHAPED_ONLY=N10C runs §N10C alone (tests/lib/numbers10SoftEventChecks.js); CI runs everything.
   const n10c = () => require("./lib/numbers10SoftEventChecks").n10SoftEvent({ ok, api, q, freshOrg, surfaces });
   if (process.env.REAL_SHAPED_ONLY === "N10C") { await n10c(); await closeDb(); summary(); return; }
@@ -771,6 +776,7 @@ async function main() {
   await i11();
   await n10Fund();   // NUMBERS-10 item 1
   await f66();   // FIX-66 items 1 and 2
+  await f70();   // FIX-70 item 5
   await n10c();
   await n10d();   // NUMBERS-10 item 6
   await n11b();   // NUMBERS-11 items 2 and 4 (§N11B)

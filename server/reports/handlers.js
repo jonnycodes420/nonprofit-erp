@@ -422,7 +422,7 @@ async function reportTopDonors(orgId, p) {
       const sr = await query(
         `SELECT sc.donor_id, COALESCE(SUM(sc.amount),0) AS soft FROM gift_soft_credits sc
            JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
-          WHERE sc.org_id=? AND sc.donor_id = ANY(?) GROUP BY sc.donor_id`, [orgId, rows.map(r => r.id)]);
+          WHERE sc.org_id=? AND sc.donor_id = ANY(?) AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.donor_id`, [orgId, rows.map(r => r.id)]);
       soft = new Map(sr.map(r => [r.donor_id, Number(r.soft)]));
     }
     // SWEEP-5 · REPORTS SAYS THE ALL-TIME TOTAL. Reports had no all-time
@@ -1326,8 +1326,8 @@ async function reportP2PFundraisers(orgId) {
   const rows = await query(
     `SELECT gp.title AS campaign, t.name AS team, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.status,
             pf.personal_goal_amount AS goal,
-            COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND g.amount > 0),0)::float AS raised,
-            COALESCE((SELECT COUNT(*) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND g.amount > 0),0)::int AS gifts
+            COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised,
+            COALESCE((SELECT COUNT(*) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND g.amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::int AS gifts
        FROM peer_fundraisers pf
        JOIN giving_pages gp ON gp.id=pf.giving_page_id
        LEFT JOIN p2p_teams t ON t.id=pf.team_id
@@ -1345,7 +1345,7 @@ async function reportP2PTeams(orgId) {
     `SELECT gp.title AS campaign, t.name, t.status, t.goal_amount AS goal,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id=t.id AND pf.status='active') AS members,
             COALESCE((SELECT SUM(g.amount) FROM gifts g JOIN peer_fundraisers pf ON pf.id=g.peer_fundraiser_id
-                       WHERE pf.team_id=t.id AND g.amount > 0),0)::float AS raised
+                       WHERE pf.team_id=t.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised
        FROM p2p_teams t JOIN giving_pages gp ON gp.id=t.giving_page_id
       WHERE t.org_id=? ORDER BY gp.title, raised DESC, t.name`, [orgId]);
   return {

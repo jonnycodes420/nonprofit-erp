@@ -1198,7 +1198,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]);
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]);
   // FIX-51: the census lines read donorCreditTotals, the header's own two
   // figures: their own giving is Lifetime (no credit rows), and soft credit
   // is the one Soft credit figure (others' gifts and their own credit rows).

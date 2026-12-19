@@ -337,12 +337,13 @@ export function FundraisingBody({ get }) {
 }
 
 export function PeopleBody({ get, openPerson }) {
+  const worth = ((get("giftsNotYetThanked") || {}).also || []).find(a => a.key === "worth");   // FIX-70: the queue's dollars
   return (
     <>
       <div className="dash-tiles">
         <Tile m={get("driftingAmongTop")} />
         <Tile m={get("milestonesThisQuarter")} />
-        <Tile m={get("giftsNotYetThanked")} />
+        <Tile m={get("giftsNotYetThanked")} sub={worth && worth.value > 0 ? <><Figure variant="inline" kind="money" value={worth.value} label={worth.label} definition={worth.definition} source={worth.source} /> in all</> : undefined} />
       </div>
       <div className="dash-two">
         <RowsCard m={get("topDonors")} empty="Nobody has given yet this fiscal year.">

@@ -53,7 +53,7 @@ module.exports = [
                    COALESCE(NULLIF(g.payment_method, ''), INITCAP(NULLIF(g.type, ''))) AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND d.deleted_at IS NULL
-              AND g.amount > 0
+              AND ${require("../../shared/numbers/money").GIFT("g")}
               AND g.donor_id IN (SELECT a.donor_id FROM email_marketing_activity a
                                   WHERE a.org_id = g.org_id AND a.campaign_id = ? AND a.donor_id IS NOT NULL)
               AND EXISTS (SELECT 1 FROM email_marketing_campaigns c

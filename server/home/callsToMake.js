@@ -50,7 +50,7 @@ function callsSql(orgId, today, floorCents) {
   return {
     sql: `WITH recent AS (
             SELECT DISTINCT donor_id FROM gifts
-             WHERE org_id = ? AND amount > 0 AND date >= ? AND LEFT(date,10) >= ? AND LEFT(date,10) <= ?),
+             WHERE org_id = ? AND ${require("../../shared/numbers/money").GIFT("gifts")} AND date >= ? AND LEFT(date,10) >= ? AND LEFT(date,10) <= ?),
           -- NUMBERS-4: first-time is the one first-gift rule (shared/numbers/
           -- firstGift.js): the old system's first gift counts, a credit row does not.
           firsts AS (
@@ -67,7 +67,7 @@ function callsSql(orgId, today, floorCents) {
                    AND COALESCE(d.do_not_call,false) = false
                    AND COALESCE(d.kind,'') <> 'anonymous'
               JOIN firsts f ON f.donor_id = g.donor_id
-             WHERE g.org_id = ? AND g.amount > 0 AND LEFT(g.date,10) <= ? AND g.date >= ? AND LEFT(g.date,10) >= ?
+             WHERE g.org_id = ? AND ${require("../../shared/numbers/money").GIFT("g")} AND LEFT(g.date,10) <= ? AND g.date >= ? AND LEFT(g.date,10) >= ?
                AND ((f.first_date >= ? AND LEFT(g.date,10) = f.first_date)
                     OR (g.import_id IS NULL AND ROUND(g.amount * 100) >= ? AND LEFT(g.date,10) >= ?)))
           SELECT c.id, 'gift' AS type, c.donor_id, c.name, c.date, ROUND(c.amount::numeric, 2) AS amount,

@@ -2,12 +2,14 @@ import { T, activeMark } from "../shared";
 import { countLabel } from "../../../../shared/countWords";
 import { PinsIfAny, OneLineEmpty } from "./homeParts";
 import { apiFetch } from "../../api";
+import { Figure } from "../Figure";
 // TRUST-3 item 2: "Ask the N volunteers" opens exactly those N (Volunteers → Reach → Gives and volunteers).
 const ASK_VOLUNTEERS={section:"reach",subtab:"crossover",focus:"volunteer_never_asked"};
 
-export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gsNotice, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setGsNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData }) {
+export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData }) {
   const planBtn=<button data-testid="home-plan-followup" onClick={()=>setPlanFor({donor:null})} disabled={isReadOnly}
     style={{background:"transparent",border:"1px solid "+T.ink,borderRadius:7,padding:"4px 10px",color:T.ink,fontSize:11,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Plan a follow-up</button>;
+  const unfinished=surface==="home"&&threadsData&&threadsData.unfinished;   // FIX-70 item 6
   return (
       <div style={{display:"flex",flexDirection:"column",gap:14}}>
           {/* ── VOL-1 · THE CROSSOVER ─────────────────────────────────────
@@ -52,8 +54,8 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
           {/* HOME-4 — on Home, the Thread draws only when it has conversations
               to show; nothing logged (or nothing waiting) is no section at all. */}
           {/* FLOWS-5 (Area 1): an empty Thread keeps Plan a follow-up. */}
-          {surface==="home"&&threadsData&&!threadsData.failed&&threadList.length===0&&!dhNotice&&<div data-testid="home-thread-empty" style={{textAlign:"right"}}>{planBtn}</div>}
-          {!(surface==="home"&&threadsData&&!threadsData.failed&&threadList.length===0&&!dhNotice)&&(
+          {surface==="home"&&threadsData&&!threadsData.failed&&threadList.length===0&&!dhNotice&&!unfinished&&<div data-testid="home-thread-empty" style={{textAlign:"right"}}>{planBtn}</div>}
+          {!(surface==="home"&&threadsData&&!threadsData.failed&&threadList.length===0&&!dhNotice&&!unfinished)&&(
           <div id="dash-thread" style={{...cardWrap,scrollMarginTop:64}}>
             <div className="dash-cpad" style={{...cPad,...sHdrPad,...sHdr}}>
               <span style={{display:"flex",flexDirection:"column",gap:6,minWidth:0}}>
@@ -110,7 +112,7 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
               <PinsIfAny isReadOnly={isReadOnly}/>
             </div>}
             {threadsData&&threadsData.failed&&threadList.length===0&&<OneLineEmpty flush={onPanel} testId="thread-load-failed" line="The Thread could not be loaded just now." detail="Reload the page to try again."/>}
-            {threadsData&&!threadsData.failed&&threadList.length===0&&(
+            {threadsData&&!threadsData.failed&&threadList.length===0&&!unfinished&&(
               threadsData.hasAny
                 ?<OneLineEmpty flush={onPanel} testId="thread-empty-state" line="Nothing waiting."
                     detail={`Every conversation has its next step scheduled${threadStat?.snoozed>0?`, and ${threadStat.snoozed} are set aside to revisit later`:""}.`}/>
@@ -141,16 +143,16 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gs
                   onClick={()=>apiFetch(`/data-health/notice/${dhNotice.id}/dismiss`,{method:"POST",body:"{}"}).then(()=>setDhNotice(null)).catch(()=>{})}
                   style={{background:"none",border:"none",padding:"0 4px",color:T.ink3,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>×</button>
               </div>)}
-            {/* PARITY-4 Part 2: one quiet line when gifts were started on the
-                org's own forms and not finished, and nobody has looked yet. */}
-            {surface==="home"&&gsNotice&&(
-              <div data-testid="home-unfinished-notice" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.bg2,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-                <span style={{flex:"1 1 220px",fontSize:13,color:T.ink2}}>{gsNotice.sentence}</span>
+            {/* FIX-70 item 6: the gifts started on the org's own forms and not
+                finished, as ONE step with its dollars: the number the list it
+                opens shows, off the Thread's own answer. It goes when they do. */}
+            {unfinished&&(
+              <div data-testid="home-unfinished-step" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.bg2,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+                <span style={{flex:"1 1 220px",fontSize:13.5,color:T.ink}}>
+                  Follow up on {countLabel(unfinished.count,"gift")} started and not finished,{" "}
+                  <Figure variant="inline" kind="money" value={unfinished.total} label={`Started and not finished, last ${unfinished.days} days`} source={unfinished.source}/> in all.</span>
                 <button onClick={()=>onNavigate&&onNavigate("fundraising",{frSection:"unfinished"})}
-                  style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>{gsNotice.step}</button>
-                <button aria-label="Hide this" disabled={isReadOnly}
-                  onClick={()=>apiFetch("/gift-starts/notice/seen",{method:"POST",body:"{}"}).then(()=>setGsNotice(null)).catch(()=>{})}
-                  style={{background:"none",border:"none",padding:"0 4px",color:T.ink3,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>×</button>
+                  style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>See who</button>
               </div>)}
             {/* AUTO-1: the night before, the one line saying what goes out on its own. */}
             {surface==="home"&&jsNotice&&(

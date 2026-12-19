@@ -38,6 +38,12 @@ async function thanks70({ ok, api, q, ORG, tok, TODAY, dayOffset, ACT }) {
       want > 0 && Q.cents === want && cards.cents === want && toC(F.value) === want && (!words || toC(words[1].replace(/,/g, "")) === want),
       { headline: Q.cents, backlog: want, rail: cards.cents, figure: F.value, words: words && words[0] });
     ok(`§15 ${label}: the same gifts too`, Q.gifts === Q.backlog.n && cards.n === Q.backlog.n, { headline: Q.gifts, backlog: Q.backlog.n, rail: cards.n });
+    const tile = ((((await api("GET", "/dashboards/people", tok)).body || {}).metrics) || []).find(m => m.key === "giftsNotYetThanked") || {};
+    const worth = (tile.also || []).find(a => a.key === "worth") || {};
+    ok(`§15 ${label}: the Dashboard tile says the same gifts and the same dollars`, tile.value === Q.backlog.n && toC(worth.value) === want, { tile: tile.value, worth: worth.value, want, n: Q.backlog.n });
+    const atlas = (await api("POST", "/ask", tok, { text: "How many gifts are waiting to be thanked?" })).body || {};
+    const said = new RegExp(`\\b${Q.backlog.n} gifts? \\(\\$([\\d,]+(?:\\.\\d{2})?)\\) (?:is|are) waiting to be thanked`).exec(JSON.stringify(atlas));
+    ok(`§15 ${label}: and Atlas answers them`, !!said && toC(said[1].replace(/,/g, "")) === want, { want, atlas: JSON.stringify(atlas).slice(0, 400) });
     const listed = (Q.drafts || []).reduce((n, d) => n + 1 + (d.alsoGifts || []).length, 0);
     ok(`§15 ${label}: the drafts listed name exactly the waiting gifts that have a draft`, listed === Q.backlog.drafted, { listed, drafted: Q.backlog.drafted });
     ok(`§15 ${label}: no draft names $0`, (Q.drafts || []).every(d => !/\$0(?![\d.,]*[1-9])/.test(d.body)), (Q.drafts || []).filter(d => /\$0(?![\d.,]*[1-9])/.test(d.body)).map(d => d.body));

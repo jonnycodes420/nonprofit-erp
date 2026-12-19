@@ -6,6 +6,7 @@
 // up to. Which row is on a statement, and what is deductible, is server/receipts/statementTotals.js.
 "use strict";
 const { MONEY, GIFT } = require("./money");
+const { CONFIRMED } = require("./giftCheck");
 const { POSTED } = require("./ledgerStatus");
 
 const COLS = `g.id, g.donor_id, g.date, g.amount, g.type, g.payment_method, g.deductible_amount, g.quid_pro_quo_desc, g.quid_pro_quo_value,
@@ -14,9 +15,10 @@ const days = year => [`${year}-01-01`, `${year}-12-31`];
 // `pick` of each, added up (whole cents, or people).
 const add = (list, pick) => list.reduce((n, x) => n + (pick(x) || 0), 0);
 
-// The year's gift rows, dated: the whole org's, or some people's.
+// The year's gift rows, dated: the whole org's, or some people's. FIX-70 item 5: a gift whose amount nobody has confirmed is
+// on no statement until somebody presses "The amount is right" (a tax letter said $10,000,059 to a person who gives $50).
 async function yearGifts(query, orgId, year, donorIds = null) {
-  return query(`SELECT ${COLS} FROM gifts g WHERE g.org_id = ? AND g.date >= ? AND g.date <= ?${donorIds ? " AND g.donor_id = ANY(?::text[])" : ""} ORDER BY g.date, g.id`,
+  return query(`SELECT ${COLS} FROM gifts g WHERE g.org_id = ? AND ${CONFIRMED("g")} AND g.date >= ? AND g.date <= ?${donorIds ? " AND g.donor_id = ANY(?::text[])" : ""} ORDER BY g.date, g.id`,
     [orgId, ...days(year), ...(donorIds ? [donorIds] : [])]);
 }
 

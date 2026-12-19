@@ -227,7 +227,7 @@ async function briefRowsFor(orgId, donorId) {
   const gifts = await query(
     `SELECT g.id, g.amount, g.date, g.type, g.payment_method, g.campaign, f.name AS fund_name
        FROM gifts g LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-      WHERE g.org_id=? AND g.donor_id=? AND g.is_sample IS NOT TRUE
+      WHERE g.org_id=? AND g.donor_id=? AND g.is_sample IS NOT TRUE AND ${require("../../shared/numbers/money").MONEY("g")}   -- FIX-70: a brief states no amount nobody has confirmed
       ORDER BY g.date DESC NULLS LAST, g.id LIMIT 12`, [orgId, donorId]);
   facts.gifts = gifts;
   for (const g of gifts) {
@@ -260,7 +260,7 @@ async function briefRowsFor(orgId, donorId) {
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => [])) {
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => [])) {
     refs.add(`softcredit:${sc.id}`); facts.softCredits.push(sc);
     lines.push(`softcredit:${sc.id}: soft-credited for ${money.formatCentsPlain(storedCentsOr0(sc.amount))} given by ${sc.giver} on ${sc.date}`
       + `${sc.role ? ` as ${sc.role}` : ""}. The money was ${sc.giver}'s; this is recognition, not their own giving.`);

@@ -1164,13 +1164,16 @@ app.get("/threads/:id/calendar.ics", requireAuth, wrap(async (req, res) => {
 app.get("/threads", requireAuth, wrap(async (req, res) => {
   const donorId = req.query.donorId ? String(req.query.donorId) : null;
   const cap = /^\d+$/.test(String(req.query.cap || "")) ? Math.min(200, parseInt(req.query.cap, 10)) : null;
-  res.json(await composeThreads(req.user.orgId, {
+  // FIX-70 item 6: the gifts started on the org's forms and not finished, as ONE step with its dollars, the same number
+  // the list on Fundraising shows. It is the org's, not a person's, so a person's own Thread does not carry it.
+  const unfinished = donorId ? null : await require("../numbers/screenTotals").unfinishedGifts(req.user.orgId, orgToday(await orgTz(req.user.orgId)));   // ORG_TZ_SEAM_OK
+  res.json({ unfinished: unfinished && unfinished.count ? unfinished : null, ...await composeThreads(req.user.orgId, {
     donorId, cap,
     scope: String(req.query.scope || "mine"),
     userId: req.user.userId,
     isAdmin: req.user.role === "admin",
     visible: require("../auth/portfolio").visibleSql(req, "d"),   // ACCESS-2B: their people only
-  }));
+  }) });
 }));
 
 // POST /threads/:id/dismiss — the other way out. reason ∈ the short fixed

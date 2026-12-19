@@ -1578,33 +1578,33 @@ export default function Donate({ preview = null }) {
   const goalBar = () => {
               // GIVE-EDIT-1 — the page's own switch: the goal and its bar off.
               if (givingPage && givingPage.showGoal === false) return null;
+              // FIX-70 item 6: goal, raised and givers are the server's one answer
+              // (shared/numbers/pageProgress.js), and a page with no goal has no
+              // goal bar: a peer-to-peer page keeps its donor count and countdown.
+              const pr = givingPage && givingPage.progress;
+              const hasBar = !!pr && pr.goal > 0;
+              if (!hasBar && !p2p) return null;
               const linked = !!givingPage.campaignId;
-              const shownRaised = linked && givingPage.campaignRaised != null ? givingPage.campaignRaised : givingPage.raisedAmount;
-              const shownGoal = linked ? givingPage.campaignGoal : givingPage.goalAmount;
               return (
-                <div style={{ ...card, padding: "18px 22px" }}>
+                <div data-testid={hasBar ? "goal-bar" : "page-givers"} style={{ ...card, padding: "18px 22px" }}>
+                  {hasBar && <>
                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: th.primary, fontFamily: th.serif }}>{fmtMoney(shownRaised)}</div>
-                    {shownGoal > 0 && <div style={{ fontSize: 13, color: T.ink3 }}>of {fmtMoney(shownGoal)} goal</div>}
+                    <div data-testid="goal-raised" style={{ fontSize: 20, fontWeight: 800, color: th.primary, fontFamily: th.serif }}>{fmtMoney(pr.raised)}</div>
+                    <div data-testid="goal-of" style={{ fontSize: 13, color: T.ink3 }}>of {fmtMoney(pr.goal)} goal</div>
                   </div>
-                  {shownGoal > 0 && (
                     <div style={{ background: T.bg, borderRadius: 99, height: 10, overflow: "hidden" }}>
-                      <div style={{
-                        height: "100%",
-                        width: `${Math.min(100, Math.round((shownRaised / shownGoal) * 100))}%`,
-                        background: th.primary, borderRadius: 99, transition: "width 0.6s ease",
-                      }} />
+                      <div style={{ height: "100%", width: `${pr.pct || 0}%`, background: th.primary, borderRadius: 99, transition: "width 0.6s ease" }} />
                     </div>
-                  )}
+                  </>}
                   {linked && givingPage.campaignName && (
-                    <div style={{ fontSize: 12, color: T.ink3, marginTop: 8 }}>Gifts here count toward <strong style={{ color: T.ink2 }}>{givingPage.campaignName}</strong>.</div>
+                    <div style={{ fontSize: 12, color: T.ink3, marginTop: hasBar ? 8 : 0 }}>Gifts here count toward <strong style={{ color: T.ink2 }}>{givingPage.campaignName}</strong>.</div>
                   )}
                   {/* CAMPAIGN-2 — WHAT THE BAR COUNTS, in the server's words.
                       A thermometer is the number a stranger is most likely to
                       doubt, and the two things people assume it leaves out are
                       the two it names: a cheque somebody posted, and a gift
                       given through a supporter's own fundraising page. */}
-                  {givingPage.goalSentence && (
+                  {hasBar && givingPage.goalSentence && (
                     <div className="goal-sentence" style={{ fontSize: 12, color: T.ink3, marginTop: 6, lineHeight: 1.55 }}>
                       {givingPage.goalSentence}
                     </div>
@@ -1620,9 +1620,9 @@ export default function Donate({ preview = null }) {
                   {p2p && <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 4, lineHeight: 1.5 }}>{p2p.donorCountSentence}</div>}
                   {/* GIVE-3 — donors and days left on a campaign's bar, from the
                       campaign's own figures (numbers.campaignGiftTotals). */}
-                  {!p2p && linked && (givingPage.campaignDonors != null || givingPage.campaignDaysLeft != null) && (
+                  {!p2p && linked && (pr.givers > 0 || givingPage.campaignDaysLeft != null) && (
                     <div data-testid="goal-extra" style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 10, fontSize: 13, color: T.ink2 }}>
-                      {givingPage.campaignDonors != null && <span data-testid="goal-donors"><strong style={{ color: T.ink }}>{givingPage.campaignDonors.toLocaleString("en-US")}</strong> {givingPage.campaignDonors === 1 ? "donor" : "donors"}</span>}
+                      <span data-testid="goal-donors"><strong style={{ color: T.ink }}>{pr.givers.toLocaleString("en-US")}</strong> {pr.givers === 1 ? "donor" : "donors"}</span>
                       {/* FLOWS-18: the server's one rule (shared/numbers/endsOn.js): the end date reads "Last day", never "0 days left". */}
                       {givingPage.campaignDaysLeft != null && <span data-testid="goal-days" data-ends-state={givingPage.ends?.state || ""}>{givingPage.ends && givingPage.ends.state !== "open"
                         ? <strong style={{ color: T.ink }}>{givingPage.ends.words}</strong>
@@ -1665,7 +1665,7 @@ export default function Donate({ preview = null }) {
     const shownParas = storyOpen ? paras : paras.slice(0, READ_MORE_AFTER);
     const cover = givingPage.cover || givingPage.imageUrl || (heroW && heroW.image) || null;
     const impacts = Object.entries(design.impact || {}).map(([c, line]) => [Number(c), line]).sort((x, y) => x[0] - y[0]);
-    const showGoalBar = givingPage.showGoal !== false && (layout === "campaign" || (givingPage.campaignId ? givingPage.campaignGoal > 0 : givingPage.goalAmount > 0));
+    const showGoalBar = givingPage.showGoal !== false && (givingPage.progress ? givingPage.progress.goal > 0 || !!p2p : false);   // FIX-70 item 6: no goal, no goal bar
     const pick = preview && preview.onPick ? (e) => {
       const el = e.target.closest && e.target.closest("[data-edit]");
       if (!el) return;

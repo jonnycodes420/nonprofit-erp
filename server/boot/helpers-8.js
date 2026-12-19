@@ -1210,7 +1210,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
             `SELECT g.date, g.amount, g.cover_fee_amount, g.show_name_publicly, g.anonymous, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
                FROM gifts g
                JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
-              WHERE g.org_id=? AND g.giving_page_id=? AND g.amount > 0
+              WHERE g.org_id=? AND g.giving_page_id=? AND g.amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
               ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT ?`, [org.id, ctx.pageId, n])
         : [];
       const showAmounts = w.showAmounts === true;

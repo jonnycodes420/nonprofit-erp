@@ -114,7 +114,7 @@ async function closeness(orgId, d, today, w) {
 // Plain facts from the record. Each is true from the data and opens its rows.
 async function highlights(orgId, d, today, w) {
   const gifts = await query(`SELECT id, LEFT(date,10) AS date, amount::text AS amount, campaign_id, event_id
-      FROM gifts WHERE org_id = ? AND donor_id = ? AND LEFT(date,10) <= ? ORDER BY date ASC, id ASC`, [orgId, d.id, today]);
+      FROM gifts WHERE org_id = ? AND donor_id = ? AND LEFT(date,10) <= ? AND ${require("../shared/numbers/money").MONEY("gifts")} ORDER BY date ASC, id ASC`, [orgId, d.id, today]);
   const pos = gifts.filter(g => Number(g.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(g.date));
   if (!pos.length) return [];
   const out = [];

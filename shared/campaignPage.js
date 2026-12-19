@@ -241,9 +241,12 @@ export const RECENT_GIFTS_DEFINITION =
 // most likely to doubt. It says WHAT IT COUNTS, including the two things people
 // assume it does not: a cheque somebody posted, and a gift given through a
 // friend's own fundraising page.
-export function goalBarSentence({ raisedCents, goalCents, hasPeerPages = false }) {
+export function goalBarSentence({ raisedCents, goalCents, hasPeerPages = false, ofPage = false }) {
   const raised = money(raisedCents);
-  const where = hasPeerPages
+  // FIX-70 item 6: a page that counts toward no campaign counts the gifts given through it, and says that.
+  const where = ofPage
+    ? (hasPeerPages ? "Every gift given through this page, including gifts given through a supporter's own page." : "Every gift given through this page.")
+    : hasPeerPages
     ? "Every gift recorded to this campaign, online and offline, including gifts given through a supporter's own page."
     : "Every gift recorded to this campaign, online and offline.";
   if (!goalCents) return `${raised} raised. ${where}`;

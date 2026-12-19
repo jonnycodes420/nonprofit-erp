@@ -1110,6 +1110,26 @@ function runClockDaysGuard() {
     ok(/if \(!dbReady\) await DB_READY/.test(bodyOf("recomputeScoresForOrg")), "the scores recompute waits for the schema before it runs");
   }
 
+  // FIX-70 item 5: the counts-rule ratchet goes red on a read that RANKS gifts as well as one that sums them. A
+  // $9,999,999 gift nobody confirmed led Highlights through a MAX and the wealth suggestion through an ORDER BY.
+  {
+    const CR = require("../scripts/ci/countsRule");
+    const besideIt = 'q(`SELECT SUM(g.amount) AS last12, MAX(LEFT(g.date,10)) FILTER (WHERE ${KEPT("g")}) AS d, BOOL_OR(${KEPT("g")} AND g.date > ?) AS w FROM gifts g WHERE g.org_id = ?`)';
+    ok(CR.unruled(besideIt) === 1, "counts-rule catches a bare sum whose only rule is on the column beside it");
+    ok(CR.unruled(besideIt.replace("g.org_id = ?", 'g.org_id = ? AND ${CONFIRMED("g")}')) === 0, "counts-rule passes it once the rows are confirmed");
+    const planted = {
+      "a sum": "`SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = ?`",
+      "a largest gift": "`SELECT MAX(g.amount) AS largest FROM gifts g WHERE g.org_id = ?`",
+      "a middle value": "`SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY g.amount) FROM gifts g WHERE g.org_id = ?`",
+      "the top of a list": "`SELECT g.id FROM gifts g WHERE g.org_id = ? ORDER BY g.amount DESC LIMIT 5`",
+      "amounts collected for the code to add": "`SELECT array_agg(g.amount ORDER BY g.date) FROM gifts g WHERE g.org_id = ?`",
+    };
+    for (const [what, sql] of Object.entries(planted)) {
+      ok(CR.unruled(`q(${sql})`) === 1, `counts-rule catches ${what} that skips the rule`);
+      ok(CR.unruled(`q(${sql.replace("WHERE", 'WHERE ${GIFT("g")} AND')})`) === 0, `counts-rule passes ${what} read through the rule`);
+    }
+  }
+
   for (const run of [1, 2]) {
     let out = "", code = 0;
     try { out = execFileSync("node", ["scripts/ci/seed-demo.js"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }

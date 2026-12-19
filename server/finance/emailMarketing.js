@@ -881,7 +881,7 @@ app.get("/email-marketing/campaigns", requireAuth, wrap(async (req, res) => {
          FROM gifts g
          JOIN email_marketing_activity a
            ON a.donor_id = g.donor_id AND a.campaign_id = ? AND a.org_id = g.org_id
-        WHERE g.org_id=? AND g.amount > 0`, [c.id, orgId]);
+        WHERE g.org_id=? AND ${require("../../shared/numbers/money").GIFT("g")}`, [c.id, orgId]);
     rows.push(EM.campaignRow({
       id: c.id, provider: c.provider, name: c.name, sentAt: c.sent_at,
       sends: c.sends, opens: c.opens, clicks: c.clicks,

@@ -67,7 +67,7 @@ module.exports = [
               JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
               JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE c.org_id = ? AND c.id = ?
-             GROUP BY d.id, d.name`,
+             GROUP BY d.id, d.name HAVING BOOL_OR(${require("../../shared/numbers/money").GIFT("g")})`,   // FIX-70: a gift refunded in full takes its giver off, as on the page
       args: [orgId, p.campaign],
       order: "amount DESC NULLS LAST, id",
     }),

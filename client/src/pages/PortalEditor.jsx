@@ -162,7 +162,12 @@ function overlayPreview(pv, ds, ps, widgets, orgForm = false, funds = []) {
     gp.imageUrl = img;
     gp.cover = img ? { url: img, ...(ds.imageMeta || {}) } : null;
     gp.showGoal = ds.showGoal !== false;
-    if (!gp.campaignId && ds.goalAmount !== undefined) gp.goalAmount = ds.goalAmount;
+    if (!gp.campaignId && ds.goalAmount !== undefined) {
+      gp.goalAmount = ds.goalAmount;
+      // FIX-70 item 6: raised and givers stay the server's one answer (pageProgress.js); only the goal being typed is laid over it.
+      const goal = amountOf(String(ds.goalAmount ?? ""));
+      if (gp.progress) gp.progress = { ...gp.progress, goal, pct: goal ? Math.min(100, Math.max(0, Math.round((gp.progress.raised / goal) * 1000) / 10)) : null };
+    }
     gp.design = normalizeDesign(ds.design);
     gp.form = draftForm(pv.givingPage, ds, funds, (pv.org && pv.org.name) || "");   // GIFTS-3: the draft's form, as she sets it
   }
@@ -843,7 +848,7 @@ ${INLINE_CSS}`;
         onClose={() => setSelected(null)} />
     </RailSection>
   );
-  if (surface === "give" && ds) sections.push(...giftSections({ ds, onSet: setSetting, onSetForm: setFormSetting, errors: dsErrors, saveState: dsSave, at,
+  if (surface === "give" && ds) sections.push(...giftSections({ progress: pv && pv.givingPage && pv.givingPage.progress, ds, onSet: setSetting, onSetForm: setFormSetting, errors: dsErrors, saveState: dsSave, at,
     funds: Array.isArray(meta?.funds) && meta.funds.length ? meta.funds : funds, camps: Array.isArray(meta?.campaigns) && meta.campaigns.length ? meta.campaigns : camps,
     facts: (livePayload && livePayload.org && livePayload.org.facts) || {}, formPosition,
     onFormPosition: v => { setFormPosition(v); scheduleSave(widgets, v); },
@@ -1250,7 +1255,7 @@ function typedDesign(raw, norm) {
   if (r.lookWords && typeof r.lookWords === "object") for (const k of Object.keys(r.lookWords)) lookWords[k] = str(r.lookWords[k], lookWords[k]);
   return { ...norm, impact, lookWords, privacyUrl: str(r.privacyUrl, norm.privacyUrl), phone: str(r.phone, norm.phone) };
 }
-function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, facts = {}, at, formPosition, onFormPosition, coverSection }) {
+function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, saveState, facts = {}, at, formPosition, onFormPosition, coverSection }) {
   const f = ds.form || {};
   // GIVE-3 — the page's design, one field at a time onto the draft.
   // INPUT-1 item 2: the boxes show what she TYPED. normalizeDesign squeezes and trims every line,
@@ -1381,6 +1386,8 @@ function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, f
         </>
       )}
       {ds.showGoal !== false && ds.campaignId && <div style={{ fontSize: 11.5, color: E.muted, marginTop: 6 }}>The bar shows the campaign's own goal and what it has raised.</div>}
+      {/* FIX-70 item 6: the goal, raised and givers the public page and Fundraising show, from the same computation. */}
+      {progress && <div data-testid="details-progress" style={{ fontSize: 12, color: E.ink, marginTop: 8, lineHeight: 1.5 }}>{progress.words}{!progress.goal && ds.showGoal !== false ? " With no goal, the page shows no goal bar." : ""}</div>}
       <FieldError errors={errors} prefix="goal" />
     </RailSection>,
     <RailSection key="trust" id="trust" title="Trust panel" focus={at("trust")} defaultOpen={false}>

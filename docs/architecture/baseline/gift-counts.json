@@ -55,7 +55,6 @@
     "server/reports/fundraising.js": 4,
     "server/reports/handlers.js": 10,
     "server/reports/reconcile.js": 1,
-    "server/shared/givingPagePayload.js": 2,
     "server/tasks/routes.js": 1,
     "server/wealth/prospect.js": 1
   }
