@@ -5,11 +5,12 @@
 // re-delivered event does not make two); a later gift by the same email closes
 // it and links the gift; nothing is ever emailed without a person pressing
 // Send, a note goes at most once per person per form and never to someone who
-// gave since; and the month's total foots to its rows to the cent.
+// gave since; and the total foots to its rows to the cent, the same total the
+// Thread's one step carries (FIX-70 item 6, §8).
 const bcrypt = require("bcryptjs");
 const http = require("http");
 const Stripe = require("stripe");
-const { ok, summary, q, closeDb, login, api, BASE, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
+const { ok, summary, q, closeDb, login, api, BASE, SINK_PORT, STRIPE_MOCK_PORT, browserLegOrSkip } = require("./helpers");
 
 const ORG = "org_p4gs", ACCT = "acct_p4gs", ADMIN = "director@p4gs.local";
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
@@ -78,10 +79,10 @@ async function wipe() {
   await settle();
   ok("§1 an expired auction payment is not a started gift", (await startsFor("bid@p4gs.test")).length === 0);
 
-  // §2 The month's total foots to its rows, to the cent.
+  // §2 The total (the org's last 60 days; it was the month) foots to its rows, to the cent.
   const list = await api("GET", "/gift-starts", tok);
-  const m = list.body.month;
-  ok("§2 the month counts both, at the amounts chosen ($75.00)", list.status === 200 && m.count === 2 && Math.round(m.total * 100) === 7500, m);
+  const m = list.body.open || {};
+  ok("§2 the total counts both, at the amounts chosen ($75.00)", list.status === 200 && m.count === 2 && Math.round(m.total * 100) === 7500, m);
   const fig = await api("GET", `/figures/gifts-not-finished/rows?from=${m.from}&to=${m.to}`, tok);
   const footed = (fig.body.rows || []).reduce((t, r) => t + Math.round(Number(r.amount) * 100), 0);
   ok("§2 the figure's rows foot to the total on screen to the cent", fig.status === 200 && fig.body.cents === 7500 && footed === 7500, { cents: fig.body.cents, footed });
@@ -100,7 +101,7 @@ async function wipe() {
   const adaRow = (after.body.rows || []).find(r => r.email === A);
   ok("§4 the gift was recorded", !!gift);
   ok("§4 the row closes and links that gift", adaRow && adaRow.status === "finished" && gift && adaRow.giftId === gift.id, adaRow);
-  ok("§4 the month's total drops to Bo's $25.00 alone", after.body.month.count === 1 && Math.round(after.body.month.total * 100) === 2500, after.body.month);
+  ok("§4 the total drops to Bo's $25.00 alone", (after.body.open || {}).count === 1 && Math.round((after.body.open || {}).total * 100) === 2500, after.body.open);
   const toAda = await api("POST", `/gift-starts/${rows[0].id}/send`, tok, { subject: "x", body: "y" });
   ok("§4 a note to someone who gave since is refused, and nothing is sent", toAda.status === 409 && toAda.body.error === "gave_since" && mailTo(A).length === 0, toAda.body);
 
@@ -147,10 +148,10 @@ async function wipe() {
   ok(`§6 a start at 10:30 PM New York on ${lm.to} counts in that month, not the next (${lateAt})`, !!late, (lmRows.rows || []).map(r => r.id));
   ok("§6 …and its row is dated that New York day", !!late && String(late.date).slice(0, 10) === lm.to, late);
   const now6 = (await api("GET", "/gift-starts", tok)).body || {};
-  const nowRows = await rowsFor(now6.month.from, now6.month.to);
+  const nowRows = await rowsFor(`${today6.slice(0, 7)}-01`, today6);
   ok("§6 this month's figure does not count last month's late start", !(nowRows.rows || []).some(r => r.id === "gs_p4gs_late"), (nowRows.rows || []).map(r => r.id));
-  ok(`§6 this month is the org's month (${today6.slice(0, 7)}), from its 1st to its last day`,
-     now6.month.from === `${today6.slice(0, 7)}-01` && now6.month.to.slice(0, 7) === today6.slice(0, 7) && now6.month.to >= today6, now6.month);
+  const sixty = new Date(Date.parse(today6 + "T12:00:00Z") - 59 * 864e5).toISOString().slice(0, 10);
+  ok(`§6 the list's window is the org's last 60 days, ${sixty} to ${today6}`, !!now6.open && now6.open.from === sixty && now6.open.to === today6, now6.open);
   const close6 = (await api("GET", "/finance/month-close", tok)).body || {};
   const cFrom = close6.from || (close6.month && close6.month.from), cTo = close6.to || (close6.month && close6.month.to);
   ok(`§6 last month is the org's last month (${lm.from} to ${lm.to}), on the month close`, cFrom === lm.from && cTo === lm.to, { cFrom, cTo });
@@ -219,6 +220,79 @@ async function wipe() {
   const fs = require("fs"), path = require("path"), csrc = f => fs.readFileSync(path.join(__dirname, "..", "client", "src", "pages", f), "utf8");
   ok("§7b the thank-you names Stripe's receipt only from the confirmation's answer, never from 'not monthly'",
     !/stripeReceipt:\s*!recurringBack/.test(csrc("Donate.jsx")) && /c\.stripeReceipt && !receiptComing/.test(csrc("GiftConfirmation.jsx")));
+
+  // §8 FIX-70 item 6: STARTED, NOT FINISHED CLEARS FOR GOOD, AND IS ONE STEP ON THE THREAD WITH ITS DOLLARS.
+  // Fleet, 18 Dec: gifts that had been completed, and ones voided after, still sat on the list; the Thread said nothing
+  // of the $457.28 waiting on it. Every state below is read off three surfaces that must say the same money.
+  await q("DELETE FROM tasks WHERE org_id=$1", [ORG]); await q("DELETE FROM gift_starts WHERE org_id=$1", [ORG]);
+  const STEPS = require("../server/give/giftStartSteps");
+  const start8 = (id, email, amt, freq = "once", x = {}) => q(`INSERT INTO gift_starts (id, org_id, checkout_session_id, amount, frequency, email, form_name, started_at, expired_at, created_by, created_by_name)
+    VALUES ($1,$2,$3,$4,$5,$6,'Winter Shelves',NOW() - INTERVAL '${x.ago || "3 days"}',NOW() - INTERVAL '${x.ago || "3 days"}' + INTERVAL '1 hour','system:donor','Donor')`, [id, ORG, "cs_" + id, amt, freq, email]);
+  const all3 = async () => {
+    const l = (await api("GET", "/gift-starts", tok)).body, th = (await api("GET", "/threads?scope=all", tok)).body.unfinished || null;
+    const open = (l.rows || []).filter(r => r.status === "open"), o = l.open || {};
+    const f = o.source ? (await api("GET", `/figures/${o.source.key}/rows?` + new URLSearchParams(o.source.params), tok)).body : {};
+    return { thread: th && [th.count, cents8(th.total)], header: [o.count, cents8(o.total)], rows: [open.length, open.reduce((t, r) => t + cents8(r.amount), 0)], figure: [f.totalRows, f.cents], emails: open.map(r => r.email).sort(), listed: o.listed };
+  };
+  const cents8 = v => Math.round(Number(v || 0) * 100);
+  const says = (what, got, n, c, emails) => ok(`§8 ${what}: ${n} gift${n === 1 ? "" : "s"}, $${(c / 100).toFixed(2)}, on the list, its header, its rows and the Thread's step alike`,
+    [got.header, got.rows, got.figure].every(v => v[0] === n && v[1] === c) && (n ? !!got.thread && got.thread[0] === n && got.thread[1] === c : got.thread === null) && (!emails || got.emails.join() === emails.join()), got);
+  const hart = (await api("POST", "/donors", tok, { name: "Lena Hart", email: "lena@p4gs.test" })).body.id, pia = (await api("POST", "/donors", tok, { name: "Pia Wells", email: "pia@p4gs.test" })).body.id;
+  await start8("gs8_lena", "lena@p4gs.test", 250); await start8("gs8_omar", "omar@p4gs.test", 157.28); await start8("gs8_pia", "pia@p4gs.test", 50, "monthly");
+  says("three started", await all3(), 3, 45728, ["lena@p4gs.test", "omar@p4gs.test", "pia@p4gs.test"]);
+  await STEPS.sweep(ORG);
+  const openSteps = async () => (await q("SELECT gift_start_id FROM tasks WHERE org_id=$1 AND done=0 AND voided_at IS NULL AND gift_start_id IS NOT NULL ORDER BY 1", [ORG])).map(r => r.gift_start_id).join();
+  ok("§8 the two people on file have their own step", await openSteps() === "gs8_lena,gs8_pia", await openSteps());
+  const until = async f => { for (let i = 0; i < 40 && !(await f()); i++) await settle(250); return f(); };
+
+  // Finished at Stripe under another address: the checkout itself says which start it was.
+  await fire({ id: "evt_p4gs8_cs", type: "checkout.session.completed", account: ACCT, data: { object: { id: "cs_gs8_omar", object: "checkout.session", mode: "payment", payment_status: "paid", payment_intent: "pi_p4gs8", customer_email: "omar.d@work.test", metadata: { org_id: ORG } } } });
+  await settle(900);
+  says("one paid with another email", await all3(), 2, 30000, ["lena@p4gs.test", "pia@p4gs.test"]);
+
+  // A check typed in on her record: her start and her step go with it, with no sweep.
+  const check = (await api("POST", `/donors/${hart}/gifts`, tok, { amount: "250.00", date: civilDay(), type: "cash", payment_method: "Check" })).body.gift;
+  ok("§8 a gift typed in closes her step at once, not on the hour", await until(async () => (await openSteps()) === "gs8_pia"), await openSteps());
+  says("one gave by check", await all3(), 1, 5000, ["pia@p4gs.test"]);
+  // Voided after: it was finished, and it does not come back as waiting.
+  const gone = await api("DELETE", `/gifts/${check.id}`, tok);
+  await settle(900);
+  ok("§8 the gift is voided", gone.status === 200 && (await q("SELECT 1 FROM gifts WHERE id=$1", [check.id])).length === 0, gone.body);
+  says("that gift voided after", await all3(), 1, 5000, ["pia@p4gs.test"]);
+
+  // Stale from before this was kept: finished, voided, and nothing on the row says so. The sweep closes it.
+  await start8("gs8_old", "lena@p4gs.test", 75, "once", { ago: "4 days" });
+  await STEPS.sweep(ORG);
+  says("an old start whose gift was voided", await all3(), 1, 5000, ["pia@p4gs.test"]);
+
+  // A start outside the window is in none of them; and 300 rows on screen never claim to be all 320.
+  await start8("gs8_ancient", "older@p4gs.test", 999, "once", { ago: "70 days" });
+  says("one started 70 days ago", await all3(), 1, 5000);
+  await q(`INSERT INTO gift_starts (id, org_id, amount, frequency, email, form_name, started_at, expired_at, created_by, created_by_name)
+           SELECT 'gs8_n' || i, $1, 10, 'once', 'n' || i || '@p4gs.test', 'Winter Shelves', NOW() - INTERVAL '5 days', NOW() - INTERVAL '5 days', 'system:donor', 'Donor' FROM generate_series(1, 320) i`, [ORG]);
+  const many = await all3();
+  ok("§8 with 321 waiting the list draws the newest 300 and says so; the header and the Thread count them all", many.rows[0] === 300 && many.listed === 300
+    && many.header.join() === "321,325000" && !!many.thread && many.thread.join() === "321,325000", many);
+  await q("DELETE FROM gift_starts WHERE org_id=$1 AND id LIKE 'gs8_n%'", [ORG]);
+
+  const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright"), APP = process.env.APP_URL || "http://localhost:4173";
+  const up = fs.existsSync(PW) && await fetch(APP).then(r => r.ok).catch(() => false);
+  if (!browserLegOrSkip(up ? null : "SKIPPED: no browser or no client at " + APP, "§8")) {
+    await q("DELETE FROM tasks WHERE org_id=$1", [ORG]); await q("DELETE FROM threads WHERE org_id=$1", [ORG]);   // the Thread otherwise empty: the step still shows
+    const lg = (await api("POST", "/auth/login", null, { email: ADMIN, password: "loadtest1234" })).body;
+    const browser = await require(PW).chromium.launch(), pg = await browser.newPage({ serviceWorkers: "block" });
+    await pg.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }, [lg.token, JSON.stringify(lg.user), JSON.stringify(lg.org)]);
+    await pg.goto(APP + "/app");
+    const step = pg.locator('[data-testid="home-unfinished-step"]');
+    await step.waitFor({ timeout: 20000 }).catch(() => {});
+    const words = await step.innerText({ timeout: 1000 }).catch(() => "");
+    ok("§8 the Thread says it, with its dollars, when nothing else is waiting", /1 gift started and not finished/.test(words) && /\$50/.test(words), words);
+    await step.getByText("See who").click({ timeout: 2000 }).catch(() => {});
+    const head = pg.locator('[data-testid="unfinished-total"]'); await head.waitFor({ timeout: 10000 }).catch(() => {});
+    const said = await head.innerText({ timeout: 1000 }).catch(() => "");
+    ok("§8 and See who opens the list that says the same", /\$50/.test(said) && /last 60 days/.test(said) && await pg.locator('[data-testid="unfinished-row"]').count() === 1, said);
+    await browser.close();
+  }
 
   await wipe();
   if (sink) sink.close();

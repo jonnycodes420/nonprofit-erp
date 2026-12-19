@@ -40,6 +40,41 @@ function stepTitle(r) {
   return `Started a${amount}${monthly} gift on ${page} and didn't finish`;
 }
 
+// FIX-70 item 6 · CLOSED FOR GOOD, THE MOMENT A GIFT COMES. Every start a gift has finished is marked closed, with the gift:
+// for the people a change touched (server/give/handlers/giftStarts.js, off every door that writes a gift), or for the
+// whole org (the sweep), which also closes the ones whose gift was voided before anything marked them.
+async function closeFinished(orgId, { donorIds = null } = {}) {
+  const GS = require("../figures");
+  if (donorIds && !donorIds.filter(Boolean).length) return { closed: 0 };
+  const whose = donorIds ? `AND ${GS.giftStartOfSql("x")}` : "";
+  const ids = donorIds ? donorIds.filter(Boolean) : null;
+  const closed = await query(
+    `UPDATE gift_starts s SET closed_at = COALESCE(s.closed_at, NOW()), closed_reason = 'gave', closed_gift_id = f.gift_id
+       FROM (SELECT x.id, ${GS.giftStartFinishedSql("x")} AS gift_id FROM gift_starts x WHERE x.org_id = ? AND x.closed_gift_id IS NULL ${whose}) f
+      WHERE s.id = f.id AND f.gift_id IS NOT NULL RETURNING s.id`, ids ? [orgId, ids, ids] : [orgId]);
+  const voided = donorIds ? [] : await query(
+    `UPDATE gift_starts s SET closed_at = NOW(), closed_reason = 'voided' WHERE s.org_id = ? AND s.closed_at IS NULL AND ${GS.giftStartVoidedSql("s")} RETURNING s.id`, [orgId]);
+  if (donorIds && closed.length) await settle(orgId);
+  return { closed: closed.length + voided.length };
+}
+
+// Settle: a step whose start is no longer open (a gift came, someone set it aside) is CLOSED,
+// never voided (AUDIT-3): it moves to Done with the reason, and the audit has a row for it.
+async function settle(orgId) {
+  const GS = require("../figures");
+  const gone = await query(
+    `SELECT k.id, (s.closed_at IS NOT NULL OR (${GS.giftStartFinishedSql("s")}) IS NOT NULL) AS gave, s.dismissed_at IS NOT NULL AS set_aside
+       FROM tasks k JOIN gift_starts s ON s.id = k.gift_start_id AND s.org_id = k.org_id
+      WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL
+        AND s.note_sent_at IS NULL AND NOT (${GS.giftStartOpenSql("s")})`, [orgId]);
+  const ST = require("../tasks/systemTasks");
+  const by = { gave: [], aside: [], other: [] };
+  for (const g of gone) by[g.gave ? "gave" : g.set_aside ? "aside" : "other"].push(g.id);
+  return (await ST.closeTasks(orgId, by.gave, "a gift came from them after it was opened", ACTOR)).length
+    + (await ST.closeTasks(orgId, by.aside, "someone set the unfinished gift aside", ACTOR)).length
+    + (await ST.closeTasks(orgId, by.other, "the gift it was about is no longer open", ACTOR)).length;
+}
+
 // One pass, for one org or every org. Returns what it did, for the log and the tests.
 async function sweep(orgId = null) {
   const GS = require("../figures");
@@ -48,6 +83,7 @@ async function sweep(orgId = null) {
   let opened = 0, closed = 0;
   const changed = new Set();
   for (const o of orgs) {
+    await closeFinished(o.id);
     // Raise: open for a day, a person on file, no note about this form yet, no step for it yet.
     const due = await query(
       `SELECT s.id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
@@ -75,19 +111,7 @@ async function sweep(orgId = null) {
         if (ins && ins.changes) { opened++; changed.add(o.id); }
       }
     }
-    // Settle: a step whose start is no longer open (a gift came, someone set it aside) is CLOSED,
-    // never voided (AUDIT-3): it moves to Done with the reason, and the audit has a row for it.
-    const gone = await query(
-      `SELECT k.id, (${GS.giftStartFinishedSql("s")}) IS NOT NULL AS gave, s.dismissed_at IS NOT NULL AS set_aside
-         FROM tasks k JOIN gift_starts s ON s.id = k.gift_start_id AND s.org_id = k.org_id
-        WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL
-          AND s.note_sent_at IS NULL AND NOT (${GS.giftStartOpenSql("s")})`, [o.id]);
-    const ST = require("../tasks/systemTasks");
-    const by = { gave: [], aside: [], other: [] };
-    for (const g of gone) by[g.gave ? "gave" : g.set_aside ? "aside" : "other"].push(g.id);
-    const n = (await ST.closeTasks(o.id, by.gave, "a gift came from them after it was opened", ACTOR)).length
-      + (await ST.closeTasks(o.id, by.aside, "someone set the unfinished gift aside", ACTOR)).length
-      + (await ST.closeTasks(o.id, by.other, "the gift it was about is no longer open", ACTOR)).length;
+    const n = await settle(o.id);
     if (n) { closed += n; changed.add(o.id); }
   }
   // jobTick writes one "background job" row per org this changed.
@@ -112,4 +136,4 @@ if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
   require("../jobs/jobQueue").define("giftStartSteps", { everyMs: 60 * 60 * 1000, firstMs: 5 * 60e3, run: () => sweep() });
 }
 
-module.exports = { sweep, markSent, markDismissed, stepTitle, ACTOR };
+module.exports = { sweep, closeFinished, markSent, markDismissed, stepTitle, ACTOR };

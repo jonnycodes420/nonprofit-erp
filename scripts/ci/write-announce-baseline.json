@@ -93,7 +93,6 @@
   "POST /email-templates/x1/publish",
   "POST /email-templates/x1/restore",
   "POST /email-templates/x1/test",
-  "POST /gift-starts/notice/seen",
   "POST /gift-starts/x1/dismiss",
   "POST /gift-starts/x1/send",
   "POST /giving-pages",

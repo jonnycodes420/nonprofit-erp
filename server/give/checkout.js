@@ -727,27 +727,27 @@ async function giftStartDraft(req, r) {
   };
 }
 
+const LISTED = 300;   // the open ones the list draws; past it the screen says how many there are
 app.get("/gift-starts", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  // ARCH-1: this month is the org's, through the one seam; the figure counts
-  // each start by the org's day it fell on (figureSources, orgDayWindowSql).
-  const mo = orgTime.orgPeriodBounds(await orgTz(orgId), "month", 0);   // ORG_TZ_SEAM_OK
-  const month = { from: mo.start, to: mo.end };
-  const [count, total] = await Promise.all([
-    GS().figureValue(orgId, { key: "gifts-not-finished", params: { ...month, measure: "count" } }),
-    GS().figureValue(orgId, { key: "gifts-not-finished", params: month }),
-  ]);
-  const rows = await query(
-    `SELECT s.id, s.form_name, s.form_path, s.giving_page_id, s.amount, s.frequency, s.email, s.first_name, s.last_name,
+  // FIX-70 item 6: one window for the total, the count, the Thread's step and these rows (unfinishedGifts), so the dollars
+  // above the list are the list's. The header said "this month" over sixty days of rows.
+  const open = await require("../numbers/screenTotals").unfinishedGifts(orgId, orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
+  const COLS = `s.id, s.form_name, s.form_path, s.giving_page_id, s.amount, s.frequency, s.email, s.first_name, s.last_name,
             s.started_at, s.expired_at, s.dismissed_at, s.note_sent_at, s.note_sent_by_name,
-            ${GS().giftStartFinishedSql("s")} AS finished_gift_id, (${GS().giftStartOpenSql("s")}) AS is_open,
             (SELECT d.id FROM donors d WHERE d.org_id=s.org_id AND LOWER(d.email)=LOWER(s.email) AND d.deleted_at IS NULL ORDER BY d.created_at LIMIT 1) AS donor_id,
             EXISTS (SELECT 1 FROM gift_starts o WHERE o.org_id=s.org_id AND LOWER(o.email)=LOWER(s.email)
-                      AND COALESCE(o.giving_page_id, o.form_path, '')=COALESCE(s.giving_page_id, s.form_path, '') AND o.note_sent_at IS NOT NULL) AS noted
-       FROM gift_starts s
-      WHERE s.org_id=? AND s.started_at >= NOW() - INTERVAL '60 days'
-      ORDER BY s.started_at DESC LIMIT 300`, [orgId]);
-  const out = rows.filter(r => r.is_open || r.finished_gift_id).map(r => ({
+                      AND COALESCE(o.giving_page_id, o.form_path, '')=COALESCE(s.giving_page_id, s.form_path, '') AND o.note_sent_at IS NOT NULL) AS noted`;
+  const IN_WINDOW = GS().inOrgDays("s.started_at", "s", "?", "?");
+  // Asked for separately, each newest first: 300 finished ones can't push an open one off the list.
+  const [waiting, done] = await Promise.all([
+    query(`SELECT ${COLS}, NULL::text AS finished_gift_id FROM gift_starts s
+            WHERE s.org_id=? AND ${IN_WINDOW} AND ${GS().giftStartOpenSql("s")} ORDER BY s.started_at DESC, s.id LIMIT ${LISTED}`, [orgId, open.from, open.to]),
+    query(`SELECT * FROM (SELECT ${COLS}, ${GS().giftStartFinishedSql("s")} AS finished_gift_id FROM gift_starts s
+            WHERE s.org_id=? AND ${IN_WINDOW}) f WHERE f.finished_gift_id IS NOT NULL ORDER BY f.started_at DESC, f.id LIMIT 50`, [orgId, open.from, open.to]),
+  ]);
+  const rows = [...waiting, ...done];
+  const out = rows.map(r => ({
     id: r.id, form: r.form_name || "Giving page", amount: r.amount == null ? null : Number(r.amount), frequency: r.frequency,
     email: r.email, name: [r.first_name, r.last_name].filter(Boolean).join(" ") || null, donorId: r.donor_id,
     startedAt: r.started_at, expired: !!r.expired_at,
@@ -755,7 +755,7 @@ app.get("/gift-starts", requireAuth, wrap(async (req, res) => {
     noteSentAt: r.note_sent_at, noteSentBy: r.note_sent_by_name, noted: !!r.noted,
   }));
   res.json({
-    month: { ...month, count: count.value || 0, total: total.value || 0 },
+    open: { ...open, listed: waiting.length },
     rows: out,
     connectedNote: "Only Steward's own giving forms are counted. A gift started on a connected platform (PayPal, Givebutter and the others) is not seen here.",
   });
@@ -821,24 +821,6 @@ app.post("/gift-starts/:id/dismiss", requireAuth, checkWriteAccess, wrap(async (
   if (!r.changes) return res.status(404).json({ error: "Not found" });
   await require("./giftStartSteps").markDismissed(req.user.orgId, req.params.id);   // JOURNEYS-5: and its Thread step
   res.json({ ok: true });
-}));
-
-// One quiet item on Home when there are new ones: the rows nobody has seen.
-app.get("/gift-starts/notice", requireAuth, wrap(async (req, res) => {
-  const [n] = await query(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(s.amount), 0) AS total FROM gift_starts s
-      WHERE s.org_id=? AND s.noticed_at IS NULL AND s.started_at >= NOW() - INTERVAL '30 days' AND ${GS().giftStartOpenSql("s")}`, [req.user.orgId]);
-  if (!n || !n.n) return res.json({ notice: null });
-  const total = Number(n.total) || 0;
-  res.json({ notice: {
-    count: n.n,
-    sentence: `${n.n === 1 ? "A gift was" : `${n.n} gifts were`} started on your giving forms and not finished${total ? `, $${total.toLocaleString("en-US", { maximumFractionDigits: 2 })} in all` : ""}.`,
-    step: "See who",
-  } });
-}));
-app.post("/gift-starts/notice/seen", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const r = await run(`UPDATE gift_starts s SET noticed_at=NOW() WHERE s.org_id=? AND s.noticed_at IS NULL AND ${GS().giftStartOpenSql("s")}`, [req.user.orgId]);
-  res.json({ seen: r.changes || 0 });
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════

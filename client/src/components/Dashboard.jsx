@@ -73,12 +73,10 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // CLEAN-1: one quiet Thread item when the last import left more than ten
   // possible duplicates. It opens Donors, Data health; it changes nothing.
   const [dhNotice,setDhNotice]=useState(null);
-  const [gsNotice,setGsNotice]=useState(null);   // PARITY-4 Part 2
   const [jsNotice,setJsNotice]=useState(null);   // AUTO-1: what Steward sends on its own next morning
   useEffect(()=>{
     if(surface!=="home")return;
     apiFetch("/data-health/notice").then(r=>setDhNotice(r.notice||null)).catch(()=>setDhNotice(null));
-    apiFetch("/gift-starts/notice").then(r=>setGsNotice(r.notice||null)).catch(()=>setGsNotice(null));
     apiFetch("/journey-sends/notice").then(r=>setJsNotice(r.notice||null)).catch(()=>setJsNotice(null));
   },[surface]);
   // IT ASKS, IT DOES NOT WALL. The brief puts the five questions in the import
@@ -1092,7 +1090,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const homeCrossoverCard = HL.homeCrossoverCard({ crossover, onNavigate, surface });
 
   const threadSection=(
-      HL.threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, gsNotice, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setGsNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
+      HL.threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
   );
 
   // ── BUILD-83 Part 5.3 — YOUR MONTHLY DONORS, between the Thread and Drift.

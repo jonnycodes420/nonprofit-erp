@@ -165,6 +165,16 @@ async function campaignBars(query, orgId, ids) {
     raised: (money.storedCentsOr0(r.raised) + money.storedCentsOr0(r.grants)) / 100, givers: Number(r.givers) || 0, gifts: Number(r.gifts) || 0 }]));
 }
 
+// FIX-70 item 6 · THE GIFTS STARTED AND NOT FINISHED, AS ONE NUMBER. The list on Fundraising, its header and the Thread's
+// one step read this: the last UNFINISHED_DAYS of the org's own days, today included, so the dollars are the rows'.
+const UNFINISHED_DAYS = 60;
+async function unfinishedGifts(orgId, today) {
+  const from = orgTime.addDays(today, -(UNFINISHED_DAYS - 1)), params = { from, to: today };
+  const f = await FS.figureValue(orgId, { key: "gifts-not-finished", params });
+  return { days: UNFINISHED_DAYS, from, to: today, count: f.totalRows || 0, total: (f.cents || 0) / 100,
+    source: { key: "gifts-not-finished", params }, countSource: { key: "gifts-not-finished", params: { ...params, measure: "count" } } };
+}
+
 // HARDEN-1 · ONE "VS LAST YEAR". Home said "Giving this year is $63,984
 // behind last year at this point" (the same days last year) while Fundraising
 // said "↓ $210,535.51 vs last period" (this year so far against ALL of last
@@ -332,4 +342,4 @@ async function pledgeSummary(orgId, { yearEnd, today }) {
 // screen draws (scripts/ci/check-numbers.js). Empty in a bare script.
 const screens = {};
 
-module.exports = { importedWords, undatedWords, CAMPAIGN_GIFT_MATCH, inWindow, campaignWindowRefusal, donorGlance, campaignGiftTotals, goalRollupGiftTotals, publicBarRaised, campaignBars, lastYearSpan, vsLastYear, eventsRaised, screens, eventStory, pledgeSummary };
+module.exports = { importedWords, undatedWords, CAMPAIGN_GIFT_MATCH, inWindow, campaignWindowRefusal, donorGlance, campaignGiftTotals, goalRollupGiftTotals, publicBarRaised, campaignBars, unfinishedGifts, lastYearSpan, vsLastYear, eventsRaised, screens, eventStory, pledgeSummary };
