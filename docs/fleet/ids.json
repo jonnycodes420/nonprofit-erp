@@ -3534,6 +3534,14 @@
    "evidence": ".claude/reports/HONEST-16.md"
   },
   {
+   "id": "W-1219-Receipts-01",
+   "status": "fixed",
+   "build": "FIX-70",
+   "test": "tests/fleet/W-1219-Receipts-01.test.js",
+   "words": "Year-end statements time out (6 of 6) while Home says \"862 donors get a 2026 statement. Made.\"",
+   "evidence": "docs/fleet/FIX-70.md"
+  },
+  {
    "id": "W-1216-Gifts-02",
    "status": "open",
    "build": "HONEST-16",

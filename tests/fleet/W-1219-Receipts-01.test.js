@@ -17,7 +17,7 @@ run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1219-Receipts-01 (test)");
   const today = civilDay(), Y = Number(today.slice(0, 4));
   await q(`UPDATE orgs SET receipts_enabled=true, legal_name='Fleet Harbor Trust, Incorporated', ein='00-4821935', receipt_address='18 Ferry Landing, Rockport, MA 01966' WHERE id=$1`, [ORG]);
-  const get = async p => { const t = Date.now(), r = await api("GET", p, tok); return { ...r, ms: Date.now() - t }; };
+  const get = async p => { const t = performance.now(), r = await api("GET", p, tok); return { ...r, ms: Math.round(performance.now() - t) }; };
 
   // ── the words follow the papers ──
   const fern = await person(tok, "Fern Calloway"), jory = await person(tok, "Jory Blackwood");

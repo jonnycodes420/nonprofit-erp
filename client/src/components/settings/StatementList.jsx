@@ -39,8 +39,8 @@ export function StatementList({ run, list = "all", testid, find = false }) {
       </div>
       {v && v.total > size && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", paddingTop: 8, fontSize: 12.5, color: T.ink2 }}>
         <span data-testid={`${testid}-count`}>{num((at.page - 1) * size + 1)} to {num(Math.min(v.total, at.page * size))} of {num(v.total)}</span>
-        <button type="button" data-testid={`${testid}-back`} disabled={at.page <= 1} onClick={() => setAt(a => ({ ...a, page: a.page - 1 }))} style={step(at.page <= 1)}>Back</button>
-        <button type="button" data-testid={`${testid}-next`} disabled={at.page >= last} onClick={() => setAt(a => ({ ...a, page: a.page + 1 }))} style={step(at.page >= last)}>Next</button>
+        <button type="button" data-testid={`${testid}-back`} disabled={at.page <= 1} title={at.page <= 1 ? "This is the first page." : undefined} onClick={() => setAt(a => ({ ...a, page: a.page - 1 }))} style={step(at.page <= 1)}>Back</button>
+        <button type="button" data-testid={`${testid}-next`} disabled={at.page >= last} title={at.page >= last ? "This is the last page." : undefined} onClick={() => setAt(a => ({ ...a, page: a.page + 1 }))} style={step(at.page >= last)}>Next</button>
       </div>}
     </div>
   );

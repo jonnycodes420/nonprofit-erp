@@ -45,6 +45,9 @@ const PERSON_NAME = (d = "d", name = `${d}.name`, kind = "money") =>
   `(CASE WHEN ${d}.erased_at IS NULL THEN ${name} ELSE ${q(kind === "hours" ? ERASED_VOLUNTEER : kind === "grant" ? ANON_FUNDER : ANON_GIFT)} END)`;
 // SQL: an id column with no person joined names nobody erased (true when the column is null).
 const NOT_ERASED_ID = id => `NOT EXISTS (SELECT 1 FROM donors erx WHERE erx.id = ${id} AND erx.erased_at IS NOT NULL)`;
+// SQL: the one person with this id is erased or in Trash; and any of the people in a jsonb list of ids is (FIX-70).
+const PERSON_GONE = (id, org) => `EXISTS (SELECT 1 FROM donors gx WHERE gx.id = ${id} AND gx.org_id = ${org} AND (gx.erased_at IS NOT NULL OR gx.deleted_at IS NOT NULL))`;
+const ANYONE_GONE = (ids, org) => `EXISTS (SELECT 1 FROM jsonb_array_elements_text(${ids}) gm WHERE ${PERSON_GONE("gm", org)})`;
 // SQL: a calendar meeting (`ce`, person_ids) still stands: it names nobody, or someone not erased.
 const MEETING_STANDS = (ce = "ce") => `(cardinality(COALESCE(${ce}.person_ids, '{}')) = 0
   OR EXISTS (SELECT 1 FROM donors erx WHERE erx.id = ANY(${ce}.person_ids) AND erx.erased_at IS NULL))`;
@@ -128,5 +131,5 @@ function personIdsOf(rows, out = new Set()) {
   return out;
 }
 
-module.exports = { GRANT_TYPED, BIDDER, PAST_BIDDER, SOMEONE_ERASED, PAST_FUNDRAISER, FUNDRAISER_NAME, hideErasedFunders, ANON_GIFT, ANON_GIFT_SAID, ANON_FUNDER, ERASED_VOLUNTEER, STORED_ERASED_NAME, PERSON_FIELD, PERSON_ID, PERSON_NAME, PERSON_ERASED, NOT_ERASED_ID, MEETING_STANDS, GRANT_FUNDER,
+module.exports = { GRANT_TYPED, BIDDER, PAST_BIDDER, SOMEONE_ERASED, PAST_FUNDRAISER, FUNDRAISER_NAME, hideErasedFunders, ANON_GIFT, ANON_GIFT_SAID, ANON_FUNDER, ERASED_VOLUNTEER, STORED_ERASED_NAME, PERSON_FIELD, PERSON_ID, PERSON_NAME, PERSON_ERASED, NOT_ERASED_ID, PERSON_GONE, ANYONE_GONE, MEETING_STANDS, GRANT_FUNDER,
   KEEPS_ROW, keepsRow, personOnRow, WITHOUT_ERASED, dropErased, wordsFor, hideErasedRows, personIdsOf };

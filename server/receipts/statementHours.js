@@ -21,11 +21,11 @@ async function hoursFor(orgId, personIds, year) {
   return hundredths / 100;
 }
 
-// FIX-70: the same source, every person's hours of a year in one statement (Map id -> hours), for a list.
+// FIX-70: the same source, every person's hours of a year in one read (Map id -> hundredths of an hour), for a list.
 async function hoursByPerson(orgId, year) {
   const { query } = require("../../db");
   const s = await require("../figures").SOURCES["volunteer-hours"].sql(orgId, { from: `${year}-01-01`, to: `${year}-12-31` });
-  return new Map((await query(`SELECT x.donor_id AS id, SUM(x.amount) AS hours FROM (${s.sql}) x GROUP BY x.donor_id`, s.args)).map(r => [r.id, Number(r.hours) || 0]));
+  return new Map((await query(`SELECT x.donor_id AS id, x.amount AS hours FROM (${s.sql}) x`, s.args)).reduce((m, r) => m.set(r.id, (m.get(r.id) || 0) + Math.round(Number(r.hours) * 100)), new Map()));
 }
 
 function hoursWords(hours) {

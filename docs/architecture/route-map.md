@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1970 routes · 302 screens · 0 Two sources rows
+1971 routes · 303 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1882,14 +1882,15 @@ None.
 | `PUT /letters/signatures/org` | `server/receipts/letters.js` | the handler itself |
 | `GET /receipts` | `server/receipts/list.js` | `server/receipts/drift.js` DRIFT_JOIN(), withDrift()<br>`server/receipts/receiptParts.js` ORG_ADDRESS_IN_DONOR_BLOCK_SQL()<br>`shared/numbers/giftPerson.js` PERSON_ID(), PERSON_NAME()<br>→ `shared/numbers/refunds.js` |
 | `POST /receipts/:id/reissue` | `server/receipts/drift.js` | `server/figures/engine.js` orgTz()<br>`server/receipts/reissue.js` reissueSameNumber()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
-| `POST /receipts/year-end-run` | `server/receipts/statementRuns.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/yearEndDryRun.js` dryRunRows()<br>`server/shared/personLock.js` withPersonLock()<br>→ `server/figures/index.js`, `shared/numbers/givingBetween.js`, `shared/numbers/statementYear.js` |
+| `POST /receipts/year-end-run` | `server/receipts/statementRuns.js` | `server/jobs/jobQueue.js` enqueue()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/yearEndDryRun.js` dryRunHours()<br>`server/shared/personLock.js` withPersonLock()<br>→ `shared/numbers/statementYear.js` |
 | `GET /receipts/year-end/preview` | `server/receipts/statementRuns.js` | `server/receipts/statementRecon.js` usd()<br>→ `shared/numbers/givingBetween.js`, `shared/numbers/statementYear.js` |
 | `GET /receipts/year-end/preview.pdf` | `server/receipts/statementRuns.js` | `server/receipts/receiptPdf.js` renderReceiptPdf() |
-| `GET /receipts/year-end/ready` | `server/receipts/statementRuns.js` | `server/receipts/statementPlan.js` defaultYear(), inSeason(), planYear()<br>→ `shared/numbers/statementYear.js` |
-| `GET /receipts/year-end/runs` | `server/receipts/statementRuns.js` | `server/receipts/statementLedger.js` ledger()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/statementSend.js` channels()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/statementPeople.js`, `shared/numbers/statementYear.js` |
+| `GET /receipts/year-end/ready` | `server/receipts/statementRuns.js` | `server/orgs/orgSummary.js` cached()<br>`server/receipts/statementFacts.js` built(), builtSentence()<br>`server/receipts/statementPlan.js` defaultYear(), inSeason(), planYear()<br>→ `shared/numbers/giftPerson.js`, `shared/numbers/orgTime.js`, `shared/numbers/statementYear.js` |
+| `GET /receipts/year-end/runs` | `server/receipts/statementRuns.js` | `server/orgs/orgSummary.js` cached()<br>`server/receipts/statementLedger.js` ledger()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/statementSend.js` channels()<br>→ `shared/numbers/orgTime.js`, `shared/numbers/statementPeople.js`, `shared/numbers/statementYear.js` |
 | `GET /receipts/year-end/runs/:id` | `server/receipts/statementRuns.js` | `server/money/cents.js` toCents()<br>`server/receipts/statementPlan.js` planYear()<br>`server/receipts/statementRecon.js` reconcile()<br>`server/receipts/statementSend.js` channels()<br>→ `shared/numbers/amount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/orgTime.js`, `shared/numbers/statementYear.js` |
 | `POST /receipts/year-end/runs/:id/mailed` | `server/receipts/statementRuns.js` | the handler itself |
 | `GET /receipts/year-end/runs/:id/print.pdf` | `server/receipts/statementRuns.js` | `server/receipts/receiptPdf.js` renderBatch()<br>`server/receipts/statementSend.js` snap()<br>→ `shared/numbers/orgTime.js` |
+| `GET /receipts/year-end/runs/:id/statements` | `server/receipts/statementRuns.js` | `server/receipts/statementSend.js` channels(), page()<br>→ `shared/numbers/orgTime.js` |
 
 ## removal
 
@@ -2626,6 +2627,7 @@ None.
 | `client/src/components/settings/SavedMappings.jsx` | `GET /import-mappings` |
 | `client/src/components/settings/SourceFirstRead.jsx` | `DELETE /giving-sources/:id`, `GET /giving-sources/duplicates`, `PATCH /giving-sources/:id`, `POST /giving-sources/:id/import`, `POST /giving-sources/:id/match-all`, `POST /giving-sources/:id/preview`, `POST /giving-sources/duplicates/:id/keep-both`, `POST /giving-sources/duplicates/:id/same-gift` |
 | `client/src/components/settings/StaffBoardList.jsx` | `GET /people` |
+| `client/src/components/settings/StatementList.jsx` | `GET /receipts/year-end/runs/:id/statements` |
 | `client/src/components/settings/TaxReceiptsManager.jsx` | `GET /org`, `PATCH /orgs/:id` |
 | `client/src/components/settings/TeamAccess.jsx` | `PUT /org/users/:id/access` |
 | `client/src/components/settings/TimezoneCard.jsx` | `GET /org`, `PATCH /orgs/:id` |

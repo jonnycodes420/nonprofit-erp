@@ -2146,6 +2146,7 @@
       "fleet/W-1208-Recurring-01.test.js",
       "fleet/W-1209-Payouts-01.test.js",
       "fleet/W-1216-Receipts-03.test.js",
+      "fleet/W-1219-Receipts-01.test.js",
       "give2-fee-footing.test.js",
       "give3-pages.test.js",
       "intpos-sale-is-not-a-gift.test.js",

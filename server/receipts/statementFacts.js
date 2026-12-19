@@ -13,12 +13,11 @@
 "use strict";
 const { toCents } = require("../money/cents");
 const { propertyKey } = require("./statementTotals");
+const { PERSON_GONE, ANYONE_GONE } = require("../../shared/numbers/giftPerson");
 const { paperFieldsMissing } = require("../../shared/receiptsReady.js");
 
 const FACTS = r => `COALESCE(${r}.facts, steward_statement_facts(${r}.snapshot))`;
-const GONE = "(d.erased_at IS NOT NULL OR d.deleted_at IS NOT NULL)";
-const NOBODY_GONE = r => `NOT (CASE WHEN ${r}.type = 'year_end' THEN EXISTS (SELECT 1 FROM donors d WHERE d.id = ${r}.donor_id AND d.org_id = ${r}.org_id AND ${GONE})
-        ELSE EXISTS (SELECT 1 FROM jsonb_array_elements_text(${FACTS(r)} -> 'memberIds') m JOIN donors d ON d.id = m AND d.org_id = ${r}.org_id WHERE ${GONE}) END)`;
+const NOBODY_GONE = r => `NOT (CASE WHEN ${r}.type = 'year_end' THEN ${PERSON_GONE(`${r}.donor_id`, `${r}.org_id`)} ELSE ${ANYONE_GONE(`${FACTS(r)} -> 'memberIds'`, `${r}.org_id`)} END)`;
 // A run's statements that still stand (args: run, org), each looked up by its own id. The CASE above and the LATERAL here
 // hold that shape whatever the planner believes: right after a big run its row counts are old, and left to choose it read
 // the year's statements once for each one in the run, which is the moment she opens them.

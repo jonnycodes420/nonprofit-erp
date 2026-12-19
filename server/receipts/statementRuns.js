@@ -153,7 +153,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       const H = await require("./yearEndDryRun").dryRunHours(orgId, p.entries, taxYear, { includeHours });
       const hours = H.hours;
       const rows = p.entries.map(e => ({ donorId: e.people[0].id, name: e.name, email: e.emailTo ? e.emailTo.email : null, household: !!e.household,
-        givenCents: e.totalCents, hours: includeHours ? e.people.reduce((n, x) => n + (hours.get(x.id) || 0), 0) : null }));
+        givenCents: e.totalCents, hours: includeHours ? e.people.reduce((n, x) => n + (hours.get(x.id) || 0), 0) / 100 : null }));
       const c = counts(p.entries);
       return res.json({ dryRun: true, donorCount: p.entries.length, ...c, includeHours, withHours: H.withHours, hoursSentence: H.hoursSentence, rows: rows.slice(0, DRY_SHOWN), rowsTotal: rows.length, missing: (not && not.body.missing) || [], blockSentence: not ? not.body.sentence : null });
     }
