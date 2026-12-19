@@ -167,6 +167,8 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
     {ty && <div data-testid="home-rail-thanks" style={RAIL}>
       <div style={EYEBROW}>Thank-yous</div>
       <div><span style={BIG}><Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-rail" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>{ty.n === 1 ? "gift waiting for a thank-you" : "gifts waiting for a thank-you"}</span></div>
+      {/* FIX-70 item 2: their dollars, the same backlog as the count; the figure opens the same gifts. */}
+      {ty.n > 0 && <div data-testid="home-rail-thanks-cents" style={{ fontSize: 13.5, color: T.ink2, marginTop: 2 }}><span style={{ fontWeight: 700, color: T.ink }}><Figure variant="inline" kind="money" value={ty.cents / 100} label="Dollars waiting to be thanked" definition={ty.definition} source={{ ...ty.source, params: { ...ty.source.params, measure: "sum" } }} figureKey="home-thanks-rail-cents" why={false} /></span> not thanked yet</div>}
       <p style={DEF}>{ty.sentence}</p>
       {ty.n > 0 && <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("fundraising", { frSection: "acknowledgments" })}>Open the thank-yous</button>}
     </div>}
