@@ -318,6 +318,8 @@ const raw = (method, p, token) => fetch(BASE + p, { method, headers: token ? { A
     await rp.goto(url.replace(/^https?:\/\/[^/]+/, APP), { waitUntil: "domcontentloaded" });
     await rp.locator('[data-testid="review-page"]').waitFor({ timeout: 20000 }).catch(() => {});
     ok("§6 the link opens the email, view only, with no sign-in", /View only/.test(await rp.locator('[data-testid="review-shown-as"]').innerText().catch(() => "")));
+    // FIX-68: with no room in the top bar, Export is inside More.
+    if (!(await pA.locator('[data-testid="email-export"]').count())) await pA.locator('[data-testid="editor-more"]').click();
     await pA.locator('[data-testid="email-export"]').click();
     const [dl] = await Promise.all([pA.waitForEvent("download", { timeout: 15000 }).catch(() => null), pA.locator('[data-testid="export-download"]').click()]);
     const dlText = dl ? fs.readFileSync(await dl.path(), "utf8") : "";

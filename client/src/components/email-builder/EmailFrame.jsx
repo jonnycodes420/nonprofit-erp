@@ -122,6 +122,7 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
   const oth = useRef(others || []);
   oth.current = others || [];
   const docRef = useRef(null);
+  const landedAt = useRef(0);      // where a redraw put her before its pictures had their height
   // A block someone else holds: its words can't be typed in here (the save keeps theirs anyway).
   const markHeld = () => {
     const doc = docRef.current;
@@ -140,6 +141,12 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
     let doc = null;
     try { doc = f && f.contentDocument; } catch { doc = null; }
     if (!doc || !doc.body) return;
+    if (docRef.current === doc) {   // already wired: its pictures are in now, so the outline and her place are put right
+      const w = doc.defaultView;
+      if (w && scrollY.current && w.scrollY === landedAt.current) w.scrollTo(0, scrollY.current);
+      draw.current();
+      return;
+    }
     docRef.current = doc;
     const st = doc.createElement("style");
     st.textContent = FRAME_CSS;
@@ -287,6 +294,7 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
     if (doc.defaultView) {
       doc.defaultView.addEventListener("resize", () => draw.current());
       if (scrollY.current) doc.defaultView.scrollTo(0, scrollY.current);
+      landedAt.current = doc.defaultView.scrollY;
     }
     // Pictures load after the frame does; the outline follows them.
     doc.querySelectorAll("img").forEach(im => { if (!im.complete) im.addEventListener("load", () => draw.current()); });
@@ -300,6 +308,20 @@ export function EmailFrame({ html, device, selected, on, frameRef, labels = {}, 
     try { w = f && f.contentWindow; } catch { w = null; }
     if (w) scrollY.current = w.scrollY || 0;
   }, [html, frameRef]);
+  // FIX-68: a click and a key work as soon as the words are there. The frame's load event waits
+  // for every picture, and an email starts with pictures, so on a slow line the canvas sat dead.
+  useEffect(() => {
+    let raf = 0;
+    const look = () => {
+      let doc = null;
+      try { doc = frameRef.current && frameRef.current.contentDocument; } catch { doc = null; }
+      if (doc && doc !== docRef.current && doc.URL === "about:srcdoc" && doc.readyState !== "loading") { load(); return; }
+      raf = requestAnimationFrame(look);
+    };
+    const stop = setTimeout(() => cancelAnimationFrame(raf), 15000);
+    raf = requestAnimationFrame(look);
+    return () => { cancelAnimationFrame(raf); clearTimeout(stop); };
+  }, [html]);   // eslint-disable-line react-hooks/exhaustive-deps
   // The selection, marked without a redraw.
   useEffect(() => { draw.current(); }, [selected, selName]);
   useEffect(() => { draw.current(); markHeld(); }, [others]);   // eslint-disable-line react-hooks/exhaustive-deps
