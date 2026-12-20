@@ -47,16 +47,21 @@ const CSS = `
   .photo-hero-phone{display:inline;}
 }`;
 
-export default function PhotoHero({ title, line = "", phoneLine = null, actions = null, gutter = 32, tall = false, inner = null, titleProps = {}, lineProps = {}, testid = "photo-hero", wait = false }) {
+export function useHeroPhoto() {
   const [photo, setPhoto] = useState(kept);
-  const [broken, setBroken] = useState(false);
-  const load = () => read().then(p => { setPhoto(p); setBroken(false); });
-  useEffect(() => { if (!kept) load(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => read().then(setPhoto);
+  useEffect(() => { if (!kept) load(); }, []);
   useChanged(["org"], c => { if (!c || !c.kinds || c.kinds.has("org")) load(); });   // a gift changes every number here, and no photo
+  return photo;
+}
+
+export default function PhotoHero({ title, line = "", phoneLine = null, actions = null, gutter = 32, tall = false, inner = null, titleProps = {}, lineProps = {}, testid = "photo-hero", wait = false }) {
+  const photo = useHeroPhoto();
+  const [broken, setBroken] = useState(null);   // the address that didn't load
   return (
-    <header className="photo-hero" data-testid={testid} data-tall={tall ? "1" : undefined} data-hero-photo={photo && !broken ? (photo.stock ? "stock" : "own") : "none"} style={{ "--hero-gutter": gutter + "px" }}>
+    <header className="photo-hero" data-testid={testid} data-tall={tall ? "1" : undefined} data-hero-photo={photo && broken !== photo.url ? (photo.stock ? "stock" : "own") : "none"} style={{ "--hero-gutter": gutter + "px" }}>
       <style>{CSS}</style>
-      {photo && !broken && (!wait || seen === photo.url) && <img src={sized(photo.url)} alt="" style={{ opacity: seen === photo.url ? 1 : 0 }} onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }} onError={() => setBroken(true)} />}
+      {photo && broken !== photo.url && (!wait || seen === photo.url) && <img src={sized(photo.url)} alt="" style={{ opacity: seen === photo.url ? 1 : 0 }} onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }} onError={() => setBroken(photo.url)} />}
       <div className="photo-hero-ink" />
       <div className="photo-hero-in" style={inner ? { maxWidth: inner } : undefined}>
         <div style={{ flex: "1 1 auto", minWidth: 0 }}>
