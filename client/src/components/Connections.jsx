@@ -21,7 +21,7 @@ import { apiFetch } from "../api";
 import { T, Card } from "./shared";
 import { displayDate } from "../../../shared/displayDate.js";
 import { errorMessage } from "../lib/domainError";
-import { civilDayOf, daysAgo, agoWords } from "../lib/orgToday";
+import { civilDayOf, daysAgo } from "../lib/orgToday"; import { agoWords } from "../lib/ago";
 import { InboxConnectCard, useMailbox } from "./InboxConnect";
 import QboSync from "./QboSync";
 import XeroSync from "./XeroSync";

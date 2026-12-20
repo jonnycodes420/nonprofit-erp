@@ -9,9 +9,6 @@
 // The org's zone is set once, when the app's data loads (api.js adaptData),
 // and read here. JSX-free so a suite can import it.
 import { civilDateIn } from "../../../shared/displayDate.js";
-import AGO from "../../../shared/numbers/ago.js";   // FIX-72 item 1: the words, written once
-
-export const { agoWords, agoLabel } = AGO;
 
 let ORG_TZ = "";
 export function setOrgTimezone(tz) { ORG_TZ = tz || ""; }

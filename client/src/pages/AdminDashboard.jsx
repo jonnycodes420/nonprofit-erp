@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { agoLabel, daysAgo as orgDaysAgo } from "../lib/orgToday";   // FIX-72 item 1: the one relative day
+import { daysAgo as orgDaysAgo } from "../lib/orgToday"; import { agoLabel } from "../lib/ago";   // FIX-72 item 1: the one relative day
 import { roleWord } from "../../../shared/viewOnly.js";
 import { GoingOut } from "../components/MailTypes";   // SEND-GATE-2: read-only, for any org
 import { useNavigate } from "react-router-dom";

@@ -4,7 +4,7 @@
 // (send, approve, duplicate, delete), and hands them here in `x`. Drawn as COMMS-4 drew it: the email's own
 // picture, who gets it, how many people, when, and what happened. Each number is a figure the server computed
 // (GET /communications/sending `results`) or the send's own count. Opens are per campaign, never per person.
-import { agoWords } from "../../lib/orgToday";   // FIX-72 item 1: the one relative day
+import { agoWords } from "../../lib/ago";   // FIX-72 item 1: the one relative day
 import { useState, useCallback } from "react";
 import { apiFetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";

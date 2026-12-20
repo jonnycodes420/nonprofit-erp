@@ -165,7 +165,7 @@ export function interactive(onClick, opts = {}) {
 import { fmt, fmtFull, fmtTotal, fmtWhole, quietPhrase } from "../lib/money";
 import { errorMessage } from "../lib/domainError";
 import { rowOpenProps } from "../lib/rowOpen";
-import { daysAgo, agoWords, agoLabel } from "../lib/orgToday";
+import { daysAgo } from "../lib/orgToday"; import { agoWords, agoLabel } from "../lib/ago";
 import { usePeoplePicker, peopleCounts, pickPeople } from "../lib/people";
 import { reopenAfterUpdate, isReopening, REOPENING_WORDS } from "../lib/chunkReload";   // FRESH-1 item 2
 export { fmt, fmtFull, fmtTotal, fmtWhole, quietPhrase };
@@ -361,6 +361,9 @@ export function contactGap(d) {
 }
 
 // ── Global styles ──────────────────────────────────────────────────────────
+// FIX-72 item 6, --page-r and the max-height rules below (docs/decisions/design-system.md): above 768 the right margin holds
+// Atlas's button, an edge-to-edge page pads itself by --atlas-pad, an editor over the whole screen hides the button (the rail
+// still has Atlas), and the whole rail fits a laptop's height. Notes stay out here: the stylesheet string ships as written.
 export function GlobalStyles() {
   return <style>{`
     html,body{margin:0;padding:0;overflow-x:hidden;overflow-x:clip;max-width:100vw;background:${T.bg};-webkit-font-smoothing:antialiased;overscroll-behavior:none;}
@@ -414,17 +417,12 @@ export function GlobalStyles() {
        over most of the screen. They sit in the content area now, edge to edge
        (the margins undo .app-content's padding), and the window scrolls. */
     .page-takeover{margin:-20px calc(-1 * var(--page-r,32px)) -28px -32px;min-height:calc(100vh - 52px);}
-    /* FIX-72 item 6 - THE PAGE RESERVES ATLAS'S CORNER (docs/decisions/design-system.md): above 768 the right
-       margin holds the button, and an edge-to-edge page pads itself by --atlas-pad. An editor over the whole
-       screen hides the button: the rail still has Atlas. */
     @media (min-width:769px){
       .app-main[data-atlas]{--page-r:64px;--atlas-pad:40px;}
       .page-takeover{padding-right:var(--atlas-pad,0px);}
       .takeover-band{box-shadow:var(--atlas-pad,0px) 0 0 0 var(--band,transparent);}
       body:has(.fullscreen-takeover) .tell-fab{display:none;}
     }
-    /* FIX-72 item 6 - the whole rail fits a laptop's height: its last item was
-       cut in half by the pinned footer at 1440x900 and 1280x800. */
     @media (max-height:960px){
       .app-sidebar .side-nav-btn,.app-sidebar button{padding-top:6px!important;padding-bottom:6px!important;}
       #app-sidebar-nav{padding-top:8px!important;padding-bottom:6px!important;}

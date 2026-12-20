@@ -7,7 +7,7 @@
 // owner, score and stage; the CSV and the printout are what is on screen.
 //
 // Every figure here is the server's (GET /top100). Nothing is computed here.
-import { agoLabel } from "../../lib/orgToday";   // FIX-72 item 1: the one relative day
+import { agoLabel } from "../../lib/ago";   // FIX-72 item 1: the one relative day
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { useLive } from "../../lib/liveRead";   // FIX-66 item 6

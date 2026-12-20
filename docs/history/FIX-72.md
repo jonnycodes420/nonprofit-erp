@@ -15,8 +15,8 @@ over 41 overdue tasks, a blue signature on an ink letter, a button that covered 
    averaged over six gaps at a time, which is the same wherever the two fall, with stretches holding a missed run left out.
 4. **Cards.** A giving source's first screen says it only reads. A connection's card and its manage panel draw one answer.
 5. **Controls.** A template that can't open says so on its own card (the sentence stood at the top of a long page). Finance shows
-   a dash, not the other basis's figure, until the new one lands. A dashboard's read leaves with the page and its cards are drawn
-   while it is out.
+   a dash, not the other basis's figure, until the new one lands. A dashboard's cards are drawn while its
+   numbers are out, where a spinner stood. (Asking for them at the boot too put the main script over its 32 KB budget.)
 6. **The eye.** The signature is drawn in ink as it prints, so an old blue one needs no new upload; this reverses LETTERS-1, which
    kept the pen's color. The Atlas button overlapped a right-edge control on every one of 22 screens measured, so the page
    reserves its margin (`--page-r`), and an editor over the whole screen hides it. The sidebar tightens on short screens.

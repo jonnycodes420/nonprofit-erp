@@ -123,7 +123,7 @@ export function tabHref(tab, opts) {
     if (o.selectDonorId) return donorHref(o.selectDonorId)
       + (o.openConversation ? "?conversation=1" : o.openCompose ? "?compose=1" : o.openBrief ? "?brief=1" : "")
       + (o.anchor ? "#" + encodeURIComponent(o.anchor) : "");
-    return donorsListHref({ view: o.view, stage: o.stageFilter, people: o.people, fromAtlas: o.fromAtlas, owner: o.owner });
+    return donorsListHref({ ...o, stage: o.stageFilter });   // DONOR_LIST_KEYS says which of them an address carries
   }
   const qs = new URLSearchParams();
   for (const [k, q] of QUERY_KEYS) if (o[k] != null && o[k] !== "") qs.set(q, String(o[k]));

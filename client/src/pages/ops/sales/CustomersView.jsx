@@ -3,7 +3,7 @@
 // dates Steward already has (never a donor). Every fact opens what it counted. Per customer: the
 // nurture rhythm (tasks only), a check-in log ("what annoyed you this week?", a line tagged bug
 // goes to /ops's board), and proof: the testimonial and the references owed.
-import { agoWords } from "../../../lib/orgToday";   // FIX-72 item 1: the one relative day
+import { agoWords } from "../../../lib/ago";   // FIX-72 item 1: the one relative day
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
 import { INK, CREAM, EMERALD, BRASS, card, h2, says, btn, quiet, box, link, brassTag, usd, dayWords, failureWords } from "./salesBits";

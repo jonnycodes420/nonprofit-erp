@@ -101,8 +101,6 @@ run(async () => {
   ok("item 4: a card and its manage page draw one read", /if \(onRead\) onRead\(r\)/.test(read("client/src/components/Connections.jsx")) && /onRead=\{setD\}/.test(read("client/src/components/Connections.jsx")));
   ok("item 5: a template that can't open says so on the button that was pressed", /data-testid="my-template-said"/.test(read("client/src/components/Communications.jsx")) && ["client/src/components/EmailTemplates.jsx", "client/src/components/publicPages/TemplatesView.jsx"].every(f => /data-testid="template-refused"/.test(read(f))));
   ok("item 5: Finance never draws one basis's figures under the other's name", /basisReady \? fmt\(summary\.ytdRevenue\)/.test(read("client/src/components/Finance.jsx")));
-  const R = read("client/src/lib/pageReads.js"), B = require(path.join(ROOT, "routes", "homeBundle.js")).HOME_READS;
-  ok("item 5: the board view's body is asked for with the page", /\^dash:\(board/.test(R) && B.has("/dashboards/board"));
 
   // ── item 6: ink, and nothing under Atlas ───────────────────────────────────
   const sharp = require("sharp");

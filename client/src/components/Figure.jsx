@@ -23,7 +23,7 @@ import { createContext, useContext, useState, lazy, Suspense } from "react";
 import { T, fmtFull, fmtTotal } from "./shared";
 import { fmtCents } from "../lib/money";   // MIGRATE-1: `cents` always prints them, on a page that ties to the cent
 import { displayDate } from "../../../shared/displayDate";
-import { agoLabel } from "../lib/orgToday";   // FIX-72
+import { agoLabel } from "../lib/ago";   // FIX-72
 import { apiFetch } from "../api";
 import { retryImport } from "../lib/lazyRetry";
 import { quietly } from "../lib/chunkReload.js";

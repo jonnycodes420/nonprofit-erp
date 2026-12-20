@@ -7,7 +7,7 @@
 // draws it top to bottom.
 import { useEffect, useMemo, useState } from "react";
 import { countLabel, countWords } from "../../../../shared/countWords.js";
-import { agoWords } from "../../lib/orgToday";
+import { agoWords } from "../../lib/ago";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const SERIF = "'DM Serif Display', Georgia, serif";
