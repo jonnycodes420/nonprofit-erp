@@ -30,3 +30,7 @@ The corner took 24px from the profile's column and its last tab was cut at 1440:
 not only its right edge. The same walk found the rail 6px tall under staging's banner and a dark label on green ("Start a journey").
 CI's shard 6 then caught `polish9` §8 passing only on its retry: the product sets the header from the save's own answer, but the test gave the
 repaint a fixed 300 ms. It now holds every re-read until the header is read, so time is out of it; with the save's update removed it is red.
+The next run's shard 3 read Home's first look at 348 KB against 333, then 329 on its retry, on the same build. The 19 KB is the serif face: Home
+asks for it as it draws, and it lands within some 20 ms of the moment the screen is ready, so it was counted by luck. `perf-app` now goes by when a
+font was asked for: before Home's own code is in (the fault the bar is for) it counts, after it does not. 329 KB 5 of 5; with App drawn ahead of
+Home again, 348 KB 3 of 3.
