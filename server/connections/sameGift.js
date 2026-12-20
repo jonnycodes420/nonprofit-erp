@@ -13,6 +13,7 @@ const money = require("../money/cents");
 const { NOT_CREDIT } = require("../money/creditTypes");
 
 const CROSS_SOURCE_DAY_WINDOW = 2;
+const FORM_DAY_WINDOW = 7;   // FIX-73 item 4: a gift typed by hand is asked about any gift of theirs of that amount this near
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -30,7 +31,7 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 //   source     the giving source asking ({ id, provider, sits_on_top_of }): its own gifts are never looked at
 //   keyPrefix  a gift already carrying an id under this prefix IS another payment from this door, so it is no match
 //   arrived    "any" (default); "form" (the gift form, giftOnFile.js) gifts that came in by a source, Stripe or a file,
-//              else one of this person's own on the very same date (`onFile`), the email and name read from the record
+//              else one of this person's own however it was entered (`onFile`), the email and name read from the record
 //              it names, all in this one statement; "notFile" leaves out gifts a file brought in (a file
 //              import: its own rule for those is server/imports/knownGifts.js); "notStripe" leaves out gifts paid
 //              through Steward's own pages (the donation webhook: two of those are two payments)
@@ -42,7 +43,9 @@ async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = nu
   if (!at.length) return found;
   const form = arrived === "form";
   const through = "(g.import_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)";
-  const onDay = "(g.donor_id = r.did AND LEFT(g.date, 10) = r.day)";
+  // FIX-73 item 4 (fleet W68, W198): the form looked at a hand-typed gift only on the very same day, so a copy a day or
+  // two out was saved unasked. Every gift of this person's in the window counts now, however it came in.
+  const onDay = "(g.donor_id = r.did)";
   const hits = await query(
     `WITH r AS (SELECT u.n, u.did, ${form ? "LOWER(TRIM(COALESCE(p.email, ''))) AS email, LOWER(TRIM(COALESCE(p.name, ''))) AS name" : "u.email, u.name"}, u.cents, u.lo, u.hi, u.day
                   FROM unnest(?::int[], ?::text[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[], ?::text[]) AS u(n, did, email, name, cents, lo, hi, day)
@@ -97,10 +100,15 @@ function sameGiftSentence(amountCents, other, day) {
   if (enteredByHand(other)) return `${same} ${other.created_by_name ? `${other.created_by_name} entered by hand` : "entered by hand"}, dated ${when}.`;
   return `${same} already here${other.import_id ? " from a file you imported" : ""}, dated ${when}.`;
 }
-// CONNECT-5 item 5: the line under the gift form ("This looks like the $3,000 that came in from PayPal on Dec 10").
-function cameInSentence(amountCents, other, day) {
-  const from = other.src_id ? other.src_name || other.src_provider : other.stripe_payment_id ? "your giving pages" : "a file you imported";
-  return `This looks like the ${dollarsOf(amountCents)} that came in from ${from} on ${dayOf(other.date, day)}`;
+// FIX-73 item 4: the form's question names the gift and where it came from, whatever that is:
+// "A $20 gift from Stripe on Dec 18 already exists. Same gift?"
+function formSentence(amountCents, other, day, typedFor = null) {
+  const from = other.src_id ? ` from ${other.src_name || other.src_provider}` : other.stripe_payment_id ? " from Stripe" : other.import_id ? " from a file you imported"
+    : enteredByHand(other) ? ` ${other.created_by_name ? `${other.created_by_name} entered by hand` : "entered by hand"}` : "";
+  const when = enteredByHand(other) ? `, dated ${dayOf(other.date, day)},` : ` on ${dayOf(other.date, day)}`;
+  const whose = typedFor && other.donor_id !== typedFor ? ` for ${other.donor_name}` : "";
+  const dollars = dollarsOf(amountCents);
+  return `${/^\$(8|11\b|11,|18\b|18,)/.test(dollars) ? "An" : "A"} ${dollars} gift${whose}${from}${when} already exists. Same gift?`;
 }
 
-module.exports = { CROSS_SOURCE_DAY_WINDOW, findSameGifts, newPlanMemo, sourcesRideTogether, enteredByHand, sameGiftSentence, cameInSentence };
+module.exports = { CROSS_SOURCE_DAY_WINDOW, FORM_DAY_WINDOW, formSentence, findSameGifts, newPlanMemo, sourcesRideTogether, enteredByHand, sameGiftSentence };

@@ -26,10 +26,10 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   // FIX-71: after a change made elsewhere the list re-reads and keeps who she had ticked or unticked
   const reread = () => apiFetch("/acknowledgments/backlog").then(r => {
     const had = new Set(((data && data.gifts) || []).map(g => g.id));
-    setData(r); setSel(s => new Set((r.gifts || []).filter(g => (had.has(g.id) ? s.has(g.id) : g.hasAddress && !g.deceased)).map(g => g.id)));
+    setData(r); setSel(s => new Set((r.gifts || []).filter(g => (had.has(g.id) ? s.has(g.id) : g.hasAddress && !g.deceased && !g.doNotContact)).map(g => g.id)));
   }).catch(() => {});
   const load = () => {
-    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased).map(g => g.id))); })
+    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact).map(g => g.id))); })
       .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
     apiFetch("/acknowledgments/templates").then(r => setTpls(r.templates || [])).catch(() => setTpls([]));
   };
@@ -109,7 +109,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
               <span>{fmtFull(g.amount)}</span>
               {g.fund && <span style={{ color: T.ink3 }}>{g.fund}</span>}
               <span style={{ marginLeft: "auto", color: T.ink3, fontSize: 12 }}>
-                {g.deceased ? "Marked deceased: thank the family by hand" : !g.hasAddress ? "No postal address, so no letter" : ""}
+                {g.deceased ? "Marked deceased: thank the family by hand" : g.doNotContact ? "Marked do not contact, so no letter" : !g.hasAddress ? "No postal address, so no letter" : ""}
               </span>
             </label>
           ))}

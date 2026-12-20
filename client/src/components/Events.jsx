@@ -1271,7 +1271,7 @@ export function EventKiosk({ eventId }) {
                    padding: "8px 14px", fontFamily: "inherit", cursor: "pointer", color: T.ink, minHeight: 44 }}>
           {reading ? <span data-testid="ev-kiosk-updating" style={{ fontSize: 13 }}>Updating…</span> : <>
           <span style={{ fontSize: 18, fontWeight: 800, color: T.greenDk, fontVariantNumeric: "tabular-nums" }}>{inCount}</span>
-          <span style={{ fontSize: 13 }}> of {expected} checked in</span></>}
+          <span style={{ fontSize: 13 }}> of {expected} checked in{data.early ? ` · ${data.early} marked in early` : ""}</span></>}
         </button>
       </div>
       <div style={{ fontSize: 12, color: T.ink3, marginBottom: 10 }} data-testid="ev-kiosk-sentence">
@@ -1491,10 +1491,10 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
 
   const t = EVENT_TYPES[event.event_type] || EVENT_TYPES.other;
   const confirmedCount = event.attendees?.filter(a => a.status === "confirmed").length || 0;
-  const attendedCount = event.attendees?.filter(a => a.status === "attended").length || 0;
+  const dayAhead = !event.date_unknown && !!event.date && String(event.date).slice(0, 10) > orgTodayCivil();   // FIX-73 item 6: Came is 0 until the day (numbers/events.js), so a row marked in before it says "Marked in early"
+  const attendedCount = dayAhead ? 0 : event.attendees?.filter(a => a.status === "attended").length || 0;
   const totalCount = event.attendees?.length || 0;
-  // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised),
-  // never amounts typed onto guest rows.
+  // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised), never amounts typed onto guest rows.
   const totalGifts = event.money ? Number(event.money.received) || 0 : 0;
 
   const existingDonorIds = new Set((event.attendees || []).filter(a => a.donor_id).map(a => a.donor_id));
@@ -1680,7 +1680,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                         </select>
                       ) : (
                         <button onClick={() => setEditingStatus(a.id)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-                          <AttBadge status={a.status} />
+                          {dayAhead && isIn(a) ? <span data-testid="ev-att-early" style={{ fontSize: 11, fontWeight: 700, color: T.gold500 }}>Marked in early</span> : <AttBadge status={a.status} />}
                         </button>
                       )}
                     </div>
@@ -1690,7 +1690,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                       {/* GIFTS-1: a guest who came says whether they gave ("Came, gave $250"). */}
                       <span data-testid="ev-att-given" title={event.givenSentence}
                         style={{ fontSize: 11, color: a.event_given ? T.greenDk : "rgba(240,237,230,0.7)", fontWeight: a.event_given ? 700 : 400 }}>
-                        {a.status === "attended" || a.checked_in_at ? (a.event_given ? `Came, gave ${fmtFull(a.event_given)}` : "Came, didn't give") : a.event_given ? fmtFull(a.event_given) : "None"}
+                        {!dayAhead && isIn(a) ? (a.event_given ? `Came, gave ${fmtFull(a.event_given)}` : "Came, didn't give") : a.event_given ? fmtFull(a.event_given) : "None"}
                       </span>
                     </div>
                     <RemoveMenu kind="guest" id={a.id} label="⋯" onDone={reload}

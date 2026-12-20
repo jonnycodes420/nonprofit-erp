@@ -26,6 +26,7 @@ const { AWAITING } = require("./thanks");
 // NUMBERS-10: a gift dated after today with no scheduled_on (an older row, or one written straight to the
 // table) waits for no thanks either, so Home's tile and the backlog report, which ends today, give one count.
 const { DUE, ORG_TODAY } = require("./scheduled");
+const { HELD } = require("./sameThanks");   // FIX-73: a copy of a gift on a second record of the same person gets no second thank-you
 
 // SQL: gift `g` of person `d` waits to be thanked; `since` is a bound placeholder for the start day.
 const WAITING = (g = "g", d = "d", since = "?") =>
@@ -54,7 +55,8 @@ const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts(
 // the Reports backlog said 132 gifts: the extra seven were drafts for scheduled December gifts. The card's
 // list and its headline both read this.
 const OPEN_DRAFT = (t = "td", g = "g", d = "d") =>
-  `(${t}.sent_at IS NULL AND ${t}.skipped_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")})`;
+  `(${t}.sent_at IS NULL AND ${t}.skipped_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${d}.do_not_contact IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")}
+    AND NOT ${HELD(t, g, d)})`;   // FIX-73: nor a draft to someone marked do not contact, nor a second one for the same gift
 
 // FIX-63 item 5: ready also means the gift is dated on or after the day the org started with Steward (`since`, a bound
 // placeholder after the gift's own): nobody owes a thank-you today for a gift from 2016. BEFORE is the rest of the open
@@ -67,19 +69,25 @@ const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}
 async function backlog(query, orgId, since) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
-            COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}))::int AS drafted,
+            COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}) AND d.do_not_contact IS NOT TRUE)::int AS drafted,
+            COUNT(*) FILTER (WHERE d.do_not_contact IS TRUE)::int AS dnc,
             (SELECT COUNT(*)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")}
-              WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready
+              WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready,
+            (SELECT COUNT(DISTINCT n.id)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")} ${NAMED("td", "n", "d")}
+              WHERE td.org_id = ? AND td.sent_at IS NULL AND td.skipped_at IS NULL AND ${WAITING("n", "d")}
+                AND d.do_not_contact IS NOT TRUE AND ${HELD("td", "g", "d")}) AS held
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since, orgId, since]);
-  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Number(r && r.drafted) || 0, ready: Number(r && r.ready) || 0, since };
+      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since, orgId, since, orgId, since]);
+  // FIX-73: the gifts no draft is listed for and none will be: a copy on a look-alike record, or from someone marked do not contact
+  const held = Number(r && r.held) || 0, aside = held + (Number(r && r.dnc) || 0);
+  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Math.max(0, (Number(r && r.drafted) || 0) - held), ready: Number(r && r.ready) || 0, aside, since };
 }
 
 // Acknowledgments' backlog: the waiting gifts dated on or before `cutoff` (her N days), oldest first,
 // the first 500 listed, and how many there are in all.
 async function waitingOlderThan(query, orgId, since, cutoff) {
   const rows = await query(
-    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, f.name AS fund
+    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, d.do_not_contact, f.name AS fund
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date <= ?
@@ -107,7 +115,7 @@ async function waitingPeople(query, orgId, since, limit = 50) {
   const rows = await query(
     `SELECT d.id, d.name, COUNT(*)::int AS gifts, SUM(ROUND(${AMOUNT("g")} * 100))::bigint AS cents, MIN(LEFT(g.date, 10)) AS oldest, BOOL_AND(${DRAFTED("g")}) AS drafted
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")} AND d.deceased IS NOT TRUE
+      WHERE g.org_id = ? AND ${WAITING("g", "d")} AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE
       GROUP BY d.id, d.name ORDER BY cents DESC, oldest, d.name, d.id LIMIT ?`, [orgId, since, Math.max(1, Math.min(500, Number(limit) || 50))]);
   return rows.map(r => ({ donorId: r.id, name: r.name, gifts: Number(r.gifts), cents: Number(r.cents), oldest: r.oldest, drafted: r.drafted === true }));
 }
@@ -174,13 +182,17 @@ const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}`;
 // "195 gifts … each is in one of the 97 drafts listed; a draft thanks a person for every gift they gave that day."
 function backlogWords(b, sinceWords, drafts = null) {
   if (!b || !b.n) return `No gift is waiting to be thanked since ${sinceWords}.`;
-  const undrafted = b.n - b.drafted;
+  const aside = Number(b.aside) || 0;   // FIX-73: their drafts are kept out of the list, and the sentence says so
+  const undrafted = b.n - b.drafted - aside;
   const folded = drafts != null && drafts > 0 && drafts < b.drafted;
   const inDrafts = folded ? `${drafts === 1 ? "in the one draft" : `in one of the ${drafts.toLocaleString("en-US")} drafts`} listed, since a draft thanks a person for every gift they gave that day` : null;
-  const tail = !undrafted ? (folded ? `${drafts === 1 ? (b.n === 2 ? "both are" : "all are") : "each is"} ${inDrafts}` : b.n === 1 ? "it has a draft ready" : "each has a draft ready")
-    : undrafted === b.n ? (b.n === 1 ? "it has no draft yet" : "none has a draft yet")
+  const set = aside ? `${aside.toLocaleString("en-US")} ${aside === 1 ? "is" : "are"} left out of the drafts, as a second copy of a gift on a look-alike record or from someone marked do not contact` : null;
+  const rest = b.n - aside;
+  const tail = !rest ? null : !undrafted ? (folded ? `${drafts === 1 ? (rest === 2 ? "both are" : "all are") : "each is"} ${inDrafts}` : rest === 1 ? "it has a draft ready" : "each has a draft ready")
+    : undrafted === rest ? (rest === 1 ? "it has no draft yet" : "none has a draft yet")
     : `${undrafted.toLocaleString("en-US")} ${undrafted === 1 ? "has" : "have"} no draft yet${folded ? `, and the other ${b.drafted.toLocaleString("en-US")} are ${inDrafts}` : ""}`;
-  return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${tail}.`;
+  const said = !set ? tail : !tail ? set : `${set}; of the other ${rest.toLocaleString("en-US")}, ${tail}`;
+  return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${said}.`;
 }
 
 module.exports = { waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };

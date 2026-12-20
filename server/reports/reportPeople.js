@@ -119,6 +119,7 @@ function mount(ctx) {
     const keep = new Set(rows.map(r => r.id));
     return ids.filter(id => keep.has(id));
   }
+  const notMailable = (orgId, ids) => query(`SELECT id, deceased FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND (do_not_contact IS TRUE OR deceased IS TRUE)`, [orgId, ids]);
   async function resolve(orgId, spec, userId) {
     const p = await peopleOf(orgId, spec, userId);
     return { ...p, ids: await live(orgId, p.ids || []) };
@@ -133,6 +134,7 @@ function mount(ctx) {
     if (!spec) return res.status(400).json({ error: "Unknown report." });
     const p = await resolve(req.user.orgId, spec, req.user.userId);
     res.json({ count: p.ids.length, headline: headline(p.ids.length), rowsArePeople: !!p.rowsArePeople, sentence: p.sentence || null,
+      cannotMail: p.ids.length ? (await notMailable(req.user.orgId, p.ids)).length : 0,   // FIX-73: said before Start a mailing, not only after
       cannot: p.cannot || null, capped: !!p.capped, callsMax: CALLS_MAX,
       ...(req.query.ids === "1" ? { ids: p.ids } : {}) });
   }));
@@ -191,6 +193,12 @@ function mount(ctx) {
     if (p.cannot) return res.status(400).json({ error: p.cannot });
     if (!p.ids.length) return res.status(400).json({ error: "Nobody on this report to write to." });
     const orgId = req.user.orgId, a = actor(req);
+    // FIX-73 item 2: someone marked do not contact, or who has died, is left off the mailing, and the answer says how many
+    const off = await notMailable(orgId, p.ids);
+    const died = off.filter(r => r.deceased === true).length, dnc = off.length - died;
+    const skipped = [dnc ? `${dnc} marked do not contact` : null, died ? `${died} marked deceased` : null].filter(Boolean).join(" and ");
+    { const no = new Set(off.map(r => r.id)); p.ids = p.ids.filter(id => !no.has(id)); }
+    if (!p.ids.length) return res.status(400).json({ error: "nobody_to_write_to", sentence: `Nobody on this report can be written to: ${skipped}.` });
     const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     const groupId = newId("grp"), campaignId = newId("cmp");
     const gname = `Mailing: ${spec.label}, ${today} ${groupId.slice(-4)}`.slice(0, 60);
@@ -202,8 +210,8 @@ function mount(ctx) {
                VALUES (?,?,?,'email','','', 'draft', ?::jsonb, 0, 0, ?, ?)`,
       [campaignId, orgId, `${spec.label}: mailing draft`.slice(0, 120), JSON.stringify({ mode: "group", audienceId: groupId }), a.id, a.name]);
     const batchId = await batch(req, "mailing", spec, p.ids.length, { groupId, campaignId });
-    res.status(201).json({ campaignId, groupId, count: p.ids.length,
-      message: `Started a mailing draft to ${p.ids.length} ${p.ids.length === 1 ? "person" : "people"}. Nothing is sent: write it and send it from Email when you are ready.`,
+    res.status(201).json({ campaignId, groupId, count: p.ids.length, skipped: off.length,
+      message: `Started a mailing draft to ${p.ids.length} ${p.ids.length === 1 ? "person" : "people"}.${skipped ? ` Skipped ${skipped}.` : ""} Nothing is sent: write it and send it from Email when you are ready.`,
       undo: { label: "Undo", path: `/report-people/batches/${encodeURIComponent(batchId)}/undo`, method: "POST" } });
   }));
 

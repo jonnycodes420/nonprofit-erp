@@ -3,20 +3,21 @@
 // The profile's "Next move" (GET /insights/donor/:id) and Atlas's brief read it here, so Atlas
 // never says "There is no next step planned for Priya" while her profile shows "Call Priya, ask
 // $5,000". The move is the first card item, by rank, that names the person (insights.js
-// nextMoveFor), never for someone marked deceased, and never a pledge collection for a pledge
+// nextMoveFor), never for someone marked deceased or do not contact, and never a pledge collection for a pledge
 // that is no longer open (PLEDGES-2).
 "use strict";
 const D = require("./insightsData");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
-  const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);   // SAFE-7: an erased person has no next move
+  const [d] = await query("SELECT id, deceased, do_not_contact FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);   // SAFE-7: an erased person has no next move
   if (!d) return { missing: true };
   const got = await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
   if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };
   const r = got.result;
-  let move = d.deceased === true ? null : r.moveOf(d.id);
+  const quiet = d.deceased !== true && d.do_not_contact === true;   // FIX-73 item 2: nobody is told to write to, thank or ask them
+  let move = d.deceased === true || quiet ? null : r.moveOf(d.id);
   if (move && move.item && move.item.pledgeId) {
     // ONE-MOVE-1: a pledge whose person is in the trash drives nobody's move (until the stored answer rebuilds)
     const [live] = await query("SELECT p.status FROM pledges p JOIN donors pd ON pd.id = p.donor_id AND pd.org_id = p.org_id WHERE p.id=? AND p.org_id=? AND pd.deleted_at IS NULL AND pd.erased_at IS NULL", [move.item.pledgeId, orgId]);
@@ -39,6 +40,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   const unit = r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
   const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
+    : quiet ? { doNotContact: true, why: "Marked do not contact: Steward drafts nothing to send them and suggests no thank-you, ask or touch. Keep a note, or give yourself a task." }
     : hold === "check" ? { why: require("../donors/giftConfirm").CHECK_STEP }
     : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name

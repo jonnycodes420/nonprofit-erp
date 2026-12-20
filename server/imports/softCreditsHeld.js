@@ -70,6 +70,9 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
     u.people = u.people.filter(p => !gone.has(p.key));
   }
   out.attached = attached.size; out.setAside = unmatched.length; out.peopleLeftOut = leave.length;
+  // FIX-73 item 5: said in one line on the preview, whatever else the file holds
+  if (unmatched.length) u.softAsideSentence = unmatched.length === 1 ? "1 soft credit has no gift to credit. It wasn't added."
+    : `${unmatched.length.toLocaleString("en-US")} soft credits have no gift to credit. They weren't added.`;
   u.softHeld = out;
   return out;
 }

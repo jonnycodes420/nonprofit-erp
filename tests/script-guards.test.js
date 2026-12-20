@@ -50,6 +50,9 @@ const GUARDED_WRITERS = [
   // and rewraps rows under a rotated key. Dry run by default; --apply writes
   // through writerDbUrl. Jonathan runs it; never at deploy.
   "seal-synced-mail",
+  // FIX-73 — lists second thank-you drafts for one gift and drafts to people marked do not contact. Dry run
+  // by default; --apply sets them aside through writerDbUrl. Jonathan runs it; never at deploy.
+  "fix73-second-thanks",
   // SALES-FIX-1 — lists email-less sales contacts duplicated by the old Update import and
   // contacts left with no organization. Dry run by default; --apply merges through
   // writerDbUrl. Jonathan runs it; never at deploy.

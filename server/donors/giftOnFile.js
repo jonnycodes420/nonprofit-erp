@@ -6,9 +6,10 @@
 // not a refund) is "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?". It asks; she can still record
 // it (confirmOnFile). SAFE-6: asked by server/donors/giftAsks.js, the one step every door a person types a gift
 // into calls; a replay of the same press is never asked.
-// CONNECT-5 item 5: a gift of theirs that came in from a giving source, Stripe or a file, for the same amount and within
-// two days, asks too: "This looks like the $3,000 that came in from PayPal on Dec 10." Whether it looks like it is the
-// rule every source and import uses (server/connections/sameGift.js), so the form never misses one they would ask about.
+// CONNECT-5 item 5: a gift of theirs that came in from a giving source, Stripe or a file asks too. Whether it looks like
+// it is the rule every source and import uses (server/connections/sameGift.js).
+// FIX-73 item 4 (fleet W68, W198): any gift of theirs of that amount within 7 days asks, however it came in, and the
+// question names where it came from: "A $20 gift from Stripe on Dec 18 already exists. Same gift?"
 "use strict";
 const SAME = require("../connections/sameGift");
 
@@ -16,12 +17,10 @@ const SAME = require("../connections/sameGift");
 // "form"): every gift a person types waits on it.
 async function askOnFile(query, { orgId, donorId, cents, date }) {
   if (!donorId || !(cents > 0)) return null;
-  const g = (await SAME.findSameGifts(query, orgId, [{ donorId, amountCents: cents, occurredAt: String(date || "").slice(0, 10) }], { arrived: "form" })).get(0);
+  const g = (await SAME.findSameGifts(query, orgId, [{ donorId, amountCents: cents, occurredAt: String(date || "").slice(0, 10) }], { arrived: "form", days: SAME.FORM_DAY_WINDOW })).get(0);
   if (!g) return null;
-  const at = { error: "already_on_file", code: "already_on_file", giftId: g.id };
-  if (!g.on_file) return { ...at, cameIn: true, donorId: g.donor_id, sentence: `${SAME.cameInSentence(cents, g, date)}.` };
-  const { onFileWords } = await import("../../shared/depositSheet.js");
-  return { ...at, sentence: `${onFileWords(cents, g.donor_name, g.date)}. Record it anyway?` };
+  return { error: "already_on_file", code: "already_on_file", giftId: g.id, donorId: g.donor_id, ...(g.on_file ? {} : { cameIn: true }),
+    sentence: SAME.formSentence(cents, g, date, donorId) };
 }
 
 module.exports = { askOnFile };

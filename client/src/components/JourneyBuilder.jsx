@@ -891,7 +891,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
     // POLISH-6 (W-1107-Atlas-10X): the plural follows the number shown, through countWords ("1 touch over 1 week").
     ? `${touchesWords(draft)} `   // FIX-67: the card's own line (journeyShape.touchesWords), never a count of its own
       + (current && current.autoSteps && current.autoSteps.length
-        ? `${current.autoSteps.length === 1 ? "Step" : "Steps"} ${current.autoSteps.map(x => x + 1).join(" and ")} ${current.autoSteps.length === 1 ? "sends itself" : "send themselves"} on weekday mornings; nothing else is sent without you.`
+        ? current.sendSentence   // FIX-73 item 3: the server's one sentence, with the org's email off said
         : "Nothing is sent without you.")
     : "";
 

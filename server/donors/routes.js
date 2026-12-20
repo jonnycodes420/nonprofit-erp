@@ -860,6 +860,8 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
        req.body.doNotContact === undefined ? null : !!req.body.doNotContact,
        req.params.id, req.user.orgId]
     );
+    // FIX-73 item 2: the gift's open thank-you step and task close with the mark, and open again when it comes off
+    if (req.body.doNotContact !== undefined) await require("./doNotContact").onMark({ run }, { orgId: req.user.orgId, donorId: req.params.id, on: !!req.body.doNotContact, who: actor(req) });
   }
 
   // BUILD-84 P0-4 — an address change is the only other thing that makes a

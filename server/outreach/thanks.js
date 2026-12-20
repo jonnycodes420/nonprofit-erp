@@ -74,6 +74,9 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
       fund: oneFund ? (pub || r.fund_name || null) : null, general: oneFund && !pub && !!genFund && r.fund_id === genFund };
   };
   const voice = draftMod.voiceFrom(samples);
+  // FIX-73 item 1: a person on file twice is said on their draft, with the way to merge; "your first gift" is said once
+  const twins = await require("../../shared/numbers/sameThanks").lookalikes(query, orgId, open.map(r => r.donor_id));
+  const earlier = await require("../../shared/numbers/giftCount").giftsBefore(query, orgId, open.filter(x => require("../../shared/numbers/giftText").saysFirst(x.body)).map(x => x.gift_id));
   // NUMBERS-9 item 6 (W-1125-Finance-T7): the card counted drafts and said nothing of the gifts
   // waiting behind them ("4 thank-yous ready" beside 7 gifts not yet thanked). The backlog is the
   // one definition (shared/numbers/thankBacklog.js); the card says it whenever it differs.
@@ -108,7 +111,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
       amountNote: r.amount_note || (refundLines.get(r.id) || {}).note || null, amountNoteKind: r.amount_note_kind || (refundLines.get(r.id) || {}).kind || null,   // MONEY-2 item 3 / MONEY-3 item 2: what a refund changed
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
       // POLISH-2: signed by whoever is reading the queue, since she sends it.
-      body: draftMod.signThankYou(GT.restateGift(r.body, giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,
+      sameAs: twins.get(r.donor_id) || null,
+      body: draftMod.signThankYou(GT.restateGift(GT.restateFirst(r.body, earlier.get(r.gift_id)), giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,
         person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }) };
   }
 }));
@@ -215,6 +219,11 @@ app.post("/thank-yous/:id/skip", requireAuth, checkWriteAccess, wrap(async (req,
 }));
 // NUMBERS-11 item 1: Skip's Undo. The draft waits again; a draft already sent stays as it is.
 app.post("/thank-yous/:id/unskip", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  // FIX-73 item 1: one gift, one thank-you. While another draft covers one of its gifts, this one stays set aside.
+  const [covered] = await query(`SELECT o.id, o.sent_at FROM thank_you_drafts t JOIN thank_you_drafts o ON o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.id <> t.id AND o.skipped_at IS NULL
+      AND (o.gift_id || COALESCE(o.also_gift_ids, ARRAY[]::text[])) && (t.gift_id || COALESCE(t.also_gift_ids, ARRAY[]::text[]))
+    WHERE t.id=? AND t.org_id=? AND t.skipped_at IS NOT NULL LIMIT 1`, [req.params.id, req.user.orgId]);
+  if (covered) return res.status(409).json({ error: "already_covered", sentence: covered.sent_at ? "Another thank-you for this gift has already been sent, so this one stays set aside." : "Another thank-you in the list already covers this gift, so this one stays set aside." });
   // SAFE-4 item 1: every skip mark goes (Not sending this also archives), so it is back in every list
   const r = await run("UPDATE thank_you_drafts SET skipped_at=NULL, skipped_by=NULL, skipped_by_name=NULL, archived_at=NULL, archived_by=NULL, archived_by_name=NULL WHERE id=? AND org_id=? AND sent_at IS NULL AND skipped_at IS NOT NULL",
     [req.params.id, req.user.orgId]);
@@ -393,7 +402,7 @@ app.get("/acknowledgments/backlog", requireAuth, wrap(async (req, res) => {
     sentence: `${older.toLocaleString("en-US")} of the ${all.n.toLocaleString("en-US")} ${all.n === 1 ? "gift" : "gifts"} waiting to be thanked since ${sinceWords} arrived more than ${days === 1 ? "a day" : days + " days"} ago. An administrator can change the number of days here.`,
     definition: TB.SENTENCE,
     gifts: rows.map(r => ({ id: r.id, amount: Number(r.amount), date: r.date, donorId: r.donor_id, name: r.name, fund: r.fund,
-      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased })),
+      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true })),
   });
 }));
 

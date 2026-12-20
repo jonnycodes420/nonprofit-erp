@@ -222,10 +222,14 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
           {donor.deceased===true&&!(journey&&journey.status==="active")&&<div data-testid="dp-journey-deceased" style={{fontSize:12.5,color:RAIL.dim,lineHeight:1.55}}>
             {firstNameOf(donor.name)} is marked deceased, so no journey starts for them. "Undo: they're not deceased" in the header menu puts this back.
           </div>}
-          {!isReadOnly&&Array.isArray(journeyList)&&donor.deceased!==true&&(
+          {/* FIX-73 item 2 (fleet W219): the same for someone marked do not contact; the engine refuses them too. */}
+          {donor.deceased!==true&&donor.doNotContact===true&&<div data-testid="dp-journey-do-not-contact" style={{fontSize:12.5,color:RAIL.dim,lineHeight:1.55}}>
+            {firstNameOf(donor.name)} is marked do not contact, so no journey starts for them{journey&&journey.status==="active"?" and the one they are in sends them nothing":""}. Take the mark off in Edit to start one.
+          </div>}
+          {!isReadOnly&&Array.isArray(journeyList)&&donor.deceased!==true&&donor.doNotContact!==true&&(
             <div data-testid="dp-rail-add-journey">
               {!(journey&&journey.status==="active")&&<div data-testid="dp-journey-pitch" style={{fontSize:12.5,color:RAIL.dim,lineHeight:1.55,marginBottom:10}}>
-                Plan the next few touches so this person never drifts. Steward puts each step on your Thread the day it's due. Nothing is sent.
+                Plan the next few touches so this person never drifts. Steward puts each step on your Thread the day it's due. Pick one to see whether anything sends.
               </div>}
               {journeySuggest&&!(journey&&journey.status==="active")&&(
                 <div data-testid="dp-journey-suggest" style={{background:RAIL.panel,border:"1px solid "+RAIL.line,borderRadius:10,padding:"11px 12px",marginBottom:10}}>
@@ -289,7 +293,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                         </div>
                       )}
                       {addPreview.anchorNote&&<div data-testid="dp-journey-preview-anchor" style={{fontSize:11.5,color:RAIL.dim,marginTop:5,lineHeight:1.5}}>{addPreview.anchorNote}</div>}
-                      <div style={{fontSize:11.5,color:RAIL.dim,marginTop:7,lineHeight:1.5}}>{addPreview.touches}</div>
+                      <div style={{fontSize:11.5,color:RAIL.dim,marginTop:7,lineHeight:1.5}}>{addPreview.touches} <span data-testid="dp-journey-preview-sends">{addPreview.sendSentence}</span></div>
                       {addPreview.notActive&&(
                         <div data-testid="dp-journey-preview-off" style={{fontSize:11.5,color:T.gold500,marginTop:7,lineHeight:1.5}}>{addPreview.notActive}.</div>
                       )}

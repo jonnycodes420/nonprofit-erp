@@ -171,7 +171,7 @@ async function otherDoors() {
   for (const x of await o.asks()) if (/Hal/.test(x.donorName || "")) await api("POST", `/giving-sources/duplicates/${x.id}/same-gift`, o.tok, {});
   const form = { amount: "3000", date: back(4), type: "cash", askIfOnFile: true };
   const warn = await api("POST", `/donors/${hal.id}/gifts`, o.tok, form);
-  ok("§7 the form asks: it looks like the one that came in from Zeffy", warn.status === 409 && /^This looks like the \$3,000 that came in from Zeffy on /.test(warn.body.sentence || "") && !!warn.body.giftId && (await o.gifts("d.name='Hal Stone'")).length === 1, warn.body);
+  ok("§7 the form asks: it looks like the one that came in from Zeffy", warn.status === 409 && /^A \$3,000 gift from Zeffy on [A-Z][a-z]{2} \d{1,2} already exists\. Same gift\?$/.test(warn.body.sentence || "") && !!warn.body.giftId && (await o.gifts("d.name='Hal Stone'")).length === 1, warn.body);
   const anyway = await api("POST", `/donors/${hal.id}/gifts`, o.tok, { ...form, confirmOnFile: true });
   ok("§7 Save anyway records it", anyway.status === 201 && (await o.gifts("d.name='Hal Stone'")).length === 2, anyway.status);
   const r = await assertSurfacesAgree(o.org, { token: o.tok, soft: true, label: "after a file and the form" });
