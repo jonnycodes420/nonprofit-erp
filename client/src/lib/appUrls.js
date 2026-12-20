@@ -10,7 +10,7 @@
 // drift. JSX-free, so the sidebar, App and any list can import it.
 
 import { FR_PART_TABS, ADDRESS_ALIASES, knownTabId } from "./tabRegistry.js";
-import { fromPublicPages } from "./commsTabs.js";   // COMMS-4
+import { fromPublicPages } from "./fromPublicPages.js";   // COMMS-4
 
 // opts key  <->  query key, for the tabs whose intent is a single value.
 const QUERY_KEYS = [
@@ -165,7 +165,7 @@ export function parseAppUrl(pathname, search, hash) {
   if (tabMatch) {
     const word = decodeURIComponent(tabMatch[1]);
     // COMMS-4: Public pages is part of Communications; its old addresses keep the view and the page they named.
-    if (word === "publicpages") return { tab: "communications", opts: fromPublicPages(qs.get("view"), qs.get("page")), legacy: true };
+    if (word === "publicpages") return { tab: "communications", opts: fromPublicPages(Object.fromEntries(qs)), legacy: true };
     const alias = Object.prototype.hasOwnProperty.call(ADDRESS_ALIASES, word) ? ADDRESS_ALIASES[word] : null;
     if (alias) return { tab: alias.tab, opts: { ...alias.opts, ...(anchor ? { focus: anchor } : {}) }, legacy: true };
     if (!knownTabId(word)) return { tab: "dashboard", opts: {}, legacy: true, unknown: word };

@@ -9,7 +9,7 @@
 // old bookmark, an Atlas link and a click land on the same place.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../main";
-import { apiFetch } from "../../api";
+import { apiFetch, prefetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";
 import { retryImport } from "../../lib/lazyRetry";
 import { urlParam } from "../../lib/appUrls";
@@ -69,11 +69,11 @@ function NewMenu({ isReadOnly, onNavigate }) {
 }
 
 // How many drafts wait on her: the same three lists Drafts to review shows.
-const readDrafts = () => Promise.all([
+const readDrafts = () => (prefetch(["/agent/waiting", "/thank-yous", "/milestone-drafts"]), Promise.all([   // one request (routes/homeBundle.js)
   apiFetch("/agent/waiting").then(w => agentDraftsIn(w).length).catch(() => 0),
   apiFetch("/thank-yous").then(r => ((r && r.drafts) || []).length).catch(() => 0),
   apiFetch("/milestone-drafts").then(r => (Array.isArray(r) ? r.length : 0)).catch(() => 0),
-]).then(a => a.reduce((x, y) => x + y, 0));
+]).then(a => a.reduce((x, y) => x + y, 0)));
 
 function TemplatesTab({ brand, isReadOnly, onNavigate }) {
   const [state, reload] = useRead("/public-pages/templates", ["org"]);

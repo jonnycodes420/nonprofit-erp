@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, lazy, Suspense, Fragment } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
-import { fromPublicPages } from "./lib/commsTabs";   // COMMS-4
+import { fromPublicPages } from "./lib/fromPublicPages";   // COMMS-4
 import { RecordLink } from "./components/RecordLink";
 import { apiFetch, adaptData, getToken, billingErrorMessage, leavingForLogin } from "./api";
 import { downloadFile } from "./lib/downloadLater";   // HOUSE-2: it always says what happened
@@ -403,9 +403,8 @@ function AppShell() {
     // Plans: an old Fundraising link to any of them opens Major Gifts on it.
     // Somebody without the permission goes Home.
     // COMMS-4: Public pages is part of Communications; a move or an address that names it lands on its tab there.
-    const addressed=t;
-    if(t==="publicpages"){t="communications";opts={...fromPublicPages(opts?.view,opts?.page),...(opts?.kind?{kind:opts.kind}:{})};}
     const mgFrom=t;
+    if(t==="publicpages"){t="communications";opts=fromPublicPages(opts);}
     ({tab:t,opts}=routeMajorGifts(t,opts,canMG,mgPlace));   // NAV-2: off the rail, Fundraising → Major gifts
     // GUARD-1: a link to Major Gifts for somebody without it used to land on Home in silence, so
     // Home's "Open the pipeline" did nothing at all. A refused move says so, where she clicked.
@@ -416,7 +415,7 @@ function AppShell() {
     }
     if(t==="dashboard"&&sentFrom&&sentFrom!=="dashboard")sentHome(sentFrom,canMG===false?"not open to this person":"hidden on this plan");   // FIX-68
     // an address that named the old place is replaced by the new one (Back does not return to it)
-    if(how?.fromUrl&&(t!==mgFrom||addressed!==mgFrom))routerNavigate(tabHref(t,opts),{replace:true,state:{internal:true}});
+    if(how?.fromUrl&&t!==mgFrom)routerNavigate(tabHref(t,opts),{replace:true,state:{internal:true}});
     if(t!==tab&&!confirmIfDirty())return;   // BUILD-54 §6 — unsaved-state guard
     setCommsInitialNav(opts?.subtab||null);
     setCommsHighlightDraftId(opts?.highlightDraftId||null);

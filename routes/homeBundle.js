@@ -53,7 +53,7 @@ const HOME_READS = new Set([
   "/journeys", "/auto-send/settings",
   "/people", "/custom-fields/kept-raw", "/org/sending-domain", "/org/voice-samples", "/impact-metrics", "/org/ai-status",
   // PROFILE-SPEED-1: Events, Communications and Finance's first reads (pageReads.js), asked for on the way to the page. All plain GETs.
-  "/events", "/sequences/builder", "/communications/hub", "/communications/made", "/org/hero", "/public-pages", "/public-pages/brand", "/campaigns/templates", "/campaigns/sent",
+  "/events", "/sequences/builder", "/communications/hub", "/communications/made", "/agent/waiting", "/milestone-drafts", "/org/hero", "/public-pages", "/public-pages/brand", "/campaigns/templates", "/campaigns/sent",
   "/finance/accounts", "/finance/summary", "/finance/overview",
   // LEDGER-3: Finance's Post to the books card (a plain GET; it writes nothing).
   "/finance/ledger-post", "/qbo/morning",   // BOOKS-1: the QuickBooks card on Finance

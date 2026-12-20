@@ -52,12 +52,8 @@ export function commsPlace(subtab, { templateId, startKey, audienceId, campaignI
   return (subtab && Object.prototype.hasOwnProperty.call(OLD_SUBTABS, subtab) && OLD_SUBTABS[subtab]) || { tab: "made" };
 }
 
-// The old Public pages address, as Communications' own. `?view=templates&page=<id>` (the page
-// editor's "Change look") keeps its page.
-export function fromPublicPages(view, page) {
-  const tab = view === "templates" ? "templates" : view === "brand" ? "brand" : "made";
-  return { subtab: tab, ...(page ? { page } : {}) };
-}
+// The old Public pages address is lib/fromPublicPages.js: the app's entry reads it on every page, and needs none of the words above.
+export { fromPublicPages } from "./fromPublicPages.js";
 // The panel an inner move of the old Communications belongs to (it moves from a template to a
 // campaign, or from the letters to the drafts), so the tab above it stays the right one.
 export function tabOfPanel(nav) {
