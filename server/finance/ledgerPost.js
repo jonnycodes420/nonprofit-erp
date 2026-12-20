@@ -65,14 +65,14 @@ function mount(ctx) {
     const orgId = req.user.orgId;
     const [org] = await query("SELECT ledger_posting_enabled FROM orgs WHERE id = ?", [orgId]);
     const off = !!org && org.ledger_posting_enabled === false;
-    const { groups, undated } = await groupsFor(query, orgId);
+    const { groups, undated, oldest } = await groupsFor(query, orgId);
     // MONEY-2 item 1: live and undone postings, each with the one state (postingState.js)
     const recent = await PS.recentPostings(query, orgId, { limit: 5 });
     const n = groups.reduce((a, g) => a + g.n, 0), cents = groups.reduce((a, g) => a + g.cents, 0);
     res.json({
       postingOff: off,
       groups: groups.map(g => ({ ...g, amount: g.cents / 100 })),
-      waiting: { n, cents, amount: cents / 100 },
+      waiting: { n, cents, amount: cents / 100, oldest },
       undated: { ...undated, amount: undated.cents / 100 },
       recent: recent.map(b => ({ id: b.id, n: b.gift_count, cents: Number(b.cents), amount: Number(b.cents) / 100, at: b.created_at, by: b.created_by_name,
         words: b.words, undone: b.state.undone, undoneWords: b.state.words })),

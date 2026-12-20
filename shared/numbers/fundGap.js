@@ -23,7 +23,7 @@
 // Staging's Harborlight: $82.13 = four gifts whose donors covered the card fee (the demo seed grossed
 // the gifts up after their rows were written; scripts/ci/seed-demo.js now moves the row with the gift).
 "use strict";
-const { MONEY, LIVE } = require("./money");
+const { MONEY, LIVE, GIVER } = require("./money");
 const { GIFT_FUND_ROWS, LEDGER_FUND_ROWS } = require("./fundLines");
 const { POSTED } = require("./ledgerStatus");
 
@@ -33,7 +33,7 @@ const { POSTED } = require("./ledgerStatus");
 const GAP_ROWS = () => `(
   WITH gl AS (
     SELECT gf.gift_id, COALESCE(gf.fund_id, ?::text) AS fund_id, SUM(ROUND(gf.amount * 100))::bigint AS cents
-      FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      FROM gifts g JOIN ${GIVER("g")} d ON TRUE
       JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id
      WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND ${POSTED("g")}
      GROUP BY 1, 2),

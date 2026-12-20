@@ -158,9 +158,17 @@ async function read(text, { query, orgId }) {
     if (goals.length) hits = goals;
   }
   if (hits.length === 1) return [{ kind: "campaign_ask", id: hits[0].id, of: hits[0].kind, name: hits[0].name, words: text }];
+  if (hits.length > 1) return [{ kind: "campaign_ask", choose: hits.slice(0, 4).map(h => ({ id: h.id, of: h.kind, name: h.name })), said: asked.words, words: text }];
+  // ATLAS-29 item 5: a giving page by that name ("Winter Drive") is on file too, whether or not it has a goal.
+  if (!hits.length) {
+    const pages = await (require("../numbers/screenTotals").screens.givingPageNames || (async () => []))(orgId);
+    const on = matchNamed(asked.words, pages.map(p => ({ ...p, running: p.status === "active" }))).filter(h => h.exact || left || asked.kindSaid);
+    const one = on.length > 1 && on.filter(h => h.running).length === 1 ? on.filter(h => h.running) : on;
+    if (one.length === 1) return [{ kind: "campaign_ask", id: one[0].id, of: "page", name: one[0].name, words: text }];
+    if (one.length) return [{ kind: "campaign_ask", choose: one.slice(0, 4).map(h => ({ id: h.id, of: "page", name: h.name })), said: asked.words, words: text }];
+  }
   // "the year-end goal" with no campaign of that name: Home's goal bar, said as such (rowsSteps home_figure).
   if (left && !hits.length && left.saidGoal) return [{ kind: "home_figure", which: "goal_left", said: asked.words, words: text }];
-  if (hits.length > 1) return [{ kind: "campaign_ask", choose: hits.slice(0, 4).map(h => ({ id: h.id, of: h.kind, name: h.name })), said: asked.words, words: text }];
   if (!asked.kindSaid) return null;   // "how is Margaret doing": not a campaign, and not ours to answer
   return [{ kind: "campaign_ask", none: closest(asked.words, items), said: asked.words, words: text }];
 }
@@ -213,6 +221,7 @@ async function run(st, { query, orgId, get }) {
     return { line: `Did you mean ${join(st.choose.map(c => c.name))}?`,
       answer: { type: "choices", topic: "campaign", options: st.choose.map(c => ({ label: c.name, ask: `How is ${c.name} doing?` })) } };
   }
+  if (st.of === "page") return pageAnswer(st, { orgId });
   if (st.of === "fund") {
     const r = await get("/finance/funds-detail");
     const f = r.status < 300 && r.body && (r.body.funds || []).find(x => x.id === st.id);
@@ -239,8 +248,19 @@ async function run(st, { query, orgId, get }) {
   const cents = f && f.value != null ? Math.round(Number(f.value) * 100) : null;
   const donorsLine = st.brief && cents != null ? await briefDonors(orgId, st) : "";
   return { line: cents == null ? `I couldn't read ${st.name}'s figures just now. Fundraising has it.`
-    : `${st.name} has raised ${dollars(cents)}. It has no goal set, so there's no percent or pace to give.${donorsLine}`,
-    ...(cents == null ? {} : { answer: { type: "figure", topic: "campaign", campaignId: st.id, parts: [{ label: "Raised", cents }], sources: { raised: { key: "goal-raised", params: { campaign: st.id } } } } }), link: { tab: "fundraising" } };
+    : `${st.name} has raised ${dollars(cents)}. It has no goal set, so there's no percent or pace to give.${donorsLine} You can set one in Fundraising, Campaigns.`,
+    ...(cents == null ? {} : { answer: { type: "figure", topic: "campaign", campaignId: st.id, parts: [{ label: "Raised", cents }], sources: { raised: { key: "goal-raised", params: { campaign: st.id } } } } }), link: { tab: "fundraising", section: "campaigns", campaignId: st.id } };
+}
+
+// A giving page as its own cards say it (shared/numbers/pageProgress.js): raised of the goal, or that it has none.
+async function pageAnswer(st, { orgId }) {
+  const p = await require("../numbers/screenTotals").screens.givingPageProgress(orgId, st.id);
+  if (!p) return { line: `I couldn't read ${st.name}'s figures just now. Communications has the page.` };
+  const raised = Math.round(p.raised * 100), goal = Math.round((p.goal || 0) * 100), of = p.basis === "campaign" ? ` It counts toward ${p.campaignName}, so these are that campaign's figures.` : "";
+  const link = { tab: "givingpage", pageId: st.id }, parts = [{ label: "Raised", cents: raised, source: p.raisedSource || null }];
+  if (!goal) return { line: `${st.name} is a giving page with no goal set, so there's no amount left to count. It has raised ${dollars(raised)}.${of} You can set a goal in the page's editor.`, link, answer: { type: "figure", topic: "campaign", parts } };
+  const left = Math.max(0, goal - raised);
+  return { line: `${st.name}, a giving page: ${dollars(raised)} raised of the ${dollars(goal)} goal, ${dollars(left)} left.${of}`, link, answer: { type: "figure", topic: "campaign", parts: [...parts, { label: "Goal", cents: goal }, { label: "Left", cents: left }] } };
 }
 
 async function briefDonors(orgId, st) {
