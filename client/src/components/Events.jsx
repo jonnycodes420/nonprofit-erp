@@ -1492,12 +1492,9 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   const t = EVENT_TYPES[event.event_type] || EVENT_TYPES.other;
   const confirmedCount = event.attendees?.filter(a => a.status === "confirmed").length || 0;
   const attendedCount = event.attendees?.filter(a => a.status === "attended").length || 0;
-  // FIX-73 item 6: Came is 0 until the event's day (shared/numbers/events.js HONEST-8), so a row marked in before it says
-  // "Marked in early", never Attended or "Came, didn't give" under a header that says nobody came.
-  const dayAhead = !event.date_unknown && !!event.date && String(event.date).slice(0, 10) > orgTodayCivil();
+  const dayAhead = !event.date_unknown && !!event.date && String(event.date).slice(0, 10) > orgTodayCivil();   // FIX-73 item 6: Came is 0 until the day (numbers/events.js), so a row marked in before it says "Marked in early"
   const totalCount = event.attendees?.length || 0;
-  // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised),
-  // never amounts typed onto guest rows.
+  // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised), never amounts typed onto guest rows.
   const totalGifts = event.money ? Number(event.money.received) || 0 : 0;
 
   const existingDonorIds = new Set((event.attendees || []).filter(a => a.donor_id).map(a => a.donor_id));

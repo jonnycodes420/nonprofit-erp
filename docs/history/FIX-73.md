@@ -9,7 +9,9 @@ question; a lone soft credit landed as $45; three headers disagreed with their o
    whose every gift is a copy on a look-alike record is now held (`shared/numbers/sameThanks.js`), inside the one rule every list and
    count reads (`thankBacklog.js` OPEN_DRAFT). Nothing is written, so a merge or "They are different people" settles it.
 2. **Do not contact is enforced like deceased:** in the queue's rule, Next move, journeys, thank-you tasks, care steps, sponsor
-   thanks and Start a mailing.
+   thanks and Start a mailing. Setting the mark also closes the gift's open "Send thank-you note" step and task
+   (`server/donors/doNotContact.js`), and taking it off opens them again: the profile said both "suggests no thank-you" and
+   "Next step: Send thank-you note".
 3. **What a journey will send** is one sentence (`server/outreach/journeySendState.js`) read from the org's mail switch, the steps
    set to send themselves, the pause, the time zone, the address and the mailboxes. Both dialogs had it written in by hand.
 4. **The gift form's question** looked at 2 days for a gift from a source and the same day for one typed by hand. It is 7 days for

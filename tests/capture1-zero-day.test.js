@@ -401,7 +401,7 @@ async function reset() {
     await q(`INSERT INTO capture_items (id,org_id,kind,stakes,status,source,batch_id,proposal,created_by,created_by_name)
              VALUES ($1,$2,'check','money','waiting','photo','capb_cap1',$3::jsonb,${sys})`, [id, ORG, JSON.stringify({ amount: { cents, settled: true } })]);
   }
-  const b1 = await api("POST", "/capture/cap1_b_1/confirm", tok, { amountCents: 25000, date: "2026-10-13", donorId: "d_cap1_marg", fundId: "f_cap1_gen", kind: "check" });
+  const b1 = await api("POST", "/capture/cap1_b_1/confirm", tok, { amountCents: 25000, date: "2026-10-13", donorId: "d_cap1_marg", fundId: "f_cap1_gen", kind: "check", confirmOnFile: true });   // FIX-73: a $250 gift of 12 Oct is on file, so the form asks; she says it is another
   ok("§10 the confirm answers with the batch as it now stands: 1 of 2 logged and what is left",
     b1.status === 200 && !!b1.body.batch && /the same as the deposit slip\. 1 of 2 logged, \$75\.00 still to confirm\./.test(b1.body.batch.sentence), b1.body.batch);
   const list10 = await api("GET", "/capture", tok);

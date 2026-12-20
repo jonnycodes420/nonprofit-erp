@@ -76,7 +76,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const voice = draftMod.voiceFrom(samples);
   // FIX-73 item 1: a person on file twice is said on their draft, with the way to merge; "your first gift" is said once
   const twins = await require("../../shared/numbers/sameThanks").lookalikes(query, orgId, open.map(r => r.donor_id));
-  const earlier = await require("./draftGifts").beforeFirst(query, orgId, open);
+  const earlier = await require("../../shared/numbers/giftCount").giftsBefore(query, orgId, open.filter(x => require("../../shared/numbers/giftText").saysFirst(x.body)).map(x => x.gift_id));
   // NUMBERS-9 item 6 (W-1125-Finance-T7): the card counted drafts and said nothing of the gifts
   // waiting behind them ("4 thank-yous ready" beside 7 gifts not yet thanked). The backlog is the
   // one definition (shared/numbers/thankBacklog.js); the card says it whenever it differs.

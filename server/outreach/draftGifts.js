@@ -27,15 +27,4 @@ async function settle(query, orgId, giftIds) {
 // The open draft for the same person's same day is found by queueThankYouDraft's own gift read
 // (server/boot/helpers-2.js), so a gift costs no extra statement (capture1-zero-day's budget).
 
-// FIX-73 item 1: for drafts that say "your first gift", how many counted gifts that person had on or before its day
-// (shared/numbers/giftCount.js giftsUpTo, for many at once): Map gift id -> n. giftText.js restateFirst reads it.
-async function beforeFirst(query, orgId, drafts) {
-  const GT = require("../../shared/numbers/giftText"), { COUNTED } = require("../../shared/numbers/giftCount");
-  const ids = drafts.filter(d => GT.saysFirst(d.body)).map(d => d.gift_id).filter(Boolean);
-  if (!ids.length) return new Map();
-  const rows = await query(`SELECT t.id, COUNT(o.id)::int AS n FROM gifts t JOIN gifts o ON o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.id <> t.id
-       AND o.date IS NOT NULL AND LEFT(o.date, 10) <= LEFT(t.date, 10) AND ${COUNTED("o")} WHERE t.org_id = ? AND t.id = ANY(?::text[]) GROUP BY t.id`, [orgId, ids]);
-  return new Map(rows.map(r => [r.id, Number(r.n)]));
-}
-
-module.exports = { beforeFirst, giftIdsOf, settle, COVERS, COVERS_ANY };
+module.exports = { giftIdsOf, settle, COVERS, COVERS_ANY };

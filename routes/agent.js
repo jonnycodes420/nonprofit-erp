@@ -2485,7 +2485,8 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
       ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC LIMIT 200`, [orgId, await require("./crm").reportHooks.thanksSince(orgId)]);
   // FIX-73: the draft says when the person is on file twice, and "your first gift" is said once (server/outreach/thanks.js)
   const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
-  const earlier = await require("../server/outreach/draftGifts").beforeFirst(query, orgId, ty), GT = require("../shared/numbers/giftText");
+  const GT = require("../shared/numbers/giftText");
+  const earlier = await require("../shared/numbers/giftCount").giftsBefore(query, orgId, ty.filter(t => GT.saysFirst(t.body)).map(t => t.gift_id));
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id, sameAs: twins.get(t.donor_id) || null,
     title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(GT.restateFirst(t.body, earlier.get(t.gift_id))) });
   const tn = await query(
