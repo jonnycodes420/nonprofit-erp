@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/ci/atlas-consistency.js · ATLAS-28 item 4. THE SAME QUESTION, FIVE TIMES, IS ONE ANSWER, AND IT IS THE APP'S.
 //
-// After every staging deploy (ci.yml, staging-walk) this signs in as CI's own walk account, reads seven figures from the
+// After every staging deploy (ci.yml, staging-walk) this signs in as CI's own walk account, reads the figures from the
 // screens that print them, asks Atlas the seven questions directors ask most, five times each, and Ask (Home's box) twice,
 // and fails when an answer's figure is not the screen's, when two runs differ, or when one refuses. The result is the commit
 // status `staging/atlas`, which /ops shows.
@@ -9,7 +9,12 @@
 //   STAGING_API_URL=… STAGING_WALK_EMAIL=… STAGING_WALK_PASSWORD=… node scripts/ci/atlas-consistency.js [--out atlas.json]
 //   --plant lifetime   one answer's figure is changed by a dollar before it is judged: the run must fail (the guard's own proof)
 //
-// It costs nothing: code answers all seven before any model is asked (server/atlas/groundTruth.js). The truth is never read
+// ATLAS-29 item 6 adds where money sits, in each wording the fleet was answered wrongly in, word for word: a fund's balance,
+// every fund's, gifts waiting to post, LYBUNT's one period, a page with no goal, and public Help on two of them. There each
+// wording is a run: however it is asked, the figures are the same, the scope is said, the link is there, and no answer denies
+// what the app shows or calls a balance money in the bank.
+//
+// It costs nothing: code answers all of it before any model is asked (server/atlas/groundTruth.js). The truth is never read
 // from Atlas: Finance's summary and its All gifts figure, the Donors list's count, Reports' gifts figure and
 // Acknowledgments. It is read before and after the asking, so a gift saved meanwhile by another walk is not called a miss:
 // an answer may match either reading.
@@ -38,8 +43,26 @@ function questions(d) {
     ["month", `How much did we raise in ${d.month}?`],
     ["thanks", "How many gifts are waiting to be thanked, and how much are they worth?"],
     ["thank_first", "Who should I thank first?"],
+    ...MONEY,
   ];
 }
+// Each wording as it was asked (Jarvis, 19 to 20 Dec), once per door.
+const MONEY = [
+  ["fund_balance", ["What is the balance of the General Operating fund?", "What is the General Operating fund balance?", "What is the balance on the books of the General Operating fund, after refunds and spending?",
+    "How much money does the General Operating fund have in the bank?", "Open Finance Funds: what does it print as the General Operating fund's Balance on books?"]],
+  ["all_funds", ["What is the balance on the books of all funds combined?"]],
+  ["fund_spent", ["How much has the General Operating fund spent this fiscal year?"]],
+  ["waiting_to_post", ["what's waiting to post?", "How much money is waiting to post across all funds?", "Which gifts are waiting to post, and why have the July 2026 ones not posted yet?", "How much money is in the Waiting bucket in Finance?",
+    "How many gifts have not posted to the books yet?", "Tell me about deposits that have not posted.", "Why is a gift waiting to post?"]],
+  ["lybunt", ["How many donors are LYBUNT, and for what period?", "What period does LYBUNT cover in Steward?", "Is LYBUNT counted by calendar year or fiscal year?"]],
+  ["lapsed_or_lybunt", ["how many donors are lapsed or LYBUNT and for what period"]],
+  ["no_goal", ["How much is left on Winter Drive?", "How much is left to reach the Winter Drive goal?"]],
+  ["help_posting", ["waiting to post", "Why is a gift waiting to post?"], "help"],
+  ["help_saved_report", ["can I delete a saved report", "Can I edit a saved report?", "saved report"], "help"],
+];
+const FUND = "General Operating", PAGE = "Winter Drive";
+// The app shows each of these, so none may be denied; and a balance on the books is never a bank's.
+const DENIES = /\bin the bank\b|\b(?:doesn't|does not|don't|do not|no way to)\s+(?:record|track|keep|show)\b|\bhas no\b[^.]{0,30}\b(?:status|balance)\b|\bcan(?:'t|not)\s+be\s+(?:edited|deleted|posted)\b|\bcouldn't find\b|\byou named calendar years\b/i;
 
 // ── THE APP'S OWN FIGURES, FROM THE SCREENS THAT PRINT THEM ────────────────
 // Each: { say: [strings the answer must hold], count?: { records, people } checks }.
@@ -71,7 +94,27 @@ async function truth(get, d, now) {
     goal: { say: ["$19,750", "$20,000 − $250"] },
     month: { say: [usd(month.cents)] },
     thanks: { say: [num(ack.backlog.n), usd(ack.backlog.cents)] },
+    ...(await moneyTruth(ok)),
     thank_first: most ? { say: [usd(most)], oneOf: [...waiting.values()].filter(w => w.cents === most).map(w => w.name) } : { say: ["Nobody"] },
+  };
+}
+
+// Where money sits, as Finance, Reports and Communications print it. A fund or page this organization doesn't have is left out.
+async function moneyTruth(ok) {
+  const [funds, post, lyb, pages] = await Promise.all([ok("/finance/funds-detail"), ok("/finance/ledger-post"), ok("/reports/lybunt?yearMode=fiscal"), ok("/giving-pages")]);
+  const f = (funds.funds || []).find(x => x.name === FUND), page = (pages.pages || pages).find(p => p.title === PAGE), total = (funds.funds || []).reduce((a, x) => a + x.balanceCents, 0);
+  const day = s => { const [y, m, d] = s.split("-").map(Number); return `${MONTHS[m - 1].slice(0, 3)} ${d}, ${y}`; };
+  const oldest = (post.groups || []).map(g => g.from).sort()[0], years = "on the books, every year", figures = lyb.figures || {};
+  const reports = require("../../shared/populationWords.js").population("lybunt").sentence;
+  const people = { say: [...(figures.people.value ? [num(figures.people.value), usd(Math.round(figures.atStake.value * 100))] : ["Nobody is LYBUNT"]), reports], deny: true };
+  return {
+    ...(f ? { fund_balance: { say: [usd(f.balanceCents), years], link: f.id, deny: true }, fund_spent: { say: ["money out on the books, this fiscal year"], link: f.id, deny: true } } : {}),
+    all_funds: { say: [usd(total), years], link: "funds", deny: true },
+    waiting_to_post: post.waiting.n ? { say: [num(post.waiting.n), usd(post.waiting.cents), `The oldest is dated ${day(oldest)}`], link: "finance", deny: true } : { say: ["Nothing is waiting to post"], deny: true },
+    lybunt: people, lapsed_or_lybunt: people,
+    ...(page && !Number(page.goal_amount) && !page.campaign_id ? { no_goal: { say: [PAGE, "no goal set"], link: page.id, deny: true } } : {}),
+    help_posting: { say: ["recorded in Steward and not on the books yet", "Post to the books"], deny: true },
+    help_saved_report: { say: ["open it under Your saved reports and click \"Delete\""], deny: true },
   };
 }
 
@@ -80,6 +123,8 @@ async function truth(get, d, now) {
 function wrong(topic, a, t) {
   if (!a.text) return "gave no answer";
   if (REFUSED.test(a.text)) return `refused: "${a.text.slice(0, 120)}"`;
+  if (t.deny && DENIES.test(a.text)) return `says "${a.text.match(DENIES)[0]}"`;
+  if (t.link && !String(a.link || "").includes(t.link)) return `doesn't link to ${t.link}`;
   const plain = s => String(s).replace(/(\$[\d,]+)\.00\b/g, "$1"), text = plain(a.text);
   for (const s of t.say) {
     const want = plain(s), bare = /^[−]?\$?[\d,.]+$/.test(want);
@@ -100,6 +145,7 @@ function wrong(topic, a, t) {
 function judge({ runs, before, after }) {
   const problems = [];
   for (const [topic, list] of Object.entries(runs)) {
+    if (!list.length) continue;
     const still = JSON.stringify(before[topic]) === JSON.stringify(after[topic]);
     const bad = list.map(a => (wrong(topic, a, before[topic]) === null ? null : wrong(topic, a, after[topic]))).filter(Boolean);
     if (bad.length) problems.push({ topic, why: `${bad.length} of ${list.length} ${bad[0]}` });
@@ -107,7 +153,7 @@ function judge({ runs, before, after }) {
     const said = new Set(list.map(a => amounts(a.text).join(" ")));
     if (!bad.length && still && said.size > 1) problems.push({ topic, why: `the runs gave ${said.size} different sets of figures` });
   }
-  const topics = Object.keys(runs).length, asked = Object.values(runs).reduce((n, l) => n + l.length, 0);
+  const topics = Object.values(runs).filter(l => l.length).length, asked = Object.values(runs).reduce((n, l) => n + l.length, 0);
   return { ok: !problems.length, problems, line: problems.length ? `${topics - new Set(problems.map(p => p.topic)).size} of ${topics} agree. ${problems.map(p => `${p.topic}: ${p.why}`).join("; ")}` : `${topics} of ${topics} questions agree with the app, ${asked} asks` };
 }
 
@@ -118,9 +164,11 @@ const callerOf = (base, token) => async (method, path, body) => {
   return { status: r.status, body: b };
 };
 async function askOnce(call, door, text) {
+  if (door === "help") { const r = await call("POST", "/support/site/chat", { messages: [{ role: "user", text }] }); return { door, text: r.status < 300 ? String(r.body.text || "") : "", status: r.status }; }
   const r = door === "atlas" ? await call("POST", "/atlas", { text, source: "typed" }) : await call("POST", "/ask", { text });
   if (r.status >= 300) return { door, text: "", status: r.status };
-  return { door, text: door === "atlas" ? ((r.body.request || {}).lines || []).filter(l => ["answer", "refused"].includes(l.kind)).map(l => l.line).join(" ") : String(r.body.sentence || "") };
+  const lines = (r.body.request || {}).lines || [], link = JSON.stringify(door === "atlas" ? lines.map(l => l.link || null) : r.body.steps || []);
+  return { door, link, text: door === "atlas" ? lines.filter(l => ["answer", "refused"].includes(l.kind)).map(l => l.line).join(" ") : String(r.body.sentence || "") };
 }
 async function run({ base, token, runs = RUNS, askRuns = ASK_RUNS, plant = null, now = new Date(), log = () => {} }) {
   const call = callerOf(base, token), get = p => call("GET", p), d = dates(now), qs = questions(d);
@@ -129,14 +177,19 @@ async function run({ base, token, runs = RUNS, askRuns = ASK_RUNS, plant = null,
   for (const [topic] of qs) out[topic] = [];
   const queue = qs.slice(), lane = async () => {
     for (let x = queue.shift(); x; x = queue.shift()) {
+      if (Array.isArray(x[1])) {   // each wording once per door
+        if (!before[x[0]]) { log(`  --  ${x[0]}: nothing by that name on file here, not asked`); continue; }
+        for (const text of x[1]) for (const door of x[2] ? [x[2]] : ["atlas", "ask"]) out[x[0]].push({ ...(await askOnce(call, door, text)), asked: text });
+        continue;
+      }
       for (let i = 0; i < runs; i++) out[x[0]].push(await askOnce(call, "atlas", x[1]));
       for (let i = 0; i < askRuns; i++) out[x[0]].push(await askOnce(call, "ask", x[1]));
     }
   };
   await Promise.all([lane(), lane(), lane()]);
-  if (plant && out[plant]) { const a = out[plant][runs - 1]; a.text = a.text.replace(/\$([\d,]+)/, (_m, n) => `$${num(Number(n.replace(/,/g, "")) + 1)}`); }
+  if (plant && out[plant]) { const a = out[plant][Math.min(runs, out[plant].length) - 1]; a.text = a.text.replace(/\$([\d,]+)/, (_m, n) => `$${num(Number(n.replace(/,/g, "")) + 1)}`); }
   const after = await truth(get, d, now), v = judge({ runs: out, before, after });
-  for (const [topic, text] of qs) log(`${v.problems.some(p => p.topic === topic) ? "FAIL" : "  ok"}  ${topic}: ${text}\n        ${(out[topic][0] || {}).text || "(nothing)"}`);
+  for (const [topic, text] of qs) if (out[topic].length) log(`${v.problems.some(p => p.topic === topic) ? "FAIL" : "  ok"}  ${topic}: ${[].concat(text).join(" | ")}\n        ${(out[topic][0] || {}).text || "(nothing)"}`);
   return { ...v, runs: out };
 }
 
@@ -160,5 +213,5 @@ async function main() {
   process.exit(v.ok ? 0 : 1);
 }
 
-module.exports = { run, judge, wrong, truth, questions, dates, amounts };
+module.exports = { run, judge, wrong, truth, questions, dates, amounts, MONEY };
 if (require.main === module) main();

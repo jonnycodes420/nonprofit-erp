@@ -1,7 +1,7 @@
 {
  "about": "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.",
  "counts": {
-  "help": 208,
+  "help": 209,
   "helpdoc": 130,
   "faq": 16,
   "feature": 40,
@@ -735,6 +735,16 @@
    "id": "help:finance:4",
    "source": "help",
    "title": "Finance",
+   "heading": "Gifts waiting to post, and how to post them",
+   "link": "/help/finance",
+   "route": "/app/finance",
+   "screen": "finance",
+   "text": "Waiting to post means a gift is recorded in Steward and not on the books yet, so it isn't in a fund's balance or in cash on hand. A gift you record by hand posts at once. Imported gifts wait until a person posts them. Gifts from before this fiscal year are history and never post. An organization that posts through its own accounting system has nothing to post here.\nFinance, Overview shows how many gifts are waiting to post and what they add up to. Under \"Post to the books\" they are listed by the deposit they came in with: tick the deposits and post them. A posting can be undone. A waiting gift with no date can't post until you add its date."
+  },
+  {
+   "id": "help:finance:5",
+   "source": "help",
+   "title": "Finance",
    "heading": "Add a fund",
    "link": "/help/finance",
    "route": "/app/finance",
@@ -742,7 +752,7 @@
    "text": "1. Open Funds and click \"+ Add fund\".\n2. Give it a name and description, and tick the restricted box if a donor or grant restricted it.\n3. Click \"Save\"."
   },
   {
-   "id": "help:finance:5",
+   "id": "help:finance:6",
    "source": "help",
    "title": "Finance",
    "heading": "Good to know",
@@ -795,11 +805,11 @@
    "id": "help:reports:4",
    "source": "help",
    "title": "Reports",
-   "heading": "Good to know",
+   "heading": "Change, edit or delete a saved report",
    "link": "/help/reports",
    "route": "/app/reports",
    "screen": "reports",
-   "text": "A saved report cannot be edited or deleted yet; build a new one if you need a change."
+   "text": "To delete a saved report you made, open it under Your saved reports and click \"Delete\". An Undo shows right after, and its scheduled emails stop with it. To change what a saved report shows, click \"Build a report\", set it up the way you want, save it, then delete the old one. A dashboard you saved can be edited in place: open it and click \"Edit tiles\"."
   },
   {
    "id": "help:agent:0",

@@ -88,15 +88,26 @@ async function codeAnswer(req, typed, { query, first = false }) {
     const st = (await CA.read(typed, { query, orgId }).catch(() => null)) || (await CA.readBrief(typed, { query, orgId }).catch(() => null));   // ATLAS-23 item 2
     const one = Array.isArray(st) ? (st.length === 1 ? st[0] : null) : st;
     // A campaign she named and the org has; a missing one is Ask's own "no fund called …".
-    if (one && one.kind === "campaign_ask" && one.id) { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line }; answer = o.answer || null; }
+    if (one && one.kind === "campaign_ask" && one.id) { const o = await CA.run(one, { query, orgId, get }); out = { line: o.line, link: o.link }; answer = o.answer || null; }
   }
   if (!out || !out.line) return null;
   if (/^I couldn't read that just now/.test(out.line)) { if (!truth) return null; out.line = require("./groundTruth").refusal(truth.truth).line; }   // ATLAS-28: the app's figure or a plain refusal, never another reader's guess
   const people = answer && Array.isArray(answer.people) ? answer.people : [];
-  const shape = askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
+  const steps2 = openSteps(out.link);
+  const everyYear = !!truth && ["balance", "post"].includes(truth.truth);   // ATLAS-29: the books, every year: what "this year" means isn't part of it
+  const shape = askShape(out.line, people, { yearWords: everyYear ? "" : await yearSaid(req), question: { text: typed },
     reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason || p.amount || "" })),
-    step: null, atlas: answer ? { type: answer.type, topic: answer.topic || null } : null, followUps: [] });
+    step: null, atlas: answer ? { type: answer.type, topic: answer.topic || null } : null, followUps: [], ...(steps2 ? { steps: steps2 } : {}) });
   return { ...shape, ...opens(shape, answer) };
+}
+
+// ATLAS-29: where the answer lives, as the box's own Open step: a fund's card, the gifts waiting to post, a goal to set.
+function openSteps(link) {
+  const l = link || {}, q = x => encodeURIComponent(x);
+  if (l.tab === "finance" && l.subtab) return [{ kind: "open", label: l.fundId ? "Open the fund" : l.subtab === "funds" ? "Open the funds" : "Open Finance", href: `/app/finance?subtab=${q(l.subtab)}${l.fundId ? `&fund=${q(l.fundId)}` : ""}` }];
+  if (l.tab === "givingpage") return [{ kind: "open", label: "Open the page's editor", href: `/portal-editor?page=${q(l.pageId)}&back=%2Fdashboard` }];
+  if (l.tab === "fundraising" && l.campaignId) return [{ kind: "open", label: "Open the campaign", href: `/app/fundraising?fr=campaigns&campaign=${q(l.campaignId)}` }];
+  return null;
 }
 
 // ATLAS-28: every number opens in this box too. Each amount of the answer that has rows behind it (its part's `source`) is

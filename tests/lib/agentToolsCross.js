@@ -16,9 +16,9 @@ async function runAgentToolsCross({ ok, A, B, tok, get, mark, today }) {
     definitions: [{}], screen: [{}], org: [{}],
     // ATLAS-27: the calculator reads only this turn's figures and her own words, so another org's id or amount is refused.
     // ATLAS-28: every topic, and a goal named as one of org B's. Only words and dates go in; the organization is the token's.
-    ground_truth: [...["lifetime", "erased", "thanks", "thank_first", "goal"].map(topic => ({ topic, from: "", to: "", amount: "", at_least: false, name: "" })),
+    ground_truth: [...["lifetime", "erased", "thanks", "thank_first", "goal", "fund_balance", "waiting_to_post", "lybunt"].map(topic => ({ topic, from: "", to: "", amount: "", at_least: false, name: "" })),
       ...["month", "over"].map(topic => ({ topic, from: "2000-01-01", to: "2099-12-31", amount: "0.01", at_least: true, name: "" })),
-      { topic: "goal", from: "", to: "", amount: "", at_least: false, name: "ZZMARKB" }, { topic: "goal", from: "", to: "", amount: "", at_least: false, name: `fnd_${B}` }],
+      { topic: "goal", from: "", to: "", amount: "", at_least: false, name: "ZZMARKB" }, { topic: "goal", from: "", to: "", amount: "", at_least: false, name: `fnd_${B}` }, { topic: "fund_balance", from: "", to: "", amount: "", at_least: false, name: "ZZMARKB" }, { topic: "fund_balance", from: "", to: "", amount: "", at_least: false, name: `fnd_${B}` }],
     compute: [{ op: "add", a: id, b: "$6,377.89" }, { op: "remaining", a: "f1", b: `fnd_${B}` }],
   };
   ok("agent tools: every tool the model has is probed here", TOOLS.every(t => PROBES[t.name]) && Object.keys(RUN).length === TOOLS.length, TOOLS.map(t => t.name));
