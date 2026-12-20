@@ -81,7 +81,6 @@ const OAuthCallback      = React.lazy(() => import("./pages/OAuthCallback"));
 const ForgotPasswordPage = React.lazy(() => import("./pages/ForgotPasswordPage"));
 const ResetPasswordPage  = React.lazy(() => import("./pages/ResetPasswordPage"));
 const SignedUpPage       = React.lazy(() => import("./pages/SignedUpPage"));
-const FleetReportPage    = React.lazy(() => import("./pages/FleetReportPage"));   // SHIP-2: the fleet posts a walk report
 const TermsPage          = React.lazy(() => import("./pages/TermsPage"));
 const AgreementPage      = React.lazy(() => import("./pages/AgreementPage"));   // ORDER-5: the Customer Agreement, linked from the order
 const NotFoundPage       = React.lazy(() => import("./pages/NotFoundPage"));   // HONEST-5 item 6
@@ -414,8 +413,6 @@ function Root() {
           <Route path="/fundraiser/manage/:token" element={<ManageFundraiser />} />
           <Route path="/admin"             element={<RequireSuperAdmin><AdminDashboard /></RequireSuperAdmin>} />
           <Route path="/ops"               element={<RequireSuperAdmin><OpsPage /></RequireSuperAdmin>} />
-          {/* SHIP-2: no sign-in; the fleet key, typed on the page, is what the API checks. */}
-          <Route path="/fleet/report"      element={<FleetReportPage />} />
           <Route path="/oauth/:provider/callback" element={<OAuthCallback />} />
           <Route path="/forgot-password"  element={<ForgotPasswordPage />} />
           <Route path="/reset-password"   element={<ResetPasswordPage />} />

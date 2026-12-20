@@ -2,13 +2,23 @@
 // to /dashboard signed in and to the home page signed out, so a mistyped link from an email looked
 // like the page had moved. Now an unknown address says so, names the address, and offers one way home:
 // Home when signed in, the home page when not. Four colours: ink on cream, the link in emerald.
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
+
+// SHIP-2: /fleet/report, where the fleet posts a walk report, is drawn from here rather than from
+// a route in main.jsx, so the app's first download (main-*.js, held to 32 KB) carries none of it.
+const FleetReportPage = lazy(() => import("./FleetReportPage"));
+const ROUTED_HERE = { "/fleet/report": FleetReportPage };
 
 const INK = "#0F1A12", CREAM = "#F0EDE6", WHITE = "#FFFFFF", EMERALD = "#0D5C3A";
 
 export default function NotFoundPage({ signedIn = false }) {
   const { pathname } = useLocation();
+  const Page = ROUTED_HERE[pathname.replace(/(.)\/+$/, "$1")];
+  return Page ? <Suspense fallback={null}><Page /></Suspense> : <Unknown pathname={pathname} signedIn={signedIn} />;
+}
+
+function Unknown({ pathname, signedIn }) {
   useEffect(() => {
     const prev = document.title;
     document.title = "Page not found · Steward";

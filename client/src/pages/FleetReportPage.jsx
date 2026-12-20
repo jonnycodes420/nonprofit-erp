@@ -1,4 +1,5 @@
 // SHIP-2 item 2 · /fleet/report: where the fleet posts a walk report from a browser.
+// Drawn by NotFoundPage.jsx (the catch-all's own chunk), so main-*.js stays inside its budget.
 //
 // Plain on purpose: the fleet key (asked once, kept in this tab's sessionStorage only,
 // never in the URL), the commit the walk covered (prefilled with staging's commit, which
@@ -8,6 +9,7 @@
 // verdict, the PASS / PARTLY / FAIL counts and every line it could not read.
 import { useEffect, useRef, useState } from "react";
 import { API } from "../lib/apiBase";
+import { dayWords } from "./ops/leadBits";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const KEY_SLOT = "steward_fleet_key";
@@ -33,10 +35,14 @@ export default function FleetReportPage() {
 
   useEffect(() => {
     document.title = "Post a walk report · Steward";
+    const robots = document.createElement("meta");   // not for search
+    robots.name = "robots"; robots.content = "noindex";
+    document.head.appendChild(robots);
     // The commit staging serves (this API reads staging's /health), not this API's own.
     fetch(`${API}/fleet/staging-commit`, { credentials: "omit" }).then(r => r.json())
       .then(h => { if (SHA_RE.test(h.commit || "")) { setCommit(c => c || h.commit); setCommitFrom({ sha: h.commit, env: h.env || null }); } else setCommitFrom({ sha: null }); })
       .catch(() => setCommitFrom({ sha: null }));
+    return () => robots.remove();
   }, []);
 
   const saveKey = () => { const k = keyDraft.trim(); if (!k) return; try { sessionStorage.setItem(KEY_SLOT, k); } catch { /* private mode: kept in memory */ } setKey(k); setKeyDraft(""); };
@@ -86,7 +92,7 @@ export default function FleetReportPage() {
         : "Staging's commit could not be read; paste it from staging's /health."}</p>
       <label style={label} htmlFor="fleet-text">The report</label>
       <textarea id="fleet-text" data-testid="fleet-text" value={text} onChange={e => { setText(e.target.value); setFileName(""); }} rows={16}
-        placeholder={"# Fleet verification, staging, 2026-12-20\n\nSHIP-2 verdict: PASS — …\n- SHIP-2-F1 · PASS · …"} style={{ ...box, fontFamily: "ui-monospace, monospace", fontSize: 13 }} />
+        placeholder={"# Fleet verification, staging, 2026-12-20\n\nSHIP-2 verdict: PASS: …\n- SHIP-2-F1 · PASS · …"} style={{ ...box, fontFamily: "ui-monospace, monospace", fontSize: 13 }} />
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
         <button type="button" style={btn(false)} onClick={() => pick.current && pick.current.click()}>Or pick a .md file</button>
         <input ref={pick} type="file" accept=".md,text/markdown" aria-label="Report file" style={{ display: "none" }} onChange={e => { takeFile(e.target.files && e.target.files[0]); e.target.value = ""; }} />
@@ -106,7 +112,7 @@ export default function FleetReportPage() {
     {answer && answer.ok ? <section role="status" data-testid="fleet-read" style={{ marginTop: 20, background: WHITE, border: `1px solid ${INK}1F`, borderRadius: 10, padding: "16px 18px" }}>
       <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>{b.unchanged ? "Already posted: nothing changed" : "Posted. This is what Steward read"}</h2>
       <table style={{ borderCollapse: "collapse", fontSize: 14 }}><tbody>
-        <tr><td style={{ padding: "3px 16px 3px 0", fontWeight: 600 }}>Date</td><td data-testid="fleet-read-date">{b.date}</td></tr>
+        <tr><td style={{ padding: "3px 16px 3px 0", fontWeight: 600 }}>Date</td><td data-testid="fleet-read-date">{b.date ? dayWords(b.date) + ", " + b.date.slice(0, 4) : "none named"}</td></tr>
         <tr><td style={{ padding: "3px 16px 3px 0", fontWeight: 600 }}>Commit</td><td data-testid="fleet-read-commit" style={{ fontFamily: "ui-monospace, monospace", fontSize: 13 }}>{b.commit}</td></tr>
         <tr><td style={{ padding: "3px 16px 3px 0", fontWeight: 600 }}>Verdict</td><td><span data-testid="fleet-read-verdict" style={pill(b.verdict)}>{b.verdict}</span></td></tr>
         <tr><td style={{ padding: "3px 16px 3px 0", fontWeight: 600 }}>Lines</td><td data-testid="fleet-read-counts">{b.counts.pass} PASS · {b.counts.partly} PARTLY · {b.counts.fail} FAIL</td></tr>

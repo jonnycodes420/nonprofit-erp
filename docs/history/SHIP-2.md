@@ -16,3 +16,7 @@ into `prod_ships.reason` and ship.yml's `reason` input.
 posts to prod's API about staging's commit; the page's prefill therefore comes from
 `GET /fleet/staging-commit`, not from the page's own /health. A route sweep that fills `:id` with
 a made-up id can't see a leak behind a 404, so the guard asks the report route for a real id.
+The first CI run found the app's first download (main-*.js) 0.06 KB over its 32 KB ceiling with
+one more lazy route in main.jsx, so /fleet/report is drawn by NotFoundPage.jsx (the catch-all's
+own chunk) and main.jsx is unchanged. It also found an em dash in the page's placeholder and a raw
+ISO date on screen; both read as words now.
