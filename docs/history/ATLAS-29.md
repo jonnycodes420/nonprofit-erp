@@ -20,6 +20,10 @@ Jarvis, night of 19 to 20 Dec. Class 1 (one number, one source).
   gifts for one row and read every donor again for each. `money.js GIVER` finds each gift's person by id: the same rows,
   in under half a second where it had been cut off at 20.
 
+- **The check ran out of questions** (found after #856). One run asked 34 in the Ask box, where a person may ask 60 an hour, so a
+  second run in the hour read "10 of 16 agree" with nothing answered wrongly. Each topic's first wording is asked in Ask and
+  every wording in Atlas, so two runs fit, and reaching the limit now says so. The local harness still asks both, every way.
+
 **Known limits:** a fund's balance on a past day is not kept, so a question that names one is left to the agent. The combined
 balance adds the funds; money that names no fund is not in it, as on Finance > Funds.
 
