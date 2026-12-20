@@ -58,8 +58,8 @@ const server = http.createServer((req, res) => {
     if (!books) return send(400, { Fault: { Error: [{ code: "2020", Message: "unknown company" }] } });
     if (m[2] === "query") { const s = u.searchParams.get("query") || ""; state.queries.push({ realm: m[1], s }); return send(200, { QueryResponse: runQuery(books, s) }); }
     if (m[2] === "companyinfo") return send(200, { CompanyInfo: { CompanyName: "Stand-in books" } });
-    const kind = { salesreceipt: "SalesReceipt", deposit: "Deposit", customer: "Customer", item: "Item" }[m[2]];
-    if (req.method === "POST" && kind) { const b = { ...JSON.parse(raw || "{}"), Id: String(state.next++), MetaData: stamp() }; if (kind === "SalesReceipt") b.TotalAmt = b.Line.reduce((n, l) => n + l.Amount, 0); books[kind].push(b); return send(200, { [kind]: b }); }
+    const kind = { salesreceipt: "SalesReceipt", deposit: "Deposit", customer: "Customer", item: "Item", refundreceipt: "RefundReceipt" }[m[2]];
+    if (req.method === "POST" && kind) { const b = { ...JSON.parse(raw || "{}"), Id: String(state.next++), MetaData: stamp() }; if (/Receipt$/.test(kind)) b.TotalAmt = b.Line.reduce((n, l) => n + l.Amount, 0); books[kind].push(b); return send(200, { [kind]: b }); }
     send(400, { Fault: { Error: [{ code: "2020", Message: "unsupported" }] } });
   });
 });

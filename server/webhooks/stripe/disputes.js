@@ -60,6 +60,10 @@ async function disputeEvents(event, res) {
                      SET gift_snapshot=EXCLUDED.gift_snapshot, receipt_id=EXCLUDED.receipt_id, dispute_id=EXCLUDED.dispute_id, created_at=NOW()`,
                   [newId("drev"), orgId, piId, dispute.id, JSON.stringify(g), rcptToVoid?.id || null]).catch(e => console.error("[stripe] reversal snapshot failed:", e.message));
                 await withTransaction(async (client) => {
+                  // QBO-2 item 3: the money went back, so QuickBooks hears of it as a refund (server/qbo/entries.js).
+                  const [back] = await query("SELECT COALESCE(SUM(cents), 0)::int AS cents FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL", [orgId, g.id]);
+                  await require("../../qbo/entries").noteStripeRefund(client, { orgId, giftId: g.id, pi: piId,
+                    totalCents: require("../../money/cents").storedCentsOr0(g.amount) + Number(back.cents), day: today, source: "stripe_dispute" });
                   await runTx(client,
                     `UPDATE receipts SET voided_at=NOW(), void_reason='Gift lost to a Stripe dispute/chargeback', gift_id=NULL
                      WHERE gift_id=$1 AND org_id=$2 AND type='gift' AND voided_at IS NULL`, [g.id, orgId]);
@@ -143,6 +147,8 @@ async function disputeEvents(event, res) {
                 // REDTEAM-2: each column a quoted name, each value bound (server/db/sql.js).
                 const cols = Object.keys(snap).filter(k => snap[k] !== undefined);
                 await run(sql`INSERT INTO gifts (${sql.join(cols.map(k => sql.ident(k)))}) VALUES (${sql.join(cols.map(k => sql`${snap[k]}`))}) ON CONFLICT (id) DO NOTHING`);
+                // QBO-2: the money came back, so it is not a refund any more.
+                await run("UPDATE gift_refund_facts SET reversed_at=NOW() WHERE org_id=$1 AND gift_id=$2 AND source='stripe_dispute' AND reversed_at IS NULL", [orgId, snap.id]);
                 // Re-stamp the ledger through the ONE ledger helper (same as the
                 // online-gift path); idempotent on gift_id.
                 try {

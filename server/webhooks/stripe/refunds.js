@@ -8,6 +8,11 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
+// QBO-2 item 3: the gift row keeps no trace of what came off it, so the refund is kept beside it, in the same transaction
+// (gift_refund_facts). QuickBooks is told from that, once, if the gift had gone there.
+const noteRefund = (client, orgId, g, ch, day) => require("../../qbo/entries").noteStripeRefund(client,
+  { orgId, giftId: g.id, pi: ch.payment_intent, totalCents: ch.amount_refunded || 0, day, source: "stripe_refund" });
+
 function mount(ctx) {
 const {
   orgToday, orgTz, query, recalcDonorSummary, recalcPledgePayment, run, runTx, withAdvisoryLock,
@@ -55,6 +60,7 @@ async function refundEvents(event, res) {
               // idempotent on the Stripe id — but on the same recalc+stamp path).
               await withAdvisoryLock(`gift:${g.id}`, async () => {
               await withTransaction(async (client) => {
+                await noteRefund(client, orgId, g, ch, today);
                 await runTx(client,
                   `UPDATE receipts SET voided_at=NOW(), void_reason='Gift refunded via Stripe', gift_id=NULL
                    WHERE gift_id=$1 AND org_id=$2 AND type='gift' AND voided_at IS NULL`,
@@ -90,6 +96,7 @@ async function refundEvents(event, res) {
               // and PUT/DELETE — serialize the shrink + ledger sync + recalc.
               await withAdvisoryLock(`gift:${g.id}`, async () => {
               await withTransaction(async (client) => {
+                await noteRefund(client, orgId, g, ch, today);
                 await runTx(client,
                   "UPDATE gifts SET amount=$1, cover_fee_amount=LEAST(COALESCE(cover_fee_amount,0), $1) WHERE id=$2 AND org_id=$3",
                   [remaining, g.id, orgId]);

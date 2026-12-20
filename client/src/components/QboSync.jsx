@@ -25,6 +25,7 @@ import QboRead from "./QboRead";
 import { displayDate } from "../../../shared/displayDate.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
+import QboAlsoPending from "./qbo/QboAlsoPending";   // QBO-2: refunds, register sales and voids
 import SyncPreview from "./qbo/SyncPreview";
 import QboChecklist from "./qbo/QboChecklist";   // HONEST-1 item 3
 const NO_FUND_ID = "__none";   // server/qbo/qboSync.js NO_FUND: gifts that name no fund
@@ -127,6 +128,12 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
     catch (e) { setMsg(said(e)); }
     setBusy(""); load();
   };
+  const voidDone = async id => {
+    setBusy("v:" + id); setMsg("");
+    try { const r = await apiFetch("/qbo/skip", { method: "POST", body: JSON.stringify({ giftIds: [id], voided: true }) }); setMsg(r.sentence); }
+    catch (e) { setMsg(said(e)); }
+    setBusy(""); load();
+  };
   const toggleAuto = async () => {
     setBusy("auto"); setMsg("");
     // FIX-34 Q: the line under the title already says whether auto-sync is on,
@@ -140,6 +147,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
   const deposit = lists ? (lists.deposit && lists.deposit.length ? lists.deposit : lists.accounts) : null;
   const expense = lists ? (lists.expense && lists.expense.length ? lists.expense : lists.accounts) : null;
   const classes = lists ? lists.classes || [] : null;
+  const places = lists ? lists.locations || [] : [];
   const mapRow = (part, it) => {
     const v = (m[part] || {})[it.id] || {};
     return (
@@ -150,6 +158,8 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
         <Pick list={classes} value={v.classId} name={v.className} disabled={!can}
           placeholder={classes && !classes.length ? "No classes in this company" : "Class (optional)"}
           onChange={x => setPart(part, it.id, { classId: x ? x.id : null, className: x ? x.name : null })} />
+        {(places.length > 0 || v.locationId) && <Pick list={places} value={v.locationId} name={v.locationName} disabled={!can} placeholder="Location (optional)" testid="qbo-map-location"
+          onChange={x => setPart(part, it.id, { locationId: x ? x.id : null, locationName: x ? x.name : null })} />}
       </div>);
   };
 
@@ -258,6 +268,16 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
           </div>
           <div style={{ ...h, marginTop: 12 }}>Funds</div>
           {(d.funds || []).map(f => mapRow("funds", f))}
+          {(d.saleKinds || []).length > 0 && <div data-testid="qbo-map-kinds">
+            <div style={{ ...h, marginTop: 12 }}>Sales</div>
+            <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, margin: "2px 0 4px" }}>
+              What a ticket, a membership or an item is worth is a sale, not a gift. The rest of what they paid lands with their fund. Until a kind has an account, its money waits in Pending.</div>
+            {d.saleKinds.map(k => mapRow("types", k))}
+            <div style={{ ...h, marginTop: 12 }}>Kinds of gift</div>
+            <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, margin: "2px 0 4px" }}>
+              Only if your books keep them apart. Leave one blank and those gifts follow their campaign, then their fund.</div>
+            {(d.giftKinds || []).map(k => mapRow("types", k))}
+          </div>}
           {(d.campaigns || []).length > 0 && <>
             <div style={{ ...h, marginTop: 12 }}>Campaigns and appeals</div>
             <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, margin: "2px 0 4px" }}>
@@ -281,15 +301,16 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
             <Figure variant="inline" figureKey="qbo-pending" value={p.total.value} kind="money" label={p.total.label}
               definition={p.total.definition} source={p.total.source} />
           </span>
-          {can && p.count > 0 && d.canSync !== false && <button type="button" data-testid="qbo-sync-all" disabled={!!busy || d.demo}
+          {can && p.count + (p.refunds || []).length + ((p.sales || {}).rows || []).length > 0 && d.canSync !== false && <button type="button" data-testid="qbo-sync-all" disabled={!!busy || d.demo}
             style={{ ...btn(true), marginLeft: "auto" }} onClick={() => sync({ all: true })}>
             {p.count > (d.batchSize || 100) ? `Sync all ${p.count}` : "Sync all"}</button>}
         </div>
         <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 2 }}>{p.total.definition}</div>
+        {p.notSent && <div data-testid="qbo-not-sent" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 2 }}>{p.notSent}</div>}
         {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
         {can && p.count > 0 && d.canSync === false && d.mappingGaps && <div data-testid="qbo-sync-needs-mapping"
           style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>Sync waits for the mapping. {d.mappingGaps.sentence}</div>}
-        {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>Nothing is waiting. Every gift since {p.since} is in QuickBooks or skipped.</div>}
+        {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting. Every gift since {displayDate(p.since)} is in QuickBooks or skipped.</div>}
         {p.rows.map(r => (
           <div key={r.giftId} data-testid="qbo-pending-row" style={{ ...row, alignItems: "flex-start" }}>
             <div style={{ flex: "1 1 220px", minWidth: 0 }}>
@@ -309,6 +330,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
             </div>}
           </div>))}
         {p.count > p.shown && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>Showing the first {p.shown}. Sync all sends them in order, a hundred at a time.</div>}
+        <QboAlsoPending p={p} can={can} canSync={d.canSync !== false && !d.demo} busy={!!busy} onSync={id => sync({ giftIds: [id] })} onSkip={id => skip(id)} onDone={voidDone} />
       </div>}
 
       {/* 3 · SENT AND SKIPPED */}

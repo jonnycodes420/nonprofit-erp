@@ -14,33 +14,48 @@ const GP = require("./giftParts");
 const T = require("../../shared/numbers/orgTime");
 const BG = require("../../shared/numbers/booksGifts");
 const { formatCents } = require("../money/cents");
+const EN = require("./entries");
+const PO = require("./payouts");
 const QS = () => require("./qboSync");
 
-const sigOf = (g, items, map) => crypto.createHash("sha256").update(JSON.stringify([
+const sigOf = (g, items, map, deposit = null) => crypto.createHash("sha256").update(JSON.stringify([
   g.id, BG.whole(g.cents), BG.whole(g.fee_cents), String(g.date || "").slice(0, 10), map.mode, map.mode === "deposit" ? g.deposit_ref : null,
   map.depositAccount && map.depositAccount.id, map.mode === "deposit" && map.feeAccount ? map.feeAccount.id : null,
-  items.map(x => [x.landing.accountId, x.landing.classId || null, BG.whole(x.g.cents), BG.whole(x.g.fee_cents)])])).digest("hex").slice(0, 24);
+  items.map(x => [x.landing.accountId, x.landing.classId || null, BG.whole(x.g.cents), BG.whole(x.g.fee_cents)]), ...(deposit ? [deposit] : [])])).digest("hex").slice(0, 24);
 
 // The gifts Sync would look at: all that are pending, or the ones asked for, with the rest of their payout when each
 // payout goes as one deposit.
-async function pendingFor({ orgId, since, map, giftIds = null }) {
+async function pendingFor({ orgId, realmId, since, map, giftIds = null }) {
   const q = QS().pendingRowsSql(orgId, since);
   const all = await query(q.sql, q.args);
+  const money = map.mode === "deposit" ? await PO.load({ orgId, realmId, since, pending: all }) : null;   // names each gift's payout
+  all.money = money;
   if (!giftIds) return all;
   const want = new Set(giftIds.map(String));
   const refs = new Set(map.mode === "deposit" ? all.filter(g => want.has(g.id) && g.deposit_ref).map(g => g.deposit_ref) : []);
-  return all.filter(g => want.has(g.id) || refs.has(g.deposit_ref));
+  return Object.assign(all.filter(g => want.has(g.id) || refs.has(g.deposit_ref)), { money });
 }
 
 // { rows, held, totalCents, sigs }. `rows` are the lines as QuickBooks will hold them; a gift that can't go is in `held`
 // with its sentence and in no total. One gift that can't go holds its whole deposit, as it does on the send.
 // `already` (gift id → sentence): gifts the morning check found in QuickBooks, so sending them would enter them twice.
-function planOf({ map, pending, lines, already = new Map() }) {
+// QBO-2: `refunds` (of gifts already sent) and `sales` (at the register) are rows here too, a refund as minus. In deposit mode
+// `money` (payouts.js load) carries the refunds, since most of them go inside the deposit of the payout they came out of.
+function planOf({ map, pending, lines, already = new Map(), money = null, refunds = null, sales = [] }) {
   const rows = [], held = [], sigs = new Map();
   const hold = (g, sentence) => held.push({ giftId: g.id, name: g.donor_name, cents: BG.whole(g.cents), sentence });
   const placedOf = g => GP.landingsOf(GP.partsOf(g, lines), map, QS().landingFor);
-  const row = (g, x, deposit) => ({ giftId: g.id, name: g.donor_name, date: String(g.date || "").slice(0, 10), kind: "gift", cents: BG.whole(x.g.cents),
+  const row = (g, x, deposit) => ({ giftId: g.id, name: g.donor_name, date: String(g.date || "").slice(0, 10), kind: x.g.revenue ? "sale" : "gift", cents: BG.whole(x.g.cents),
     account: x.landing.accountName || x.landing.accountId, class: x.landing.className || null, deposit });
+  const back = (r, deposit) => r.lines.filter(l => l.cents > 0).forEach(l => rows.push({ giftId: r.giftId || null, name: r.name, date: r.day, kind: r.id.startsWith("sale:") ? "sale" : "refund",
+    cents: r.id.startsWith("sale:") ? l.cents : -l.cents, account: l.accountName || l.accountId, class: l.className || null, deposit }));
+  const alone = list => {
+    for (const r of list) {
+      const why = r.problem || r.waits || (r.rowId && already.get(r.rowId));
+      if (why) held.push({ giftId: r.id, name: r.name, cents: r.id.startsWith("sale:") ? r.cents : -r.cents, sentence: why });
+      else { back(r, null); sigs.set(r.id, EN.sigOf(r, map)); }
+    }
+  };
   if (map.mode !== "deposit") {
     for (const g of pending) {
       if (already.has(g.id)) { hold(g, already.get(g.id)); continue; }
@@ -50,30 +65,30 @@ function planOf({ map, pending, lines, already = new Map() }) {
       sigs.set(g.id, sigOf(g, placed.items, map));
     }
   } else {
-    const byRef = new Map();
-    for (const g of pending) {
-      if (!g.deposit_ref) { hold(g, "Waiting for its payout: a deposit is made when the gift is matched to the payout it arrived in."); continue; }
-      (byRef.get(g.deposit_ref) || byRef.set(g.deposit_ref, []).get(g.deposit_ref)).push(g);
-    }
-    for (const [ref, gifts] of byRef) {
-      if (gifts.some(g => already.has(g.id))) {
-        for (const g of gifts) hold(g, already.get(g.id) || "Held with the rest of its payout: QuickBooks already has another gift in it.");
+    for (const g of pending) if (!g.deposit_ref) hold(g, "Waiting for its payout: a deposit is made when the gift is matched to the payout it arrived in.");
+    const { groups, alone: own } = PO.groupsOf(pending, money);
+    for (const [ref, { gifts, refunds: waiting }] of groups) {
+      const holdAll = (sentence, of = () => null) => { for (const g of gifts) hold(g, of(g) || sentence); for (const r of waiting) held.push({ giftId: r.id, name: r.name, cents: -r.cents, sentence }); };
+      if (gifts.some(g => already.has(g.id))) { holdAll("Held with the rest of its payout: QuickBooks already has another gift in it.", g => already.get(g.id)); continue; }
+      const placed = new Map(gifts.map(g => [g.id, placedOf(g)]));
+      if ([...placed.values()].some(p => !p.ok)) {
+        holdAll("Held with the rest of its payout: another gift in it needs a mapping first.", g => (placed.get(g.id).ok ? null : placed.get(g.id).landing.sentence));
         continue;
       }
-      const placed = gifts.map(g => ({ g, p: placedOf(g) }));
-      if (placed.some(x => !x.p.ok)) {
-        for (const x of placed) hold(x.g, x.p.ok ? "Held with the rest of its payout: another gift in it needs a mapping first." : x.p.landing.sentence);
-        continue;
-      }
-      const items = placed.flatMap(x => x.p.items.map(i => ({ ...i, customerId: "0" })));
-      const built = QS().buildPayoutDeposit(ref, items, { depositAccountId: map.depositAccount.id, feeAccountId: map.feeAccount ? map.feeAccount.id : null });
-      if (!built.ok) { gifts.forEach(g => hold(g, built.sentence)); continue; }
-      for (const x of placed) { x.p.items.forEach(i => rows.push(row(x.g, i, ref))); sigs.set(x.g.id, sigOf(x.g, x.p.items, map)); }
-      for (const l of built.body.Line.slice(items.length))
+      const a = PO.assemble({ ref, gifts, money, map, lines, landingFor: QS().landingFor });
+      const built = a.ok ? QS().buildPayoutDeposit(ref, a.items.map(i => ({ ...i, customerId: "0" })), { depositAccountId: map.depositAccount.id, feeAccountId: map.feeAccount ? map.feeAccount.id : null,
+        refunds: PO.refundLines(a.refunds, () => "0"), otherFeeCents: a.otherFeeCents, bankCents: a.bankCents, day: a.day }) : a;
+      if (!built.ok) { holdAll(built.sentence); continue; }
+      const extra = a.refunds.map(r => [r.key, r.cents]);
+      for (const g of gifts) { const mine = a.sent.get(g.id); mine.forEach(i => rows.push(row(g, i, ref))); sigs.set(g.id, sigOf(g, mine, map, a.bankCents == null ? null : [a.bankCents, a.otherFeeCents, extra])); }
+      a.refunds.forEach(r => back(r, ref));
+      for (const l of built.body.Line.slice(a.items.length + PO.refundLines(a.refunds, () => "0").length))
         rows.push({ giftId: null, name: l.Description, date: built.body.TxnDate, kind: "fee", cents: Math.round(l.Amount * 100),
           account: map.feeAccount.name || map.feeAccount.id, class: null, deposit: ref });
     }
+    alone(own);
   }
+  alone([...(refunds || []), ...sales]);
   return { rows, held, sigs, totalCents: BG.total(rows) };
 }
 
@@ -88,17 +103,25 @@ async function foundInBooks(orgId, realmId, ids) {
 async function previewSync({ orgId, all = false, giftIds = null }) {
   const ready = await QS().readyToSync({ orgId, all, giftIds });
   if (!ready.ok) return ready;
-  const { conn, map } = ready;
-  const pending = await pendingFor({ orgId, since: QS().startDateOf(conn, map), map, giftIds: all ? null : giftIds });
-  const already = all || (giftIds || []).length !== 1 ? await foundInBooks(orgId, String(conn.realm_id), pending.map(g => g.id)) : new Map();
-  const p = planOf({ map, pending, lines: await GP.loadLines(query, orgId, pending), already });
-  const gifts = p.sigs.size, deposits = new Set(p.rows.map(r => r.deposit).filter(Boolean)).size;
+  const { conn, map } = ready, realmId = String(conn.realm_id), since = QS().startDateOf(conn, map), want = all ? null : giftIds.map(String);
+  const read = map.mode === "deposit" ? await PO.refresh(orgId, since) : { ok: true };
+  const pending = await pendingFor({ orgId, realmId, since, map, giftIds: want }), money = pending.money;
+  const asked = list => list.filter(x => !want || want.includes(x.id) || (x.giftId && want.includes(x.giftId)));
+  const refunds = money ? null : asked(await EN.refundsWaiting(orgId, realmId, since)), sales = asked((await EN.salesWaiting(orgId, realmId, since, map)).rows);
+  if (money && want) money.waiting = asked(money.waiting).concat(money.waiting.filter(r => !asked([r]).length && pending.some(g => (money.payouts.get(g.deposit_ref) || { lines: [] }).lines.some(l => l.kind !== "charge" && l.pi === r.pi))));
+  const already = all || (giftIds || []).length !== 1 ? await foundInBooks(orgId, realmId, [...pending.map(g => g.id), ...(refunds || (money ? money.waiting : [])).map(r => r.rowId).filter(Boolean)]) : new Map();
+  const p = planOf({ map, pending, lines: await GP.loadLines(query, orgId, pending), already, money, refunds, sales });
+  const ids = [...p.sigs.keys()], nRefunds = ids.filter(id => id.startsWith("refund:")).length, nSales = ids.filter(id => id.startsWith("sale:")).length;
+  const n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  const gifts = p.sigs.size - nRefunds - nSales, deposits = new Set(p.rows.map(r => r.deposit).filter(Boolean)).size;
   const what = map.mode === "deposit" ? `${deposits} ${deposits === 1 ? "deposit" : "deposits"} holding ${gifts} ${gifts === 1 ? "gift" : "gifts"}`
-    : `${gifts} ${gifts === 1 ? "sales receipt" : "sales receipts"}`;
+    : n(gifts + nSales, "sales receipt");
+  const wrote = [gifts || (nSales && map.mode !== "deposit") ? what : null, nRefunds ? n(nRefunds, "refund receipt") : null].filter(Boolean).join(" and ");
   return { ok: true, mode: map.mode, rows: p.rows.map(r => ({ ...r, words: formatCents(r.cents) })), held: p.held.map(h => ({ ...h, words: formatCents(h.cents) })),
-    totalCents: p.totalCents, total: formatCents(p.totalCents), shown: [...p.sigs].map(([id, sig]) => ({ id, sig })), gifts,
+    totalCents: p.totalCents, total: formatCents(p.totalCents), shown: [...p.sigs].map(([id, sig]) => ({ id, sig })), gifts, refunds: nRefunds, sales: nSales,
+    payoutsNote: read.ok ? null : read.sentence,
     landsIn: map.depositAccount ? map.depositAccount.name || map.depositAccount.id : null,
-    sentence: gifts ? `Steward will write ${what} in QuickBooks, ${formatCents(p.totalCents)} in all. A person QuickBooks doesn't have yet is added there as a customer.`
+    sentence: p.sigs.size ? `Steward will write ${wrote} in QuickBooks, ${formatCents(p.totalCents)} in all. A person QuickBooks doesn't have yet is added there as a customer.`
       : "Nothing here can go to QuickBooks yet." };
 }
 

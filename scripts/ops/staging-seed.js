@@ -159,6 +159,17 @@ async function main() {
     console.log(`[staging] ${WALK} is dressed as ${d.name}: logo, four colors, ${d.photos} photos; ${tidied.length} test titles made readable (nothing else changed).`);
     return;
   }
+  if (argv.includes("--qbo-only")) {   // QBO-2 item 1: switch QuickBooks on for the walk org and map it; nothing else changes
+    const call = async (method, p, token, body) => {
+      const res = await fetch(BASE + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+    const login = await call("POST", "/auth/login", null, { email: CI_WALK_EMAIL, password: PASSWORD });
+    const out = login.status === 200 ? await require("./staging-qbo").seedQbo({ q, api: call, token: login.body.token, org: WALK }) : { ok: false, sentence: `could not sign in (${login.status})` };
+    await client.end();
+    console.log(`[staging] ${WALK}: ${out.sentence}`);
+    process.exit(out.ok ? 0 : 1);
+  }
   console.log(`[staging] ${BASE} is staging, database "${dbName}". Rebuilding.\n`);
 
   // 1. the demo, by its one writer
@@ -184,7 +195,9 @@ async function main() {
   };
 
   // 2. the walk org: people through the app's own routes, each gift through recordGift
+  const qbo = require("./staging-qbo"), signedIn = await qbo.keep(q, WALK);   // QBO-2: one sign-in to Intuit's sandbox outlives a rebuild
   const wt = await freshOrg(WALK, IDENTITY.name, WALK_EMAIL, "Walk Account");
+  await qbo.putBack(q, signedIn);
   await ensureCiWalker(q);
   const dressed = await dressWalkOrg(q, WALK);
   console.log(`[staging] ${WALK}: dressed as ${dressed.name}, ${dressed.photos} photos in its library`);
@@ -200,6 +213,8 @@ async function main() {
   // NAV-2: the walk org keeps all four entries that start off a new org's rail, so the fleet walks what it walked
   await require("../../server/org/navTurnOn").turnOn(q, WALK, require("../../server/org/navTurnOn").NAV2_OFF);
   console.log(`[staging] ${WALK}: ${WALK_PEOPLE.length} people, one gift each, and the walk accounts ${WALK_EMAIL} and ${CI_WALK_EMAIL}`);
+
+  console.log(`[staging] ${WALK}: ${(await qbo.seedQbo({ q, api, token: wt, org: WALK })).sentence}`);
 
   // 2b. GATE-1 item 7: the officer, staff without Major Gifts, for the walk's role checks
   const OFFICER_PASSWORD = env.STAGING_WALK_OFFICER_PASSWORD || "";

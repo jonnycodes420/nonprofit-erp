@@ -38,7 +38,7 @@ Put the common ones in **staging, Shared Variables**, then add the two per-servi
 
 Per service: **`web`** add `STEWARD_PROCESS=web`; **`worker`** add `STEWARD_PROCESS=worker`.
 
-**Leave unset on staging:** `SENTRY_DSN` (or staging errors land in prod's Sentry), `RESEND_WEBHOOK_SECRET`, every `INBOUND_EMAIL_*`, `GOOGLE_*`, `MICROSOFT_*`, `INTUIT_*`, `XERO_*`, `MAILCHIMP_*`, `PAYPAL_*`, `SQUARE_*`, `PORTAL_ASSETS_S3_*` (files go in staging's Postgres), `DEMO_SMTP_HOST/PORT/USER/PASS` (staging drops them anyway), `MIGC_*`, `OPS_GITHUB_TOKEN`, `OPS_SHIP_TOKEN`, `WORKER`, `RESEND_BASE_URL`. No staging variable ever holds a `sk_live_`, `rk_live_` or `pk_live_` key: the boot refuses it.
+**Leave unset on staging:** `SENTRY_DSN` (or staging errors land in prod's Sentry), `RESEND_WEBHOOK_SECRET`, every `INBOUND_EMAIL_*`, `GOOGLE_*`, `MICROSOFT_*`, `XERO_*`, `MAILCHIMP_*`, `PAYPAL_*`, `SQUARE_*`, `PORTAL_ASSETS_S3_*` (files go in staging's Postgres), `DEMO_SMTP_HOST/PORT/USER/PASS` (staging drops them anyway), `MIGC_*`, `OPS_GITHUB_TOKEN`, `OPS_SHIP_TOKEN`, `WORKER`, `RESEND_BASE_URL`. `INTUIT_*` is set, to Intuit's sandbox only (`docs/needs-jonathan/QBO-2.md`). No staging variable ever holds a `sk_live_`, `rk_live_` or `pk_live_` key: the boot refuses it.
 
 ### 3. Railway: a deploy token for staging only (free)
 

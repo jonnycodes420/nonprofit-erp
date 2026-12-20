@@ -75,12 +75,15 @@ function mount(ctx) {
         source: { key: "books-morning", params: { check: last.id, bucket: k } } };
     }
     // Which of Steward's rows can go: exactly the ones Sync has waiting, under its own rule.
-    const only = rows.filter(r => r.bucket === "steward_only" && r.gift_id);
-    const q = QS().pendingRowsSql(orgId, QS().startDateOf(conn, QS().readMapping(conn)), { giftIds: only.map(r => r.gift_id) });
-    const sendable = new Set(only.length ? (await query(q.sql, q.args)).map(g => g.id) : []);
+    const only = rows.filter(r => r.bucket === "steward_only"), theirs = only.map(r => r.gift_id).filter(Boolean);
+    const q = QS().pendingRowsSql(orgId, QS().startDateOf(conn, QS().readMapping(conn)), { giftIds: theirs });
+    const sendable = new Set(theirs.length ? (await query(q.sql, q.args)).map(g => g.id) : []);
+    // QBO-2: and a refund waiting to go, by its own id.
+    if (only.some(r => r.kind === "refund")) (await require("../qbo/entries").refundsWaiting(orgId, realm, QS().startDateOf(conn, QS().readMapping(conn)))).forEach(x => sendable.add(x.id));
+    const idOf = r => r.gift_id || r.line_key;
     const row = r => ({ id: r.id, kind: r.kind, cents: r.cents, words: formatCents(r.cents), day: r.day, name: r.name || (r.kind === "refund" ? "A refund" : "No name in QuickBooks"), customer: r.donor_id ? null : r.name || null,
       donorId: r.donor_id || null, giftId: r.gift_id || null, reason: r.reason,
-      entry: r.txn_type ? MC.ENTITY_WORDS[r.txn_type] || null : null, link: ["Deposit", "SalesReceipt"].includes(r.txn_type) ? QS().txnLink(r.txn_type, r.txn_id) : null });
+      entry: r.txn_type ? MC.ENTITY_WORDS[r.txn_type] || null : null, link: ["Deposit", "SalesReceipt", "RefundReceipt"].includes(r.txn_type) ? QS().txnLink(r.txn_type, r.txn_id) : null });
     const today = orgToday(tz);   // ORG_TZ_SEAM_OK
     const span = last.window_from === last.window_to ? T.civilLocale(last.window_from, { month: "short", day: "numeric" })
       : `${T.civilLocale(last.window_from, { month: "short", day: "numeric" })} to ${T.civilLocale(last.window_to, { month: "short", day: "numeric" })}`;
@@ -93,8 +96,8 @@ function mount(ctx) {
       checked: `Checked at ${when(last.finished_at, tz)}, for ${span} and anything changed or still open since the check before.`,
       leftOut: left.length ? `${left.join("; ")}.` : null, figures,
       qboOnly: rows.filter(r => r.bucket === "qbo_only").map(r => ({ ...row(r), recordable: r.recordable === true })),
-      stewardOnly: only.map(r => ({ ...row(r), sendable: sendable.has(r.gift_id) })),
-      sendIds: [...sendable] });
+      stewardOnly: only.map(r => ({ ...row(r), sendable: sendable.has(idOf(r)) })),
+      sendIds: only.map(idOf).filter(id => sendable.has(id)) });
   }));
 
   async function gate(req, res) {

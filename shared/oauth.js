@@ -233,6 +233,10 @@ export const PROVIDERS = {
 for (const k of Object.keys(PROVIDERS)) { const why = notLiveSentence(k); if (why) PROVIDERS[k].held = why; }
 export const PROVIDER_KEYS = Object.keys(PROVIDERS);
 export const isProvider = k => PROVIDER_KEYS.includes(k);
+// QBO-2 item 1 · THE KEY A WEB ADDRESS MEANS. Intuit sends a person back to the address registered with it, and that address may
+// say "quickbooks", the product's name, where the list here says "intuit". Every sign-in through such an address ended in
+// "unknown provider" after the person had already approved it. Either name is the same connection.
+export const providerKeyOf = k => (isProvider(k) ? k : PROVIDER_KEYS.find(x => PROVIDERS[x].vendor === k) || k);
 // The key the REST of the product stores for this connection.
 export const vendorKeyOf = k => PROVIDERS[k]?.vendor || k;
 

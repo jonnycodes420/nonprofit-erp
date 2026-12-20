@@ -30,6 +30,8 @@ const {
   wrap,
 } = ctx;
 let app = routers.r0;
+require("../qbo/payouts").useStripe(ctx.stripe || null);   // QBO-2 item 4: the one donation client, to read payouts with
+const KINDS = require("../qbo/kinds"), EN = require("../qbo/entries");
 // BOOKS-1: the morning check against QuickBooks, and the list Sync shows before it sends.
 require("./booksMorning").mount(ctx);
 app.use(require("./booksMorning").routers.r0);
@@ -338,13 +340,15 @@ app.get("/qbo", requireAuth, wrap(async (req, res) => {
     connection: c ? { id: c.id, realmId: c.realm_id, signedIn: !!c.credentials_sealed,
       connectedAt: c.created_at, lastSentAt: c.last_sent_at, lastError: c.last_error } : null,
     mapping: { mode: map.mode, startDate: QS.startDateOf(c, map), depositAccount: map.depositAccount,
-      feeAccount: map.feeAccount, funds: map.funds, campaigns: map.campaigns },
+      feeAccount: map.feeAccount, funds: map.funds, campaigns: map.campaigns, types: map.types },
+    // QBO-2 item 2: every kind of income, and whether it needs an account of its own.
+    saleKinds: KINDS.SALE_KINDS.map(k => ({ id: k.key, name: k.label })), giftKinds: KINDS.GIFT_KINDS.map(k => ({ id: k.key, name: k.label })),
     funds: [...funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted === true })),
             { id: QS.NO_FUND, name: "Unrestricted (no fund)", restricted: false }],
     campaigns: campaigns.map(x => ({ id: x.id, name: x.name, type: x.type || null })),
     definition: map.mode === "deposit"
-      ? "Each payout becomes one deposit in QuickBooks, a line per gift on the account its campaign or fund is mapped to, with the processing fee as one negative line. Nothing is sent until somebody presses Sync, and a payout is never sent twice."
-      : "Each gift becomes one sales receipt in QuickBooks, on the account its campaign or fund is mapped to, with the donor as the customer. Nothing is sent until somebody presses Sync, and a gift is never sent twice.",
+      ? "Each payout becomes one deposit in QuickBooks, a line per gift on the account its campaign or fund is mapped to, less its refunds and the processing fee, at exactly what reached the bank. Nothing is sent until somebody presses Sync, and a payout is never sent twice."
+      : "Each gift becomes one sales receipt in QuickBooks, on the account its campaign or fund is mapped to, with the donor as the customer. A refund of one that went becomes one refund receipt. Nothing is sent until somebody presses Sync, and a gift is never sent twice.",
     demoSentence: demo ? "This is the demonstration file's example connection. It shows what would be sent, and sends nothing." : null,
   });
 }));
@@ -361,6 +365,9 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   const since = QS.startDateOf(c, map);
   const q = QS.pendingRowsSql(orgId, since);
   const rows = await query(q.sql, q.args);
+  // QBO-2: what else is waiting, or needs a person, beside the gifts.
+  const realm = c && c.realm_id ? String(c.realm_id) : "";
+  const refunds = await EN.refundsWaiting(orgId, realm, since), sales = await EN.salesWaiting(orgId, realm, since, map), voided = await EN.voids(orgId, realm);
   const totalCents = rows.reduce((t, r) => t + Number(r.cents), 0);
   // MOPUP-3: a split gift lands as its fund lines, each where its own fund maps.
   const GP = require("../qbo/giftParts");
@@ -389,9 +396,15 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   res.json({
     since, mode: map.mode, count: rows.length, shown: shown.length, undated,
     total: { value: totalCents / 100, cents: totalCents, kind: "money", label: "Waiting to go to QuickBooks",
-      definition: `Every gift dated on or after ${since} that has not been sent to QuickBooks or skipped. Real money only: never a sample, a refund, stock or in-kind.`,
+      definition: `Every gift dated on or after ${since} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
       source: { key: "qbo-pending", params: { since } } },
     rows: shown,
+    refunds: refunds.map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, problem: x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed",
+      source: x.rowId ? { key: "one-gift", params: { id: x.rowId } } : null })),
+    sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, 50).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day,
+      problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" })) },
+    voided,
+    notSent: "In-kind gifts and gifts of stock aren't sent: nothing reached the bank. Your bookkeeper enters those.",
     recent: recent.map(r => ({ giftId: r.gift_id, status: r.status, donorName: r.donor_name, date: String(r.date).slice(0, 10),
       amount: Number(r.amount), qboId: r.qbo_id, link: r.status === "synced" ? QS.txnLink(r.txn_type, r.qbo_id) : null,
       at: r.at, by: r.created_by_name || null, source: { key: "one-gift", params: { id: r.gift_id } } })),
@@ -415,9 +428,9 @@ app.put("/qbo/mapping", requireAuth, requireAdmin, checkWriteAccess, wrap(async 
     const out = {};
     for (const [k, v] of Object.entries(obj && typeof obj === "object" ? obj : {})) {
       if (!allowed.has(k) || !v || typeof v !== "object") continue;
-      const accountId = str(v.accountId), classId = str(v.classId);
-      if (!accountId && !classId) continue;
-      out[k] = { accountId, accountName: str(v.accountName), classId, className: str(v.className) };
+      const accountId = str(v.accountId), classId = str(v.classId), locationId = str(v.locationId);
+      if (!accountId && !classId && !locationId) continue;
+      out[k] = { accountId, accountName: str(v.accountName), classId, className: str(v.className), ...(locationId ? { locationId, locationName: str(v.locationName) } : {}) };
     }
     return out;
   };
@@ -430,6 +443,7 @@ app.put("/qbo/mapping", requireAuth, requireAdmin, checkWriteAccess, wrap(async 
     startDate: b.startDate ? String(b.startDate) : prior.startDate,
     depositAccount: acct(b.depositAccount), feeAccount: acct(b.feeAccount),
     funds: pick(b.funds, funds), campaigns: pick(b.campaigns, camps),
+    types: b.types === undefined ? prior.types : pick(b.types, KINDS.ALL),
     items: prior.items, ...(prior.demo ? { demo: true } : {}),
     // FIX-20: the company these account ids belong to.
     realmId: c.realm_id ? String(c.realm_id) : null,
@@ -453,7 +467,7 @@ app.post("/qbo/lists", requireAuth, requireAdmin, wrap(async (req, res) => {
   // The demo has no company to ask: its lists are the names already mapped.
   if (require("../orgs/orgKind").isDemoOrg(org) || map.demo) {
     const accts = new Map(), classes = new Map();
-    for (const m of [...Object.values(map.funds), ...Object.values(map.campaigns)]) {
+    for (const m of [...Object.values(map.funds), ...Object.values(map.campaigns), ...Object.values(map.types)]) {
       if (m.accountId) accts.set(m.accountId, { id: m.accountId, name: m.accountName || m.accountId, type: "Income" });
       if (m.classId) classes.set(m.classId, { id: m.classId, name: m.className || m.classId });
     }
@@ -528,6 +542,17 @@ app.post("/qbo/skip", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
   const c = await qboConnection(orgId);
   const who = actor(req);
   let n = 0;
+  // QBO-2 item 3: "Done in QuickBooks", on something voided here after it was sent.
+  const realm = c && c.realm_id ? String(c.realm_id) : "";
+  if (req.body?.voided === true) {
+    n = await EN.voidDone(orgId, realm, ids, who);
+    return res.json({ ok: true, done: n, sentence: n ? "Marked as done in QuickBooks." : "That was already marked as done." });
+  }
+  const entries = ids.filter(id => /^(refund|sale):/.test(id));
+  if (entries.length && c) {
+    const map = QS.readMapping(c), restore = req.body?.restore === true, k = await EN.skipEntries(orgId, realm, entries, who, map, QS.startDateOf(c, map), restore);
+    if (entries.length === ids.length) return res.json({ ok: true, [restore ? "restored" : "skipped"]: k, sentence: restore ? `${k} back in Pending.` : `${k} skipped. Nothing about ${k === 1 ? "it" : "them"} goes to QuickBooks.` });
+  }
   if (req.body?.restore === true) {
     const r = await run(`DELETE FROM gift_bookkeeping_syncs WHERE org_id=? AND vendor=? AND realm_id=? AND status='skipped' AND gift_id = ANY(?)`,
       [orgId, QS.VENDOR, c && c.realm_id ? String(c.realm_id) : "", mine.map(g => g.id)]);
