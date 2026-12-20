@@ -3,13 +3,13 @@
 // Undoing a large import ran for over an hour and Home said nothing. Each job over 10,000 rows has a card here: its file,
 // how far it is and about how long is left, all worked out on the server (server/imports/bigJobs.js). While one runs the
 // card asks again every few seconds, and nothing else on Home does. When it ends the card says so and every screen hears
-// it (told). Everything running shows, and of what has ended only the newest, until she dismisses it or a day passes: the
+// it (announce). Everything running shows, and of what has ended only the newest, until she dismisses it or a day passes: the
 // bell keeps the rest. It stands above This week's five, where Home opens (the slot is in HomeFirstLook.jsx).
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";
-import { told } from "../../lib/stewardTold";
+import { announce, kindsOfTold } from "../../lib/changes";
 import { T } from "../shared";
 
 const EVERY_MS = 4000, KEY = "steward:big-jobs-dismissed";
@@ -24,7 +24,7 @@ export default function BigJobs({ first, onNavigate }) {
   const was = useRef(running);
   useEffect(() => {
     if (was.current && was.current !== running) {
-      for (const id of was.current.split(",")) if (!running.split(",").includes(id)) { const j = jobs.find(x => x.id === id); told(j ? { import: j.importId } : undefined); }
+      for (const id of was.current.split(",")) if (!running.split(",").includes(id)) { const j = jobs.find(x => x.id === id); announce({ ...kindsOfTold({ import: j ? j.importId : true }), source: "told" }); }
     }
     was.current = running;
     if (!running) return undefined;

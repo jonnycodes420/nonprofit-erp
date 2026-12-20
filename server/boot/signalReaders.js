@@ -3,6 +3,7 @@
 "use strict";
 require("../core/signalReaders");
 require("../pledges/signals");
+require("../imports/bigJobs");   // FIX-71: the jobs running now (server/core/bigJobs.js)
 require("../events/signals");
 require("../volunteers/signals");
 require("../grants/signals");

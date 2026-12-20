@@ -428,7 +428,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await step("recomputing totals", k, recompute.length);
     await TOTALS.recomputeStoredTotals(run, orgId, recompute.slice(k, k + RECOMPUTE_PART)).catch(() => {});
   }
-  await require("../pledges/afterUndo").recalcPledges({ query, run, recalcPledgePayment }, orgId, pledgeIds);
+  await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: pledgeIds });
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the

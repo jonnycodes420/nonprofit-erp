@@ -13,11 +13,12 @@
 // server/core/importPutBack.js; §3 is its own plant. On main all three fail: there is no line, no card and no check.
 "use strict";
 const bcrypt = require("bcryptjs");
+const { testNow } = require("./clock");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const ORG = "org_fix71", NEXT = "org_fix71_next", PASSWORD = "fixseventyone123";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const until = async (f, ms = 60000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) { const r = await f(); if (r) return r; } return null; };
+const until = async (f, ms = 60000) => { for (const end = testNow() + ms; testNow() < end; await sleep(250)) { const r = await f(); if (r) return r; } return null; };
 
 async function freshOrg(id, name, who) {
   const tables = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
@@ -64,7 +65,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const was = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
   const grid = [["First Name", "Last Name", "Email", "Phone", "City", "Tags", "Gift Amount", "Gift Date"]];
   for (let i = 0; i < N; i++) { const k = i % P; grid.push(["Person" + k, "Family" + k, `p${k}@big.test`, `555-020-${String(k).padStart(4, "0")}`, "Ely", "Choir", String(25 + (i * 13) % 475), `202${3 + i % 3}-0${1 + i % 9}-1${i % 9}`]); }
-  const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + Date.now().toString(36) + "0000", background: true };
+  const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + testNow().toString(36) + "0000", background: true };
   const c = await api("POST", "/sheet-import/commit", tok, big), imp = c.body.importId;
   const card = async kind => ((await api("GET", "/import-jobs/big", tok)).body.jobs || []).find(j => j.importId === imp && j.kind === kind);
   const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 90000); return { seen, end }; };

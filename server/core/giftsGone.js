@@ -20,4 +20,10 @@ async function pointing(query, orgId, giftIds) {
 }
 async function letGo(x, orgId, giftIds) { load(); for (const h of HOLDERS) await h.letGo(x, orgId, giftIds); }
 
-module.exports = { register, pointing, letGo };
+// FIX-71: the gifts are gone (an undo took them). Each product works out again what they had paid, a batch at a time.
+//   x: { query, run, recalcPledgePayment }   rows: { pledges: [id] }, what those gifts were payments on
+async function afterGone(x, orgId, rows) { load(); for (const h of HOLDERS) if (h.afterGone && (rows[h.kind] || []).length) await h.afterGone(x, orgId, rows[h.kind]); }
+// Which of these pledges still hold a gift: the gifts are Core's to read.
+const stillPaid = async (query, orgId, pledgeIds) => new Set((await query("SELECT DISTINCT pledge_id FROM gifts WHERE org_id = ? AND pledge_id = ANY(?::text[])", [orgId, pledgeIds])).map(r => r.pledge_id));
+
+module.exports = { register, pointing, letGo, afterGone, stillPaid };

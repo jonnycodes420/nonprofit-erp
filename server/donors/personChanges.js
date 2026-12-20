@@ -123,7 +123,7 @@ const IMPORT_ID = /\/(?:sheet-)?imports?\/([A-Za-z0-9_-]+)/;
 const importIdOf = r => { const a = parsed(r.after_fields); return (a && typeof a === "object" && a.importId) || (String(r.request_path || "").match(IMPORT_ID) || [])[1] || null; };
 async function importNamesOf(query, orgId, rows) {
   const ids = [...new Set(rows.map(importIdOf).filter(Boolean))];
-  return new Map((ids.length ? await query("SELECT id, name FROM imports WHERE org_id = ? AND id = ANY(?)", [orgId, ids]) : []).map(i => [i.id, i.name]));
+  return require("../core/bigJobs").fileNames(query, orgId, ids);
 }
 
 module.exports = { importIdOf, changesOf, intoHistory, doorsOf, importNamesOf, sentence, plain, wordOf, WORDS, NOT_KEPT, MARK };

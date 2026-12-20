@@ -69,7 +69,7 @@ async function serve({ req, res, orgId, key, today }) {
   stats.stale++;
   // FIX-71: every batch of a big import makes the stored answer old again, so the note stood for the whole import and said
   // only "something changed". While one runs (or is being undone) it says that.
-  const busy = await require("../imports/bigJobs").runningNow(query, orgId);
+  const busy = await require("../core/bigJobs").runningNow(query, orgId);
   return send(withNote(row.body, row, busy), "stale");
 }
 

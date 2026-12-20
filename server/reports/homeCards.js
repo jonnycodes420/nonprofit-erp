@@ -190,7 +190,7 @@ function mount(app, deps) {
       safe(retention(deps, orgId), "retention"),
       safe(connections(deps, orgId), "connections"),
       safe(todayMeetings(query, orgId, req.user.userId, tz, today), "today"),
-      safe(require("../imports/bigJobs").bigJobs(query, orgId), "jobs"),   // FIX-71: a big import or undo, running or just ended
+      safe(require("../core/bigJobs").bigJobs(query, orgId), "jobs"),   // FIX-71: a big import or undo, running or just ended
     ]);
     res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [] });
   }));

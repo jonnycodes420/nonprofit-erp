@@ -8,6 +8,7 @@
 // THE ESTIMATE IS WORKED OUT, NOT GUESSED: how long this job has taken for what it has done, over what is left. It is not
 // said until a twentieth of the work and ten seconds are behind it, and then always as "about".
 "use strict";
+const CORE = require("../core/bigJobs");   // the screens ask there; this file answers (registered at the end)
 
 const BIG_ROWS = 10000;
 const SHOWN_HOURS = 24;                 // a finished one stays on Home this long
@@ -46,20 +47,21 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS } = {}) {
     query(`SELECT id, file_name, rows, status, done, total, error, started_at, finished_at, created_by_name, result -> 'body' -> 'headline' ->> 'sentence' AS said,
                   (updated_at < NOW() - (? * interval '1 millisecond')) AS quiet
              FROM sheet_import_jobs WHERE org_id = ? AND rows > ? AND (status = 'running' OR finished_at > NOW() - (? * interval '1 hour')) ORDER BY started_at DESC LIMIT 10`, [QUIET_MS, orgId, BIG_ROWS, hours]),
-    query(`SELECT i.id, COALESCE(i.source_filename, i.name) AS file_name, i.undo_state, i.reversed_at, i.reversed_by, q.status AS queue, q.last_error
-             FROM imports i LEFT JOIN job_queue q ON q.id = i.undo_state ->> 'jobId'
+    query(`SELECT i.id, COALESCE(i.source_filename, i.name) AS file_name, i.undo_state, i.reversed_at, i.reversed_by
+             FROM imports i
             WHERE i.org_id = ? AND COALESCE((i.undo_state ->> 'size')::int, 0) > ?
               AND (i.reversed_at IS NULL OR i.reversed_at > NOW() - (? * interval '1 hour')) ORDER BY i.committed_at DESC LIMIT 10`, [orgId, BIG_ROWS, hours]),
   ]);
   const out = ins.map(j => view({ id: j.id, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
     from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at, result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name }));
+  const queue = await CORE.queued(query, undos.map(i => obj(i.undo_state).jobId).filter(Boolean));
   for (const i of undos) {
-    const st = obj(i.undo_state), o = st.overall || {};
-    const status = i.reversed_at && st.status !== "running" ? "done" : st.status === "failed" || i.queue === "dead" ? "failed" : "running";
+    const st = obj(i.undo_state), o = st.overall || {}, q = queue.get(st.jobId) || {};
+    const status = i.reversed_at && st.status !== "running" ? "done" : st.status === "failed" || q.status === "dead" ? "failed" : "running";
     const at = st.queuedAt || st.startedAt || i.reversed_at;
     if (status === "failed" && st.endedAt && Date.now() - new Date(st.endedAt) > hours * 3600e3) continue;
     out.push(view({ id: i.id, kind: "undo", file: i.file_name, rows: Number(st.size), status, done: Number(o.done) || 0, total: Number(o.total) || 0, from: o.from || { at, done: 0 }, startedAt: at,
-      endedAt: i.reversed_at, result: st.result && st.result.sentence, error: st.error || i.last_error, who: i.reversed_by }));
+      endedAt: i.reversed_at, result: st.result && st.result.sentence, error: st.error || q.last_error, who: i.reversed_by }));
   }
   return out.sort((a, b) => (b.status === "running") - (a.status === "running") || new Date(b.startedAt) - new Date(a.startedAt));
 }
@@ -86,7 +88,7 @@ const bellLines = async (query, orgId) => (await bigJobs(query, orgId, { hours: 
 async function tellStarter({ query, notifyUserOnce, appUrl }, orgId, jobId, userId) {
   const j = (await bigJobs(query, orgId)).find(x => x.id === jobId && x.status !== "running");
   if (!j || !userId || String(userId).startsWith("system:")) return { sent: false, reason: "nothing_to_tell" };
-  const [[org], [u]] = await Promise.all([query("SELECT * FROM orgs WHERE id = ?", [orgId]), query("SELECT id, email FROM users WHERE id = ? AND org_id = ?", [userId, orgId])]);
+  const { org, user: u } = await CORE.starter(query, orgId, userId);
   if (!org || !u) return { sent: false, reason: "no_recipient" };
   return notifyUserOnce({ org, userId: u.id, email: u.email, eventKey: `bigjob:${j.id}:${j.status}`, channel: "import", prefKind: null, subject: j.title,
     bodyHtml: `<p><strong>${esc(j.title)}.</strong></p><p>${esc(j.sentence)}</p><p><a href="${appUrl}/settings?section=imports&import=${encodeURIComponent(j.importId)}">Open the import</a></p>` });
@@ -109,4 +111,8 @@ function mount(app, { query, requireAuth, wrap }) {
   app.get("/import-jobs/big", requireAuth, wrap(async (req, res) => res.json({ jobs: await bigJobs(query, req.user.orgId) })));
 }
 
+// An import's file, by its id.
+const fileNames = async (query, orgId, ids) => new Map((ids.length ? await query("SELECT id, name FROM imports WHERE org_id = ? AND id = ANY(?)", [orgId, ids]) : []).map(i => [i.id, i.name]));
+
+CORE.register({ bigJobs, bellLines, runningNow, fileNames });
 module.exports = { runningNow, BIG_ROWS, undoTakes, bigJobs, bellLines, tellStarter, undoProgress, minutesLeft, leftWords, mount };
