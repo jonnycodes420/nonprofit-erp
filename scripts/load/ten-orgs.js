@@ -4,7 +4,7 @@
 //   node scripts/load/ten-orgs.js seed [--fresh]   # 10 orgs of made-up people
 //   node scripts/load/ten-orgs.js run              # 20 users, 7 minutes, the table
 //
-// seed: orgs of 1k, 2k, 5k x4, 10k x2, 15k and 25k people, with gifts, calls,
+// seed: orgs of 1k, 2.5k (the staging walk org's shape: 10,000 gifts), 5k x4, 10k x2, 15k and 30k people, with gifts, calls,
 // tasks, journeys, scores and rhythms, every value a hash of the row number
 // (scripts/load/seed-many.js seedOrg, the same generator SCALE-1 uses).
 // run: USERS (20) simulated staff, two per org, for DURATION seconds (420; SPEED-4),
@@ -32,11 +32,12 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + "/") || !/@(localhost|
   console.error("Refusing: BASE and DATABASE_URL must both be loopback."); process.exit(1);
 }
 const MODE = process.argv[2];
-const SIZES = [1000, 2000, 5000, 5000, 5000, 5000, 10000, 10000, 15000, 25000];
+// SPEED-5: the second is the staging walk org's shape (2,500 people, 10,000 gifts), the last the largest org budgeted for (30,000).
+const SIZES = [1000, 2500, 5000, 5000, 5000, 5000, 10000, 10000, 15000, 30000];
 const ORGS = SIZES.map((donors, i) => {
   const n = String(i + 1).padStart(2, "0");
   return { n: 900 + i, tier: "ten", id: `org_ten${n}`, slug: `ten${n}`, name: `Ten Orgs ${n}`, donors,
-    gifts: donors * 6, interactions: donors * 3, tasks: Math.round(donors / 25), subs: Math.round(donors / 100), users: 2 };
+    gifts: donors === 2500 ? 10000 : donors * 6, interactions: donors * 3, tasks: Math.round(donors / 25), subs: Math.round(donors / 100), users: 2 };
 });
 const WHO = "system:load/ten-orgs";
 const R = (i, salt) => `((hashint8((${i})::bigint * 7919 + ${salt}) & 2147483647)::float8 / 2147483648.0)`;
@@ -164,6 +165,14 @@ const STORED_REPORTS = ["retention", "annual", "sybunt", "three-year", "year-ove
 const pick = (arr, r) => arr[Math.floor(r() * arr.length)];
 const routeOf = (path) => (/\/bundle\?/.test(path) ? path.split("?")[0] + (path.includes(encodeURIComponent("/status")) ? " (above the fold)" : " (below the fold)") : path.split("?")[0]).replace(/\/org_ten\d+_[a-z]+\d+/g, "/:id").replace(/\/(d|g|i|t)_[0-9a-f]{8,}/g, "/:id");
 
+async function signIn(o) {
+  const r = await fetch(`${BASE}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: `admin@${o.slug}.load`, password: "loadtest1234" }) });
+  const j = await r.json();
+  if (!j.token) throw new Error(`sign-in failed for ${o.slug}: ${JSON.stringify(j).slice(0, 200)}`);
+  return j.token;
+}
+
 async function run() {
   const USERS = Number(process.env.USERS || 20);
   const DURATION = Number(process.env.DURATION || 420) * 1000;
@@ -206,13 +215,7 @@ async function run() {
   if (!pool.length) throw new Error(`ONLY_ORG ${process.env.ONLY_ORG} is not one of the ten orgs`);
   for (let u = 0; u < USERS; u++) {
     const o = pool[u % pool.length];
-    if (!signedIn.has(o.id)) {
-      const r = await fetch(`${BASE}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: `admin@${o.slug}.load`, password: "loadtest1234" }) });
-      const j = await r.json();
-      if (!j.token) throw new Error(`sign-in failed for ${o.slug}: ${JSON.stringify(j).slice(0, 200)}`);
-      signedIn.set(o.id, j.token);
-    }
+    if (!signedIn.has(o.id)) signedIn.set(o.id, await signIn(o));
     tokens.push({ tok: signedIn.get(o.id), o });
   }
   const today = new Date().toISOString().slice(0, 10);
@@ -228,6 +231,7 @@ async function run() {
     console.log(`warmed ${STORED_REPORTS.length} stored reports in ${signedIn.size} orgs in ${((Date.now() - t0) / 1000).toFixed(1)}s (untimed)`);
   }
   const sampler = require("./poolSampler").startPoolSampler(BASE);   // PROFILE-SPEED-1: how full the pool got
+  const budgets = await budgetLeg(async o => signedIn.get(o.id) || signIn(o));   // SPEED-5: before the twenty users, on its own
   const until = Date.now() + DURATION;
   // SPEED-4: the reports turn weighs 9, not 1, and the run is 420 s, not 300, so
 // each of the 21 reports gets 30 or more calls while every other turn keeps the
@@ -262,15 +266,49 @@ const MIX = [["home", 3], ["donors", 3], ["filter", 2], ["search", 2], ["profile
   const lim = (h) => (h.pool && h.pool.limits) || {};
   const checkoutTimeouts = (lim(health1).checkoutTimeouts || 0) - (lim(health0).checkoutTimeouts || 0);
   const poolSeen = await sampler.stop();
-  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored });
+  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets });
 }
 
 const RETENTION_BAR_MS = 800;
+// SPEED-5 · FOUR BUDGETS, each p95, held in the twenty-user run AND at the two sizes named in BUDGET_SIZES: what a director
+// waits for while saving checks one by one (a save, the list, its counts, gifts by fund). docs/decisions/tests-and-ci.md.
+const BUDGETS = { "POST /donors/:id/gifts": 800, "GET /donors": 800, "GET /donors/counts": 500, "GET /reports/by-group": 500 };
+const BUDGET_SIZES = [2500, 30000];
+// The Donors page's own first ask: 50 rows and the view's counts, on the view it opens on (client/src/components/Donors.jsx dirQuery).
+const LIST_ASK = "/donors?role=auto&limit=50&offset=0&roleCounts=1";
+const over = (route, p95, budget, n, where) => `${route}${where} p95 ${p95} ms is ${p95 - budget} ms over its ${budget} ms budget, n=${n}`;
+
+// One person in each of the two orgs, side by side: save a gift, then open Donors (the list and its counts together) and
+// Gifts by fund. Every read follows a save, so each one is the first look after a change and none is a lucky stored answer.
+async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)) {
+  const out = [];
+  const today = new Date().toISOString().slice(0, 10);
+  await Promise.all(ORGS.filter(o => BUDGET_SIZES.includes(o.donors)).map(async o => {
+    const ms = new Map(Object.keys(BUDGETS).map(k => [k, []])), bad = [];
+    const tok = await tokOf(o);
+    const call = async (method, path, body) => {
+      const t0 = performance.now();
+      const r = await fetch(BASE + path, { method, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) }).catch(() => null);
+      if (r) await r.arrayBuffer();
+      const route = `${method} ${routeOf(path)}`;
+      ms.get(route).push(performance.now() - t0);
+      if (!r || r.status >= 400) bad.push(`${route} answered ${r ? r.status : "nothing"}`);
+    };
+    for (let i = 0; i < rounds; i++) {
+      await call("POST", `/donors/${o.id}_d${1 + (i * 7919) % o.donors}/gifts`, { amount: 31 + i, date: today, type: "cash", payment_method: "check", askIfOnFile: true, confirmOnFile: true });
+      await Promise.all([call("GET", LIST_ASK), call("GET", "/donors/counts")]);
+      await call("GET", "/reports/by-group?groupBy=funds&yearMode=fiscal");
+    }
+    for (const [route, a] of ms) out.push({ donors: o.donors, route, count: a.length, p50: Math.round(pct(a, 50)), p95: Math.round(pct(a, 95)), max: Math.round(Math.max(...a)), budget: BUDGETS[route], bad: bad.filter(b => b.startsWith(route)).length });
+  }));
+  return out.sort((a, b) => a.donors - b.donors);
+}
 // SPEED-4: under this many calls a p95 is one of the slowest few calls, not a
 // percentile, so the route is "too few to judge" rather than a pass or a miss.
 const JUDGE_MIN = 20;
 const pct = (arr, p) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)]; };
-function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null }) {
+function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [] }) {
   const rows = [...stats].map(([route, ms]) => ({ route, count: ms.length, p50: Math.round(pct(ms, 50)), p95: Math.round(pct(ms, 95)), max: Math.round(Math.max(...ms)), fivexx: fivexx.get(route) || 0,
     stored: storedHits ? storedHits.get(route) || 0 : null, judged: ms.length >= JUDGE_MIN }))
     .sort((a, b) => b.p95 - a.p95);
@@ -284,6 +322,12 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   }
   // SCALE-3: retention's own bar is tighter, 800 ms, so it has room under the 1 s.
   for (const r of rows) if (r.judged && r.route === "GET /reports/retention" && r.p95 >= RETENTION_BAR_MS && r.p95 < 1000) misses.push(`${r.route} p95 ${r.p95} ms (its bar is ${RETENTION_BAR_MS} ms), n=${r.count}`);
+  // SPEED-5: the four budgets, in the run above and at each size on its own.
+  for (const r of rows) if (r.judged && BUDGETS[r.route] && r.p95 >= BUDGETS[r.route] && r.p95 < 1000) misses.push(over(r.route, r.p95, BUDGETS[r.route], r.count, ""));
+  for (const b of budgets) {
+    if (b.p95 >= b.budget) misses.push(over(b.route, b.p95, b.budget, b.count, ` at ${b.donors.toLocaleString("en-US")} donors`));
+    if (b.bad) misses.push(`${b.route} at ${b.donors.toLocaleString("en-US")} donors was refused or failed ${b.bad} times`);
+  }
   if (profile.p95 >= 1500) misses.push(`profile open p95 ${profile.p95} ms, n=${profile.count}`);
   if (checkoutTimeouts) misses.push(`${checkoutTimeouts} waits for a connection gave up`);
   const pass = misses.length === 0;
@@ -294,6 +338,8 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
     ...rows.map(r => `| ${r.route} | ${r.p50} | ${r.p95}${r.judged ? "" : " (too few to judge)"} | ${r.count} | ${r.max} | ${r.fivexx} | ${storedCell(r)} |`),
     `| **profile open (all its requests)** | ${profile.p50} | ${profile.p95} | ${profile.count} | ${profile.max} | | |`, "",
     `Connection waits that gave up: ${checkoutTimeouts}. Slowest single request: ${slowest.route} ${Math.round(slowest.ms)} ms.`,
+    ...(budgets.length ? ["", "| SPEED-5 budget | donors | p50 ms | p95 ms | budget ms | n | max ms |", "|---|---:|---:|---:|---:|---:|---:|",
+      ...budgets.map(b => `| ${b.route} | ${b.donors} | ${b.p50} | ${b.p95} | ${b.budget} | ${b.count} | ${b.max} |`), ""] : []),
     ...(pool && pool.samples ? [`Pool (PROFILE-SPEED-1, ${pool.samples} samples): most in use at once ${pool.peak} of ${pool.max} (${pool.peakPct}%); at 70% or more ${pool.pctAt70}% of the time, full ${pool.pctAtFull}%.` +
       (pool.perRequestPeak != null ? ` Most one request held: ${pool.perRequestPeak} (cap ${pool.perRequestMax}).` : "")] : []),
     ...(liveOfStored && liveOfStored.size ? [`Stored reports computed on the request (not from the store): ${[...liveOfStored].map(([k, ms]) => `${k} ${ms.length}, slowest ${Math.round(Math.max(...ms))} ms`).join("; ")}.`] : []),
@@ -303,14 +349,20 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   const md = lines.join("\n");
   console.log(md);
   const out = { at: new Date().toISOString(), pass, users: USERS, seconds: Math.round(DURATION / 1000), thinkMs: THINK_MS, rows, profile, checkoutTimeouts, tooFew, judgeMin: JUDGE_MIN,
-    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, misses };
+    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses };
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(out, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
   return out;
 }
 
-module.exports = { ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, extras };
+// SPEED-5: the two sizes alone, under a minute: node scripts/load/ten-orgs.js budgets
+async function budgetsOnly() {
+  const budgets = await budgetLeg(signIn);
+  return report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: BUDGET_SIZES.length, DURATION: 0, budgets });
+}
+
+module.exports = { BUDGETS, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, extras };
 if (require.main === module) {
-  (MODE === "seed" ? seed() : MODE === "run" ? run().then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|run")))
+  (MODE === "seed" ? seed() : MODE === "run" || MODE === "budgets" ? (MODE === "run" ? run() : budgetsOnly()).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|run|budgets")))
     .catch(e => { console.error(e.stack || e.message); process.exit(1); });
 }
