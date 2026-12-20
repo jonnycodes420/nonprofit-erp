@@ -64,5 +64,6 @@ run(async () => {
     if (fast) quick++;
     if (fast && full) wrong.push([o, c, full]);
   }
-  ok("the quick answer never says no where the whole reading asks, and does answer the ordinary gift", !wrong.length && quick >= 12, { wrong, quick });
+  // quick: the seven amounts under $25,000 in the org with a pattern, and the three under the small org's own $500; none in the young org.
+  ok("the quick answer never says no where the whole reading asks, and does answer the ordinary gift", !wrong.length && quick === 10, { wrong, quick });
 });

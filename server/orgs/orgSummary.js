@@ -268,7 +268,12 @@ async function computeFresh(row) {
 // the rest. Two refreshes recomputing the same answer side by side took the
 // worker's one report place twice over: 7 to 13 s on the 25,000-person org.
 // A stored report names the tables it reads; an answer naming only what it ignores (LOAD-2) keeps to the later refresh.
-const NAMED = `(s.deps IS NOT NULL AND s.deps[1] NOT LIKE '!%')`;
+// SPEED-5: an answer that is never served out of date (stale: false) is worked out by the first read after a change
+// anyway, so the at-once refresh recomputing it beside that read was the same work twice, at the same moment: the
+// Donors counts went from 291 to 368 ms at 30,000 people. They keep to the later refresh, for the visits after.
+const READ_ON_ASK = ["people-counts|%", "report|%|/reports/by-group?%"];
+const ON_ASK = `(s.key LIKE ANY(ARRAY[${READ_ON_ASK.map(k => `'${k}'`).join(", ")}]))`;
+const NAMED = `(s.deps IS NOT NULL AND s.deps[1] NOT LIKE '!%' AND NOT ${ON_ASK})`;
 async function refreshOrg(orgId, { named = false } = {}) {
   if (off() || !deps) return 0;
   const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
