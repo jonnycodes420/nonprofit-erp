@@ -59,7 +59,7 @@ run(async () => {
   for (let i = 0; i < 4; i++) await give(yt, yp, { amount: 30 + i, date: dayOffset(-10 - i) });
   const wrong = []; let quick = 0;
   for (const [o, who] of [[ORG, p], [SMALL, sp], [YOUNG, yp]]) for (const c of [100, 5000, 49999, 50000, 99999, 600000, 2499999, 2500000, 90000000]) {
-    const full = GO.farOutside(c, await GO.patternOf(qm, o, who));
+    const full = GO.farOutside({ cents: c, ...(await GO.patternOf(qm, o, who)) });
     const fast = await GO.plainlyInside(qm, o, c);
     if (fast) quick++;
     if (fast && full) wrong.push([o, c, full]);
