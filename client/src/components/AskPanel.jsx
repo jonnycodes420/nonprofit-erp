@@ -11,10 +11,10 @@
 //
 // Suggestions under the box are the org's own most-asked questions (from the
 // question log), filled out with a few starters.
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useContext } from "react";
 import { apiFetch } from "../api";
 import { T, fmtFull } from "./shared";
-import { Figure } from "./Figure";
+import { Figure, FigureContext } from "./Figure";
 import { DonorLink, RecordLink } from "./RecordLink";
 import { WhyAnswerBody } from "./WhyAnswer";
 import { errorMessage } from "../lib/domainError";
@@ -92,7 +92,9 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [onClose]);
   const followUp = q => { if (!busy && q) send(q, lastPlan()); };
+  const { openPerson } = useContext(FigureContext);
   return (
+    <FigureContext.Provider value={{ openPerson, panelZ: 1260 }}>{/* ATLAS-28: an amount's rows open over this panel (1200), not under it */}
     <div role="dialog" aria-modal="true" aria-label="Ask" data-testid="ask-panel"
       style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(15,26,18,0.35)" }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -126,6 +128,7 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
         </form>
       </div>
     </div>
+    </FigureContext.Provider>
   );
 }
 

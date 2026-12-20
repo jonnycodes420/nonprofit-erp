@@ -25,6 +25,7 @@
 // its own dates relative to the org's today.
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, q, closeDb } = require("./helpers");
+const { civilDay } = require("./clock");
 
 const ORG = "org_wealth1t";
 const P = (k) => `d_w1t_${k}`;
@@ -70,8 +71,7 @@ const settle = async (fn, want) => { let rows = []; for (let i = 0; i < 20; i++)
   await reset();
   const admin = await token("admin"), staff = await token("staff");
   ok("both sign in", !!admin && !!staff);
-  // The org's own today (FIX-68): CURRENT_DATE is UTC in CI, so from 7 PM Eastern Pell's gift was dated tomorrow and did not count yet.
-  const [{ t }] = await q(`SELECT (NOW() AT TIME ZONE COALESCE(timezone,'America/New_York'))::date::text AS t FROM orgs WHERE id=$1`, [ORG]);
+  const t = civilDay();   // the org's day: the database's is UTC, so from 7 PM Eastern Pell's gift was dated tomorrow and counted nowhere
   const year = Number(t.slice(0, 4));
   // Pell gave this year (well inside any fiscal year that began this calendar year or last);
   // Cato gave $12,000 last calendar year and nothing since.

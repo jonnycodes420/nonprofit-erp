@@ -29,3 +29,16 @@ Jarvis, night of 18 to 19 Dec, Bug 2 and idea 6. Class 1 (divergence): one figur
 
 Guard: `tests/atlas28-ground-truth.test.js`, 70 checks on three organizations it makes. Against main's code before this build
 it fails 47 of them. Planted: one answer's figure changed by a dollar fails the harness and names the question.
+
+## On staging, 19 Dec 2026 (866008212)
+
+- `staging/walk`: all 45 checks passed. `staging/atlas`: 7 of 7 questions agree with the app, 49 asks, about 15 seconds.
+- F1: ten of ten (five in Atlas, five in Ask) gave 14 people, $233.00, Finance's sentence and $4,991,677.36. F2: 7 of 7, none refused.
+- F3: `--plant month` exits 1 and names `month`. The Ship card's reader, run against staging and GitHub, returns the result. `/ops` itself
+  needs a super admin's session, so the row was seen only on a local server.
+- F4: while 862 statements were being made, Help said "being made right now: 73 of 862 done", and "last made" after it finished.
+- **Found there and fixed after:** an amount in the Ask box opened its rows under the box, unseen on a phone. `AskPanel` now lifts them
+  (`FigureContext.panelZ`), and `tests/erase2-nowhere.test.js` §7 clicks one at 1440 and 390. No browser test had ever opened one.
+
+**What CI caught first:** the Ask box's code answers had lost the figure that opens; a new agent tool needs its probes in
+`tests/lib/agentToolsCross.js`; a figure drawn inside a printed sentence must keep its cents (`fig.cents`).
