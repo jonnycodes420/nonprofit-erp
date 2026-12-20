@@ -51,6 +51,7 @@ const WHO = "system:load/seed-many";
 
 async function seedOrg(o, hash) {
   const t0 = Date.now();
+  const tz = ["America/Chicago", "America/New_York", "America/Denver"][o.n % 3];
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
@@ -65,7 +66,7 @@ async function seedOrg(o, hash) {
          stripe_account_id, stripe_connected, stripe_connected_at, qbo_sync_enabled, qbo_auto_sync, onboarded_at, org_kind)
        VALUES ($1,$2,'SCALE-1 synthetic load org',1,$3,'team','active',true,$2,'47-0000000','100 Main St, Mobile, AL 36602',
          true,false,false,$4,true,$5,$6,$7,$6,$6,NOW(),'customer')`,
-      [o.id, o.name, o.slug, ["America/Chicago", "America/New_York", "America/Denver"][o.n % 3],
+      [o.id, o.name, o.slug, tz,
        big ? `acct_load${o.n}` : null, big, big ? new Date().toISOString() : null]);
     const users = [[`u_${o.slug}_admin`, `admin@${o.slug}.load`, "Load Admin", "admin"]];
     for (let i = 1; i < o.users; i++) users.push([`u_${o.slug}_s${i}`, `staff${i}@${o.slug}.load`, `Staff ${i}`, "staff"]);
@@ -103,7 +104,9 @@ async function seedOrg(o, hash) {
       SELECT $1 || '_g' || k, $1,
              $1 || '_d' || (1 + floor(power(${R("k", 21)}, 2.2) * $2::int))::int,
              round((25 + power(${R("k", 22)}, 6) * 5000)::numeric, 2),
-             (CURRENT_DATE - floor(${R("k", 23)} * 2190)::int)::text,
+             -- FIX-68: the org's own today. CURRENT_DATE is UTC in CI, so from 7 PM Eastern a gift of "today" was dated tomorrow:
+             -- scheduled, in no total, and yet in the stored total below (red on 19 Dec in three shards).
+             ((NOW() AT TIME ZONE '${tz}')::date - floor(${R("k", 23)} * 2190)::int)::text,
              'cash',
              CASE WHEN ${R("k", 24)} < 0.5 THEN $1 || '_c' || (1 + (k % 8)) END,
              $1 || '_f' || (1 + (k % 6)),
