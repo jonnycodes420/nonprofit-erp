@@ -52,7 +52,8 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const bulk = await api("POST", "/donors/bulk", tok, { ids: [id], action: "tag", value: "Choir", tag: "Choir", tags: ["Choir"] });
   const second = await commit(tok, "second file.csv", [["Name", "Email", "City", "State"], ["Marlowe Fenwick", "marlowe@fenwick.test", "Duluth", "MN"], ["Ada Penn", "ada@penn.test", "Ely", "MN"]]);
   const c2 = await api("POST", "/sheet-import/commit", tok, second.b);
-  const h2 = await lines(tok, id);
+  // The file's name comes from the request's audit row, written just after the response (middleware/auditTrail.js, on finish).
+  const h2 = await until(async () => { const l = await lines(tok, id); return l.some(x => /Duluth/.test(x) && /second file/.test(x)) && l; }, 8000) || await lines(tok, id);
   ok("§1 a change a file made is a line too, and names the file", c2.status === 201 && h2.some(l => /Duluth/.test(l) && /second file/.test(l)), [c2.status, bulk.status, h2]);
   ok("§1 the org next door reads none of it", [403, 404].includes((await api("GET", `/donors/${id}/history`, next)).status) || !(await lines(next, id)).length);
   const er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" });
