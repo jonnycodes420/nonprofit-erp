@@ -70,7 +70,8 @@ const settle = async (fn, want) => { let rows = []; for (let i = 0; i < 20; i++)
   await reset();
   const admin = await token("admin"), staff = await token("staff");
   ok("both sign in", !!admin && !!staff);
-  const [{ t }] = await q(`SELECT CURRENT_DATE::text AS t`);
+  // The org's own today (FIX-68): CURRENT_DATE is UTC in CI, so from 7 PM Eastern Pell's gift was dated tomorrow and did not count yet.
+  const [{ t }] = await q(`SELECT (NOW() AT TIME ZONE COALESCE(timezone,'America/New_York'))::date::text AS t FROM orgs WHERE id=$1`, [ORG]);
   const year = Number(t.slice(0, 4));
   // Pell gave this year (well inside any fiscal year that began this calendar year or last);
   // Cato gave $12,000 last calendar year and nothing since.
