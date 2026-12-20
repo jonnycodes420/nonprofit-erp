@@ -182,7 +182,7 @@ function mount(app, deps) {
     const tz = await deps.orgTz(orgId);   // ORG_TZ_SEAM_OK
     const today = deps.orgToday(tz);
     const safe = (p, label) => p.catch(e => { console.error(`[home/cards] ${label}:`, e.message); return null; });
-    const [ty, rg, mj, ye, rt, cn, td, jobs, pins] = await Promise.all([
+    const [ty, rg, mj, ye, rt, cn, td, jobs, facts] = await Promise.all([
       safe(thankYous(query, orgId, today), "thank-yous"),
       safe(recentGifts(query, orgId, today), "recent gifts"),
       majorOn(org && org.nav_layout) && require("../auth/roleRules").hasMajorGifts(req.user) ? safe(major(req, query, orgId, today), "major") : Promise.resolve(null),
@@ -191,10 +191,9 @@ function mount(app, deps) {
       safe(connections(deps, orgId), "connections"),
       safe(todayMeetings(query, orgId, req.user.userId, tz, today), "today"),
       safe(require("../core/bigJobs").bigJobs(query, orgId), "jobs"),   // FIX-71: a big import or undo, running or just ended
-      // FIX-71: how many answers this person pinned, so Home needs no read of its own to know whether to draw them
-      safe(query(`SELECT COUNT(*)::int AS n FROM ask_pins WHERE org_id = ? AND user_id = ?`, [orgId, req.user.userId]), "pins"),
+      require("../core/homeFacts").homeFacts(query, orgId, req.user.userId),   // FIX-71: `pins`, how many answers she pinned
     ]);
-    res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [], pins: pins && pins[0] ? pins[0].n : 0 });
+    res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [], ...facts });
   }));
 }
 
