@@ -12,14 +12,14 @@
 import { FR_PART_TABS, ADDRESS_ALIASES, knownTabId } from "./tabRegistry.js";
 import { fromPublicPages } from "./fromPublicPages.js";   // COMMS-4
 
-// opts key  <->  query key, for the tabs whose intent is a single value.
+// opts key  <->  query key, for the tabs whose intent is a single value. One word is both.
 const QUERY_KEYS = [
-  ["frSection", "fr"], ["report", "report"], ["savedReport", "saved"],
-  ["section", "section"], ["focus", "focus"], ["grantId", "grant"],
+  ["frSection", "fr"], "report", ["savedReport", "saved"],
+  "section", "focus", ["grantId", "grant"],
   ["grantsSection", "gsection"], ["journeyId", "journey"],
-  ["agentView", "view"], ["scope", "scope"], ["subtab", "subtab"],
-  ["highlightDraftId", "draft"], ["preset", "preset"], ["from", "from"],
-  ["to", "to"], ["yearMode", "year"],
+  ["agentView", "view"], "scope", "subtab",
+  ["highlightDraftId", "draft"], "preset", "from",
+  "to", ["yearMode", "year"],
   // FIX-14 Part 5: the records that open inside a tab: an event, a
   // campaign, a fund, a volunteer. The tab reads its own key on mount
   // (urlParam below), so a fresh tab opens on that record.
@@ -30,18 +30,18 @@ const QUERY_KEYS = [
   // REPORTS-3: a saved dashboard's filters live in the URL, so a dashboard
   // opens, reloads and shares as the same numbers. from/to/fund/campaign are
   // already here; `owner` is the officer a donor is assigned to.
-  ["owner", "owner"],
+  "owner",
   // WIRE-1: a Group's "Email this group" opens a new Communication with that
   // group as its audience (/app/communications?audience=<id>).
   ["audienceId", "audience"],
   // SEARCH-2: ⌘K opens the calendar on a meeting's day, and Settings on one import.
-  ["day", "day"], ["importId", "import"], ["surveyId", "survey"],   // SIGNALS-1: a survey's answers
+  "day", ["importId", "import"], ["surveyId", "survey"],   // SIGNALS-1: a survey's answers
   // FIX-39: "Edit in editor" opens one email template, and `back` is the
   // screen it came from, so the editor's Back returns there.
-  ["templateId", "template"], ["back", "back"],
+  ["templateId", "template"], "back",
   // COMMS-4: a starter to open in the email editor, the giving page a look is for, and the chip on Everything.
-  ["startKey", "start"], ["page", "page"], ["kind", "kind"],
-];
+  ["startKey", "start"], "page", "kind",
+].map(k => (Array.isArray(k) ? k : [k, k]));
 
 export function donorHref(id) {
   return "/donors/" + encodeURIComponent(id);
