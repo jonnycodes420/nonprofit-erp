@@ -24,7 +24,7 @@ const W = require("../lib/stagingWindow");
 const REPO = process.env.GITHUB_REPOSITORY;
 const DRY = process.argv.includes("--dry-run");
 const say = line => { console.log(line); if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n"); };
-const gh = (...args) => execFileSync("gh", ["api", "-H", "Accept: application/vnd.github+json", ...args], { encoding: "utf8" });
+const gh = (...args) => execFileSync("gh", ["api", "-H", "Accept: application/vnd.github+json", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });   // a big merge's comparison is over the 1 MB default (FIX-71)
 const ghJson = path => JSON.parse(gh(path));
 
 async function liveSha() {
@@ -49,9 +49,12 @@ async function main() {
     if (!live) return true;
     if (sha === live) return false;
     if (!ahead.has(sha)) {
-      let c = null;
-      try { c = ghJson(`repos/${REPO}/compare/${live}...${sha}`); } catch { /* unknown: treat as not newer */ }
-      ahead.set(sha, !!(c && c.status === "ahead"));
+      // Unknown is never "staging already has it": stop, go red, and the next run tries again.
+      let c;
+      try { c = ghJson(`repos/${REPO}/compare/${live}...${sha}`); }
+      catch (e) { throw new Error(`could not compare staging's ${live.slice(0, 7)} with ${sha.slice(0, 7)} (${String(e.message).split("\n")[0]})`); }
+      if (!c.status) throw new Error(`could not compare staging's ${live.slice(0, 7)} with ${sha.slice(0, 7)} (${String(c.message || "no status").slice(0, 120)})`);
+      ahead.set(sha, c.status === "ahead");
     }
     return ahead.get(sha);
   };
