@@ -15,7 +15,7 @@ $6,372,395.31 was not explained out of a $2,192,856.78 difference, and a phone e
 3. **Big jobs.** The undo put each person back with one or two trips to the database. It now works in batches
    (`server/core/importPutBack.js`, `server/pledges/afterUndo.js`). A file over 5,000 rows is read on its own thread, so other
    people's pages are not held up. `server/imports/bigJobs.js` is the one answer to what is running, how far, and how long is left:
-   Home's card, the bell, the undo box and the report note all ask it.
+   Every screen asks it through `server/core/bigJobs.js`.
 4. **Total rows.** One rule (`shared/totalRows.js`) for every reader. A name that only contains "total" is a person.
 5. **The verification sheet.** Not explained was worked out apart from the lines above it. `foot()` now does the sum once: it can
    never be more than the difference, and when the parts contradict each other the sheet names the line and can't be signed.

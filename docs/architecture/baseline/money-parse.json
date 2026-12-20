@@ -235,7 +235,6 @@
     "server/qbo/qboSync.js": 7,
     "server/receipts/drift.js": 3,
     "server/receipts/list.js": 1,
-    "server/receipts/yearEndDryRun.js": 1,
     "server/removal/removal.js": 1,
     "server/reports/dashboard.js": 26,
     "server/reports/fundraising.js": 10,

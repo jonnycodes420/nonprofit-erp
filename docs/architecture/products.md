@@ -9,11 +9,11 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1135 | 148 |
-| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 362 | 99 |
-| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 311 | 72 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1139 | 148 |
+| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 363 | 99 |
+| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 312 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 192 | 59 |
-| **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 192 | 18 |
+| **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 195 | 18 |
 | **Atlas** | the helper, Ask, briefs, the Monday briefing, help | a SQL query of its own (ATLAS-15): it reads Core's functions | 178 | 13 |
 
 The marketing site keeps its own fast lane (FASTLANE-1) and is not a product. Its files are named by folder only, so an article never makes this page stale.
@@ -429,6 +429,8 @@ product, and the reader goes through Core.
 | `client/src/components/admin/StartLinkPanel.jsx` | Money | Core | stays in Money |
 | `client/src/components/campaigns/CampaignTidy.jsx` | Outreach | Core | stays in Outreach |
 | `client/src/components/connections/statementUpload.jsx` | Money | Core | stays in Money |
+| `client/src/components/fundraising/ThankClock.jsx` | Outreach | Core | stays in Outreach |
+| `client/src/components/fundraising/ackBacklog.js` | Outreach | Core | stays in Outreach |
 | `client/src/components/home/HomeFirstLook.jsx` | Outreach | Core | stays in Outreach |
 | `client/src/components/home/HomeLater.js` | Outreach | Core | stays in Outreach |
 | `client/src/components/home/HomeMailLine.jsx` | Outreach | Core | **Core** |
@@ -793,6 +795,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/components/donorShared.jsx` | Imports |
 | `client/src/components/donors/AtlasListChip.jsx` | Atlas |
 | `client/src/components/donors/HouseholdListRow.jsx` | Programs |
+| `client/src/components/fundraising/AcknowledgmentsView.jsx` | Outreach |
 | `client/src/components/gifts/FundField.jsx` | Money |
 | `client/src/components/gifts/PledgeSchedule.jsx` | Money |
 | `client/src/components/gifts/RecordGiftDialog.jsx` | Imports |
@@ -1044,7 +1047,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/dataHealth/`: SuggestionQueue.jsx
 - `client/src/components/donors/`: AtlasListChip.jsx, BulkLogTouch.jsx, BulkTrash.jsx, FilterSuggest.jsx, HouseholdListRow.jsx, LogTouchPicker.jsx, PinnedTabs.jsx, ReEngageFilter.jsx, ReengageChange.jsx
 - `client/src/components/email-builder/`: controls.jsx
-- `client/src/components/fundraising/`: BeforeSteward.jsx, CampaignPages.jsx, MoneyPeriod.jsx, OverviewPeriodBar.jsx, RollupThermometer.jsx, RowsPanel.jsx
+- `client/src/components/fundraising/`: AcknowledgmentsView.jsx, BeforeSteward.jsx, CampaignPages.jsx, MoneyPeriod.jsx, OverviewPeriodBar.jsx, RollupThermometer.jsx, RowsPanel.jsx
 - `client/src/components/gifts/`: AttributionField.jsx, ConfirmAmount.jsx, DepositLineExtras.jsx, EventField.jsx, FromPerson.jsx, FundField.jsx, GiftForm.jsx, MarkNotThanked.jsx, NewPersonFields.jsx, PersonField.jsx, PledgeSchedule.jsx, PropertyFields.jsx, RecordGiftDialog.jsx, RefundDialog.jsx, SameAsLast.jsx, TributeFields.jsx, UndoRefundDialog.jsx
 - `client/src/components/groups/`: GroupPickers.jsx, RenameGroup.jsx
 - `client/src/components/inputs/`: AmountInput.jsx, DateInput.jsx, DateTimeInput.jsx, FieldMsg.jsx, LazyDateInput.jsx, LeaveGuarded.jsx, TimeInput.jsx
@@ -1068,12 +1071,12 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/billing/`: adminMetrics.js, adminOps.js, adminOrgs.js, lostAndFound.js, orders.js, plans.js, signIn.js, stripeDates.js
 - `server/boot/`: helpers-1.js, helpers-2.js, helpers-3.js, helpers-4.js, helpers-5.js, helpers-6.js, helpers-7.js, helpers-8.js, helpers-9.js, share.js, signalReaders.js, steps-1.js, steps-2.js, steps-3.js, steps-4.js
 - `server/connections/`: alertReach.js, asks.js, cardFacts.js, cards.js, checkNow.js, checks.js, emailMoved.js, firstRead.js, history.js, honest.js, proof.js, publicList.js, sameGift.js, sameGiftAnswers.js, sameGiftFile.js, setup.js, sourcePreview.js, sourceRefunds.js, status.js, stripeSameGift.js, weekWhy.js
-- `server/core/`: featureStates.js, giftsGone.js, importPutBack.js, importSignals.js, orgRow.js, signalKinds.js, signalReaders.js, signalSources.js, signals.js
+- `server/core/`: bigJobs.js, featureStates.js, giftsGone.js, importPutBack.js, importSignals.js, orgRow.js, signalKinds.js, signalReaders.js, signalSources.js, signals.js
 - `server/dataHealth/`: dataHealth.js, groups.js, integrity.js, mergeConnections.js, mergeGifts.js, noticeCount.js, pairOwners.js, realValues.js, suggestionRoutes.js, suggestions.js, triggers.js
-- `server/db/`: concurrentIndex.js, jobActor.js, list5Indexes.js, pool.js, query.js, race1Indexes.js, scale4Indexes.js, schema.js, schemaHash.js, schemaSources.js, seed.js, sql.js
+- `server/db/`: changeActor.js, concurrentIndex.js, jobActor.js, list5Indexes.js, pool.js, query.js, race1Indexes.js, scale4Indexes.js, schema.js, schemaHash.js, schemaSources.js, seed.js, sql.js
 - `server/db/ddl/`: access2.js, asks1.js, asks2.js, atlas8.js, book1.js, builds.js, close1.js, connect1.js, edit2.js, flows11.js, flows19.js, flows8.js, gifts3.js, landing6.js, ledger3.js, members3.js, money3thanks.js, nav1menu.js, numbers6.js, onboard1.js, onboard2.js, onboard3.js, onboard4.js, onboard4b.js, onboard5.js, order1.js, order2.js, order4.js, order5.js, part1.js, part2.js, part3.js, part4.js, part5.js, part6.js, part7.js, polish11.js, polish9.js, quickadd1.js, receipts1.js, safe2.js, safe3.js, safe4.js, sales1.js, sales1b.js, sales2.js, sales2b.js, sales3.js, sales3b.js, sales4.js, sends2.js, thanks1.js, touch1.js, truth6.js, undo1.js, vol3.js, wealth1.js
 - `server/db/ddl/builds/`: 2026-11-24-bgwork1.js, 2026-11-24-builder2a.js, 2026-11-24-events4.js, 2026-11-24-household1.js, 2026-11-24-letters1.js, 2026-11-25-builder3.js, 2026-11-25-input1.js, 2026-11-26-polish12.js, 2026-11-27-home7.js, 2026-11-27-import11.js, 2026-11-27-one-move-1.js, 2026-11-27-polish14.js, 2026-11-27-safeedit1.js, 2026-11-28-data1.js, 2026-11-28-journeys5.js, 2026-11-28-reports6.js, 2026-11-29-pricing2.js, 2026-11-29-types1.js, 2026-11-30-atlas14.js, 2026-12-01-honor1.js, 2026-12-01-numbers13.js, 2026-12-01-order3.js, 2026-12-06-honest9.js, 2026-12-08-atlas21.js, 2026-12-08-money2.js, 2026-12-09-money3.js, 2026-12-14-audit3.js, 2026-12-15-erase2.js, 2026-12-15-yearend1.js, 2026-12-16-agent6.js, 2026-12-16-bill1.js, 2026-12-16-connect5.js, 2026-12-16-honest16.js, 2026-12-17-books1.js, 2026-12-17-fix63.js, 2026-12-17-fix65.js, 2026-12-17-migrate1.js, 2026-12-17-signals1.js, 2026-12-18-donor1.js, 2026-12-18-donor2.js, 2026-12-18-onboard6.js, 2026-12-19-fix70.js, 2026-12-19-fix71.js, 2026-12-19-hotfix-fee.js, README.md
-- `server/donors/`: addPerson.js, broughtInSources.js, cfSort.js, connections.js, currentThrough.js, customFields.js, deceased.js, deceasedSchema.js, donorList.js, donorMatch.js, donorStatus.js, donorSummary.js, donorTags.js, fieldHistory.js, geocode.js, giftAsks.js, giftAttribution.js, giftConfirm.js, giftDeleteUndo.js, giftEdit.js, giftFundLines.js, giftOnFile.js, giftRemoved.js, giftShape.js, giftSignals.js, giftUnconfirm.js, gifts.js, givesThroughSources.js, helpers.js, householdDetail.js, householdList.js, householdSources.js, householdSplit.js, householdTrash.js, interactionFiles.js, interactions.js, itemRefs.js, lastGiftWords.js, listPage.js, listPins.js, listViewsSchema.js, materialFile.js, meetingTrash.js, meetings.js, mergeMoves.js, mergeParts.js, notesAtSchema.js, ownerName.js, people.js, peopleByIds.js, peopleCounts.js, personData.js, personLinks.js, personMatch.js, personOnFile.js, personPhoto.js, personTrash.js, profileBundle.js, quickAdd.js, records.js, recordsGapSources.js, refundCore.js, refundDraft.js, refundPairs.js, refundUndo.js, refunds.js, relationships.js, restoreWords.js, rhythmGuard.js, rhythmUnit.js, routes.js, scoresPending.js, searchTerms.js, signalLines.js, textMatch.js, timelineLine.js, touchBatch.js, touchBatchChanges.js, touchTypes.js, touchUndo.js, trashList.js
+- `server/donors/`: addPerson.js, broughtInSources.js, cfSort.js, connections.js, currentThrough.js, customFields.js, deceased.js, deceasedSchema.js, donorList.js, donorMatch.js, donorStatus.js, donorSummary.js, donorTags.js, fieldHistory.js, geocode.js, giftAsks.js, giftAttribution.js, giftConfirm.js, giftDeleteUndo.js, giftEdit.js, giftFundLines.js, giftOnFile.js, giftRemoved.js, giftShape.js, giftSignals.js, giftUnconfirm.js, gifts.js, givesThroughSources.js, helpers.js, householdDetail.js, householdList.js, householdSources.js, householdSplit.js, householdTrash.js, interactionFiles.js, interactions.js, itemRefs.js, lastGiftWords.js, listPage.js, listPins.js, listViewsSchema.js, materialFile.js, meetingTrash.js, meetings.js, mergeMoves.js, mergeParts.js, notesAtSchema.js, ownerName.js, people.js, peopleByIds.js, peopleCounts.js, personChanges.js, personData.js, personLinks.js, personMatch.js, personOnFile.js, personPhoto.js, personTrash.js, profileBundle.js, quickAdd.js, records.js, recordsGapSources.js, refundCore.js, refundDraft.js, refundPairs.js, refundUndo.js, refunds.js, relationships.js, restoreWords.js, rhythmGuard.js, rhythmUnit.js, routes.js, scoresPending.js, searchTerms.js, signalLines.js, textMatch.js, timelineLine.js, touchBatch.js, touchBatchChanges.js, touchTypes.js, touchUndo.js, trashList.js
 - `server/donors/handlers/`: afterChange.js, scores.js
 - `server/effects/`: afterChange.js, planEffects.js, writeEffects.js
 - `server/erasure/`: alsoErase.js, eraseWords.js, erased.js, storedAnswers.js
@@ -1130,7 +1133,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/give/handlers/`: giftStarts.js
 - `server/money/`: capture.js
 - `server/onboard/`: agreementBlock.js, agreementPdf.js, billingContact.js, booksLink.js, cardStep.js, linkTruth.js, order.js, orderMail.js, orderPdf.js, orderRoutes.js, orderSignin.js, signedCopy.js, startComplete.js, startLink.js, startRoutes.js, walkNewOrg.js, walkOrder.js
-- `server/pledges/`: overdueNow.js, pledgeWrite.js, reminderWords.js, signals.js
+- `server/pledges/`: afterUndo.js, overdueNow.js, pledgeWrite.js, reminderWords.js, signals.js
 - `server/qbo/`: giftParts.js, lastMapping.js, morningCheck.js, qboRead.js, qboSync.js, syncPlan.js
 - `server/receipts/`: drift.js, featureState.js, householdStatement.js, letterDoc.js, letterPdf.js, letterSet.js, letterWord.js, letters.js, list.js, mergedGifts.js, receiptDraw.js, receiptParts.js, receiptPdf.js, reissue.js, statementEmail.js, statementErase.js, statementFacts.js, statementHours.js, statementIssue.js, statementLedger.js, statementOut.js, statementPlan.js, statementRecon.js, statementRuns.js, statementSend.js, statementTotals.js, yearEndDryRun.js
 - `server/shared/`: chequeImage.js, givingPagePayload.js
@@ -1144,7 +1147,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/communications/`: AudienceView.jsx, ManualAudience.jsx, SegmentPicker.jsx
 - `client/src/components/email-builder/`: BlockSettings.jsx, BlocksTab.jsx, EmailFrame.jsx, EmailPanel.jsx, LayersTab.jsx, MoreSettings.jsx, Panes.jsx, PlusMenu.jsx, SaveAsBlock.jsx, StyleSettings.jsx, Thumbnail.jsx, frameDnD.js, frameDoc.js, together.jsx, useBuilderWorkspace.jsx, useEmailBuilder.js
 - `client/src/components/fundraising/`: SkippedThanks.jsx, ThankClock.jsx, ackBacklog.js
-- `client/src/components/home/`: DriftList.jsx, HandledMoves.jsx, HomeCards.jsx, HomeFirstLook.jsx, HomeLater.js, HomeMailLine.jsx, HomePanel.jsx, PortfolioCard.jsx, ReadoutPanel.jsx, WeekFive.jsx, YearEndReadyCard.jsx, driftSection.jsx, goalSections.jsx, homeChips.jsx, homeGrid.js, homeLower.jsx, homeParts.jsx, homeWeek.jsx, moreSections.jsx, railViews.jsx, retentionSections.jsx, sectionStack.jsx, threadCompact.jsx, threadRows.jsx, threadSection.jsx
+- `client/src/components/home/`: BigJobs.jsx, DriftList.jsx, HandledMoves.jsx, HomeCards.jsx, HomeFirstLook.jsx, HomeLater.js, HomeMailLine.jsx, HomePanel.jsx, PortfolioCard.jsx, ReadoutPanel.jsx, WeekFive.jsx, YearEndReadyCard.jsx, driftSection.jsx, goalSections.jsx, homeChips.jsx, homeGrid.js, homeLower.jsx, homeParts.jsx, homeWeek.jsx, moreSections.jsx, railViews.jsx, retentionSections.jsx, sectionStack.jsx, threadCompact.jsx, threadRows.jsx, threadSection.jsx
 - `client/src/components/letters/`: LettersButton.jsx, PrintedLetters.jsx, SignatureField.jsx, UploadWordLetter.jsx
 - `client/src/components/profile/`: ProfileTaskSheet.jsx, RailJourneys.jsx, TaskTick.jsx
 - `client/src/components/settings/`: BccAddressCard.jsx, InboundEmailCard.jsx
@@ -1200,7 +1203,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `middleware/`: analyzeAfterImport.js
 - `routes/`: historyImport.js, sheetImport.js, sheets.js
 - `server/donors/`: householdExport.js
-- `server/imports/`: beforeChecks.js, checkTable.js, combined.js, connectionsImport.js, depositFar.js, depositKnown.js, eventAsk.js, fileTotal.js, footing.js, fundsAsked.js, giftExtrasWrite.js, giftIdLedger.js, gifts.js, helpers.js, importThanks.js, importedBefore.js, knownGifts.js, lostLines.js, matchEvidence.js, outliers.js, receiptPdf.js, recentGifts.js, restoredPeople.js, routes.js, runStands.js, setAsideFix.js, softCreditLines.js, softCreditsHeld.js, testHold.js, trashedByUndo.js, undo.js, undoMoves.js, undoPeople.js, undoReceipts.js
+- `server/imports/`: beforeChecks.js, bigJobs.js, checkTable.js, combined.js, connectionsImport.js, depositFar.js, depositKnown.js, eventAsk.js, fileTotal.js, footing.js, fundsAsked.js, giftExtrasWrite.js, giftIdLedger.js, gifts.js, helpers.js, importThanks.js, importedBefore.js, knownGifts.js, lostLines.js, matchEvidence.js, outliers.js, readFile.js, readWorker.mjs, receiptPdf.js, recentGifts.js, restoredPeople.js, routes.js, runStands.js, setAsideFix.js, softCreditLines.js, softCreditsHeld.js, testHold.js, trashedByUndo.js, undo.js, undoMoves.js, undoPeople.js, undoReceipts.js
 - `server/imports/migrations/`: keepRows.js, latestSigned.js, ledger.js, model.js, oldReport.js, routes.js, sheetPdf.js, signed.js, sources.js, words.js
 - `server/onboard/`: concierge.js, opsConciergeRoutes.js, sheetVerify.js, staging.js, totals.js, totalsSources.js, verify.js, verifyRoutes.js
 - `server/org/`: exportZip.js, recurringExport.js

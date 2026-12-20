@@ -61,7 +61,6 @@
     "server/finance/monthRows.js": 1,
     "server/finance/overview.js": 12,
     "server/finance/xeroSync.js": 2,
-    "server/give/checkout.js": 1,
     "server/give/p2p.js": 16,
     "server/give/p2pTeams.js": 1,
     "server/give/pages.js": 2,
