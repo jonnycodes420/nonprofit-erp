@@ -637,9 +637,11 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
   const draftMod = await import("../../shared/draftNote.js");
   const voice = draftMod.voiceFrom(samples);
   const sponsors = await query(EVENT_ROW_SQL.sponsors, [orgId, event.id]);
-  const out = { drafted: 0, alreadyThere: 0, noGift: 0, sponsors: sponsors.length };
+  const out = { drafted: 0, alreadyThere: 0, noGift: 0, notContacted: 0, sponsors: sponsors.length };
   for (const sp of sponsors) {
     if (!sp.donor_id) continue;
+    // FIX-73 item 2: no letter is drafted to someone who has died or is marked do not contact (queueThankYouDraft's rule)
+    if ((await query("SELECT 1 FROM donors WHERE id=? AND org_id=? AND (deceased IS TRUE OR do_not_contact IS TRUE)", [sp.donor_id, orgId])).length) { out.notContacted++; continue; }
     const [g] = await query(
       `SELECT g.id, g.amount, g.date FROM gifts g WHERE g.org_id=? AND g.event_id=? AND g.donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
         ORDER BY g.amount DESC LIMIT 1`, [orgId, event.id, sp.donor_id]);
@@ -647,7 +649,7 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
     // thanking somebody for money that has not arrived is the one mistake a
     // sponsor notices.
     if (!g) { out.noGift++; continue; }
-    const [dupe] = await query("SELECT id FROM thank_you_drafts WHERE org_id=? AND gift_id=?", [orgId, g.id]);
+    const [dupe] = await query("SELECT id FROM thank_you_drafts WHERE org_id=? AND donor_id=? AND (gift_id=? OR ?=ANY(also_gift_ids)) LIMIT 1", [orgId, sp.donor_id, g.id, g.id]);
     if (dupe) { out.alreadyThere++; continue; }
     const t = draftMod.thankYouDraft({
       donorName: sp.name, giftCents: Math.round(Number(g.amount) * 100),
@@ -659,7 +661,7 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
   }
   res.json({ ...out,
     sentence: out.drafted
-      ? `${out.drafted} thank-you${out.drafted === 1 ? "" : "s"} drafted and waiting for you on the Agent's queue. Steward sends none of them.`
+      ? `${out.drafted} thank-you${out.drafted === 1 ? "" : "s"} drafted and waiting for you on the Agent's queue. Steward sends none of them.${out.notContacted ? ` ${out.notContacted} skipped: marked do not contact or deceased.` : ""}`
       : out.alreadyThere
         ? `Every sponsor already has a draft waiting. Nothing was written twice.`
         : `No sponsor has paid yet, so there is nothing to thank anybody for.` });

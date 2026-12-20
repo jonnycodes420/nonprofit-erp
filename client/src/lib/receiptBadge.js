@@ -4,9 +4,12 @@
 // says what is actually sent. JSX-free so a suite can import it.
 //   detailsOn: the org's receipts_enabled (the Enable receipts button)
 //   types:     the mail types (lib/mailTypes.js); null while they load
-export function receiptBadge(detailsOn, types) {
+//   mailOn:    the org's master (Settings, Automatic email). FIX-73 item 6: while it is off both switches are drawn off, so
+//              the badge over them is off too; it read the saved choices alone and said "On" above two off switches.
+export function receiptBadge(detailsOn, types, mailOn = true) {
   if (!detailsOn) return { on: false, words: "Off" };
   if (!types) return { on: false, words: "Checking" };
+  if (!mailOn) return { on: false, words: "Off: email is off" };
   const on = key => !!(types.find(t => t.key === key) || {}).on;
   const gift = on("gift_receipt"), year = on("year_end");
   if (gift && year) return { on: true, words: "On" };

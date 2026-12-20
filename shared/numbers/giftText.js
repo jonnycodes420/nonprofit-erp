@@ -53,6 +53,21 @@ function restateGift(text, g) {
     .replace(MAKING, (m, lead) => `${lead}${amount}`);
 }
 
+// FIX-73 item 1 · "YOUR FIRST GIFT" IS SAID ONCE. The fleet: one person held several open drafts, each thanking them for
+// "your first gift": an older gift was typed or imported after the draft was written. A draft whose gift is no longer the
+// first one on file (`before`: giftCount.js's gifts on or before its day) is shown with the words for a later gift.
+const FIRST_LINES = [" It is the beginning of something, and we are glad you chose us to begin it with.",
+  " Starting here, and this generously, means a great deal, and we would like you to see what it does.",
+  " Starting here means a great deal, and we would like you to see what it does."];
+const AGAIN_LINE = " You have given before, and choosing to do it again is the part we are most grateful for.";
+const saysFirst = text => /\byour first gift\b/.test(String(text || ""));
+function restateFirst(text, before) {
+  if (!(Number(before) > 0) || !saysFirst(text)) return text;
+  let out = String(text).replace(/\byour first gift, and for making it (?=\$)/, "your gift of ").replace(/\byour first gift, (?=\$)/, "your gift of ").replace(/\byour first gift\b/g, "your gift");
+  for (const l of FIRST_LINES) out = out.replace(l, AGAIN_LINE);
+  return out;
+}
+
 // The figures a stored text names for a gift that are not the gift's own (the dry run, the truth
 // check): [] when every gift figure in the clause is the row's.
 function staleFigures(text, g) {
@@ -66,4 +81,4 @@ function staleFigures(text, g) {
   return out;
 }
 
-module.exports = { restateGift, staleFigures, usd, longDay };
+module.exports = { restateFirst, saysFirst, restateGift, staleFigures, usd, longDay };

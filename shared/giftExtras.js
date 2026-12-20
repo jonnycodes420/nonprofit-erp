@@ -85,6 +85,24 @@ export function extrasOf(get, has) {
 export function softCreditRow({ t, b, pkey, who, cents, get, normalizeDate }) {
   return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, date: normalizeDate(get("date")).value || null, giftLink: (get("giftLink") || get("giftId")).toLowerCase() || null };   // HONOR-1: a Gift ID on a soft-credit row names the gift it credits
 }
+// FIX-73 item 5: A ROW THAT CREDITS ITS OWN PERSON IS A SOFT CREDIT, NOT A GIFT. Fleet W220: one row, donor and soft_credit
+// the same person, $45, landed as a $45 gift: a credit to the giver was dropped (settleSoftCredits) and the money kept.
+// Nobody is soft-credited for their own gift, so a Soft Credit column naming only the row's own person (by name, email
+// or ID), or a plain "yes", says the row is the credit. It goes the way a typed soft-credit row goes: onto the gift it
+// stands on when there is one, else set aside, never money. A column that also names somebody else is a gift, as before.
+const plainName = v => s(v).toLowerCase().replace(/[^\p{L}\p{N}& ]+/gu, " ").replace(/\s+/g, " ").trim();
+export function creditsOnlyItself({ get, has, who, ids = [] }) {
+  const gx = extrasOf(get, r => (r === "softCredit" || r === "softCreditEmail") && has(r));
+  const refs = gx.softCredit || [];
+  if (!refs.length) return false;
+  if (refs.length === 1 && /^(y|yes|true|x)$/i.test(refs[0])) return true;
+  const own = new Set(ids.filter(Boolean).map(x => s(x).toLowerCase())), mail = has("email") ? s(get("email")).toLowerCase() : "", name = plainName(who);
+  return refs.every((r, i) => {
+    const em = (gx.softCreditEmail || [])[i] || (/@/.test(r) ? r.toLowerCase() : "");
+    if (em && mail) return em === mail;
+    return (!!name && plainName(r) === name) || own.has(r.toLowerCase());
+  });
+}
 export function takeGiftExtras({ base, isRefund, get, has, refundCands, columnCredits, normalizeDate }) {
   const gx = extrasOf(get, has);
   const at = { sheet: base.sheet, line: base.line, personKey: base.personKey, who: base.who };

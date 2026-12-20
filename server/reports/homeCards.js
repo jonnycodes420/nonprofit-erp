@@ -56,7 +56,7 @@ async function thankYous(query, orgId, today) {
     n: all.n, cents: all.cents, drafted: all.drafted, since, oldest, oldestDays,
     // TRUST-3 item 2: the tab counts what it opens, the drafts ready (the list's own headline, backlog().ready);
     // the gifts still waiting with no draft are their own line, and their figure opens exactly them.
-    ready: all.ready, undrafted: Math.max(0, all.n - all.drafted),
+    ready: all.ready, undrafted: Math.max(0, all.n - all.drafted - (all.aside || 0)),
     undraftedSource: { key: "unthanked", params: { since, undrafted: true } },
     source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
     sentence: all.n ? `Gifts since ${require("../../shared/numbers/orgTime").formatCivil(since)} with no thank-you yet. The oldest is ${oldestDays === 0 ? "from today" : oldestDays === 1 ? "1 day" : `${oldestDays} days`}${oldestDays === 0 ? "" : " old"}.` : "Every gift has its thank-you.",

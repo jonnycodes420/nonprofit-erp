@@ -37,8 +37,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   figure and no usual gift, and it is not a gift the next question compares with. An edit to the amount asks and marks by
   the same rule. Gifts saved before this: `scripts/ops/honest16-mark-big-gifts.js` (dry run by default).
 - **The two questions, asked by one step on every door a person types a gift into (SAFE-6, `server/donors/giftAsks.js`).**
-  Far larger than usual (above), then already on file (`giftOnFile.js`: the same person, cents and date as a gift
-  of theirs, "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?", answered by `confirmOnFile: true`).
+  Far larger than usual (above), then already on file (`giftOnFile.js`: a gift of theirs of the same amount within
+  7 days, however it came in, and the question names where it came from: "A $20 gift from Stripe on Dec 18 already exists.
+  Same gift?" (FIX-73), answered by `confirmOnFile: true`).
   The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
   and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves
   through `lib/farOutside.js` `sendAsking`, and the question draws above every sheet (`ConfirmDialog` `CONFIRM_Z`).

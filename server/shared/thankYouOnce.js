@@ -41,6 +41,8 @@ async function thankYouTaskOnce({ orgId, donorId = null, giftId, title, actor, p
   return withPersonLock("thank-you", orgId, donorId || `gift:${giftId}`, async () => {
     const [has] = await query(`SELECT id FROM tasks WHERE org_id=? AND (thanks_gift_id=? OR source_gift_id=?) AND voided_at IS NULL LIMIT 1`, [orgId, giftId, giftId]);
     if (has) return { id: has.id, existed: true };
+    // FIX-73 item 2: nobody is told to thank someone who has died or is marked do not contact
+    if (donorId && (await query(`SELECT 1 FROM donors WHERE id=? AND org_id=? AND (deceased IS TRUE OR do_not_contact IS TRUE)`, [donorId, orgId])).length) return { skipped: "do_not_contact" };
     const step = await openThankStep(orgId, donorId);
     if (step) return { threadId: step.id, existed: true };
     const id = newId("t");

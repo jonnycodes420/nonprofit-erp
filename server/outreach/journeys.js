@@ -125,7 +125,9 @@ app.get("/journeys", requireAuth, wrap(async (req, res) => {
     autoOnBy.get(r.template_id).push(Number(r.seq));
   }
   // "Nothing is sent without you" stops being true the moment a step sends itself.
-  const autoSentence = seqs => `${seqs.length === 1 ? "Step" : "Steps"} ${seqs.map(x => x + 1).join(" and ")} ${seqs.length === 1 ? "sends itself" : "send themselves"} on weekday mornings; nothing else is sent without you.`;
+  // FIX-73 item 3: and it says what happens today (the org's email off, the pause), the one sentence the dialogs say.
+  const JSS = require("./journeySendState"), sendState = autoOnBy.size ? await JSS.orgSendState(query, req.user.orgId) : null;
+  const autoSentence = seqs => JSS.sendSentence(sendState, seqs);
   // FIX-4 1c — the stages and tags this org actually uses, so the audience
   // controls offer what is on file rather than a list somebody has to type
   // from memory. Read here, once, beside the filters they belong to.
@@ -192,7 +194,7 @@ app.get("/journeys", requireAuth, wrap(async (req, res) => {
       presetKey: t.preset_key, enabled: !!t.journey_enabled,
       olderTemplate: require("./olderTemplate").olderTemplateNote(t, J.PRESETS, J.touchesSentence),   // POLISH-9
       touches: autoOnBy.has(t.id) ? J.touchesSentence(t.steps || []).replace("Nothing is sent without you.", autoSentence(autoOnBy.get(t.id))) : J.touchesSentence(t.steps || []),
-      autoSteps: autoOnBy.get(t.id) || [],
+      autoSteps: autoOnBy.get(t.id) || [], sendSentence: autoOnBy.has(t.id) ? autoSentence(autoOnBy.get(t.id)) : null,
       // FIX-5 item 2 — arriving on Journeys opens one, and this is how the page
       // knows which: the most recently edited. `updated_at` is set on every
       // PATCH already, so nothing new has to be recorded for it.
@@ -796,10 +798,11 @@ app.get("/donors/:id/journey-preview", requireAuth, wrap(async (req, res) => {
   const inNow = await query(
     "SELECT template_id, template_name FROM cultivation_plans WHERE org_id=? AND donor_id=? AND status='active' ORDER BY priority DESC", [orgId, donor.id]);
   const open = inNow.find(p => p.template_id === t.id) || null;
+  const sends = await require("./journeySendState").journeySends(query, orgId, t.id);
 
   res.json({
     journeyId: t.id, name: t.name, donorId: donor.id, donorName: donor.name,
-    touches: J.touchesSentence(t.steps || []),
+    touches: J.touchesWords(t.steps || []), sends: sends.sends, sendSentence: sends.sentence,   // FIX-73 item 3
     firstStep: first ? { label: first.label, dueDate: first.dueDate, type: first.type } : null,
     steps: steps.map(s => ({ seq: s.seq, label: s.label, dueDate: s.dueDate })),
     alreadyIn: open ? open.template_name : null,
@@ -809,7 +812,7 @@ app.get("/donors/:id/journey-preview", requireAuth, wrap(async (req, res) => {
     // JOURNEYS-3 — the other journeys they are in; they can be in this one too.
     alsoIn: inNow.filter(p => p.template_id !== t.id).map(p => p.template_name),
     sentence: first
-      ? `${donor.name} would start with "${first.label}", due ${DDj.displayDate(first.dueDate)}. Nothing is sent. Every step waits for you.`
+      ? `${donor.name} would start with "${first.label}", due ${DDj.displayDate(first.dueDate)}. ${sends.sentence}`
       : "That journey has no steps yet.",
   });
 }));
@@ -1199,6 +1202,7 @@ app.post("/journeys/:id/batch/preview", requireAuth, wrap(async (req, res) => {
   const first = own && per.oneDate ? own.firstStep : null;
   const n = split.willStart.length;
   const lines = await batchLines(countsOf(split.skips));
+  const sends = await require("./journeySendState").journeySends(query, orgId, t.id);
   res.json({
     journeyId: t.id, name: t.name, asked: ids.length, willStart: n, joinOthers,
     firstStep: first ? { label: first.label, dueDate: first.dueDate, dueLabel: DDj.displayDate(first.dueDate) } : null,
@@ -1208,7 +1212,7 @@ app.post("/journeys/:id/batch/preview", requireAuth, wrap(async (req, res) => {
     sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"} will start ${t.name}.`
       + (first ? ` The first step is "${first.label}", due ${DDj.displayDate(first.dueDate)}.`
         : own ? ` The first step is "${own.firstStep.label}", due on each person's own date (listed below).` : "")
-      + " Nothing is sent. Every step waits for you.",
+      + " " + sends.sentence, sends: sends.sends,   // FIX-73 item 3
   });
 }));
 

@@ -100,11 +100,21 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   const d2 = await form("s5-dup-2");
   const mine = () => count(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, dup]);
   const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(today.slice(5, 7)) - 1];
-  const words = `Already on file: $25 from Wren Dupliss, ${mon} ${Number(today.slice(8, 10))}. Record it anyway?`;
+  const words = `dated ${mon} ${Number(today.slice(8, 10))}, already exists. Same gift?`;   // FIX-73 item 4: the question names the source
   ok("§S5.2 the first $25 is recorded; a replay of the same press returns it and asks nothing", d1.status === 201 && d1again.status === 200 && d1again.body.duplicate === true, [d1.status, d1again.status]);
-  ok(`§S5.2 the second identical $25 asks "${words}" and writes nothing`, d2.status === 409 && d2.body.code === "already_on_file" && d2.body.sentence === words && (await mine()) === 1, { status: d2.status, body: d2.body, n: await mine() });
+  ok(`§S5.2 the second identical $25 asks "${words}" and writes nothing`, d2.status === 409 && d2.body.code === "already_on_file" && /^A \$25 gift .*entered by hand, /.test(d2.body.sentence) && d2.body.sentence.endsWith(words) && (await mine()) === 1, { status: d2.status, body: d2.body, n: await mine() });
   const d3 = await form("s5-dup-2", { confirmOnFile: true });
   ok("§S5.2 …\"Record it anyway\" records it", d3.status === 201 && (await mine()) === 2, { status: d3.status, n: await mine() });
+  // FIX-73 item 4 (fleet W68, W198): a hand-typed copy within 7 days asks whatever the source, and names it. Red on main:
+  // a $20 typed five days after the same $20 from a file or by hand was written without a question.
+  const near = await person("Tamsin Nearby"), five = require("../clock").dayOffset(-5), nine = require("../clock").dayOffset(-9);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,stripe_payment_id) VALUES ('g_f73_s',$1,$2,20,$3,'online','pi_f73_s')`, [ORG, near, five]);
+  const ask = (amount, date, key, extra = {}) => gift(near, amount, date, { askIfOnFile: true, idempotencyKey: key, ...extra });
+  const s1 = await ask("20", today, "f73-1"), s2 = await ask("20", today, "f73-2", { confirmOnFile: true });
+  ok("§FIX-73 a $20 typed five days after the same $20 from Stripe asks and names Stripe", s1.status === 409 && /^A \$20 gift from Stripe on [A-Z][a-z]{2} \d{1,2} already exists\. Same gift\?$/.test(s1.body.sentence || "") && s2.status === 201, [s1.status, s1.body, s2.status]);
+  await gift(near, "35", five, { payment_method: "Check" }); await gift(near, "45", nine, { payment_method: "Check" });
+  const h1 = await ask("35", today, "f73-3"), far = await ask("45", today, "f73-4");
+  ok("§FIX-73 … so does one entered by hand five days before; nine days before does not", h1.status === 409 && /entered by hand, dated /.test(h1.body.sentence || "") && far.status === 201, [h1.status, h1.body, far.status, far.body]);
   const d4 = await gift(dup, "25", today, { idempotencyKey: "s5-dup-api" });
   ok("§S5.2 an API caller that does not ask is unchanged", d4.status === 201 && (await mine()) === 3, d4.status);
 

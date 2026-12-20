@@ -35,7 +35,7 @@ import { useLocation } from "react-router-dom";
 import { CampaignsView, CategoryBadge, CATEGORY_META, PACE_META, paceBadgeLabel, paceBadgeIcon, daysLeftText, campaignHref } from "./CampaignsList";
 import { tabHref, urlParam, editPageHref } from "../lib/appUrls";
 import RemoveMenu from "./RemoveMenu";
-import { publishItems, isDraftPage } from "../lib/pagePublish";
+import { publishItems, isDraftPage, listedPages, pageCardCount } from "../lib/pagePublish";
 import { AcknowledgmentsView } from "./fundraising/AcknowledgmentsView";   // FIX-71: moved out
 import { OverviewPeriodBar, overviewUrl } from "./fundraising/OverviewPeriodBar";
 import { newPeriodReads } from "../lib/periodRead";   // FLOWS-13 item 3: one click applies the period   // TRUTH-5: This FY / Last FY / custom
@@ -218,7 +218,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   // Counts on a part (never money — the figures live on the parts themselves).
   const PART_BADGE = {
     campaigns: campaigns.length || undefined,
-    pages: (overview?.givingPages?.takesGifts !== false && pages.filter(p => p.status === "active").length) || undefined,
+    pages: pageCardCount(pages, !!orgSlug) || undefined,
     toconfirm: toConfirm || undefined,
   };
 
@@ -1259,7 +1259,7 @@ const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edit
 function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, takesGifts = true }) {
   const [shareId, setShareId] = useState(null);
   const [newOpen, setNewOpen] = useState(false);
-  const active = pages.filter(p => p.status === "active" || isDraftPage(p));   // POLISH-8: an unpublished (Draft) page stays on the list
+  const active = listedPages(pages);   // POLISH-8: an unpublished (Draft) page stays on the list
   const toggleShare = id => setShareId(s => s === id ? null : id);
   const drawn = usePageCards("giving", ["org", "gift"], active.length), volDrawn = usePageCards("volunteers", ["org", "volunteer"], active.length), memDrawn = usePageCards("membership", ["org", "totals"], active.length);   // FIX-68: each card starts with the page itself
   const cardOf = id => [...drawn.cards, ...volDrawn.cards, ...memDrawn.cards].find(c => c.id === id) || null;

@@ -11,6 +11,10 @@ import { offerUndo } from "../components/EditHistory";
 const setStatus = (p, status) => apiFetch(`/giving-pages/${p.id}`, { method: "PUT", body: JSON.stringify({ status }) });
 
 export const isDraftPage = p => !!p && p.status === "draft";
+// FIX-73 item 6: the pages Giving pages & forms draws a card for (published and draft). The part's count is these cards
+// and the donation form's, so the number on the tab is the number of cards under it.
+export const listedPages = pages => (pages || []).filter(p => p.status === "active" || isDraftPage(p));
+export const pageCardCount = (pages, hasForm) => listedPages(pages).length + (hasForm ? 1 : 0);
 
 // The items above Remove in the card's More menu.
 // FLOWS-8 (W-1112-Fundraising-35) said so first and went ahead on a yes. SAFE-2
