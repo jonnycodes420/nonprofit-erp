@@ -22,6 +22,7 @@ import { InlineCell } from "./InlineCell";   // TOUCH-1: the same click-to-edit 
 import { LogConversationModal } from "../LogConversation";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 const STAGES = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapsed"];
 // TOUCH-1 · the "Log a touch" kind that fulfils a planned touch ("Handwritten note" ← letter).
@@ -73,6 +74,7 @@ export function CarePlanPanel({ donorId, isReadOnly, onChanged, onNavigate, comp
     setForm({ goal: r.plan?.goal || "", ask: r.plan?.askCents != null ? String(r.plan.askCents / 100) : "", askBy: r.plan?.askBy || "" });
   }).catch(e => setErr(errorMessage(e, "The plan of care did not load."))), [donorId]);
   useEffect(() => { load(); }, [load]);
+  useLive("profile.care-plan", ["task", "person", "note"], () => apiFetch(`/donors/${encodeURIComponent(donorId)}/care-plan`).then(setD).catch(() => {}));
   const changed = r => { if (r && r.donorId) setD(r); onChanged && onChanged(); };
 
   if (!d) return <div style={{ fontSize: 12, color: T.ink3, padding: 6 }}>{err || "Loading the plan of care…"}</div>;

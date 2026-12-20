@@ -11,6 +11,7 @@ import { Figure } from "./Figure";
 import { DonorLink } from "./RecordLink";
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { typedCents } from "../lib/amountInput";
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
@@ -86,7 +87,8 @@ export function NoRecentMeetingPanel({ officers = [], onSelectDonor, onClose, in
 // meeting to count: a table of zeros above every report said nothing.
 export function MeetingsByStaffCard() {
   const [d, setD] = useState(null);
-  useEffect(() => { apiFetch("/meetings/by-staff").then(setD).catch(() => setD({ failed: true })); }, []);
+  const liveRev = useLiveRev("reports.meetings-by-staff", ["note"]);
+  useEffect(() => { apiFetch("/meetings/by-staff").then(setD).catch(() => setD({ failed: true })); }, [liveRev]);
   if (!d || d.failed) return (
     <div data-testid="meetings-by-staff" style={card}>
       <div style={LABEL}>Meetings by staff member, last 12 months</div>

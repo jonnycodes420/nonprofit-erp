@@ -92,7 +92,9 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // month and day in any year. OR of the conditions that apply; FALSE when none do.
   const dayText = col => dayMode === "iso" ? `${col} = ?` : dayMode === "md" ? `SUBSTRING(${col} FROM 6 FOR 5) = ?` : null;
   const dayArgs = day ? [day.iso || day.monthDay] : [];
-  const amtArgs = amt ? [amt.dollars] : [];
+  const amtArgs = amt ? [amt.from, amt.to] : [];
+  const amtIs = col => amt ? `${col} BETWEEN ? AND ?` : null;   // FIX-71: the amount typed, or every amount shown as that many dollars (searchTerms.js)
+  const amtFirst = col => amt ? `(${col} = ?) DESC, ` : "", amtExact = amt ? [amt.dollars] : [];
   const orOf = texts => { const t = texts.filter(Boolean); return t.length ? "(" + t.join(" OR ") + ")" : "FALSE"; };
 
   // REDTEAM-2: each read is its SQL text (T, made only from the code's own strings)
@@ -104,11 +106,11 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
               ${PM.PERSON_MATCH_REASON_SQL} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
          FROM donors
         WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
-          AND (${PM.PERSON_MATCH_SQL} OR mobile ILIKE ? ${E}
+          AND (${PM.PERSON_MATCH_SQL}
                ${digits.length >= 4 && !amt?.explicit ? "OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : ""})
         ORDER BY ${PM.RANK_ORDER_SQL}
         LIMIT ${Math.max(L, WHOLE_WORD_MAX + 1)}`;   // FLOWS-4: the exact name first, then starts-with, then contains, ties by recent activity (personMatch.js)
-  A.people = [...PM.personMatchReasonSql(fp).args, ...PM.rankArgs(q), orgId, ...PM.personMatchSql(fp).args, p, ...(digits.length >= 4 && !amt?.explicit ? ["%" + digits + "%", "%" + digits + "%"] : []),
+  A.people = [...PM.personMatchReasonSql(fp).args, ...PM.rankArgs(q), orgId, ...PM.personMatchSql(fp, orgId).args, ...(digits.length >= 4 && !amt?.explicit ? ["%" + digits + "%", "%" + digits + "%"] : []),
         ...PM.rankArgs(q)];
   // "Rafael gift": the person, opened on their gifts.
   if (read.personGifts) {
@@ -194,7 +196,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     // HONEST-11 item 5: the reference the confirmation gave the donor (G-…), the payment's Stripe id (pi_…), and a
     // bare number that is a receipt's number, each find their gift.
     const ref = read.ref || {};
-    const wText = orOf([amt ? "g.amount = ?" : null, dayText("g.date"), checkNo ? "g.check_number = ?" : null,
+    const wText = orOf([amtIs("g.amount"), dayText("g.date"), checkNo ? "g.check_number = ?" : null,
       checkNo ? "EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND rc.receipt_number::text = ?)" : null,
       ref.gift ? "UPPER(LEFT(regexp_replace(g.id, '^g_', ''), 8)) = ?" : null,
       ref.stripe ? "g.stripe_payment_id = ?" : null,
@@ -204,31 +206,31 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
         WHERE g.org_id = ? AND ${wText}
-        ORDER BY g.date DESC NULLS LAST, g.created_at DESC, g.id LIMIT ${L}`;
-    A.gifts = [orgId, ...w.args];
+        ORDER BY ${amtFirst("g.amount")}g.date DESC NULLS LAST, g.created_at DESC, g.id LIMIT ${L}`;
+    A.gifts = [orgId, ...w.args, ...amtExact];
   }
   // Monthly plans: by amount or by who gives.
   {
     const sub = read.ref && read.ref.stripe && read.ref.stripe.startsWith("sub_") ? read.ref.stripe : null;
-    const wText = orOf([amt ? "r.amount = ?" : null, sub ? "r.stripe_subscription_id = ?" : null, words ? `d.name ILIKE ? ${E}` : null]);
+    const wText = orOf([amtIs("r.amount"), sub ? "r.stripe_subscription_id = ?" : null, words ? `d.name ILIKE ? ${E}` : null]);
     const w = { args: [...amtArgs, ...(sub ? [sub] : []), ...(words ? [nameP] : [])] };
     T.plans = `SELECT r.id, r.amount, r.interval, r.status, r.donor_id, d.name AS donor_name
          FROM recurring_subscriptions r JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE r.org_id = ? AND ${wText}
-        ORDER BY (r.status = 'canceled'), r.created_at DESC, r.id LIMIT ${L}`;
-    A.plans = [orgId, ...w.args];
+        ORDER BY ${amtFirst("r.amount")}(r.status = 'canceled'), r.created_at DESC, r.id LIMIT ${L}`;
+    A.plans = [orgId, ...w.args, ...amtExact];
   }
   // Pledges: by amount, the day it is due, who promised it, or its note.
   {
     const notes = words && !read.personGifts ? "yes" : null;
-    const wText = orOf([amt ? "pl.amount = ?" : null, dayText("pl.due_date"), words ? `d.name ILIKE ? ${E}` : null,
+    const wText = orOf([amtIs("pl.amount"), dayText("pl.due_date"), words ? `d.name ILIKE ? ${E}` : null,
       notes ? `pl.notes ILIKE ? ${E}` : null]);
     const w = { args: [...amtArgs, ...dayArgs, ...(words ? [nameP] : []), ...(notes ? [p] : [])] };
     T.pledges = `SELECT pl.id, pl.amount, pl.due_date, pl.status, pl.donor_id, d.name AS donor_name
          FROM pledges pl JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE pl.org_id = ? AND ${wText}
-        ORDER BY pl.due_date DESC NULLS LAST, pl.id LIMIT ${L}`;
-    A.pledges = [orgId, ...w.args];
+        ORDER BY ${amtFirst("pl.amount")}pl.due_date DESC NULLS LAST, pl.id LIMIT ${L}`;
+    A.pledges = [orgId, ...w.args, ...amtExact];
   }
   // Journeys: by name or description; archived ones are gone.
   T.journeys = `SELECT id, name, description, journey_enabled, jsonb_array_length(COALESCE(steps, '[]'::jsonb))::int AS step_count
@@ -312,7 +314,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // found is explained. Not for a portfolio user: the Trash is the whole org's.
   if (!vis.scoped && !want && T.people) {
     T.inTrash = `SELECT COUNT(*)::int AS n FROM donors WHERE org_id = ? AND ${IN_TRASH("donors")} AND ${PM.PERSON_MATCH_SQL}`;
-    A.inTrash = [orgId, ...PM.personMatchSql(fp).args];
+    A.inTrash = [orgId, ...PM.personMatchSql(fp, orgId).args];
   }
   // One statement: each kind a json array of its rows.
   const keys = Object.keys(T).filter(k => !want || want.has(k));

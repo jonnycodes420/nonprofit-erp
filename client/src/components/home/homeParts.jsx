@@ -1,9 +1,8 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { lazy, Suspense, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
 import { homeCode, startHomeCode } from "../../lib/bootReads";
 import { orgTodayCivil } from "../../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { T, interactive, fmt } from "../shared";
-import { apiFetch } from "../../api";
 import { plural, countLabel } from "../../../../shared/countWords";
 import { reservedDeckHeight, rememberDeckHeight } from "../../lib/movesGate";   // MOPUP-2
 
@@ -35,9 +34,8 @@ export const MOVES_WAIT = <MovesWait/>;
 export const LogConversationModal = lazy(() => retryImport(() => import("../LogConversation")).then(m => ({ default: m.LogConversationModal })));   // PERF-2
 export const Breakdown = p => p.open ? <Suspense fallback={null}><MetricBreakdownPanel {...p}/></Suspense> : null;
 // Most orgs pin nothing: the pins' code loads only when there is a pin to draw.
-export function PinsIfAny({ isReadOnly }) {
-  const [n, setN] = useState(0);
-  useEffect(() => { apiFetch("/ask/pins").then(r => setN(((r && r.pins) || []).length)).catch(() => {}); }, []);
+// FIX-71: `n` comes with Home's cards (GET /home/cards `pins`), re-read after any write.
+export function PinsIfAny({ n, isReadOnly }) {
   return n ? <Suspense fallback={null}><PinnedAnswers isReadOnly={isReadOnly}/></Suspense> : null;   // PERF-2: it drew itself, and nothing drew it
 }
 

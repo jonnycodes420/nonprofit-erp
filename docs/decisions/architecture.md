@@ -698,3 +698,8 @@ Diagnostic tooling added after manually deleting test-user rows in Supabase's Ta
   `X-Steward-Org` on every API call with a token; `middleware/orgBound.js` answers a read whose page org is not the
   session's 409 `org_changed` (the banner), never another org's "not found". `/me`, `/me/orgs`, `/health`, `/auth/*` and
   `/support-session/*` pass, so a tab can always learn where it is.
+
+## A screen that shows people, gifts or tasks listens (FIX-71)
+
+`scripts/ci/live-reads.js` fails a component that reads them and is not on `useLive`, `useLiveRev` or `useLiveRead`. An exception
+goes in `live-reads-allowed.json` with its reason.

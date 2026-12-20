@@ -326,7 +326,7 @@ async function resolveAuditNames(rawRows, orgId) {
 
 async function insertAuditRow(rawFields) {
   const fields = await personScrub(rawFields);
-  const id = newId("al");
+  const id = fields.id || newId("al");   // FIX-71: a request's row id is known before it writes (person_changes points at it)
   await run(
     `INSERT INTO fin_audit_log
        (id, org_id, user_id, user_name, actor_kind, action, entity_type, entity_id, entity_label,
@@ -659,7 +659,7 @@ function auditTrail(opts = {}) {
           return;
         }
         await insertAuditRow({
-          orgId,
+          id: req.auditRowId || null, orgId,
           actorId: who.id, actorName: who.name, actorKind: who.kind,
           action: status >= 400 ? (d.actionRefused || `${action} (refused)`) : action,
           entityType, entityId, entityLabel: label,
@@ -705,6 +705,18 @@ function enrichFromLegacyCall(orgId, userId, userName, action, entityType, entit
   if (changes && Object.keys(changes).length) req.auditLegacyChanges = { ...(req.auditLegacyChanges || {}), ...changes };
   return true;
 }
+
+// FIX-71 item 6: who a statement is for, while a request runs (server/db/changeActor.js puts it on the statement, and the
+// database keeps it beside what changed on a person). An id and the row this request will write, never a name.
+require("../server/db/changeActor").fromRequests(() => {
+  const store = auditContext.getStore(), req = store && store.req;
+  if (!req) return null;
+  if (!req.auditRowId) req.auditRowId = newId("al");
+  const u = req.user || {};
+  const who = u.support && u.userId ? "support:" + u.userId : u.userId ? u.userId
+    : req.apiKey ? "key:" + req.apiKey.id : req.portal && req.portal.email ? "portal:donor" : "system:" + ((req.route && req.route.path) || req.path || "request");
+  return { who, row: req.auditRowId };
+});
 
 module.exports = {
   auditTrail, coversRoute, snapshottableTables, tableCandidates, resolveActor, MUTATING,

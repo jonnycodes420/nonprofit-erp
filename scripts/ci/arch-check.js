@@ -404,6 +404,13 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(UNWIRED.isClient).map(f => [f, UNWIRED.disabledNoReason(read(f))]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} disabled button(s) that don't say why (baseline ${base || 0}); add a title naming what it waits for` : null,
   },
+  // FIX-71 item 2: zero in the build that made it, so a hard rule.
+  "live-reads": {
+    what: "a component that reads person, gift or task data once and listens for no change (a hard rule: scripts/ci/live-reads.js says which and why a few may)",
+    hard: true,
+    measure: () => Object.fromEntries(require("./live-reads").problems().map(p => [p, 1])),
+    worse: key => key,
+  },
   // FIX-70 item 4: zero in the build that made it, so a hard rule.
   "raw-amount-input": {
     what: "a money box that isn't the one money box (a hard rule: client/src/components/inputs/AmountInput.jsx shows what was typed and refuses letters)",

@@ -695,8 +695,10 @@ app.get("/records/:id/history", requireAuth, wrap(async (req, res) => {
 // because it shows only what happened to this one record.
 app.get("/donors/:id/history", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
-  const rows = await auditQuery(req, { person: req.params.id, limit: req.query.limit || 200 });
-  res.json({ timezone: await orgTzName(req.user.orgId), rows: await auditDescribe(rows, req.user.orgId) });
+  const orgId = req.user.orgId, limit = Math.min(500, Math.max(1, Number(req.query.limit) || 200));
+  const rows = await auditDescribe(await auditQuery(req, { person: req.params.id, limit }), orgId);
+  // FIX-71 item 6: each line says from what to what (the values are kept apart from the log, where an erasure reaches them)
+  res.json({ timezone: await orgTzName(orgId), rows: await require("./personChanges").intoHistory({ query, orgId, donorId: req.params.id, rows, limit, sourceOf: require("./fieldHistory").sourceOf }) });
 }));
 
 // ── Data export ────────────────────────────────────────────────────────────

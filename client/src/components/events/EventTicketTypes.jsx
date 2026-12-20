@@ -17,6 +17,7 @@ import Picture from "../Picture";
 import { isFreeLevel } from "../../../../shared/eventShape";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
@@ -58,6 +59,7 @@ export default function EventTicketTypes({ eventId, isReadOnly, levels: given, i
   const levels = given || own;
   const readOwn = useCallback(() => apiFetch(`/events/${eventId}/levels`).then(r => setOwn(r.levels || [])).catch(() => {}), [eventId]);
   useEffect(() => { if (!given && !initial) readOwn(); }, [given, readOwn]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("events.ticket-types", ["event"], () => { if (!given) readOwn(); });
   const reload = () => { if (onChanged) onChanged(); if (!given) readOwn(); };
   const act = async (fn, okMsg) => { setMsg(""); try { await fn(); if (okMsg) setMsg(okMsg); reload(); } catch (e) { setMsg(errorMessage(e, "That did not save.")); } };
   const addLevel = () => amountsOk(lv.price, lv.fmv, lv.memberPrice) && act(() => apiFetch(`/events/${eventId}/levels`, { method: "POST", body: JSON.stringify(lv) }).then(() => setLv(BLANK)),

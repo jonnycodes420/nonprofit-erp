@@ -14,7 +14,7 @@ import RemoveMenu, { removeMany, removeOne } from "./RemoveMenu";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
-import { useLive } from "../lib/liveRead";   // FRESH-3
+import { useLive, useLiveRev } from "../lib/liveRead";   // FRESH-3
 import { T, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { askSendPlan } from "./SendPlanDialog";   // SENDS-2: more than one person, the list first
@@ -533,6 +533,7 @@ export function ShiftDrawerFor({ slotId, date, isReadOnly, onClose, onOpenPerson
   const load = () => apiFetch(`/volunteer-hub/schedule?from=${date}&to=${date}`)
     .then(d => setData({ defs: d.definitions, shift: (d.shifts || []).find(s => s.id === slotId) || false })).catch(() => setData({ shift: false }));
   useEffect(() => { load(); }, [slotId, date]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("volunteers.shift-drawer", ["volunteer"], load);
   if (data === null) return null;
   if (!data.shift) return <Modal onClose={onClose} width={420} ariaLabel="Shift"><div style={{ fontSize: 13.5, color: T.ink }}>This shift is no longer on the schedule.</div></Modal>;
   return <ShiftDrawer shift={data.shift} defs={data.defs} isReadOnly={isReadOnly} onClose={onClose} onChanged={() => load()} onOpenPerson={onOpenPerson} />;
@@ -540,10 +541,11 @@ export function ShiftDrawerFor({ slotId, date, isReadOnly, onClose, onOpenPerson
 
 function ShiftDrawer({ shift, defs, isReadOnly, onClose, onChanged, onOpenPerson }) {
   const [reminders, setReminders] = useState(null);   // signupId -> { state, reason }
+  const liveRev = useLiveRev("volunteers.shift-reminders", ["volunteer"]);
   useEffect(() => {
     apiFetch(`/volunteer-hub/slots/${shift.id}/signups`).then(d => setReminders(Object.fromEntries(((d && (d.signups || d.people)) || [])
       .filter(x => x.reminder).map(x => [x.signupId || x.id, x.reminder])))).catch(() => setReminders({}));
-  }, [shift.id]);
+  }, [shift.id, liveRev]);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(null);   // role id (or "" for no role)
   const [roster, setRoster] = useState(null);
@@ -648,6 +650,7 @@ export function RosterModeView({ isReadOnly, narrow }) {
   }, [anchor]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { apiFetch("/volunteer-hub/roster").then(setRoster).catch(() => setRoster({ people: [] })); }, []);
+  useLive("volunteers.roster-mode", ["volunteer", "person"], () => { load(); apiFetch("/volunteer-hub/roster").then(setRoster).catch(() => {}); });
   const place = async (person, shift, roleId) => {
     if (isReadOnly || !person) return;
     setMsg("");
@@ -741,6 +744,7 @@ export function ToSendView({ isReadOnly }) {
       .catch(e => setMsg(errorMessage(e, "The drafts did not load.")));
   }, []);
   useEffect(() => { load(); }, [load]);
+  useLive("volunteers.to-send", ["volunteer", "draft"], load);
   const sendOne = async id => {
     setBusy(true); setMsg("");
     try { const r = await apiFetch("/volunteer-hub/drafts/send", { method: "POST", body: JSON.stringify({ ids: [id] }) }); setMsg(r.message); load(); }

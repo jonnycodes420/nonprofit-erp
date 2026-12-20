@@ -10,6 +10,7 @@ import { T } from "./shared";
 import { Figure } from "./Figure";
 import { askWhy, WhyAnswerBody } from "./WhyAnswer";
 import { errorMessage } from "../lib/domainError";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const cell = { padding: "8px 10px", borderTop: "1px solid " + T.bg2, fontSize: 13.5 };
@@ -19,6 +20,7 @@ export function HowDidItDo({ campaignId, isReadOnly }) {
   const [err, setErr] = useState("");
   const load = () => apiFetch(`/campaigns/${campaignId}/how-did-it-do`).then(setD).catch(e => setErr(errorMessage(e, "This comparison could not be loaded.")));
   useEffect(() => { setD(null); load(); }, [campaignId]);
+  useLive("campaign.how-did-it-do", ["gift", "fund"], load);
   const choose = async id => {
     try { await apiFetch(`/campaigns/${campaignId}/compare`, { method: "PUT", body: JSON.stringify({ compareId: id || null }) }); load(); }
     catch (e) { setErr(errorMessage(e, "That comparison could not be saved.")); }

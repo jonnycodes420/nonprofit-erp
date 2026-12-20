@@ -14,6 +14,7 @@ import { errorMessage } from "../../lib/domainError";
 import { askConfirm } from "../ConfirmDialog";
 import { offerUndo } from "../EditHistory";
 import { removalPlan, confirmOpts, offerRemovalUndo } from "../../lib/removeThrough";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 const small = { background: "transparent", color: T.ink, border: `1px solid ${T.bg3}`, borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer" };
 const giftsWord = n => `${n} ${n === 1 ? "gift" : "gifts"}`;
@@ -30,6 +31,7 @@ export default function CampaignTidy({ isReadOnly, isAdmin, onFinish, onChanged 
     apiFetch("/gift-attribution/campaign?q=").then(r => setLive(r.rows || [])).catch(() => setLive([]));
   }, []);
   useEffect(() => { load(); }, [load]);
+  useLive("campaigns.tidy", ["fund", "gift"], load);
   const after = () => { load(); onChanged && onChanged(); };
 
   const merge = async (keep, others) => {

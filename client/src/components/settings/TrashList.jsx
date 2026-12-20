@@ -33,7 +33,7 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
     let live = true;
     const t = setTimeout(() => {
       apiFetch(`/trash/people?limit=${PAGE}&q=${encodeURIComponent(q)}`, { cache: "no-store" })
-        .then(r => { if (live) { setData(r); setMore([]); setPicked(new Set()); } })
+        .then(r => { if (live) { setErr(""); setData({ ...r, forQ: q }); setMore([]); setPicked(new Set()); } })
         .catch(e => { if (live) setErr(errorMessage(e, "Could not read the trash.")); });
     }, q ? 250 : 0);
     return () => { live = false; clearTimeout(t); };
@@ -42,9 +42,12 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
   if (!isAdmin) return null;
   // TRASH-1 item 5: the rows on screen narrow on each key at once; the server's
   // answer for the whole trash (250 ms later) then replaces them.
-  const needle = q.trim().toLowerCase();
+  // FIX-71: only until that answer lands. The server finds people by a phone, an accent or the words in any order too, and
+  // this plain match then took them back off the screen.
+  const plain = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = data && data.forQ !== q ? plain(q).split(/\s+/).filter(Boolean) : [];
   const people = (data ? [...data.people, ...more] : [])
-    .filter(p => !needle || String(p.name || "").toLowerCase().includes(needle) || String(p.email || "").toLowerCase().includes(needle));
+    .filter(p => words.every(w => plain(`${p.name || ""} ${p.email || ""}`).includes(w)));
   const showMore = async () => {
     try { const r = await apiFetch(`/trash/people?limit=${PAGE}&offset=${people.length}&q=${encodeURIComponent(q)}`, { cache: "no-store" }); setMore(m => [...m, ...r.people]); }
     catch (e) { setErr(errorMessage(e, "Could not read the trash.")); }

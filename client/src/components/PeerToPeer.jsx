@@ -27,6 +27,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import { endOnName } from "../../../shared/endOnName.js";   // POLISH-12
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useLiveRev, useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -83,9 +84,10 @@ function FundraiserDetail({ f, page, orgSlug, canEdit, onSaved }) {
   const [err, setErr] = useState("");
   const [edit, setEdit] = useState(null);
   const [copied, setCopied] = useState("");
+  const liveRev = useLiveRev("p2p.fundraiser-gifts", ["gift"]);
   useEffect(() => {
     apiFetch(`/peer-fundraisers/${f.id}/gifts`).then(setG).catch(e => setErr(errorMessage(e, "Their gifts did not load.")));
-  }, [f.id]);
+  }, [f.id, liveRev]);
   const save = async () => {
     if (!amountsOk(edit.goal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
@@ -321,6 +323,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
   // The team a row names is the team card's own, from the same read.
   const teamOf = f => (d && f && f.teamId ? (d.teams || []).find(t => t.id === f.teamId) || null : null);
   useEffect(() => { load(); }, [pageId]);
+  useLive("p2p.campaign", ["gift", "person"], load);
 
   const takedown = async (kind, id, status, name, prevStatus = "") => {
     setMsg(""); setUndo(null);

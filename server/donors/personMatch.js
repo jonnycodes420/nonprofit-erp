@@ -56,24 +56,34 @@ function wordsOfPattern(p) {
   return nameWordsOf(raw);
 }
 
+// FIX-71 item 1 · EVERYTHING ON THE RECORD THAT NAMES OR REACHES THEM, IN ONE LINE. The rule folded eight columns a person
+// and, for everyone who did not match, read two more tables: 900 ms for 30,000 people, and on a busy database the search ran
+// out of time and the box said "No matches" for a donor who was there (the fleet: her exact email found nobody). Now a person
+// is looked at closely only when every word typed is somewhere on this line, and households and organizations are looked up
+// once for the whole search. The line also carries the second email and the mobile, which no search read.
+const ON_RECORD = ["name", "email", "email2", "contact_name", "employer", "phone", "mobile"];
+const RECORD_LINE = `concat_ws(' ', ${ON_RECORD.map(c => `donors.${c}`).join(", ")})`;
+// Every word typed is somewhere on the line. The words are folded, so a line with no accent in it only needs lower(); one
+// with an accent goes on to the full rule (translate() compares each letter with 160 others, 20 times what lower() costs).
+const ON_LINE = `(lower(${RECORD_LINE}) LIKE ALL (?::text[]) OR octet_length(${RECORD_LINE}) <> char_length(${RECORD_LINE}))`;
+
 // The condition over an unaliased `donors` row. `p` is foldedPattern(...).
 // Phone digits are matched by the callers, which already do it their way.
 // REDTEAM-2: the text is a constant (it never depends on what was typed);
-// only the eight arguments do. A caller composing SQL uses PERSON_MATCH_SQL.
+// only the arguments do. A caller composing SQL uses PERSON_MATCH_SQL.
 const PERSON_MATCH_SQL = (() => {
   const E = "ESCAPE '\\'";
-  return `(${FOLD("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH} OR ${FOLD("donors.email")} LIKE ? ${E}
-     OR ${FOLD("donors.contact_name")} LIKE ? ${E} OR ${FOLD("donors.employer")} LIKE ? ${E}
-     OR lower(COALESCE(donors.phone,'')) LIKE ? ${E}
-     OR EXISTS (SELECT 1 FROM households pmh WHERE pmh.org_id = donors.org_id AND pmh.id = donors.household_id AND ${FOLD("pmh.name")} LIKE ? ${E})
-     OR EXISTS (SELECT 1 FROM donor_relationships pmr
-                  JOIN donors pmo ON pmo.org_id = pmr.org_id AND pmo.deleted_at IS NULL
-                   AND pmo.id = CASE WHEN pmr.donor_id_a = donors.id THEN pmr.donor_id_b ELSE pmr.donor_id_a END
-                 WHERE pmr.org_id = donors.org_id AND (pmr.donor_id_a = donors.id OR pmr.donor_id_b = donors.id)
-                   AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${FOLD("pmo.name")} LIKE ? ${E}))`;
+  return `((${ON_LINE} AND (${FOLD("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH}
+       OR ${["email", "email2", "contact_name", "employer"].map(c => `${FOLD(`donors.${c}`)} LIKE ? ${E}`).join(" OR ")}
+       OR lower(COALESCE(donors.phone,'')) LIKE ? ${E} OR lower(COALESCE(donors.mobile,'')) LIKE ? ${E}))
+     OR donors.household_id IN (SELECT pmh.id FROM households pmh WHERE pmh.org_id = ? AND ${FOLD("pmh.name")} LIKE ? ${E})
+     OR donors.id IN (SELECT unnest(ARRAY[pmr.donor_id_a, pmr.donor_id_b]) FROM donor_relationships pmr
+                  JOIN donors pmo ON pmo.org_id = pmr.org_id AND pmo.deleted_at IS NULL AND pmo.id IN (pmr.donor_id_a, pmr.donor_id_b)
+                 WHERE pmr.org_id = ? AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${FOLD("pmo.name")} LIKE ? ${E}))`;
 })();
-function personMatchSql(p) {
-  return { sql: PERSON_MATCH_SQL, args: [p, wordsOfPattern(p), p, p, p, p, p, p] };
+function personMatchSql(p, orgId) {
+  if (!orgId) throw new Error("personMatchSql: whose people?");   // households and organizations are read for this org only
+  return { sql: PERSON_MATCH_SQL, args: [wordsOfPattern(p).map(w => `%${w}%`), p, wordsOfPattern(p), p, p, p, p, p, p, orgId, p, orgId, p] };
 }
 
 // WALKB-1 · A RESULT SAYS WHY IT MATCHED. A search for "Marlowe" found seven
@@ -87,9 +97,11 @@ const PERSON_MATCH_REASON_SQL = (() => {   // REDTEAM-2: a constant, as PERSON_M
   return `(CASE
       WHEN ${FOLD("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH} THEN 'name'
       WHEN ${FOLD("donors.email")} LIKE ? ${E} THEN 'email' || chr(9) || donors.email
+      WHEN ${FOLD("donors.email2")} LIKE ? ${E} THEN 'email' || chr(9) || donors.email2
       WHEN ${FOLD("donors.contact_name")} LIKE ? ${E} THEN 'contact' || chr(9) || donors.contact_name
       WHEN ${FOLD("donors.employer")} LIKE ? ${E} THEN 'employer' || chr(9) || donors.employer
       WHEN lower(COALESCE(donors.phone,'')) LIKE ? ${E} THEN 'phone' || chr(9) || donors.phone
+      WHEN lower(COALESCE(donors.mobile,'')) LIKE ? ${E} THEN 'phone' || chr(9) || donors.mobile
       ELSE COALESCE(
         (SELECT 'household' || chr(9) || pmh.name FROM households pmh
           WHERE pmh.org_id = donors.org_id AND pmh.id = donors.household_id AND ${FOLD("pmh.name")} LIKE ? ${E} LIMIT 1),
@@ -102,7 +114,7 @@ const PERSON_MATCH_REASON_SQL = (() => {   // REDTEAM-2: a constant, as PERSON_M
     END)`;
 })();
 function personMatchReasonSql(p) {
-  return { sql: PERSON_MATCH_REASON_SQL, args: [p, wordsOfPattern(p), p, p, p, p, p, p] };
+  return { sql: PERSON_MATCH_REASON_SQL, args: [p, wordsOfPattern(p), p, p, p, p, p, p, p, p] };
 }
 
 // FLOWS-4 (W-1109-Volunteers-27) · THE ORDER A PERSON SEARCH ANSWERS IN.

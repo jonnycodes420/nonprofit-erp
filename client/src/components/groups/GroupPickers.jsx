@@ -17,6 +17,7 @@ import { errorMessage } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { RecordLink } from "../RecordLink";
 import { offerUndo } from "../EditHistory";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 // The same styles as Groups.jsx's.
 const ACTION = T.greenDk;
@@ -45,6 +46,7 @@ export function ProfileGroups({ donorId, isReadOnly, children }) {
     apiFetch(`/donors/${donorId}/groups`).then(setD).catch(() => setD(null));
   }, [donorId]);
   useEffect(() => { load(); }, [load]);
+  useLive("profile.groups", ["group", "person", "gift"], load);
   // PROFILE-3: the profile draws two of these (the rail's Groups and About's
   // picker); adding in one re-reads the other.
   useEffect(() => {

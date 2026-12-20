@@ -18,6 +18,7 @@ import { offerUndo } from "./EditHistory";
 import { deadlinesInWindow, HOME_WINDOW_DAYS } from "../../../shared/grantMilestones";
 import { grantDeadlineSentence } from "../../../shared/homeNote";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const civil = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? { y: +m[1], mo: +m[2], d: +m[3] } : null; };
@@ -59,6 +60,7 @@ export function DeadlinesView({ isReadOnly, isAdmin, onOpenGrant }) {
   const load = () => apiFetch("/grants/deadlines").then(d => { setData(d); setLead(d.leadDays); setHeadsUp(d.headsUpDays ?? 14); })
     .catch(e => { setMsg(errorMessage(e, "The deadlines could not be loaded.")); setData({ milestones: [], calendar: [], milestoneTypes: [] }); });
   useEffect(() => { load(); }, []);
+  useLive("grants.deadlines", ["grant", "task"], () => apiFetch("/grants/deadlines").then(setData).catch(() => {}));
   const done = async m => {
     setMsg("");
     try {
@@ -150,6 +152,7 @@ export function GrantDeadlinesPanel({ grantId, isReadOnly }) {
     setTypes(d.milestoneTypes || []);
   }).catch(e => { setAll([]); setMsg(errorMessage(e, "The deadlines could not be loaded.")); });
   useEffect(() => { load(); }, [grantId]);
+  useLive("grant.deadlines", ["grant", "task"], load);
   const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
   const put = (id, body) => apiFetch(`/grants/milestones/${id}`, { method: "PUT", body: JSON.stringify(body) });
   const nameOf = m => m.kindLabel || "Deadline";

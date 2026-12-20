@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { T, Modal } from "./shared";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const CAP = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
@@ -104,6 +105,7 @@ export function SendingTomorrow({ journeyId, isReadOnly, refresh = 0, counts }) 
   const [note, setNote] = useState("");
   const load = () => apiFetch(`/journeys/${journeyId}/sending-tomorrow`).then(setD).catch(() => setD(null));
   useEffect(() => { load(); }, [journeyId, refresh]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("journeys.sending-tomorrow", ["task", "person"], load);
   if (!d || (!d.sends.length && !(counts && counts.sentAutomatically))) return null;
   const act = async (path) => {
     setBusy(true); setNote("");

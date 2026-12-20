@@ -355,7 +355,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     // IMPORT-5 (7a): the whole address in one column, with no city, state or ZIP column beside it
     const oneColumnAddress = !!role("address") && !role("city") && !role("state") && !role("zip");
     const noteCols = t.cols.filter(c => c.role === "note" || c.role === "keep");
-    t.readCount = 0;   // rows that are people or gifts: not titles, labels or totals
+    t.saysMore = 0; t.readCount = 0;   // rows that are people or gifts: not titles, labels or totals
     let lastPerson = null;   // FIX-59: the person on the row above, for a note typed as a row
     const nameRoleCols = ["name", "lastFirst", "first", "last"].map(role).filter(Boolean);
     const tableSums = Object.fromEntries(moneyCols.map(c => [c.index, 0]));
@@ -395,8 +395,11 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const amtCol = moneyCols.find(m => m.role === "amount");
       // IMPORT-13: on gifts joined by ID, the ID names the person, so a $100 that equals the rows above is a gift, not a total
       const idNames = t.linkedById && byId.has(s(get(b, "externalId")).toLowerCase()) ? s(get(b, "externalId")) : "";
-      if (readTotalRow({ t, b, cells, moneyHere, amtCol, nameText: nameText || idNames, sums: { table: tableSums, since: sinceSubtotal }, totals, checks: totalChecks, answers, cellOf, moneyOf, cents, fmt$ })) continue;
-      t.readCount++;
+      // FIX-71: nothing on the row but a name and money, when every row above it (two with dates, or three) says more
+      const plain = new Set([...nameCols.filter(c => c.role !== "email"), ...moneyCols].map(c => c.index)), more = cells.some((c, i) => !plain.has(i) && !isBlank(c));
+      const loneAfterFull = !more && t.readCount >= (dateCol ? 2 : 3) && t.saysMore === t.readCount;
+      if (readTotalRow({ t, b, cells, moneyHere, amtCol, nameText: nameText || idNames, loneAfterFull, sums: { table: tableSums, since: sinceSubtotal }, totals, checks: totalChecks, answers, cellOf, moneyOf, cents, fmt$ })) continue;
+      t.readCount++; if (more) t.saysMore++;
       if (!moneyHere.length && GR.isTotalPersonRow({ nameText, contact: ["email", "phone", "address"].map(r => get(b, r)) })) {   // IMPORT-13
         aside.push({ sheet: t.sheet, line: b.line, reason: `a total line ("${nameText.slice(0, 40)}"), not a person`, totalLine: true, cells: filled.slice(0, 6), cents: null }); continue; }
       if (!nameText && !(t.linkedById && byId.has(s(get(b, "externalId")).toLowerCase()))) {   // IMPORT-11: the ID names the person

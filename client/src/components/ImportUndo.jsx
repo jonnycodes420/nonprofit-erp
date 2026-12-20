@@ -146,14 +146,14 @@ export default function ImportUndo({ importId, onUndone, disabled }) {
     </div>
   );
   if (step === "following") {
-    const pct = progress && progress.total ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
+    const pct = progress && progress.percent != null ? progress.percent : progress && progress.total ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
     return (
       <div data-testid="import-undo-progress" role="status" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, color: T.ink }}>
         <div>{(progress && progress.sentence) || "Undoing…"}</div>
         <div style={{ height: 6, background: T.bg3, borderRadius: 3, overflow: "hidden" }}>
           <div style={{ width: pct + "%", height: "100%", background: T.greenDk, transition: "width .3s" }} />
         </div>
-        <div style={{ fontSize: 12, color: T.ink3 }}>A big import is undone in the background. You can close this; the receipt in Settings, Imports says when it is done.</div>
+        <div style={{ fontSize: 12, color: T.ink3 }}>A big import is undone in the background. You can close this. Home shows how far it is, and the bell and the receipt in Settings, Imports say when it is done.</div>
       </div>
     );
   }

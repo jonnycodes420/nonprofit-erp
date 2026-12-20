@@ -5,10 +5,12 @@ import { useState, useEffect } from "react";
 import { Figure } from "../Figure";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 export function ThankClock() {
   const [c, setC] = useState(null);
-  useEffect(() => { apiFetch("/thank-yous/clock").then(setC).catch(() => setC(null)); }, []);
+  const liveRev = useLiveRev("fundraising.thank-clock", ["gift", "draft"]);
+  useEffect(() => { apiFetch("/thank-yous/clock").then(setC).catch(() => setC(null)); }, [liveRev]);
   if (!c) return null;
   return (
     <div data-testid="thank-clock" style={{ fontSize: 14, color: T.ink, lineHeight: 1.5 }}>

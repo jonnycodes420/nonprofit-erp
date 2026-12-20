@@ -32,6 +32,7 @@ import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the
 import { grantAmountProblem } from "../../../shared/formChecks.js";   // SAFE-5 item 6: the server's own sentence
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // FIX-63 item 2: a typed ask ("124.50", "$1,240") in dollars, to the cent; nothing typed is 0. What can't be read is said
 // by grantAmountProblem before this runs.
@@ -104,11 +105,12 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
   // GRANTS-FIX: the award step, the funder picker, and a note that asks for the link.
   const[awarding,setAwarding]=useState(null);const[linking,setLinking]=useState(null);const[note,setNote]=useState(null);
 
+  const liveRev = useLiveRev("grant.activity", ["grant", "note"]);
   useEffect(()=>{
     apiFetch(`/grants/${grant.id}`).then(r=>{
       setInteractions(r.interactions||[]);
     }).catch(()=>{});
-  },[grant.id]);
+  },[grant.id, liveRev]);
 
   const pct=grant.amount>0?Math.round((grant.received||0)/grant.amount*100):0;
   const days=daysUntil(grant.deadline);

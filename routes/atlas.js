@@ -1457,7 +1457,9 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const lines0 = await require("../server/atlas/bellUndo").withUndo(query, orgId, rows.map(r => actionOut(asSettled(r, settled.get(r.id)))), (await AS()).UNDO_DAYS);
   // ATLAS-15 item 2: two suggestions of one gift show as one, and are counted once.
   const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
-  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...lines];
+  // FIX-71: a big import or undo that ended says so here (server/core/bigJobs.js), in its place by time (not to someone who sees only their own people: imports are closed to them)
+  const jobs = require("../server/auth/portfolio").isScoped(req.user) ? [] : await require("../server/core/bigJobs").bellLines(query, orgId).catch(e => { console.error("[atlas/activity] jobs:", e.message); return []; });
+  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(jobs.length ? [...jobs, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
   res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length, items,
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
 }));

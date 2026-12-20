@@ -42,7 +42,6 @@
     "server/finance/overview.js": 14,
     "server/finance/xeroSync.js": 3,
     "server/give/accounts.js": 3,
-    "server/give/checkout.js": 1,
     "server/give/p2p.js": 12,
     "server/give/pages.js": 1,
     "server/give/portal.js": 5,

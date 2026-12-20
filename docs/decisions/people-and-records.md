@@ -832,3 +832,11 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   character to save it.") and holds Save, and the server refuses with the same sentence (`note_too_long`). Never
   `.slice()` a note: the doors each cut at 4,000, 8,000 or 20,000 without a word. A synced email's body is the email's and
   is not a note.
+
+## FIX-71 · History keeps from what to what; one person search (19 Dec 2026)
+
+- Every field change on a person is a row in `person_changes`, written by a trigger on `donors`, so no route can forget. The audit
+  log still keeps no personal detail; History (`personChanges.js`) joins the two. An erasure deletes the person's rows.
+- Going to the Trash or being merged away is not an edit: the trigger skips that update.
+- `personMatch.js` is the one rule for finding a person by typed words, the Trash included. It needs the org id. A search that
+  fails says it failed, never "No matches".

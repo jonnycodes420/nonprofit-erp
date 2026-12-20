@@ -18,6 +18,7 @@ import { displayOrgDateShort } from "../lib/orgDay";   // POLISH-14 item 2: a ch
 import { MEETING_ACTION } from "./MeetingPanels";
 import { ClientFlag } from "./PrivacyPanel";
 import { FieldTools } from "./profile/FieldTools";   // DATA-1 item 4
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 // Ink ground, light text. The greys are cream at reduced opacity, the design
 // system's own answer for secondary text on ink.
@@ -242,6 +243,7 @@ export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = f
   const [msg, setMsg] = useState("");
   const load = () => apiFetch(`/donors/${donorId}/blocked-mail`).then(setSt).catch(() => setSt(null));
   useEffect(() => { if (donorId) load(); }, [donorId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("profile.auto-email", ["person", "task"], () => { if (donorId) load(); });
   if (!st) return null;
   // PROFILE-3: on a record with nothing logged, the default setting with nothing held is not drawn.
   if (quietWhenDefault && st.mode === "follows" && !(st.blocked || []).length) return null;

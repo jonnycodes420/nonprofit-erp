@@ -91,6 +91,9 @@ const live = async id => !!(await one(`SELECT 1 AS x FROM donors WHERE id=$1 AND
     const keep = await person(ORG, "d_i2t_keep", "Kept Person", "kept@example.test");
     const del = await api("POST", "/donors/bulk-delete", tok, { ids: [...ids, fiona], count: 300 });
     const list = await api("GET", "/trash/people?limit=50", tok);
+    // FIX-71 item 1: the Trash finds the name it shows, whole, in part and in any case
+    const hits = {}; for (const t of ["Trashed Person 42", "person 42", "trashed", "t42@example.test", "42 trashed", "Cállahan", "Nobody Here"]) { const r = await api("GET", `/trash/people?limit=5&q=${encodeURIComponent(t)}`, tok); hits[t] = [r.status, r.body.total, ((r.body.people || [])[0] || {}).name]; }
+    ok("§1 the Trash's search finds a visible name, part of one, its words in any order, with accents or without, and an email", hits["Trashed Person 42"][1] === 1 && hits["person 42"][2] === "Trashed Person 42" && hits.trashed[1] >= 299 && hits["t42@example.test"][2] === "Trashed Person 42" && hits["42 trashed"][1] === 1 && hits["Cállahan"][2] === "Fiona Callahan" && hits["Nobody Here"][1] === 0, hits);
     ok("§1 the Trash lists all 300, with who deleted them, when, why and the day they leave",
       del.status === 200 && list.status === 200 && list.body.inTrash === 300 && list.body.total === 300 && list.body.people.length === 50
         && list.body.people.every(p => p.deletedBy === "Wren Tester" && /^Moved to trash from the Donors list, \d+ \w+/.test(p.why) && p.leavesOn),

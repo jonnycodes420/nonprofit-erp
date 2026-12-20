@@ -30,6 +30,7 @@ export function linkTarget(link) {
     case "tasks": return ["tasks", link.view ? { view: link.view, ...(link.scope ? { scope: link.scope } : {}) } : {}];
     case "reports": return ["reports", link.report ? { report: link.report, year: link.year, yearMode: link.yearMode } : {}];
     case "communications": return ["communications", { subtab: "milestones", highlightDraftId: link.draftId }];
+    case "imports": return ["settings", { section: "imports", importId: link.importId }];   // FIX-71: a big import or undo that ended
     case "data-health": return ["donors", { view: "health" }];
     // TOP100-1: the list, and a person's plan of care with Atlas's proposal waiting on it.
     case "top100": return ["fundraising", { frSection: "top100" }];

@@ -230,6 +230,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const [phoneHold]=useState(()=>!homeWide&&deckKnownEmpty());
   const [movesSettled,onMovesSettled]=useMovesGate(homeWide||phoneHold);
   const [weekData,setWeekData]=useState(null);   // HOME-7: this week's five (its drift and planned lists feed the panel and cards)
+  const railReads=useRailReads();
   useEffect(()=>{
     if(typeof window==="undefined"||!window.matchMedia)return;
     const mq=window.matchMedia("(min-width:1100px)"); const on=()=>setHomeWide(mq.matches);
@@ -1092,7 +1093,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const homeCrossoverCard = HL.homeCrossoverCard({ crossover, onNavigate, surface });
 
   const threadSection=(
-      HL.threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
+      HL.threadSection({ pinned:(railReads.cards&&railReads.cards.pins)||0, cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
   );
 
   // ── BUILD-83 Part 5.3 — YOUR MONTHLY DONORS, between the Thread and Drift.
@@ -1209,7 +1210,6 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // line) and the ones Home already makes for it (follow-ups, tasks due, cards
   // failed, setup). The rail draws once all of them have settled. Each Today
   // line keeps BUILD-92 B3's definition, on its title.
-  const railReads=useRailReads();
   const railReady=railReads.ready&&setupLoaded&&threadsData!=null&&taskCounts!=null&&recurringHealth!=null;
   // SHIFT-2: the setup card above Your moves is drawn only when the checklist
   // was in at Home's first frame (setupParked). Read after it, the card goes to

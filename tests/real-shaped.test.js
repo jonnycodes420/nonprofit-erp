@@ -98,7 +98,7 @@ const TABLES = ["event_attendees", "email_suppressions", "pledge_installments", 
 // an import or an undo is allowed to leave (its own run, its job, the audit,
 // the work queue), scores recomputed from the rows, and the chart of accounts
 // every org gets with its first gift (setup, like the unrestricted fund).
-const NOT_STATE = new Set(["accounts", "imports", "sheet_import_jobs", "fin_audit_log", "ai_log", "ai_usage", "ai_fallbacks", "api_call_log", "job_queue", "events_outbox", "user_sessions",
+const NOT_STATE = new Set(["person_changes", "accounts", "imports", "sheet_import_jobs", "fin_audit_log", "ai_log", "ai_usage", "ai_fallbacks", "api_call_log", "job_queue", "events_outbox", "user_sessions",
   "users", "question_log", "import_recent_jobs", "import_recent_work", "donor_scores", "donor_drift", "donor_rhythm", "metric_snapshots", "readouts",
   "readout_events", "deleted_records", "org_record_months", "agent_runs", "data_health_runs", "notification_sends", "notification_failures",
   // INSIGHTS-2: the org's stored Insights, rebuilt from the rows on the worker
@@ -207,7 +207,7 @@ async function s3() {
     imp.end && imp.end.status === "done" && row && Number(row.rows_errored) === 2 && sum.lostLines && sum.lostLines.count === 2, { end: imp.end && imp.end.status, row: row && row.rows_errored, lost: sum.lostLines });
   const foot = ((sum.sheetRows && sum.sheetRows.sheets) || []).map(x => x.sentence);
   ok("§S3 the receipt's footing counts them too: 3 rows = 1 written + 2 errored ✓ (walk: \"1 row … + 0 errored ✓\")",
-    foot.length === 1 && /^3 rows in this file = .*1 gift row written.* \+ 2 errored ✓$/.test(foot[0]), foot);
+    foot.length === 1 && /^3 rows in this file = .*1 gift .* \+ 2 errored ✓$/.test(foot[0]), foot);
   // The file without an Amount column
   const np = { fileName: "no-amount.csv", sheets: [sheetFromText("Sheet1", "Name,Email,Date\nRhoswen Tallis,rhoswen.t@s3lines.invalid,2026-11-02\nSilas Whitcombe,silas.w@s3lines.invalid,2026-11-03\n")] };
   const un = (await api("POST", "/sheet-import/understand", tok, np)).body || {};
