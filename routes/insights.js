@@ -180,6 +180,7 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   // ATLAS-10 item 2: the one next move (server/insights/nextMoveOf.js), the one Atlas's brief says.
   // PLEDGES-2: never a pledge collection for a pledge no longer open; INSIGHTS-2: the first build may be queued.
   const nm = await require("../server/insights/nextMoveOf").nextMoveOf(query, req.user.orgId, d.id, asOf, { explicitDay: explicitDay(req) });
+  if (nm.missing) return res.status(404).json({ error: "Not found" });   // ERASE-3: erased (SAFE-7: no next move), and the profile re-reads this right after the erasure
   const got = nm.got;
   if (nm.preparing) return res.json({ asOf, preparing: true, stale: false, sentence: got.sentence, unit: null, notGifts: [], move: null, combined: null, rungSentence: null });
   const r = nm.result;

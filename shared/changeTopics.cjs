@@ -50,6 +50,8 @@ const SILENT = [
   /^org_yearly_events$/,
   // FIX-71: what changed on a person, written beside the write to donors, which is what announces it.
   /^person_changes$/,
+  // ERASE-3: an erasure's record, written in the erasure's own transaction beside the write to donors, which announces it.
+  /^erasure_records$/,
   /^(audit_log|audit_trail|fin_audit_log|fin_audit_redactions|portal_audit_log|api_call_log|ai_log|ai_usage|ai_fallbacks|question_log|rate_limit_hits)$/,
   /^(job_queue|events_outbox|org_changes|org_changes_floor|org_summary|donor_drift|number_checks|reengage_snapshots|send_plans|write_effects|smart_move_state|smart_move_sweeps)$/,
   /_sessions$|^(oauth_states|mfa_recovery_codes|portal_magic_links|volunteer_magic_links|start_links|start_signatures|order_signatures|close_links|terms_acceptances|support_tickets)$/,

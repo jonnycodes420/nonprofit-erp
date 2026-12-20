@@ -8,6 +8,7 @@ import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import { PrivacyAi } from "./settings/PrivacyAi";   // HONEST-13 item 6
 import { privacyLineParts } from "../../../shared/clientSafe";
+import { ErasedRecords } from "./settings/ErasedRecords";   // ERASE-3
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
 const primary = { background: T.green, color: T.white, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
@@ -164,6 +165,8 @@ export function PrivacyPanel({ isAdmin, isReadOnly, onNavigate, aiStatus }) {
       </div>
 
       <PrivacyAi status={aiStatus} isAdmin={isAdmin} onNavigate={onNavigate} />
+
+      <ErasedRecords isAdmin={isAdmin} />
 
       <div style={card}>
         <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Mark people as clients</div>

@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1979 routes · 311 screens · 0 Two sources rows
+1982 routes · 312 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -418,6 +418,9 @@ None.
 | `GET /privacy/clients` | `routes/clientSafe.js` | the handler itself |
 | `POST /privacy/clients/mark` | `routes/clientSafe.js` | the handler itself |
 | `POST /privacy/clients/upload` | `routes/clientSafe.js` | the handler itself |
+| `GET /privacy/erasures` | `routes/clientSafe.js` | `server/erasure/records.js` line(), list()<br>→ `shared/numbers/allGifts.js` |
+| `GET /privacy/erasures/:ref/certificate` | `routes/clientSafe.js` | `server/erasure/records.js` certificate()<br>→ `shared/numbers/allGifts.js` |
+| `GET /privacy/erasures/:ref/certificate.pdf` | `routes/clientSafe.js` | `server/erasure/records.js` certificatePdf()<br>→ `shared/numbers/allGifts.js` |
 | `GET /privacy/held` | `routes/clientSafe.js` | the handler itself |
 | `POST /privacy/marks/:id/undo` | `routes/clientSafe.js` | the handler itself |
 | `GET /privacy/removals` | `routes/clientSafe.js` | `server/shared/clientSafe.js` purgeRemovals() |
@@ -557,7 +560,7 @@ None.
 | `GET /donors/:id/designations` | `server/donors/gifts.js` | the handler itself |
 | `POST /donors/:id/designations` | `server/donors/gifts.js` | the handler itself |
 | `DELETE /donors/:id/designations/:kind` | `server/donors/gifts.js` | the handler itself |
-| `POST /donors/:id/erase` | `server/donors/records.js` | `server/donors/personData.js` erasePerson()<br>→ `shared/numbers/giftPerson.js` |
+| `POST /donors/:id/erase` | `server/donors/records.js` | `server/donors/personData.js` erasePerson()<br>`server/erasure/records.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/giftPerson.js` |
 | `GET /donors/:id/export-data` | `server/donors/records.js` | `server/donors/personData.js` exportPerson()<br>→ `shared/numbers/giftPerson.js` |
 | `GET /donors/:id/field-history` | `server/donors/fieldHistory.js` | `server/donors/personChanges.js` changesOf(), doorsOf(), importIdOf(), importNamesOf() |
 | `GET /donors/:id/fund-affinity` | `server/donors/people.js` | `shared/numbers/index.js`<br>→ `shared/numbers/allGifts.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundScope.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/retention.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/txnScope.js`, `shared/numbers/unpostedGifts.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
@@ -2588,7 +2591,7 @@ None.
 | `client/src/components/profile/useProfileFiles.jsx` | `DELETE /materials/:id`, `DELETE /threads/:id`, `POST /donors/:id/your-page-link`, `POST /threads/:id/dismiss`, `PUT /threads/:id` |
 | `client/src/components/profile/useProfileGiving.jsx` | `DELETE /gifts/:id`, `DELETE /planned-gifts/:id`, `DELETE /pledges/:id`, `GET /campaigns`, `GET /donors/:id/journey-preview`, `GET /donors/:id/materials`, `GET /donors/:id/memberships`, `GET /donors/:id/plan`, `GET /donors/:id/planned-gifts`, `GET /donors/:id/pledges`, `GET /donors/:id/receipts`, `GET /fundraising/campaigns`, `GET /gifts/:id/custom-fields`, `GET /gifts/:id/extras`, `GET /journeys`, `POST /campaigns`, `POST /donors/:id/gifts`, `POST /donors/:id/materials`, `POST /donors/:id/memberships`, `POST /donors/:id/plan`, `POST /donors/:id/planned-gifts`, `POST /donors/:id/pledges`, `POST /fundraising/campaigns`, `POST /journeys/:id/apply`, `POST /journeys`, `POST /pledges/:id/resend`, `POST /receipts/:id/void`, `PUT /gifts/:id/custom-fields`, `PUT /gifts/:id/extras`, `PUT /gifts/:id`, `PUT /planned-gifts/:id`, `PUT /pledges/:id` |
 | `client/src/components/profile/useProfilePipeline.jsx` | `DELETE /donors/:id/designations/:kind`, `DELETE /donors/:id`, `DELETE /households/:id`, `DELETE /interactions/:id`, `GET /donors/:id/designations`, `GET /donors/:id/fund-affinity`, `GET /donors/:id/journeys`, `GET /donors/:id/materials`, `GET /donors/:id/plan`, `GET /donors/:id/planned`, `GET /donors/:id/pledges`, `GET /donors/:id`, `GET /households/:id`, `GET /households`, `POST /donors/:id/designations`, `POST /donors/:id/interactions`, `POST /donors/:id/materials`, `POST /donors/:id/plan`, `POST /donors/:id/pledges`, `POST /households`, `POST /pipeline/add`, `PUT /donors/:id`, `PUT /households/:id`, `PUT /interactions/:id` |
-| `client/src/components/profile/useProfileRecord.jsx` | `DELETE /donor-relationships/:id`, `DELETE /donors/:id`, `GET /custom-fields`, `GET /donors/:id/custom-fields`, `GET /donors/:id/events`, `GET /donors/:id/relationship`, `GET /donors/:id/relationships`, `GET /donors/:id`, `GET /sequences`, `GET /threads`, `POST /custom-fields`, `POST /donors/:id/erase`, `POST /donors/:id/relationships`, `POST /donors/:id/score`, `POST /sequences`, `PUT /donor-relationships/:id`, `PUT /donors/:id/custom-fields`, `PUT /donors/:id` |
+| `client/src/components/profile/useProfileRecord.jsx` | `DELETE /donor-relationships/:id`, `DELETE /donors/:id`, `GET /custom-fields`, `GET /donors/:id/custom-fields`, `GET /donors/:id/events`, `GET /donors/:id/relationship`, `GET /donors/:id/relationships`, `GET /donors/:id`, `GET /privacy/erasures`, `GET /sequences`, `GET /threads`, `POST /custom-fields`, `POST /donors/:id/erase`, `POST /donors/:id/relationships`, `POST /donors/:id/score`, `POST /sequences`, `PUT /donor-relationships/:id`, `PUT /donors/:id/custom-fields`, `PUT /donors/:id` |
 | `client/src/components/ProfileRail.jsx` | `GET /donors/:id/blocked-mail`, `GET /thank-yous`, `POST /donors/:id/auto-email`, `POST /donors/:id/blocked-mail/:bid/send`, `POST /thank-yous/:id/opened` |
 | `client/src/components/ProfileStatus.jsx` | `GET /donors/:id/status` |
 | `client/src/components/ProfileTimeline.jsx` | `GET /donors/:id/attachments`, `GET /donors/:id/tasks`, `GET /donors/:id/volunteer-hours`, `POST /donors/:id/volunteer-hours` |
@@ -2624,6 +2627,7 @@ None.
 | `client/src/components/settings/BrandingManager.jsx` | `GET /org`, `PATCH /orgs/:id`, `PUT /orgs/branding` |
 | `client/src/components/settings/CoverFeesCard.jsx` | `GET /org`, `PATCH /orgs/:id` |
 | `client/src/components/settings/EmptyTrash.jsx` | `DELETE /donors/:id`, `GET /donors/:id`, `GET /donors/purge-trash/preview`, `POST /donors/purge-trash`, `PUT /donors/:id` |
+| `client/src/components/settings/ErasedRecords.jsx` | `GET /privacy/erasures/:ref/certificate`, `GET /privacy/erasures` |
 | `client/src/components/settings/GiftCheckCard.jsx` | `GET /settings/gift-check`, `PUT /settings/gift-check` |
 | `client/src/components/settings/GivingLevelsCard.jsx` | `GET /settings/giving-levels`, `PUT /settings/giving-levels` |
 | `client/src/components/settings/GivingPagesManager.jsx` | `DELETE /giving-pages/:id`, `GET /finance/funds`, `GET /fundraising/campaigns`, `GET /giving-pages/:id/embed`, `GET /giving-pages/:id/form`, `GET /giving-pages/:id/fundraisers`, `GET /giving-pages/:id/funnel`, `GET /giving-pages`, `POST /finance/funds`, `POST /fundraising/campaigns`, `POST /giving-pages/:id/fundraisers`, `POST /giving-pages`, `PUT /giving-pages/:id/form`, `PUT /giving-pages/:id`, `PUT /peer-fundraisers/:id` |

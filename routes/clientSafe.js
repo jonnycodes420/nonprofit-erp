@@ -14,6 +14,9 @@
 //   POST /donors/:id/client-email/remove  remove email already logged for them
 //   GET  /privacy/removals                removals that can still be undone
 //   POST /privacy/removals/:id/undo       put it back, within thirty days
+//   GET  /privacy/erasures                ERASE-3: the erased line and one row per erasure record (no personal details)
+//   GET  /privacy/erasures/:ref/certificate       ERASE-3: the certificate as plain text, for staff to paste into an email
+//   GET  /privacy/erasures/:ref/certificate.pdf   ERASE-3: the one-page certificate, for staff to send themselves
 //   GET  /admin/orgs/:id/privacy          super-admin: one org's setting
 //   POST /admin/orgs/:id/privacy          super-admin: change it, as Steward support
 "use strict";
@@ -25,7 +28,7 @@ const routers = { r0: express.Router() };
 const CS = () => import("../shared/clientSafe.js");
 
 function mount(ctx) {
-const { query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, checkWriteAccess, actor, uuid, aiGate } = ctx;
+const { query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, checkWriteAccess, actor, uuid, aiGate, resolveOrgBrandTheme, resolvePdfLogo } = ctx;
 const app = routers.r0;
 
 // The email Steward itself brought in: the mailbox read and the BCC address.
@@ -228,6 +231,39 @@ app.post("/privacy/removals/:id/undo", requireAuth, checkWriteAccess, wrap(async
   }
   await run("UPDATE client_email_removals SET undone_at=NOW(), rows=NULL WHERE id=? AND org_id=?", [r.id, orgId]);
   res.json({ undone: true, restored: rows.length });
+}));
+
+// ── ERASE-3: ERASED AT A PERSON'S REQUEST ──────────────────────────────────
+// The records hold nothing that identifies the person (server/erasure/records.js), so the list reads for anyone who can
+// open Privacy; the certificate, which staff send to the person, is an admin's. Steward never sends it.
+const RECORDS = require("../server/erasure/records");
+app.get("/privacy/erasures", requireAuth, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const [line, rows] = await Promise.all([RECORDS.line(query, orgId), RECORDS.list(query, orgId)]);
+  res.json({ line, rows, neverSent: RECORDS.NEVER_SENT, asked: RECORDS.ASKED_KEYS.filter(k => k !== "not_recorded").map(k => ({ key: k, words: RECORDS.ASKED[k] })) });
+}));
+async function certificateOf(req, res) {
+  const orgId = req.user.orgId;
+  const rec = await RECORDS.one(query, orgId, req.params.ref);
+  if (!rec) { res.status(404).json({ error: "Not found", sentence: "There is no erasure record with that number." }); return null; }
+  const [o] = await query("SELECT name, legal_name FROM orgs WHERE id=?", [orgId]);
+  return { rec, org: { legal: (o && (o.legal_name || o.name)) || "This organization", name: o && o.name } };
+}
+app.get("/privacy/erasures/:ref/certificate", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const c = await certificateOf(req, res);
+  if (!c) return;
+  const words = RECORDS.certificate(c.rec, c.org);
+  res.json({ number: c.rec.number, text: words.text, cents: c.rec.cents, gifts: c.rec.gifts, neverSent: RECORDS.NEVER_SENT });
+}));
+app.get("/privacy/erasures/:ref/certificate.pdf", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const c = await certificateOf(req, res);
+  if (!c) return;
+  const brand = resolveOrgBrandTheme ? await resolveOrgBrandTheme(req.user.orgId).catch(() => null) : null;
+  const logo = brand && resolvePdfLogo ? await resolvePdfLogo(brand).catch(() => null) : null;
+  const pdf = await RECORDS.certificatePdf(c.rec, c.org, { band: brand && brand.band, bandFg: brand && brand.bandFg, logo });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="erasure-${c.rec.number}.pdf"`);
+  res.send(pdf);
 }));
 
 // ── SUPER-ADMIN: ONE ORG'S SETTING, CHANGED AS STEWARD SUPPORT ─────────────
