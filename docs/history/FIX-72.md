@@ -28,3 +28,5 @@ means nearly the same.
 
 The corner took 24px from the profile's column and its last tab was cut at 1440: a page that loses width needs its tightest row looked at,
 not only its right edge. The same walk found the rail 6px tall under staging's banner and a dark label on green ("Start a journey").
+CI's shard 6 then caught `polish9` §8 passing only on its retry: the product sets the header from the save's own answer, but the test gave the
+repaint a fixed 300 ms. It now holds every re-read until the header is read, so time is out of it; with the save's update removed it is red.
