@@ -2479,12 +2479,15 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
       confirmLabel: A.confirmLabel(x.plan) });
   }
   const ty = await query(
-    `SELECT t.id, t.donor_id, t.body, t.created_at, d.name, d.kind, d.funder_type
+    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.created_at, d.name, d.kind, d.funder_type
        FROM thank_you_drafts t ${require("../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "d")}
       WHERE t.org_id=? AND d.erased_at IS NULL AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "d")}   -- FIX-63: the one rule for a ready draft
       ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC LIMIT 200`, [orgId, await require("./crm").reportHooks.thanksSince(orgId)]);
-  for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
-    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(t.body) });
+  // FIX-73: the draft says when the person is on file twice, and "your first gift" is said once (server/outreach/thanks.js)
+  const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
+  const earlier = await require("../server/outreach/draftGifts").beforeFirst(query, orgId, ty), GT = require("../shared/numbers/giftText");
+  for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id, sameAs: twins.get(t.donor_id) || null,
+    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(GT.restateFirst(t.body, earlier.get(t.gift_id))) });
   const tn = await query(
     `SELECT t.id, t.donor_id, t.tribute_type, t.honouree_name, t.notify_name, t.body, t.created_at, d.name
        FROM tribute_notices t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
@@ -2496,7 +2499,7 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
     `SELECT t.id, t.donor_id, t.next_step_label, t.draft_note, t.created_at, d.name
        FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id=? AND t.closed_at IS NULL AND t.draft_note IS NOT NULL AND t.draft_note <> ''
-        AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
+        AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY t.created_at ASC LIMIT 200`, [orgId]);
   for (const t of th) items.push({ kind: "renewal_note", id: t.id, createdAt: t.created_at, donorId: t.donor_id,
     title: G.plainText(t.next_step_label), who: t.name, body: G.plainText(t.draft_note) });
   // AGENTS-1 — a draft says which of the six wrote it, through the instruction
@@ -2506,7 +2509,7 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
     `SELECT a.id, a.donor_id, a.subject, a.body, a.created_at, a.instruction_id, a.purpose, a.gift_ids, d.name, i.persona
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
        LEFT JOIN agent_instructions i ON i.id = a.instruction_id AND i.org_id = a.org_id
-      WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY a.created_at ASC LIMIT 200`, [orgId]);
+      WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY a.created_at ASC LIMIT 200`, [orgId]);
   const renderedAd = await require("../server/drafts/render").renderDrafts(orgId, ad);   // TRUTH-3: figures filled today
   for (const a of renderedAd) items.push({ kind: "agent_draft", id: a.id, createdAt: a.created_at, donorId: a.donor_id,
     instructionId: a.instruction_id || null, purpose: a.purpose || null, subject: a.subject || "",
@@ -2729,7 +2732,7 @@ app.get("/agent/drafts", requireAuth, wrap(async (req, res) => {
   const rows = await query(
     `SELECT a.id, a.donor_id, a.subject, a.body, a.cites, a.status, a.created_at, d.name AS donor_name
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
-      WHERE a.org_id=? AND a.status='pending' ORDER BY a.created_at DESC LIMIT 200`,
+      WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY a.created_at DESC LIMIT 200`,
     [req.user.orgId]);
   res.json({ drafts: await require("../server/drafts/render").renderDrafts(req.user.orgId, rows) });   // TRUTH-3
 }));
@@ -2789,7 +2792,8 @@ app.get("/agent/daily-line", requireAuth, wrap(async (req, res) => {
     `SELECT COUNT(*)::int AS n FROM agent_writes WHERE org_id=? AND created_at >= NOW() - INTERVAL '1 day'`,
     [req.user.orgId]);
   const [d] = await query(
-    `SELECT COUNT(*)::int AS n FROM agent_drafts WHERE org_id=? AND status='pending'`, [req.user.orgId]);
+    `SELECT COUNT(*)::int AS n FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
+      WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE`, [req.user.orgId]);   // FIX-73: the drafts the review lists
   res.json({ available: true,
              line: A.dailyLine({ did: (w && w.n) || 0, sent: (row && row.sent) || 0, waiting: (d && d.n) || 0 }),
              did: (w && w.n) || 0, sent: (row && row.sent) || 0, waiting: (d && d.n) || 0 });

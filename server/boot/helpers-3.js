@@ -665,7 +665,7 @@ async function openCareThread(orgId, donorId, { type = "follow_up", label, dueIn
   try {
     const [d] = await query(
       `SELECT id, assigned_to, assigned_to_name FROM donors
-        WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND deceased IS NOT TRUE`,
+        WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE`,
       [donorId, orgId]);
     if (!d) return null;
     const today = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK

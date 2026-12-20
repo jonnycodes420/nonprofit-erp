@@ -19,6 +19,7 @@ export function wantsAdaptiveReading(sheets, roled = null) {
   const LAYER_ROLES = new Set([...ENGAGE_ROLES, ...COMMS_ROLES, ...ROLE_FLAG_ROLES]);
   if (u0.tables.some(tb => tb.isVolunteer || tb.columns.some(c => LAYER_ROLES.has(c.role)))) return true;
   if (u0.counts.undatedGifts > 0) return true;
+  if (u0.ownCreditRows > 0) return true;   // FIX-73 item 5: the column mapper reads a row that credits its own person as a gift
   if (u0.tables.some(tb => tb.linkedById)) return true;   // IMPORT-11: gifts joined to people by ID, no name on them
   // a workbook the workbook flow already reads (a donors sheet and a gifts
   // sheet, every sheet with a role) stays there
