@@ -69,17 +69,18 @@ const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}
 async function backlog(query, orgId, since) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
-            COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}))::int AS drafted,
+            COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}) AND d.do_not_contact IS NOT TRUE)::int AS drafted,
+            COUNT(*) FILTER (WHERE d.do_not_contact IS TRUE)::int AS dnc,
             (SELECT COUNT(*)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")}
               WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready,
             (SELECT COUNT(DISTINCT n.id)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")} ${NAMED("td", "n", "d")}
               WHERE td.org_id = ? AND td.sent_at IS NULL AND td.skipped_at IS NULL AND ${WAITING("n", "d")}
-                AND (d.do_not_contact IS TRUE OR ${HELD("td", "g", "d")})) AS aside
+                AND d.do_not_contact IS NOT TRUE AND ${HELD("td", "g", "d")}) AS held
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since, orgId, since, orgId, since]);
-  // FIX-73: gifts whose draft is kept out of the list (a copy on a look-alike record, or a person marked do not contact)
-  const aside = Number(r && r.aside) || 0;
-  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Math.max(0, (Number(r && r.drafted) || 0) - aside), ready: Number(r && r.ready) || 0, aside, since };
+  // FIX-73: the gifts no draft is listed for and none will be: a copy on a look-alike record, or from someone marked do not contact
+  const held = Number(r && r.held) || 0, aside = held + (Number(r && r.dnc) || 0);
+  return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Math.max(0, (Number(r && r.drafted) || 0) - held), ready: Number(r && r.ready) || 0, aside, since };
 }
 
 // Acknowledgments' backlog: the waiting gifts dated on or before `cutoff` (her N days), oldest first,
