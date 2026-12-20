@@ -116,7 +116,7 @@ function appPreload() {
     ["^/donors(/|$)", "src/components/Donors.jsx"], ["^/app/fundraising/?$", "src/components/Fundraising.jsx"],
     ["^/app/reports/?$", "src/components/Reports.jsx"], ["^/app/settings/?$", "src/components/Settings.jsx"],
     ["^/app/journeys/?$", "src/components/JourneyBuilder.jsx"], ["^/app/tasks/?$", "src/components/Tasks.jsx"],
-    ["^/app/communications/?$", "src/components/Communications.jsx"], ["^/app/grants/?$", "src/components/Grants.jsx"],
+    ["^/app/communications/?$", "src/components/communications/CommsHome.jsx"], ["^/app/grants/?$", "src/components/Grants.jsx"],
     ["^/app/finance/?$", "src/components/Finance.jsx"],
   ];
   // A page's chunk is keyed by its source file, unless Rollup gave the chunk

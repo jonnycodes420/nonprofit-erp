@@ -41,7 +41,7 @@ const STARTER_SECTION = {
   thank_you: "thanks", first_gift_welcome: "thanks", monthly_welcome: "thanks",
   failed_card: "appeals", year_end_appeal: "appeals", spring_appeal: "appeals", impact_report: "appeals", grant_funder_update: "appeals",
   event_invitation: "events", event_thank_you: "events",
-  volunteer_thank_you: "volhours",
+  volunteer_thank_you: "volunteers",
   p2p_share: "p2p",
   membership_renewal: "membership",
 };
@@ -50,8 +50,8 @@ const PERSON_SECTION = {
   receipt: "receipts", year_end: "receipts",
   lapsed: "appeals",
   event_followup: "events",
-  volunteer_thanks: "volhours", volunteer_miss_you: "volhours",
-  volunteer_confirm: "volsignup", volunteer_reminder: "volsignup", volunteer_group_leader: "volsignup",
+  volunteer_thanks: "volunteers", volunteer_miss_you: "volunteers",
+  volunteer_confirm: "volunteers", volunteer_reminder: "volunteers", volunteer_group_leader: "volunteers",
 };
 
 async function emailStarterEntries() {
@@ -63,7 +63,7 @@ async function emailStarterEntries() {
   }
   for (const t of TEMPLATE_KINDS) {
     if (!PERSON_SECTION[t.kind] || !personKindOf(PERSON_PREFIX + t.kind)) continue;   // FIX-68: only what the editor can open
-    out.push({ starterKey: PERSON_PREFIX + t.kind, section: PERSON_SECTION[t.kind], name: t.label,
+    out.push({ starterKey: PERSON_PREFIX + t.kind, section: PERSON_SECTION[t.kind], also: t.channel === "letter" ? "letters" : null, name: t.label,
       blurb: t.channel === "letter" ? "A letter that prints, or goes as an email." : "An email a person reviews and sends." });
   }
   return out;
@@ -75,4 +75,4 @@ async function campaignNames(orgId) {
   return Object.fromEntries(rows.map(r => [r.id, r.name]));
 }
 
-module.exports = { pageThankYou, THANKS_FOR, emailStarterEntries, campaignNames };
+module.exports = { STARTER_SECTION, PERSON_SECTION, pageThankYou, THANKS_FOR, emailStarterEntries, campaignNames };

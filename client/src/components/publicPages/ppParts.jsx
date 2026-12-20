@@ -54,3 +54,51 @@ export function Segments({ items, value, onChange, label, testid }) {
     </div>
   );
 }
+
+// ── COMMS-4: WHAT EVERY COMMUNICATIONS TAB IS DRAWN WITH ─────────────────────
+// Core's, so Money's templates and Outreach's cards, rows and banners look one way.
+export const DISPLAY = "'DM Serif Display',Georgia,serif";
+export const h2 = { fontFamily: DISPLAY, fontSize: 23, fontWeight: 400, color: T.ink, margin: 0, lineHeight: 1.2 };
+export const softCard = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14 };
+export const textBtn = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit", textDecoration: "none", minHeight: 24, display: "inline-flex", alignItems: "center", gap: 4 };
+
+// The state, in one colour each: Live emerald, Draft brass, Scheduled espresso, Sent white in ink, Not open yet white in brass.
+const PILL = {
+  live: { background: T.greenDk, color: T.white, border: T.greenDk },
+  draft: { background: T.gold, color: T.ink, border: T.gold },
+  scheduled: { background: T.espresso, color: T.white, border: T.espresso },
+  sent: { background: T.white, color: T.ink, border: T.ink },
+  waiting: { background: T.white, color: T.ink, border: T.gold },
+};
+export const pillState = s => (PILL[s] ? s : s === "ended" ? "sent" : "waiting");
+export const pillStyle = s => { const p = PILL[pillState(s)]; return { display: "inline-flex", alignItems: "center", gap: 6, background: p.background, color: p.color, border: "1px solid " + p.border, borderRadius: 99, padding: "3px 10px", fontSize: 12, fontWeight: 700, lineHeight: 1.35, flexShrink: 0 }; };
+export const PillDot = () => <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: "currentColor", flexShrink: 0 }} />;
+export function StatePill({ state, children }) {
+  return <span data-testid="state-pill" data-state={state} style={pillStyle(state)}><PillDot />{children}</span>;
+}
+
+// PAGE or EMAIL, over a picture's top left corner.
+export function MediumTag({ medium, children }) {
+  return <span className="eyebrow" data-medium={medium} style={{ position: "absolute", top: 10, left: 10, zIndex: 1, background: T.white, color: medium === "page" ? T.greenDk : T.gold700, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 800, letterSpacing: "0.07em", margin: 0 }}>{children || (medium === "page" ? "PAGE" : medium === "email" ? "EMAIL" : "LETTER")}</span>;
+}
+
+export function Pill({ on, onClick, children, ...rest }) {
+  return <button type="button" aria-pressed={on} onClick={onClick} {...rest} style={{ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 99, padding: "6px 14px", fontSize: 13, fontWeight: on ? 700 : 600, cursor: "pointer", fontFamily: "inherit", minHeight: 34, whiteSpace: "nowrap", flexShrink: 0 }}>{children}</button>;
+}
+export const pillSelect = { border: "1px solid " + T.bg3, borderRadius: 99, padding: "6px 12px", minHeight: 34, fontSize: 13, fontWeight: 600, color: T.ink, background: T.white, fontFamily: "inherit", cursor: "pointer" };
+
+// The decision (WHY-1): what is true, from the org's own rows, and the one step.
+export function InkBanner({ children, action, onAction, testid = "comms-banner" }) {
+  return (
+    <div data-testid={testid} style={{ background: T.ink, color: T.white, borderRadius: 12, padding: "14px 20px", display: "flex", alignItems: "center", gap: "8px 14px", flexWrap: "wrap", marginBottom: 16, fontSize: 14.5, lineHeight: 1.5 }}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.gold} strokeWidth="1.8" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z" /></svg>
+      <span style={{ flex: "1 1 260px", minWidth: 0 }}>{children}</span>
+      {action && <button type="button" data-testid={testid + "-action"} onClick={onAction} style={{ ...textBtn, color: T.gold300, fontSize: 14 }}>{action} &rarr;</button>}
+    </div>
+  );
+}
+
+// Nothing a person reads is a blank space or a spinner that never ends.
+export function Failed({ err, retry }) {
+  return <div role="alert" style={{ ...card, fontSize: 14, color: T.ink }}>{err} <button type="button" onClick={retry} style={linkBtn}>Try again</button></div>;
+}

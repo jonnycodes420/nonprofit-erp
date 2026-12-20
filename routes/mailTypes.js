@@ -31,6 +31,7 @@ const routers = { r0: express.Router() };
 const BULK_CAP = 25000;   // the same cap as GET /donors/ids (select all matching)
 const fmtDay = d => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" }) : null;
 
+let typesForImpl = async () => [];
 function mount(ctx) {
 const { query, run, uuid, requireAuth, requireAdmin, requireSuperAdmin, checkWriteAccess, wrap, actor, resend, orgToday, orgTz,
   brandEmailHeaderHtml, donorFacingOrgName } = ctx;
@@ -81,6 +82,7 @@ function mailOnSentence(o, on, onCount, last) {
 }
 
 // Every type as the page shows it. One read of each table for the org.
+typesForImpl = typesFor;   // COMMS-4: the same read for Communications (server/outreach/made.js)
 async function typesFor(orgId) {
   const rows = await query(`SELECT type_key, is_on, audience, set_at, set_by_name FROM org_mail_types WHERE org_id = ?`, [orgId]);
   const by = new Map(rows.map(r => [r.type_key, r]));
@@ -445,4 +447,4 @@ async function adminTypes(orgId) {
       : "Nothing will start: the organization has not turned on any automatic email." };
 }
 
-module.exports = { routers, mount: ctx => { adminTypes.ctx = ctx; return mount(ctx); }, adminTypes };
+module.exports = { routers, mount: ctx => { adminTypes.ctx = ctx; return mount(ctx); }, adminTypes, typesFor: orgId => typesForImpl(orgId) };

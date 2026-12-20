@@ -49,9 +49,8 @@ const TABS=[
   {id:"auctions",label:"Auctions",icon:"◇"},
   {id:"p2p",label:"Peer-to-peer",icon:"⇆"},
   {id:"memberships",label:"Memberships",icon:"◑"},
-  // DONOR-1: every public page an org runs (giving, membership, volunteers,
-  // events, peer to peer), the templates and the brand they wear.
-  {id:"publicpages",label:"Public pages",icon:"▭"},
+  // COMMS-4: Public pages (DONOR-1) is part of Communications: every page and
+  // email an org makes, its templates, what is sending and the brand they wear.
   {id:"communications",label:"Communications",icon:"◑"},
   {id:"portal",label:"Donor Portal",icon:"◫"},
   {id:"tasks",label:"Tasks",icon:"◻"},
@@ -73,14 +72,14 @@ const TABS=[
 const BOTTOM_TABS=[
   {id:"dashboard",label:"Home",icon:"◉"},
   {id:"donors",label:"Donors",icon:"♦"},
-  {id:"fundraising",label:"Fundraising",icon:"↗"},
+  {id:"communications",label:"Communications",icon:"◑"},   // COMMS-4: the approved phone bar
   {id:"tasks",label:"Tasks",icon:"◻"},
 ];
 const MORE_TABS=[
+  {id:"fundraising",label:"Fundraising",icon:"↗"},
   {id:"grants",label:"Grants",icon:"◉"},
   {id:"journeys",label:"Journeys",icon:"⇢"},
   {id:"groups",label:"Groups",icon:"◌"},
-  {id:"communications",label:"Communications",icon:"◑"},
   {id:"portal",label:"Donor Portal",icon:"◫"},
   {id:"volunteers",label:"Volunteers",icon:"◎"},
   {id:"reports",label:"Reports",icon:"▤"},
@@ -135,6 +134,7 @@ const FR_PART_TABS={auctions:"auctions",p2p:"p2p",memberships:"members"};
 // rail and a blank main area, because any /app/<word> became a tab named <word> and only the ids above
 // render. Each word here opens the screen it names; a word that is neither a tab nor here goes Home.
 const ADDRESS_ALIASES={
+  publicpages:{tab:"communications",opts:{subtab:"made"}},   // COMMS-4: its ?view= and ?page= are read in appUrls.js
   connections:{tab:"settings",opts:{section:"connections"}},
   "data-health":{tab:"donors",opts:{view:"health"}},
   datahealth:{tab:"donors",opts:{view:"health"}},

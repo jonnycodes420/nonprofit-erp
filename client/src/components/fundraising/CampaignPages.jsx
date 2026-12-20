@@ -62,7 +62,7 @@ export function PublicPagesRow({ onNavigate, count }) {
         <div style={{ fontSize: 14.5, fontWeight: 700, color: T.ink }}>All your public pages in one place</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>Giving, membership, volunteer sign-up, events and the emails that follow{count ? `. ${count} giving ${count === 1 ? "page" : "pages"} so far.` : "."}</div>
       </div>
-      <button type="button" style={btn} onClick={() => onNavigate && onNavigate("publicpages")}>Open public pages</button>
+      <button type="button" style={btn} onClick={() => onNavigate && onNavigate("communications", { subtab: "made", kind: "giving" })}>Open public pages</button>
     </div>
   );
 }

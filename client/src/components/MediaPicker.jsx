@@ -52,8 +52,8 @@ export function offerAddUndo(resp, onUndone) {
     undoAction: async () => post(`/media/${resp.item.id}/remove`) }, resp.item.kind, onUndone);
 }
 
-export function AddPhotoForm({ onAdded, onCancel }) {
-  const [file, setFile] = useState(null);     // { dataUrl, name }
+export function AddPhotoForm({ onAdded, onCancel, start = null }) {
+  const [file, setFile] = useState(start);     // { dataUrl, name }; COMMS-4: one dropped on Brand and photos is already here
   const [title, setTitle] = useState("");
   const [alt, setAlt] = useState("");
   const [faces, setFaces] = useState(false);   // DONOR-1: permission to post the faces in it

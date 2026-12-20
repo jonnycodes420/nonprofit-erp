@@ -120,6 +120,15 @@ function mount(ctx) {
     res.send(fs.readFileSync(path.join(STOCK_DIR, SP.thumbFile(p))));
   }));
 
+  // COMMS-4: the same photo at the size a hero needs, for a screen that only reads.
+  app.get("/stock-photos/full/:id", wrap(async (req, res) => {
+    await READY;
+    const p = SP.stockById(req.params.id);
+    if (!p) return res.status(404).json({ error: "not_found" });
+    res.set({ "Content-Type": CONTENT_TYPE, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" });
+    res.send(stockBytes(p));
+  }));
+
   // A POST because the first use stores the photo for the org.
   app.post("/stock-photos/:id/use", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const pic = await useStockPhoto(req.user.orgId, req.params.id);

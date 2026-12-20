@@ -58,7 +58,7 @@ const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
 const firstName = name => String(name || "").trim().split(/\s+/)[0] || "";
 
 // JOURNEYS-3 · set when the routes mount (it needs their helpers).
-let starterTemplateImpl = null;
+let starterTemplateImpl = null, pictureImpl = null;
 async function ensureStarterTemplate(orgId, starterKey, who) {
   return starterTemplateImpl ? starterTemplateImpl(orgId, starterKey, who) : null;
 }
@@ -257,6 +257,11 @@ app.get("/email-templates", requireAuth, wrap(async (req, res) => {
 // (`failed_card`, `membership_renewal`). The org's own saved copy is used when
 // it has one; otherwise one is saved from the starter, signed by whoever made
 // the journey. It writes a template and nothing else: no draft, no send.
+pictureImpl = async (req, row) => {   // COMMS-4: a saved email or a campaign, as its card shows it
+  await READY;
+  const p = await previewHtml(req, row);
+  return { html: EB.previewScheme(p.html, false), subject: p.subject };
+};
 starterTemplateImpl = async function (orgId, starterKey, who = {}) {
   await READY;
   const s = LIB.starterByKey(String(starterKey || ""));
@@ -302,6 +307,7 @@ app.get("/email-templates/starters/:key/picture", requireAuth, wrap(async (req, 
   await READY;
   const row = await starterBase(req, String(req.params.key), { base: `${req.protocol}://${req.get("host")}` });
   if (!row) return res.status(404).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
+  if (!EX.isThankYou(LIB.personKindOf(row.starter_key))) row.blocks = await require("../server/org/pageLook").wearing(req.user.orgId, row.blocks);   // COMMS-4: as "Use this" will make it
   const p = await previewHtml(req, row);
   res.json({ html: EB.previewScheme(p.html, false), subject: p.subject });
 }));
@@ -336,7 +342,7 @@ app.post("/email-templates", requireAuth, checkWriteAccess, wrap(async (req, res
   await run(`INSERT INTO email_templates (id, org_id, starter_key, name, purpose, subject, preheader, blocks, created_by, created_by_name)
              VALUES (?,?,?,?,?,?,?,?::jsonb,?,?)`,
     [id, orgId, base.starter_key || null, base.name, base.purpose || "appeal", base.subject || "", base.preheader || "",
-     JSON.stringify(base.blocks || []), who.id, who.name]);
+     JSON.stringify(b.starterKey && !EX.isThankYou(LIB.personKindOf(base.starter_key)) ? await require("../server/org/pageLook").wearing(orgId, base.blocks || []) : base.blocks || []), who.id, who.name]);   // COMMS-4: a new email starts in the org's look; a thank-you wears its page's
   if (req.audit) req.audit.entity("email_template", id, base.name);
   res.status(201).json({ template: shape(await templateRow(orgId, id)) });
 }));
@@ -847,4 +853,4 @@ app.get("/watch/:orgSlug/:provider/:videoId", videoLimiter, wrap(async (req, res
 }));
 }
 
-module.exports = { routers, mount, buildEmailContext, videoPageUrl, ensureStarterTemplate, donorFieldsFor };
+module.exports = { routers, mount, pictureHtml: (req, row) => pictureImpl(req, row), buildEmailContext, videoPageUrl, ensureStarterTemplate, donorFieldsFor };

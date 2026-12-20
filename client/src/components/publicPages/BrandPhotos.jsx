@@ -14,9 +14,11 @@ import { useState } from "react";
 import { T } from "../shared";
 import Uploader, { IMAGE_MAX_BYTES } from "../Uploader";
 import { AddPhotoForm } from "../MediaPicker";
+import { Figure } from "../Figure";
+import { PagePicture } from "./PagePicture";
 import { resolveAssetUrl } from "../../lib/assetUrl";
-import { brandCheck, BRAND_SLOTS } from "../../../../shared/looks.js";
-import { card, eyebrow, inp, linkBtn, primaryBtn, quietBtn, put, said, SERIF } from "./ppParts";
+import { brandCheck, BRAND_SLOTS, LOOKS, NEW_LOOKS } from "../../../../shared/looks.js";
+import { card, DISPLAY, eyebrow, inp, linkBtn, primaryBtn, quietBtn, put, said, SERIF, textBtn } from "./ppParts";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 // Donor pages take no SVG (it can carry script) and no GIF.
@@ -57,18 +59,85 @@ function LogoSlot({ title, says, value, dark, orgName, isAdmin, onSave }) {
   );
 }
 
+// The mark her pages wear: her logo, else her initial on her main color.
+function Mark({ data, orgName }) {
+  const initial = (String(orgName || "").match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase();
+  const letter = <div aria-hidden="true" style={{ width: 72, height: 72, borderRadius: 99, background: T.ink, color: T.gold300, display: "grid", placeItems: "center", fontFamily: DISPLAY, fontSize: 32, flexShrink: 0 }}>{initial}</div>;
+  return data.logo ? <SafeImg src={data.logo} alt={`${orgName} logo`} style={{ height: 72, maxWidth: 150, objectFit: "contain", flexShrink: 0 }} fallback={letter}/> : letter;
+}
+
+function LogoAndName({ data, orgName, canEdit, save }) {
+  const [open, setOpen] = useState(false);
+  const uses = data.uses;
+  return (
+    <div style={card} data-testid="pp-logo" data-brand-field="logo">
+      <div className="eyebrow" style={eyebrow}>Logo and name</div>
+      <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 12 }}>
+        <Mark data={data} orgName={orgName}/>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontFamily: DISPLAY, fontSize: 22, color: T.ink, lineHeight: 1.2, overflowWrap: "anywhere" }}>{orgName}</div>
+          <div style={{ fontSize: 13, color: T.ink3, marginTop: 3 }}>{data.town ? `${data.town} \u00b7 ` : ""}{uses ? <>on <Figure variant="inline" value={uses.value} label="Pages and emails that wear your brand" source={{ key: "brand-uses", params: {} }} figureKey="brand.uses" why={false}/> {uses.value === 1 ? "page or email" : "pages and emails"}</> : null}</div>
+          {canEdit && <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} style={{ ...textBtn, marginTop: 4 }}>{open ? "Done" : data.logo ? "Change the logo" : "Add your logo"}</button>}
+        </div>
+      </div>
+      {(open || !canEdit) && (
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 16 }}>
+          <LogoSlot title="Main version" says="On light pages and in emails." value={data.logo} orgName={orgName} isAdmin={canEdit} onSave={v => save({ logo: v })}/>
+          <LogoSlot title="Light version" says="On the dark looks, Evening and Bold. Without one, they show your name." value={data.logoLight} dark orgName={orgName} isAdmin={canEdit} onSave={v => save({ logoLight: v })}/>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The four looks, as her own page would wear them. The one she picks is what new pages and emails start in.
+function YourLook({ data, orgName, canEdit, save }) {
+  const [busy, setBusy] = useState("");
+  const photo = (data.photos && data.photos[0]) || (data.stock && data.stock.photos[0]) || null;
+  const pick = async k => { setBusy(k); await save({ look: k }, `${LOOKS[k].label}. New pages and emails start in it. Nothing you've already made changes.`); setBusy(""); };
+  return (
+    <div style={card} data-testid="pp-look">
+      <div className="eyebrow" style={eyebrow}>Your look</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginTop: 12 }}>
+        {NEW_LOOKS.map(k => {
+          const on = data.look === k;
+          return (
+            <button key={k} type="button" data-look={k} aria-pressed={on} aria-label={`${LOOKS[k].label}. ${LOOKS[k].blurb}`} title={canEdit ? LOOKS[k].blurb : "An admin picks the look"} disabled={!canEdit || !!busy} onClick={() => pick(k)}
+              style={{ padding: 2, background: "none", border: "2px solid " + (on ? T.greenDk : "transparent"), borderRadius: 11, cursor: canEdit ? "pointer" : "default", fontFamily: "inherit", textAlign: "center" }}>
+              <PagePicture picture={{ look: k, headline: `Give to ${orgName}`, lede: "", cta: "Give now", photo: photo && { url: photo.url, alt: photo.alt } }} brand={{ ...data, name: orgName, town: data.town }} ratio="1 / 1" label={`${LOOKS[k].label} look`}/>
+              <span style={{ display: "block", fontSize: 12.5, fontWeight: on ? 700 : 600, color: T.ink, padding: "5px 0 2px" }}>{LOOKS[k].label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ fontSize: 13, color: T.ink3, marginTop: 8 }}>{data.look && LOOKS[data.look] ? `${LOOKS[data.look].label}. New pages and emails start in it.` : "None picked yet. New pages start in Classic until you pick one."}</div>
+    </div>
+  );
+}
+
 function Colours({ data, isAdmin, onSave }) {
   const [draft, setDraft] = useState(() => ({ ...data.colours }));
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const live = brandCheck(Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, HEX.test(v || "") ? v : ""])));
   const dirty = BRAND_SLOTS.some(s => (draft[s.key] || "") !== (data.colours[s.key] || ""));
   const bad = BRAND_SLOTS.filter(s => draft[s.key] && !HEX.test(draft[s.key]));
   const save = async () => { setBusy(true); await onSave({ colours: draft }); setBusy(false); };
   return (
     <div style={card} data-testid="pp-colours" data-brand-field="colours">
-      <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Your four colors</div>
-      <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 12px", lineHeight: 1.45 }}>Each look uses them in its own places. Leave one empty and the look uses its own.</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 14 }}>
+      <div className="eyebrow" style={eyebrow}>Colors</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginTop: 12 }}>
+        {BRAND_SLOTS.map(s => (
+          <div key={s.key} data-swatch={s.key} style={{ minWidth: 0 }}>
+            <div style={{ height: 60, borderRadius: 10, border: "1px solid " + T.bg3, background: HEX.test(draft[s.key] || "") ? draft[s.key] : T.white }}/>
+            <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginTop: 6 }}>{s.label}</div>
+            <div style={{ fontSize: 12.5, color: T.ink3, overflowWrap: "anywhere" }}>{HEX.test(draft[s.key] || "") ? draft[s.key].toUpperCase() : "The look's own"}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 13, color: T.ink3, margin: "10px 0 0" }}>Every page and email uses them.{isAdmin && <> <button type="button" data-testid="pp-colours-edit" aria-expanded={open} onClick={() => setOpen(v => !v)} style={textBtn}>{open ? "Done" : "Change them"}</button></>}</div>
+      {open && <div style={{ fontSize: 12.5, color: T.ink3, margin: "12px 0", lineHeight: 1.45 }}>Each look uses them in its own places. Leave one empty and the look uses its own.</div>}
+      {open && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 14 }}>
         {BRAND_SLOTS.map(s => {
           const v = draft[s.key] || "";
           return (
@@ -85,7 +154,7 @@ function Colours({ data, isAdmin, onSave }) {
             </label>
           );
         })}
-      </div>
+      </div>}
       <div data-testid="pp-contrast" style={{ marginTop: 14, fontSize: 13.5, lineHeight: 1.5, color: T.ink }}>
         {bad.length > 0 && <div role="alert">{bad.map(s => s.label).join(" and ")} {bad.length === 1 ? "is" : "are"} not a color yet. Write it like #0D5C3A.</div>}
         {bad.length === 0 && live.allPass && <div data-contrast="pass">Every color reads clearly on every look (WCAG AA: 4.5 to 1 for words, 3 to 1 for the button).</div>}
@@ -143,33 +212,45 @@ function Words({ data, isAdmin, onSave, onNavigate }) {
 }
 
 function Photos({ data, isReadOnly, reload }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(null);   // null, or { file } once she asks or drops one
   const [note, setNote] = useState("");
-  const photos = data.photos || [];
+  const [over, setOver] = useState(false);
+  const photos = data.photos || [], stock = data.stock || { photos: [] };
+  const take = file => {
+    if (!file || !/^image\//.test(file.type)) return setAdding({});
+    const r = new FileReader();
+    r.onload = () => setAdding({ file: { dataUrl: r.result, name: file.name } });
+    r.readAsDataURL(file);
+  };
+  const tile = { width: "100%", aspectRatio: "4 / 3", objectFit: "cover", display: "block", borderRadius: 10, background: T.bg2 };
   return (
     <div style={card} data-testid="pp-photos">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Photos <span style={{ color: T.ink3, fontWeight: 600 }}>{data.photoCount || 0}</span></div>
-        {!isReadOnly && !adding && <button type="button" style={quietBtn} onClick={() => setAdding(true)}>Upload a photo</button>}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        <div className="eyebrow" style={eyebrow}>Photos &middot; {data.photoCount || 0}</div>
+        {!isReadOnly && !adding && <button type="button" data-testid="pp-add-photos" style={quietBtn} onClick={() => setAdding({})}>+ Add photos</button>}
       </div>
-      <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 12px", lineHeight: 1.45 }}>Your own photos, for every page and email. A new page starts with these; with none here, it starts with a stock photo until you add yours.</div>
-      {adding && <AddPhotoForm onCancel={() => setAdding(false)} onAdded={r => { setAdding(false); setNote((r && r.sentence) || "Added to your library."); reload(); }}/>}
+      {adding && <AddPhotoForm key={adding.file ? adding.file.name : "new"} start={adding.file} onCancel={() => setAdding(null)} onAdded={r => { setAdding(null); setNote((r && r.sentence) || "Added to your library."); reload(); }}/>}
       {note && <div role="status" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{note}</div>}
-      {photos.length === 0
-        ? <div data-testid="pp-no-photos" style={{ height: 120, borderRadius: 10, background: `linear-gradient(135deg, ${T.bg}, ${T.bg2})`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.ink3, textAlign: "center", padding: 12 }}>
-            No photos yet. New pages start with a stock photo until you add yours.
-          </div>
-        : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 10 }}>
-            {photos.map(p => (
-              <figure key={p.id} data-photo={p.id} style={{ margin: 0 }}>
-                <SafeImg src={p.url} alt={p.alt || p.title || ""} style={{ width: "100%", height: 110, objectFit: "cover", display: "block", borderRadius: 8, background: T.bg2 }}
-                  fallback={<div style={{ height: 110, borderRadius: 8, background: T.bg2 }}/>}/>
-                <figcaption style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>
-                  {p.title || p.alt}{p.usedOn > 0 ? ` · on ${p.usedOn} ${p.usedOn === 1 ? "page" : "pages"}` : ""}
-                </figcaption>
-              </figure>
-            ))}
-          </div>}
+      <div data-testid={photos.length ? undefined : "pp-no-photos"} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(138px, 1fr))", gap: 12 }}>
+        {photos.map(p => (
+          <figure key={p.id} data-photo={p.id} style={{ margin: 0 }}>
+            <SafeImg src={p.url} alt={p.alt || p.title || ""} style={tile} fallback={<div style={tile}/>}/>
+            <figcaption style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>{p.title || p.alt}{p.usedOn > 0 ? ` \u00b7 on ${p.usedOn} ${p.usedOn === 1 ? "page" : "pages"}` : ""}</figcaption>
+          </figure>
+        ))}
+        {!photos.length && stock.photos.map(p => (
+          <figure key={p.url} data-stock-photo style={{ margin: 0 }}>
+            <SafeImg src={p.url} alt={p.alt} style={tile} fallback={<div style={tile}/>}/>
+            <figcaption style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>Steward's, for now</figcaption>
+          </figure>
+        ))}
+        {!isReadOnly && !adding && (
+          <button type="button" data-testid="pp-drop" onClick={() => setAdding({})} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files && e.dataTransfer.files[0]); }}
+            style={{ ...tile, background: over ? T.bg2 : "none", border: "1.5px dashed " + T.bg3, color: T.ink3, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Drop photos here</button>
+        )}
+      </div>
+      <div style={{ fontSize: 13, color: T.ink3, marginTop: 14, lineHeight: 1.5 }}>Every new page and email starts with one of these. Until you add your own, Steward uses real photos picked for your kind of work{stock.kind ? ` (${stock.kind.toLowerCase()})` : ""}, never an empty box.</div>
     </div>
   );
 }
@@ -179,25 +260,28 @@ export default function BrandPhotos({ data, setData, reload, orgName, isAdmin, i
   const [err, setErr] = useState("");
   const canEdit = isAdmin && !isReadOnly;
   // Every save answers with the whole brand, so the screen is what was stored.
-  const save = async body => {
+  const save = async (body, says) => {
     setErr(""); setMsg("");
-    try { const r = await put("/public-pages/brand", body); setData(r); setMsg("Saved. Every public page wears it now."); }
+    try { const r = await put("/public-pages/brand", body); setData(r); setMsg(says || "Saved. Every page and email wears it now."); }
     catch (e) { setErr(said(e, "That could not be saved.")); }
   };
+  const col = { display: "flex", flexDirection: "column", gap: 16, minWidth: 0 };
   return (
-    <div data-testid="pp-brand" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {!canEdit && <div style={{ fontSize: 13, color: T.ink3 }}>An admin changes the brand. You can see it here.</div>}
-      {(msg || err) && <div role={err ? "alert" : "status"} style={{ ...card, fontSize: 13.5, color: T.ink }}>{err || msg}</div>}
-      <div style={card} data-brand-field="logo">
-        <div style={eyebrow}>Your logo</div>
-        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 8 }}>
-          <LogoSlot title="Main version" says="On light pages and in emails." value={data.logo} orgName={orgName} isAdmin={canEdit} onSave={v => save({ logo: v })}/>
-          <LogoSlot title="Light version" says="On the dark looks, Evening and Bold. Without one, they show your name." value={data.logoLight} dark orgName={orgName} isAdmin={canEdit} onSave={v => save({ logoLight: v })}/>
+    <div data-testid="pp-brand">
+      <style>{`.pp-brand-cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:22px;align-items:start;}@media (max-width:980px){.pp-brand-cols{grid-template-columns:minmax(0,1fr);}}`}</style>
+      {!canEdit && <div style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>An admin changes the brand. You can see it here{isReadOnly ? "." : ", and add photos."}</div>}
+      {(msg || err) && <div role={err ? "alert" : "status"} style={{ ...card, fontSize: 13.5, color: T.ink, marginBottom: 12 }}>{err || msg}</div>}
+      <div className="pp-brand-cols">
+        <div style={col}>
+          <LogoAndName data={data} orgName={orgName} canEdit={canEdit} save={save}/>
+          <Colours key={JSON.stringify(data.colours)} data={data} isAdmin={canEdit} onSave={save}/>
+          <YourLook data={data} orgName={orgName} canEdit={canEdit} save={save}/>
+        </div>
+        <div style={col}>
+          <Photos data={data} isReadOnly={isReadOnly} reload={reload}/>
+          <Words key={JSON.stringify([data.signer, data.fullGiftLine])} data={data} isAdmin={canEdit} onSave={save} onNavigate={onNavigate}/>
         </div>
       </div>
-      <Colours key={JSON.stringify(data.colours)} data={data} isAdmin={canEdit} onSave={save}/>
-      <Words key={JSON.stringify([data.signer, data.fullGiftLine])} data={data} isAdmin={canEdit} onSave={save} onNavigate={onNavigate}/>
-      <Photos data={data} isReadOnly={isReadOnly} reload={reload}/>
     </div>
   );
 }

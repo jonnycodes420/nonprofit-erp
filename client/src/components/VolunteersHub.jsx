@@ -20,7 +20,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import Papa from "papaparse";
 import { apiFetch, API } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
-import { T, PageTitle, SectionTabs, EmptyState, Modal, activeMark } from "./shared";
+import { T, SectionTabs, EmptyState, Modal, activeMark } from "./shared";
+import PhotoHero from "./PhotoHero";
 import { HoursImportModal, AddVolunteerModal } from "./VolunteerPanel";
 import { VolunteerImport } from "./VolunteerImport";
 import { removeOne } from "./RemoveMenu";   // SAFE-4 item 6
@@ -208,7 +209,7 @@ export function VolunteersHub({ isReadOnly, onNavigate, role }) {
 
   return (
     <div data-testid="volunteers-hub" className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <PageTitle main="Your" accent="volunteers." sub={roster && roster.people.length ? roster.sentence : " "} />
+      <PhotoHero title="Your volunteers." line={roster && roster.people.length ? roster.sentence : ""} />
       <VolunteerPagesTop isReadOnly={isReadOnly} onNavigate={onNavigate} onAddShift={() => { setSection("schedule"); setPartOf(m => ({ ...m, schedule: "calendar" })); }} />
       {/* PARITY-3 Part 3 — the four numbers, each opening its rows. */}
       <VolunteerCounts refreshKey={countsKey} onOpenPerson={id => id && setOpen({ id, name: ((roster && roster.people) || []).find(x => x.id === id)?.name || "Volunteer" })} onOpen={k => {

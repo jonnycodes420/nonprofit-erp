@@ -10,6 +10,7 @@
 // drift. JSX-free, so the sidebar, App and any list can import it.
 
 import { FR_PART_TABS, ADDRESS_ALIASES, knownTabId } from "./tabRegistry.js";
+import { fromPublicPages } from "./commsTabs.js";   // COMMS-4
 
 // opts key  <->  query key, for the tabs whose intent is a single value.
 const QUERY_KEYS = [
@@ -38,6 +39,8 @@ const QUERY_KEYS = [
   // FIX-39: "Edit in editor" opens one email template, and `back` is the
   // screen it came from, so the editor's Back returns there.
   ["templateId", "template"], ["back", "back"],
+  // COMMS-4: a starter to open in the email editor, the giving page a look is for, and the chip on Everything.
+  ["startKey", "start"], ["page", "page"], ["kind", "kind"],
 ];
 
 export function donorHref(id) {
@@ -161,6 +164,8 @@ export function parseAppUrl(pathname, search, hash) {
   const tabMatch = path.match(/^\/app\/([^/]+)$/);
   if (tabMatch) {
     const word = decodeURIComponent(tabMatch[1]);
+    // COMMS-4: Public pages is part of Communications; its old addresses keep the view and the page they named.
+    if (word === "publicpages") return { tab: "communications", opts: fromPublicPages(qs.get("view"), qs.get("page")), legacy: true };
     const alias = Object.prototype.hasOwnProperty.call(ADDRESS_ALIASES, word) ? ADDRESS_ALIASES[word] : null;
     if (alias) return { tab: alias.tab, opts: { ...alias.opts, ...(anchor ? { focus: anchor } : {}) }, legacy: true };
     if (!knownTabId(word)) return { tab: "dashboard", opts: {}, legacy: true, unknown: word };

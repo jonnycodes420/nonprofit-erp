@@ -22,6 +22,7 @@ const SPH = require("../shared/startPhotos");   // FIX-68: the photo a page is k
 const PF = require("../shared/publicFacts");   // Core's org record, funds and photo library
 
 const routers = { r1: express.Router() };
+let listPagesImpl = async () => [];
 
 let LK = null, PT = null, RR = null;
 const looksMod = async () => LK || (LK = await import("../../shared/looks.js"));
@@ -53,11 +54,15 @@ async function figureOf(orgId, source, label, measure, sentence) {
   return { label, value: Number(v.value) || 0, measure, source, sentence: sentence || null };
 }
 
+const monthly = orgId => figureOf(orgId, { key: "members-monthly", params: {} }, "a month", "money");   // COMMS-4
+
 const lookOf = r => (r.design && typeof r.design === "object" ? r.design.look : null) || "classic";
 
 // ── YOUR PAGES ───────────────────────────────────────────────────────────
-app.get("/public-pages", requireAuth, wrap(async (req, res) => {
-  const orgId = req.user.orgId;
+app.get("/public-pages", requireAuth, wrap(async (req, res) => { res.json(await listPages(req.user.orgId)); }));
+
+// COMMS-4: one list of the pages, for the screen and for "on N pages and emails" (server/org/brandUses.js).
+async function listPages(orgId) {
   const L = await looksMod();
   const org = await PF.orgPayState(orgId);
   const slug = encodeURIComponent((org && org.org_slug) || "");
@@ -98,11 +103,13 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
       const path = `/volunteer-page/${slug}/${encodeURIComponent(r.slug)}`;
       Object.assign(base, { preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "volpage-shifts", params: { vpage: r.id } }, "shift places filled", "count"),
+        also: await figureOf(orgId, { key: "volunteer-open-places", params: {} }, "open places", "count"),
         note: status === "draft" ? "Not published yet" : "Sign-ups go to Volunteers" });
     } else if (kind === "membership") {
       const path = `/membership-page/${slug}/${encodeURIComponent(r.slug)}`;
       Object.assign(base, { preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "members", params: { status: "active" } }, "active members", "count"),
+        also: await monthly(orgId),
         note: status === "draft" ? "Not published yet" : status === "waiting" ? st.why : "Your active members, across every level" });
     } else {
       const path = `/give/${slug}/${encodeURIComponent(r.slug)}`;
@@ -112,6 +119,7 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
         pr.showBar ? `its bar shows ${usd(pr.raised)} of ${usd(pr.goal)}` : ""].filter(Boolean).join(" · ").replace(/^its/, "Its");
       Object.assign(base, { preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "page-raised", params: { gpage: r.id } }, pr.basis === "campaign" ? "raised through this page" : "raised", "money"),
+        also: await figureOf(orgId, { key: "page-givers", params: { gpage: r.id } }, "givers", "count"),
         note: [status === "draft" ? (orgTakesGifts(org) ? "Not published yet" : "Connect payments to go live") : status === "waiting" ? st.why : linked,
                kind === "p2p" ? `${r.fundraisers} ${r.fundraisers === 1 ? "fundraiser" : "fundraisers"}` : "",
                r.created_by_name && r.status === "draft" ? `Made by ${r.created_by_name}` : ""].filter(Boolean).join(" · ") });
@@ -131,6 +139,7 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
         picture: { look: "classic", headline: "Become a member", lede: "", cta: "Join", photo: null },
         edit: "/app/memberships", preview: path, link: site + path,
         figure: await figureOf(orgId, { key: "members", params: { status: "active" } }, "active members", "count"),
+        also: await monthly(orgId),
         note: lp.why ? lp.why : m.forSale > 0 ? `${m.forSale} ${m.forSale === 1 ? "level" : "levels"} for sale` : "No level is for sale, so the page is closed",
         thankYou: offThanks("membership") });
     }
@@ -153,8 +162,20 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
   for (const k of Object.keys(rowsBy)) rowsBy[k].sort((a, b) => (RANK[a.status] - RANK[b.status]) || (b.figure.value - a.figure.value) || a.title.localeCompare(b.title));
 
   const tabs = TABS.map(t => ({ ...t, count: rowsBy[t.key].length, rows: rowsBy[t.key], sentence: decision(t.key, rowsBy[t.key], org) }));
-  res.json({ orgSlug: (org && org.org_slug) || "", tabs });
-}));
+  return { orgSlug: (org && org.org_slug) || "", tabs, thanksPage: await thanksPage(orgId, rowsBy.giving[0] || null) };
+}
+listPagesImpl = async orgId => { const r = await listPages(orgId); return [...r.tabs.flatMap(t => t.rows), ...(r.thanksPage ? [r.thanksPage] : [])].map(x => ({ id: `${x.kind}:${x.id}`, title: x.title })); };
+
+// COMMS-4: what a donor sees right after they give. Every giving page has one, in its own words (the
+// editor's Details, "Thank-you message") or Steward's; the card is the page that leads the list's.
+async function thanksPage(orgId, row) {
+  if (!row) return null;
+  const [p] = await query(`SELECT form_config->'thankYou'->>'message' AS message FROM giving_pages WHERE id = ? AND org_id = ?`, [row.id, orgId]);
+  const own = p && String(p.message || "").trim();
+  return { id: row.id, kind: "thanks", title: "Thank-you page", status: row.status, statusWords: row.statusWords, why: row.why, page: row.title,
+    picture: { ...row.picture, headline: "Thank you!", lede: own || "", cta: "" }, edit: row.edit, preview: row.preview, link: null,
+    note: `Shown right after every gift on ${String(row.title || "").replace(/[.!?]+$/, "")}.` };
+}
 
 function orgTakesGifts(org) {
   return !!(org && org.stripe_connected && org.stripe_account_id);
@@ -250,6 +271,11 @@ app.get("/public-pages/templates", requireAuth, wrap(async (req, res) => {
   const P = await templatesMod(), screens = {};
   const have = await query(`SELECT DISTINCT ON (gp.page_kind) gp.id, ${PC.PICTURE_COLS("gp")} FROM giving_pages gp WHERE gp.org_id = ? AND gp.status <> 'archived' AND gp.page_kind IN ('volunteer','membership') ORDER BY gp.page_kind, gp.published_at DESC NULLS LAST, gp.created_at DESC`, [orgId]);
   for (const [i, s] of P.SCREENS.entries()) {
+    if (s.make.thanks) {   // COMMS-4: the thank-you page is a part of her giving page, so "Use this" opens that page's words
+      const gp = sample && sample.givingPage;
+      screens[s.id] = { edit: gp && gp.id ? `/portal-editor?page=${encodeURIComponent(gp.id)}` : null, picture: { ...s.picture, look: (lkS.key || lkS.look || "classic"), photo: photoAt(0) } };
+      continue;
+    }
     const own = have.find(r => r.page_kind === s.make.page_kind);
     const pic = own ? PC.pictureOf(own) : null;
     screens[s.id] = { edit: own ? `/portal-editor?page=${encodeURIComponent(own.id)}` : null, picture: pic ? { ...pic, photo: pic.photo || photoAt(i + 1) } : { ...s.picture, photo: photoAt(i + 1) } };
@@ -302,12 +328,12 @@ app.delete("/public-pages/folders/:id", requireAuth, checkWriteAccess, wrap(asyn
 }));
 
 // ── BRAND AND PHOTOS ─────────────────────────────────────────────────────
-async function brandOut(orgId) {
+async function brandOut(orgId, base = "") {
   const L = await looksMod();
   const RRm = await receiptsReadyMod();
   const PH = await import("../../shared/placeholderCopy.js");
   const [words, [ps]] = await Promise.all([PF.orgPageWords(orgId),
-    query(`SELECT logo_url, logo_data AS ps_logo_data, logo_light_url, brand_ground, accent_color, button_color, primary_color, background_tint
+    query(`SELECT logo_url, logo_data AS ps_logo_data, logo_light_url, brand_ground, accent_color, button_color, primary_color, background_tint, page_look
              FROM portal_settings WHERE org_id = ?`, [orgId])]);
   const o = { ...(words || {}), ...(ps || {}) };
   const colours = L.brandColours(o || {});
@@ -338,11 +364,18 @@ async function brandOut(orgId) {
     fullGiftLine: (o && o.full_gift_line) || "",
     photos: photos.map(p => ({ id: p.id, url: p.url, alt: p.alt, title: p.title, usedOn: usedOn(p.url) })),
     photoCount: photos.length,
+    uses: await require("../figures").figureValue(orgId, { key: "brand-uses", params: {} }).then(v => ({ value: v.value })),
+    look: o && L.LOOK_KEYS.includes(o.page_look) ? o.page_look : null, town: L.townOf(o && o.receipt_address),   // COMMS-4
+    // What stands in until she adds her own: real photos for her kind of work, never an empty box.
+    stock: await (async () => {
+      const S = await import("../../shared/stockPhotos.js"), group = await require("../../routes/stockPhotos").orgGroup(orgId);
+      return { kind: S.groupLabel(group), photos: S.STOCK_PHOTOS.filter(p => p.group === group).slice(0, 4).map(p => ({ url: `${base}/stock-photos/full/${encodeURIComponent(p.id)}`, alt: p.alt })) };
+    })(),
   };
 }
 
 app.get("/public-pages/brand", requireAuth, wrap(async (req, res) => {
-  res.json({ ...(await brandOut(req.user.orgId)), canEdit: req.user.role === "admin" });
+  res.json({ ...(await brandOut(req.user.orgId, `${req.protocol}://${req.get("host")}`)), canEdit: req.user.role === "admin" });
 }));
 
 const DATA_IMAGE = /^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,(.+)$/s;
@@ -383,6 +416,10 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
     const name = String(b.signer.name || "").trim().slice(0, 120), title = String(b.signer.title || "").trim().slice(0, 120);
     await PF.saveOrgPageWords(orgId, { signer: { name, title } });
   }
+  if (b.look !== undefined) {   // COMMS-4: what new pages and emails start in; nothing already made changes
+    if (!L.LOOK_KEYS.includes(b.look)) errors.push({ field: "look", message: "Choose Evening, Morning, Editorial or Bold." });
+    else await run(`UPDATE portal_settings SET page_look = ? WHERE org_id = ?`, [b.look, orgId]);
+  }
   for (const [key, col] of [["logo", "logo_url"], ["logoLight", "logo_light_url"]]) {
     if (b[key] === undefined) continue;
     if (b[key] === null || b[key] === "") {
@@ -394,7 +431,7 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
     if (st.error) { errors.push({ field: key, message: st.error }); continue; }
     await run(`UPDATE portal_settings SET ${col} = ? WHERE org_id = ?`, [st.url, orgId]);
   }
-  const out = { ...(await brandOut(orgId)), canEdit: true };
+  const out = { ...(await brandOut(orgId, `${req.protocol}://${req.get("host")}`)), canEdit: true };
   if (errors.length) return res.status(400).json({ ...out, error: errors[0].message, errors });
   res.json(out);
 }));
@@ -402,4 +439,4 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
 return {};
 }
 
-module.exports = { routers, mount };
+module.exports = { routers, mount, listPagesFlat: orgId => listPagesImpl(orgId) };
