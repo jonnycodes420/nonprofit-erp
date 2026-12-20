@@ -3,15 +3,15 @@
 // dates Steward already has (never a donor). Every fact opens what it counted. Per customer: the
 // nurture rhythm (tasks only), a check-in log ("what annoyed you this week?", a line tagged bug
 // goes to /ops's board), and proof: the testimonial and the references owed.
+import { agoWords } from "../../../lib/ago";   // FIX-72 item 1: the one relative day
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
-import { countLabel } from "../../../../../shared/countWords.js";
 import { INK, CREAM, EMERALD, BRASS, card, h2, says, btn, quiet, box, link, brassTag, usd, dayWords, failureWords } from "./salesBits";
 
 const FACT_ORDER = ["daysSinceSignIn", "signIns14", "people", "gifts30", "journeysOn", "dataHealthOpen"];
 const T_WORDS = { none: "Not asked", asked: "Asked", received: "Received, not approved", approved: "Approved to publish" };
 const STEP_WORDS = { named: "named", contacted: "contacted", meeting: "meeting", won: "won" };
-const factValue = (k, v) => (v == null ? (k === "daysSinceSignIn" ? "never" : "–") : k === "daysSinceSignIn" ? `${countLabel(v, "day")} ago` : Number(v).toLocaleString("en-US"));
+const factValue = (k, v) => (v == null ? (k === "daysSinceSignIn" ? "never" : "–") : k === "daysSinceSignIn" ? agoWords(v) : Number(v).toLocaleString("en-US"));
 
 function FactRows({ row, k, onClose }) {
   const [d, setD] = useState(null);
@@ -93,7 +93,7 @@ function Row({ row, data, open, reload }) {
       <button type="button" style={{ ...link, fontSize: 15 }} onClick={() => open("org", row.salesOrgId)}>{row.name}</button>
       <span style={{ fontSize: 12.5, opacity: 0.75 }}>{row.status || "no plan"} · {row.plan || "no plan"} · <span title={data.sentences.price}>{row.priceCents != null ? `${usd(row.priceCents)}/mo` : "no price"}</span></span>
       <button type="button" style={{ ...link, fontSize: 12.5, color: INK }} onClick={() => setFact(f => (f === "daysToStart" ? null : "daysToStart"))} title={data.facts.daysToStart.sentence} data-customer-billing="1">
-        {b.on ? `${b.kind === "next" ? "Next charge" : "Billing starts"} ${dayWords(b.on)}${row.daysToStart != null ? ` (${row.daysToStart >= 0 ? `in ${row.daysToStart} days` : `${-row.daysToStart} days ago`})` : ""}` : "No billing day yet"}</button>
+        {b.on ? `${b.kind === "next" ? "Next charge" : "Billing starts"} ${dayWords(b.on)}${row.daysToStart != null ? ` (${row.daysToStart >= 0 ? `in ${row.daysToStart} days` : agoWords(-row.daysToStart)})` : ""}` : "No billing day yet"}</button>
     </div>
     <div style={{ fontSize: 13.5, margin: "4px 0", padding: "4px 8px", borderRadius: 6, background: row.health.ok ? "transparent" : `${BRASS}22`, fontWeight: 600 }} data-customer-health={row.health.ok ? "ok" : "needs"} title={data.sentences.health}>{row.health.says}</div>
     {row.proof && row.proof.owes ? <div style={{ fontSize: 13, margin: "2px 0" }} data-customer-owes="1"><span style={brassTag}>proof</span> {row.proof.owes}</div> : null}

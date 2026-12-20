@@ -275,8 +275,10 @@ export default function Everything({ brand, orgName, isReadOnly, isAdmin, onNavi
           <Pill on={!kind} data-kind="all" onClick={() => setKind("")}>All</Pill>
           {chips.map(k => <Pill key={k.key} on={kind === k.key} data-kind={k.key} onClick={() => setKind(k.key)}>{k.label}</Pill>)}
         </div>
+        <div style={{ display: "flex", gap: 8, marginLeft: "auto" }}>
         <select aria-label="State" data-testid="made-state" value={state} onChange={e => setState(e.target.value)} style={pillSelect}>{STATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <input type="search" aria-label="Search everything you've made" data-testid="made-search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} style={{ ...inp, width: 112, borderRadius: 99, padding: "6px 14px", minHeight: 34 }} />
+        </div>
       </div>
       {shown.length > 0 && <div className="made-grid">{shown.map(it => <MadeCard key={it.key} it={it} brand={b} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onPreview={setPreview} onQr={setQr} />)}</div>}
       {!shown.length && kind !== "letters" && (

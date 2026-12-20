@@ -117,7 +117,7 @@ function Card({ code, partner }) {
   </div>;
   if (state === "link") return <div className="tk" data-book-card data-book-state="link">
     <b className="sf tk-h">Thanks. Now pick a time</b>
-    <p className="note top">Twenty minutes on Google Meet, all times Eastern. Your name and email are filled in.</p>
+    <p className="note top">Half an hour on Google Meet, all times Eastern. Your name and email are filled in.</p>
     <SlotPicker name={who.name} email={who.email} onBooked={booked} />
     <p className="note">{FINE}</p>
   </div>;
@@ -125,7 +125,7 @@ function Card({ code, partner }) {
   const picking = state === "times" || (state === "sending" && live);
   return <form className="tk" ref={form} onSubmit={submit} onFocus={startedOnce} data-book-card data-book-form data-book-source={t ? t.source : "loading"} data-book-state={state}>
     {head}
-    <p className="note top">Twenty minutes on Google Meet, all times Eastern. Or email jonathan@stewardapp.dev and he&rsquo;ll find a time with you.</p>
+    <p className="note top">Half an hour on Google Meet, all times Eastern. Or email jonathan@stewardapp.dev and he&rsquo;ll find a time with you.</p>
     <div className="fg">
       <label htmlFor="book-name">Your name<input id="book-name" required name="name" autoComplete="name" placeholder="Your name" value={f.name} onChange={set("name")} /></label>
       <label htmlFor="book-email">Work email<input id="book-email" type="email" required name="email" autoComplete="email" placeholder="you@yourorg.org" value={f.email} onChange={set("email")} /></label>

@@ -555,7 +555,8 @@ app.get("/events/:id/report", requireAuth, wrap(async (req, res) => {
                         cameNoGift: [], cameGave: [], invitedNoShow: [], came: 0, registered: 0, past: true, definitions: EVF.EVENT_GUEST_WORDS };
   const progress = EV.eventProgress({ raisedCents,
     goalCents: event.goal_amount == null ? null : Math.round(Number(event.goal_amount) * 100) });
-  const attendance = EV.attendanceRate({ registered: G.registered, attended: G.came });
+  const attendance = EV.attendanceRate({ registered: G.registered, attended: G.came, early: G.markedEarly || 0,
+    upcoming: G.past === false ? (await import("../../shared/displayDate.js")).displayDate(event.date) : null });
   const gsrc = list => ({ key: "event-guests", params: { event: event.id, list } });
   const story = await require("../numbers/screenTotals").eventStory(orgId, event.id);
   const guestFig = (key, label, list, source, sentence) => {

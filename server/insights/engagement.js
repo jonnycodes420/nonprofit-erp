@@ -20,6 +20,7 @@ const { meetingsSql } = require("../donors/meetings");
 const SIGNALS = require("../core/signals");
 const driftEngine = require("../../shared/numbers/drift");
 const RHYTHM = require("../../shared/numbers/rhythm");   // STATUS-1: the one rhythm
+const { agoWords } = require("../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 
 let W = null;
 async function weights() { if (!W) W = await import("../../shared/engagementWeights.js"); return W; }
@@ -247,7 +248,7 @@ function reasonOf(w, byPart, lastDate, today) {
 function latestWords(lastDate, today) {
   if (!lastDate) return "";
   const ago = ageDays(today, lastDate);
-  return `, the most recent touch ${ago <= 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`}`;
+  return `, the most recent touch ${agoWords(ago)}`;
 }
 // COUNTS-1: given `lastContact` (meetings.js lastContactWith's date, or null),
 // the sentence ends on the one Last contact, the same day the header and
@@ -257,7 +258,7 @@ function reasonFor(row, today, lastContact) {
   if (!r) return null;
   if (lastContact !== undefined && !/^No /.test(r)) {
     const ago = lastContact ? ageDays(today, civil(lastContact)) : null;
-    const words = ago == null ? ", no contact logged yet" : `, the last contact ${ago <= 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`}`;
+    const words = ago == null ? ", no contact logged yet" : `, the last contact ${agoWords(ago)}`;
     return r.replace(/, the (?:latest|most recent touch) [^.,]*\.$/, ".").replace(/\.$/, `${words}.`);
   }
   const last = row.last_touch ? civil(row.last_touch) : null;

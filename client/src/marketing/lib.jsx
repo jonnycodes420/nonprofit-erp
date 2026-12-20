@@ -308,7 +308,7 @@ export function FinalCta() {
       <section style={{ paddingTop: 0 }}><div className="final"><div className="wrap" style={{ paddingBlock: 110 }}>
         <div className="eyebrow">Ready to get started?</div>
         <h2 className="mix h-l" style={{ marginTop: 22 }}>Every donor is a person. <b style={{ color: "var(--emerald-lt)" }}>Keep them.</b></h2>
-        <p>Book a 20-minute call with Jonathan. Bring your donor file and one question about it.</p>
+        <p>Book a half-hour call with Jonathan. Bring your donor file and one question about it.</p>
         <div className="ctas" style={{ marginTop: 36 }}><Pill kind="white" href="/book">Book a call</Pill></div>
       </div></div></section>
     </>

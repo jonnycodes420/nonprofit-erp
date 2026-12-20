@@ -19,6 +19,7 @@
 //   chargeearly the subscription is made without trial_end (it bills today)     → §3
 "use strict";
 const crypto = require("crypto");
+const { agoWords } = require("../../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 const { newId } = require("../../shared/newId");
 const PRICING = require("../../billing/pricing");
 const PRICING_SHARED = require("../../../shared/pricing.js");
@@ -447,7 +448,7 @@ function todayLines(rows, now, tz = "America/New_York") {
     .map(r => { const n = daysBetween(today, r.start_on); return { on: r.start_on, days: n, says: `${r.deal_name}: billing starts ${n === 0 ? "today" : n === 1 ? "tomorrow" : `in ${n} days`} (${usd(r.price_cents)} a month)`, open: open(r) }; })
     .sort((a, b) => a.on.localeCompare(b.on));
   const quoteUnsigned = rows.filter(r => r.status === "sent" && r.link_made_at && new Date(r.expires_at).getTime() > now && daysBetween(civil(r.link_made_at, tz), today) >= UNSIGNED_DAYS)
-    .map(r => { const n = daysBetween(civil(r.link_made_at, tz), today); return { on: civil(r.link_made_at, tz), days: n, says: `${r.deal_name}: quote sent ${n} days ago, not signed`, open: open(r) }; })
+    .map(r => { const n = daysBetween(civil(r.link_made_at, tz), today); return { on: civil(r.link_made_at, tz), days: n, says: `${r.deal_name}: quote sent ${agoWords(n)}, not signed`, open: open(r) }; })
     .sort((a, b) => b.days - a.days);
   return { billingStarts, quoteUnsigned, sentences: {
     billingStarts: `Signed quotes whose billing starts in the next ${BILLING_SOON_DAYS} days. Nothing is charged before that day.`,

@@ -26,7 +26,7 @@ const sized = url => `${url[0] === "/" ? HERE : ""}${url}?w=${window.innerWidth 
 
 // `gutter` is the side padding of the page it sits in, undone so the photo runs edge to edge.
 const CSS = `
-.photo-hero{position:relative;overflow:hidden;background:${T.ink};display:flex;align-items:flex-end;height:210px;box-sizing:border-box;margin:calc(-1 * var(--hero-top,20px)) calc(-1 * var(--hero-gutter)) 20px;padding:0 var(--hero-gutter) 24px;}
+.photo-hero{position:relative;overflow:hidden;background:${T.ink};display:flex;align-items:flex-end;height:210px;box-sizing:border-box;margin:calc(-1 * var(--hero-top,20px)) calc(-1 * var(--page-r,var(--hero-gutter))) 20px calc(-1 * var(--hero-gutter));padding:0 var(--page-r,var(--hero-gutter)) 24px var(--hero-gutter);}
 .photo-hero[data-tall="1"]{height:250px;}
 .dash-root>.photo-hero{margin-bottom:4px!important;}
 [data-testid="atlas-notes"]~*{--hero-top:0px;}   /* Atlas's note sits above the page: the photo starts under it */

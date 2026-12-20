@@ -23,6 +23,7 @@
 // a deadline that quietly disappears is worse than one that nags.
 //
 // Pure: no DB, no network, no clock — `today` is always a parameter.
+import AGO from "./numbers/ago.js";   // FIX-72 item 1: the one relative day
 
 // ── THE FIXED LIST, AND JONATHAN'S LEAD TIMES ─────────────────────────────
 // `lead` is DAYS BEFORE the milestone that the thread opens. Decision is 0:
@@ -152,7 +153,7 @@ export function milestoneTiming(m, today) {
   if (days < 0) {
     const late = -days;
     return { band: "overdue", days, overdueDays: late,
-      sentence: `${label} was due ${late === 1 ? "yesterday" : late + " days ago"}.` };
+      sentence: `${label} was due ${AGO.agoWords(late)}.` };
   }
   if (days === 0) return { band: "today", days: 0, overdueDays: 0, sentence: `${label} is due today.` };
   return { band: "ahead", days, overdueDays: 0,

@@ -540,11 +540,12 @@ app.post("/reports/board", requireAuth, wrap(async (req, res) => {
   const awardedYTD    = toDollars(activeGrants.reduce((s, g) => s + (storedCentsOr0(g.received)), 0));
 
   // Communications
-  const sentQ        = allCampaigns.filter(c => c.status === "sent" && toDs(c.sent_at) >= qMs && toDs(c.sent_at) <= qMe);
+  // FIX-72: how many each went to is its delivery's own count, as its history says (Outreach answers: server/outreach/routes.js)
+  const sentQ        = await reportHooks.withSentCounts(orgId, allCampaigns.filter(c => c.status === "sent" && toDs(c.sent_at) >= qMs && toDs(c.sent_at) <= qMe));
   const avgOpenRate  = sentQ.length > 0
-    ? Math.round(sentQ.reduce((s, c) => s + ((c.open_count || 0) / Math.max(c.recipient_count || 1, 1) * 100), 0) / sentQ.length)
+    ? Math.round(sentQ.reduce((s, c) => s + ((c.open_count || 0) / Math.max(c.sentCount, 1) * 100), 0) / sentQ.length)
     : 0;
-  const totalReached = sentQ.reduce((s, c) => s + (c.recipient_count || 0), 0);
+  const totalReached = sentQ.reduce((s, c) => s + c.sentCount, 0);
 
   // Tasks
   const completedQ = allTasks.filter(t => t.done && (t.due || "") >= qMs && (t.due || "") <= qMe).length;

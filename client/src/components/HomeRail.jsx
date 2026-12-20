@@ -82,9 +82,10 @@ export function OwnersCard({ owners, onNavigate, isAdmin = true }) {
       <div data-testid="home-owners" data-state={mine ? "mine" : "none"} style={card}>
         <div style={eyebrow}>Your givers</div>
         <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>
-          {mine ? `You own ${mine === 1 ? "1 giver" : `${mine.toLocaleString("en-US")} givers`}, and your five start with them.`
+          {mine ? `${mine === 1 ? "1 donor is" : `${mine.toLocaleString("en-US")} donors are`} yours, and your five start with them.`
             : "No givers are yours yet. Choose yours on Donors, and your five start with them."}</div>
-        <button type="button" data-testid="home-owners-donors" style={{ ...link, marginTop: 8 }} onClick={() => onNavigate && onNavigate("donors")}>{mine ? "Open Donors" : "Choose on Donors"}</button>
+        {mine > 0 && <div data-testid="home-owners-def" style={{ fontSize: 12, color: T.ink3, marginTop: 3, lineHeight: 1.45 }}>{owners.mineSentence}</div>}
+        <button type="button" data-testid="home-owners-donors" style={{ ...link, marginTop: 8 }} onClick={() => onNavigate && onNavigate("donors", mine && owners.userId ? { owner: owners.userId } : undefined)}>{mine ? "Open them on Donors" : "Choose on Donors"}</button>
       </div>
     );
   }
@@ -126,9 +127,10 @@ export function OwnersCard({ owners, onNavigate, isAdmin = true }) {
 // Today: only what is not zero, as short lines with counts. Nothing due is one line.
 export function TodayCard({ items }) {
   const live = items.filter(i => typeof i.n === "number" && i.n > 0);
+  const late = live.some(i => i.key === "overdue") && !live.some(i => i.key === "due");   // FIX-72: nothing due today, some past due
   return (
     <div data-testid="home-today" style={card}>
-      <div style={eyebrow}>Today</div>
+      <div data-testid="home-today-label" style={{ ...eyebrow, ...(late ? { color: T.gold700 } : {}) }}>{late ? "Overdue" : "Today"}</div>
       {live.length === 0
         ? <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>Nothing due today.</div>
         : <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6 }}>

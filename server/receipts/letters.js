@@ -23,6 +23,7 @@
 // The letters themselves are BUILD-98's batch (letterSet.js): one per person,
 // the amount summed in cents, the deductible part as the receipt has it.
 "use strict";
+const { inkSignature } = require("./inkSignature");   // FIX-72: the preview is what prints
 const express = require("express");
 const routers = { r1: express.Router() };
 
@@ -95,8 +96,8 @@ function mount(ctx) {
     const [o] = await query("SELECT receipt_signature_name, receipt_signature_title, receipt_signature_image FROM orgs WHERE id=?", [req.user.orgId]);
     const [u] = await query("SELECT name, signature_image FROM users WHERE id=?", [req.user.userId]);
     res.json({
-      org: { signerName: o?.receipt_signature_name || "", signerTitle: o?.receipt_signature_title || "", image: o?.receipt_signature_image || null },
-      mine: { name: u?.name || "", image: u?.signature_image || null },
+      org: { signerName: o?.receipt_signature_name || "", signerTitle: o?.receipt_signature_title || "", image: await inkSignature(o?.receipt_signature_image) },
+      mine: { name: u?.name || "", image: await inkSignature(u?.signature_image) },
       // The one sentence that says whose signature a letter carries.
       rule: o?.receipt_signature_name
         ? `Letters are signed by ${o.receipt_signature_name}, the receipt signer in Settings → Tax receipts, with that signature.`

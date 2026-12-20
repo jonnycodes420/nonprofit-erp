@@ -8,10 +8,11 @@
 //     letterhead, her fonts' nearest faces, her sizes, colours and spacing,
 //     filled per donor. Steward adds nothing to the page but the signature.
 //
-// The signature (item 2): an image above the signer's typed name, in its own
-// colours, so a blue-ink signature prints blue. A letter is held to one page:
+// The signature (item 2): an image above the signer's typed name, in ink
+// whatever pen signed it (FIX-72, inkSignature.js). A letter is held to one page:
 // what does not fit is cut at the page and never spills onto a second sheet.
 "use strict";
+const { inkSignature } = require("./inkSignature");
 
 const ACK_WINDOW = { x: 0.875 * 72 + 6, y: 2.0 * 72 + 6, w: 4.5 * 72 - 12, h: 1.125 * 72 - 8 };   // = shared/ackLetter.js WINDOW
 const SIG = { w: 170, h: 50 };
@@ -168,7 +169,8 @@ function drawPlain(doc, org, L, { dateLine, logo, signature }) {
 }
 
 // letters: [{ address, text, layout?, signer, goodsServices }]
-function renderLettersPdf(org, letters, { dateLine, signature = null, faceOf = require("./letterDoc").faceOf } = {}) {
+async function renderLettersPdf(org, letters, { dateLine, signature = null, faceOf = require("./letterDoc").faceOf } = {}) {
+  signature = await inkSignature(signature);   // FIX-72
   const PDFDocument = require("pdfkit");
   const doc = new PDFDocument({ size: "LETTER", margins: { top: 50, bottom: 40, left: 72, right: 72 }, autoFirstPage: false });
   return new Promise((resolve, reject) => {

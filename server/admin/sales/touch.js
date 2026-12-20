@@ -55,7 +55,7 @@ function dealTouch(touches, deal, contactIds = []) {
 }
 
 const daysSince = (t, now) => (t ? Math.max(0, Math.floor((now - new Date(t).getTime()) / DAY)) : null);
-const ago = n => (n == null ? "" : n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`);
+const { agoWords: ago } = require("../../../shared/numbers/ago");
 
 // "Interested 6 days ago", "Emailed 3 days ago", "They replied yesterday", "No touch yet".
 function reasonOf(t, now) {

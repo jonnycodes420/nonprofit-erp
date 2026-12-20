@@ -225,3 +225,11 @@ Read this when you touch `client/src/marketing/` or `/login`.
   there counts up.
 - **Photos:** `marketing/front/pics.jsx` lists each 2x crop with the widths on disk; `srcset` never asks a
   file to fill a slot wider than itself. Credits are in `assets/stock/LICENSES.md`, "The website's crops".
+
+## The corner, the rail's height and relative days (FIX-72)
+
+- **Every page reserves Atlas's corner.** Above 768px `.app-main[data-atlas]` sets `--page-r` (the right margin) wide enough for
+  the button. Something that undoes the page's padding to run edge to edge uses `var(--page-r, …)`, never a fixed -32px, and a
+  `.page-takeover` band paints its own ground to the edge with `.takeover-band`.
+- **The sidebar's last item is whole at 1440x900 and 1280x800.** A new rail item is checked at both.
+- **"today", "yesterday", "N days ago" come from `shared/numbers/ago.js`** (`agoWords`, `agoLabel`); a surface never writes them.

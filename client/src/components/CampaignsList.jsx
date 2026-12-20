@@ -164,6 +164,7 @@ export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roT
   const inList = new Set(goals.map(g => g.id));
   const started = ((tpl && tpl.templates) || []).filter(t => t.existingCampaignId && !inList.has(t.existingCampaignId));
   const topGoals = goals.filter(g => g.isTopLevel);
+  const activeGoals = topGoals.filter(g => g.lifecycle === "active").length;   // FIX-72: the Overview's "Active goals" (server/reports/helpers.js activeGoalCount)
   return (
     <FigureContext.Provider value={{ openPerson }}>
     <div>
@@ -207,7 +208,8 @@ export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roT
           </div>
         </>
       ) : (
-        goals.length > 0 && <><div data-testid="campaign-list-filter" style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>{`All campaigns with a goal · ${topGoals.length}`}</div>
+        goals.length > 0 && <><div data-testid="campaign-list-filter" style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>{`All campaigns with a goal · ${topGoals.length}`}
+          <span data-testid="campaign-list-active" data-active={activeGoals} style={{ fontWeight: 400 }}>{` · ${activeGoals.toLocaleString("en-US")} active today. Active means it has started and not ended; the rest are over or still to come. A campaign inside a bigger one is counted with it.`}</span></div>
         <div data-testid="campaign-list" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(340px,100%),1fr))", gap: 16 }}>
           {topGoals.map(g => (
             <CampaignCard pageBrand={pageBrand} key={g.id} g={g} allGoals={goals} editBtn={editBtn} onOpenCampaign={onOpenCampaign} isReadOnly={isReadOnly} />
@@ -239,7 +241,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly, pageBr
             <CategoryBadge g={g} />
           </div>
           <div style={{ fontSize: 11, color: T.ink3, marginTop: 3 }}>
-            {over ? `Rolls up ${children.length === 1 ? "one goal" : "its goals"}` : (g.lifecycle === "upcoming" ? "Upcoming" : g.lifecycle === "ended" ? "Ended" : "Active")}
+            {g.lifecycle === "upcoming" ? "Upcoming" : g.lifecycle === "ended" ? "Ended" : "Active"}{over ? ` · rolls up ${children.length === 1 ? "one goal" : "its goals"}` : ""}
             {!over && daysLeftText(g.daysLeft, g.endsWords) && g.lifecycle === "active" ? ` · ${daysLeftText(g.daysLeft, g.endsWords)}` : ""}
           </div>
         </div>

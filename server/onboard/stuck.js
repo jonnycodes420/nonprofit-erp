@@ -23,6 +23,7 @@
 //   nowindow   every window is zero, so an org on day one is "stuck"
 //   noclose    a booking is stuck even after its close link was sent
 "use strict";
+const { agoWords } = require("../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 const PLANT = () => (process.env.TEST_MODE === "1" ? process.env.ONBOARD4B_PLANT || "" : "");
@@ -32,7 +33,6 @@ const safe = p => p.catch(e => { if (e && MISSING.has(e.code)) return []; throw 
 const t = v => (v ? new Date(v).getTime() : null);
 const first = full => String(full || "").trim().split(/\s+/)[0] || "there";
 const days = ms => Math.max(0, Math.floor(ms / DAY));
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // One business day after an instant, in New York: Saturday and Sunday do not count.
 function oneBusinessDayAfter(at) {
@@ -71,7 +71,7 @@ async function list(query, now = Date.now()) {
       AND (? OR NOT EXISTS (SELECT 1 FROM start_links s WHERE lower(s.contact_email) = lower(b.email)))
     ORDER BY b.created_at LIMIT 200`, [new Date(now - w("booked")).toISOString(), plant === "noclose", plant === "noclose"]));
   for (const b of bookings) out.push(row("booked", { key: `booked:${b.id}`, bookingId: b.id, orgId: null, name: b.org_name,
-    since: b.created_at, says: `Booked a call ${plural(days(now - t(b.created_at)), "day")} ago. No close link has been sent.`,
+    since: b.created_at, says: `Booked a call ${agoWords(days(now - t(b.created_at)))}. No close link has been sent.`,
     who: { name: b.name, email: b.email } }));
 
   // 2 to 4 · Orgs that signed: a completed close link, or ONBOARD-1's paper.
@@ -97,12 +97,12 @@ async function list(query, now = Date.now()) {
     const base = { orgId: o.id, name: o.name, who };
     if (!p) {
       if (now - signed >= w("no_people")) out.push(row("no_people", { ...base, key: `no_people:${o.id}`, since: new Date(signed).toISOString(),
-        says: `Signed ${plural(days(now - signed), "day")} ago. No people in Steward yet.` }));
+        says: `Signed ${agoWords(days(now - signed))}. No people in Steward yet.` }));
       continue;
     }
     if (!o.data_in_at) {
       if (now - t(p.t) >= w("no_check")) out.push(row("no_check", { ...base, key: `no_check:${o.id}`, since: p.t,
-        says: `People in ${plural(days(now - t(p.t)), "day")} ago. No "Looks right" on the totals check.` }));
+        says: `People in ${agoWords(days(now - t(p.t)))}. No "Looks right" on the totals check.` }));
       continue;
     }
     if (!C.get(o.id) && now - signed >= w("no_call")) out.push(row("no_call", { ...base, key: `no_call:${o.id}`, since: new Date(signed).toISOString(),
@@ -116,7 +116,7 @@ async function list(query, now = Date.now()) {
   for (const j of jobs) {
     if (plant !== "nowindow" && now <= oneBusinessDayAfter(j.created_at)) continue;
     out.push(row("concierge", { key: `concierge:${j.id}`, jobId: j.id, orgId: j.org_id, name: j.org_name, since: j.created_at, who: A.get(j.org_id) || null,
-      says: `${j.file_name} sent ${plural(days(now - t(j.created_at)), "day")} ago, ${j.mapped_at ? "mapped" : "not mapped yet"}, not loaded.` }));
+      says: `${j.file_name} sent ${agoWords(days(now - t(j.created_at)))}, ${j.mapped_at ? "mapped" : "not mapped yet"}, not loaded.` }));
   }
   // 6 · ORDER-3 item 4: she signed, and the card step failed. Listed at once (no window): her page
   // told her Jonathan would follow up today. It leaves the list when the card step works.

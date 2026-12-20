@@ -31,6 +31,7 @@
 import { makeT, giverCountWord } from "./vocabulary.js";
 import { threadFigures, rowFigure } from "./threadFigures.js";
 import { spell } from "./countWords.js";
+import AGO from "./numbers/ago.js";   // FIX-72 item 1: the one relative day
 
 export const NOTHING_WAITING = "Nothing is waiting on you this morning.";
 
@@ -43,9 +44,7 @@ const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 // the point: something has been sitting a long time.
 export function agoPhrase(days) {
   const d = Math.max(0, Math.round(Number(days) || 0));
-  if (d === 0) return "today";
-  if (d === 1) return "yesterday";
-  return `${durationPhrase(d)} ago`;
+  return d <= 1 ? AGO.agoWords(d) : `${durationPhrase(d)} ago`;
 }
 
 // The same span WITHOUT "ago", for the sentences that say how long somebody

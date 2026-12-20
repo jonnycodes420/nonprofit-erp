@@ -30,6 +30,7 @@
 // GIVEN it, as the org's civil date), no JSX.
 
 import { hoursToHundredths, hundredthsToHours, MAX_SHIFT_HOURS } from "./volunteerHours.js";
+import AGO from "./numbers/ago.js";   // FIX-72 item 1: the one relative day
 
 // ── TIME, AS CIVIL TIME ───────────────────────────────────────────────────
 // A slot is a DATE and two clock times in the organisation's own timezone,
@@ -176,7 +177,7 @@ export function credentialState(cred, today) {
   if (days === null) return { status: "current", days: null, ok: true, sentence: `${cap1(label)} on file.` };
   if (days < 0) {
     return { status: "lapsed", days, ok: false,
-      sentence: `${cap1(label)} lapsed on ${cred.expiresOn}, ${Math.abs(days)} ${Math.abs(days) === 1 ? "day" : "days"} ago.` };
+      sentence: `${cap1(label)} lapsed on ${cred.expiresOn}, ${AGO.agoWords(-days)}.` };
   }
   if (days <= EXPIRING_SOON_DAYS) {
     return { status: "expiring", days, ok: true,

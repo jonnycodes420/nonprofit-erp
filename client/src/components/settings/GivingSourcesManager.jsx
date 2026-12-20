@@ -507,6 +507,10 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
               {connect.provider.waitNote||connect.provider.delay}
             </div>
           )}
+          {/* FIX-72 item 4: what connecting lets Steward do, said first, as Square's first screen does. */}
+          <div data-testid="gs-read-only" style={{fontSize:13,color:T.ink,lineHeight:1.6,marginBottom:12}}>
+            Steward reads the gifts people give through {connect.provider.label} and puts each one on the right person. It only reads: it never takes a payment, refunds one or moves money.
+          </div>
           {Array.isArray(connect.provider.steps)&&connect.provider.steps.length?(
             <ol data-testid="gs-steps" style={{margin:"0 0 16px",paddingLeft:20,fontSize:13,color:T.ink,lineHeight:1.65}}>
               {connect.provider.steps.map((step,i)=><li key={i} style={{marginBottom:5}}>{step}</li>)}

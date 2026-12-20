@@ -173,7 +173,7 @@ const DUE_NOW = c => (Number(c.today) || 0) + (Number(c.overdue) || 0);
     ok("§7 logging a call with a follow-up due today moves the badge by one, with no reload", b1 === b0 + 1, { before: b0, after: b1 });
     await page.waitForFunction(() => /Call/.test((document.querySelector('[data-testid="dp-fig-lastContact"]') || {}).textContent || ""), null, { timeout: 15000 }).catch(() => {});
     const lc = (await page.locator('[data-testid="dp-fig-lastContact"]').first().textContent().catch(() => "")) || "";
-    ok("§7 the header's Last contact says the call, today", /Call/.test(lc) && /(^|\D)0 days/.test(lc), lc);
+    ok("§7 the header's Last contact says the call, today", /Call/.test(lc) && /Today/.test(lc), lc);
     await page.waitForFunction(([n]) => Number((document.querySelector('[data-tab="tasks"] [data-tab-count="tasks"]') || {}).textContent || 0) === n, [t0 + 1], { timeout: 15000 }).catch(() => {});
     const t1 = Number((await tasksTab.textContent().catch(() => "0")) || 0);
     ok("§7 the profile's Tasks tab count moves by one", t1 === t0 + 1, { before: t0, after: t1 });

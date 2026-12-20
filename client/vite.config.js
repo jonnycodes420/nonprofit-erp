@@ -24,7 +24,7 @@ export default defineConfig({
     // AUDIT-2 · Lost & Found's worker bundles Drift (drift.js + orgTime.js,
     // CommonJS in shared/numbers/ since HOUSE-1) so the free audit judges donors the way
     // Steward does. Rollup converts only what this names.
-    commonjsOptions: { include: [/node_modules/, /[\\/]drift\.js$/, /[\\/]orgTime\.js$/, /[\\/]lapseRule\.js$/, /[\\/]shared[\\/]numbers[\\/]rhythm\.js$/, /[\\/]shared[\\/]numbers[\\/]amount\.js$/, /[\\/]shared[\\/]numbers[\\/]typedAmount\.js$/, /[\\/]shared[\\/]numbers[\\/]ledgerTotals\.js$/, /[\\/]shared[\\/]numbers[\\/]amountQuery\.js$/, /[\\/]shared[\\/]numbers[\\/]chosenSums\.js$/, /[\\/]shared[\\/]numbers[\\/]priceDeductible\.js$/, /[\\/]shared[\\/]changeTopics\.cjs$/] },   // LIVE-2: the table → topic map
+    commonjsOptions: { include: [/node_modules/, /[\\/]drift\.js$/, /[\\/]orgTime\.js$/, /[\\/]shared[\\/]numbers[\\/]ago\.js$/, /[\\/]lapseRule\.js$/, /[\\/]shared[\\/]numbers[\\/]rhythm\.js$/, /[\\/]shared[\\/]numbers[\\/]amount\.js$/, /[\\/]shared[\\/]numbers[\\/]typedAmount\.js$/, /[\\/]shared[\\/]numbers[\\/]ledgerTotals\.js$/, /[\\/]shared[\\/]numbers[\\/]amountQuery\.js$/, /[\\/]shared[\\/]numbers[\\/]chosenSums\.js$/, /[\\/]shared[\\/]numbers[\\/]priceDeductible\.js$/, /[\\/]shared[\\/]changeTopics\.cjs$/] },   // LIVE-2: the table → topic map
     // Gated on the same token that drives the Sentry plugin below, not just
     // "true" — if SENTRY_AUTH_TOKEN is unset (local dev, a PR preview build
     // missing the secret), no maps are generated at all, so there's never a
@@ -51,6 +51,19 @@ export default defineConfig({
     },
   },
   plugins: [
+    // FIX-72: the app's stylesheet is a string (components/shared.jsx GlobalStyles), so its notes shipped to every
+    // visitor: 6.6 of its 12.5 KB gzipped. They stay in the source and leave the build.
+    {
+      name: "global-styles-notes",
+      enforce: "pre",
+      apply: "build",
+      transform(code, id) {
+        if (!id.endsWith("/components/shared.jsx")) return null;
+        const from = code.indexOf("export function GlobalStyles"), to = code.indexOf("`}</style>", from);
+        if (from < 0 || to < 0) this.error("GlobalStyles is not where global-styles-notes looks for it");
+        return { code: code.slice(0, from) + code.slice(from, to).replace(/\/\*[\s\S]*?\*\//g, "") + code.slice(to), map: null };
+      },
+    },
     react(),
     // HARDEN-2 item 2: main.jsx routes the marketing site by its paths alone,
     // so the site's pages and content load only on a marketing page. The list
@@ -76,7 +89,7 @@ export default defineConfig({
       apply: "serve",
       transform(code, id) {
         const file = id.split("?")[0];
-        if (!/[\\/](drift|orgTime|lapseRule|rhythm|amount|typedAmount|ledgerTotals|amountQuery|chosenSums|priceDeductible)\.js$|[\\/]changeTopics\.cjs$/.test(file) || /node_modules/.test(file)) return null;
+        if (!/[\\/](drift|orgTime|ago|lapseRule|rhythm|amount|typedAmount|ledgerTotals|amountQuery|chosenSums|priceDeductible)\.js$|[\\/]changeTopics\.cjs$/.test(file) || /node_modules/.test(file)) return null;
         // STATUS-1: shared/numbers/rhythm.js (the one rhythm) is the same kind of file.
         const root = new URL("../", import.meta.url).pathname, dir = file.replace(/[^\\/]+$/, "");
         if (dir !== root && dir !== root + "shared/numbers/" && dir !== root + "shared/") return null;   // LIVE-2: shared/changeTopics.cjs

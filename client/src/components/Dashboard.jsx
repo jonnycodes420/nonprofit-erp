@@ -1276,6 +1276,8 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
        definition:"Every person with a next step planned and not yet done, whenever it is due. Not the same as the Tasks badge, which counts your tasks due today or overdue, with or without a person.",onOpen:()=>setRailView({kind:"list",key:"open"})},
       {key:"due",n:typeof railDueToday==="number"?railDueToday:null,one:"due today",many:"due today",
        definition:"Your tasks and next steps due today, in your organization's timezone. The same count as Tasks, Today.",onOpen:()=>onNavigate&&onNavigate("tasks",{scope:"mine",view:"today"})},
+      {key:"overdue",n:taskCounts&&!taskCounts.failed?taskCounts.overdue||0:null,one:"task overdue",many:"tasks overdue",
+       definition:"Your tasks and next steps past their due day. The same count as Tasks, Overdue.",onOpen:()=>onNavigate&&onNavigate("tasks",{scope:"mine",view:"overdue"})},
       {key:"failed",n:recurringHealth&&!recurringHealth.failed?railFailedThisWeek:null,one:"card failed",many:"cards failed",
        definition:"A recurring card that declined in the last seven days and has not gone through since.",onOpen:()=>setRailView({kind:"list",key:"failed"})},
       {key:"birthdays",n:birthdaysThisWeek.length,one:"birthday this week",many:"birthdays this week",
@@ -1348,7 +1350,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const holdUnderDeck=surface==="home"&&!editMode&&!movesSettled&&!scopedHome;   // ACCESS-3: no deck is drawn for them, so nothing waits on one
   const homeHead=FL.homeHead({ scoped:scopedHome, onMovesSettled, onWeekData:setWeekData, agentDaily, cancelEdit, data, editMode, enterEdit, firstName, greeting, homeDay, isReadOnly, layout, loadThreads, noDonorsYet, onNavigate, resetLayout, sampleStatus, saveEdit, setupFirst, surface, threadScope, todayLongStr, todayStr });
   return(
-    <div className="dash-root dash-bleed" style={{background:surface==="home"?T.ground:T.bgDeep,margin:"-20px -24px -28px -24px",padding:"20px 24px 28px 24px",display:"flex",flexDirection:"column",gap:16,minHeight:"calc(100vh - 92px)"}}>
+    <div className="dash-root dash-bleed" style={{background:surface==="home"?T.ground:T.bgDeep,margin:"-20px calc(-1 * var(--page-r,24px)) -28px -24px",padding:"20px var(--page-r,24px) 28px 24px",display:"flex",flexDirection:"column",gap:16,minHeight:"calc(100vh - 92px)"}}>
       {/* COMMS-4: Home opens as every hub does, with the org's photo; it runs the width of the screen, above the column. */}
       {surface==="home"&&<HW.HomeHero greeting={greeting} firstName={firstName} day={todayLongStr} orgName={data.org?.name} scoped={scopedHome} editMode={editMode} enterEdit={enterEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} resetLayout={resetLayout} layoutReady={layout!==undefined} wait={!scopedHome&&!railReady}/>}
       {/* BUILD-87 F.3.1 — ONE CONTENT COLUMN. Home was as wide as the window,

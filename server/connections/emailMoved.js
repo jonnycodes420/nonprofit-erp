@@ -5,6 +5,7 @@
 // campaign read back. The last read's own counts answer when they are not zero; otherwise the lines a read leaves on
 // people's timelines and the campaigns on file do. None of them: nothing has moved yet.
 "use strict";
+const { agoWords } = require("../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 
 const MINUTES = 10 * 60000;   // one read's worth: its lines are written within it
 
@@ -37,7 +38,7 @@ function emailSentence({ mapped, noun = "audience", pushOn, moved, campaigns = 0
   if (!mapped) return `Set up, and reading nothing yet. Choose which ${noun} to read from.`;
   const off = pushOn ? "" : " Adding people is off.";
   if (quiet) return `Nothing has gone out through it for ${days} days. That is either a quiet spell or a newsletter that has stopped.${off}`;
-  if (campaigns) return `${campaigns} campaign${campaigns === 1 ? "" : "s"} read back${days === null ? "" : days === 0 ? ", the last one today" : `, the last one ${days} day${days === 1 ? "" : "s"} ago`}.${off}`;
+  if (campaigns) return `${campaigns} campaign${campaigns === 1 ? "" : "s"} read back${days === null ? "" : `, the last one ${agoWords(days)}`}.${off}`;
   if (moved) return `No campaign has been sent from it yet, so there are no opens or clicks to read.${off}`;
   return pushOn ? "Set up. Nothing has moved yet: nobody has been added, and no campaign has been sent from it to read back."
     : "Set up. Nothing is moving: adding people is off, and no campaign has been sent from it to read back.";

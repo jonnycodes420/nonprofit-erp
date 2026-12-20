@@ -258,6 +258,7 @@ export const FIGURE_MODULES = {
   "server/numbers/cameDue.js": "moves stored totals when a scheduled gift's day comes",
   "server/numbers/numberCheck.js": "the nightly check of every org's numbers",
   "server/numbers/screenTotals.js": "the totals a screen reads, each asked of the modules above",
+  "shared/numbers/ago.js": "the words for how many days ago: today, yesterday, N days ago",
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
   "shared/numbers/unpostedGifts.js": "counted gifts the ledger does not carry yet, by month (Monthly Breakdown and revenue)",
   "shared/numbers/campaignOpens.js": "how many of a campaign's emails were opened, per campaign",

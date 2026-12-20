@@ -95,7 +95,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   is said in sentences (`not_carried`), never dropped silently. A bracketed name is offered as a field, never guessed.
 - **The signature picture follows the signer rule (LETTERS-1).** The org's receipt signer signs with
   `orgs.receipt_signature_image`; else the person printing, with `users.signature_image`. It prints above the typed
-  name in its own colours, in the PDF and the Word file.
+  name in ink, whatever pen signed it, in the PDF, the Word file and the preview (FIX-72, `server/receipts/inkSignature.js`;
+  it printed in its own colours until then).
 - **Letters for an event or a campaign leave out do not contact by name (LETTERS-1);** the acknowledgment queue keeps
   BUILD-98's rule. The people are `IN_SPAN` and `GIFT` gifts; the deductible is `ackLetter.deductibleCents`, the
   receipt's rule. Downloading marks nothing; Mark these as sent sets `thanked_at` only when she says it was the thank-you.

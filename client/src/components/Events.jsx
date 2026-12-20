@@ -395,7 +395,7 @@ function EventReport({ eventId, onOpenRows }) {
   if (!r) return null;
   return (
     <div data-testid="ev-report" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", marginBottom: 14 }}>
-      <div style={{ fontSize: 10, fontWeight: 800, color: T.ink3, marginBottom: 10 }}>After the event</div>
+      <div style={{ fontSize: 10, fontWeight: 800, color: T.ink3, marginBottom: 10 }}>{r.guests && r.guests.past === false ? "So far" : "After the event"}</div>
       {updating ? <div data-testid="ev-report-updating" role="status" style={{ fontSize: 13, color: T.ink3, padding: "6px 0" }}>Updating the counts for what you just changed…</div> : <>
       {/* HOME-3: raised the way she says it, each part opening its rows. */}
       {r.money && <EventRaised e={r.money} style={{ marginBottom: 12 }} />}

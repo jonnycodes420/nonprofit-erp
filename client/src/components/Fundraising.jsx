@@ -521,9 +521,9 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
           onClick={period.start && period.end ? openRows(period.start, period.end) : () => onNavigate && onNavigate("reports")}
           ariaLabel={`View the gifts behind ${overview.periodLabel} raised`}
           sub={period.priorRaised > 0
-            ? <span data-testid="fr-vs-last-year" onClick={e => e.stopPropagation()} title={period.compare ? period.compare.sentence : undefined}>{period.delta >= 0 ? "↑" : "↓"}{" "}
+            ? <span data-testid="fr-vs-last-year" title={period.compare ? period.compare.sentence : undefined}>{period.delta >= 0 ? "↑" : "↓"}{" "}
                 {period.compare && period.compare.source
-                  ? <Figure variant="inline" kind="money" whole abs value={period.delta} label="Against the same days last year" definition={period.compare.sentence} source={period.compare.source} figureKey="fundraising.vsLastYear" why={false} />
+                  ? <span onClick={e => e.stopPropagation()}><Figure variant="inline" kind="money" whole abs value={period.delta} label="Against the same days last year" definition={period.compare.sentence} source={period.compare.source} figureKey="fundraising.vsLastYear" why={false} /></span>
                   : fmtTotal(Math.abs(period.delta))} vs the same days last year</span>
             : `${countLabel(period.donorCount, "donor")}`} />
         <StatTile label={`Gifts ${periodWords}`} value={period.giftCount.toLocaleString()} accent={T.bg3}
@@ -814,7 +814,7 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
             <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{t.label} {t.year}</div>
             <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.6, margin: "4px 0 8px" }}>{t.blurb}</div>
             <div style={{ fontSize: 12, color: T.ink2 }}>
-              {t.campaign.startDate} to {t.campaign.endDate} &middot; {t.steps.length} dated reminders
+              {displayDate(t.campaign.startDate)} to {displayDate(t.campaign.endDate)} &middot; {t.steps.length} dated reminders
             </div>
             {t.existingCampaignId ? (
               <div className="camp-tpl-done" style={{ fontSize: 12.5, color: T.ink2, marginTop: 8 }}>

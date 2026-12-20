@@ -154,7 +154,7 @@ const longDate = iso => new Date(iso + "T12:00:00Z").toLocaleDateString("en-US",
 // The closing pair every article and glossary page ends on: find who is
 // slipping in your own file, then bring that file to a call.
 export function LostAndFoundCallout({ b = "See who is slipping in your own file." }) {
-  return <div className="callout"><b>{b}</b><p>The free Lost & Found audit reads a giving export in your browser and shows your lapsing donors and what they used to give. Nothing is uploaded. Then bring the same file to a 20-minute call.</p><div className="ctas" style={{ marginTop: 6 }}><Pill href="/tools/lost-and-found">Run Lost & Found</Pill><Pill kind="soft" href="/book">Book a call</Pill></div></div>;
+  return <div className="callout"><b>{b}</b><p>The free Lost & Found audit reads a giving export in your browser and shows your lapsing donors and what they used to give. Nothing is uploaded. Then bring the same file to a half-hour call.</p><div className="ctas" style={{ marginTop: 6 }}><Pill href="/tools/lost-and-found">Run Lost & Found</Pill><Pill kind="soft" href="/book">Book a call</Pill></div></div>;
 }
 
 // The one template for every article in articles/*.md.

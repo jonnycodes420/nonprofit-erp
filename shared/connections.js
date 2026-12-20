@@ -25,6 +25,7 @@
 // Each one carries the sentence that DEFINES it, because "quiet" on a screen
 // with no definition is a word somebody has to guess at.
 import { countLabel } from "./countWords.js";
+import AGO from "./numbers/ago.js";   // FIX-72 item 1: the one relative day
 export const STATUSES = {
   healthy: {
     key: "healthy", label: "Healthy",
@@ -129,7 +130,7 @@ export function assessConnection({ connected, lastError, lastGiftDate, giftDates
   }
   return { status: "healthy", ...STATUSES.healthy, rhythm, silentDays, quietAfterDays: threshold,
            sentence: last
-             ? `The last gift through it arrived ${silentDays === 0 ? "today" : silentDays === 1 ? "yesterday" : `${silentDays} days ago`}. ${rhythm.sentence}`
+             ? `The last gift through it arrived ${AGO.agoWords(silentDays)}. ${rhythm.sentence}`
              : "Connected. Nothing has come through it yet." };
 }
 

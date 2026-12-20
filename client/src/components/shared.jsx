@@ -165,7 +165,7 @@ export function interactive(onClick, opts = {}) {
 import { fmt, fmtFull, fmtTotal, fmtWhole, quietPhrase } from "../lib/money";
 import { errorMessage } from "../lib/domainError";
 import { rowOpenProps } from "../lib/rowOpen";
-import { daysAgo } from "../lib/orgToday";
+import { daysAgo } from "../lib/orgToday"; import { agoWords, agoLabel } from "../lib/ago";
 import { usePeoplePicker, peopleCounts, pickPeople } from "../lib/people";
 import { reopenAfterUpdate, isReopening, REOPENING_WORDS } from "../lib/chunkReload";   // FRESH-1 item 2
 export { fmt, fmtFull, fmtTotal, fmtWhole, quietPhrase };
@@ -256,7 +256,7 @@ MISSION: ${data.org.mission}
 PROGRAMS: ${data.org.programs.join(", ")}
 
 DONORS (${people.total} total, ${people.lapsed} lapsed${people.total>60?"; top 60 by lifetime giving shown":""}):
-${people.top.slice(0,60).map(d=>`- ${d.name} [${d.status}]: ${fmtFull(d.total)} lifetime, last gift ${fmtFull(d.lastAmount)} ${daysDiff(d.lastGift)}d ago.${d.notes?" "+d.notes:""}`).join("\n")}
+${people.top.slice(0,60).map(d=>`- ${d.name} [${d.status}]: ${fmtFull(d.total)} lifetime, last gift ${fmtFull(d.lastAmount)} ${agoWords(daysDiff(d.lastGift))}.${d.notes?" "+d.notes:""}`).join("\n")}
 
 GRANTS:
 ${data.grants.map(g=>`- ${g.funder} / ${g.program}: ${fmtFull(g.amount)} [${g.status}] deadline ${g.deadline}. ${g.notes}`).join("\n")}
@@ -357,10 +357,13 @@ export function contactGap(d) {
              phrase: "never: no conversation has ever been logged with this person" };
   const days = Number(f.value);
   return { known: true, days, everContacted: true,
-           phrase: days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago` };
+           phrase: agoWords(days) };
 }
 
 // ── Global styles ──────────────────────────────────────────────────────────
+// FIX-72 item 6, --page-r and the max-height rules below (docs/decisions/design-system.md): above 768 the right margin holds
+// Atlas's button, an edge-to-edge page pads itself by --atlas-pad, an editor over the whole screen hides the button (the rail
+// still has Atlas), and the whole rail fits a laptop's height. Notes stay out here: the stylesheet string ships as written.
 export function GlobalStyles() {
   return <style>{`
     html,body{margin:0;padding:0;overflow-x:hidden;overflow-x:clip;max-width:100vw;background:${T.bg};-webkit-font-smoothing:antialiased;overscroll-behavior:none;}
@@ -413,7 +416,23 @@ export function GlobalStyles() {
        overflow hidden and their own scroll boxes, so the wheel did nothing
        over most of the screen. They sit in the content area now, edge to edge
        (the margins undo .app-content's padding), and the window scrolls. */
-    .page-takeover{margin:-20px -32px -28px -32px;min-height:calc(100vh - 52px);}
+    .page-takeover{margin:-20px calc(-1 * var(--page-r,32px)) -28px -32px;min-height:calc(100vh - 52px);}
+    @media (min-width:769px){
+      .app-main[data-atlas]{--page-r:64px;--atlas-pad:40px;}
+      .page-takeover{padding-right:var(--atlas-pad,0px);}
+      .takeover-band{box-shadow:var(--atlas-pad,0px) 0 0 0 var(--band,transparent);}
+      body:has(.fullscreen-takeover) .tell-fab{display:none;}
+    }
+    @media (max-height:960px){
+      .app-sidebar .side-nav-btn,.app-sidebar button{padding-top:6px!important;padding-bottom:6px!important;}
+      #app-sidebar-nav{padding-top:8px!important;padding-bottom:6px!important;}
+      #app-sidebar-nav .eyebrow{padding-top:9px!important;padding-bottom:3px!important;}
+    }
+    @media (max-height:860px){
+      .app-sidebar .side-nav-btn,.app-sidebar button{padding-top:5px!important;padding-bottom:5px!important;font-size:13.5px!important;}
+      #app-sidebar-nav{padding-top:4px!important;padding-bottom:4px!important;gap:0!important;}
+      #app-sidebar-nav .eyebrow{padding-top:6px!important;padding-bottom:1px!important;}
+    }
     @media (max-width:1365px){.dp2-body{--rail-w:320px;}}
     /* PROFILE-3 - THE PROFILE'S COLUMNS SCROLL ON THEIR OWN (above 768).
        The frame fills the window under the top bar (--dp-h, measured by
@@ -612,9 +631,9 @@ export function GlobalStyles() {
     .dash-action:hover{background:${T.bg}!important;border-color:${T.greenDk}!important;transform:translateY(-1px);}
 
     /* ── Mobile bottom nav (hidden on desktop) ─────────────────────────── */
-    .tell-fab{position:fixed;right:20px;bottom:24px;z-index:240;width:56px;height:56px;border-radius:14px;border:1px solid ${T.greenDk};background:${T.greenDk};color:${T.white};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(15,26,18,.25);}
+    .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenDk};background:${T.greenDk};color:${T.white};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(15,26,18,.25);}
     .tell-fab:focus-visible{outline:3px solid ${T.gold500||"#C9A84C"};outline-offset:2px;}
-    @media(max-width:768px){.tell-fab{bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;}}
+    @media(max-width:768px){.tell-fab{width:56px;height:56px;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;}}
     /* POLISH-4: the Directory's selects fold behind Filters on a phone; the view tabs scroll, never break a word */
     .dir-filters-toggle{display:none;}
     @media(max-width:640px){.dir-filters-toggle{display:inline-block;}.dir-filters:not(.open){display:none !important;}.donors-view-toggle{overflow-x:auto;max-width:100%;}}
@@ -668,7 +687,7 @@ export function GlobalStyles() {
 
       /* Root overflow kill, nothing bleeds past viewport */
       .app-root{overflow-x:hidden!important;max-width:100vw!important;}
-      .app-content{padding:20px 16px calc(68px + env(safe-area-inset-bottom,0px)) 16px!important;max-width:100%!important;overflow-x:hidden!important;}
+      .app-content{padding:20px 16px calc(144px + env(safe-area-inset-bottom,0px)) 16px!important;max-width:100%!important;overflow-x:hidden!important;}
 
       /* Navigation, desktop sidebar + top bar hidden, mobile header restored */
       .app-sidebar{display:none!important;}
@@ -696,7 +715,7 @@ export function GlobalStyles() {
       .dash-cmd-grid{grid-template-columns:1fr 1fr!important;}
       /* Dashboard mobile comprehensive */
       .dash-root{font-size:14px!important;}
-      .dash-bleed{margin:-20px -16px calc(-68px - env(safe-area-inset-bottom,0px)) -16px!important;padding:16px 16px calc(84px + env(safe-area-inset-bottom,0px)) 16px!important;}
+      .dash-bleed{margin:-20px -16px calc(-144px - env(safe-area-inset-bottom,0px)) -16px!important;padding:16px 16px calc(144px + env(safe-area-inset-bottom,0px)) 16px!important;}
       .dash-cpad{padding:16px!important;}
       /* BUILD-89, the panel's own padding on a phone. */
       .home-shell{border-radius:12px!important;}
@@ -1393,7 +1412,7 @@ export function TouchpointTimeline({interactions,onDelete,renderActions}){
       {sorted.map((int,i)=>{
         const c=typeColor[int.type]||T.ink3;
         const dAgo=daysDiff(int.date);
-        const when=dAgo===0?"Today":dAgo===1?"Yesterday":`${dAgo}d ago`;
+        const when=agoLabel(dAgo);
 
         // Parse Gmail-synced email metadata
         const meta=int.metadata||(int.metadata_raw?JSON.parse(int.metadata_raw):null);

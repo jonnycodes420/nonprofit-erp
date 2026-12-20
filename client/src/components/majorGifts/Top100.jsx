@@ -7,6 +7,7 @@
 // owner, score and stage; the CSV and the printout are what is on screen.
 //
 // Every figure here is the server's (GET /top100). Nothing is computed here.
+import { agoLabel } from "../../lib/ago";   // FIX-72 item 1: the one relative day
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { useLive } from "../../lib/liveRead";   // FIX-66 item 6
@@ -44,8 +45,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 
 function contactWords(lc) {
   if (!lc) return "Never";
-  if (lc.days === 0) return "Today";
-  return lc.days === 1 ? "1 day ago" : `${lc.days} days ago`;
+  return agoLabel(lc.days);
 }
 
 export function Top100View({ isReadOnly, onNavigate }) {

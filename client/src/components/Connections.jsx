@@ -21,7 +21,7 @@ import { apiFetch } from "../api";
 import { T, Card } from "./shared";
 import { displayDate } from "../../../shared/displayDate.js";
 import { errorMessage } from "../lib/domainError";
-import { civilDayOf, daysAgo } from "../lib/orgToday";
+import { civilDayOf, daysAgo } from "../lib/orgToday"; import { agoWords } from "../lib/ago";
 import { InboxConnectCard, useMailbox } from "./InboxConnect";
 import QboSync from "./QboSync";
 import XeroSync from "./XeroSync";
@@ -481,7 +481,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
 // the card, `bare` drops the page header, and `mappings` names which folded
 // form ("books" or "pos") belongs under it. With no props it draws what it
 // always drew.
-export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyIds = null, bare = false, mappings = null, version = 0, onPart = null }) {
+export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyIds = null, bare = false, mappings = null, version = 0, onPart = null, onRead = null }) {
   const [d, setD] = useState(null);
   const [msg, setMsg] = useState("");
   const [openId, setOpenId] = useState("");
@@ -497,7 +497,9 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
   // list yet opens showing the one thing it still needs.
   const [mapOpen, setMapOpen] = useState({});
 
-  const load = () => apiFetch("/connections").then(setD)
+  // FIX-72 item 4: one read, one moment. The card above this panel draws from the same answer (onRead), so a sync pressed
+  // here moves both at once; the card used to keep the time from when the page opened.
+  const load = () => apiFetch("/connections").then(r => { setD(r); if (onRead) onRead(r); })
     .catch(e => { setD({ cards: [] }); setMsg(errorMessage(e, "Connections did not load.")); });
   useEffect(() => { load(); }, [version]);   // SQUARE-1: what the tile above it changed, this reads too
 
@@ -987,9 +989,7 @@ const sinceWord = ts => {
   const t = new Date(ts);
   if (isNaN(t)) return "";
   const days = daysAgo(ts);   // HONEST-15 item 5: the org's calendar days
-  if (days < 1) return "synced today";
-  if (days === 1) return "synced yesterday";
-  if (days < 30) return `synced ${days} days ago`;
+  if (days < 30) return `synced ${agoWords(days)}`;
   return "synced " + t.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 };
 // HONEST-1: a connection's state is its `flow`, computed once on the server (server/connections/status.js).
@@ -1159,7 +1159,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
       {/* CONNECT-5: a donation through the pages that looks like a gift already here is answered on this card. */}
       {c.kind === "own_stripe" && <SameGiftList door="stripe" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} />}
-      <ConnectionsView key={"view" + nonce} version={rev} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
+      <ConnectionsView key={"view" + nonce} version={rev} onRead={setD} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
       {c.kind === "own_stripe" && c.connected && paymentsPanel}
       {c.kind === "source" && giving(null)}

@@ -29,6 +29,7 @@
 // Pure: no DB, no network, no clock, no JSX.
 
 import { countLabel } from "./countWords.js";
+import AGO from "./numbers/ago.js";   // FIX-72 item 1: the one relative day
 export const CLASS_DONATION = "donation";
 export const CLASS_EVENT = "event";
 export const CLASS_OTHER = "other";
@@ -200,7 +201,7 @@ export function attendanceDrift(visitDates, today) {
              sentence: `Came about every ${Math.round(gap)} days, ${dates.length} times, and has not been in for ${silent}.` };
   return { state: "ok", kind: "attendance", visits: dates.length, silentDays: silent,
            meanGapDays: Math.round(gap), lastVisit: dates[dates.length - 1],
-           sentence: `Came ${dates.length} times, most recently ${countLabel(silent, "day")} ago.` };
+           sentence: `Came ${dates.length} times, most recently ${AGO.agoWords(silent)}.` };
 }
 
 const days = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000);

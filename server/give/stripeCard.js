@@ -54,6 +54,7 @@ function settleStripeCard(card, { org, C, ownDates = [], historyDates = [], hist
   const a = C.assessConnection({ connected, lastError: historyCard && historyCard.status === "broken" ? historyCard.sentence : null,
     lastGiftDate, giftDates: dates, today });
   Object.assign(card, {
+    lastGiftDate,   // FIX-72 item 1: the newest gift either half brought in, so "last gift" is never the pages' older one
     connected, status: a.status, sentence: a.sentence, statusDefinition: a.definition,
     rhythmSentence: a.rhythm ? a.rhythm.sentence : null, rhythm: a.rhythm || null, silentDays: a.silentDays ?? null, quietAfterDays: a.quietAfterDays ?? null,
     takesGifts: takes, readsHistory: reads, stripeRefusal: refusal,

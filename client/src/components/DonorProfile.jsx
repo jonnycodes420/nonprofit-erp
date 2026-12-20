@@ -86,7 +86,7 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
           Code intact, re-enable by uncommenting.
       {showVoiceMemo&&<VoiceMemoModal donor={donor} onClose={()=>setShowVoiceMemo(false)} onSaved={()=>{setShowVoiceMemo(false);if(onInteractionAdded)onInteractionAdded();}}/>}
       */}
-      <div className="donor-profile-body dp2-body" data-rail-ground={RAIL.bg} style={{flex:1,display:"grid",gridTemplateColumns:"minmax(0,1fr) var(--rail-w,360px)",backgroundImage:`linear-gradient(to right, ${T.bg} calc(100% - var(--rail-w,360px)), ${RAIL.bg} calc(100% - var(--rail-w,360px)))`}}>
+      <div className="donor-profile-body dp2-body takeover-band" data-rail-ground={RAIL.bg} style={{"--band":RAIL.bg,flex:1,display:"grid",gridTemplateColumns:"minmax(0,1fr) var(--rail-w,360px)",backgroundImage:`linear-gradient(to right, ${T.bg} calc(100% - var(--rail-w,360px)), ${RAIL.bg} calc(100% - var(--rail-w,360px)))`}}>
         {/* LEFT — the main column. HOTFIX-1: its ground is named here rather
             than inherited, because the rail beside it is defined as being on a
             CONTRASTING ground and a contrast between two inherited values is

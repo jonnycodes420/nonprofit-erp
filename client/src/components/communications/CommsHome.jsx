@@ -112,7 +112,7 @@ export default function CommsHome({ data, isReadOnly, initialNav, highlightDraft
 
   return (
     <div data-testid="comms-home" data-tab={tab}>
-      <style>{`.comms-tabs{display:flex;align-items:flex-end;gap:12px;margin:-8px -32px 18px;padding:0 32px;border-bottom:1px solid ${T.bg3};}
+      <style>{`.comms-tabs{display:flex;align-items:flex-end;gap:12px;margin:-8px calc(-1 * var(--page-r,32px)) 18px -32px;padding:0 var(--page-r,32px) 0 32px;border-bottom:1px solid ${T.bg3};}
         .comms-tabs .comm-tabbar button{font-family:inherit}.comms-tabs .short{display:none}
         @media (max-width:768px){.comms-tabs{position:relative;margin:-8px -16px 14px;padding:0 10px}.comms-new{position:absolute;right:16px;top:-64px;padding:0!important}.comms-tabs .long{display:none}.comms-tabs .short{display:inline}.comms-tabs .comm-tabbar button{padding:10px 9px}}`}</style>
       {!full && <>

@@ -9,15 +9,24 @@
 // Pure apart from `readCadences`, which is given `query`.
 "use strict";
 
-// The middle gap, in seconds, between consecutive stored runs (any order in). Null with fewer than three runs: two
-// points are one gap, and one gap is not a habit.
+// The usual spacing, in seconds, of stored runs (any order in). Null with fewer than three runs: two points are one
+// gap, and one gap is not a habit.
+//
+// FIX-72 item 3: not the middle gap. The web and the worker each store a round a minute, so the gaps alternate (5 s,
+// 55 s, 5 s, …) and the middle one is whichever side has one more: /status said "about every 5 seconds" on prod and
+// "about every 25 seconds" on staging over the same two rounds a minute. The spacing is averaged over a few runs at a
+// time, which is the same number wherever the rounds fall, and a stretch holding a missed run (more than 1.4 times the
+// tight ones) is left out, as before.
 function cadenceOf(times) {
   const t = [...new Set((times || []).map(x => new Date(x).getTime()).filter(Number.isFinite))].sort((a, b) => a - b);
   if (t.length < 3) return null;
-  const gaps = [];
-  for (let i = 1; i < t.length; i++) gaps.push((t[i] - t[i - 1]) / 1000);
-  gaps.sort((a, b) => a - b);
-  const m = gaps.length % 2 ? gaps[(gaps.length - 1) / 2] : (gaps[gaps.length / 2 - 1] + gaps[gaps.length / 2]) / 2;
+  const w = t.length > 12 ? 6 : 2;   // six gaps at a time holds whole cycles of one, two or three processes
+  const each = [];
+  for (let i = w; i < t.length; i++) each.push((t[i] - t[i - w]) / 1000 / w);
+  each.sort((a, b) => a - b);
+  const tight = each[Math.floor((each.length - 1) / 4)];
+  const kept = each.filter(x => x <= tight * 1.4), h = kept.length / 2;
+  const m = kept.length % 2 ? kept[Math.floor(h)] : (kept[h - 1] + kept[h]) / 2;
   return m > 0 ? m : null;
 }
 

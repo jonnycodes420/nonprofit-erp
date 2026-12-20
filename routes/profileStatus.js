@@ -17,6 +17,7 @@ const drift = require("../shared/numbers/drift");
 const RHY = require("../shared/numbers/rhythm");   // STATUS-1: the one rhythm
 const E = require("../server/insights/engagement");
 const DT = require("../server/donors/donorTags");
+const { agoWords } = require("../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 const refusedLine = n => (n === 1 ? "One row from your import couldn't be read." : `${n} rows from your import couldn't be read.`);
 
 const routers = { r0: express.Router() };
@@ -26,9 +27,7 @@ const fmt = d => DS.dollars(Math.round(Number(d || 0) * 100));
 const times = n => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
 function ago(days) {
   if (days == null) return null;
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 14) return `${days} days ago`;
+  if (days < 14) return agoWords(days);
   if (days < 60) return `${Math.round(days / 7)} weeks ago`;
   if (days < 365) return `${Math.round(days / 30)} months ago`;
   const y = Math.round(days / 365);
