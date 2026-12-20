@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, lazy, Suspense, Fragment } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
+import { fromPublicPages } from "./lib/fromPublicPages";   // COMMS-4
 import { RecordLink } from "./components/RecordLink";
 import { apiFetch, adaptData, getToken, billingErrorMessage, leavingForLogin } from "./api";
 import { downloadFile } from "./lib/downloadLater";   // HOUSE-2: it always says what happened
@@ -76,7 +77,7 @@ const TellSteward = lazy(() => retryImport(() => import("./components/TellStewar
 const PlanPicker = lazy(() => retryImport(() => import("./components/PlanPicker")));
 const CustomizeNav = named(() => import("./components/CustomizeNav"), "CustomizeNav");
 const Grants = named(() => import("./components/Grants"), "Grants");
-const Communications = named(() => import("./components/Communications"), "Communications");
+const CommsHome = lazy(() => retryImport(() => import("./components/communications/CommsHome")));
 const Reports = named(() => import("./components/Reports"), "Reports");
 const VolunteersHub = named(() => import("./components/VolunteersHub"), "VolunteersHub");
 const Finance = named(() => import("./components/Finance"), "Finance");
@@ -89,7 +90,6 @@ const GroupsPage = lazy(() => retryImport(() => import("./components/Groups")));
 const CalendarPage = lazy(() => retryImport(() => import("./components/Calendar")));
 const DonorPortalHub = named(() => import("./components/DonorPortalHub"), "DonorPortalHub");
 const Events = named(() => import("./components/Events"), "Events");
-const PublicPages = named(() => import("./components/publicPages/PublicPages"), "PublicPages");   // DONOR-1
 // The Help panel (Support chat and every help article) exists only while open.
 const HelpPanel = named(() => import("./components/HelpPanel"), "HelpPanel");
 // Written once: the same due-count badge now rides a nav item AND the "More"
@@ -402,7 +402,9 @@ function AppShell() {
     // ASKS-1: …and it now lives on Major Gifts, as do Top 100, Portfolios and
     // Plans: an old Fundraising link to any of them opens Major Gifts on it.
     // Somebody without the permission goes Home.
+    // COMMS-4: Public pages is part of Communications; a move or an address that names it lands on its tab there.
     const mgFrom=t;
+    if(t==="publicpages"){t="communications";opts=fromPublicPages(opts);}
     ({tab:t,opts}=routeMajorGifts(t,opts,canMG,mgPlace));   // NAV-2: off the rail, Fundraising → Major gifts
     // GUARD-1: a link to Major Gifts for somebody without it used to land on Home in silence, so
     // Home's "Open the pipeline" did nothing at all. A refused move says so, where she clicked.
@@ -1096,7 +1098,7 @@ function AppShell() {
         legacy tabs) go fluid full-width with 32px side padding so 1920px+
         displays get working room instead of dead gutters. Mobile is
         untouched — GlobalStyles' 768px rules override this with !important. */}
-    <div className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px 24px 28px 24px":"20px 32px 28px 32px",maxWidth:tab==="dashboard"?1200:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+    <div className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px 24px 28px 24px":"20px 32px 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {/* Per-surface crash insurance (BUILD-21 Part 2): a render error in one tab
           shows a graceful fallback in the content area — the sidebar/top bar stay
           usable and switching tabs (resetKey=tab) recovers — instead of a black
@@ -1123,7 +1125,7 @@ function AppShell() {
       {tab==="donors"&&<Donors key={navNonce} data={data} setData={setData} isReadOnly={isReadOnly} onNavigate={navigateTo} initialView={donorsIntent?.view} initialLogDonorId={donorsIntent?.logDonorId} initialStageFilter={donorsIntent?.stageFilter} initialSelectDonorId={donorsIntent?.selectDonorId} initialOpenImport={donorsIntent?.openImport} initialOpenConversation={donorsIntent?.openConversation} initialOpenCompose={donorsIntent?.openCompose} initialOpenBrief={donorsIntent?.openBrief} onIntentConsumed={()=>setDonorsIntent(null)}/>}
       {tab==="grants"&&<Grants key={navNonce} data={data} setData={setData} isReadOnly={isReadOnly} initialGrantId={grantsIntent?.grantId} initialSection={grantsIntent?.section} onIntentConsumed={()=>setGrantsIntent(null)}/>}
       {tab==="communications"&&<AtlasNote place="communications" onNavigate={navigateTo}/>}
-      {tab==="communications"&&<Communications key={navNonce} data={data} isReadOnly={isReadOnly} initialNav={commsInitialNav} highlightDraftId={commsHighlightDraftId} onInitialNavConsumed={()=>{setCommsInitialNav(null);setCommsHighlightDraftId(null);}} onNavigate={navigateTo}/>}
+      {tab==="communications"&&<CommsHome key={navNonce} data={data} isReadOnly={isReadOnly} initialNav={commsInitialNav} highlightDraftId={commsHighlightDraftId} onInitialNavConsumed={()=>{setCommsInitialNav(null);setCommsHighlightDraftId(null);}} onNavigate={navigateTo}/>}
       {tab==="reports"&&<Reports key={navNonce} appData={data} onNavigate={navigateTo} initialReport={reportsIntent?.report} initialParams={reportsIntent} initialSavedReport={reportsIntent?.savedReport}/>}
       {tab==="fundraising"&&<AtlasNote place="gifts" onNavigate={navigateTo}/>}
       {/* FIX-61: drawn once it is known who may see it and where it lives. Drawn sooner, the page showed, the menu
@@ -1148,7 +1150,6 @@ function AppShell() {
       {tab==="groups"&&<GroupsPage key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo}/>}
       {tab==="events"&&<AtlasNote place="event" onNavigate={navigateTo}/>}
       {tab==="events"&&<Events key={navNonce} data={data} isReadOnly={isReadOnly}/>}
-      {tab==="publicpages"&&<PublicPages key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo}/>}
       {/* FIX-1 C — the volunteer coordinator's hub, over person_types and
           volunteer_shifts. The old Volunteers.jsx (its own table) is not
           revived: the file stays, unimported, like Events and Board. */}

@@ -17,6 +17,8 @@
   "components/DonorMap.jsx",
   "components/DonorPortalHub.jsx",
   "components/DonorProfile.jsx",
+  "components/DriftList.jsx",
+  "components/EmailAsSent.jsx",
   "components/EmailEditor.jsx",
   "components/EmailTemplates.jsx",
   "components/EventPageEditor.jsx",

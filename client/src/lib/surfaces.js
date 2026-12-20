@@ -28,7 +28,7 @@ export const SURFACES = [
   { name: "data-health.emails", file: "components/DataHealth.jsx", read: "Data health: emails to look at", shows: ["donors"] },
   { name: "data-health.unreachable", file: "components/DataHealth.jsx", read: "Data health: people with no way to reach them", shows: ["donors"] },
   { name: "drift.list", file: "components/DriftList.jsx", read: "Drift: everyone drifting and the counts", shows: ["gifts", "donors"] },
-  { name: "profile.history", file: "components/EditHistory.jsx", read: "The profile's History: every change, who and when", shows: ["donors", "gifts"] },
+  { name: "profile.history", file: "components/RecordHistory.jsx", read: "The profile's History: every change, who and when", shows: ["donors", "gifts"] },
   { name: "profile.emails-received", file: "components/EmailAsSent.jsx", read: "The profile's emails received", shows: ["interactions"] },
   { name: "groups.starters", file: "components/Groups.jsx", read: "Starter groups and how many each holds", shows: ["donors", "gifts", "groups"] },
   { name: "groups.page", file: "components/Groups.jsx", read: "A group: its members, count and giving", shows: ["donors", "gifts", "groups"] },
@@ -84,7 +84,6 @@ export const SURFACES = [
   { name: "journeys.sending-tomorrow", file: "components/AutoSend.jsx", read: "A journey: who its emails go to tomorrow", shows: ["journey_enrollments", "donors"] },
   { name: "profile.before-meeting", file: "components/BeforeYourMeeting.jsx", read: "Before your meeting: the facts", shows: ["gifts", "interactions", "tasks"] },
   { name: "journeys.batches", file: "components/BulkJourney.jsx", read: "A journey's batches that can be undone", shows: ["journey_enrollments"] },
-  { name: "comms.campaign-progress", file: "components/Communications.jsx", read: "A campaign's progress to its goal", shows: ["gifts", "campaigns"] },
   { name: "comms.sequences", file: "components/Communications.jsx", read: "Sequences and how many are enrolled", shows: ["sequence_enrollments"] },
   { name: "reports.dashboard", file: "components/Dashboards.jsx", read: "A built-in dashboard: every tile", shows: ["gifts", "donors", "pledges"] },
   { name: "comms.going-out", file: "components/MailTypes.jsx", read: "Going out: who gets what in the next 7 days", shows: ["donors", "gifts", "org_mail_types"] },
@@ -137,6 +136,9 @@ export const SURFACES = [
   { name: "donors.officers", file: "components/Donors.jsx", read: "Team: each owner's people and dollars", shows: ["donors", "gifts"] },
   { name: "people.by-id", file: "lib/people.js", read: "Home's rail person view (Lifetime, Last gift), Finance names, the hand-picked audience", shows: ["donors", "gifts", "interactions"] },
   { name: "comms.overview", file: "components/Communications.jsx", read: "Overview: Recent sends, emails sent, who you can reach", shows: ["campaigns", "donors"] },
+  { name: "comms.sending", file: "components/Communications.jsx", read: "Sending: the last campaign's result, who hasn't heard since, each row's people, gave and raised, and this month's automatic emails", shows: ["campaigns", "gifts", "donors"] },   // COMMS-4
+  { name: "campaign.briefing", file: "components/communications/SendingPanel.jsx", read: "A campaign's briefing: raised so far toward its goal", shows: ["campaigns", "gifts"] },
+  { name: "comms.draft-count", file: "components/communications/CommsHome.jsx", read: "Communications: how many drafts wait, on the Sending tab", shows: ["thank_you_drafts"] },
   { name: "email.sends-from", file: "components/email-builder/EmailPanel.jsx", read: "The email editor's Sends from: the org's sending address in its one sentence", shows: ["orgs"] },   // DONOR-3
   { name: "comms.campaigns", file: "components/Communications.jsx", read: "Campaigns list and its count", shows: ["campaigns"] },
   { name: "comms.sent", file: "components/Communications.jsx", read: "Sent list and its counts", shows: ["campaigns"] },

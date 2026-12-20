@@ -21,6 +21,9 @@ module.exports = function sourceModules({ FigureParamError, query }) {
     require("../imports/migrations/sources")({ query }),   // MIGRATE-1: the verification sheet
     require("../imports/checkTable").sources({ query }),   // FIX-65: an import's check page, one table
     require("../finance/booksMorning").sources({ FigureParamError }),   // BOOKS-1: the morning check's three figures
+    require("../outreach/madeSources")(), require("../memberships/monthlySources")(),   // COMMS-4: sent for you, who hasn't heard since, monthly members
+    require("../org/brandUses").usesSource({ pages: id => require("../give/publicPages").listPagesFlat(id),   // COMMS-4: where the brand shows, from each product's own list
+      emails: id => require("../outreach/made").emailsMade(id, { typesFor: require("../../routes/mailTypes").typesFor }) }),
     require("../atlas/weekSources")(),   // ATLAS-17 item 6: what changed this week, people added and imports
   );
 };

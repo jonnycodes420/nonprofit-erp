@@ -4,7 +4,8 @@ import CampaignTidy from "./campaigns/CampaignTidy";   // LETTERS-1: drafts and 
 import { apiFetch } from "../api";
 import { LoadFailed, isAbort } from "./LoadFailed";
 import { useChanged } from "../lib/changes";   // STALE-1
-import { T, activeMark, fmt, fmtFull, fmtTotal, PageTitle, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
+import { T, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
+import PhotoHero from "./PhotoHero";
 import { DepositSheetModal } from "./DepositSheet";
 import { RecurringView } from "./RecurringGiving";
 import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pledges
@@ -230,14 +231,13 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
 
   return (
     <div className="fade-in">
-      <PageTitle main="Your" accent="fundraising." />
+      <PhotoHero title="Your fundraising." line={sec.question} />
       {/* FIX-1 §B — four tabs, each a question. The strip FITS at 1440 and
           at 390 (.fr-tabbar tightens it on a phone); nothing scrolls sideways. */}
       <SectionTabs tabs={FR_SECTIONS.map(s => ({ id: s.id, label: s.label }))} active={sec.id}
         onSelect={id => setSection(id)} className="finance-tabbar fr-tabbar" dataKey="fr-section"
         stripProps={{ "data-fr-strip": "", "aria-label": "Fundraising" }} style={{ marginBottom: sec.parts.length > 1 ? 12 : 18 }} />
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", margin: sec.parts.length > 1 ? "0 0 10px" : "-8px 0 16px" }}>
-        <div style={{ fontSize: 13, color: T.ink3 }}>{sec.question}</div>
         {/* THREAD-2b 3 — the builder LIVES in Settings, because a journey is a
             rule the organisation keeps rather than a thing you do to one
             donor. But Fundraising is where somebody is when they think about
@@ -246,7 +246,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           style={{ marginLeft: "auto", background: "none", border: "1px solid " + T.bg3, borderRadius: 9,
                    padding: "6px 13px", color: T.ink2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
           Journeys →
-        </button><button data-testid="fr-public-pages-link" onClick={() => onNavigate && onNavigate("publicpages")} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "6px 13px", color: T.ink2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Giving pages and emails →</button>
+        </button><button data-testid="fr-public-pages-link" onClick={() => onNavigate && onNavigate("communications", { subtab: "made" })} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "6px 13px", color: T.ink2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Giving pages and emails →</button>
       </div>
       {sec.parts.length > 1 && (
         <div data-fr-parts="" role="navigation" aria-label={sec.label}

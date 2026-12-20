@@ -24,7 +24,7 @@ export function VolunteerTabs({ tab, onTab, thankYou }) {
         const r = await apiFetch("/email-templates", { method: "POST", body: JSON.stringify({ starterKey: thankYou.starterKey }) });
         id = (r && r.template && r.template.id) || (r && r.id);
       }
-      if (!id) { setErr("There is no confirmation email to open yet. Turn one on in Public pages."); return; }
+      if (!id) { setErr("There is no confirmation email to open yet. Turn one on in Communications."); return; }
       window.location.assign(editTemplateHref(id, window.location.pathname + window.location.search));
     } catch (e) { setErr(errorMessage(e, "The email could not be opened.")); }
   };

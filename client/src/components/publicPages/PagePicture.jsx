@@ -69,17 +69,19 @@ export function PagePicture({ picture, brand, sample = null, ratio = "4 / 3", la
   );
 }
 
-export function EmailPicture({ starterKey, ratio = "4 / 3", label, style }) {
+// path: the email's own picture (a saved email, a campaign, an automatic one); else a starter's.
+export function EmailPicture({ starterKey, path = null, ratio = "4 / 3", label, style }) {
+  const from = path || `/email-templates/starters/${encodeURIComponent(starterKey)}/picture`;
   const [seen, setSeen] = useState(false);
   const [html, setHtml] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!seen) return undefined;
     let on = true;
-    apiFetch(`/email-templates/starters/${encodeURIComponent(starterKey)}/picture`)
+    apiFetch(from)
       .then(r => { if (on) setHtml((r && r.html) || ""); }).catch(() => { if (on) setFailed(true); });
     return () => { on = false; };
-  }, [seen, starterKey]);
+  }, [seen, from]);
   return (
     <Frame stage={EMAIL_W} ratio={ratio} label={label} testid="email-picture" style={style} data-email-picture={failed ? "failed" : html ? "ready" : "loading"}>
       <Mounted then={() => setSeen(true)} />

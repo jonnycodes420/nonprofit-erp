@@ -10,6 +10,7 @@ import { HomePanel, HomeBottomRow } from "./HomePanel";
 import { lazy, Suspense } from "react";
 import { retryImport } from "../../lib/lazyRetry";
 import { MajorPlanned, RailCards } from "./HomeCards";
+export { default as HomeHero } from "./HomeHero";   // COMMS-4: the photo at the top, outside the grid
 
 // FIX-71: a big import or undo, its progress and its end. Most days there is none, and its code never loads.
 const BigJobs = lazy(() => retryImport(() => import("./BigJobs")));

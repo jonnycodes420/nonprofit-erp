@@ -1,5 +1,5 @@
 import { T, PersonMark, firstNameOf, fmtFull, daysDiff } from "../shared";
-import { openReadout } from "./ReadoutPanel";   // HOME-6: a readout row opens its readout
+import { retryImport } from "../../lib/lazyRetry";
 import { displayDateShort } from "../../../../shared/displayDate";
 import { orgTodayCivil } from "../../lib/orgToday";   // POLISH-14 item 2: the org's year, not the browser's
 import { rowClick } from "../../lib/appUrls";
@@ -16,6 +16,8 @@ import { apiFetch } from "../../api";
 import { offerUndo } from "../EditHistory";
 // MONEY-3 item 6: thanksAnswer (lib/completeTask) is loaded when Done is pressed, not with Home (perf-app's first-look budget)
 import { GiftStartActions } from "../GiftStartNote";   // JOURNEYS-5: an unfinished gift's note
+
+const openReadout = (...a) => retryImport(() => import("./ReadoutPanel")).then(m => m.openReadout(...a)).catch(() => {});   // HOME-6: a readout row opens its readout (COMMS-4: downloaded on that click)
 
 export function threadReadoutRow({ ro }) {
   return (

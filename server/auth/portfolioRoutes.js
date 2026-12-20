@@ -37,7 +37,7 @@ const DECLARATIONS = [
   // ── FREE: their own account, the session, the app's chrome ──────────────
   D(ANY, /^\/me(\/|$)/, "free", { params: { id: null } }),
   D(ANY, /^\/auth\/(logout|switch-org|invite\/accept)$/, "free"),
-  D("GET", /^\/org(\/(welcome|vocabulary|ai-status|team|sample-data-status|membership-settings))?$/, "free"),   // ACCESS-2B: not setup-status, the admin's checklist
+  D("GET", /^\/org(\/(welcome|vocabulary|ai-status|team|sample-data-status|membership-settings|hero))?$/, "free"),   // ACCESS-2B: not setup-status, the admin's checklist
   D("POST", "/org/welcome/seen", "free"),
   D("GET", "/billing/status", "free"),
   D(ANY, /^\/onboarding\/(mine|home-opened|guided|guided\/(skip|at|confirm|finish))$/, "free"),   // ONBOARD-4/5: the setup steps carry no person

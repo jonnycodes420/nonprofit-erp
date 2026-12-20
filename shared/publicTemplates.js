@@ -1,6 +1,6 @@
 // shared/publicTemplates.js · DONOR-1. TEMPLATES, ORGANIZED: WHAT ARE YOU MAKING?
 //
-// One catalog of every starting point Public pages → Templates offers, in the
+// One catalog of every starting point Communications → Templates offers, in the
 // sections the brief names, so the counts beside each section, the search and
 // the folders all read one list:
 //   · Giving pages: the four looks (Recommended, drawn in the org's own words),
@@ -18,16 +18,17 @@
 // Pure: no database, no network, no DOM.
 import { NEW_LOOKS, LOOKS } from "./looks.js";
 
+// COMMS-4: one library, pages and emails side by side. `line` is the one-line reason under the title.
 export const SECTIONS = [
-  { key: "giving", label: "Giving pages" },
-  { key: "thanks", label: "Thank-you emails" },
-  { key: "receipts", label: "Receipts" },
-  { key: "membership", label: "Membership" },
-  { key: "volsignup", label: "Volunteer sign-up" },
-  { key: "volhours", label: "Volunteer hours" },
-  { key: "events", label: "Events" },
-  { key: "p2p", label: "Peer to peer" },
-  { key: "appeals", label: "Appeals and updates" },
+  { key: "giving", label: "Giving pages", line: "Where a gift starts. Pick a look; your words, fund and amounts stay yours." },
+  { key: "thanks", label: "Thank-yous", line: "Every one is shown with your logo, colors and photos. Pages and emails side by side, because a donor sees both." },
+  { key: "appeals", label: "Appeals and updates", line: "Emails that ask, and emails that say what the last gift did." },
+  { key: "membership", label: "Membership", line: "The page people join on, and the email that keeps them." },
+  { key: "volunteers", label: "Volunteers", line: "Sign-up, the reminder the day before, and the thank-you after." },
+  { key: "events", label: "Events", line: "The page that sells the ticket, the invitation, and the thank-you after." },
+  { key: "p2p", label: "Peer to peer", line: "A page supporters fundraise under, and the email that helps them share it." },
+  { key: "receipts", label: "Receipts and statements", line: "What a donor keeps for their taxes." },
+  { key: "letters", label: "Letters", line: "Words that print on paper, or go as an email." },
 ];
 export const SECTION_KEYS = SECTIONS.map(s => s.key);
 
@@ -37,8 +38,11 @@ export const SECTION_KEYS = SECTIONS.map(s => s.key);
 export const SCREENS = [
   { id: "screen:membership", section: "membership", name: "Membership page", blurb: "Your levels for sale on one page, with the member card.",
     make: { page_kind: "membership", title: "Become a member", look: "morning" }, picture: { look: "morning", headline: "Become a member", lede: "Members keep the doors open all year. Choose the level that fits you.", cta: "Become a member" } },
-  { id: "screen:volunteer", section: "volsignup", name: "Volunteer sign-up page", blurb: "Your shifts and roles, with a sign-up form.",
+  { id: "screen:volunteer", section: "volunteers", name: "Volunteer sign-up page", blurb: "Your shifts and roles, with a sign-up form.",
     make: { page_kind: "volunteer", title: "Volunteer with us", look: "evening" }, picture: { look: "evening", headline: "Volunteer with us", lede: "Pick a shift that suits you. Bring a friend.", cta: "Pick a shift" } },
+  // What a donor sees right after they give: a part of every giving page, edited with it.
+  { id: "screen:thanks", section: "thanks", name: "Thank-you page", blurb: "What a donor sees right after they give, in your own words.",
+    make: { thanks: true }, picture: { look: "classic", headline: "Thank you!", lede: "Your gift is on its way to work.", cta: "" } },
   { id: "screen:event", section: "events", name: "Event page", blurb: "A public page for an event, with tickets and a calendar link.",
     make: { event: true }, picture: { look: "classic", headline: "Your event", lede: "When it is, where it is, and what it's for.", cta: "Get tickets" } },
   { id: "screen:p2p", section: "p2p", name: "Peer-to-peer page", blurb: "A giving page supporters make their own pages under.",
@@ -67,7 +71,7 @@ export function catalog(purposes = [], emails = []) {
   }
   for (const e of emails) {
     if (!SECTION_KEYS.includes(e.section) || !e.starterKey) continue;
-    out.push({ id: `email:${e.starterKey}`, section: e.section, kind: "email", starterKey: e.starterKey, name: e.name, blurb: e.blurb || "", words: words(e.name, e.blurb) });
+    out.push({ id: `email:${e.starterKey}`, section: e.section, also: e.also || null, kind: "email", starterKey: e.starterKey, name: e.name, blurb: e.blurb || "", words: words(e.name, e.blurb) });
   }
   for (const s of SCREENS) out.push({ ...s, kind: "screen", words: words(s.name, s.blurb) });
   return out;
@@ -80,9 +84,12 @@ export function searchCatalog(entries, q) {
   return entries.filter(e => terms.every(t => e.words.includes(t)));
 }
 
+// A letter that thanks somebody sits under Thank-yous and under Letters.
+export const inSection = (e, key) => e.section === key || e.also === key;
+
 export function sectionCounts(entries) {
   const counts = Object.fromEntries(SECTION_KEYS.map(k => [k, 0]));
-  for (const e of entries) if (counts[e.section] != null) counts[e.section]++;
+  for (const e of entries) for (const k of SECTION_KEYS) if (inSection(e, k)) counts[k]++;
   return counts;
 }
 

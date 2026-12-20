@@ -6,7 +6,8 @@ import { useEffect, useState, useRef } from "react";
 import { useChanged } from "../../lib/changes";   // ONE-MOVE-1: the Journeys panel re-reads after a change
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
-import { offerUndo, EditedMarker, ItemMenu } from "../EditHistory";
+import { offerUndo } from "../EditHistory";
+import { EditedMarker, ItemMenu } from "../RecordHistory";
 import { useReceipts } from "./ReceiptsAndStatements";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { lastGift } from "../../lib/stickyGift";   // QUICKADD-1

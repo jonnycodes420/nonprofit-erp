@@ -261,18 +261,20 @@
   "screens": [
    "communications"
   ],
-  "summary": "Communications is where you write and send email campaigns, build sequences and approve milestone emails.",
+  "summary": "Communications holds every page and email your donors, members and volunteers see: what you've made, the templates, what you send, and the brand they all share.",
   "sections": [
    {
     "h": "What you see",
     "p": [
-     "The tabs are Overview, Campaigns, Templates, Audience, Analytics, Sequences, Your email tool, Drafts to review and Surveys. Overview shows how many people you can reach, recent sends and your audiences. A campaign is a Draft, Scheduled, Sending or Sent."
+     "There are four tabs: Everything you've made, Templates, Sending, and Brand and photos. \"New\" on the right starts any kind of page or email.",
+     "Everything you've made shows each page and email as a picture, with whether it is Live, a Draft, Scheduled, Sent or Not open yet. Use the kinds across the top, State or Search to narrow it. Click a number on a card to see the people or gifts behind it.",
+     "Sending has your drafts to review, your campaign emails and the thank-yous and receipts Steward sends once you turn them on. Audience, Analytics, Sequences, Surveys and Your email tool are at the foot of Sending."
     ]
    },
    {
     "h": "Send a campaign",
     "steps": [
-     "Open Campaigns and click \"+ New Campaign\". Start from a template with \"Use this →\" or from blank.",
+     "Open Sending and click \"New campaign\", or click \"New\" and choose \"Campaign email\" to pick who gets it first. Start from a template with \"Use this\" or from blank.",
      "Fill in \"Campaign Name\", \"Subject Line\" and \"Audience Segment\".",
      "Write the email under \"Email Body\". \"Donation link\" adds a link to give. The preview shows what one person will see.",
      "Click \"Send me a test\" to check it in your own inbox.",
@@ -288,7 +290,7 @@
    {
     "h": "Sequences",
     "steps": [
-     "Open Sequences and click \"New sequence\".",
+     "Open Sending, choose Sequences at the foot of the page, and click \"New sequence\".",
      "Fill in \"What is it called\" and \"What starts it\", then add steps with \"+ Add a step\".",
      "Click \"Save, and leave it off\".",
      "Click \"Preview\" to read it, then \"Turn on\" and \"Turn it on\" when you are ready. \"Turn off\" stops it."
@@ -297,14 +299,14 @@
    {
     "h": "Drafts to review",
     "p": [
-     "Steward drafts it. You send it. Emails Steward drafts for a giving milestone, an anniversary or a workflow you turned on wait here, and nothing goes to a donor until somebody sends it.",
+     "Drafts are at the top of Sending, and the tab shows how many are waiting. Steward drafts it. You send it. Emails Steward drafts for a giving milestone, an anniversary or a workflow you turned on wait here, and nothing goes to a donor until somebody sends it.",
      "Each draft has \"Send\", \"Mark reviewed\", \"Edit\" and \"Dismiss\". Saving an edit also marks it reviewed. \"Send all reviewed\" sends every draft marked reviewed, and only those."
     ]
    },
    {
     "h": "Good to know",
     "p": [
-     "Your email tool reports on sends from Mailchimp once connected. It cannot resend them. \"Email this audience\" on Audience opens a new campaign; choose who it goes to under \"Audience Segment\"."
+     "Your email tool reports on sends from Mailchimp once connected. It cannot resend them. Audience opens from \"Who gets it\" on any campaign. \"Email this audience\" there opens a new campaign; choose who it goes to under \"Audience Segment\"."
     ]
    }
   ]
@@ -1625,32 +1627,32 @@
  },
  {
   "slug": "public-pages",
-  "title": "Public pages",
+  "title": "Pages, templates and brand",
   "screens": [
-   "publicpages"
+   "communications"
   ],
-  "summary": "Public pages holds every page your donors, members and volunteers see, the looks a giving page can wear, and the brand every page shares.",
+  "summary": "Every page your donors, members and volunteers see, the looks a page can wear, and the brand every page shares, all in Communications.",
   "sections": [
    {
     "h": "What you see",
     "p": [
-     "Public pages is in the sidebar under Raise. The switch at the top has three parts: Your pages, Templates, and Brand and photos.",
-     "Your pages has a tab for each kind of page: Giving, Membership, Volunteers, Events and Peer to peer, each with how many there are. Each tab opens with one sentence about the page that matters most and what to do next. Each page shows whether it is Live or a Draft, its one number (click it to see the gifts or sign-ups behind it), and Edit, Preview and Copy link.",
-     "Thank-you emails live in Communications. Each page says \"Thank-you email: on\" or \"off\", and clicking it opens that email there."
+     "Open Communications. Everything you've made shows your giving, membership, volunteer, event and peer-to-peer pages beside your emails. The sentence at the top names what matters most and the one thing to do next.",
+     "Each page shows whether it is Live, a Draft or Not open yet, its number (click it to see the gifts or sign-ups behind it), and Edit, View as a donor and Copy link. Volunteer pages have a QR code too.",
+     "Choose Thank-yous to see the thank-you page, the thank-you email and the year-end statement, in the order a donor gets them."
     ]
    },
    {
     "h": "Give a page a new look",
     "steps": [
-     "Open Templates. Giving pages shows the four looks, Evening, Morning, Editorial and Bold, in your own words and photo.",
-     "Use Style and Made for to narrow the list, or search.",
-     "Click \"Use this look\". From the page editor, it changes that page; from here, it starts a new draft page. The page's words, fund, amounts and photos stay as they are."
+     "Open Templates and choose Giving pages under \"What are you making?\".",
+     "Use Look to narrow the list, or search.",
+     "Click \"Use this\". From the page editor, it changes that page; from here, it starts a new draft page. The page's words, fund, amounts and photos stay as they are."
     ]
    },
    {
     "h": "Your brand and photos",
     "p": [
-     "Brand and photos holds your logo and a light version for the dark looks, your four colors, who signs, and your photos.",
+     "Brand and photos holds your logo and a light version for the dark looks, your four colors, who signs, and your photos. Choose a look under \"Your look\" and every new page and email starts in it.",
      "Steward checks every color against every look. When one is hard to read, donor pages adjust it there and this screen says so. Your color is kept as you set it.",
      "With no logo, pages show your name. With no photos, a new page starts with a stock photo that suits your work, until you add your own.",
      "Uploading a photo asks you to confirm you have permission to post the faces in it.",

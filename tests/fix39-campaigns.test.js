@@ -130,12 +130,12 @@ async function main() {
         const oldSent = await page.locator('[data-testid="sent-campaigns"]').count();
         ok(`§table ${w} one campaigns table`, tables === 1 && oldSent === 0, { tables, oldSent });
         const rows = await page.locator('[data-testid="camp-row"]').count();
-        const badge = await page.evaluate(() => {
-          const tab = [...document.querySelectorAll("button, [role=tab]")].find(x => /^\s*Campaigns\s*\d*\s*$/.test(x.innerText || ""));
+        const badge = await page.evaluate(() => {   // COMMS-4: the count is the All chip's, over the table
+          const tab = document.querySelector('[data-testid="camp-filter-all"]');
           const m = tab && /(\d+)/.exec(tab.innerText);
           return m ? Number(m[1]) : null;
         });
-        ok(`§table ${w} the tab count is the rows under All`, rows > 0 && badge === rows, { badge, rows });
+        ok(`§table ${w} the All count is its rows`, rows > 0 && badge === rows, { badge, rows });
 
         // §fit
         const fit = await page.evaluate(() => {
@@ -154,7 +154,7 @@ async function main() {
 
         // §words on every Communications tab
         const tabNames = await page.evaluate(() => [...document.querySelectorAll(".comm-tabbar button")].map(x => x.innerText.replace(/\s*\d+\s*$/, "").trim()).filter(Boolean));
-        ok(`§words ${w} the tabs are there`, tabNames.length >= 6, tabNames);
+        ok(`§words ${w} the tabs are there`, tabNames.length === 4, tabNames);
         for (const name of tabNames) {
           await page.locator(".comm-tabbar button", { hasText: name }).first().click();
           await settle(page);

@@ -104,6 +104,8 @@ const MODULES = [
   "../server/outreach/campaignMerge",   // LETTERS-1: draft and duplicate campaigns, merge with Undo
   "../server/outreach/journeys",
   "../server/outreach/routes",
+  "../server/outreach/made",   // COMMS-4: Everything you've made and Sending
+  "../server/org/brandUses",   // COMMS-4: the hero photo
   "../server/outreach/thanks",
   "../server/mail/sendPlan",   // SENDS-2: a send to more than one person has a plan
   "../server/outreach/draftPlans",   // SENDS-2: milestone drafts' plan kinds
@@ -174,6 +176,8 @@ routers.r1.use(require("../server/outreach/autoSend").routers.r1);
 routers.r1.use(require("../server/outreach/rename").routers.r1);   // POLISH-8
 routers.r1.use(require("../server/outreach/journeys").routers.r1);
 routers.r1.use(require("../server/donors/people").routers.r1);
+routers.r1.use(require("../server/outreach/made").routers.r1);   // COMMS-4
+routers.r1.use(require("../server/org/brandUses").routers.r1);   // COMMS-4: GET /org/hero
 routers.r1.use(require("../server/outreach/routes").routers.r1);
 routers.r1.use(require("../server/grants/routes").routers.r1);
 routers.r1.use(require("../server/grants/funders").routers.r1);

@@ -196,10 +196,11 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   }
   // DONOR-1: a page started from a look in Templates is born wearing it. A look
   // is part of the page's design, drafted and published like the rest of it.
-  if (req.body.look !== undefined && req.body.look !== "classic") {
+  const look = req.body.look !== undefined ? req.body.look : await require("../org/pageLook").orgLook(req.user.orgId);   // COMMS-4: with none named, the org's own look
+  if (look && look !== "classic") {
     const LK = await import("../../shared/looks.js");
-    if (!LK.isNewLook(req.body.look)) return res.status(400).json({ error: "unknown_look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
-    await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look: req.body.look, photos: await SPH.lookStartPhotos(req.user.orgId, id, coverUrl) }), id, req.user.orgId]);
+    if (!LK.isNewLook(look)) return res.status(400).json({ error: "unknown_look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
+    await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look, photos: await SPH.lookStartPhotos(req.user.orgId, id, coverUrl) }), id, req.user.orgId]);
   }
   // MONEY-5 item 2: a peer-to-peer campaign is a row in the one campaigns list too.
   if (p2pEnabled === true && !campaignId) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, id);

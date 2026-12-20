@@ -155,7 +155,7 @@ async function fixture() {
     const path = r.method() + " " + r.url().slice(BASE.length);
     if (/^POST \/perf\/page-ready/.test(path)) return;   // the beacon, not a read
     // FIX-68: a picture is not a read. Live, it is a cached file on the site's own address; only this local build asks the API for it.
-    if (r.resourceType() === "image" && /^GET \/portal-assets\//.test(path)) return;
+    if (r.resourceType() === "image" && /^GET \/(portal-assets|stock-photos)\//.test(path)) return;
     const e = { path, start: now() }; live.set(r, e); log.push(e);
   });
   page.on("requestfinished", r => { const e = live.get(r); if (e) e.end = now(); });
@@ -233,6 +233,7 @@ async function fixture() {
   const SUMS = /^GET \/donors\/summaries/;
   try {
     await rail("Communications"); await settle(now());
+    await page.locator('[data-comms-tab="sending"]').first().click({ timeout: 15000 }); await settle(now());   // COMMS-4: campaigns are on Sending
     log = [];
     await page.getByText("New campaign", { exact: true }).first().click({ timeout: 15000 });
     await page.locator('[data-testid^="template-"]').first().click({ timeout: 15000 });
