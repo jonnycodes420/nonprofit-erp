@@ -134,15 +134,14 @@ const FR_PART_TABS={auctions:"auctions",p2p:"p2p",memberships:"members"};
 // rail and a blank main area, because any /app/<word> became a tab named <word> and only the ids above
 // render. Each word here opens the screen it names; a word that is neither a tab nor here goes Home.
 const ADDRESS_ALIASES={
-  publicpages:{tab:"communications",opts:{subtab:"made"}},   // COMMS-4: its ?view= and ?page= are read in appUrls.js
   connections:{tab:"settings",opts:{section:"connections"}},
   "data-health":{tab:"donors",opts:{view:"health"}},
   datahealth:{tab:"donors",opts:{view:"health"}},
   billing:{tab:"settings",opts:{section:"billing"}},   // TRUST-3 item 1
   plan:{tab:"settings",opts:{section:"billing"}},
 };
-// Ids navigateTo turns into a tab of its own (App.jsx): the Pipeline, Dashboards, the Agent page.
-const ROUTED_IDS=["pipeline","board","agent","workflows"];
+// Ids navigateTo turns into a tab of its own (App.jsx): the Pipeline, Dashboards, the Agent page, and Public pages (COMMS-4; its ?view= and ?page= are read in appUrls.js).
+const ROUTED_IDS=["pipeline","board","agent","workflows","publicpages"];
 // Every id an /app/<id> address may carry and still open a screen.
 const knownTabId=t=>TABS.some(x=>x.id===t)||!!FR_PART_TABS[t]||ROUTED_IDS.includes(t);
 // Every /app/* address, for the smoke walk's direct loads and the route map (each one must render).

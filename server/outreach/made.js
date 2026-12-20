@@ -188,12 +188,15 @@ function mount(ctx) {
   }
 
   app.get("/communications/picture/:of/:id", requireAuth, wrap(async (req, res) => {
-    const table = { template: "email_templates", campaign: "campaigns" }[req.params.of];
-    if (!table) return res.status(404).json({ error: "not_found" });
-    const [row] = await query(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, [req.params.id, req.user.orgId]);   // the table is one of two names above
+    // Each statement written out: no part of either comes from the address.
+    const ofCampaign = req.params.of === "campaign";
+    if (!ofCampaign && req.params.of !== "template") return res.status(404).json({ error: "not_found" });
+    const key = [req.params.id, req.user.orgId];
+    const [row] = ofCampaign ? await query(`SELECT * FROM campaigns WHERE id = ? AND org_id = ?`, key)
+      : await query(`SELECT * FROM email_templates WHERE id = ? AND org_id = ?`, key);
     if (!row) return res.status(404).json({ error: "not_found", sentence: "That email isn't here any more." });
     let blocks = row.blocks;
-    if (table === "campaigns") {
+    if (ofCampaign) {
       const L = await library();
       blocks = Array.isArray(row.email_blocks) && row.email_blocks.length ? row.email_blocks : L.campaignBlocksFromHtml("", String(row.body || ""));
     }
