@@ -134,6 +134,17 @@ const DUE_NOW = c => (Number(c.today) || 0) + (Number(c.overdue) || 0);
 
   // ── §6 TRUTH-1's key, with the counts pass ──────────────────────────────
   const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+  // SPEED-5: the counts are stored. A lapsed giver gives today, through the gift form, after the stored answer was read: the
+  // first look after the save is the key's. Planted: "gifts" off peopleCounts.READS → the lapsed count from before → red.
+  await person("lap", "Lorna Apsley");
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by) VALUES ($1,$2,$3,60,$4,'cash','system:test/counts1')`, [P("g_lap"), ORG, P("lap"), civilPlusDays(-800)]);
+  const c0 = (await api("GET", "/donors/counts", tok)).body, c1 = await fetch(`${process.env.BASE || "http://localhost:5601"}/donors/counts`, { headers: { Authorization: `Bearer ${tok}` } });
+  const stored = c1.headers.get("x-org-summary") === "stored";
+  const gave = await api("POST", `/donors/${P("lap")}/gifts`, tok, { amount: 45, date: civilPlusDays(0), type: "cash", payment_method: "check" });
+  const c2 = (await api("GET", "/donors/counts", tok)).body;
+  const first = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "the first look after a gift", only: ["people", "drift"] });
+  ok("§6 the counts were stored, and the first look after a lapsed giver's gift agrees with the key", stored && gave.status === 201 && c2.lapsed === c0.lapsed - 1 && first.ok,
+    { stored, gift: gave.status, before: c0.lapsed, after: c2.lapsed, diffs: first.diffs });
   const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "COUNTS-1", skip: ["ask", "atlas"] });
   ok("§6 every surface agrees with the key, the counts pass included", agree.ok, agree.diffs);
 
