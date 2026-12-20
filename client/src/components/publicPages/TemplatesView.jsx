@@ -13,6 +13,8 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { catalog, inSection, searchCatalog, sectionCounts, SECTIONS } from "../../../../shared/publicTemplates.js";
 import { LOOKS, NEW_LOOKS } from "../../../../shared/looks.js";
+import { useAuth } from "../../main";
+import { ADMIN_MAKES, isAdminOf, mayMakePage } from "../../lib/pageEditor";
 import { card, eyebrow, h2, inp, linkBtn, MediumTag, Pill, pillSelect, quietBtn, post, put, said, textBtn } from "./ppParts";
 import { PagePicture, EmailPicture } from "./PagePicture";
 import { askEventPage } from "../../lib/openEventPage";
@@ -55,13 +57,13 @@ function SaveToFolder({ entry, folders, onSaved, isReadOnly }) {
 
 // One card for everything on offer (FIX-68, F12): a tall picture of the real page or email, what
 // kind it is, its name and one line. The picture and "Use this" both open it in its editor.
-function TemplateCard({ entry, picture, sample, brand, busy, onUse, folders, onFolderSaved, isReadOnly }) {
+function TemplateCard({ entry, picture, sample, brand, busy, onUse, folders, onFolderSaved, isReadOnly, mayMake }) {
   const [asking, setAsking] = useState(false);
   const [ev, setEv] = useState({ name: "", date: "" });
   const email = entry.kind === "email", asks = !!(entry.make && entry.make.event);
   const use = () => (asks && !asking ? setAsking(true) : onUse(entry, ev));
   const label = `${entry.name}, as ${email ? "it arrives" : "donors see it"}`;
-  const off = busy || isReadOnly, why = isReadOnly ? "Your role can read templates but not make one" : busy ? "Opening" : undefined;
+  const off = busy || isReadOnly || !mayMake, why = !isReadOnly && !mayMake ? ADMIN_MAKES : isReadOnly ? "Your role can read templates but not make one" : busy ? "Opening" : undefined;
   return (
     <div data-template={entry.id} data-medium={email ? "email" : "page"} style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <button type="button" data-testid="template-picture" aria-label={`Use ${entry.name}`} disabled={off} title={why} onClick={use}
@@ -78,7 +80,8 @@ function TemplateCard({ entry, picture, sample, brand, busy, onUse, folders, onF
         </div>
       )}
       <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}>
-        {!isReadOnly && <button type="button" data-testid="template-use" style={textBtn} disabled={busy || (asking && (!ev.name.trim() || !ev.date))}
+        {!isReadOnly && !mayMake && <span style={{ fontSize: 13, color: T.ink3 }}>{ADMIN_MAKES}</span>}
+        {!isReadOnly && mayMake && <button type="button" data-testid="template-use" style={textBtn} disabled={busy || (asking && (!ev.name.trim() || !ev.date))}
           title={busy ? "Opening" : asking && (!ev.name.trim() || !ev.date) ? "Add its name and date first" : undefined} onClick={use}>{busy ? "Opening…" : asking ? "Make its page" : "Use this"}</button>}
         {!isReadOnly && <span aria-hidden="true" style={{ color: T.ink3 }}>&middot;</span>}
         <SaveToFolder entry={entry} folders={folders} onSaved={onFolderSaved} isReadOnly={isReadOnly}/>
@@ -138,6 +141,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
   const org = { name: (data && data.org && data.org.name) || "", headline: gp.title || "" };
   const photo = (gp.look && gp.look.hero) || null;
   const screens = (data && data.screens) || {};
+  const isAdmin = isAdminOf(useAuth().auth);
   const purposes = useMemo(() => (data && data.purposes) || [], [data]);
   const emails = useMemo(() => (data && data.emails) || [], [data]);
   const all = useMemo(() => catalog(purposes, emails), [purposes, emails]);
@@ -207,7 +211,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
   };
 
   const one = e => <TemplateCard key={e.id} entry={e} picture={e.kind === "look" ? pictures[e.id] : (screens[e.id] || {}).picture} sample={e.kind === "look" ? data.sample : null} brand={b}
-    busy={busy === e.id} onUse={openEntry} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly || (!!busy && busy !== e.id)}/>;
+    busy={busy === e.id} onUse={openEntry} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly || (!!busy && busy !== e.id)} mayMake={mayMakePage(e, isAdmin)}/>;
   const pick1 = k => { setSection(k); setFolder(null); setQ(""); };
   const row = (key, label, n) => {
     const on = !folder && !q && section === key;

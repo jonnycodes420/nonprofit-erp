@@ -24,3 +24,7 @@ say whose they are.
 
 **Kept on purpose.** The older tabs the brief did not name (Analytics, Sequences, Surveys, Your email tool, Audiences and recent
 sends) are under "More of what you send" at the foot of Sending until Jonathan places them.
+
+**After the merge (20 Dec).** The same walk as an officer found Edit on a page card, and Use this on a page template, drawn
+for people the server refuses ("Admin access required"; the old Public pages list did it too). `client/src/lib/pageEditor.js`
+now says who can change a page, for the cards, the templates and the hubs (comms1 §16). "Show them all" also clears the kind.

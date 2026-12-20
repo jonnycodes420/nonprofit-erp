@@ -209,6 +209,7 @@
       "client/src/lib/commsParts.js",
       "client/src/lib/commsTabs.js",
       "client/src/lib/fromPublicPages.js",
+      "client/src/lib/pageEditor.js",
       "client/src/lib/copyFallback.js",
       "client/src/lib/dirtyGuard.js",
       "client/src/lib/domainError.js",

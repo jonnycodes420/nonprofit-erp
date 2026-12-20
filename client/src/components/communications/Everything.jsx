@@ -15,6 +15,7 @@ import { displayOrgDate } from "../../lib/orgDay";
 import { openTarget } from "../../lib/openTarget";
 import { askCampaign } from "../../lib/openCampaign";
 import { PagePicture, EmailPicture } from "../publicPages/PagePicture";
+import { mayEditPage } from "../../lib/pageEditor";
 import { Failed, InkBanner, MediumTag, Pill, StatePill, h2, inp, pillSelect, primaryBtn, quietBtn, softCard, textBtn, useRead } from "../publicPages/ppParts";
 import { segLabel } from "./SegmentPicker";
 import PrintedLetters from "../letters/PrintedLetters";
@@ -118,8 +119,8 @@ export function ItemPicture({ it, brand, ratio, style }) {
     : <EmailPicture path={emailPicturePath(it)} ratio={ratio} label={label} style={style} />;
 }
 
-function MadeCard({ it, brand, isReadOnly, onNavigate, onPreview, onQr }) {
-  const canEdit = !isReadOnly && (it.medium !== "page" || !!it.edit);
+function MadeCard({ it, brand, isReadOnly, isAdmin, onNavigate, onPreview, onQr }) {
+  const canEdit = !isReadOnly && (it.medium !== "page" || mayEditPage(it.edit, isAdmin));
   return (
     <div data-testid="made-card" data-made={it.key} data-medium={it.medium} data-status={it.status} style={{ ...softCard, overflow: "hidden", display: "flex", flexDirection: "column", minWidth: 0 }}>
       <div style={{ position: "relative", background: T.bgDeep }}>
@@ -194,7 +195,7 @@ function InOrder({ items, brand, onClose }) {
   );
 }
 
-export default function Everything({ brand, orgName, isReadOnly, onNavigate, startKind }) {
+export default function Everything({ brand, orgName, isReadOnly, isAdmin, onNavigate, startKind }) {
   const [pages, reloadPages] = useRead("/public-pages", ["org", "gift", "event", "person", "volunteer"]);
   const [made, reloadMade] = useRead("/communications/made", ["fund", "totals", "draft", "org"]);
   const [kind, setKindState] = useState(startKind || "");
@@ -217,7 +218,7 @@ export default function Everything({ brand, orgName, isReadOnly, onNavigate, sta
   const go = opts => onNavigate("communications", opts);
   const started = rows.length || items.some(i => i.source === "campaign" || i.source === "template" || (i.source === "auto" && i.status !== "draft") || i.medium === "letter");
   if (!started && kind !== "letters") return <>
-    <InkBanner action={isReadOnly ? null : "Start your giving page"} onAction={() => go({ subtab: "templates", kind: "giving" })}>You haven't made anything yet. Start with your giving page: it's what your thank-you email and year-end statement point back to.</InkBanner>
+    <InkBanner action={isReadOnly || !isAdmin ? null : "Start your giving page"} onAction={() => go({ subtab: "templates", kind: "giving" })}>You haven't made anything yet. Start with your giving page: it's what your thank-you email and year-end statement point back to.</InkBanner>
     <FirstThree brand={b} isReadOnly={isReadOnly} onNavigate={onNavigate} />
   </>;
 
@@ -253,11 +254,11 @@ export default function Everything({ brand, orgName, isReadOnly, onNavigate, sta
       {to ? ` Its Give button points to ${plain(to.title)}, which is ${to.statusWords === "Live" ? "Live" : to.statusWords.charAt(0).toLowerCase() + to.statusWords.slice(1)}.` : ""}
     </InkBanner>;
   } else if (!giving) {
-    banner = <InkBanner action={isReadOnly ? null : "Start your giving page"} onAction={() => go({ subtab: "templates", kind: "giving" })}>You have no giving page yet. It's what your thank-you email and year-end statement point back to.</InkBanner>;
+    banner = <InkBanner action={isReadOnly || !isAdmin ? null : "Start your giving page"} onAction={() => go({ subtab: "templates", kind: "giving" })}>You have no giving page yet. It's what your thank-you email and year-end statement point back to.</InkBanner>;
   } else if (giving.status === "waiting") {
     banner = <InkBanner action="Connect payments" onAction={() => onNavigate("settings", { section: "connections" })}>Nobody can give on {plain(giving.title)} yet, because payments aren't connected. Connect them and it opens.</InkBanner>;
   } else if (giving.status === "draft") {
-    banner = <InkBanner action={isReadOnly ? null : "Open it"} onAction={() => open(giving, onNavigate)}>{plain(giving.title)} is still a draft. Publish it and people can give.</InkBanner>;
+    banner = <InkBanner action={isReadOnly || !mayEditPage(giving.edit, isAdmin) ? null : "Open it"} onAction={() => open(giving, onNavigate)}>{plain(giving.title)} is still a draft. Publish it and people can give.</InkBanner>;
   } else {
     banner = <InkBanner action={isReadOnly ? null : "Choose who to write to"} onAction={() => go({ subtab: "audience" })}>{plain(giving.title)} is Live, and no email is scheduled to point people to it.</InkBanner>;
   }
@@ -277,11 +278,11 @@ export default function Everything({ brand, orgName, isReadOnly, onNavigate, sta
         <select aria-label="State" data-testid="made-state" value={state} onChange={e => setState(e.target.value)} style={pillSelect}>{STATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         <input type="search" aria-label="Search everything you've made" data-testid="made-search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} style={{ ...inp, width: 112, borderRadius: 99, padding: "6px 14px", minHeight: 34 }} />
       </div>
-      {shown.length > 0 && <div className="made-grid">{shown.map(it => <MadeCard key={it.key} it={it} brand={b} isReadOnly={isReadOnly} onNavigate={onNavigate} onPreview={setPreview} onQr={setQr} />)}</div>}
+      {shown.length > 0 && <div className="made-grid">{shown.map(it => <MadeCard key={it.key} it={it} brand={b} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onPreview={setPreview} onQr={setQr} />)}</div>}
       {!shown.length && kind !== "letters" && (
         <div data-testid="made-none" style={{ ...softCard, padding: 28, fontSize: 14, color: T.ink3 }}>
           {q || state ? "Nothing here matches. " : `No ${(KINDS.find(k => k.key === kind) || { label: "pages or emails" }).label.toLowerCase()} yet. `}
-          {q || state ? <button type="button" style={textBtn} onClick={() => { setQ(""); setState(""); }}>Show them all</button>
+          {q || state ? <button type="button" style={textBtn} onClick={() => { setQ(""); setState(""); setKind(""); }}>Show them all</button>
             : !isReadOnly && <button type="button" style={textBtn} onClick={() => go({ subtab: "templates", kind })}>Start one from a template &rarr;</button>}
         </div>
       )}

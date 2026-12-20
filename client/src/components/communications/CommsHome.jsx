@@ -108,7 +108,7 @@ export default function CommsHome({ data, isReadOnly, initialNav, highlightDraft
     : place.tab === "brand" ? (brand.loading ? <SkeletonPage tiles={0} rows={6} label="Loading your brand" />
         : brand.err ? <Failed err={brand.err} retry={reloadBrand} />
         : <BrandPhotos data={brand.data} setData={d => setBrand({ loading: false, data: d, err: "" })} reload={reloadBrand} orgName={orgName} isAdmin={isAdmin} isReadOnly={isReadOnly} onNavigate={onNavigate} />)
-    : <Everything brand={brandData} orgName={orgName} isReadOnly={isReadOnly} onNavigate={onNavigate} startKind={urlParam("communications", "kind") || place.kind} />;
+    : <Everything brand={brandData} orgName={orgName} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} startKind={urlParam("communications", "kind") || place.kind} />;
 
   return (
     <div data-testid="comms-home" data-tab={tab}>
