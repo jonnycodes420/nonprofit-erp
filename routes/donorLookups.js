@@ -121,7 +121,9 @@ app.get("/donors/lookup", requireAuth, wrap(async (req, res) => {
 // the org's day turning, and the nightly check compares it with a fresh one.
 // Under the nightly load test it was a whole-org pass on every Donors and Home
 // visit (1.6 s at p95).
-app.get("/donors/counts", requireAuth, require("../server/orgs/orgSummary").cached("people-counts", { perUser: false }), wrap(async (req, res) => {
+// SPEED-5: it names the tables it reads (peopleCounts.READS), so a logged call or a task no longer throws it away, and
+// it is never served out of date: the read after a gift works it out (stale: false).
+app.get("/donors/counts", requireAuth, require("../server/orgs/orgSummary").cached("people-counts", { perUser: false, reads: require("../server/donors/peopleCounts").READS, stale: false }), wrap(async (req, res) => {
   // COUNTS-1: one narrow pass (server/donors/peopleCounts.js), same rules.
   // ACCESS-2: a portfolio user's counts are their people's (orgSummary.cached passes them by).
   res.json(await require("../server/donors/peopleCounts").peopleCounts(req.user.orgId, require("../server/auth/portfolio").visibleSql(req)));

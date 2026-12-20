@@ -3,7 +3,7 @@
 //
 // Guards donor data: GET /donors was made faster (one grouped count for
 // Everyone, Donors and Contacts; the page's total read off it; the page's own
-// reads side by side; gifts_person_money so Lifetime's sort reads the index
+// reads side by side; gifts_person_counts so Lifetime's sort reads the index
 // only). Speed is worth nothing if a row, a count or a number moved, so:
 //
 //   §1 SAME ANSWERS. On a 10,000-person org with contacts, archived people,
@@ -60,15 +60,25 @@ const serverMs = st => ["roles", "filter", "page", "rows"].reduce((n, k) => n + 
 (async () => {
   console.log("list5-fast-list (LIST-5)");
   await seed();
-  // gifts_person_money is built in the background after boot; wait for it.
+  // gifts_person_counts is built in the background after boot; wait for it.
   for (let i = 0; i < 120; i++) {
-    const [r] = await q(`SELECT bool_or(i.indisvalid) AS v FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid WHERE c.relname='gifts_person_money'`);
+    const [r] = await q(`SELECT bool_or(i.indisvalid) AS v FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid WHERE c.relname='gifts_person_counts'`);
     if (r && r.v) break;
     await new Promise(r => setTimeout(r, 500));
   }
   const tok = (await (await fetch(`${BASE}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: `admin@${ORG.slug}.load`, password: "loadtest1234" }) })).json()).token;
   const get = async qs => { const r = await fetch(`${BASE}/donors?${qs}`, { headers: { Authorization: "Bearer " + tok } }); return { status: r.status, st: stTimes(r.headers.get("server-timing")), body: await r.json() }; };
+
+  // SPEED-5 · §0 every column the counting rule reads is in the index the org-wide sums read. FIX-66 added two to the rule
+  // and not to the index, and each sum went back to the gift rows. Planted: the index without amount_asked_at → red.
+  const M = require("../shared/numbers/money"), LTm = require("../shared/numbers/lifetime");
+  const gcols = (await q(`SELECT column_name AS c FROM information_schema.columns WHERE table_name='gifts' AND table_schema='public'`)).map(r => r.c);
+  const ruleSql = [M.MONEY("zz"), M.GIFT("zz"), M.KEPT("zz"), LTm.AFTER_IMPORT ? LTm.AFTER_IMPORT("zz", "d") : ""].join(" ");
+  const reads = gcols.filter(c => new RegExp(`\\bzz\\.${c}\\b`).test(ruleSql));
+  const [ixd] = await q(`SELECT indexdef AS d FROM pg_indexes WHERE indexname='gifts_person_counts'`);
+  const missing = reads.filter(c => !new RegExp(`\\b${c}\\b`).test(ixd ? ixd.d : ""));
+  ok("§0 gifts_person_counts holds every gift column the counting rule reads", reads.length >= 6 && missing.length === 0, { reads, missing });
 
   // ── §1 SAME ANSWERS ───────────────────────────────────────────────────────
   console.log("\n§1 every view says what main's statements say");

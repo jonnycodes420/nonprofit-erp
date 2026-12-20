@@ -228,7 +228,7 @@ const KIND_WORDS = { new: "First gift ever in this year", retained: "Gave the ye
 // each person's name, date and amount through four sorts that spilled to
 // disk: 1.4 s of 2.2 s on a 25,000-person org, holding its connection.
 // Here the org's money rows are read once, in person order straight off the
-// covering index (gifts_person_money), and summed per person with one set of
+// covering index (gifts_person_counts), and summed per person with one set of
 // FILTER columns per span, so nothing is sorted; each figure is then a count
 // or a sum over one row per person. The rules are the ones above, unchanged:
 //   · total, gift count, largest: the `gifts` source (MONEY, a person not

@@ -39,7 +39,7 @@
 // LOAD-2: and LYBUNT, the bookkeeper's gifts, Deposits and Non-cash: 900 to 1,160 ms p95 on the nightly load, each worked
 // out on the person's request. LYBUNT reads what SYBUNT does. The other three also answer for one calendar month, the
 // month close's own ask (isStoredAsk); a file is still made from the rows as they are when she presses Download.
-const KEYS = new Set(["retention", "annual", "sybunt", "three-year", "year-over-year", "lybunt", "bookkeeper", "deposits", "non-cash"]);
+const KEYS = new Set(["retention", "annual", "sybunt", "three-year", "year-over-year", "lybunt", "bookkeeper", "deposits", "non-cash", "by-group"]);
 const BY_MONTH = new Set(["bookkeeper", "deposits", "non-cash"]);
 // The tables the three read (captured from the SQL each one sends: gifts and
 // orgs for all three; Annual's funds, fund lines and campaigns; SYBUNT's
@@ -72,6 +72,8 @@ const DEPS_OF = {
   "bookkeeper": BOOKKEEPER,
   "deposits": [...BOOKKEEPER, "bookkeeping_connections"],
   "non-cash": [...BOOKKEEPER, "bookkeeping_connections"],
+  // SPEED-5: Gifts by fund, campaign or giving page: the gifts and their fund lines, the people, and the names.
+  "by-group": ["gifts", "orgs", "donors.people", "gift_fund_lines", "fin_funds", "campaigns", "giving_pages"],
   "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals"],
   "year-over-year": ["gifts", "orgs", "donors.people"],
   "giving-summary": ["gifts", "orgs", "donors.people", "fin_funds", "gift_fund_lines", "historical_totals", "pledges",
@@ -79,6 +81,10 @@ const DEPS_OF = {
 };
 const depsFor = (key) => (KEYS.has(key) ? DEPS_OF[key] || DEPS : DEPS_OF[key] || null);
 const ALLOWED_QUERY = new Set(["yearMode", "year"]);
+// SPEED-5 · NEVER SERVED OUT OF DATE. The other stored reports may be read a moment old, said to be, while they refresh
+// (storedServe.js). Gifts by fund is read right after a gift is saved, so a read that finds it changed works it out.
+const ALWAYS_NOW = new Set(["by-group"]);
+const mayBeStale = (key) => !ALWAYS_NOW.has(key);
 
 // LOAD-2: exactly one calendar month, this year or last, and nothing else asked (so the store holds a few months, never
 // a row for every range somebody types).
@@ -96,7 +102,8 @@ function isStoredAsk(req, nowYear = new Date().getUTCFullYear()) {
   if (!KEYS.has(key)) return false;
   const q = req.query || {};
   if (BY_MONTH.has(key) && isOneMonth(q, nowYear)) return true;
-  for (const k of Object.keys(q)) if (!ALLOWED_QUERY.has(k)) return false;
+  for (const k of Object.keys(q)) if (!ALLOWED_QUERY.has(k) && !(key === "by-group" && k === "groupBy")) return false;
+  if (q.groupBy !== undefined && !["funds", "campaigns", "giving_pages"].includes(String(q.groupBy))) return false;
   if (q.yearMode !== undefined && !["fiscal", "calendar"].includes(String(q.yearMode))) return false;
   if (q.year !== undefined) {
     if (key === "retention" || !/^\d{4}$/.test(String(q.year))) return false;
@@ -208,4 +215,4 @@ async function nightly({ log = console, orgId = null } = {}) {
   return out;
 }
 
-module.exports = { KEYS, DEPS, DEPS_OF, depsFor, PEOPLE_EXCEPT, isStoredAsk, installPeopleTrigger, commonPaths, keyForPath, nightly };
+module.exports = { KEYS, DEPS, DEPS_OF, depsFor, mayBeStale, PEOPLE_EXCEPT, isStoredAsk, installPeopleTrigger, commonPaths, keyForPath, nightly };

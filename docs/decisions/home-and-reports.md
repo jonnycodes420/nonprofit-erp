@@ -770,7 +770,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A report that runs past its limit answers 503** with "This report took too long to run. Try a smaller date
   range, or try again in a minute." (the lane sets the scope's sentence; `requestLimits.tooLong(sc)`), never a 500.
 - **One pass over the gifts, not one per year.** Year-over-year's figures come from `byYear.orgYearsSql`: the
-  org's money rows read once in person order off `gifts_person_money`, one FILTER set per span. A report that
+  org's money rows read once in person order off `gifts_person_counts`, one FILTER set per span. A report that
   needs a figure per year adds a span, not a statement. The drawer's rows stay `donorKindsSql`.
 - **Not a cache.** Nothing here stores an answer; every number is computed on the read, as before.
 
