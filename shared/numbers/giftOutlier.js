@@ -109,24 +109,29 @@ async function orgPattern(query, orgId, except = null) { return patternOf(query,
 // when the org set its own amount; `below` is the one below the largest, the usual large gift of fewer than FEW
 // (typicalOf). The person's usual gift and the largest on file are worked out only for an org with neither. `org` is
 // orgPattern's answer, when a door that asks about many gifts already read it.
-async function patternOf(query, orgId, donorId, except = null, org = null) {
+// SPEED-5: given `cents`, the quick answer rides in the same statement (q), and the three-year read below is skipped when it
+// settles the question: { plain: true }. A save is one statement either way (capture1-zero-day §9 counts them).
+async function patternOf(query, orgId, donorId, except = null, org = null, { cents = null } = {}) {
   const own = { usualCents: 0, largestCents: 0 };
   if (org && (!donorId || org.setCents || org.gifts >= ORG_PATTERN)) return { ...own, ...org };
   const [r] = await query(
-    `WITH o AS MATERIALIZED (SELECT w.id, w.gift_ask_over_cents AS line, ${TIME.orgTodaySql("COALESCE(NULLIF(w.timezone, ''), 'America/New_York')")}::text AS today FROM orgs w WHERE w.id = ?),
+    `WITH ${ORG_ROW()},
+          q AS MATERIALIZED (SELECT ${PLAIN_SQL} AS plain FROM o),
           x AS MATERIALIZED (SELECT g.amount FROM o JOIN gifts g ON g.org_id = o.id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                              WHERE o.line IS NULL AND LEFT(g.date, 10) >= (LEFT(o.today, 4)::int - ${RECENT_YEARS}) || SUBSTR(o.today, 5) AND LEFT(g.date, 10) <= o.today
+                              WHERE o.line IS NULL AND NOT (SELECT plain FROM q) AND LEFT(g.date, 10) >= (LEFT(o.today, 4)::int - ${RECENT_YEARS}) || SUBSTR(o.today, 5) AND LEFT(g.date, 10) <= o.today
                                 AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?)),
           n AS MATERIALIZED (SELECT COUNT(*)::int AS gifts, ROUND(100 * percentile_disc(${TYPICAL}) WITHIN GROUP (ORDER BY x.amount))::bigint AS typical FROM x)
-     SELECT o.line, n.gifts, n.typical,
+     SELECT q.plain, o.line, n.gifts, n.typical,
             CASE WHEN n.gifts < ${FEW} THEN (SELECT ROUND(100 * y.amount)::bigint FROM x y ORDER BY y.amount DESC OFFSET 1 LIMIT 1) END AS below,
-            CASE WHEN o.line IS NULL AND n.gifts < ${ORG_PATTERN} THEN
+            CASE WHEN NOT q.plain AND o.line IS NULL AND n.gifts < ${ORG_PATTERN} THEN
               (SELECT ROUND(100 * percentile_cont(0.5) WITHIN GROUP (ORDER BY g.amount))::bigint
                  FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND (?::text IS NULL OR g.id <> ?)) END AS usual,
-            CASE WHEN o.line IS NULL AND n.gifts < ${ORG_PATTERN} THEN
+            CASE WHEN NOT q.plain AND o.line IS NULL AND n.gifts < ${ORG_PATTERN} THEN
               (SELECT ROUND(100 * MAX(g.amount))::bigint FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 WHERE g.org_id = ? AND g.amount > 0 AND ${MONEY("g")} AND ${CONFIRMED("g")} AND ${LIVE("d")} AND (?::text IS NULL OR g.id <> ?)) END AS largest
-       FROM n LEFT JOIN o ON TRUE`, [orgId, except, except, orgId, donorId, except, except, orgId, except, except]);
+       FROM n LEFT JOIN o ON TRUE LEFT JOIN q ON TRUE`,
+    [orgId, ...plainArgs(cents == null ? null : Math.round(Math.abs(Number(cents) || 0)), except), except, except, orgId, donorId, except, except, orgId, except, except]);
+  if (r.plain === true) return { plain: true };
   const setCents = r.line != null ? Number(r.line) : null, gifts = Number(r.gifts) || 0;
   const typicalCents = Number((gifts < FEW ? r.below : r.typical) || 0);
   return { setCents, typicalCents, gifts, line: lineCents({ setCents, typicalCents, gifts }), usualCents: Number(r.usual || 0), largestCents: Number(r.largest || 0) };
@@ -139,25 +144,28 @@ async function patternOf(query, orgId, donorId, except = null, org = null) {
 // below LOWEST_LINE the whole answer is "no" once ORG_PATTERN such gifts are found, and the newest ten usually are. An org
 // that set an amount is answered from that alone. Everything else (a large gift, a young org) reads the pattern as before.
 // The same answer, always: tests/fleet/W-1217-Gifts-01.test.js runs both over the same gifts.
+// The answer as SQL over the org row `o` (its id, line and today): true when the gift is plainly inside. Its arguments, in
+// order: the cents twice, the gift to leave out twice. A NULL amount is never plainly inside.
+const PLAIN_SQL = `COALESCE(CASE WHEN o.line IS NOT NULL AND o.line > 0 THEN ?::bigint < o.line
+    WHEN o.line IS NULL AND ?::bigint < ${LOWEST_LINE} THEN
+      (SELECT COUNT(*)::int FROM (SELECT 1 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+         WHERE g.org_id = o.id AND LEFT(g.date, 10) >= (LEFT(o.today, 4)::int - ${RECENT_YEARS}) || SUBSTR(o.today, 5) AND LEFT(g.date, 10) <= o.today
+           AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?) LIMIT ${ORG_PATTERN}) few) >= ${ORG_PATTERN}
+    ELSE false END, false)`;
+const plainArgs = (c, except) => [c, c, except, except];
+const ORG_ROW = () => `o AS MATERIALIZED (SELECT w.id, w.gift_ask_over_cents AS line, ${TIME.orgTodaySql("COALESCE(NULLIF(w.timezone, ''), 'America/New_York')")}::text AS today FROM orgs w WHERE w.id = ?)`;
 async function plainlyInside(query, orgId, cents, except = null) {
   const c = Math.abs(Number(cents) || 0);
   if (!c) return true;
-  const [r] = await query(
-    `WITH o AS MATERIALIZED (SELECT w.id, w.gift_ask_over_cents AS line, ${TIME.orgTodaySql("COALESCE(NULLIF(w.timezone, ''), 'America/New_York')")}::text AS today FROM orgs w WHERE w.id = ?)
-     SELECT o.line, CASE WHEN o.line IS NULL AND ?::bigint < ${LOWEST_LINE} THEN
-              (SELECT COUNT(*)::int FROM (SELECT 1 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                 WHERE g.org_id = o.id AND LEFT(g.date, 10) >= (LEFT(o.today, 4)::int - ${RECENT_YEARS}) || SUBSTR(o.today, 5) AND LEFT(g.date, 10) <= o.today
-                   AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?) LIMIT ${ORG_PATTERN}) few) END AS found
-       FROM o`, [orgId, Math.round(c), except, except]);
-  if (!r) return false;
-  if (r.line != null && Number(r.line) > 0) return c < Number(r.line);
-  return Number(r.found || 0) >= ORG_PATTERN;
+  const [r] = await query(`WITH ${ORG_ROW()} SELECT ${PLAIN_SQL} AS plain FROM o`, [orgId, ...plainArgs(Math.round(c), except)]);
+  return !!(r && r.plain === true);
 }
 
 // The form's question, or null: { code, sentence } for a 409. `org` is orgPattern's answer, when a door already read it.
 async function askFor(query, { orgId, donorId, cents, except = null, org = null }) {
-  if (!org && await plainlyInside(query, orgId, cents, except)) return null;
-  const p = await patternOf(query, orgId, donorId, except, org);
+  if (!(Math.abs(Number(cents) || 0))) return null;
+  const p = await patternOf(query, orgId, donorId, except, org, { cents: org ? null : cents });
+  if (p.plain) return null;
   const f = farOutside({ cents, ...p });
   return f ? { error: "far_outside", code: "far_outside", sentence: sentence({ ...p, by: f.by }), ...p } : null;
 }
