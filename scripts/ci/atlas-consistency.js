@@ -46,7 +46,8 @@ function questions(d) {
     ...MONEY,
   ];
 }
-// Each wording as it was asked (Jarvis, 19 to 20 Dec), once per door.
+// Each wording as it was asked (Jarvis, 19 to 20 Dec): every one in Atlas, and each topic's first in Ask. One run has to stay
+// well inside what a person may ask in an hour (60 in Ask, 120 in Atlas), or the second merge of an hour has no questions left.
 const MONEY = [
   ["fund_balance", ["What is the balance of the General Operating fund?", "What is the General Operating fund balance?", "What is the balance on the books of the General Operating fund, after refunds and spending?",
     "How much money does the General Operating fund have in the bank?", "Open Finance Funds: what does it print as the General Operating fund's Balance on books?"]],
@@ -163,14 +164,20 @@ const callerOf = (base, token) => async (method, path, body) => {
   let b = null; try { b = await r.json(); } catch { b = null; }
   return { status: r.status, body: b };
 };
-async function askOnce(call, door, text) {
+// Out of questions for the hour is said as that. It is never a pass, and never called an answer Atlas got wrong.
+const inHand = r => {
+  if (r.status === 429) throw new Error(`the walk account has used its questions for this hour${r.body && r.body.retryAfter ? `; run this again in ${Math.ceil(r.body.retryAfter / 60)} minutes` : ""}. No answer was judged`);
+  return r;
+};
+async function askOnce(ask, door, text) {
+  const call = async (...a) => inHand(await ask(...a));
   if (door === "help") { const r = await call("POST", "/support/site/chat", { messages: [{ role: "user", text }] }); return { door, text: r.status < 300 ? String(r.body.text || "") : "", status: r.status }; }
   const r = door === "atlas" ? await call("POST", "/atlas", { text, source: "typed" }) : await call("POST", "/ask", { text });
   if (r.status >= 300) return { door, text: "", status: r.status };
   const lines = (r.body.request || {}).lines || [], link = JSON.stringify(door === "atlas" ? lines.map(l => l.link || null) : r.body.steps || []);
   return { door, link, text: door === "atlas" ? lines.filter(l => ["answer", "refused"].includes(l.kind)).map(l => l.line).join(" ") : String(r.body.sentence || "") };
 }
-async function run({ base, token, runs = RUNS, askRuns = ASK_RUNS, plant = null, now = new Date(), log = () => {} }) {
+async function run({ base, token, runs = RUNS, askRuns = ASK_RUNS, allDoors = false, plant = null, now = new Date(), log = () => {} }) {
   const call = callerOf(base, token), get = p => call("GET", p), d = dates(now), qs = questions(d);
   const before = await truth(get, d, now), out = {};
   // Three questions at a time, each question's runs one after another.
@@ -179,7 +186,7 @@ async function run({ base, token, runs = RUNS, askRuns = ASK_RUNS, plant = null,
     for (let x = queue.shift(); x; x = queue.shift()) {
       if (Array.isArray(x[1])) {   // each wording once per door
         if (!before[x[0]]) { log(`  --  ${x[0]}: nothing by that name on file here, not asked`); continue; }
-        for (const text of x[1]) for (const door of x[2] ? [x[2]] : ["atlas", "ask"]) out[x[0]].push({ ...(await askOnce(call, door, text)), asked: text });
+        for (const text of x[1]) for (const door of x[2] ? [x[2]] : allDoors || text === x[1][0] ? ["atlas", "ask"] : ["atlas"]) out[x[0]].push({ ...(await askOnce(call, door, text)), asked: text });
         continue;
       }
       for (let i = 0; i < runs; i++) out[x[0]].push(await askOnce(call, "atlas", x[1]));
@@ -213,5 +220,7 @@ async function main() {
   process.exit(v.ok ? 0 : 1);
 }
 
-module.exports = { run, judge, wrong, truth, questions, dates, amounts, MONEY };
+// What one run asks at each door, for the test that keeps it inside the hour's limits.
+const asksOf = door => questions(dates()).reduce((n, [, text, only]) => n + (Array.isArray(text) ? (only ? (only === door ? text.length : 0) : door === "ask" ? 1 : text.length) : door === "atlas" ? RUNS : door === "ask" ? ASK_RUNS : 0), 0);
+module.exports = { run, judge, wrong, truth, questions, dates, amounts, MONEY, askOnce, asksOf };
 if (require.main === module) main();

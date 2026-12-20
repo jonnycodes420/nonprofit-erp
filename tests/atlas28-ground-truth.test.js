@@ -148,6 +148,11 @@ async function build() {
     ok(J([right.text, right.text]).ok, "the judge passes runs that are the app's figure");
     ok(!J([right.text, "Your lifetime total is $1,201.50 in 3 gifts."]).ok && !J([right.text, "I couldn't read that."]).ok && !J([right.text, ""]).ok, "and fails one that is a dollar out, refuses or says nothing");
     ok(!J([right.text, `${right.text} That's $5 more.`]).ok, "and fails two runs that each hold it but give different figures");
+    // ATLAS-29: two merges in an hour both get their questions asked (a person may ask 60 in Ask and 120 in Atlas), and running
+    // out is said as that. On 20 Dec a second run came back "10 of 16 agree" when nothing had been answered wrongly.
+    ok(HC.asksOf("ask") * 2 <= 60 && HC.asksOf("atlas") * 2 <= 120, "two staging runs fit inside one hour's questions", [HC.asksOf("ask"), HC.asksOf("atlas")]);
+    const out429 = await HC.askOnce(async () => ({ status: 429, body: { retryAfter: 3300 } }), "ask", "x").then(a => JSON.stringify(a), e => e.message);
+    ok(/used its questions for this hour; run this again in 55 minutes/.test(out429), "out of questions is said as that, never judged as an answer", out429);
     ok(!J(["It is $31,200.50."]).ok && !J(["It is $1,200.505."]).ok, "and is not fooled by the figure inside a longer one");
   }
 
@@ -159,7 +164,7 @@ async function build() {
 
   console.log("§2 the harness, on three shapes");
   for (const [org, name, runs] of [[MID, "mid", 3], [TINY, "pantry, 40 donors", 3], [BIG, "30,000 donors", 2]]) {
-    const t0 = testNow(), v = await HC.run({ base: process.env.BASE, token: tok[org], runs, askRuns: runs - 1, now: new Date(testNow()) });
+    const t0 = testNow(), v = await HC.run({ base: process.env.BASE, token: tok[org], runs, askRuns: runs - 1, allDoors: true, now: new Date(testNow()) });
     ok(v.ok, `${name}: the seven questions, and where the money sits in every wording, each run the app's figure (${testNow() - t0} ms)`, v.problems.map(p => [p, (v.runs[p.topic] || []).map(a => `${a.door}: ${a.text}`)]));
     if (process.env.SHOW) for (const [k, l] of Object.entries(v.runs)) console.log(`      ${k}: ${l[0].text}`);
   }
