@@ -223,6 +223,8 @@ function runs(cond, { staging, lane, vercel = "true" }) {
   ok("no prod API host is left in the staging config", !/nonprofit-erp-production|api\.stewardapp\.dev/.test(cfg));
   const parsed = JSON.parse(cfg);
   ok("the portal and unsubscribe rewrites go to staging", parsed.rewrites.filter(r => /^https:/.test(r.destination)).every(r => r.destination.startsWith("https://web-staging.up.railway.app/")), parsed.rewrites.length);
+  // FIX-68: unnamed, Vercel takes our root server.js for an Express app and answers every missing file with the home page.
+  ok("the framework is named and the app fallback leaves /assets/ alone, so a script that is gone is a 404", parsed.framework === "vite" && !parsed.rewrites.some(r => r.source === "/(.*)"), parsed.framework);
   let threw = false; try { stagingConfig("{}", "https://nonprofit-erp-production.up.railway.app"); } catch { threw = true; }
   ok("prod's API as staging's is refused", threw);
 

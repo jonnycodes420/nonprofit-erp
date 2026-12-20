@@ -16,7 +16,8 @@ its way when nothing had been sent. Some buttons went Home on the first press af
    A held page or email still sends its test, and the sentence adds that the real one is still held.
 4. **The first press.** After a Ship, background files (analytics, the typing guard) reloaded the page under a press. They
    never reload now; a tab she comes back to moves to the new build by itself (`lib/shipWatch.js`); a missing `/assets/`
-   file is a 404, not `app.html`; a route nobody knows tries the new build once, then goes Home and tells Sentry
+   file is a 404, not a page (the staging walk checks it: with no `framework` named, Vercel saw our root `server.js`, took
+   the repo for an Express app and added its own last rule, everything else → `/`, so the file came back as the home page); a route nobody knows tries the new build once, then goes Home and tells Sentry
    (`lib/sentHome.js`). And "Edit sign-up page", pressed before Volunteers had read its pages, made a second page: it waits.
 5. **Speed.** The editor asks for its page while its code downloads (`headStart`, api.js), loads each kind's parts only for
    that kind, and pictures come at the size shown (an unlisted `?w=` used to send the original). Budgets in
