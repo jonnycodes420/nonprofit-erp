@@ -140,6 +140,12 @@ function linesFrom(data, { realmId, ticked }) {
   const itemNames = new Map((data.Item || []).map(it => [String(it.Id), it.IncomeAccountRef && it.IncomeAccountRef.name ? String(it.IncomeAccountRef.name) : null]));
   const invoices = new Map((data.Invoice || []).map(iv => [String(iv.Id), iv]));
   const out = [], refunds = [], seen = new Set(), voided = new Set();
+  // QBO-2: every sale or refund line of an entry, whatever its account, and what a deposit's minus lines take out. The
+  // morning check compares what Steward sent by these.
+  const totals = new Map(), minus = new Map();
+  for (const type of ["SalesReceipt", "RefundReceipt"]) for (const t of data[type] || [])
+    if (!isVoided(t)) totals.set(`${type}:${t.Id}`, (t.Line || []).reduce((n, l) => n + (l.DetailType === "SalesItemLineDetail" ? cents(l.Amount) || 0 : 0), 0));
+  for (const t of data.Deposit || []) minus.set(`Deposit:${t.Id}`, (t.Line || []).reduce((n, l) => n + Math.max(0, -(cents(l.Amount) || 0)), 0));
   let bankedLines = 0;
   const key = (type, id, line) => `${realmId}:${type}:${id}:${line}`;
   const base = (type, t) => ({ txnType: type, txnId: String(t.Id), date: String(t.TxnDate || "").slice(0, 10),
@@ -230,7 +236,7 @@ function linesFrom(data, { realmId, ticked }) {
         accountName: itemNames.get(itemId) || null, memo: l.Description || null });
     });
   }
-  return { lines: out, refunds, seen, voided, bankedLines };
+  return { lines: out, refunds, seen, voided, bankedLines, totals, minus };
 }
 
 // ── TALKING TO QUICKBOOKS: READS ONLY ─────────────────────────────────────
@@ -330,6 +336,9 @@ async function matchLines({ orgId, realmId, settings, sendMap, lines, refunds, c
     `SELECT gift_id, txn_type, qbo_id FROM gift_bookkeeping_syncs
       WHERE org_id=? AND vendor=? AND realm_id=? AND status='synced' AND qbo_id IS NOT NULL`, [orgId, VENDOR, realmId]);
   const sentBy = new Map(sent.map(s => [`${s.txn_type}:${s.qbo_id}`, s.gift_id]));
+  // QBO-2: and the refund receipts and register sales it sent. Read back as new, one would refund or record the same money twice.
+  const sentEntries = new Map((await query(`SELECT gift_id, txn_type, qbo_id FROM bookkeeping_entries WHERE org_id=? AND vendor=? AND realm_id=? AND status='synced' AND qbo_id IS NOT NULL`,
+    [orgId, VENDOR, realmId])).map(s => [`${s.txn_type}:${s.qbo_id}`, s.gift_id]));
   const docIds = [...new Set(lines.map(l => l.docNumber).filter(x => /^g_/.test(String(x || ""))))];
   const ownDocs = new Set(docIds.length ? (await query(`SELECT id FROM gifts WHERE org_id=? AND id = ANY(?)`, [orgId, docIds])).map(g => g.id) : []);
   const already = new Map((await query(
@@ -397,6 +406,10 @@ async function matchLines({ orgId, realmId, settings, sendMap, lines, refunds, c
   for (const r of refunds) {
     const row = { ...r, bucket: null, reason: null, donorId: null, matchedGiftId: null, candidates: null, business: false, fundId: null, method: null, checkNumber: null, refs: [] };
     out.push(row);
+    const own = `${r.txnType}:${r.txnId}`;
+    if (sentEntries.has(own) || /via Steward$/.test(String(r.privateNote || ""))) {
+      row.bucket = "steward_sent"; row.matchedGiftId = sentEntries.get(own) || null; row.reason = "Steward sent this refund to QuickBooks itself."; continue;
+    }
     if (already.get(r.key)) { row.bucket = "already_read"; row.reason = "This refund was read before. Applied once, not again."; continue; }
     const [g] = await query(
       `SELECT q.gift_id, g.donor_id FROM qbo_read_gifts q JOIN gifts g ON g.id = q.gift_id AND g.org_id = q.org_id

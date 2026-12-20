@@ -63,6 +63,10 @@ const LIVE_REALM_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_conne
 // money and are never sent (shared/numbers/money.js).
 const NUMBERS = require("../../shared/numbers");
 const BG = require("../../shared/numbers/booksGifts");
+const RF = require("../../shared/numbers/refunds");
+const EN = require("./entries");   // QBO-2 item 3: refunds, register sales and voids
+const PO = require("./payouts");   // QBO-2 item 4: a payout as Stripe states it
+const KINDS = require("./kinds");   // QBO-2 item 2: every kind of income and the account it lands on
 const GP = require("./giftParts");   // MOPUP-3: a split gift is sent as its fund lines
 const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
@@ -87,7 +91,7 @@ function appHost() {
 // The link out to the entry in QuickBooks, so a person can see it there.
 function txnLink(txnType, id) {
   if (!id) return null;
-  return `${appHost()}/app/${txnType === "Deposit" ? "deposit" : "salesreceipt"}?txnId=${encodeURIComponent(String(id))}`;
+  return `${appHost()}/app/${{ Deposit: "deposit", RefundReceipt: "refundreceipt" }[txnType] || "salesreceipt"}?txnId=${encodeURIComponent(String(id))}`;
 }
 
 // ── THE MAPPING ───────────────────────────────────────────────────────────
@@ -109,7 +113,8 @@ function readMapping(connRow) {
     for (const [k, v] of Object.entries(obj && typeof obj === "object" ? obj : {})) {
       if (!v || typeof v !== "object") continue;
       out[k] = { accountId: v.accountId ? String(v.accountId) : null, accountName: v.accountName ? String(v.accountName) : null,
-                 classId: v.classId ? String(v.classId) : null, className: v.className ? String(v.className) : null };
+                 classId: v.classId ? String(v.classId) : null, className: v.className ? String(v.className) : null,
+                 locationId: v.locationId ? String(v.locationId) : null, locationName: v.locationName ? String(v.locationName) : null };
     }
     return out;
   };
@@ -119,6 +124,7 @@ function readMapping(connRow) {
     depositAccount: otherCompany ? null : ref(q.depositAccount),
     feeAccount: otherCompany ? null : ref(q.feeAccount),
     funds: otherCompany ? {} : clean(q.funds), campaigns: otherCompany ? {} : clean(q.campaigns),
+    types: otherCompany ? {} : clean(q.types),   // QBO-2 item 2: accounts by kind of income (kinds.js)
     realmId: mappedRealm, otherCompany,
     items: (q.items && typeof q.items === "object") ? q.items : {},
     demo: q.demo === true,
@@ -140,8 +146,19 @@ function landingFor(g, map) {
   }
   const camp = g.campaign_id ? (map.campaigns[g.campaign_id] || null) : null;
   const fund = map.funds[g.fund_id || NO_FUND] || null;
-  const acct = camp && camp.accountId ? camp : (fund && fund.accountId ? fund : null);
-  const cls = camp && camp.classId ? camp : (fund && fund.classId ? fund : null);
+  // A ticket's, membership's or sale's own account takes the part that was a sale. The gift inside it goes where gifts go.
+  const type = g.revenue || KINDS.GIFT_KINDS.some(k => k.key === g.kind) ? (map.types || {})[g.kind] || null : null;
+  if (g.revenue && !(type && type.accountId)) {
+    const k = KINDS.saleKind(g.kind);
+    return { ok: false, problem: "no_sale_account",
+      sentence: `${require("../money/cents").formatCents(BG.whole(g.cents))} of this paid for ${/^[aeiou]/.test(k.one) ? "an" : "a"} ${k.one}, which is a sale and not a gift, and "${k.label}" has no QuickBooks account yet. Choose one in the mapping, then press Retry.` };
+  }
+  // A sale goes where its kind says. A gift goes by campaign, then by its kind if that has an account, then by fund.
+  const order = g.revenue ? [type] : [camp, type, fund];
+  const acct = order.find(x => x && x.accountId) || null;
+  const cls = (g.revenue ? [type, camp, fund] : order).find(x => x && x.classId) || null;
+  const place = (map.types || {})[g.kind];
+  const loc = (g.revenue ? [type, camp, fund] : order).find(x => x && x.locationId) || (place && place.locationId ? place : null);   // one receipt, one place: a ticket's whole receipt is the ticket's
   const fundWords = g.fund_id ? `the fund "${g.fund_name || g.fund_id}"` : "gifts with no fund named";
   if (!acct) {
     const what = g.campaign_id
@@ -157,8 +174,9 @@ function landingFor(g, map) {
   return {
     ok: true, accountId: acct.accountId, accountName: acct.accountName || acct.accountId,
     classId: cls ? cls.classId : null, className: cls ? (cls.className || cls.classId) : null,
-    by: acct === camp ? "campaign" : "fund",
-    sentence: `${acct.accountName || acct.accountId}${cls ? `, class ${cls.className || cls.classId}` : ""}`,
+    locationId: loc ? loc.locationId : null, locationName: loc ? (loc.locationName || loc.locationId) : null,
+    by: acct === camp ? "campaign" : acct === type ? "type" : "fund",
+    sentence: `${acct.accountName || acct.accountId}${cls ? `, class ${cls.className || cls.classId}` : ""}${loc ? `, location ${loc.locationName || loc.locationId}` : ""}`,
   };
 }
 
@@ -197,9 +215,13 @@ async function mappingGaps(orgId, map) {
 // place (QBO-IN: a gift that came from QuickBooks is never sent back to it),
 // dated on or after the start date, and
 // has no sync row, a failed one, or one stuck mid-send for ten minutes.
-function pendingWhere(orgId, since, { giftIds = null } = {}) {
+// QBO-2 item 3: it waits at what is left of it. A refund recorded before the
+// gift went comes off the gift and is never sent by itself, and a gift wholly
+// refunded before it went is not sent at all.
+function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false } = {}) {
   const args = [orgId, since];
   let where = `g.org_id = ? AND d.deleted_at IS NULL AND g.amount > 0
+     AND ${RF.NET_AMOUNT("g")} ${whollyRefunded ? "<=" : ">"} 0
      AND COALESCE(g.is_sample, false) = false AND g.date >= ?
      AND g.read_from_vendor IS NULL
      AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})
@@ -220,7 +242,9 @@ function pendingRowsSql(orgId, since, opts = {}) {
   const p = pendingWhere(orgId, since, opts);
   return {
     sql: `SELECT g.id, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, d.email AS donor_email, g.date,
-                 ROUND(g.amount::numeric, 2) AS amount, ROUND(g.amount::numeric * 100)::bigint AS cents,
+                 ROUND(${RF.NET_AMOUNT("g")}::numeric, 2) AS amount, ROUND(${RF.NET_AMOUNT("g")}::numeric * 100)::bigint AS cents,
+                 ROUND(g.amount::numeric * 100)::bigint AS gift_cents, ${KINDS.GIVEN_BACK_SQL("g")} AS fmv_cents, ${KINDS.KIND_SQL("g")} AS kind,
+                 ${EN.REFUND_KEYS_SQL("g")} AS refund_keys, g.stripe_payment_id,
                  ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents,
                  g.fund_id, f.name AS fund_name, g.campaign_id, c.name AS campaign_name,
                  ${NUMBERS.deposited.DEPOSIT_NAME("g")} AS deposit_ref, g.deposited_on, g.payment_method,
@@ -396,7 +420,7 @@ async function customerFor(ctx, g) {
 async function itemFor(ctx, landing) {
   const key = `${ctx.realmId}:${landing.accountId}`;
   if (ctx.map.items[key]) return { ok: true, id: String(ctx.map.items[key]) };
-  const base = safeName(`Steward gifts - ${landing.accountName || landing.accountId}`, 100);
+  const base = safeName(`Steward ${landing.revenue ? "sales" : "gifts"} - ${landing.accountName || landing.accountId}`, 100);
   let found = null;
   for (const name of [base, safeName(`${base} (${landing.accountId})`, 100)]) {
     const r = await qboQuery(ctx, `select * from Item where Name = '${qstr(name)}'`);
@@ -426,6 +450,7 @@ async function itemFor(ctx, landing) {
 // ── THE TWO ENTRIES (pure) ────────────────────────────────────────────────
 const dollars = cents => Math.round(Number(cents) || 0) / 100;
 function describe(g) {
+  if (g.revenue) return [KINDS.saleKind(g.kind).part, g.campaign_name || null].filter(Boolean).join(" · ").slice(0, 4000);
   return [g.fund_name ? `Gift to ${g.fund_name}` : "Gift", g.campaign_name || null].filter(Boolean).join(" · ").slice(0, 4000);
 }
 // FIX-34 Q · THE MEMO IS A SENTENCE A BOOKKEEPER READS. It said "Steward
@@ -448,6 +473,7 @@ function buildSalesReceipt(g, landing, { customerId, itemId, depositAccountId, l
     TxnDate: String(g.date).slice(0, 10),
     CustomerRef: { value: String(customerId) },
     DepositToAccountRef: { value: String(depositAccountId) },
+    ...(GP.locationOf(parts.map(x => x.landing)) ? { DepartmentRef: { value: String(GP.locationOf(parts.map(x => x.landing))) } } : {}),
     PrivateNote: receiptMemo(g),
     DocNumber: String(g.id).slice(0, 21),
     Line: parts.map(x => {
@@ -466,7 +492,10 @@ function buildSalesReceipt(g, landing, { customerId, itemId, depositAccountId, l
 // MOPUP-3: `items` are gift PARTS (a split gift is a line per fund line), and
 // the fee is a negative line per fund, cut as the deposit sheet cuts it; a
 // payout on one fund still has one fee line.
-function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId }) {
+// QBO-2 item 4: a payout Stripe stated (`bankCents`) also carries the refunds it
+// took out, a negative line each, and any fee that belongs to no gift in it,
+// and the deposit has to come to what reached the bank, or nothing is sent.
+function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId, refunds = [], otherFeeCents = 0, bankCents = null, day = null }) {
   const lines = items.map(({ g, landing, customerId }) => ({
     Amount: dollars(g.cents), DetailType: "DepositLineDetail", Description: describe(g),
     DepositLineDetail: { AccountRef: { value: String(landing.accountId) },
@@ -474,8 +503,12 @@ function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId }
       Entity: { value: String(customerId), type: "Customer" } },
   }));
   const grossCents = items.reduce((t, x) => t + Number(x.g.cents), 0);
-  const feeCents = items.reduce((t, x) => t + Number(x.g.fee_cents || 0), 0);
-  if (feeCents > 0) {
+  const refundCents = BG.total(refunds);
+  for (const x of refunds) lines.push({ Amount: -dollars(x.cents), DetailType: "DepositLineDetail", Description: `Refund to ${safeName(x.name || "a donor", 200)}`,
+    DepositLineDetail: { AccountRef: { value: String(x.accountId) }, ...(x.classId ? { ClassRef: { value: String(x.classId) } } : {}),
+      Entity: { value: String(x.customerId), type: "Customer" } } });
+  const giftFees = BG.total(items, x => x.g.fee_cents), feeCents = giftFees + otherFeeCents;
+  if (giftFees > 0 || otherFeeCents !== 0) {
     if (!feeAccountId) return { ok: false, sentence: "This payout carries processing fees and no fees account is chosen. Choose one in the mapping, then press Retry." };
     const byFund = new Map();
     for (const x of items) {
@@ -485,6 +518,7 @@ function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId }
       if (!byFund.has(k)) byFund.set(k, { cents: 0, name: x.g.fund_name || null, classId: x.landing.classId || null });
       byFund.get(k).cents += c;
     }
+    if (otherFeeCents) byFund.set("other", { cents: otherFeeCents, name: giftFees > 0 ? "not on one gift" : null, classId: null });
     for (const f of byFund.values()) {
       lines.push({ Amount: -dollars(f.cents), DetailType: "DepositLineDetail",
         Description: byFund.size > 1 && f.name ? `Processing fees · ${f.name}` : "Processing fees",
@@ -493,35 +527,46 @@ function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId }
     }
   }
   const lineCents = lines.reduce((t, l) => t + Math.round(l.Amount * 100), 0);
-  if (lineCents !== grossCents - feeCents)
+  const net = grossCents - refundCents - feeCents, { formatCents } = require("../money/cents");
+  if (lineCents !== net)
     return { ok: false, sentence: "This deposit's lines do not come to the payout's net, so nothing was sent." };
-  const date = items.map(x => String(x.g.deposited_on || x.g.date).slice(0, 10)).sort().pop();
-  return { ok: true, netCents: grossCents - feeCents, body: {
-    TxnDate: date, DepositToAccountRef: { value: String(depositAccountId) },
+  if (bankCents != null && net !== bankCents)
+    return { ok: false, sentence: `${formatCents(bankCents)} reached the bank and the lines Steward has for this payout come to ${formatCents(net)}, a difference of ${formatCents(Math.abs(net - bankCents))}. Nothing was sent.` };
+  if (!(net > 0)) return { ok: false, sentence: "This payout took out at least as much as it paid in, and QuickBooks doesn't take a deposit like that. Enter it in QuickBooks by hand, then press Skip here." };
+  const loc = GP.locationOf(items.map(x => x.landing));
+  const date = day || items.map(x => String(x.g.deposited_on || x.g.date).slice(0, 10)).sort().pop();
+  return { ok: true, netCents: net, body: {
+    TxnDate: date, DepositToAccountRef: { value: String(depositAccountId) }, ...(loc ? { DepartmentRef: { value: String(loc) } } : {}),
     PrivateNote: `Steward payout ${payoutRef}`, Line: lines } };
 }
 
 // ── THE CLAIM ─────────────────────────────────────────────────────────────
 // The row is the guarantee. An INSERT that conflicts with a synced, skipped
 // or freshly-sending row returns nothing, and nothing is sent.
-async function claim(ctx, g, landing, txnType) {
+// QBO-2: the row also keeps what is going, line by line (a refund puts it back
+// the same way), the refunds already taken off it, and the gift's own amount.
+async function claim(ctx, g, landing, txnType, { items = [], netted = [], giftCents = null, bankCents = null } = {}) {
   const [prior] = await query(
     `SELECT status, request_id, error_code FROM gift_bookkeeping_syncs WHERE org_id=? AND gift_id=? AND vendor=? AND realm_id=?`,
     [ctx.orgId, g.id, VENDOR, ctx.realmId]);
   const rows = await query(
     `INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,vendor,connection_id,realm_id,status,txn_type,
-                                        account_id,class_id,amount_cents,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,'sending',?,?,?,?,?,?)
+                                        account_id,class_id,amount_cents,sent_lines,netted_refunds,gift_cents,fee_cents,deposit_account_id,bank_cents,created_by,created_by_name)
+     VALUES (?,?,?,?,?,?,'sending',?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,?,?)
      ON CONFLICT (org_id, gift_id, vendor, realm_id) DO UPDATE
         SET status='sending', attempts=gift_bookkeeping_syncs.attempts + 1, updated_at=NOW(),
             connection_id=EXCLUDED.connection_id, txn_type=EXCLUDED.txn_type,
-            account_id=EXCLUDED.account_id, class_id=EXCLUDED.class_id, amount_cents=EXCLUDED.amount_cents
+            account_id=EXCLUDED.account_id, class_id=EXCLUDED.class_id, amount_cents=EXCLUDED.amount_cents,
+            sent_lines=EXCLUDED.sent_lines, netted_refunds=EXCLUDED.netted_refunds, gift_cents=EXCLUDED.gift_cents,
+            fee_cents=EXCLUDED.fee_cents, deposit_account_id=EXCLUDED.deposit_account_id, bank_cents=EXCLUDED.bank_cents
       WHERE gift_bookkeeping_syncs.status = 'failed'
          OR (gift_bookkeeping_syncs.status = 'sending'
              AND gift_bookkeeping_syncs.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes')
      RETURNING id`,
     [newId("gbs"), ctx.orgId, g.id, VENDOR, ctx.connId, ctx.realmId, txnType,
-     landing ? landing.accountId : null, landing ? landing.classId : null, Number(g.cents), ctx.who.id, ctx.who.name]);
+     landing ? landing.accountId : null, landing ? landing.classId : null, BG.whole(g.cents),
+     JSON.stringify(GP.sentLines(items)), JSON.stringify(netted), giftCents == null ? BG.whole(g.gift_cents || g.cents) : giftCents,
+     txnType === "Deposit" ? BG.whole(g.fee_cents) : 0, ctx.map.depositAccount.id, bankCents, ctx.who.id, ctx.who.name]);
   if (!rows.length) return null;
   // The request id an unknown outcome was sent under is kept: it is the only
   // way to ask QuickBooks "did that one land?" without making a second entry.
@@ -570,7 +615,7 @@ async function syncSalesReceipt(ctx, g) {
     return { giftId: g.id, status: "needs_mapping", sentence: placed.landing.sentence };
   }
   const landing = placed.items[0].landing;
-  const claimed = await claim(ctx, g, landing, "SalesReceipt");
+  const claimed = await claim(ctx, g, landing, "SalesReceipt", { items: placed.items, netted: g.refund_keys || [] });
   if (!claimed) return { giftId: g.id, status: "already", sentence: "Already sent to QuickBooks, or being sent right now. Steward did not send it again." };
   const cctx = { accountName: landing.accountName, className: landing.className, date: String(g.date).slice(0, 10) };
   const fail = async (res, rid) => {
@@ -600,51 +645,69 @@ async function syncSalesReceipt(ctx, g) {
   const sr = r.body.SalesReceipt || {};
   if (!sr.Id) return fail({ kind: "server", status: 502 }, rid);
   await markSynced(ctx, [g.id], { txnType: "SalesReceipt", qboId: sr.Id, rid, customerIds: { [g.id]: cust.id } });
-  return { giftId: g.id, status: "synced", qboId: String(sr.Id), link: txnLink("SalesReceipt", sr.Id),
+  return { giftId: g.id, status: "synced", qboId: String(sr.Id), link: txnLink("SalesReceipt", sr.Id), cents: BG.whole(g.cents),
            sentence: `Sent to QuickBooks as a sales receipt on ${GP.landsSentence(placed.items)}.` };
 }
 
 // ── ONE PAYOUT AS A DEPOSIT ───────────────────────────────────────────────
-async function syncPayout(ctx, payoutRef, gifts) {
-  const out = [];
-  const ready = [];
+async function syncPayout(ctx, payoutRef, { gifts, refunds: waiting = [] }) {
+  const out = [], notYet = [];
   for (const g of gifts) {
-    const placed = GP.landingsOf(GP.partsOf(g, ctx.lines), ctx.map, landingFor);
-    if (!placed.ok) {
-      await noteUnsendable(ctx, g, placed.landing.sentence, placed.landing.problem);
-      out.push({ giftId: g.id, status: "needs_mapping", sentence: placed.landing.sentence });
-    } else ready.push({ g, landing: placed.items[0].landing, parts: placed.items });
+    const placed = GP.landingsOf(GP.partsOf(g.cents > 0 ? g : { ...g, cents: g.gift_cents }, ctx.lines), ctx.map, landingFor);
+    if (placed.ok) { notYet.push(g); continue; }
+    await noteUnsendable(ctx, g, placed.landing.sentence, placed.landing.problem);
+    out.push({ giftId: g.id, status: "needs_mapping", sentence: placed.landing.sentence });
   }
   // A deposit with a gift missing is a deposit that does not match the bank,
   // so one unmapped gift holds the whole payout back, and says so.
   if (out.length) {
-    for (const { g } of ready) out.push({ giftId: g.id, status: "held",
+    for (const g of notYet) out.push({ giftId: g.id, status: "held",
       sentence: "Held with the rest of its payout: another gift in it needs a mapping first." });
     return out;
   }
+  // QBO-2 item 4: built from the lines Stripe stated, when it stated them, and
+  // checked against the bank before anything is claimed.
+  const a = PO.assemble({ ref: payoutRef, gifts, money: ctx.money, map: ctx.map, lines: ctx.lines, landingFor });
+  const accounts = { depositAccountId: ctx.map.depositAccount.id, feeAccountId: ctx.map.feeAccount ? ctx.map.feeAccount.id : null };
+  const build = customerIds => buildPayoutDeposit(payoutRef, a.items.map(x => ({ ...x, customerId: customerIds[x.g.id] || "0" })), { ...accounts,
+    refunds: PO.refundLines(a.refunds, id => customerIds[id] || "0"), otherFeeCents: a.otherFeeCents, bankCents: a.bankCents, day: a.day });
+  const tried = a.ok ? build({}) : a;
+  if (!tried.ok) {
+    for (const g of gifts) { await noteUnsendable(ctx, g, tried.sentence, "does_not_foot"); out.push({ giftId: g.id, status: "does_not_foot", sentence: tried.sentence }); }
+    for (const r of waiting) out.push({ giftId: r.id, status: "held", sentence: tried.sentence });
+    return out;
+  }
   const claimed = [];
-  for (const x of ready) {
-    const c = await claim(ctx, x.g, x.landing, "Deposit");
-    if (c) claimed.push({ ...x, keepRid: c.keepRid });
-    else out.push({ giftId: x.g.id, status: "already", sentence: "Already sent to QuickBooks. Steward did not send it again." });
+  for (const g of gifts) {
+    const mine = a.sent.get(g.id), gross = BG.total(mine, x => x.g.cents), fee = BG.total(mine, x => x.g.fee_cents || 0);
+    const stated = a.bankCents != null;   // a stated payout takes its refunds as lines, so none was taken off the gift
+    const c = await claim(ctx, { ...g, cents: gross, fee_cents: fee }, mine[0].landing, "Deposit", { items: mine, netted: stated ? [] : g.refund_keys || [], giftCents: stated ? gross : null, bankCents: a.bankCents });
+    if (c) claimed.push({ g, landing: mine[0].landing, keepRid: c.keepRid });
+    else out.push({ giftId: g.id, status: "already", sentence: "Already sent to QuickBooks. Steward did not send it again." });
   }
   if (!claimed.length) return out;
-  const ids = claimed.map(x => x.g.id);
+  const ids = claimed.map(x => x.g.id), withRefunds = [];
   const failAll = async (res, rid, sentenceOverride) => {
     const sentence = sentenceOverride || plainError(res, { accountName: claimed[0].landing.accountName, date: String(claimed[0].g.date).slice(0, 10) });
-    await markFailed(ctx, ids, sentence, { code: res ? codeOf(res) : "refused", requestId: rid, reached: !!rid });
+    const code = res ? codeOf(res) : "refused";
+    await markFailed(ctx, ids, sentence, { code, requestId: rid, reached: !!rid });
+    for (const r of withRefunds) await EN.settle(ctx, r, { ok: false, rid, error: sentence, code });
     for (const id of ids) out.push({ giftId: id, status: "failed", sentence });
     return out;
   };
+  // Somebody else is sending part of it: a deposit missing that part would not match the bank.
+  if (claimed.length !== gifts.length) return failAll(null, null, "Another sync is sending part of this payout. Press Retry in a few minutes.");
+  for (const r of a.refunds) {
+    if (!await EN.claimEntry(ctx, r, "Deposit")) return failAll(null, null, "A refund in this payout was already sent by itself, so the deposit would count it twice. Enter this deposit in QuickBooks by hand, then press Skip.");
+    withRefunds.push(r);
+  }
   const customerIds = {};
   for (const x of claimed) {
     const cust = await customerFor(ctx, x.g);
     if (!cust.ok) return failAll(cust, null);
-    x.customerId = cust.id; customerIds[x.g.id] = cust.id;
+    customerIds[x.g.id] = cust.id;
   }
-  const partItems = claimed.flatMap(x => x.parts.map(p => ({ ...p, customerId: x.customerId })));
-  const built = buildPayoutDeposit(payoutRef, partItems, { depositAccountId: ctx.map.depositAccount.id,
-    feeAccountId: ctx.map.feeAccount ? ctx.map.feeAccount.id : null });
+  const built = build(customerIds);
   if (!built.ok) return failAll(null, null, built.sentence);
   const rid = (claimed.find(x => x.keepRid) || {}).keepRid || requestId(ctx.orgId, ctx.realmId, "dep", payoutRef, built.body);
   const r = await qboCall(ctx, "POST", "deposit", { body: built.body, params: { requestid: rid } });
@@ -652,8 +715,11 @@ async function syncPayout(ctx, payoutRef, gifts) {
   const dep = r.body.Deposit || {};
   if (!dep.Id) return failAll({ kind: "server", status: 502 }, rid);
   await markSynced(ctx, ids, { txnType: "Deposit", qboId: dep.Id, rid, customerIds });
-  for (const id of ids) out.push({ giftId: id, status: "synced", qboId: String(dep.Id), link: txnLink("Deposit", dep.Id),
-    sentence: `Sent to QuickBooks in the deposit for payout ${payoutRef}.` });
+  for (const x of withRefunds) await EN.settle(ctx, x, { ok: true, qboId: String(dep.Id), rid, customerId: x.customerId || customerIds[x.giftId] });
+  const link = txnLink("Deposit", dep.Id), sentence = `Sent to QuickBooks in the deposit for payout ${payoutRef}.`;
+  // The deposit's own total is counted once, on its first gift.
+  ids.forEach((id, i) => out.push({ giftId: id, status: "synced", qboId: String(dep.Id), link, cents: i ? 0 : built.netCents, sentence }));
+  for (const x of withRefunds) out.push({ giftId: x.id, status: "synced", qboId: String(dep.Id), link, cents: 0, sentence });
   return out;
 }
 
@@ -711,12 +777,14 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
   const ctx = { orgId, realmId: String(conn.realm_id), connId: conn.id, map, who,
                 token: conn.credentials_sealed && tokenFor ? force => tokenFor(conn, force) : null };
   const results = [];
-  let remaining = 0, changed = null, sentCents = 0;
+  let remaining = 0, changed = null;
   const [{ now: runNow }] = await query(`SELECT NOW() AS now`, []);
   let threw = false;
   try {
     const since = startDateOf(conn, map);
-    const wanted = all ? null : [...new Set(giftIds.map(String))].slice(0, 500);
+    const asked = all ? null : [...new Set(giftIds.map(String))].slice(0, 500);
+    const isEntry = id => /^(refund|sale):/.test(id);   // QBO-2: a refund or a register sale asked for by its own id
+    const wanted = asked ? asked.filter(id => !isEntry(id)) : null;
     const q = pendingRowsSql(orgId, since, { giftIds: wanted });
     const cap = Math.max(1, Math.min(Number(limit) || RUN_LIMIT, 500));
     let pending = await query(q.sql, q.args);
@@ -732,9 +800,18 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
     // payout again; the first batch already said so.
     const continuing = !!(runStartedAt && !isNaN(new Date(runStartedAt)));
     const runStart = continuing ? new Date(runStartedAt) : runNow;
+    if (map.mode === "deposit") {
+      if (!continuing) await PO.refresh(orgId, since);
+      ctx.money = await PO.load({ orgId, realmId: ctx.realmId, since, pending });
+    }
+    // Refunds of gifts already sent, and register sales. In deposit mode a
+    // refund that came out of a stated payout goes inside that deposit instead.
+    const refundsNow = map.mode === "deposit" ? null : await EN.refundsWaiting(orgId, ctx.realmId, since);
+    const salesNow = (await EN.salesWaiting(orgId, ctx.realmId, since, map)).rows;
     const failedThisRun = g => runStart && g.sync_status === "failed" && g.sync_updated_at && new Date(g.sync_updated_at) >= runStart;
     if (shown) {
-      const SP = require("./syncPlan"), lines = await GP.loadLines(query, orgId, pending), plan = SP.planOf({ map, pending, lines });
+      const SP = require("./syncPlan"), lines = await GP.loadLines(query, orgId, pending), plan = SP.planOf({ map, pending, lines, money: ctx.money, refunds: refundsNow, sales: salesNow });
+      ctx.plan = plan;
       if (!continuing) changed = SP.verify({ plan, pending, shown, mode: map.mode });
       const seen = new Map(shown.map(x => [String(x.id), String(x.sig)]));
       // A later batch leaves out a gift that changed since, and in deposit mode its whole deposit.
@@ -790,7 +867,6 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
     // MOPUP-3: each gift's fund lines, so a split gift is sent split.
     ctx.lines = await GP.loadLines(query, orgId, pending);
     if (map.mode === "deposit") {
-      const groups = new Map();
       // In deposit mode the unit is the payout: Sync on one gift sends its
       // whole payout, so the deposit equals what reached the bank.
       let pool_ = pending;
@@ -798,24 +874,36 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
         const refs = [...new Set(pending.map(g => g.deposit_ref).filter(Boolean))];
         if (refs.length) {
           const all_ = pendingRowsSql(orgId, since);
-          pool_ = (await query(all_.sql, all_.args)).filter(g => refs.includes(g.deposit_ref) || wanted.includes(g.id));
+          pool_ = await query(all_.sql, all_.args);
+          await PO.load({ orgId, realmId: ctx.realmId, since, pending: pool_ });
+          pool_ = pool_.filter(g => refs.includes(g.deposit_ref) || wanted.includes(g.id));
+          ctx.lines = await GP.loadLines(query, orgId, pool_);
+          ctx.money.refundsByGift = await EN.refundsOf(orgId, pool_.map(g => g.id));
         }
       }
-      for (const g of pool_) {
-        if (!g.deposit_ref) {
-          results.push({ giftId: g.id, status: "waiting", sentence: "Waiting for its payout: a deposit is made when the gift is matched to the payout it arrived in." });
-          continue;
-        }
-        if (!groups.has(g.deposit_ref)) groups.set(g.deposit_ref, []);
-        groups.get(g.deposit_ref).push(g);
-      }
-      for (const [refKey, gs] of groups) results.push(...await syncPayout(ctx, refKey, gs));
+      for (const g of pool_) if (!g.deposit_ref)
+        results.push({ giftId: g.id, status: "waiting", sentence: "Waiting for its payout: a deposit is made when the gift is matched to the payout it arrived in." });
+      const { groups } = PO.groupsOf(pool_, ctx.money);
+      for (const [refKey, x] of groups) if (x.gifts.length) results.push(...await syncPayout(ctx, refKey, x));
     } else {
       for (const g of pending) results.push(await syncSalesReceipt(ctx, g));
     }
-    // What went, in cents: a deposit goes net of its fees.
-    const went = new Set(results.filter(r => r.status === "synced").map(r => r.giftId));
-    sentCents = BG.total(pending.filter(g => went.has(g.id)), g => g.cents - (map.mode === "deposit" ? g.fee_cents || 0 : 0));
+    // QBO-2 item 3: once every gift has had its turn, what takes money back and
+    // what isn't a gift, read again so a refund already inside a deposit is gone.
+    if (!changed && remaining === 0) {
+      const money = map.mode === "deposit" ? { ...ctx.money, waiting: await EN.refundsWaiting(orgId, ctx.realmId, since) } : null;
+      const refunds = money ? PO.groupsOf([], money).alone : await EN.refundsWaiting(orgId, ctx.realmId, since);
+      const ok = new Map(shown ? shown.map(x => [String(x.id), String(x.sig)]) : []);
+      let extra = [...refunds, ...salesNow].filter(x => !(x.syncStatus === "failed" && runStart && x.syncUpdatedAt && new Date(x.syncUpdatedAt) >= runStart));
+      if (shown) extra = extra.filter(x => ok.get(x.id) === EN.sigOf(x, map));
+      else if (asked) {
+        extra = extra.filter(x => asked.includes(x.id));
+        for (const id of asked.filter(y => isEntry(y) && !extra.some(x => x.id === y) && !results.some(x => x.giftId === y)))
+          results.push({ giftId: id, status: "already", sentence: "Nothing is waiting for this one: it went already, or it goes inside its payout's deposit." });
+      }
+      remaining = Math.max(0, extra.length - cap);
+      for (const x of extra.slice(0, cap)) results.push(x.waits ? { giftId: x.id, status: "waiting", sentence: x.waits } : await EN.sendEntry(ctx, x, { itemFor, customerFor, codeOf }));
+    }
   } catch (e) { threw = true; throw e; } finally {
     await PAUSE.afterRun({ run }, conn, { results, threw }).catch(e => console.error("[qbo-pause]", e.message));
     const sentNow = results.some(r => r.status === "synced");
@@ -832,7 +920,9 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
   }
   if (changed) return refuse("changed", changed);
   const count = s => results.filter(r => r.status === s).length;
-  const synced = count("synced"), failed = count("failed") + count("needs_mapping"), already = count("already");
+  const synced = count("synced"), failed = count("failed") + count("needs_mapping") + count("does_not_foot"), already = count("already");
+  // What went, in cents: a deposit at what reached the bank, a refund as minus.
+  const sentCents = BG.total(results.filter(r => r.status === "synced"), r => r.cents || 0);
   return {
     ok: true, synced, failed, already, results, remaining, sentCents,
     runStartedAt: runStartedAt && !isNaN(new Date(runStartedAt)) ? new Date(runStartedAt).toISOString() : new Date(runNow).toISOString(),
@@ -881,7 +971,10 @@ async function fetchLists(ctx) {
     type: x.AccountType || null, subType: x.AccountSubType || null }));
   const classes = c.ok ? (c.rows.Class || []).map(x => ({ id: String(x.Id), name: x.FullyQualifiedName || x.Name })) : [];
   const byName = (p, q2) => String(p.name).localeCompare(String(q2.name));
-  return { ok: true, accounts: accounts.sort(byName), classes: classes.sort(byName),
+  // QBO-2 item 2: locations, which QuickBooks' API calls departments. The same rule: none to offer is not an error.
+  const loc = await qboQuery(ctx, "select Id, Name, FullyQualifiedName, Active from Department where Active = true maxresults 1000");
+  const locations = loc.ok ? (loc.rows.Department || []).map(x => ({ id: String(x.Id), name: x.FullyQualifiedName || x.Name })) : [];
+  return { ok: true, accounts: accounts.sort(byName), classes: classes.sort(byName), locations: locations.sort(byName),
     income: accounts.filter(x => /income/i.test(x.type || "")).sort(byName),
     deposit: accounts.filter(x => /^(bank|other current asset)$/i.test(x.type || "")).sort(byName),
     expense: accounts.filter(x => /expense|cost of goods/i.test(x.type || "")).sort(byName) };

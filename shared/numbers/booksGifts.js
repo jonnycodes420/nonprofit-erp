@@ -30,6 +30,8 @@ const NEARBY = `SELECT ${COLS} ${FROM} WHERE g.org_id = ? AND g.donor_id = ? AND
 // A check's row to its gift and that gift's person, by name. `id` is the SQL for the gift's id, `org` for the org's.
 const toGift = (alias, id, org) => `LEFT JOIN gifts ${alias} ON ${alias}.id = ${id} AND ${alias}.org_id = ${org}`;
 const toPerson = (alias, gift, org) => `LEFT JOIN donors ${alias} ON ${alias}.id = ${gift}.donor_id AND ${alias}.org_id = ${org}`;
+// The living, unerased person behind an id, for a row that only may name one.
+const toLivePerson = (alias, id, org) => `LEFT JOIN donors ${alias} ON ${alias}.id = ${id} AND ${alias}.org_id = ${org} AND ${alias}.deleted_at IS NULL AND ${alias}.erased_at IS NULL`;
 const nameOr = (alias, other) => `CASE WHEN ${alias}.id IS NOT NULL THEN ${PERSON_NAME(alias)} ELSE ${other} END`;
 // Still the same money: the gift's cents today are `cents`.
 const STILL = (alias, cents) => `ROUND(${alias}.amount::numeric * 100) = ${cents}`;
@@ -41,4 +43,4 @@ const whole = v => Number(v || 0);   // a BIGINT of cents, which the driver hand
 const asGift = r => ({ id: r.id, donorId: r.donor_id, date: r.date, cents: whole(r.cents), feeCents: whole(r.fee_cents), deposit: r.deposit || null, depositDay: r.deposit_day || null });
 const total = (rows, f = r => r.cents) => rows.reduce((n, r) => n + whole(f(r)), 0);
 
-module.exports = { scopeSql, BY_ID, NEARBY, PERSON, toGift, toPerson, nameOr, STILL, whole, asGift, total };
+module.exports = { scopeSql, BY_ID, NEARBY, PERSON, toGift, toPerson, toLivePerson, nameOr, STILL, whole, asGift, total };

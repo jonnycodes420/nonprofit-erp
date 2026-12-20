@@ -53,6 +53,7 @@ async function seedParity2Qbo(q, ORG, { today }) {
     depositAccount: { id: "4", name: "Undeposited Funds" },
     feeAccount: { id: "93", name: "Merchant Account Fees" },
     funds: fundMap, campaigns: campMap, items: {},
+    types: { ticket: { accountId: "82", accountName: "Event Income:Tickets" }, membership: { accountId: "83", accountName: "Membership Benefits" }, sale: { accountId: "84", accountName: "Auction and Store Sales" } },   // QBO-2
   };
   await q(`UPDATE orgs SET qbo_sync_enabled=true, qbo_auto_sync=false WHERE id=$1`, [ORG]);
   const r = await q(

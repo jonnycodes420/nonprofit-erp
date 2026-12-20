@@ -329,7 +329,7 @@ const sync = (tok, body) => api("POST", "/qbo/sync", tok, body);
   await splitGift("g_p2_split", 500, "2026-09-25");
   const pS = await pending(tok);
   const splitRow = (pS.body?.rows || []).find(r => r.giftId === "g_p2_split");
-  ok("§9 Pending says where each part lands", /\$300\.00 to Donations, class Youth Arts; \$200\.00 to Program Income/.test(splitRow?.lands || ""), splitRow);
+  ok("§9 Pending says where each part lands", /Donations, class Youth Arts \(\$300\.00\); Program Income \(\$200\.00\)/.test(splitRow?.lands || ""), splitRow);
   const sS = await sync(tok, { giftIds: ["g_p2_split"] });
   const srS = store.receipts.filter(r => r.DocNumber === "g_p2_split");
   ok("§9 the split gift is ONE sales receipt", sS.status === 200 && sS.body?.synced === 1 && srS.length === 1, { body: sS.body, n: srS.length });

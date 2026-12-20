@@ -121,4 +121,7 @@ run(async () => {
   for (const f of ["letterPdf.js", "letterWord.js"]) ok(`item 6: ${f} prints the ink signature`, /signature = await inkSignature\(signature\)/.test(read("server/receipts/" + f)));
   ok("item 6: Lost & Found draws no stray 0 and no padlock", !/\{picking && /.test(read("client/src/pages/LostAndFound.jsx")) && !/LockGlyph/.test(read("client/src/pages/LostAndFound.jsx")));
   ok("item 6: a page with the Atlas button reserves its corner", /\.app-main\[data-atlas\]\{--page-r:64px/.test(read("client/src/components/shared.jsx")) && /var\(--page-r,32px\)/.test(read("client/src/App.jsx")));
+  // FIX-72b: the profile's column is 24px narrower beside the corner, so its tabs sit 18 apart ("Files" read "Fil" at 1440).
+  ok("item 6: the profile's tabs fit beside the corner", /data-testid="dp-tabs" style=\{\{[^\n]*gap:18\}\}/.test(read("client/src/components/profile/ProfileTabsRow.jsx")));
+  ok("item 6: Start a journey is white on green", /background:T\.greenDk[^;]*?padding:"9px 30px 9px 12px",color:T\.white/s.test(read("client/src/components/profile/RailJourneys.jsx")));
 });

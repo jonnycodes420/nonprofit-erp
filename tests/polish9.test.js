@@ -218,8 +218,10 @@ function stripeStandIn() {
 
     if (leg("8")) await step("§8", async () => {
       const c = await signedIn();
-      // prod's reads take about a second; the profile's re-read is held that long, as prod's would be
-      await c.route(`${BASE}/donors/${D("ed")}`, async r => { await new Promise(s => setTimeout(s, 1500)); await r.continue(); });
+      // Once she saves, every re-read of the profile is held until the header has been read, so $650 can only come from the
+      // save's own answer. (It was a 1.5 s hold and a fixed 300 ms to repaint, which a busy runner missed: FIX-72b.)
+      let held = null, release = () => {};
+      await c.route(`${BASE}/donors/${D("ed")}`, async r => { if (held) await held; await r.continue().catch(() => {}); });
       const p = await c.newPage();
       await p.goto(`${APP}/donors/${D("ed")}`, { waitUntil: "networkidle", timeout: 60000 });
       const life = p.locator('[data-testid="dp-fig-lifetime"]');
@@ -229,11 +231,13 @@ function stripeStandIn() {
       await p.getByRole("button", { name: "Edit", exact: true }).first().click();
       await p.getByPlaceholder("Amount").first().fill("650");
       const put = p.waitForResponse(r => /\/gifts\/[^/]+$/.test(r.url()) && r.request().method() === "PUT", { timeout: 15000 });
+      held = new Promise(s => { release = s; });
       await p.getByRole("button", { name: "Save", exact: true }).first().click();
       await put;
-      await p.waitForTimeout(300);
+      await p.waitForFunction(() => /\$650\b/.test((document.querySelector('[data-testid="dp-fig-lifetime"]') || {}).innerText || ""), null, { timeout: 8000 }).catch(() => {});
       const after = await life.innerText();
-      ok("§8 (browser) 300 ms after the save answers, the header already says $650, not the old $400", /\$650\b/.test(after) && !/\$400\b/.test(after), after);
+      release();
+      ok("§8 (browser) the header says $650 from the save itself, while every re-read of the profile is still held, not the old $400", /\$650\b/.test(after) && !/\$400\b/.test(after), after);
       await c.close();
     });
   } finally {

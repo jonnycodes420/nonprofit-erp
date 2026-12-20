@@ -10,5 +10,7 @@ require("../volunteers/signals");
 require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
+require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
+require("../pledges/incomeKinds");
 require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
 require("../mail/featureState");

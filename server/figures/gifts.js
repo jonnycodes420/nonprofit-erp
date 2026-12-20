@@ -322,11 +322,11 @@ module.exports = [
     label: "Waiting to go to QuickBooks",
     measure: () => "sum",
     params: { since: "date:required" },
-    sentence: (p, dd) => `Every gift dated on or after ${dd(p.since)} that has not been sent to QuickBooks or skipped. Real money only: never a sample, a refund, stock or in-kind.`,
+    sentence: (p, dd) => `Every gift dated on or after ${dd(p.since)} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
     sql: (orgId, p) => {
       const w = require("../qbo/qboSync").pendingWhere(orgId, p.since);
       return {
-        sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
+        sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")}::numeric, 2) AS amount,
                      COALESCE(f.name, 'Unrestricted') AS detail
                 FROM ${w.from} WHERE ${w.where}`,
         args: w.args,

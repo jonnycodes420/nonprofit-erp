@@ -13,8 +13,8 @@ const btn = primary => ({ background: primary ? T.greenDk : T.white, border: pri
   color: primary ? T.white : T.ink, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 
 // d: GET /qbo · m: the mapping being edited · lists: POST /qbo/lists (null until asked) ·
-// Pick: QboSync's account picker · setMap / setPart: QboSync's edits · loadLists, save: its calls
-export default function QboChecklist({ d, m, can, lists, loadLists, Pick, setMap, setPart, save, busy }) {
+// waiting: something in Pending can't go yet · Pick: QboSync's account picker · setMap / setPart: QboSync's edits · loadLists, save: its calls
+export default function QboChecklist({ d, m, can, lists, loadLists, Pick, setMap, setPart, save, busy, waiting }) {
   const [showCampaigns, setShowCampaigns] = useState(false);
   const sentAny = !!(d.sent && d.sent.gifts > 0);
   const gapNames = new Set((d.mappingGaps && d.mappingGaps.funds) || []);
@@ -39,6 +39,7 @@ export default function QboChecklist({ d, m, can, lists, loadLists, Pick, setMap
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
         {left ? `${left} ${left === 1 ? "thing holds" : "things hold"} gifts back. Map ${left === 1 ? "it" : "them"} here and those gifts can go.`
+          : waiting ? "Every fund in use is mapped. Something still can't go, and Pending says why beside it."
           : "Everything that holds a gift back is mapped. Press Sync, or turn auto-sync on."}
       </div>
       {noDeposit && <div data-testid="qbo-checklist-row" data-kind="deposit" style={row}>

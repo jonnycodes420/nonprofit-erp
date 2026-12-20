@@ -1,7 +1,7 @@
 [
   { "name": "GOOGLE_*", "reason": "OAuth app not wired on staging (STAGE-1: staging has no Google app)" },
   { "name": "MICROSOFT_*", "reason": "OAuth app not wired on staging (STAGE-1: staging has no Microsoft app)" },
-  { "name": "INTUIT_*", "reason": "OAuth app not wired on staging" },
+  { "name": "INTUIT_*", "reason": "staging has the Intuit sandbox's keys and address (QBO-2), so they differ from prod's on purpose" },
   { "name": "XERO_*", "reason": "OAuth app not wired on staging" },
   { "name": "MAILCHIMP_*", "reason": "OAuth app not wired on staging" },
   { "name": "PAYPAL_*", "reason": "OAuth app not wired on staging" },
