@@ -118,7 +118,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
             ? `Merges the ${countLabel(allN, "high-confidence group")} from one household, each person once. ${nAll - allN > 0 ? `The other ${(nAll - allN).toLocaleString("en-US")} stay for you to merge one at a time.` : ""}`
             : nAll - allN > 0 ? `${countLabel(nAll - allN, "row")} need${nAll - allN === 1 ? "s" : ""} you to type the fix, and stay.` : `Every ${KIND[kind].one} below takes its proposed fix.`}</span>
         </div>}
-        {msg && <div role="status" data-testid="dhq-flash" style={{ background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        {msg && <div role="status" data-testid="dhq-flash" style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span>{msg.sentence}{msg.merged ? " Undo a merge from the merges list below for 30 days." : ""}</span>
           {msg.nameBatchId && <button type="button" data-testid="dhq-undo-names" onClick={() => undoNames(msg.nameBatchId)} style={btn(false)}>Undo the names</button>}
         </div>}

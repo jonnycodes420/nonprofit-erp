@@ -75,6 +75,11 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§2 … with its progress, going up, and its end", a.seen.some(j => j.status === "running" && j.percent > 0) && a.seen.every((j, i) => !i || (j.percent ?? 0) >= (a.seen[i - 1].percent ?? 0)) && a.end && a.end.status === "done" && /10,400 gifts/.test(a.end.sentence),
     [a.seen.map(j => j.percent), a.end]);
   ok("§2 no other org sees it", !((await api("GET", "/import-jobs/big", next)).body.jobs || []).length);
+  // Staging, 20 Dec: Steward's own sweep moved 200 of them to Lapsed, and Undo kept all 200 for "a line on their timeline".
+  let swept = 0; for (let i = 0; i < 4; i++) swept += ((await api("POST", "/pipeline/run-auto-lapse", tok, {})).body.moved || 0);
+  const [own] = await q(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE i.created_by LIKE 'system:%')::int AS signed FROM interactions i JOIN donors d ON d.id=i.donor_id WHERE i.org_id=$1 AND i.type='stage_change' AND d.created_import_id=$2`, [ORG, imp]);
+  ok("§2 the stage Steward moves by itself says Steward moved it", own.n > 1 && own.signed === own.n, [swept, own]);
+  await q(`UPDATE interactions SET created_by=NULL WHERE id=(SELECT i.id FROM interactions i JOIN donors d ON d.id=i.donor_id WHERE i.org_id=$1 AND i.type='stage_change' AND d.created_import_id=$2 LIMIT 1)`, [ORG, imp]);   // a line from before it did
   const pv = await api("GET", `/imports/${imp}/undo-preview`, tok);
   ok("§2 the confirm says about how long the undo takes", /takes about as long or less/.test(pv.body.sentence || ""), pv.body.sentence);
   const un = await api("POST", `/imports/${imp}/reverse`, tok, {});

@@ -464,6 +464,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")
+  // FIX-71: more than the lead has named are counted here, not listed again (the card and the bell read this sentence)
+  const named = xs => (stayed.length > 5 ? "" : `: ${list(xs, 5)}`);
   const lead = stayed.length ? `Undone, except ${n(stayed.length, "person", "people")} you kept: ${list(stayed, 5)}.` : "Undone.";
   return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: removed.journeys,
     pledgesRemoved: removed.pledges, alreadyDeleted: removed.alreadyDeleted, backToTrash: removed.backToTrash, movedToo: removed.movedToo,
@@ -472,8 +474,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       + what
       + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + "."
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
-      + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import: ${list(a, 20)}.` : "")(stayed.filter(p => p.movable !== false)))
-      + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import: ${list(h, 20)}.` : "")(stayed.filter(p => p.movable === false)))
+      + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
+      + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
       + ` Nothing was sent.${stayed.length ? "" : " Nothing else was touched."}` });
 }
 }

@@ -440,6 +440,7 @@ export function GlobalStyles() {
        report." in the log-a-call box read as a note already written. Every
        placeholder is the secondary ink, lighter and in italic, so an empty box
        never looks filled in. */
+    input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1) brightness(0.6);}
     input::placeholder,textarea::placeholder{color:${T.ink3};opacity:0.72;font-style:italic;}
     .topbar-search::placeholder{color:rgba(240,237,230,0.7);}
     .topbar-search:focus{border-color:${T.gold500}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.14)!important;}

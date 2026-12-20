@@ -121,3 +121,13 @@ logs edits has to leave out the last update on the way to the Trash or into a me
 - A campaign's plan and its steps
 - The kiosk: who is here
 - Home: the big import or undo card (new)
+
+## What the staging walk found (20 Dec)
+
+- **A failed read answered "nothing to do".** The release script caught every error from GitHub's comparison and called the
+  merge "not newer". A 235-file merge passed Node's 1 MB limit for a command's output, so staging stayed two merges behind and
+  the script said it was current. A catch may say "unknown"; it may not pick an answer.
+- **A line with no author was read as hers.** The automatic move to Lapsed wrote a timeline line with no `created_by`, and Undo
+  keeps anyone a person has touched since. Importing people who last gave years ago, then undoing, left up to 200 of them.
+  The mover signs its line now (`system:stage-move`), and Undo knows the unsigned ones already on file.
+- **A poll that waits for a new answer stops at the first failure.** Home's card asks again once a read settles, either way.

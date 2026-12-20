@@ -1099,10 +1099,10 @@ async function recordAutoMove(orgId, donorId, fromStage, toStage, description) {
   await recordMove(orgId, donorId, null, AUTO_MOVE_OFFICER, fromStage, toStage, description);
   try {
     await run(
-      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,logged_by_name) VALUES (?,?,?,?,?,?,?)",
+      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)",
       [newId("int"), orgId, donorId, "stage_change",
        `Moved ${fromStage || "Not set"} → ${toStage}: ${description}`,
-       orgToday(await orgTz(orgId)), AUTO_MOVE_OFFICER]);   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
+       orgToday(await orgTz(orgId)), "system:stage-move", AUTO_MOVE_OFFICER]);   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
   } catch (e) { console.error("[smart-move] interaction log:", e.message); }
 }
 // SPLIT-2 end

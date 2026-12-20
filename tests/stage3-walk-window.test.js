@@ -20,6 +20,8 @@
 //     after a hold                                                          → §7
 //   · (PIPE-1) the release waiting on GitHub's schedule: no workflow_run on
 //     CI's push runs, so a 1 AM merge stays held after a 9 AM push         → §8
+//   · (FIX-71) a comparison that could not be read (over 1 MB, or an error)
+//     taken as "staging already has it": the 20 Dec merge stayed held       → §5
 //
 // No server, no database: the pure rules, then the two scripts run against a
 // stub `gh` on PATH and a fake staging /health. Tests set their own clock.
@@ -100,8 +102,8 @@ const args = process.argv.slice(2).filter((a, i, all) => a !== "-H" && all[i - 1
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
 const fx = JSON.parse(fs.readFileSync(${JSON.stringify(fixture)}, "utf8"));
 const p = args.find(a => a.startsWith("repos/")) || "";
-for (const [re, body] of fx) if (new RegExp(re).test(p)) { process.stdout.write(JSON.stringify(body)); process.exit(0); }
-process.stdout.write("{}");
+const hit = fx.find(([re]) => new RegExp(re).test(p));
+process.stdout.write(JSON.stringify(hit ? hit[1] : {}));   // no process.exit: it would cut a big answer short
 `, { mode: 0o755 });
   const env = extra => ({ ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: "acme/steward", GH_TOKEN: "x",
     GITHUB_STEP_SUMMARY: path.join(tmp, "summary.md"), GITHUB_OUTPUT: path.join(tmp, "out.txt"), STAGING_WALK_WINDOW: "", ...extra });
@@ -164,6 +166,17 @@ process.stdout.write("{}");
   rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T08:20:00Z" });
   ok("a STAGING_API_URL whose /health says production: stops, re-runs nothing", rr.code === 1 && !calls().some(a => a.includes("POST")), rr.out);
   healthEnv = "staging";
+  // FIX-71, 20 Dec: a 235-file merge's comparison was 1,071,323 bytes, past
+  // execFileSync's 1 MB default. The read threw, the catch said "not newer", and
+  // the release printed "Staging already has 0013175; nothing is held" with
+  // staging two merges behind.
+  const bigCompare = { status: "ahead", files: [{ patch: "x".repeat(3 * 1024 * 1024) }] };
+  reset(runsFx.map(([re, body]) => (re === "/compare/" ? [re, bigCompare] : [re, body])));
+  rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T08:20:00Z" });
+  ok("a merge whose comparison is over 1 MB is still released", rr.code === 0 && calls().some(a => a.includes("repos/acme/steward/actions/jobs/9011/rerun")), rr.out.slice(0, 400));
+  reset(runsFx.map(([re, body]) => (re === "/compare/" ? [re, { message: "Server Error" }] : [re, body])));
+  rr = await release({ STAGING_RELEASE_NOW: "2026-11-12T08:20:00Z" });
+  ok("a comparison that can't be read fails the run out loud, never \"nothing is held\"", rr.code === 1 && /could not compare/.test(rr.out) && !/nothing is held/.test(rr.out) && !calls().some(a => a.includes("POST")), rr.out.slice(0, 400));
 
   // PIPE-1: on 13 Nov GitHub ran the 3:20 AM release at 10:24 AM. A merge held
   // at 1 AM ET, NO scheduled run all morning, and one push at 9 AM ET whose CI

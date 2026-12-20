@@ -4,7 +4,7 @@
 //
 //   "$500", "500.00", "$1,250"   an amount: gifts, pledges and monthly plans of that much
 //   "1053"                       a bare number: an amount, or a cheque number
-//                                FIX-71: with no cents typed, it is every amount Steward shows as that many dollars. A
+//                                FIX-71: with no cents typed (or .00), it is every amount Steward shows as that many dollars. A
 //                                gift of $2,686.40 reads "$2,686" on the screens, and searching what she read found nothing.
 //   "Oct 3", "October 3 2025",
 //   "10/3", "10/3/2025",
@@ -71,7 +71,7 @@ function readAmount(q) {
   if (!hit) return null;
   const dollars = Number(hit[2].replace(/,/g, "") + (hit[3] || ""));
   if (!(dollars > 0) || dollars > 1e9) return null;
-  const cents = !!hit[3];
+  const cents = !!hit[3] && Number(hit[3]) > 0;   // ".00" is how whole dollars are written, so "$2,686.00" reads as "$2,686" does
   return { dollars, from: cents ? dollars : dollars - 0.5, to: cents ? dollars : dollars + 0.99, explicit: !!hit[1] || !!hit[3] || hit[2].includes(","), digits: hit[1] || hit[3] ? null : hit[2].replace(/,/g, "") };
 }
 
