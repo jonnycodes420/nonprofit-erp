@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1977 routes · 311 screens · 0 Two sources rows
+1979 routes · 311 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1651,6 +1651,7 @@ None.
 | `GET /org/export/full` | `server/org/data.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/pickable.js` NOT_ERASED()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PUT /org/grant-lead-days` | `server/org/routes.js` | `server/figures/engine.js` grantMsMod()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/hero` | `server/org/brandUses.js` | the handler itself |
+| `POST /org/home-photo` | `server/org/brandUses.js` | `server/shared/landscapes.js` byId() |
 | `GET /org/import-health` | `server/org/routes.js` | the handler itself |
 | `POST /org/import-health/confirm-gift` | `server/org/routes.js` | the handler itself |
 | `GET /org/invites` | `server/org/invites.js` | `server/org/inviteMail.js` sendStateByInvite() |
@@ -2075,6 +2076,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
+| `GET /landscapes/:id` | `routes/stockPhotos.js` | `server/shared/landscapes.js` byId(), widthFor() |
 | `GET /stock-photos` | `routes/stockPhotos.js` | the handler itself |
 | `POST /stock-photos/:id/use` | `routes/stockPhotos.js` | the handler itself |
 | `GET /stock-photos/full/:id` | `routes/stockPhotos.js` | the handler itself |
@@ -2496,6 +2498,7 @@ None.
 | `client/src/components/home/BigJobs.jsx` | `GET /import-jobs/big` |
 | `client/src/components/home/driftSection.jsx` | `POST /drift/:donorId/done` |
 | `client/src/components/home/HandledMoves.jsx` | `GET /home/moves/handled` |
+| `client/src/components/home/HomeHero.jsx` | `POST /org/home-photo` |
 | `client/src/components/home/homeLower.jsx` | `GET /org/vocabulary`, `PUT /org/vocabulary` |
 | `client/src/components/home/PortfolioCard.jsx` | `GET /home/portfolio` |
 | `client/src/components/home/threadRows.jsx` | `POST /threads/:id/done` |
@@ -2556,7 +2559,6 @@ None.
 | `client/src/components/page-layers/LayerSettingsPane.jsx` | `POST /email-headlines` |
 | `client/src/components/PeerToPeer.jsx` | `DELETE /giving-pages/:id`, `GET /giving-pages/:id/fundraisers`, `GET /giving-pages/:id/p2p`, `GET /giving-pages/:id/teams`, `GET /giving-pages`, `GET /peer-fundraisers/:id/gifts`, `GET /pictures/:kind/:id`, `POST /giving-pages/:id/fundraisers`, `POST /giving-pages/:id/p2p/off`, `POST /giving-pages/:id/teams`, `POST /giving-pages`, `PUT /giving-pages/:id`, `PUT /p2p-teams/:id`, `PUT /peer-fundraisers/:id`, `PUT /pictures/:kind/:id` |
 | `client/src/components/PhotoField.jsx` | `POST /pictures/upload` |
-| `client/src/components/PhotoHero.jsx` | `GET /org/hero` |
 | `client/src/components/Pipeline.jsx` | `GET /pipeline`, `POST /pipeline/:donorId/move` |
 | `client/src/components/PlanFollowUp.jsx` | `DELETE /threads/:id`, `GET /donors`, `GET /tasks`, `POST /donors/:id/threads`, `POST /donors`, `POST /tasks`, `POST /threads/plan`, `PUT /threads/:id` |
 | `client/src/components/PlanPicker.jsx` | `GET /public/pricing`, `POST /billing/create-checkout` |

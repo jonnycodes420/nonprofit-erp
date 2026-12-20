@@ -10,7 +10,7 @@ export function homeHead({ scoped, onMovesSettled, onWeekData, agentDaily, cance
   if (scoped && surface === "home") return scopedHead({ agentDaily, cancelEdit, data, editMode, enterEdit, firstName, greeting, homeDay, isReadOnly, layout, loadThreads, resetLayout, saveEdit, threadScope, todayLongStr });
   return (
       <>
-      {/* COMMS-4: the greeting, the day and the org are Home's hero (home/HomeHero.jsx), as every hub opens.
+      {/* COMMS-4: the greeting, the day and the org sit on Home's wallpaper (home/HomeHero.jsx, HUB-1).
           The board keeps its own line and its Edit. */}
       {surface!=="home"&&(
         <div className="home-head" style={{display:"flex",alignItems:"center",gap:16,padding:0,minHeight:22}}>
