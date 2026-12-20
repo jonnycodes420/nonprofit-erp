@@ -12,8 +12,7 @@ import { useState } from "react";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { PagePicture } from "./PagePicture";
-import { useAuth } from "../../main";
-import { inPageEditor, isAdminOf } from "../../lib/pageEditor";
+import { inPageEditor, signedInAdmin } from "../../lib/pageEditor";
 
 const primary = { background: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, boxSizing: "border-box", fontFamily: "inherit", textDecoration: "none", display: "inline-flex", alignItems: "center" };
 const quiet = { ...primary, background: T.white, border: "1px solid " + T.bg3, color: T.ink };
@@ -28,7 +27,7 @@ export function PageState({ card }) {
 }
 
 export default function PageCard({ card, brand, isReadOnly = false, back = null, onEdit = null, make = null, editLabel = "Edit page", noView = null, children = null, testid = "page-card-top", compact = false, heading = null }) {
-  const isAdmin = isAdminOf(useAuth().auth);
+  const isAdmin = signedInAdmin();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!card) return null;

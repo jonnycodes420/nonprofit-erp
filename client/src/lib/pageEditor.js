@@ -4,5 +4,9 @@
 export const inPageEditor = href => /^\/portal-editor\b/.test(String(href || ""));
 export const mayEditPage = (href, isAdmin) => !!href && (!!isAdmin || !inPageEditor(href));
 export const mayMakePage = (entry, isAdmin) => !!isAdmin || entry.kind === "email" || !!(entry.make && entry.make.event);
-export const isAdminOf = auth => !!(auth && auth.user && auth.user.role === "admin");
+// The signed-in person's role as sign-in stored it (MajorGifts reads it so): a card is drawn on five screens, and
+// reading it from main.jsx would tie each of them to the whole app. The server still decides.
+export function signedInAdmin() {
+  try { return (JSON.parse(localStorage.getItem("npe_user") || "{}") || {}).role === "admin"; } catch { return false; }
+}
 export const ADMIN_MAKES = "An admin makes pages";

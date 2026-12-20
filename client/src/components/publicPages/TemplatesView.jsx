@@ -13,8 +13,7 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { catalog, inSection, searchCatalog, sectionCounts, SECTIONS } from "../../../../shared/publicTemplates.js";
 import { LOOKS, NEW_LOOKS } from "../../../../shared/looks.js";
-import { useAuth } from "../../main";
-import { ADMIN_MAKES, isAdminOf, mayMakePage } from "../../lib/pageEditor";
+import { ADMIN_MAKES, signedInAdmin, mayMakePage } from "../../lib/pageEditor";
 import { card, eyebrow, h2, inp, linkBtn, MediumTag, Pill, pillSelect, quietBtn, post, put, said, textBtn } from "./ppParts";
 import { PagePicture, EmailPicture } from "./PagePicture";
 import { askEventPage } from "../../lib/openEventPage";
@@ -141,7 +140,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
   const org = { name: (data && data.org && data.org.name) || "", headline: gp.title || "" };
   const photo = (gp.look && gp.look.hero) || null;
   const screens = (data && data.screens) || {};
-  const isAdmin = isAdminOf(useAuth().auth);
+  const isAdmin = signedInAdmin();
   const purposes = useMemo(() => (data && data.purposes) || [], [data]);
   const emails = useMemo(() => (data && data.emails) || [], [data]);
   const all = useMemo(() => catalog(purposes, emails), [purposes, emails]);
