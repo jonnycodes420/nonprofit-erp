@@ -3594,6 +3594,14 @@
    "test": "tests/fleet/W-1217-Finance-01.test.js",
    "words": "Finance's gift total $6,808,099.02 against the Donors tab $6,807,866.02: $233.00 apart, every count identical.",
    "evidence": ".claude/reports/FIX-63.md"
+  },
+  {
+   "id": "W-1219-Words-01",
+   "status": "fixed",
+   "build": "FIX-72",
+   "test": "tests/fleet/W-1219-Words-01.test.js",
+   "words": "3 days ago for yesterday; 100 givers owned that matched no list; Today 41 with none due today; controls under the Atlas button",
+   "evidence": "docs/fleet/FIX-72.md"
   }
  ]
 }
