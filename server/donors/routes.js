@@ -38,6 +38,9 @@ let app = routers.r1;
 // when `limit` is present. Filters (search/stage/status/assignedTo/sort)
 // are honored in both modes.
 app.get("/donors", requireAuth, wrap(async (req, res) => {
+  // SCOPE-1 item 5: a name as a screen prints it ("… (record 2 of 3)") finds its person (personMatch.js withoutNameTag).
+  // Express 5's req.query is a getter that parses again on every read, so the cleaned query is set as the request's own.
+  if (req.query && req.query.search) Object.defineProperty(req, "query", { value: { ...req.query, search: require("./personMatch").withoutNameTag(req.query.search) }, writable: true, configurable: true });
   // LIST-2: each step's time, in the Server-Timing header and in the log when
   // the whole read passes two seconds, so a slow list says where it was slow.
   const t0 = Date.now(), steps = [];

@@ -38,6 +38,16 @@ const listTotalWith = ctx => async function listTotal(req, f) {
 // Home reads it, whose own context has no donor filter, so it counts with the one this file was mounted with.
 let mounted = null;
 const mineTotal = async req => listTotalWith(mounted)(req, (await import("../../shared/listQuery.js")).builtInFilters("mine", req.user.userId));
+// SCOPE-1 item 5: the Mine tab's people themselves (their ids), for Home's five, which starts with them. The same filter
+// the tab's count reads, so "your people" on the five is the Mine tab, person for person. Null when it can't be read.
+const mineIds = async req => {
+  if (!mounted) return null;
+  const { listQuery, builtInFilters } = await import("../../shared/listQuery.js");
+  const q = Object.fromEntries(listQuery(builtInFilters("mine", req.user.userId)));
+  const f = await mounted.buildDonorListFilter({ ...req, query: q });
+  if (!f || f.badFilter || f.badRole || f.badStatus) return null;
+  return new Set((await mounted.query(`SELECT id FROM donors WHERE ${f.whereSql}`, f.params)).map(r => r.id));
+};
 const MINE_SENTENCE = "Your donors are the people on your Mine tab in Donors: everyone there assigned to you.";
 
 function mount(ctx) {
@@ -83,4 +93,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, BUILT_IN, DEFAULT_PINS, mineTotal, MINE_SENTENCE };
+module.exports = { routers, mount, BUILT_IN, DEFAULT_PINS, mineTotal, mineIds, MINE_SENTENCE };

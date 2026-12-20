@@ -24,8 +24,9 @@ module.exports = function ledgerSources({ FigureParamError }) {
       measure: p => (p.measure === "count" ? "count" : "sum"),
       // LEDGER-3: `fund` narrows it to one fund's gifts (a split gift is its line;
       // a gift with no fund waits on the default fund, where it will post).
-      params: { status: "word:required", measure: "measure", fund: "id" },
-      sentence: p => (LS.SENTENCES[p.status] || "Gifts and where they stand with the books.") + (p.fund ? " Only the gifts to this fund." : ""),
+      // SCOPE-1 item 4: `before` keeps the gifts dated before that day (the over-30 and over-90 waiting figures), oldest first.
+      params: { status: "word:required", measure: "measure", fund: "id", before: "date" },
+      sentence: p => (LS.SENTENCES[p.status] || "Gifts and where they stand with the books.") + (p.fund ? " Only the gifts to this fund." : "") + (p.before ? ` Only the gifts dated before ${p.before}, oldest first.` : ""),
       sql: async (orgId, p) => {
         if (!STATUSES.includes(p.status)) throw new FigureParamError("status is posted, waiting or history.");
         if (p.measure && !["sum", "count"].includes(p.measure)) throw new FigureParamError("measure is sum or count.");
@@ -49,8 +50,9 @@ module.exports = function ledgerSources({ FigureParamError }) {
                        COALESCE(f.name, 'No fund') AS detail
                   FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                   LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-                 WHERE ${LS.STATUS("g")} = ? AND g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}${p.measure === "count" ? ` AND ${GIFT("g")}` : ""}`,
-          args: [fyFrom, p.status, orgId],
+                 WHERE ${LS.STATUS("g")} = ? AND g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}${p.measure === "count" ? ` AND ${GIFT("g")}` : ""}${p.before ? " AND LEFT(g.date, 10) < ?" : ""}`,
+          args: [fyFrom, p.status, orgId, ...(p.before ? [p.before] : [])],
+          ...(p.status === "waiting" ? { order: "date ASC NULLS LAST, id" } : {}),   // SCOPE-1 item 4: the oldest waiting gift first
         };
       },
     },

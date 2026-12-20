@@ -14,7 +14,7 @@ function mount(ctx) {
     // FLOWS-15 item 5: Records, the Donors tab and every part between them, in one read (shared/numbers/recordsGap.js).
     const [row] = await query(RG.countsSql(), [req.user.orgId, req.user.orgId]);   // PRICING-2: the window, then the people
     const gap = RG.gapOf(row);
-    res.json({ ...gap, sentence: RG.gapSentence(gap), source: gap.markedNoGift ? { key: "marked-donor-no-gift", params: {} } : null });
+    res.json({ ...gap, sentence: RG.gapSentence(gap), measure: RG.measureSentence(gap), source: gap.markedNoGift ? { key: "marked-donor-no-gift", params: {} } : null });
   }));
 }
 

@@ -233,6 +233,13 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
     `SELECT COUNT(*)::int n FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
       WHERE g.org_id=? AND d.deleted_at IS NULL
         AND ${BANKED_UNDEPOSITED}`, [orgId]).catch(() => [{ n: 0 }]);
+  // SCOPE-1 item 4 (wave 193: "Overview's 'Deposits not yet matched $2,515,755.62' is reconciled to the Waiting bucket in
+  // one sentence, or one of them is wrong"). Neither is wrong: they are two checks. Deposits not yet matched is the
+  // bank's side (checks, cash and transfers from the last 90 days on no deposit, plus payouts not lined up); Waiting
+  // to post is the books' side (every gift not posted yet, in any year). The sentence names the part in both, the
+  // part posted to the books with no deposit, and the payouts, every cent.
+  const waitingVsUnmatched = await NUM.ledgerStatus.waitingVsUnmatched(query, orgId, {
+    fyFrom: NUM.fiscalYear.fiscalYearToDate(await orgTz(orgId)).from, bankedSql: BANKED_UNDEPOSITED, unmatchedCents: cents.unmatched });
   if (unmatchedN.n) needsYou.push({ key: "unmatched", label: "Not yet on a deposit", count: unmatchedN.n,
     amount: toDollars(cents.unmatched),
     sentence: `${unmatchedN.n} ${unmatchedN.n === 1 ? "gift" : "gifts"} came in as a check, cash or a transfer in the last ninety days and ${unmatchedN.n === 1 ? "is" : "are"} not on a deposit yet.`,
@@ -277,6 +284,7 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
       definition: f.definition, rows: f.key,
     })),
     byMonth,
+    waitingVsUnmatched,   // SCOPE-1 item 4
     needsYou,
     sentence: needsYou.length
       ? `${needsYou.length} ${needsYou.length === 1 ? "thing needs" : "things need"} you. Every figure here opens the rows behind it.`
@@ -459,20 +467,26 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
   }
   // LEDGER-3 item 4: each fund says what it received (gifts) beside its balance
   // (books), and the gifts waiting to post are a figure that opens them.
-  const fyFrom = NUM.fiscalYear.fiscalYearToDate(await orgTz(orgId)).from;
+  // SCOPE-1 item 2 (W-127/131/192: "Received is a fiscal figure while Balance on books is every-year on the same row", and
+  // the Calendar Year toggle moved nothing): every figure with a period reads the year basis the page shows, fiscal or
+  // calendar, to today; Received and In/out both. Balance and Waiting are every year, and their labels say so.
+  const basis = req.query.basis === "calendar" ? "calendar" : "fiscal";
+  const fyStart = NUM.fiscalYear.fiscalYearToDate(await orgTz(orgId)).from;
+  const fyFrom = basis === "calendar" ? `${today.slice(0, 4)}-01-01` : fyStart;
+  const span = { from: fyFrom, to: today };
+  const P = NUM.fundScope.periodWords(basis, fyFrom, today);
   const defaultId = await NUM.defaultFund.defaultFundId(query, orgId);
-  const books = await NUM.fundCard.fundCard(query, orgId, { fyFrom, today, month, defaultId });
+  const books = await NUM.fundCard.fundCard(query, orgId, { fyFrom, today, month: span, defaultId });
 
   res.json({
-    period: month,
-    periodLabel: new Date(month.from + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+    basis, period: span, periodLabel: P.label, periodWords: P.words, headers: NUM.fundScope.headers(P),
     funds: funds.map(f => {
       const b = books.get(f.id);
       const balance = b.balanceCents;
       const restricted = !!f.restricted;
       const who = byFund.get(f.id) || [];
       return {
-        id: f.id, name: f.name, restricted, description: f.description || null, isDefault: f.id === defaultId,
+        id: f.id, name: f.name, displayName: NUM.fundScope.displayName(f), restricted, description: f.description || null, isDefault: f.id === defaultId,
         received: { cents: b.receivedCents, amount: toDollars(b.receivedCents), count: b.receivedCount, source: ATTACH.gifts({ from: fyFrom, to: today, fund: f.id }) },
         waiting: { cents: b.gifts.waiting.cents, amount: toDollars(b.gifts.waiting.cents), count: b.gifts.waiting.n, source: { key: "ledger-status", params: { status: "waiting", fund: f.id } } },
         balanceCents: balance, balance: toDollars(balance), balanceWords: NUM.fundCard.balanceWords(b), transactions: b.rows,
@@ -492,13 +506,13 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
     fiscalYearFrom: fyFrom, defaultFundId: defaultId,
     total: NUM.fundCard.fundsTotal(books, funds.map(f => f.id)),   // ATLAS-29: every fund together
     noFund: books.noFund.n || books.noFund.cents ? { count: books.noFund.n, cents: books.noFund.cents, amount: toDollars(books.noFund.cents), source: ATTACH.gifts({ from: fyFrom, to: today, fund: "none" }),
-      sentence: `${books.noFund.n} ${books.noFund.n === 1 ? "gift" : "gifts"} this fiscal year (${money.formatCentsPlain(books.noFund.cents)}) ${books.noFund.n === 1 ? "names" : "name"} no fund. Reports shows them as Unrestricted (no fund); when they post, they post to the default fund.` } : null,
+      sentence: `${books.noFund.n} ${books.noFund.n === 1 ? "gift" : "gifts"} ${P.words} (${money.formatCentsPlain(books.noFund.cents)}) ${books.noFund.n === 1 ? "names" : "name"} no fund. Reports shows them as Unrestricted (no fund); when they post, they post to the default fund.` } : null,
     definitions: {
-      received: NUM.fundBooks.SENTENCES.received,
-      waiting: NUM.fundBooks.SENTENCES.waiting,
+      received: NUM.fundScope.receivedSentence(P),
+      waiting: NUM.fundBooks.SENTENCES.waiting + " Every year: the year basis does not change it.",
       balance: NUM.fundCard.SENTENCES.balance,
       gifts: NUM.fundCard.SENTENCES.gifts,
-      inPeriod: "Income posted to this fund inside the current month, in your organization's time zone.",
+      inPeriod: `Income and money out posted to this fund ${P.words}, in your organization's time zone.`,
       restrictedBy: "The grants and donors whose money went into this fund, largest first. Read from the transactions and the gifts, never from the fund's name.",
     },
     sentence: funds.length

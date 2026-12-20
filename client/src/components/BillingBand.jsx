@@ -67,6 +67,7 @@ export function BillingBand({ billing, isAdmin }) {
       )}
       {/* FLOWS-10 item 14 (Area 5 Explore 5): Records and the Donors tab are two numbers; one line says
           why, and the people with imported giving and no gift row open (DEFINE-1) (shared/numbers/recordsGap.js). */}
+      {gap && gap.measure && <div data-testid="billing-records-measure" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5, maxWidth: 640 }}>{gap.measure}</div>}
       {gap && gap.sentence && (
         <div data-testid="billing-records-gap" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5, maxWidth: 640 }}>
           {/* FLOWS-15 item 5: one sum, every part named ("Records 1,122, plus 66 …, minus 4 erased givers whose gifts remain, is the Donors tab's 1,184."). */}
