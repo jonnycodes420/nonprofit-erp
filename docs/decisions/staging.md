@@ -89,6 +89,19 @@ run on staging.
   segment, run the new build's checks, and call an item fixed only if it failed on the old SHA and
   passes on the new one.
 
+## The rules (SHIP-2)
+
+- **The fleet's verdict reaches Ship by itself.** The fleet posts its report to prod's
+  `POST /ops/walk-results` with the fleet key (`FLEET_WALK_KEY_SHA256` holds the key's SHA-256;
+  unset, every post is a 401), or from a browser at `/fleet/report`. The key opens that route and
+  nothing else (`tests/ship2-fleet-door.test.js` sweeps every route in the map).
+- **One way a report lands:** `fleetVerdicts.record`, for the post and for "Import a walk report"
+  alike: the `ops_imports` row the board reads, and one append-only `fleet_verdicts` row for the
+  commit (UPDATE and DELETE refused by a trigger). The newest row for a commit is its verdict.
+- **Ship asks before an unwalked ship.** With no verdict on staging's commit, or a FAIL, the press
+  takes a one-line reason (10 to 300 characters), kept in `prod_ships.reason` and passed to
+  ship.yml. PASS and PARTLY ship with one press. The hotfix lane is unchanged.
+
 ## For Muse: signing in to staging
 
 Staging is `https://staging.stewardapp.dev`. Sign in as the Harborlight director,
