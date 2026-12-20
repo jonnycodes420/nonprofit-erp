@@ -21,7 +21,8 @@ change to reach screens without a mockup, so the rule went into CLAUDE.md (two s
    `checkLandscapes` (tests/lib/stockPhotosCheck.js, run by editor1 §9b) holds folder, licences and catalog together.
 4. **Change photo** (`POST /org/home-photo`, `requireAdmin`): the picker from Brand and photos. The button is drawn for admins only.
    The picker loads when pressed, so Home's first look carries none of it.
-5. **Editors fold the rail.** `StewardEditor` (every editor) calls `useEditorRail()` (`lib/editorRail.js`); App draws the rail folded
+5. **Editors fold the rail.** `StewardEditor` (every editor) says it is open with a `steward-editor` window event (a shared module
+   for it put one more chunk name in the entry, and page-budget's 32 KB main chunk went over); App draws the rail folded
    while one is open, keeps the person's toggle inside the editor for that visit unsaved, and gives back their saved choice on leaving.
    The page editor (`/portal-editor`) is a full screen of its own with no app rail.
 6. **The starter-words note's X** (`email-builder/StarterNote.jsx`): dismissal is kept in the browser per user and per template or

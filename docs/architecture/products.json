@@ -214,7 +214,6 @@
       "client/src/lib/domainError.js",
       "client/src/lib/downloadFile.js",
       "client/src/lib/downloadLater.js",
-      "client/src/lib/editorRail.js",
       "client/src/lib/entitlement.js",
       "client/src/lib/entryKey.js",
       "client/src/lib/errorCodes.js",
