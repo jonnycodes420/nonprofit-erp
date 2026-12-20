@@ -307,6 +307,8 @@ export const FIGURE_MODULES = {
   "shared/numbers/fiscalYear.js": "the org's fiscal year",
   "shared/numbers/fundBooks.js": "a fund's two numbers: gifts, and the books",
   "shared/numbers/fundCard.js": "a fund card's figure and its dialog's",
+  "shared/numbers/fundScope.js": "a fund figure's period words, and a fund's one display name",
+  "shared/numbers/txnScope.js": "Finance Transactions' scope sentence and its step to Posted and lifetime",
   "shared/numbers/fundGap.js": "why gifts on the books and transactions in differ",
   "shared/numbers/fundLines.js": "one gift split across funds",
   "shared/numbers/fundSplit.js": "what a person supports, restricted and unrestricted",

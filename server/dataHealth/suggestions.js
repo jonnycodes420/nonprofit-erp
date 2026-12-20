@@ -195,6 +195,8 @@ function countsOf(rows) {
   for (const r of rows) byKind[r.kind]++;
   return { total: rows.length, byKind };
 }
+// SCOPE-1 item 6 (wave 199: Data Health's headline 97 beside its "Every check" list's 261): what each counts.
+const MEASURE = "A suggestion is one fix Steward can propose for you to accept: merge a likely duplicate, write a name in the usual case, take off an email that bounced, add a ZIP, or find an address for someone who gives. The checks under Every check count every record each check finds, fixable or not, and one record can be in more than one check, so those counts are not added into this one.";
 function sentenceOf(rows, { forImport = false } = {}) {
   const n = rows.length;
   if (!n) return forImport ? "No suggestions for the people this file brought in." : "No suggestions: nothing Steward checks for needs a fix.";
@@ -235,4 +237,4 @@ function cleanEdit(kind, raw) {
   return { error: "That suggestion can't be edited here." };
 }
 
-module.exports = { KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit };
+module.exports = { MEASURE, KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit };

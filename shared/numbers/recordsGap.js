@@ -56,7 +56,8 @@ const countsSql = () => `WITH w AS (SELECT ${RECORDS.SINCE("?::text")} AS since)
                                 COUNT(*) FILTER (WHERE ${OLDER_GIVER("d")})::int AS older_givers,
                                 COUNT(*) FILTER (WHERE ${ERASED_GIVER("d")})::int AS erased_givers,
                                 COUNT(*) FILTER (WHERE ${ARCHIVED_GIVER("d")})::int AS archived_givers,
-                                COUNT(*) FILTER (WHERE ${UNMARKED_GIVER("d")})::int AS unmarked_givers
+                                COUNT(*) FILTER (WHERE ${UNMARKED_GIVER("d")})::int AS unmarked_givers,
+                                COUNT(*) FILTER (WHERE ${EVERYONE("d")})::int AS everyone
                            FROM donors d CROSS JOIN w WHERE d.org_id = ? AND d.deleted_at IS NULL`;
 
 const n = x => Number(x) || 0;
@@ -65,6 +66,7 @@ function gapOf(row) {
   const g = { records: n(row && row.records), donorsTab: n(row && row.donors_tab), markedNoGift: n(row && row.marked_no_gift),
     olderGivers: n(row && row.older_givers),
     erasedGivers: n(row && row.erased_givers), archivedGivers: n(row && row.archived_givers), unmarkedGivers: n(row && row.unmarked_givers) };
+  g.everyone = n(row && row.everyone);   // SCOPE-1 item 6: Everyone, said beside the two
   g.giftNotMarked = g.erasedGivers + g.archivedGivers + g.unmarkedGivers;
   g.foots = g.records + g.markedNoGift + g.olderGivers - g.giftNotMarked === g.donorsTab;
   return g;
@@ -87,6 +89,12 @@ function gapSentence(g = {}) {
   return `Records ${fmt(g.records)}, ${parts.join(", ")}, is the Donors tab's ${fmt(g.donorsTab)}.`;
 }
 
+// SCOPE-1 item 6 (wave 212: Billing's "1,539 records" is "neither Donors nor Everyone"): what Records counts, against
+// both lists by name, in one sentence.
+function measureSentence(g = {}) {
+  return `Records counts the people and organizations with a gift in the last 24 months: ${fmt(g.records)}. It is not the Donors tab (${fmt(g.donorsTab)}, everyone who has given, in any year) and not Everyone (${fmt(g.everyone)}, every person on file, given or not).`;
+}
+
 // Rows for the figure drawer: the people on the Donors tab with no gift row (imported history only).
 function markedNoGiftRowsSql(orgId) {
   return {
@@ -99,5 +107,5 @@ function markedNoGiftRowsSql(orgId) {
 }
 
 module.exports = { MARKED_NO_GIFT, OLDER_GIVER, GIFT_NOT_MARKED, ERASED_GIVER, ARCHIVED_GIVER, UNMARKED_GIVER, ON_DONORS_TAB, HAS_GIFT_ROW,
-  countsSql, gapOf, gapSentence, markedNoGiftRowsSql,
+  countsSql, gapOf, gapSentence, measureSentence, markedNoGiftRowsSql,
   MARKED_NO_GIFT_SENTENCE: "People whose giving came in as an imported history total, with no gift row in Steward. The Donors tab counts them, because they have given; Billing's Records does not, because a record is a person or organization with a gift in the last 24 months." };

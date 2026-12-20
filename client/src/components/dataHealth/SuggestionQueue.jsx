@@ -100,6 +100,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
           <div style={{ flex: "1 1 260px", minWidth: 0 }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{data.total === 1 ? "Suggestion" : "Suggestions"}{data.import ? ` for ${data.import.name}` : ""}</div>
             <div data-testid="dhq-sentence" style={{ fontSize: 13, color: T.ink3, marginTop: 2 }}>{data.sentence} Nothing changes until you accept it.</div>
+            {data.measure && <div data-testid="dhq-measure" style={{ fontSize: 12, color: T.ink3, marginTop: 4, lineHeight: 1.5, maxWidth: 720 }}>{data.measure}</div>}
           </div>
           {data.import && <button type="button" data-testid="dhq-all-people" onClick={onClearImport} style={btn(false)}>Show everyone's</button>}
         </div>

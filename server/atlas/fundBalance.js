@@ -88,23 +88,23 @@ async function run(st, { get, query, orgId }) {
   if (st.which === "spent") {
     const { org, today } = await orgRow(query, orgId), fy = require("../../shared/numbers/fiscalYear").fiscalYearToDate(org);
     const cents = st.thisYear ? await FC.moneyOut(query, orgId, { from: fy.from, to: today, fundId: st.id || null }) : f ? f.outCents : b.total.outCents;
-    const when = st.thisYear ? `this fiscal year, ${require("../../shared/numbers/orgTime").formatCivil(fy.from)} to today` : "in every year", who = f ? f.name : "Your funds together";
+    const when = st.thisYear ? `this fiscal year, ${require("../../shared/numbers/orgTime").formatCivil(fy.from)} to today` : "in every year", who = f ? (f.displayName || f.name) : "Your funds together";
     return { line: `${who} ${f ? "has" : "have"} ${usd(cents)} of money out on the books, ${when}. That is every expense recorded on ${f ? "the fund" : "a fund"} in Finance.`, link, answer: figure("Money out", cents, "Every expense recorded on the fund in Finance.") };
   }
   if (st.which === "waiting") {
     const w = f ? f.waiting : null;
     if (!w) return null;
-    return { line: w.count || w.cents ? `${n(w.count)} ${w.count === 1 ? "gift is" : "gifts are"} waiting to post to ${f.name} (${usd(w.cents)}). ${b.definitions.waiting}` : `Nothing is waiting to post to ${f.name}.`, link, answer: { type: "figure", topic: "fund_balance", definition: b.definitions.waiting, parts: [{ label: `Waiting to post to ${f.name}`, cents: w.cents, count: w.count, source: w.source }] } };
+    return { line: w.count || w.cents ? `${n(w.count)} ${w.count === 1 ? "gift is" : "gifts are"} waiting to post to ${(f.displayName || f.name)} (${usd(w.cents)}). ${b.definitions.waiting}` : `Nothing is waiting to post to ${(f.displayName || f.name)}.`, link, answer: { type: "figure", topic: "fund_balance", definition: b.definitions.waiting, parts: [{ label: `Waiting to post to ${(f.displayName || f.name)}`, cents: w.cents, count: w.count, source: w.source }] } };
   }
   const scope = (i, o) => `on the books, every year: posted gifts and other income (${usd(i)}) less money out (${usd(o)})`;
   const whose = "It is the figure Finance > Funds shows, not your bank's.";
-  if (f) return { line: `The balance of ${f.name} is ${usd(f.balanceCents)} ${scope(f.inCents, f.inCents - f.balanceCents)}. ${whose}${waitingLine(f.waiting, "it")}`, link,
-    answer: figure(`${f.name}, balance on the books`, f.balanceCents, b.definitions.balance) };
+  if (f) return { line: `The balance of ${(f.displayName || f.name)} is ${usd(f.balanceCents)} ${scope(f.inCents, f.inCents - f.balanceCents)}. ${whose}${waitingLine(f.waiting, "it")}`, link,
+    answer: figure(`${(f.displayName || f.name)}, balance on the books`, f.balanceCents, b.definitions.balance) };
   const T = b.total, some = (b.funds || []).filter(x => x.balanceCents).sort((x, y) => y.balanceCents - x.balanceCents);
   if (!(b.funds || []).length) return { line: "There are no funds yet, so there is no fund balance. Finance > Funds is where you add one.", link };
-  const each = some.slice(0, 5).map(x => `${x.name} ${usd(x.balanceCents)}`).join("; ");
+  const each = some.slice(0, 5).map(x => `${x.displayName || x.name} ${usd(x.balanceCents)}`).join("; ");
   return { line: `All ${n(b.funds.length)} funds together hold ${usd(T.balanceCents)} ${scope(T.inCents, T.outCents)}.${each ? ` By fund: ${each}${some.length > 5 ? `; and ${n(some.length - 5)} more` : ""}.` : ""} ${whose}${waitingLine(T.waiting, "them")}`, link,
-    answer: figure("All funds, balance on the books", T.balanceCents, b.definitions.balance, some.slice(0, 5).map(x => ({ label: x.name, cents: x.balanceCents }))) };
+    answer: figure("All funds, balance on the books", T.balanceCents, b.definitions.balance, some.slice(0, 5).map(x => ({ label: x.displayName || x.name, cents: x.balanceCents }))) };
 }
 
 module.exports = { read, run };

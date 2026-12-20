@@ -55,6 +55,21 @@ function weekStartOf(day) {
 // `personOf` maps a record id to the person it is (records sharing an email are one person: an import that made four
 // copies of one donor is one slot, not four). A person with several moves gets one slot, the first in deck order,
 // and the other moves' reasons ride inside it (`also`).
+// SCOPE-1 item 5 (waves 143 to 162: "The five are the walker's own portfolio, and the heading 'Ranked by the dollars at
+// stake' never states that scope"). The heading says whose people the five are: hers (the Mine tab in Donors), hers
+// and then the organization's, or the organization's. `mine` a Set of the Mine tab's ids.
+function whose(five, mine) {
+  const ids = r => [r.donorId, r.donor_id, ...(r.ids || [])].filter(Boolean);
+  const own = (five || []).filter(r => mine && ids(r).some(id => mine.has(id))).length;
+  const all = (five || []).length;
+  for (const r of five || []) r.yours = !!(mine && ids(r).some(id => mine.has(id)));
+  const heading = !all ? "" : own === all ? "Your people, ranked by the dollars at stake"
+    : own ? "Your people first, then the organization's, ranked by the dollars at stake"
+      : "The organization's people, ranked by the dollars at stake";
+  return { heading, yours: own, headingSentence: `Your people are the ${MINE_WORDS}. ${own === all ? `All ${all}` : `${own} of these ${all}`} ${own === 1 ? "is" : "are"} yours.` };
+}
+const MINE_WORDS = "people on your Mine tab in Donors, everyone there assigned to you";
+
 function rankMoves(deck, units = [], owned = new Set(), personOf = new Map()) {
   const byId = new Map();
   for (const u of units || []) for (const id of u.ids || []) byId.set(id, u);
@@ -131,7 +146,9 @@ const tabOfMove = (deck, m) => ((deck.tabs || []).find(t => (t.moves || []).incl
 function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor }) {
   // NUMBERS-13 item 4: Reopen on the five and on the moves browser (server/insights/reopenMoves.js).
   require("./reopenMoves").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, weekStartOf, asOfFor });
-  const own = async (orgId, userId) => new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, userId])).map(r => r.id));
+  // SCOPE-1 item 5: "yours" is the Mine tab in Donors, person for person (listPins.js mineIds, FIX-72's one definition).
+  const own = async req => (await require("../donors/listPins").mineIds(req).catch(() => null))
+    || new Set((await query(`SELECT id FROM donors WHERE org_id=? AND assigned_to=? AND deleted_at IS NULL AND erased_at IS NULL`, [req.user.orgId, req.user.userId])).map(r => r.id));
   const stored = (orgId, userId, weekOf) => query(`SELECT id, donor_id, rank, move, state, outcome, called_on::text AS called_on, replaced_by FROM home_week_five
       WHERE org_id=? AND user_id=? AND week_of=?
         AND NOT EXISTS (SELECT 1 FROM donors e WHERE e.id = home_week_five.donor_id AND e.org_id = home_week_five.org_id AND e.erased_at IS NOT NULL)   -- SAFE-7 item 5
@@ -148,8 +165,9 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   async function context(req) {
     const d = await deckFor(req);
     if (d.preparing) return { ...d, ranked: [] };
-    const ranked = rankMoves(d.deck, d.units, await own(req.user.orgId, req.user.userId), await personOf(req.user.orgId, d.deck));
-    return { ...d, ranked, weekOf: weekStartOf(d.asOf) };
+    const mine = await own(req);
+    const ranked = rankMoves(d.deck, d.units, mine, await personOf(req.user.orgId, d.deck));
+    return { ...d, ranked, mine, weekOf: weekStartOf(d.asOf) };
   }
 
   // What makes a person done this week, read once for a set of people (never a statement per person).
@@ -218,6 +236,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     return {
       // HONEST-8 item 6: the five are the open five; a Done is replaced and listed under Done this week, counted on its own.
       asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: five, done, shown: Math.min(FIVE, open.length),
+      ...whose(five, ctx.mine),   // SCOPE-1 item 5: whose people the five are, said in the heading
       counter: `${Math.min(FIVE, open.length)} to reach · ${done.length} done this week`,
       topUp: !preview && open.length < FIVE && unreplaced > 0 && ctx.ranked.some(c => !inWeek.has(c.lead)),
       allDone: open.length === 0 && done.length > 0,

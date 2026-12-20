@@ -168,7 +168,7 @@ function mount(ctx) {
     // NUMBERS-11 item 3: each group is offered once as a merge, with the fund to keep (the one most gifts name,
     // then the oldest) and the ones to fold into it; the merge itself waits for her preview and confirm.
     const rows = await query(
-      `SELECT f.id, f.name, f.restricted, (SELECT COUNT(*) FROM gifts g WHERE g.org_id = f.org_id AND g.fund_id = f.id)::int AS gifts
+      `SELECT f.id, f.name, f.restricted, f.description, (SELECT COUNT(*) FROM gifts g WHERE g.org_id = f.org_id AND g.fund_id = f.id)::int AS gifts
          FROM fin_funds f WHERE f.org_id = ? AND f.retired_at IS NULL ORDER BY f.created_at, f.id`, [req.user.orgId]);
     const by = new Map();
     for (const r of rows) { const k = fundKey(r.name); if (!k) continue; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
@@ -177,6 +177,16 @@ function mount(ctx) {
       return { funds: g, keeperId: keeper.id, mergeIds: g.filter(f => f.id !== keeper.id).map(f => f.id),
         sentence: `${[...new Set(g.map(f => `"${f.name}"`))].join(" and ")} look like one fund${new Set(g.map(f => f.name)).size < g.length ? " (two of them share a name)" : ""}.` };
     });
+    // SCOPE-1 item 3: an imported code that is short for another fund's name ("GEN" for "General Operating") is offered
+    // too, keeping the named fund. Only offered: the preview says what moves, and she confirms (shared/numbers/fundScope.js).
+    const FS = require("../../shared/numbers/fundScope");
+    const grouped = new Set(groups.flatMap(g => g.funds.map(f => f.id)));
+    for (const c of rows.filter(r => FS.isImportedCode(r) && !grouped.has(r.id))) {
+      const named = rows.filter(r => r.id !== c.id && !FS.isImportedCode(r) && !!r.restricted === !!c.restricted && FS.codeFor(c.name, r.name));
+      if (named.length !== 1) continue;   // short for one fund only; two candidates is a guess
+      groups.push({ funds: [named[0], c], keeperId: named[0].id, mergeIds: [c.id], code: true,
+        sentence: `"${FS.displayName(c)}" looks like short for "${named[0].name}". Merge it to call it one fund.` });
+    }
     res.json({ groups, definition: "Two funds are one fund in other words when their names match after case, spacing, punctuation, a plural \"s\" and the words \"Fund\" and \"Operating\" are set aside." });
   }));
 
