@@ -18,7 +18,7 @@
 import {
   House, ListChecks, Users, Route, Mail, HandCoins, CalendarDays, FileText,
   HandHelping, Wallet, BarChart3, Sparkles, Settings as SettingsGear, PanelsTopLeft, Group,
-  Gavel, Flag, IdCard, CalendarRange, Gem, LayoutTemplate,
+  Gavel, Flag, IdCard, CalendarRange, Gem,
 } from "lucide-react";
 
 const ICONS = {
@@ -42,7 +42,6 @@ const ICONS = {
   memberships: IdCard,
   calendar: CalendarRange,
   majorgifts: Gem,   // ASKS-1
-  publicpages: LayoutTemplate,   // DONOR-1
 };
 
 // 20px and stroke 1.75 everywhere. `aria-hidden` because the button beside it

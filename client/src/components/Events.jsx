@@ -5,7 +5,8 @@ import { apiFetch } from "../api";
 import { sayOnScreen } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { SkeletonBar } from "./Skeleton";
 import { usePeoplePicker } from "../lib/people";
-import { T, interactive, fmtFull, fmtTotal, SC, Pill, Card, PageTitle, Modal, stageName } from "./shared";
+import { T, interactive, fmtFull, fmtTotal, SC, Pill, Card, Modal, stageName } from "./shared";
+import EventsHero from "./events/EventsHero";
 import { errorMessage } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
 import { RecordLink, useUrlWriter } from "./RecordLink";
@@ -1946,7 +1947,7 @@ export function Events({ data, isReadOnly }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <PageTitle main="Your" accent="events." />
+      <EventsHero events={events} today={today} onOpen={evt => setSelectedId(evt.id)} />
 
       {/* Stats strip. SWEEP-4: each number says what it counts (a sentence on
           its "?"), in sentence case, and an average with nothing to average is

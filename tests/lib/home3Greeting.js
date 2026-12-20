@@ -51,14 +51,14 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
       const day = root.querySelector(".home-day");
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.textContent.trim() && n.parentElement.offsetParent !== null ? 1 : 3 });
       const firstText = walker.nextNode();
-      const head = day && day.closest(".home-head-wide, .home-head-narrow");
+      const head = day && day.closest('[data-testid="home-greeting"]');   // COMMS-4: the greeting is the photo hero, its title the heading and the day its first line
       const after = sel => [...root.querySelectorAll(sel)].every(el => day && (day.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
-      return { root: true, day: !!day && day.tagName, first: firstText ? firstText.textContent.trim().slice(0, 60) : null,
+      return { root: true, day: !!(head && head.querySelector("h1")) && "H1", first: firstText ? firstText.textContent.trim().slice(0, 60) : null,
         firstInHead: !!(firstText && head && head.contains(firstText.parentElement)),
         greet: /Good (morning|afternoon|evening)/.test(head ? head.textContent : ""), behind: day ? /behind/i.test(day.parentElement.innerText) : null, paceEl: root.querySelectorAll('[data-testid="home-pace"]').length,
         afterIt: after('[data-testid="home-moves"], [data-testid="home-setup-line"], [data-testid="ladder-strip"], .home-rail, .home-block') };
     });
-    ok(`§home-3 Home ${what} at ${vp.width}: the greeting is first, the date is its heading, everything else follows`,
+    ok(`§home-3 Home ${what} at ${vp.width}: the greeting is first and the heading, the date under it, everything else follows`,
        r.root && r.firstInHead && r.greet && r.day === "H1" && r.afterIt, r);
     // HOME-4: the rail draws whole (Today with no zeros, at most three calls,
     // To confirm in one line), the deck's extras are chips hidden at zero, no

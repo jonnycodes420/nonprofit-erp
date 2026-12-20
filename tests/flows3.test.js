@@ -234,7 +234,7 @@ const runVolunteers = () => require("./lib/flows3Volunteers")().catch(e => ok("v
       /\$100/.test(say) && /for General Operating/.test(say) && !/Endowment/.test(say), { say });
 
     // §4 · the campaign editor previews a contact who never gave
-    await open(`/app/communications`);
+    await open(`/app/communications?subtab=sending`);
     await page.getByRole("button", { name: "New campaign" }).first().click();
     await page.locator('[data-testid="campaign-gallery"]').waitFor({ timeout: 15000 });
     await page.locator('[data-testid="campaign-gallery"] :text("General appeal")').first().click();

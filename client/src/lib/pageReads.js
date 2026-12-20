@@ -32,8 +32,8 @@ export const PAGE_READS = [
   // Paths that carry a year the page works out itself (Finance's transactions,
   // Events' year figures) are left to the page.
   [/^\/app\/events\/?$/, search => (new URLSearchParams(search).get("event") ? null : ["/atlas/notes?place=event", "/events"])],
-  [/^\/app\/communications\/?$/, () => ["/atlas/notes?place=communications", "/sequences/builder", "/me", "/communications/hub",
-    "/org/sending-domain", "/campaigns/templates", "/campaigns", "/campaigns/sent"]],
+  // COMMS-4: it opens on Everything you've made; a tab or a campaign named in the address reads its own.
+  [/^\/app\/communications\/?$/, search => ["/atlas/notes?place=communications", "/org/hero", "/public-pages/brand", ...(search ? [] : ["/public-pages", "/communications/made"])]],
   [/^\/app\/finance\/?$/, () => ["/finance/accounts", "/finance/funds", "/finance/summary?yearMode=fiscal", "/finance/overview", "/finance/ledger-post", "/qbo/morning"]],   // not /finance/stripe-summary: it asks Stripe
   // DONOR-2: Volunteers' list view (the people part, the page it opens on): its two page cards and the list's first reads.
   [/^\/app\/volunteers\/?$/, search => (["slot", "group", "subtab", "volunteer"].some(k => new URLSearchParams(search).get(k)) ? null

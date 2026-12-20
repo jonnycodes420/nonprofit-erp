@@ -105,6 +105,9 @@ export const T = {
   accentSlate: "#3f5c8a",
   accentPlum:  "#6b3f8a",
   accentOchre: "#8a5a1f",
+  // COMMS-4: Scheduled's fill (espresso), and the one gradient over every hero photo (PhotoHero.jsx).
+  espresso:   "#3e2a1e",
+  heroInk:    "linear-gradient(90deg,rgba(15,26,18,0.82) 0%,rgba(15,26,18,0.6) 45%,rgba(15,26,18,0.12) 100%),linear-gradient(0deg,rgba(15,26,18,0.72) 0%,rgba(15,26,18,0) 75%)",
   // Surfaces
   white:      "#ffffff",
   shadow:     "0 1px 3px rgba(10,10,10,0.08), 0 4px 16px rgba(10,10,10,0.06)",

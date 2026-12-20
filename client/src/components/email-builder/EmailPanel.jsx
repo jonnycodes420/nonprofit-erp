@@ -132,7 +132,7 @@ export function ThisEmail({ look, lookFrom, onLook, pages, button, onButtonPage,
             <option value="">{button.url ? "The address typed on the button" : "Your main giving page"}</option>
             {live.map(p => <option key={p.id} value={p.id}>{p.title}{p.status && p.status !== "published" ? ` (${p.status})` : ""}</option>)}
           </select>
-          {!live.length && <div style={{ ...paneNote, marginTop: 6 }}>Your giving pages show here once one is made in Public pages.</div>}
+          {!live.length && <div style={{ ...paneNote, marginTop: 6 }}>Your giving pages show here once one is made in Communications.</div>}
           {pageNow && <div style={{ ...paneNote, marginTop: 6 }}>The {pageNow.title} page. If its address changes, the button follows it.</div>}
         </>}
 

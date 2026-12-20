@@ -71,7 +71,8 @@ function TurnOnDialog({ t, onClose, onDone }) {
 
 // One email's row: name, sentence, switch, and a small state line. `compact`
 // is the editor's one line under its section.
-export function MailTypeSwitch({ typeKey, from = "settings", compact = false, onPreview }) {
+// COMMS-4: `bare` is the switch alone (Sent for you, every time draws its own card), through this same gate.
+export function MailTypeSwitch({ typeKey, from = "settings", compact = false, bare = false, onPreview }) {
   const { page, types } = useMailTypes();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -92,6 +93,10 @@ export function MailTypeSwitch({ typeKey, from = "settings", compact = false, on
   const line = compact
     ? (waiting ? `${t.name}: off, because email is off for your organization.` : t.on ? `${t.name}: on, ${t.whoGetsIt.toLowerCase()}.` : t.offLine)
     : null;
+  const sw = <Switch on={t.on && !waiting} disabled={!can || busy || waiting} onClick={flip} label={t.name} testid={`mail-type-switch-${t.key}`} />;
+  const ask = asking && <TurnOnDialog t={t} onClose={() => setAsking(false)}
+    onDone={async who => { await setMailType(t.key, true, who, from); setAsking(false); }} />;
+  if (bare) return <span data-testid={`mail-type-${t.key}`} data-on={t.on && !waiting ? "1" : "0"} style={{ flex: "0 0 auto" }}>{sw}{ask}</span>;
   return (
     <div data-testid={`mail-type-${t.key}`} data-on={t.on && !waiting ? "1" : "0"} style={{ display: "flex", gap: compact ? 12 : 14, alignItems: compact ? "center" : "flex-start", padding: compact ? "4px 0" : "14px 0", borderTop: compact ? "none" : "1px solid " + T.bg2 }}>
       <div style={{ flex: compact ? "0 1 auto" : "1 1 auto", minWidth: 0 }}>
@@ -107,9 +112,8 @@ export function MailTypeSwitch({ typeKey, from = "settings", compact = false, on
             </>}
       </div>
       {waiting && can && !compact && <button type="button" style={{ ...linkBtn, fontSize: 12, whiteSpace: "nowrap" }} data-testid={`mail-type-clear-${t.key}`} onClick={flip}>Don't start it</button>}
-      <Switch on={t.on && !waiting} disabled={!can || busy || waiting} onClick={flip} label={t.name} testid={`mail-type-switch-${t.key}`} />
-      {asking && <TurnOnDialog t={t} onClose={() => setAsking(false)}
-        onDone={async who => { await setMailType(t.key, true, who, from); setAsking(false); }} />}
+      {sw}
+      {ask}
     </div>
   );
 }

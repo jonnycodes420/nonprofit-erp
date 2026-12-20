@@ -3,7 +3,7 @@ import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
-import { fmtInZone } from "../EditHistory";
+import { fmtInZone } from "../RecordHistory";
 import { tabHref } from "../../lib/appUrls";
 import { RecordLink } from "../RecordLink";
 import DateInput from "../inputs/LazyDateInput";

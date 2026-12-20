@@ -1205,8 +1205,6 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     }
     return out.sort((x,y)=>x.at-y.at||String(x.name).localeCompare(String(y.name)));
   },[birthdayPeople]);
-  const railRow=HL.railRow();
-  const railBack=HL.railBack({ setRailView });
   // HOME-4 — the rail's reads (the calls, the goal, To confirm, the email
   // line) and the ones Home already makes for it (follow-ups, tasks due, cards
   // failed, setup). The rail draws once all of them have settled. Each Today
@@ -1250,7 +1248,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       const L=railListFor(railView.key);
       return (
         <div>
-          {HL.railListView({ L, railBack, railRow, sSerif })}
+          {HL.railView({ L, setRailView, sSerif })}
         </div>
       );
     }
@@ -1263,7 +1261,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       // "Lifetime giving $0" — found by looking at it, not by a test.
       const lifetime=d?(parseFloat(d.total)||0):null;
       return (
-        HL.railDonorView({ d, isReadOnly, lifetime, name, onNavigate, railBack, railView, setConvoFor, th })
+        HL.railView({ d, isReadOnly, lifetime, name, onNavigate, railView, setRailView, setConvoFor, th })
       );
     }
     // HOME-4 — THE RAIL, CALM. Setup (mid-way), Today as one card with no
@@ -1351,6 +1349,8 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const homeHead=FL.homeHead({ scoped:scopedHome, onMovesSettled, onWeekData:setWeekData, agentDaily, cancelEdit, data, editMode, enterEdit, firstName, greeting, homeDay, isReadOnly, layout, loadThreads, noDonorsYet, onNavigate, resetLayout, sampleStatus, saveEdit, setupFirst, surface, threadScope, todayLongStr, todayStr });
   return(
     <div className="dash-root dash-bleed" style={{background:surface==="home"?T.ground:T.bgDeep,margin:"-20px -24px -28px -24px",padding:"20px 24px 28px 24px",display:"flex",flexDirection:"column",gap:16,minHeight:"calc(100vh - 92px)"}}>
+      {/* COMMS-4: Home opens as every hub does, with the org's photo; it runs the width of the screen, above the column. */}
+      {surface==="home"&&<HW.HomeHero greeting={greeting} firstName={firstName} day={todayLongStr} orgName={data.org?.name} scoped={scopedHome} editMode={editMode} enterEdit={enterEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} resetLayout={resetLayout} layoutReady={layout!==undefined} wait={!scopedHome&&!railReady}/>}
       {/* BUILD-87 F.3.1 — ONE CONTENT COLUMN. Home was as wide as the window,
           which on a 27" monitor stretched a four-section morning screen across
           1800px and made every card look like a table. 1100px is the column.
@@ -1360,7 +1360,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
           which is the BUILD-22 trap the dash-root comment above guards against,
           and the reason nothing here gets a `fade-in`. The board keeps the full
           width: it is a grid of numbers, not a page of prose. */}
-      <div className="dash-col" style={{width:"100%",maxWidth:surface==="home"?1320:"none",margin:"0 auto",display:"flex",flexDirection:"column",gap:16}}>
+      <div className="dash-col" style={{width:"100%",maxWidth:surface==="home"?1152:"none",margin:"0 auto",display:"flex",flexDirection:"column",gap:16}}>
 
       {/* ── BUILD-89 — ONE PANEL, NOT A STACK OF TILES ────────────────────
           Home was eight floating cards on a cream field, and eight edges is

@@ -18,8 +18,8 @@
 //             the Thread sits under the Atlas box
 //   §rail     the rail is "Your portfolio" with the API's own figures, the
 //             top five each opening their profile; the empty one its sentence
-//   §head     the date is the headline, the greeting its own line under it,
-//             the org's name small under the greeting
+//   §head     the greeting is the headline (COMMS-4: the photo hero's title), the day and
+//             the org's name one small line under it
 //   §button   their Donors list has no Export CSV button
 //   §same     an admin's Home has the shape it had on main (a snapshot taken
 //             from main's build: tests/fixtures/access3-admin-home.json)
@@ -156,14 +156,15 @@ async function expected() {
 // work column's blocks, the Ask rows' reserved heights, and the rail's cards.
 function adminShape() {
   const top = el => el ? Math.round(el.getBoundingClientRect().top) : null;
-  const org = document.querySelector('[data-testid="home-greeting"] span[title]');
-  const line = document.querySelector('[data-testid="home-greeting-line"]');
-  const h1 = document.querySelector("h1.home-day");
+  // COMMS-4: the greeting is the hero's title; the day and the org's name are one line under it.
+  const org = document.querySelector('[data-testid="home-greeting"] [data-testid="home-org-name"]');
+  const line = document.querySelector('h1[data-testid="home-greeting-line"]');
+  const day = document.querySelector('[data-testid="home-greeting"] .home-day');
   const rail = document.querySelector('[data-testid="home-rail"]');
   const tries = document.querySelector('[data-testid="ask-tries"]'), under = document.querySelector('[data-testid="ask-under"]');
   return {
-    orgAndGreetingOneRow: !!org && !!line && Math.abs(top(org) - top(line)) <= 4,
-    dateUnderGreeting: !!h1 && !!line && top(h1) > top(line),
+    dayAndOrgOneRow: !!org && !!day && Math.abs(top(org) - top(day)) <= 4,
+    dateUnderGreeting: !!day && !!line && top(day) > top(line),
     workBlocks: [...document.querySelectorAll(".home-shell-main > *")].map(e => e.className || e.tagName.toLowerCase()),
     askRows: { tries: tries ? Math.round(tries.getBoundingClientRect().height) : null, under: under ? Math.round(under.getBoundingClientRect().height) : null },
     moves: !!document.querySelector('[data-testid="home-moves"], .moves-deck, .moves-card'),
@@ -255,7 +256,7 @@ function adminShape() {
       let gap = 0, at = null, reach = leaves.length ? leaves[0].b : 0;
       for (const l of leaves) { if (l.t - reach > gap) { gap = l.t - reach; at = l.what; } reach = Math.max(reach, l.b); }
       const ask = document.querySelector("form.ask-hero-box"), threadHead = [...document.querySelectorAll(".home-shell-main *")].find(el => el.children.length === 0 && /^The Thread$/.test((el.textContent || "").trim()));
-      const h1 = document.querySelector("h1.home-day"), line = document.querySelector('[data-testid="home-greeting-line"]'), org = document.querySelector('[data-testid="home-org-name"]');
+      const h1 = document.querySelector('[data-testid="home-greeting"] .home-day'), line = document.querySelector('[data-testid="home-greeting-line"]'), org = document.querySelector('[data-testid="home-org-name"]');
       const card = document.querySelector('[data-testid="home-portfolio"]');
       const rail = document.querySelector('[data-testid="home-rail"]');
       return { gap, at, askToThread: ask && threadHead ? Math.round(box(threadHead).top - box(ask).bottom) : null,
@@ -275,8 +276,8 @@ function adminShape() {
     ok("§rail the top five by this year's giving, in order", JSON.stringify(m.topLinks.map(x => x.split("\n")[0])) === JSON.stringify(want.top.map(t => t.name)), { got: m.topLinks, want: want.top.map(t => t.name) });
     ok("§rail the next touches show with their dates", next.every(n => cardText.includes(n.label)), cardText);
     ok("§rail nobody outside their portfolio is on Home", !leaked(cardText).length, leaked(cardText));
-    ok("§head the date is the headline, the greeting its own line under it, the org's name small under that",
-      m.h1 && m.line && m.org && m.line.t >= m.h1.b - 1 && m.org.t >= m.line.b - 1 && m.org.size < m.line.size + 0.01 && m.org.size <= 13 && /Sam$/.test(m.line.text) && m.org.text === "Zzwren Valley Arts Trust", m);
+    ok("§head the greeting is the headline, the day and the org's name one small line under it",
+      m.h1 && m.line && m.org && m.h1.t >= m.line.b - 1 && Math.abs(m.org.t - m.h1.t) <= 4 && m.org.size < m.line.size && /Sam$/.test(m.line.text) && /Zzwren Valley Arts Trust$/.test(m.org.text), m);
     // The top five open their profiles.
     await page.locator('[data-testid="portfolio-top"] button').first().click().catch(() => {});
     await page.waitForTimeout(1500);

@@ -49,9 +49,8 @@ const TABS=[
   {id:"auctions",label:"Auctions",icon:"◇"},
   {id:"p2p",label:"Peer-to-peer",icon:"⇆"},
   {id:"memberships",label:"Memberships",icon:"◑"},
-  // DONOR-1: every public page an org runs (giving, membership, volunteers,
-  // events, peer to peer), the templates and the brand they wear.
-  {id:"publicpages",label:"Public pages",icon:"▭"},
+  // COMMS-4: Public pages (DONOR-1) is part of Communications: every page and
+  // email an org makes, its templates, what is sending and the brand they wear.
   {id:"communications",label:"Communications",icon:"◑"},
   {id:"portal",label:"Donor Portal",icon:"◫"},
   {id:"tasks",label:"Tasks",icon:"◻"},
@@ -73,14 +72,14 @@ const TABS=[
 const BOTTOM_TABS=[
   {id:"dashboard",label:"Home",icon:"◉"},
   {id:"donors",label:"Donors",icon:"♦"},
-  {id:"fundraising",label:"Fundraising",icon:"↗"},
+  {id:"communications",label:"Communications",icon:"◑"},   // COMMS-4: the approved phone bar
   {id:"tasks",label:"Tasks",icon:"◻"},
 ];
 const MORE_TABS=[
+  {id:"fundraising",label:"Fundraising",icon:"↗"},
   {id:"grants",label:"Grants",icon:"◉"},
   {id:"journeys",label:"Journeys",icon:"⇢"},
   {id:"groups",label:"Groups",icon:"◌"},
-  {id:"communications",label:"Communications",icon:"◑"},
   {id:"portal",label:"Donor Portal",icon:"◫"},
   {id:"volunteers",label:"Volunteers",icon:"◎"},
   {id:"reports",label:"Reports",icon:"▤"},
@@ -141,8 +140,8 @@ const ADDRESS_ALIASES={
   billing:{tab:"settings",opts:{section:"billing"}},   // TRUST-3 item 1
   plan:{tab:"settings",opts:{section:"billing"}},
 };
-// Ids navigateTo turns into a tab of its own (App.jsx): the Pipeline, Dashboards, the Agent page.
-const ROUTED_IDS=["pipeline","board","agent","workflows"];
+// Ids navigateTo turns into a tab of its own (App.jsx): the Pipeline, Dashboards, the Agent page, and Public pages (COMMS-4; its ?view= and ?page= are read in appUrls.js).
+const ROUTED_IDS=["pipeline","board","agent","workflows","publicpages"];
 // Every id an /app/<id> address may carry and still open a screen.
 const knownTabId=t=>TABS.some(x=>x.id===t)||!!FR_PART_TABS[t]||ROUTED_IDS.includes(t);
 // Every /app/* address, for the smoke walk's direct loads and the route map (each one must render).

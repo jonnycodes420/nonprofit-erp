@@ -42,6 +42,9 @@ export const SURFACES = [
   { name: "donors.officers", file: "components/Donors.jsx", read: "Team: each owner's people and dollars", shows: ["donors", "gifts"] },
   { name: "people.by-id", file: "lib/people.js", read: "Home's rail person view (Lifetime, Last gift), Finance names, the hand-picked audience", shows: ["donors", "gifts", "interactions"] },
   { name: "comms.overview", file: "components/Communications.jsx", read: "Overview: Recent sends, emails sent, who you can reach", shows: ["campaigns", "donors"] },
+  { name: "comms.sending", file: "components/Communications.jsx", read: "Sending: the last campaign's result, who hasn't heard since, each row's people, gave and raised, and this month's automatic emails", shows: ["campaigns", "gifts", "donors"] },   // COMMS-4
+  { name: "campaign.briefing", file: "components/communications/SendingPanel.jsx", read: "A campaign's briefing: raised so far toward its goal", shows: ["campaigns", "gifts"] },
+  { name: "comms.draft-count", file: "components/communications/CommsHome.jsx", read: "Communications: how many drafts wait, on the Sending tab", shows: ["thank_you_drafts"] },
   { name: "email.sends-from", file: "components/email-builder/EmailPanel.jsx", read: "The email editor's Sends from: the org's sending address in its one sentence", shows: ["orgs"] },   // DONOR-3
   { name: "comms.campaigns", file: "components/Communications.jsx", read: "Campaigns list and its count", shows: ["campaigns"] },
   { name: "comms.sent", file: "components/Communications.jsx", read: "Sent list and its counts", shows: ["campaigns"] },

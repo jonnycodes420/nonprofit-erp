@@ -666,16 +666,16 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   });
 
   // ── §8 · OVERVIEW'S RECENT SENDS DROPS A DELETED CAMPAIGN ─────────────────
-  await open(`/app/communications`);
+  await open(`/app/communications?subtab=overview`);   // COMMS-4: it opens from the foot of Sending
   await noReload("§8", async () => {
     const recent = '[data-testid="comms-recent-sends"]';
     await page.locator(recent).getByText("Heron Autumn Letter").first().waitFor({ timeout: 20000 });
-    await page.locator("button:visible", { hasText: /^Campaigns/ }).first().click();
+    await page.locator('[data-testid="back-to-sending"]').click();
     const row = page.locator('[data-testid="camp-more"]').locator("xpath=ancestor::*[contains(., 'Heron Autumn Letter')][1]");
     await row.locator('[data-testid="camp-more"]').first().click({ timeout: 15000 });
     await page.locator('[data-testid="camp-delete"]').click();
     await page.getByRole("button", { name: "Delete campaign" }).click();
-    await page.locator("button:visible", { hasText: /^Overview$/ }).first().click();
+    await page.locator('[data-more="overview"]').click();
     const dropped = await until(() => { const el = document.querySelector('[data-testid="comms-recent-sends"]'); return el && !/Heron Autumn Letter/.test(el.innerText); });
     ok("§8 Overview's Recent sends no longer lists the deleted campaign, with no reload", dropped, await text(recent).then(t => t.slice(0, 200)));
   });

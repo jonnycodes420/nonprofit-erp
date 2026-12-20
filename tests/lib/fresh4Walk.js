@@ -186,7 +186,7 @@ async function walk(page, fx) {
   {
     const t0 = performance.now();
     await page.click("text=Home >> nth=0");
-    const hit = await page.waitForFunction(n => { const el = document.querySelector(".home-head-wide, .home-head-narrow"); return !!el && el.innerText.includes(n); }, fx.newOrgName, { timeout: 4000, polling: 50 })
+    const hit = await page.waitForFunction(n => { const el = document.querySelector('[data-testid="home-greeting"]'); return !!el && el.innerText.includes(n); }, fx.newOrgName, { timeout: 4000, polling: 50 })
       .then(() => performance.now() - t0).catch(() => null);
     results.push({ label: "org rename → Home's greeting says the new name", ok: hit != null && hit <= SEEN_MS, ms: hit, why: hit == null ? "Home still says the old name" : "" });
   }
@@ -202,8 +202,7 @@ async function templateInvite(page, fx, { api, tok }) {
   page.on("response", async r => { if (r.request().method() === "POST" && /\/email-templates$/.test(new URL(r.url()).pathname)) { try { const b = await r.json(); id = (b.template && b.template.id) || id; } catch { /* not json */ } } });
   const step = async (name, fn) => { try { await fn(); out.steps.push(name); } catch (e) { out.steps.push(name + ": " + e.message.split("\n")[0].slice(0, 120)); } };
   const blocks = async () => { const l = await api("GET", "/email-templates", tok); const t = ((l.body && l.body.templates) || l.body || []).find(x => x.id === id) || {}; const d = t.draft && Array.isArray(t.draft.blocks) ? t.draft : t; return (d.blocks || []).map(b => b.type); };
-  await page.goto(fx.app + "/app/communications", { waitUntil: "networkidle", timeout: 60000 });
-  await step("Templates", () => page.click("text=Templates >> nth=0"));
+  await page.goto(fx.app + "/app/communications?subtab=saved", { waitUntil: "networkidle", timeout: 60000 });
   await step("Start from this", () => page.locator("text=First gift welcome").first().locator('xpath=ancestor::div[.//*[contains(text(),"Start from this")]][1]').locator("text=Start from this").first().click({ timeout: 10000 }));
   await page.waitForSelector('iframe[title="The email"]', { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(1000);

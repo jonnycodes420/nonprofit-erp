@@ -41,6 +41,10 @@
 // What makes §11 fail on main: tyAct offers no Undo; /unskip and /not-thanked are 404s; Home's cards
 // listen only for steward:home-cards, which nothing fires, so the Thank-yous count stays after Mark sent.
 // Planted (§7): taking the header line out of /opened turns §7 red.
+//
+//   COMMS-4 (§13-§15, in tests/lib/comms4Checks.js, extended here rather than a new suite): old addresses land on
+//   the right tab; a Live card's figure is the page's own and opens its rows; one switch of the two sends nothing.
+//
 // What makes it fail on main: no turnOn on the audience or hub (§1); the
 // setting's sentence says nothing about sending staying manual (§2); the
 // invite email carries no kind or org and the Resend route sends again with
@@ -466,6 +470,7 @@ async function comms3({ admin, staff }) {
     await oldDrafts();
     await dismissDrafts(tok);
     await comms3(tok);
+    await require("./lib/comms4Checks")();   // §13-§15
   } catch (e) { ok("the suite ran without throwing", false, e.stack || e.message); }
   finally { await wipe().catch(() => {}); await closeDb(); summary(); }
 })();
