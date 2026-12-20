@@ -194,6 +194,7 @@ async function build() {
     // Narrower than the card, or another balance: not answered with the every-year figure.
     for (const text of ["What was the General Operating fund balance in March 2024?", "What is the balance on Ida Fernleigh's pledge?", "What is our Stripe balance?", "How much did the General Operating fund raise this year?", "How does the General Operating balance compare with last year?"])
       ok(await FB.read(text, { query: async (s, p) => (await require("../db").query(s, p)), orgId: MID }) === null, `"${text}" is left to the others`);
+    for (const text of ["Give me the LYBUNT list.", "Who is LYBUNT?", "How many LYBUNT donors are in Lexington?", "How many donors are LYBUNT by calendar year?"]) ok(require("../server/atlas/lybuntAsk").read(text) === null, `"${text}" is left to the others`);
     // The agent: a compound question reads the tool, and a denial is sent back.
     const brief = "Give me a board briefing on our money: the year so far, and where the funds stand.";
     const gt = (topic, name = "") => use("ground_truth", { topic, from: "", to: "", amount: "", at_least: false, name });
