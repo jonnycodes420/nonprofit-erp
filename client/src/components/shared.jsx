@@ -431,7 +431,7 @@ export function GlobalStyles() {
     @media (max-height:860px){
       .app-sidebar .side-nav-btn,.app-sidebar button{padding-top:5px!important;padding-bottom:5px!important;font-size:13.5px!important;}
       #app-sidebar-nav{padding-top:4px!important;padding-bottom:4px!important;gap:0!important;}
-      #app-sidebar-nav .eyebrow{padding-top:6px!important;padding-bottom:1px!important;}
+      #app-sidebar-nav .eyebrow{padding-top:4px!important;padding-bottom:1px!important;}
     }
     @media (max-width:1365px){.dp2-body{--rail-w:320px;}}
     /* PROFILE-3 - THE PROFILE'S COLUMNS SCROLL ON THEIR OWN (above 768).

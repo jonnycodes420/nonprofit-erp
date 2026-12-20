@@ -199,11 +199,16 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: machine.cpu });
   let js = 0, bytes = 0, requests = 0;
   const done = [];   // PERF-2: [type, bytes, ms after navigation] for each response
+  // FIX-72b: the serif face (18 KB) is asked for when Home draws, and lands within some 20 ms of the moment the screen is
+  // ready, so it was in the count or out of it by luck (329 or 348 KB, the same build). The bar guards against a face
+  // fetched AHEAD of Home (SPLIT-6: 352), so a font asked for once Home's own code is in is Home's drawing, not counted.
+  const asked = new Map(); let homeCodeIn = Infinity;
   const types = new Map(), apiUrls = [], fail5xx = [], sent = [], scripts = [];   // PERF-5: every script URL the visit loaded
   // HOME-4: when each request to the API left, against the page's own clock.
   let navAt = null;
   cdp.on("Network.requestWillBeSent", e => {
     if (navAt == null && e.type === "Document") navAt = e.timestamp;
+    asked.set(e.requestId, { url: e.request.url, at: e.timestamp });
     if (e.request.url.startsWith(BASE) && navAt != null) sent.push({ url: e.request.url, method: e.request.method, at: Math.round((e.timestamp - navAt) * 1000) });
   });
   cdp.on("Network.responseReceived", e => {
@@ -216,7 +221,9 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
   });
   cdp.on("Network.loadingFinished", e => {
     requests++; bytes += e.encodedDataLength; if (types.get(e.requestId) === "Script") js += e.encodedDataLength;
-    if (navAt != null) done.push([types.get(e.requestId), e.encodedDataLength, (e.timestamp - navAt) * 1000]);
+    const q = asked.get(e.requestId) || {};
+    if (/\/assets\/Dashboard-[^/]*\.js/.test(q.url || "")) homeCodeIn = Math.min(homeCodeIn, e.timestamp);
+    if (navAt != null) done.push([types.get(e.requestId), e.encodedDataLength, (e.timestamp - navAt) * 1000, types.get(e.requestId) === "Font" && q.at > homeCodeIn]);
   });
   const errors = [];
   page.on("pageerror", e => errors.push(String(e.message || e)));
@@ -248,7 +255,7 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     // PERF-2: the JavaScript in by the time the screen was there, and any bundle asked for twice
     jsFirstKB: Math.round(done.filter(([t, , at]) => t === "Script" && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
     // PERF-3: every byte in by then: the document, scripts, styles, fonts and reads
-    firstKB: Math.round(done.filter(([, , at]) => r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
+    firstKB: Math.round(done.filter(([, , at, homeDrew]) => !homeDrew && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
     twice: sent.filter(x => x.method === "GET" && /\/home\/bundle\?/.test(x.url)).flatMap(x => new URL(x.url).searchParams.getAll("p")).filter((p, i, a) => a.indexOf(p) !== i),
   };
   out.usable = r.readyAt ? Math.max(out.readyAt, out.longEnd, out.lcp, Math.round(r.netQuiet || 0)) : 0;

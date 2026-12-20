@@ -40,3 +40,22 @@
 **What could have broken nearby:** every page's right margin (64px where it was 32, only where the Atlas button shows), the donor
 profile's right rail, an event's page, a grant's page, the photo at the top of Home and the hubs, a phone's last row, the Word copy
 of a letter, and /status on a day with a missed run.
+
+## The staging walk, 20 Dec (Harborlight read only, as Dana and as the officer; org_stagewalk for the template)
+
+Staging web and frontend on the merge, 15abb8afc.
+
+- **F2:** Mine is 717 on Home and on the tab as Dana, 385 and 385 as the officer, 86 and 86 in org_stagewalk. Dana's tasks: 2 today and 41 overdue
+  on the card and in Tasks. Harbor Run 2027 (Jan 30) is headed "So far" and says who came is counted from the day.
+- **F3:** /book says half an hour. /status says "about every 30 seconds" (it said 10), the Stripe guard "about every 10 minutes",
+  the giving sources "about every 6 hours", each from its own runs.
+- **F4:** PayPal > Connect opens on "It only reads: it never takes a payment, refunds one or moves money."
+- **F5:** the last of 55 templates opened its editor on one press (one unpublished draft left in org_stagewalk). Calendar Year and back:
+  the label changed within 30 ms. Board drew its cards and its figures on the first load.
+- **F6:** 17 screens, two people: nothing pressable passes under the Atlas button at 1440 or 1280, and the whole sidebar shows at 1440.
+- **Not walked on staging:** the printed letter (checked on a local PDF: a blue signature prints in ink) and Constant Contact's card after a
+  first read, which needs a connected account (the suite covers it).
+- **Three things the walk found, fixed in the follow-up (FIX-72b):** the profile's last tab read "Fil" at 1440, because the corner made that column
+  narrower; the sidebar was 6px too tall at 1280x800 under staging's banner; "Start a journey" on the profile was dark words on green.
+- **Left for the next brief:** on a new page in the Bold look, the editor's hint words ("A sentence or two about why this matters") are dark
+  on dark green. Donors never see them.
