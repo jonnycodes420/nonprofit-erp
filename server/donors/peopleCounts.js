@@ -90,6 +90,10 @@ function reengageRowsSql(orgId, today, visible) {
   return { sql, args: [...U.args, orgId, ...v.args, b.lapsedOnOrBefore, ...re.args] };
 }
 
+// SPEED-5: every table countsSql reads (its FROMs and JOINs, and the org's own row for today). The stored answer is kept
+// until one of these changes; a table this query gains belongs here too (tests/counts1.test.js holds the two together).
+const READS = ["orgs", "gifts", "donors.people", "pledges", "pledge_installments", "donor_relationships", "donor_rhythm", "donor_scores"];
+
 async function peopleCounts(orgId, visible) {
   const today = await DS.todayFor(orgId);
   const { sql, args } = countsSql(orgId, today, visible);
@@ -97,4 +101,4 @@ async function peopleCounts(orgId, visible) {
   return r;
 }
 
-module.exports = { peopleCounts, countsSql, reengageRowsSql };
+module.exports = { READS, peopleCounts, countsSql, reengageRowsSql };

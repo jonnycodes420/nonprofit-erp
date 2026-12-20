@@ -120,6 +120,13 @@ const DUE_NOW = c => (Number(c.today) || 0) + (Number(c.overdue) || 0);
   ok("§4 both notes are on the record, as notes (the Notes tab's rows)", ints.filter(i => i.type === "note").length === 2, ints.map(i => i.type));
 
   // ── §5 the other counts, and /donors/counts ─────────────────────────────
+  // SPEED-5: the stored answer is kept until a table it reads changes, so every table the SQL names is on its list.
+  // Planted: "gifts" taken off READS → red here, and the truth check (§6) reads a count from before a gift.
+  const PC = require("../server/donors/peopleCounts"), sqlOf = PC.countsSql("o", "2026-01-01", null).sql;
+  const ctes = new Set([...sqlOf.matchAll(/\b([a-z_]+) AS (?:NOT )?(?:MATERIALIZED )?\(/gi)].map(m => m[1].toLowerCase()));
+  const named = [...new Set([...sqlOf.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/gi)].map(m => m[1].toLowerCase()))].filter(t => !ctes.has(t) && !["lateral", "unnest"].includes(t));
+  const off = named.filter(t => !PC.READS.includes(t === "donors" ? "donors.people" : t));
+  ok("§5 every table /donors/counts reads is one that clears its stored answer", named.length >= 6 && off.length === 0, { named, off });
   const item3 = optional("./lib/counts1Item3");
   if (item3) { const fails = await item3.checkItem3({ token: tok, orgId: ORG, q }); ok("§5 events, volunteers, sequences, campaign audience, SYBUNT and lapsed agree", fails.length === 0, fails); }
   const perf = optional("./lib/counts1Perf");
@@ -127,6 +134,17 @@ const DUE_NOW = c => (Number(c.today) || 0) + (Number(c.overdue) || 0);
 
   // ── §6 TRUTH-1's key, with the counts pass ──────────────────────────────
   const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+  // SPEED-5: the counts are stored. A lapsed giver gives today, through the gift form, after the stored answer was read: the
+  // first look after the save is the key's. Planted: "gifts" off peopleCounts.READS → the lapsed count from before → red.
+  await person("lap", "Lorna Apsley");
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by) VALUES ($1,$2,$3,60,$4,'cash','system:test/counts1')`, [P("g_lap"), ORG, P("lap"), civilPlusDays(-800)]);
+  const c0 = (await api("GET", "/donors/counts", tok)).body, cs = await fetch(`${process.env.BASE || "http://localhost:5601"}/donors/counts`, { headers: { Authorization: `Bearer ${tok}` } });
+  const stored = cs.headers.get("x-org-summary") === "stored";
+  const gave = await api("POST", `/donors/${P("lap")}/gifts`, tok, { amount: 45, date: civilPlusDays(0), type: "cash", payment_method: "check" });
+  const c2 = (await api("GET", "/donors/counts", tok)).body;
+  const first = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "the first look after a gift", only: ["people", "drift"] });
+  ok("§6 the counts were stored, and the first look after a lapsed giver's gift agrees with the key", stored && gave.status === 201 && c2.lapsed === c0.lapsed - 1 && first.ok,
+    { stored, gift: gave.status, before: c0.lapsed, after: c2.lapsed, diffs: first.diffs });
   const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "COUNTS-1", skip: ["ask", "atlas"] });
   ok("§6 every surface agrees with the key, the counts pass included", agree.ok, agree.diffs);
 

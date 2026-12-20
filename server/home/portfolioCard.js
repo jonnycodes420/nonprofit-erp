@@ -26,7 +26,11 @@ const N = require("../../shared/numbers");
 const PF = require("../auth/portfolio");
 
 const SENTENCES = {
-  people: "The people assigned to you: you own them, or the main person of their household. The same count as Everyone on your Donors list.",
+  // SCOPE-1 item 5 (wave 160: "'You own 100 givers' vs rail '100 people in your care' vs Donors Mine 86 vs portfolio card
+  // '149 people in your care'"): the count is the Mine tab's (FIX-72's one definition); the household members you can see
+  // because their main person is yours are said beside it, and the giving figures below count them too.
+  people: require("../donors/listPins").MINE_SENTENCE,
+  inHouseholds: "People in the households of your donors. You see them because their household's main person is yours, and the giving figures here count their gifts too.",
   given: "Money given this fiscal year to date by your people, refunds taken off. Soft credits are not counted.",
   overdue: N.nextSteps.SENTENCE,
   top: "Your five people who gave the most this fiscal year to date.",
@@ -39,8 +43,10 @@ async function portfolioCard(query, req, atInstant = new Date()) {
   const orgId = req.user.orgId;
   const visible = PF.visibleSql(req, "d");
   const visibleBare = PF.visibleSql(req, "donors");
-  const people = await N.everyone.everyoneCount(query, orgId, visibleBare);
-  if (!people) return { scoped: true, empty: true, sentence: EMPTY };
+  const inCare = await N.everyone.everyoneCount(query, orgId, visibleBare);
+  if (!inCare) return { scoped: true, empty: true, sentence: EMPTY };
+  const mine = await require("../donors/listPins").mineTotal(req).catch(() => null);
+  const people = mine == null ? inCare : Number(mine), inHouseholds = Math.max(0, inCare - people);
   const [org] = await query("SELECT * FROM orgs WHERE id = ?", [orgId]);
   const fy = N.fiscalYear.fiscalYearToDate(org || {}, 0, atInstant);
   const given = await N.givingBetween.givingBetween(query, orgId, { from: fy.from, to: fy.to, today: fy.today, visible });
@@ -49,7 +55,7 @@ async function portfolioCard(query, req, atInstant = new Date()) {
   return {
     scoped: true, empty: false, today: fy.today,
     year: { from: fy.from, to: fy.to, label: fy.label },
-    people, givenCents: given.cents, overdue, top,
+    people, inHouseholds, givenCents: given.cents, overdue, top,
     // POLISH-12: the Top 100 part only for an org that has turned it on.
     top100: !!(org && org.top100_enabled === true),
     next: org && org.top100_enabled === true ? await nextOnTop100(query, orgId, visible, fy.today) : [],

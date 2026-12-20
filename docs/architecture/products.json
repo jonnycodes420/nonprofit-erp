@@ -2706,6 +2706,7 @@
       "lib/safe6GiftDoors.js",
       "lib/scale4Lanes.js",
       "lib/scale5Idle.js",
+      "lib/scope1Checks.js",
       "lib/screens1Parts.jsx",
       "lib/shardResults.js",
       "lib/signalsRefused.js",

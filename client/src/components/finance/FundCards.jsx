@@ -16,7 +16,7 @@ const OUT = T.terracotta;
 
 // FIN-1 — one card per fund. Balance, in and out this period, the
 // restriction, and WHO restricted it.
-export function FinFundCards() {
+export function FinFundCards({ basis = "fiscal", onEditFund }) {   // SCOPE-1 item 2: the page's year basis
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(null);
@@ -25,12 +25,12 @@ export function FinFundCards() {
   // FEEL-1: the cards read again on STALE-1's announcement of a gift, pledge or
   // fund change, so a total never sits on the figure from before the change.
   useLive("finance.fund-cards", ["gift", "pledge", "fund", "totals"], () => {
-    apiFetch("/finance/funds-detail").then(r => setD(r)).catch(() => {});
+    apiFetch(`/finance/funds-detail?basis=${basis}`).then(r => setD(r)).catch(() => {});
   });
   useEffect(() => {
     let alive = true;
     const want = urlParam("finance", "fund");
-    apiFetch("/finance/funds-detail").then(r => {
+    apiFetch(`/finance/funds-detail?basis=${basis}`).then(r => {
       if (!alive) return;
       setD(r);
       const f = want && (r.funds || []).find(x => x.id === want);
@@ -38,7 +38,7 @@ export function FinFundCards() {
     })
       .catch(e => { if (alive) setErr(errorMessage(e, "The funds did not load.")); });
     return () => { alive = false; };
-  }, []);
+  }, [basis]);
   async function openFund(f, fromUrl) {
     if (!fromUrl) goUrl(fundHref(f.id));
     setOpen({ loading: true, label: f.name });
@@ -53,7 +53,7 @@ export function FinFundCards() {
   );
   return (
     <div data-testid="fin-fund-cards" style={{ display:"flex", flexDirection:"column", gap:12, marginBottom:6 }}>
-      <div style={{ fontSize:13, color:T.ink3 }}>{d.sentence} Figures in and out are for {d.periodLabel}.</div>
+      <div data-testid="fund-period" style={{ fontSize:13, color:T.ink3 }}>{d.sentence} {d.periodLabel}: Received and Posted in and out follow the year basis at the top; Balance and Waiting to post are every year.</div>
       <NoFundLine noFund={d.noFund}/>
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))", gap:12 }}>
         {d.funds.map(f => (
@@ -62,7 +62,7 @@ export function FinFundCards() {
                      textAlign:"left", cursor:"pointer", fontFamily:"inherit",
                      borderLeft:"3px solid "+(f.restricted ? T.gold500 : T.greenDk) }}>
             <div style={{ display:"flex", justifyContent:"space-between", gap:10, alignItems:"baseline", flexWrap:"wrap" }}>
-              <span style={{ fontSize:14.5, fontWeight:700, color:T.ink }}>{f.name}</span>
+              <span data-testid="fund-name" style={{ fontSize:14.5, fontWeight:700, color:T.ink }}>{f.displayName || f.name}</span>
               <span style={{ display:"flex", gap:6 }}><FundDefaultChip f={f}/>
                 <span style={{ fontSize:11, fontWeight:700, borderRadius:99, padding:"2px 9px",
                                background: f.restricted ? T.gold100 : T.green100,
@@ -71,9 +71,9 @@ export function FinFundCards() {
                 </span>
               </span>
             </div>
-            <FundBooksLines f={f} defs={d.definitions || {}}/>
-            <div style={{ fontSize:12, color:T.ink3, marginTop:4 }}>
-              In {fmtFull(f.inPeriod)} · out {fmtFull(f.outPeriod)} this period
+            <FundBooksLines f={f} defs={d.definitions || {}} heads={d.headers}/>
+            <div data-testid="fund-inout" style={{ fontSize:12, color:T.ink3, marginTop:4 }}>
+              {(d.headers && d.headers.inOut) || "Posted in and out"}: in {fmtFull(f.inPeriod)} · out {fmtFull(f.outPeriod)}
             </div>
             <div style={{ fontSize:12.5, color:T.ink2, marginTop:8, lineHeight:1.55 }}>{f.sentence}</div>
           </RecordLink>

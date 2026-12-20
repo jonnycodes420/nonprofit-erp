@@ -644,6 +644,7 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   const undated = giftHistRows[0] && giftHistRows[0].undated;
   if (undated && undated.n + undated.cents) ledgerStatus.waiting.sentence += " " + NUM.allGifts.undatedWords(undated, "finance");
   ledgerStatus.all.sentence = `${NUM.allGifts.SENTENCE} ${NUM.allGifts.undatedWords(undated, "finance")}`;
+  ledgerStatus.waiting.age = await LS.waitingAge(query, orgId, fyFrom, orgToday(await orgTz(orgId)));   // SCOPE-1 item 4   // ORG_TZ_SEAM_OK
   ledgerStatus.foot = { ...split.foot, total: giftHistoryTotal, erased: NUM.allGifts.erasedLine(giftHistRows[0] && giftHistRows[0].all, "finance") };   // NUMBERS-11 item 3: what the three hold, what is beside them, every gift on file; FIX-63 item 6: the total, and the erased people's part
 
   const FB = NUM.financeBasis;   // TRUTH-6 (W-1107-Finance-39X): each basis named, one line to Fundraising's figure

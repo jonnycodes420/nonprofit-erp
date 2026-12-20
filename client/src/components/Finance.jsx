@@ -40,7 +40,10 @@ import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
 import { ledgerAmountProblem } from "../lib/amountCheck";   // INPUT-1
-import { lineView, ledgerTotals, byAmount } from "../../../shared/numbers/ledgerTotals";   // NUMBERS-13 item 1: one rule for a line and the totals row
+import { lineView, ledgerTotals, byAmount } from "../../../shared/numbers/ledgerTotals";
+import WaitingAge, { TxnCompare } from "./finance/WaitingAge";   // SCOPE-1 items 1 and 4
+import { displayName as fundDisplayName, isImportedCode } from "../../../shared/numbers/fundScope";   // SCOPE-1 item 3: one name per fund
+import { TYPE_OPTIONS as TXN_TYPES, typeMatches, scopeSentence as txnScopeSentence, compare as txnCompare } from "../../../shared/numbers/txnScope";   // SCOPE-1 item 1   // NUMBERS-13 item 1: one rule for a line and the totals row
 import { parseAmountQuery, inRange, PLACEHOLDER as TXN_SEARCH_HINT } from "../../../shared/numbers/amountQuery";   // FIX-65 item 4: "250", "$250.00", "250-300"
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk, amountReads } from "../lib/amountInput";
@@ -376,7 +379,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
             <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Fund</div>
             <select value={form.fundId} onChange={set("fundId")} style={{ ...inp, cursor:"pointer" }}>
               <option value="">Select</option>
-              {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+              {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
             </select>
           </div>
         </div>
@@ -972,7 +975,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
   // ── Transactions filtering + sort ──
   const txnAmount = parseAmountQuery(txnFilter);   // FIX-65 item 4: an amount finds that amount, to the cent; anything else, the words
   const sortedTxns = [...transactions]
-    .filter(t => !txnType || t.type === txnType)
+    .filter(t => typeMatches(t, txnType))   // SCOPE-1 item 1: Gifts and Other income apart (shared/numbers/txnScope.js)
     .filter(t => !txnSource || (t.source || "manual") === txnSource)
     .filter(t => !txnFund || t.fund_id === txnFund)
     .filter(t => !txnFilter || (txnAmount ? inRange(lineView(t).cents, txnAmount) : (t.description + t.vendor_donor + t.account_name + t.fund_name).toLowerCase().includes(txnFilter.toLowerCase())))
@@ -983,6 +986,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
       return sortDir * (va < vb ? -1 : va > vb ? 1 : 0);
     });
 
+  const fundById = Object.fromEntries((funds || []).map(f => [f.id, f]));   // SCOPE-1 item 3
   const txnView = groupTxns(sortedTxns);   // FLOWS-11: a split gift's lines under the gift (finance/TxnSplit.jsx)
   const fundShown = txnFund ? finFundBalances.find(f => f.id === txnFund) : null;
 
@@ -1272,6 +1276,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 </div>
               );
             })}
+            <WaitingAge age={summary.ledgerStatus.waiting && summary.ledgerStatus.waiting.age} count={summary.ledgerStatus.waiting && summary.ledgerStatus.waiting.count} onDeposits={() => setSubtab("deposits")} />
             <LedgerFoot foot={summary.ledgerStatus.foot} />
           </div>
         )}
@@ -1340,7 +1345,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 12px", margin:"0 -12px", borderRadius:8, borderBottom: i < finFundBalances.length - 1 ? "1px solid "+T.bg3 : "" }}>
                 <div style={{ width:10, height:10, borderRadius:"50%", background:f.restricted?T.gold:T.ink3, flexShrink:0 }}/>
                 <div style={{ flex:1 }}>
-                  <div style={{ fontSize:13, fontWeight:600, color:T.ink }}>{f.name}</div>
+                  <div style={{ fontSize:13, fontWeight:600, color:T.ink }}>{fundById[f.id] ? fundDisplayName(fundById[f.id]) : f.name}</div>
                   <div style={{ fontSize:10, color:f.restricted?T.gold700:T.ink3, fontWeight:600, marginTop:1 }}>{f.restricted ? "Restricted" : "Unrestricted"}</div>
                 </div>
                 <div style={{ fontSize:18, fontWeight:800, color:f.balance>=0?T.ink:OUT, fontFamily:"'DM Serif Display',serif" }}>{fmt(f.balance)}</div>
@@ -1354,10 +1359,8 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
       {subtab === "transactions" && <>
         <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }} className="filter-bar">
           <input value={txnFilter} onChange={e => setTxnFilter(e.target.value)} data-testid="txn-search" placeholder={TXN_SEARCH_HINT} title={TXN_SEARCH_HINT} style={{ ...inp, flex:1, minWidth:220 }}/>
-          <select value={txnType} onChange={e => setTxnType(e.target.value)} style={{ ...inp, width:120, cursor:"pointer" }}>
-            <option value="">All types</option>
-            <option value="income">Money in</option>
-            <option value="expense">Money out</option>
+          <select data-testid="txn-type" value={txnType} onChange={e => setTxnType(e.target.value)} style={{ ...inp, width:140, cursor:"pointer" }}>
+            {TXN_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select value={txnSource} onChange={e => setTxnSource(e.target.value)} style={{ ...inp, width:130, cursor:"pointer" }}>
             <option value="">All sources</option>
@@ -1368,7 +1371,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
           </select>
           <select value={txnFund} onChange={e => { setTxnFund(e.target.value); if (e.target.value && txnYear !== "all") { setTxnYear("all"); reloadTxns("all"); } }} style={{ ...inp, width:140, cursor:"pointer" }}>
             <option value="">All funds</option>
-            {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
           </select>
           <select data-testid="txn-year" value={txnYear} onChange={e => { const yr = e.target.value === "all" ? "all" : parseInt(e.target.value); setTxnYear(yr); reloadTxns(yr); }} style={{ ...inp, width:110, cursor:"pointer" }}>
             {/* FLOWS-11: every year, so a fund's lines can foot to its balance (a balance is all-time) */}
@@ -1377,6 +1380,8 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
           </select>
           <button style={writeBtn(isReadOnly, btn(IN))} onClick={addBtnHandler(() => setShowTxnModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add transaction</button>
         </div>
+        {/* SCOPE-1 item 1: what the list counts, and the step from its total to Posted and to lifetime, every cent named */}
+        <TxnCompare scope={txnScopeSentence(txnYear)} cmp={txnCompare(transactions, summary && summary.ledgerStatus, txnYear)}/>
         <Card style={{ padding:0, overflow:"hidden" }}>
           {sortedTxns.length === 0
             ? (transactions.length > 0 && (txnType || txnSource || txnFund || txnFilter)
@@ -1431,7 +1436,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                         <td style={{ padding:"10px 14px" }}>
                           {(t.fund_name || t.fund_words) && (/* HONEST-9 item 2: a gift row names the gift's own fund, or "No fund" */
                             <span data-testid="txn-fund" title={t.fund_sentence || undefined} style={{ background:t.fund_restricted?T.gold+"22":T.bg2, color:t.fund_restricted?T.gold700:T.ink, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
-                              {t.fund_name || t.fund_words}
+                              {(t.gift_fund_id || t.fund_id) && fundById[t.gift_fund_id || t.fund_id] ? fundDisplayName(fundById[t.gift_fund_id || t.fund_id]) : (t.fund_name || t.fund_words)}
                             </span>
                           )}
                         </td>
@@ -1468,7 +1473,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             the restriction, with WHO restricted it read from the grants and
             the gifts rather than guessed from the fund's name. The table
             below is unchanged. */}
-        <FinFundCards/>
+        <FinFundCards basis={yearMode}/>
         <div style={{ display:"flex", justifyContent:"flex-end" }}>
           <button style={writeBtn(isReadOnly, btn(IN))} onClick={addBtnHandler(() => setShowFundModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add fund</button>
         </div>
@@ -1489,14 +1494,14 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 <div style={{ width:10, height:10, borderRadius:"50%", background:f.restricted?T.gold:T.ink3, flexShrink:0 }}/>
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                    <span style={{ fontSize:13, fontWeight:700, color:T.ink }}>{f.name}</span>
+                    <span data-testid="manage-fund-name" style={{ fontSize:13, fontWeight:700, color:T.ink }}>{fundDisplayName(f)}</span>
                     <span style={{ fontSize:10, fontWeight:600, color:f.restricted?T.gold700:T.ink3 }}>{f.restricted ? "Restricted" : "Unrestricted"}</span>
                   </div>
                   {f.description && <div style={{ fontSize:12, color:T.ink3, marginTop:2 }}>{f.description}</div>}
                 </div>
                 <RecordLink to={tabHref("finance", { subtab: "transactions", fundId: f.id })} data-record-link="fund-txns"
                   style={{ ...ghostBtn, display:"inline-flex", alignItems:"center" }} onOpen={() => gotoTxns({ fund: f.id })}>View txns →</RecordLink>
-                <button style={ghostBtn} onClick={() => setEditFund(f)}>Edit</button>
+                <button style={ghostBtn} data-testid={isImportedCode(f) ? "fund-edit-name" : undefined} onClick={() => setEditFund(f)}>{isImportedCode(f) ? "Edit name" : "Edit"}</button>
                 {f.retired_at ? <span style={{ fontSize: 11, color: T.ink3 }}>Retired</span> : <RemoveMenu kind="fund" id={f.id} onDone={() => apiFetch("/finance/funds").then(x => setFunds(Array.isArray(x) ? x : [])).catch(() => {})} />}{/* FIX-41 */}
               </div>
             );
@@ -1581,7 +1586,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                                 onChange={e => handleBudgetFund(b, e.target.value)}
                                 style={{ ...inp, width:170, cursor:"pointer" }}>
                                 <option value="">Whole account</option>
-                                {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                                {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
                               </select>}
                         </td>
                         <td style={{ padding:"10px 12px", textAlign:"right" }}>
@@ -1727,7 +1732,7 @@ function SetFundModal({ item, onClose, onDone }) {
         : <select aria-label="Fund" value={fundId} onChange={e => setFundId(e.target.value)} disabled={!!prog}
             style={{ background:T.white, border:"1px solid "+T.bg3, borderRadius:8, padding:"8px 10px", fontSize:13, color:T.ink, width:"100%" }}>
             <option value="">Choose a fund</option>
-            {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
           </select>}
       {prog && <div data-testid="set-fund-progress" style={{ fontSize:12.5, color:T.ink3, marginTop:10 }}>{prog.done} of {prog.total} done</div>}
       {err && <div role="alert" style={{ fontSize:13, color:T.terra700, marginTop:10 }}>{err}</div>}
@@ -1805,6 +1810,10 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))", gap:10 }}>
         {d.figures.filter(f => GIVING_FIGS.has(f.key)).map(f => <FinFigure key={f.key} f={f} onOpen={openFigure}/>)}
       </div>
+      {/* SCOPE-1 item 4: the bank's check and the books' check, in one sentence, every cent named */}
+      {d.waitingVsUnmatched && d.waitingVsUnmatched.sentence && (
+        <div data-testid="fin-unmatched-vs-waiting" data-foots={String(!!d.waitingVsUnmatched.foots)} style={{ fontSize:12.5, color:T.ink3, lineHeight:1.55 }}>{d.waitingVsUnmatched.sentence}</div>
+      )}
 
       {/* MONEY IN BY MONTH, and every bar opens its gifts. Empty months are
           zeros rather than gaps: a chart that skips them makes a quiet year

@@ -171,7 +171,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
       <Card>
         <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, marginBottom: 4 }}>Every check</div>
         <div style={{ fontSize: 13, color: T.ink3, marginBottom: 6 }}>
-          What looks messy in your file, with a reason for each. Nothing changes until you approve it.
+          What looks messy in your file, with a reason for each. Each count is the records that one check finds, whether Steward can propose a fix or not; one record can be in more than one check, and only the fixable ones are Suggestions above. Nothing changes until you approve it.
           {health.lastRun && checkedWords(health.lastRun) && <span data-testid="dh-checked"> {checkedWords(health.lastRun)}</span>}
         </div>
         {flash && <div role="status" data-testid="dh-flash" style={{ background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, margin: "6px 0" }}>{flash}</div>}

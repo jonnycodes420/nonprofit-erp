@@ -5,13 +5,15 @@
 # LOAD-1 · TEN ORGS AT ONCE, EVERY NIGHT.
 #
 # Boots a throwaway Postgres and the server the way ci.yml's battery does,
-# seeds ten orgs of made-up people (1k to 25k, scripts/load/ten-orgs.js seed)
+# seeds ten orgs of made-up people (1k to 30k, scripts/load/ten-orgs.js seed)
 # into that throwaway database, and runs 20 simulated staff for 7 minutes
 # against it (SPEED-4: 420 s, so each of the 21 reports gets 30 or more calls
 # while every other route keeps its count; a route under 20 calls is listed as
 # "too few to judge", neither a pass nor a miss). The table per route goes to the run summary and the JSON is kept
 # as the "load-summary" artifact, which `npm run status` reads for its load
 # line. A missed bar fails the run:
+#   SPEED-5, at 2,500 and at 30,000 people: saving a gift and the Donors list under 800 ms at p95, the Donors counts and
+#   Gifts by fund under 500 ms (BUDGETS in ten-orgs.js; a miss names the endpoint and by how much) ·
 #   p95 under 1 s for every API route · a whole profile open under 1.5 s ·
 #   nothing over 10 s · no wait for a connection that gave up · no 5xx
 # Never prod: every address here is localhost, and ten-orgs.js refuses

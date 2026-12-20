@@ -124,7 +124,9 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
         <div style={{ padding: "18px 20px 14px", display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ minWidth: 0, flex: "1 1 260px" }}>
             <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 26, fontWeight: 400, color: T.ink }}>This week's five</h2>
-            <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{data.preparing ? "Insights are being prepared. Your five show here once they are in." : data.sentence}</div>
+            {/* SCOPE-1 item 5: whose people they are, in the heading (server/insights/weekFive.js whose) */}
+            {!data.preparing && data.heading && <div data-testid="five-heading" title={data.headingSentence} style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, marginTop: 4 }}>{data.heading}</div>}
+            <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{data.preparing ? "Insights are being prepared. Your five show here once they are in." : `${data.headingSentence ? data.headingSentence + " " : ""}${data.sentence}`}</div>
           </div>
           {!data.preparing && (open.length + done.length) > 0 && (
             <div data-testid="five-progress" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
