@@ -187,6 +187,7 @@
       "client/src/components/publicPages/ppParts.jsx",
       "client/src/components/shared.jsx",
       "client/src/components/touchIcons.jsx",
+      "client/src/lib/ago.js",
       "client/src/lib/amountCheck.js",
       "client/src/lib/amountInput.js",
       "client/src/lib/analytics.js",
