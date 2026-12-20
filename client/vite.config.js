@@ -51,6 +51,19 @@ export default defineConfig({
     },
   },
   plugins: [
+    // FIX-72: the app's stylesheet is a string (components/shared.jsx GlobalStyles), so its notes shipped to every
+    // visitor: 6.6 of its 12.5 KB gzipped. They stay in the source and leave the build.
+    {
+      name: "global-styles-notes",
+      enforce: "pre",
+      apply: "build",
+      transform(code, id) {
+        if (!id.endsWith("/components/shared.jsx")) return null;
+        const from = code.indexOf("export function GlobalStyles"), to = code.indexOf("`}</style>", from);
+        if (from < 0 || to < 0) this.error("GlobalStyles is not where global-styles-notes looks for it");
+        return { code: code.slice(0, from) + code.slice(from, to).replace(/\/\*[\s\S]*?\*\//g, "") + code.slice(to), map: null };
+      },
+    },
     react(),
     // HARDEN-2 item 2: main.jsx routes the marketing site by its paths alone,
     // so the site's pages and content load only on a marketing page. The list

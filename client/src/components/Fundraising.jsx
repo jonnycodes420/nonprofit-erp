@@ -521,9 +521,9 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
           onClick={period.start && period.end ? openRows(period.start, period.end) : () => onNavigate && onNavigate("reports")}
           ariaLabel={`View the gifts behind ${overview.periodLabel} raised`}
           sub={period.priorRaised > 0
-            ? <span data-testid="fr-vs-last-year" onClick={e => e.stopPropagation()} title={period.compare ? period.compare.sentence : undefined}>{period.delta >= 0 ? "↑" : "↓"}{" "}
+            ? <span data-testid="fr-vs-last-year" title={period.compare ? period.compare.sentence : undefined}>{period.delta >= 0 ? "↑" : "↓"}{" "}
                 {period.compare && period.compare.source
-                  ? <Figure variant="inline" kind="money" whole abs value={period.delta} label="Against the same days last year" definition={period.compare.sentence} source={period.compare.source} figureKey="fundraising.vsLastYear" why={false} />
+                  ? <span onClick={e => e.stopPropagation()}><Figure variant="inline" kind="money" whole abs value={period.delta} label="Against the same days last year" definition={period.compare.sentence} source={period.compare.source} figureKey="fundraising.vsLastYear" why={false} /></span>
                   : fmtTotal(Math.abs(period.delta))} vs the same days last year</span>
             : `${countLabel(period.donorCount, "donor")}`} />
         <StatTile label={`Gifts ${periodWords}`} value={period.giftCount.toLocaleString()} accent={T.bg3}
