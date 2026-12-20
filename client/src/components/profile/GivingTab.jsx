@@ -59,7 +59,7 @@ const pledgeSched=pl=>{const ins=pl.installments||[],first=String((ins[0]&&ins[0
 
 // UNDO-1: a refund is undone for 30 days, never one made to a card through Stripe (refundUndo.js says the same).
 // NUMBERS-10 item 4: the listed rows the header does not count, by the server's reason (shared/numbers/giftHistoryHead.js REASONS; a scheduled gift has its own note below).
-const NOT_COUNTED=[["refund","refund","refunds"],["refundedInFull","gift refunded in full","gifts refunded in full"],["scheduled","scheduled gift","scheduled gifts"],["credit","soft or matching credit","soft or matching credits"],["zero","$0 record","$0 records"]];
+const NOT_COUNTED=[["refund","refund","refunds"],["refundedInFull","gift refunded in full","gifts refunded in full"],["unconfirmed","gift not confirmed","gifts not confirmed"],["scheduled","scheduled gift","scheduled gifts"],["credit","soft or matching credit","soft or matching credits"],["zero","$0 record","$0 records"]];
 const notCountedWords=rows=>NOT_COUNTED.map(([k,one,many])=>{const n=rows.filter(g=>g.not_counted===k).length;return n?`${n} ${n===1?one:many}`:null;}).filter(Boolean).join(", ");
 // MONEY-2 item 7: the row shows the server's rule (shared/numbers/refundUndoState.js, GET /donors/:id undo_refund).
 // The old guess read the gift's stripe_payment_id, which the reader never carried, so a card refund offered Undo.

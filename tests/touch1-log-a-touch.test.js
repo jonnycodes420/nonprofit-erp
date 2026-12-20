@@ -251,6 +251,18 @@ const log = (tok, id, body) => api("POST", `/donors/${id}/conversations`, tok, {
     ok("§7 and the note saved is all 5,000 characters", saved && saved.n === 5000, saved);
     await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
 
+    // FIX-70 item 5: a gift nobody has confirmed says so wherever the profile lists it. The timeline said "Not thanked yet" and
+    // the Gift History header said it was refunded in full.
+    const held = await api("POST", `/donors/${WALK}/gifts`, lg.body.token, { amount: "9999999", date: dayOffset(-2), type: "one-time", payment_method: "check", markUnconfirmed: true, confirmFarOutside: true });
+    await page.reload({ waitUntil: "networkidle", timeout: 60000 });
+    const big = page.locator('[data-testid="dp-timeline"] .tl-card', { hasText: "$9,999,999" }).first();
+    await big.waitFor({ timeout: 15000 }).catch(() => {});
+    const bigSays = (await big.textContent().catch(() => "")) || "";
+    ok("§7 the timeline says the $9,999,999 is not confirmed and in no total", held.status < 300 && /Amount not confirmed yet, so it is in no total/.test(bigSays) && !/thanked/i.test(bigSays), [held.status, bigSays]);
+    await page.locator("button:visible", { hasText: /^Giving/ }).first().click();
+    const notCounted = (await page.locator('[data-testid="dp-gifts-not-counted"]').first().textContent({ timeout: 15000 }).catch(() => "")) || "";
+    ok("§7 and the Gift History header calls it not confirmed, never refunded", /1 gift not confirmed/.test(notCounted) && !/refunded/.test(notCounted), notCounted);
+
     // Let the profile's own reads finish before leaving it: a read cut off by
     // the next page.goto logs "Failed to fetch" (smoke-walk's lesson; CI's runner).
     await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
