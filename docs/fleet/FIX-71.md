@@ -18,7 +18,7 @@ knows when a big job is running.
   on the right. Delete on the same gift.
 - F3: Donors > Import & tools, a file over 10,000 rows. Home: the card stands above This week's five, with a bar, how far it is
   and about how long is left. Read the estimate twice: it says nothing until enough is done to say it honestly. Open Donors and
-  a report while it runs; the report says the import is still running. Then Settings > Imports > the file > Undo this import:
+  a report while it runs: the file's gifts land together at the end, so until then a report still holds what was there before. Then Settings > Imports > the file > Undo this import:
   the box says how long it takes. When it ends the card says what went, and so does the bell.
 - F4: a sheet whose last row is "Total", or that has no name and adds up the column above it. A person called Total Wine or Grace
   Totalman is still a person. The check page says "1 gift and 2 pledges" in both places.
@@ -42,3 +42,16 @@ knows when a big job is running.
 **What could have broken nearby:** undoing an import (who goes to the Trash, pledges it paid, what a file changed on people
 already there), merging two people and its Undo, erasing a person, importing donors from a busy file, the year a stored report
 was made, Money > Thank-yous (its code moved to its own file), and Home's first load.
+
+## The staging walk, 20 Dec (org_stagewalk, and Harborlight read only)
+
+- F1 PASS after one fix: an exact email, part of one, "Fenw", "2686" and "2,686" found the person or the gift. "$2,686.00" did
+  not find a gift of $2,686.20; ".00" now reads as whole dollars. A trashed name typed backwards is found.
+- F2 PASS: four changes, no reload.
+- F3 PASS on time: 100,000 rows in 5 minutes, undone in 40 seconds (it was about 72 minutes). Donors answered in half a second
+  in the middle of it, 4.6 seconds at worst. Three things were wrong and are fixed: Undo kept 200 people because Steward's own
+  move to Lapsed counted as activity; its sentence named the same people twice; and Home's card stopped asking after one failed
+  read. Look again: after an undo nobody touched, no person of the file is left.
+- F4 PASS. F5 PASS: 42 lines foot, the wrong line is named, Sign is refused. F6 PASS.
+- The night's release did not let the merge out: `staging-release.js` could not read a comparison over 1 MB and took that for
+  "already on staging". It now reads it, and a comparison it can't read stops the run.
