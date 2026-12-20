@@ -110,7 +110,7 @@ function YourLook({ data, orgName, canEdit, save }) {
           );
         })}
       </div>
-      <div style={{ fontSize: 13, color: T.ink3, marginTop: 8 }}>{data.look && LOOKS[data.look] ? `${LOOKS[data.look].label}. New pages and emails start in it.` : "None picked yet. New pages start in Classic until you pick one."}</div>
+      <div style={{ fontSize: 13, color: T.ink3, marginTop: 8 }}>{data.look && LOOKS[data.look] ? `${LOOKS[data.look].label}. New pages and emails start in it.` : "None picked yet. A template brings its own look. A blank page starts in Classic until you pick one."}</div>
     </div>
   );
 }
@@ -121,6 +121,9 @@ function Colours({ data, isAdmin, onSave }) {
   const [open, setOpen] = useState(false);
   const live = brandCheck(Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, HEX.test(v || "") ? v : ""])));
   const dirty = BRAND_SLOTS.some(s => (draft[s.key] || "") !== (data.colours[s.key] || ""));
+  // A color she hasn't picked shows the look's, so no swatch is an empty box.
+  const look = LOOKS[data.look] && LOOKS[data.look].tokens ? LOOKS[data.look] : LOOKS[NEW_LOOKS[0]];
+  const own = { ground: look.tokens.bg, accent: look.tokens.acc, button: look.tokens.act, paper: look.tokens.cream };
   const bad = BRAND_SLOTS.filter(s => draft[s.key] && !HEX.test(draft[s.key]));
   const save = async () => { setBusy(true); await onSave({ colours: draft }); setBusy(false); };
   return (
@@ -129,9 +132,9 @@ function Colours({ data, isAdmin, onSave }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginTop: 12 }}>
         {BRAND_SLOTS.map(s => (
           <div key={s.key} data-swatch={s.key} style={{ minWidth: 0 }}>
-            <div style={{ height: 60, borderRadius: 10, border: "1px solid " + T.bg3, background: HEX.test(draft[s.key] || "") ? draft[s.key] : T.white }}/>
+            <div style={{ height: 60, borderRadius: 10, border: "1px solid " + T.bg3, background: HEX.test(draft[s.key] || "") ? draft[s.key] : own[s.key] }}/>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginTop: 6 }}>{s.label}</div>
-            <div style={{ fontSize: 12.5, color: T.ink3, overflowWrap: "anywhere" }}>{HEX.test(draft[s.key] || "") ? draft[s.key].toUpperCase() : "The look's own"}</div>
+            <div style={{ fontSize: 12.5, color: T.ink3, overflowWrap: "anywhere" }}>{HEX.test(draft[s.key] || "") ? draft[s.key].toUpperCase() : `${look.label}'s own`}</div>
           </div>
         ))}
       </div>

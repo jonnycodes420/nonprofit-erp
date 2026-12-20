@@ -233,7 +233,7 @@ export default function SendingPanel({ x, results }) {
               <StartHere
                 line="Your first campaign doesn't need to be clever. A plain thank-you to everyone who gave this year is the highest-return email in fundraising. Three warm sentences; Steward handles the sending, the footer, and who opened it."
                 actionLabel={isReadOnly?undefined:"Write that thank-you →"} onAction={()=>openBuilder()}/>
-              {!isReadOnly && <button type="button" onClick={() => openBuilder()} style={{ ...S.btn("ghost"), marginTop: 12, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, color: T.ink }}>New campaign</button>}
+              {!isReadOnly && <button type="button" onClick={() => openBuilder()} style={{ ...S.btn("ghost"), alignSelf: "flex-start", width: "fit-content", marginTop: 12, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, color: T.ink }}>New campaign</button>}
               </>
             ) : (
               <div data-testid="campaigns-table" style={{ border: "1px solid " + T.bg3, borderRadius: 14, background: T.white }}>
