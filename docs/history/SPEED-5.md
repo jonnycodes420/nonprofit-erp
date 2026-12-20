@@ -20,9 +20,18 @@ just made them slower.
    reports do, so a logged call leaves them alone. Gifts by fund, campaign and giving page is stored the same way. Both are
    `stale: false`: the first read after a gift is worked out, never served old.
 5. Gifts by fund's rows and its two figures read side by side, and the unfiltered list asks for its count once, not twice.
+6. **Those two stores keep to the later refresh.** The at-once refresh after a gift (SPEED-4) recomputed them beside the very
+   read that was already working them out: the counts went from 291 to 368 ms at 30,000 under the budget leg. An answer that
+   is never served stale is left to the read, and refreshed a moment later for the visits after (`orgSummary.js` READ_ON_ASK).
 
 **What was looked at and left.** The list's own count takes 11 ms at 30,000, so it isn't stored: after a save it would be worked
 out again anyway. Sorting the list by Room to give takes over 10 s at 30,000 and is refused; it did before this build too.
+
+**What is still over.** On the nightly runner at 30,000 people, the list, the counts and Gifts by fund are still over their
+budgets; the save is far inside them, and at 2,500 all four are. What is left is the whole-org pass itself: Lifetime order and
+"last gift" each read every one of the org's gifts per ask, and the runner is about 3.5 times slower than a laptop. The next step
+is a per-person gift summary kept at write time, with the day turning handled (a scheduled gift starts to count on its day).
+That is a new stored rule over money, so it is its own brief.
 
 **Worth keeping.** Both causes were a rule gaining something it reads, in a build whose own org was small. A rule that every total
 reads has an index behind it, and the two are now held together by a check (`tests/list5-fast-list.test.js` §0).
