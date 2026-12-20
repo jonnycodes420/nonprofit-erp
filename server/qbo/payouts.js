@@ -125,7 +125,7 @@ function assemble({ ref, gifts, money, map, lines, landingFor }) {
     const own = g && (money.refundsByGift.get(g.id) || []).find(r => r.cents === cents && !spent.has(r.key));
     const later = !own && l.pi && money.waiting.find(r => r.pi === l.pi && r.cents === cents && !spent.has(r.key) && !r.problem);
     if (!(cents > 0) || (l.kind !== "refund" && !own && !later) || (!own && !later))
-      return hold(`${formatCents(Math.abs(cents))} of it is ${l.kind === "refund" ? "a refund Steward doesn't have on a gift it sent" : `a Stripe ${String(l.type || "entry").replace(/_/g, " ")} Steward can't match to a gift`}, a difference of ${formatCents(Math.abs(cents))}.`);
+      return hold(`${formatCents(Math.abs(cents))} ${cents > 0 ? "was taken out of it as" : "was added to it as"} ${l.kind === "refund" ? "a refund Steward doesn't have on a gift it sent" : `a Stripe ${String(l.type || "entry").replace(/_/g, " ")} Steward can't match to a gift`}, a difference of ${formatCents(Math.abs(cents))}.`);
     otherFeeCents += l.fee;
     if (later) refunds.push({ ...later, own: false });
     else {

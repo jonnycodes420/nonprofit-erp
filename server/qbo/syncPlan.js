@@ -121,7 +121,7 @@ async function previewSync({ orgId, all = false, giftIds = null }) {
     totalCents: p.totalCents, total: formatCents(p.totalCents), shown: [...p.sigs].map(([id, sig]) => ({ id, sig })), gifts, refunds: nRefunds, sales: nSales,
     payoutsNote: read.ok ? null : read.sentence,
     landsIn: map.depositAccount ? map.depositAccount.name || map.depositAccount.id : null,
-    sentence: p.sigs.size ? `Steward will write ${wrote} in QuickBooks, ${formatCents(p.totalCents)} in all. A person QuickBooks doesn't have yet is added there as a customer.`
+    sentence: p.sigs.size ? `Steward will write ${wrote} in QuickBooks, ${formatCents(p.totalCents)} in all.${gifts || nSales ? " A person QuickBooks doesn't have yet is added there as a customer." : ""}`
       : "Nothing here can go to QuickBooks yet." };
 }
 

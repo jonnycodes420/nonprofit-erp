@@ -92,6 +92,11 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     const tok = await login("admin@qbo2-fixture.org"), sync = async () => { const w = writes, r = await api("POST", "/qbo/sync", tok, { all: true }); return { ...r.body, status: r.status, wrote: writes - w }; };
     const pending = async () => (await api("GET", "/qbo/pending", tok)).body, preview = async () => (await api("POST", "/qbo/sync/preview", tok, { all: true })).body;
 
+    // Every refund, sale and void in Pending opens its one row, at its own amount.
+    const opened = async p => { const out = []; for (const x of [...p.refunds, ...p.sales.rows, ...p.voided]) {
+      const b = (await api("GET", `/figures/${x.source.key}/rows?${new URLSearchParams(x.source.params)}`, tok)).body; out.push([x.id, (b.rows || []).map(w => Math.round(w.amount * 100))]); } return out; };
+    const asShown = p => [...p.refunds, ...p.sales.rows, ...p.voided].map(x => [x.id, [Math.round(x.amount * 100)]]);
+
     // ── §1 · A SALE WAITS FOR ITS OWN ACCOUNT ──────────────────────────────
     const p0 = await pending(), why = id => ((p0.rows || []).find(r => r.giftId === id) || {}).problem || "";
     ok("§1 a ticket with no account chosen waits, and says the $40.00 is a sale and not a gift", /\$40\.00 of this paid for a ticket, which is a sale and not a gift, and "Event tickets" has no QuickBooks account/.test(why("g_q2_ticket")), why("g_q2_ticket"));
@@ -104,6 +109,7 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     is("§1 the mapping keeps every kind's account and its location", [put.status, (await api("GET", "/qbo", tok)).body.mapping.types.ticket.locationId], [200, PLACE]);
 
     // ── §2 · EVERY KIND, ONCE, WHERE ITS MAPPING SAYS ──────────────────────
+    const p2 = await pending(); is("§2 the register sale in Pending opens the sale", [p2.sales.rows.length, await opened(p2)], [1, asShown(p2)]);
     const list = await preview(), s1 = await sync();
     const want = { g_q2_one: [[GEN, 2500]], g_q2_monthly: [[MONTHLY, 3000]], g_q2_ticket: [[GEN, 6000], [TICKETS, 4000]], g_q2_member: [[GEN, 3500], [MEMBERS, 1500]], g_q2_auction: [[SALES, 8000]],
       g_q2_peer: [[CAMP, 3500]], g_q2_match: [[MATCH, 7000]], pos_q2: [[SALES, 1200]], g_q2_unsent: [[GEN, 1500]] };
@@ -118,6 +124,7 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     is("§3 Stripe's own refunds are taken", [await fire({ id: "ch_q2_t", payment_intent: "pi_q2_ticket", amount: 10000, amount_refunded: 1000 }), await fire({ id: "ch_q2_m", payment_intent: "pi_q2_monthly", amount: 3000, amount_refunded: 3000 })], [200, 200]);
     const del = await api("DELETE", "/gifts/g_q2_member?membership=keep", tok);
     ok("§3 the membership's gift is voided in Steward", del.status < 300, del);
+    const pr = await pending(); is("§3 three refunds and the void each open one row at the amount shown", [pr.refunds.length, pr.voided.length, await opened(pr)], [3, 1, asShown(pr)]);
     const list2 = await preview();
     is("§3 the list shows three refunds as minus money", [list2.refunds, list2.totalCents], [3, -6500]);
     const s2 = await sync(), back = books.RefundReceipt.map(landed).map(x => JSON.stringify(x)).sort();

@@ -24,4 +24,12 @@ const VOIDED_SQL = s => `NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = ${s}
 const TAKEN_BACK_SQL = s => `NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = ${s}.org_id AND ${ROW_KEY("g")} = ${s}.source_key)
         AND NOT EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id = ${s}.org_id AND ${FACT_KEY("f")} = ${s}.source_key AND f.reversed_at IS NULL)`;
 
-module.exports = { REFUND_KEYS_SQL, REFUNDS_SQL, BACK_SINCE_SQL, VOIDED_SQL, TAKEN_BACK_SQL };
+// The cents already on file as given back on one gift, however they got there. Args: org, gift, org, gift.
+const ON_FILE_SQL = `SELECT (SELECT COALESCE(SUM(f.cents), 0) FROM gift_refund_facts f WHERE f.org_id = ? AND f.gift_id = ? AND f.reversed_at IS NULL) AS facts,
+    (SELECT COALESCE(SUM(-ROUND(r.amount * 100)), 0) FROM gifts r WHERE r.org_id = ? AND r.refund_of = ?) AS rows`;
+// One refund fact as the row a figure opens. Args: org, fact id.
+const factRowSql = `SELECT f.id, 'refund' AS type, d.id AS donor_id, COALESCE(d.name, 'A donor') AS name, f.refunded_on AS date, -ROUND(f.cents::numeric / 100, 2) AS amount,
+    'Given back through Stripe' AS detail FROM gift_refund_facts f LEFT JOIN gifts g ON g.org_id = f.org_id AND g.id = f.gift_id
+    LEFT JOIN donors d ON d.org_id = f.org_id AND d.id = g.donor_id AND d.deleted_at IS NULL AND d.erased_at IS NULL WHERE f.org_id = ? AND f.id = ?`;
+
+module.exports = { ON_FILE_SQL, factRowSql, REFUND_KEYS_SQL, REFUNDS_SQL, BACK_SINCE_SQL, VOIDED_SQL, TAKEN_BACK_SQL };

@@ -31,7 +31,7 @@ const {
 } = ctx;
 let app = routers.r0;
 require("../qbo/payouts").useStripe(ctx.stripe || null);   // QBO-2 item 4: the one donation client, to read payouts with
-const KINDS = require("../qbo/kinds"), EN = require("../qbo/entries");
+const FIG = require("../qbo/entryFigure"), KINDS = require("../qbo/kinds"), EN = require("../qbo/entries");
 // BOOKS-1: the morning check against QuickBooks, and the list Sync shows before it sends.
 require("./booksMorning").mount(ctx);
 app.use(require("./booksMorning").routers.r0);
@@ -400,8 +400,8 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
       source: { key: "qbo-pending", params: { since } } },
     rows: shown,
     refunds: refunds.map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, problem: x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed",
-      source: x.rowId ? { key: "one-gift", params: { id: x.rowId } } : null })),
-    sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, 50).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day,
+      source: FIG.ofRefund(x.key) })),
+    sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, 50).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day, source: FIG.of("sale", x.key),
       problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" })) },
     voided,
     notSent: "In-kind gifts and gifts of stock aren't sent: nothing reached the bank. Your bookkeeper enters those.",

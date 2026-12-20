@@ -2188,6 +2188,7 @@
       "polish1/part5-money.js",
       "pricing1-bands.test.js",
       "pricing2.test.js",
+      "qbo2-every-kind.test.js",
       "qboin-read.test.js",
       "sales3-close.test.js",
       "sales3-keep.test.js",

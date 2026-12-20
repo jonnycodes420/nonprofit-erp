@@ -5,17 +5,16 @@
 "use strict";
 const { query, run, queryTx, runTx } = require("../../db");
 const { newId } = require("../shared/newId");
+const { ON_FILE_SQL } = require("../../shared/numbers/refundFacts");
 const { storedCentsOr0 } = require("../money/cents");
 const BY = { id: "system:stripe-webhook", name: "Stripe (online)" };
 const whole = v => Math.round(Number(v || 0));
+const onFile = async (tx, orgId, giftId) => { const [r] = await queryTx(tx, ON_FILE_SQL, [orgId, giftId, orgId, giftId]); return { facts: whole(r.facts), rows: whole(r.rows) }; };
 
 // `totalCents` is everything refunded on the charge so far; what is kept is the part not already on file, so a redelivered
 // event adds nothing. `tx` is the caller's transaction.
 async function noteStripeRefund(tx, { orgId, giftId, pi, totalCents, day, source = "stripe_refund" }) {
-  const [had] = await queryTx(tx,
-    `SELECT (SELECT COALESCE(SUM(cents), 0) FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL)
-          + (SELECT COALESCE(SUM(-ROUND(r.amount * 100)), 0) FROM gifts r WHERE r.org_id=$1 AND r.refund_of=$2) AS back`, [orgId, giftId]);
-  const cents = whole(totalCents) - whole(had.back);
+  const had = await onFile(tx, orgId, giftId), cents = whole(totalCents) - had.facts - had.rows;
   if (!(cents > 0)) return null;
   const id = newId("grf");
   await runTx(tx, `INSERT INTO gift_refund_facts (id,org_id,gift_id,stripe_payment_id,cents,refunded_on,source,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
@@ -24,8 +23,8 @@ async function noteStripeRefund(tx, { orgId, giftId, pi, totalCents, day, source
 }
 // A dispute lost gives back everything that was left of gift `g`.
 async function noteDisputeLost(tx, { orgId, g, pi, day }) {
-  const [had] = await queryTx(tx, "SELECT COALESCE(SUM(cents), 0) AS back FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL", [orgId, g.id]);
-  return noteStripeRefund(tx, { orgId, giftId: g.id, pi, totalCents: storedCentsOr0(g.amount) + whole(had.back), day, source: "stripe_dispute" });
+  const had = await onFile(tx, orgId, g.id);
+  return noteStripeRefund(tx, { orgId, giftId: g.id, pi, totalCents: storedCentsOr0(g.amount) + had.facts, day, source: "stripe_dispute" });
 }
 // Won on appeal: the money came back, so it is no refund any more.
 const disputeReversed = (orgId, giftId) => run("UPDATE gift_refund_facts SET reversed_at=NOW() WHERE org_id=$1 AND gift_id=$2 AND source='stripe_dispute' AND reversed_at IS NULL", [orgId, giftId]);

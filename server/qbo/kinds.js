@@ -18,11 +18,11 @@ const GIFT_KINDS = [
 const SALE_KINDS = [
   { key: "ticket", label: "Event tickets", part: "The ticket's value", one: "ticket" },
   { key: "membership", label: "Memberships", part: "The membership's benefits", one: "membership" },
-  { key: "sale", label: "Auction and store sales", part: "The item's value", one: "sale" },
+  { key: "sale", label: "Auction and store sales", part: "The item's value", one: "auction or store item" },
 ];
 const ALL = new Set([...GIFT_KINDS, ...SALE_KINDS].map(k => k.key));
 const saleKind = key => SALE_KINDS.find(k => k.key === key) || SALE_KINDS[2];
 
-const { KIND_SQL, GIVEN_BACK_SQL } = require("../../shared/numbers/incomeKinds");
+const { KIND_SQL, GIVEN_BACK_SQL } = require("../core/incomeKinds");
 
 module.exports = { GIFT_KINDS, SALE_KINDS, ALL, saleKind, KIND_SQL, GIVEN_BACK_SQL };

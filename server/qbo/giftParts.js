@@ -69,7 +69,7 @@ function landingsOf(parts, map, landingFor) {
 function landsSentence(items) {
   if (items.length === 1) return items[0].landing.sentence;
   const money = c => `$${(Number(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  return items.map(({ g, landing }) => `${money(g.cents)}${g.revenue ? " (a sale)" : ""} to ${landing.sentence}`).join("; ");
+  return items.map(({ g, landing }) => `${landing.sentence} (${money(g.cents)}${g.revenue ? ", a sale" : ""})`).join("; ");
 }
 
 // What went, line by line, kept on the sync row: a refund puts each line back where it came from.

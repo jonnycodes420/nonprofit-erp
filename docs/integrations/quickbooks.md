@@ -31,6 +31,28 @@ Intuit's app assessment. PARITY-2 Part 5.
 - Disconnecting revokes the token at Intuit, drops it in Steward, and keeps the
   history. The bookkeeper file (FIX-BOOKS) stays for every org that does not connect.
 
+## Every kind of money (QBO-2)
+
+| What Steward records | What QuickBooks gets | Where it lands |
+|---|---|---|
+| One-time gift | one sales receipt | the campaign's account, else the fund's |
+| Recurring, matching, peer-to-peer gift | one sales receipt | the account chosen for that kind, else the campaign's (a fundraiser's gift carries its campaign), else the fund's |
+| Event ticket, membership, auction purchase | one sales receipt, two lines: the gift part, and the value given back | the gift part as a gift; the value on the account for that kind of sale |
+| Sale at the register, without its donation lines | one sales receipt | "Auction and store sales" |
+| Refund, whole or part, or a dispute lost | one refund receipt | the accounts its gift went to, in the same shares |
+| Stripe payout, in deposit mode | one deposit for what reached the bank: gifts, refunds, fees | each line as above; fees on the fees account |
+| PayPal or Square payout, in deposit mode | one deposit per payout somebody named on the gifts, less the fees on file | the same |
+| Voided in Steward after it was sent | nothing; Pending names it, with the link | a person voids it in QuickBooks |
+| In-kind, stock | nothing; Pending says they aren't sent | the bookkeeper enters them |
+
+- `server/core/incomeKinds.js` says what a gift row is; `server/qbo/kinds.js` names the kinds. Each can have an account, a class and a location.
+- A sale with no account waits and says so. It never lands on a donation account.
+- A gift refunded before it was sent goes at what is left, and that refund is never sent.
+- A payout whose lines don't add up to what reached the bank is held, with the difference named. Never rounded.
+- Refunds and register sales are kept in `bookkeeping_entries`, claimed before the call like a gift (`server/qbo/entries.js`). What Stripe
+  took back is kept in `gift_refund_facts`, because the gift row it came off keeps no trace. Payouts: `processor_payouts`.
+- PayPal and Square don't show Steward which gifts a payout held. In deposit mode a register sale is held for the same reason.
+
 ## The morning check (BOOKS-1)
 
 - At 5 AM in the org's own time (`processBooksMorning`, every 15 minutes it looks for orgs past 5 with no check today; up
@@ -46,7 +68,8 @@ Intuit's app assessment. PARITY-2 Part 5.
   every cent QuickBooks held for the days looked at; a check that doesn't add up shows no figure.
 - **Record this gift** writes one gift through `recordGift`, on the person somebody picks, once per QuickBooks line
   (`qbo_read_gifts`). It sends nothing to QuickBooks. A refund or a payout is never offered as a gift.
-- What it can't see: journal entries, undeposited gifts, refunds recorded only in Steward.
+- What was sent is compared whole: a ticket's value, a refund and a payout's fees too. A refund not sent yet is under In Steward, not in QuickBooks.
+- What it can't see: journal entries, gifts not deposited yet, sales at the register not sent yet.
 - Everything is kept by company (`realm_id`). Disconnect stops it and the card says so. Another company starts with no
   mapping, no check and no sent list. The same company again has its accounts, its start day and its sent list
   (`lastMapping.js`); auto-sync is off after every connect.
@@ -68,8 +91,9 @@ pressing Sync on that one gift still lists it. Auto-sync has no list: it is the 
 - **No default account.** A gift whose campaign and fund have no account stays
   in Pending and says which mapping is missing. A mapped campaign wins over the
   gift's fund; class follows the same order.
-- **Only real money.** Samples, refunds, stock and in-kind never go (the
+- **Only real money.** Samples, stock and in-kind never go (the
   `NON_CASH_TYPES` list in `depositsFile.js`), nor gifts before the start date.
+  A refund goes only when its gift went.
 - **Behind the founder's flag.** `orgs.qbo_sync_enabled`, set only by a super
   admin (`POST /admin/orgs/:id/qbo-sync`, the toggle in /admin). Off, the
   QuickBooks card is not offered and the Intuit consent screen will not open.
@@ -79,13 +103,14 @@ pressing Sync on that one gift still lists it. Auto-sync has no list: it is the 
 
 ## Environments
 
-| | Sandbox (now) | Production (after the assessment) |
+| | Sandbox (staging) | Production (live) |
 |---|---|---|
 | `INTUIT_API_BASE` | `https://sandbox-quickbooks.api.intuit.com` | `https://quickbooks.api.intuit.com` |
 | Link out | `app.sandbox.qbo.intuit.com` | `app.qbo.intuit.com` |
 | Keys | Development keys from the Intuit app | Production keys, issued after the assessment |
 
 `INTUIT_ENVIRONMENT=sandbox|production` overrides the guess from the base.
+Staging's walk org is put on the sandbox by `scripts/ops/staging-qbo.js`, which refuses any other base.
 Locally and in CI, `INTUIT_API_BASE` points at the stub the test starts.
 
 ## Answers for Intuit's app assessment
@@ -97,20 +122,20 @@ shipped.
 **App name and purpose.** Steward, a donor stewardship CRM for small
 nonprofits. With the org's consent it writes each donation it has recorded
 into the nonprofit's own QuickBooks Online company as a sales receipt (or a
-bank deposit per payout), so the bookkeeper does not retype gifts.
+bank deposit per payout), and each refund as a refund receipt, so the bookkeeper does not retype gifts.
 
 **Scopes.** `com.intuit.quickbooks.accounting` only. No payments scope, no
 OpenID or profile scopes.
 
-**What is read from QuickBooks.** The chart of accounts and classes (for the
+**What is read from QuickBooks.** The chart of accounts, classes and locations (for the
 mapping lists), customers by email or display name (to avoid duplicates), and
 items by name (Steward's own "Steward gifts" service items). Where the org turns on reading gifts or the morning check:
 sales receipts, payments and the invoices they pay, deposits and refund receipts, to match them to gifts in Steward.
 
 **What is written to QuickBooks.** Customers (one per donor, only when no
 match exists), service items (one per mapped income account), sales receipts
-(one per gift), and deposits (one per payout, only if the org chooses that
-mode). Nothing is ever updated or deleted in QuickBooks.
+(one per gift or register sale), refund receipts (one per refund of a gift that
+was sent), and deposits (one per payout, only if the org chooses that mode). Nothing is ever updated or deleted in QuickBooks.
 
 **When it writes.** Only when a staff member presses Sync, or when the org's
 admin has turned on auto-sync. Never on connect.
@@ -159,7 +184,8 @@ sooner.
 
 **Redirect URIs.**
 - Production: `https://www.stewardapp.dev/oauth/intuit/callback`
-- Development (sandbox keys): the same, plus `http://localhost:4173/oauth/intuit/callback` for local testing if wanted.
+- Development (sandbox keys): `https://staging.stewardapp.dev/oauth/intuit/callback` for staging, plus `http://localhost:4173/oauth/intuit/callback` for local testing if wanted.
+- `/oauth/quickbooks/callback` works too (`providerKeyOf` in `shared/oauth.js`): whichever is in `INTUIT_REDIRECT_URI` must be registered at Intuit, letter for letter.
 
 The redirect lands on the app (a page), which finishes the exchange with an
 authenticated POST and a signed, single-use state tied to the org and the
@@ -194,8 +220,7 @@ added to the logs if Intuit support asks.
 
 ## Before production
 
-1. Walk the sandbox end to end with development keys: connect a sandbox
-   company, map, Sync one gift, open the link, Disconnect. A stub proves the
+1. Walk the sandbox end to end on staging (`docs/needs-jonathan/QBO-2.md`). A stub proves the
    arithmetic and the once-only rule; only the sandbox proves Intuit's boundary.
 2. Submit the assessment with the answers above.
 3. Set the production variables (see `NEEDS-JONATHAN.md`), then turn

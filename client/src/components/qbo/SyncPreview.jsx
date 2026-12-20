@@ -53,7 +53,7 @@ export default function SyncPreview({ ask, onClose, onDone }) {
         {err && <div role="alert" data-testid="qbo-send-err" style={{ fontSize: 13, color: T.gold700, lineHeight: 1.5, marginBottom: 10 }}>{err}</div>}
         {!p && !err && <div style={{ fontSize: 13, color: T.ink3 }}>Listing every row…</div>}
         {p && <>
-          <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{p.sentence}{p.rows.length > 0 && p.landsIn ? ` The money lands in ${p.landsIn}.` : ""}{p.payoutsNote ? ` ${p.payoutsNote}` : ""}</div>
+          <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{p.sentence}{p.rows.length > 0 && p.landsIn ? ` The money ${p.totalCents < 0 ? "comes out of" : "lands in"} ${p.landsIn}.` : ""}{p.payoutsNote ? ` ${p.payoutsNote}` : ""}</div>
           {p.rows.length > 0 && <div style={{ maxHeight: "46vh", overflow: "auto", marginTop: 12 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, color: T.ink }}>
               <thead><tr style={{ textAlign: "left", fontSize: 12, color: T.ink3 }}>
@@ -74,7 +74,7 @@ export default function SyncPreview({ ask, onClose, onDone }) {
         </>}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 18, flexWrap: "wrap" }}>
           <button type="button" data-testid="qbo-send-cancel" style={btn(false)} onClick={onClose} disabled={busy}>{p && !p.rows.length ? "Close" : "Don't send"}</button>
-          {p && p.rows.length > 0 && <button type="button" data-testid="qbo-send-confirm" style={btn(true)} onClick={send} disabled={busy}>{busy || `Send ${p.total} to QuickBooks`}</button>}
+          {p && p.rows.length > 0 && <button type="button" data-testid="qbo-send-confirm" style={btn(true)} onClick={send} disabled={busy}>{busy || (p.totalCents > 0 ? `Send ${p.total} to QuickBooks` : `Send ${countLabel(p.shown.length, ...(p.gifts || p.sales ? ["entry", "entries"] : ["refund"]))} to QuickBooks`)}</button>}
         </div>
       </div>
     </Modal>

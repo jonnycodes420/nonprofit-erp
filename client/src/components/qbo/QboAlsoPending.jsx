@@ -18,7 +18,7 @@ export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, 
     <div key={x.id} data-testid="qbo-also-row" data-id={x.id} data-cents={Math.round(x.amount * 100)} style={row}>
       <div style={{ flex: "1 1 220px", minWidth: 0 }}>
         <strong style={{ overflowWrap: "anywhere" }}>{x.name}</strong>{" "}
-        <Figure variant="cell" figureKey={"qbo-" + x.id} value={x.amount} kind="money" label={`${x.name} · ${what}`} definition={definition} source={x.source || null} />
+        <Figure variant="cell" figureKey={"qbo-" + x.id} value={x.amount} kind="money" label={`${x.name} · ${what}`} definition={definition} source={x.source} />
         {x.date && <span style={{ color: T.ink3, fontSize: 12 }}>{" "}{displayDate(x.date)}</span>}
         {(x.problem || x.sentence) && <div data-testid="qbo-also-why" style={note}>{x.problem || x.sentence}</div>}
       </div>

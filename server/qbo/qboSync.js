@@ -151,7 +151,7 @@ function landingFor(g, map) {
   if (g.revenue && !(type && type.accountId)) {
     const k = KINDS.saleKind(g.kind);
     return { ok: false, problem: "no_sale_account",
-      sentence: `${require("../money/cents").formatCents(BG.whole(g.cents))} of this paid for a ${k.one}, which is a sale and not a gift, and "${k.label}" has no QuickBooks account yet. Choose one in the mapping, then press Retry.` };
+      sentence: `${require("../money/cents").formatCents(BG.whole(g.cents))} of this paid for ${/^[aeiou]/.test(k.one) ? "an" : "a"} ${k.one}, which is a sale and not a gift, and "${k.label}" has no QuickBooks account yet. Choose one in the mapping, then press Retry.` };
   }
   // A sale goes where its kind says. A gift goes by campaign, then by its kind if that has an account, then by fund.
   const order = g.revenue ? [type] : [camp, type, fund];
