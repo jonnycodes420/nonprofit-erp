@@ -30,7 +30,7 @@ export default function BigJobs({ first, onNavigate }) {
     if (!running) return undefined;
     // Asks again after each read settles, a failed one too: waiting on a new answer alone froze the card at the last percent.
     let t = null, over = false;
-    const again = () => { t = setTimeout(() => reload().finally(() => { if (!over) again(); }), EVERY_MS); };
+    function again() { t = setTimeout(() => reload().finally(() => { if (!over) again(); }), EVERY_MS); }
     again();
     return () => { over = true; clearTimeout(t); };
   }, [running, jobs, reload]);
