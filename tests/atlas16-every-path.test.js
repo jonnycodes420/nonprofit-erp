@@ -641,6 +641,21 @@ function families(S) {
       if (!okN || !/Counted:/.test(l)) bad.push(`item 4 "${w}": ${l} want ${JSON.stringify(lp.waiting)}`);
     }
 
+    // ATLAS-29: where the money sits, in each wording the fleet was answered wrongly in, against Finance's own card and list. Planted:
+    // fundBalance.js answering with the card's `received` (this fiscal year) instead of its balance turns every fund line red.
+    await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('f_a16_go',$1,'General Operating',false)", [ORG]);
+    await q("INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source) VALUES ('t_a16_1',$1,'2024-09-09','Opening',4000,'income','f_a16_go','manual'), ('t_a16_2',$1,$2,'Printing',250.25,'expense','f_a16_go','manual')", [ORG, today]);
+    await q("INSERT INTO giving_pages (id,org_id,slug,title,status,created_by,created_by_name) VALUES ('gp_a16_wd',$1,'winter-drive','Winter Drive','active','system:test','test')", [ORG]);
+    const card = ((await api("GET", "/finance/funds-detail", F.tok)).body || {}), go = (card.funds || []).find(f => f.id === "f_a16_go") || {};
+    if (go.balanceCents !== 374975 || (go.received || {}).cents === go.balanceCents) bad.push(`ATLAS-29 fixture: ${JSON.stringify(go)}`);
+    const LYB = require("../shared/populationWords.js").population("lybunt").sentence;
+    for (const [topic, wordings, door] of require("../scripts/ci/atlas-consistency").MONEY) for (const w of door ? [] : wordings) {
+      const l = await line(w);
+      const want = { fund_balance: [usd(go.balanceCents), "on the books, every year"], all_funds: [usd(card.total.balanceCents), "on the books, every year"], fund_spent: [usd(25025), "this fiscal year"],
+        waiting_to_post: ["waiting to post", "Counted:"], lybunt: [LYB], lapsed_or_lybunt: [LYB], no_goal: ["Winter Drive", "no goal set"] }[topic];
+      const miss = want.filter(x => !l.includes(x)); if (miss.length || /in the bank|doesn't (?:track|record)|couldn't find/i.test(l)) bad.push(`ATLAS-29 "${w}": ${l} want ${miss.join(" and ")}`);
+    }
+
     // Item 5: a bare thank-you count says its period; with Home's shorter window it says both.
     const ack = ((await api("GET", "/acknowledgments/backlog", F.tok)).body || {});
     const sent = Number((await fig("thanks-marked", { from: "1900-01-01", to: today })).totalRows || 0);

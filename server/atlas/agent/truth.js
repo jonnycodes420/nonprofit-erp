@@ -8,6 +8,10 @@
 const GT = require("../groundTruth");
 const L = require("./look");
 const C = require("../../../shared/numbers/compute");
+const LY = require("../lybuntAsk");
+// ATLAS-29: said without reading, each of these was a false denial ("Steward doesn't track a fund balance").
+const MUST = [["fund_balance", /\bfund(?:'s)? balances?\b|\bbalances? (?:of|for|on|in) .{0,40}\bfunds?\b|\b(?:doesn't|does not|don't|do not) (?:record|track) (?:any )?(?:spending|expenses|(?:a )?(?:fund |book )?balances?)\b/i, "a fund's balance or spending"],
+  ["waiting_to_post", /\b(?:waiting|yet) to post\b|\bposted to the books\b|\bnot (?:yet )?posted\b/i, "gifts waiting to post"]];
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const err = error => ({ result: { error } });
@@ -23,6 +27,13 @@ async function stepFor(i, ctx) {
   if (i.topic === "over") {
     const [a] = C.amountsIn(`$${String(i.amount || "").replace(/[$\s]/g, "")}`);
     return span() && a ? { kind: "gave_over", thresholds: [{ cents: a.cents, strict: !i.at_least }], period: span(), truth: "over", words } : "over needs an amount, from and to.";
+  }
+  if (i.topic === "waiting_to_post") return { kind: "waiting_post", truth: "post", words };
+  if (i.topic === "lybunt") return { kind: "population", key: "lybunt", truth: "lybunt", words };
+  if (i.topic === "fund_balance") {
+    const name = String(i.name || "").replace(/\bfunds?\b/gi, " ").trim();
+    const st = await require("../fundBalance").read(name ? `What is the balance of the ${name} fund?` : "What is the balance of all funds?", { query: ctx.query, orgId: ctx.orgId });
+    return st ? { ...st, truth: "balance" } : `No fund is called "${name}". The funds are ${(await require("../../../shared/numbers/fundCard").fundNames(ctx.query, ctx.orgId)).map(f => f.name).join(", ") || "none yet"}.`;
   }
   if (i.topic === "goal") {
     const name = String(i.name || "").trim();
@@ -42,7 +53,7 @@ async function groundTruth(i, ctx) {
   if (!out || !out.line || out.failed || /^I couldn't read that/.test(out.line)) return { result: { could_not_read: (out && out.failed && out.line) || GT.refusal(st.truth).line, say: "Say that plainly, with no number for it." } };
   const a = out.answer || {}, hidden = ctx.privacy && ctx.privacy.on ? ctx.privacy.clientIds : new Set();   // CLIENT-SAFE-1
   if (i.topic === "thank_first" && (a.people || []).some(p => hidden.has(p.donorId))) return err("Someone waiting is kept private as a client. Acknowledgments lists them.");
-  const printed = GT.printed(out.line);
+  const printed = i.topic === "lybunt" ? LY.definition() : GT.printed(out.line);   // ATLAS-29: LYBUNT's sentence is the one Reports prints
   (ctx.truth || (ctx.truth = new Map())).set(i.topic, printed);
   const figures = (a.type === "figure" ? a.parts : []).filter(p => p.cents != null).map(p => L.figureOf(ctx, { label: p.label, kind: "money", value: p.cents / 100, cents: p.cents, source: p.source || null, definition: a.definition || p.definition || "" }));
   const shown = (a.people || []).filter(p => p.donorId && !hidden.has(p.donorId));
@@ -52,8 +63,10 @@ async function groundTruth(i, ctx) {
 
 // What a reply must have read first: the model may not speak of erased money from what another total left out of it.
 function unread(reply, ctx) {
-  if (!GT.ERASED_WORD.test(String(reply.sentence || "")) || (ctx.truth && ctx.truth.has("erased"))) return [];
-  return ["you spoke about erased money without reading it: call ground_truth with topic erased and quote its printed sentence"];
+  const said = [reply.sentence, reply.question && reply.question.ask].filter(Boolean).join(" "), has = k => !!(ctx.truth && ctx.truth.has(k));
+  const why = L.closed(ctx) ? [] : MUST.filter(([topic, re]) => re.test(said) && !has(topic)).map(([topic, , what]) => `you spoke about ${what} without reading it: call ground_truth with topic ${topic} and quote its printed sentence`);
+  if (!GT.ERASED_WORD.test(String(reply.sentence || "")) || has("erased")) return why;
+  return [...why, "you spoke about erased money without reading it: call ground_truth with topic erased and quote its printed sentence"];
 }
 
 // The answer's line with each printed sentence it read and did not say. The erased one is said word for word; another is
@@ -61,6 +74,8 @@ function unread(reply, ctx) {
 async function quoted(line, ctx) {
   if (GT.ERASED_WORD.test(ctx.asked || "") && !L.closed(ctx) && !(ctx.truth && ctx.truth.has("erased"))) await groundTruth({ topic: "erased" }, ctx);
   let out = line;
+  // ATLAS-29 item 4: an answer that speaks of LYBUNT says its period in the one sentence Reports prints.
+  if (LY.SAID.test(`${ctx.asked || ""} ${line}`.toLowerCase()) && !(ctx.truth && ctx.truth.has("lybunt")) && !out.includes(LY.definition())) out = `${out} ${LY.definition()}`.trim();
   for (const [topic, printed] of ctx.truth || []) {
     if (out.includes(printed)) continue;
     const amounts = printed.match(/\$[\d,]+(?:\.\d+)?/g) || [];

@@ -33,6 +33,10 @@ const NOT_REFUNDED = (g = "g") => `${g}.refunded_in_full IS NOT TRUE`;
 // donor count and which gift waits for a thank-you, so a $9,999,999 gift nobody had confirmed was still "their latest gift".
 const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)} AND ${require("./giftCheck").CONFIRMED(g)})`;
 // SQL: person `d` counts: not deleted, and (FIX-66) not erased. An erased person's gifts are on the named erased line only.
+// ATLAS-29: a gift's person, found by id in a subquery of its own: `FROM gifts g JOIN ${GIVER("g")} d ON TRUE`. The same rows as a
+// plain join on donors (id is the key). Joined plainly, these long filters made the planner take an organization's gifts for one
+// row and read every donor again for each: with 30,000 donors, Finance > Funds and Post to the books timed out (503).
+const GIVER = (g = "g") => `LATERAL (SELECT p.* FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id LIMIT 1)`;
 const LIVE = (d = "d") => CT.PERSON_COUNTS(d);
 // TRASH-1 · SQL: ledger row `t` (fin_transactions) is not the money of a person
 // in the trash. The person is the row's gift's donor (a gift moves on merge),
@@ -74,4 +78,4 @@ const sumCents = rows => (rows || []).filter(isMoney).reduce((n, r) => n + cents
 // NUMBERS-11 item 3: the rule lives in donorCount.js, which Year over year reads too.
 const GIVERS = require("./donorCount").GIVERS;
 
-module.exports = { GIVERS, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
+module.exports = { GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };

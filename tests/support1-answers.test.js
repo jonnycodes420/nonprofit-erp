@@ -16,6 +16,7 @@
 // hand-off rule for cancelling (§4); let the AI-off path return nothing (§7).
 // Proven able to fail: on main every route here is a 404, and planting
 // `org_id=?` -> `org_id<>?` in orgFacts turns §2 red.
+// ATLAS-29 §10: put "A saved report cannot be edited or deleted yet" back in shared/help/articles.json and §10 goes red.
 //
 // Standard scratch stack (tests/README.md); the database is the shard's own.
 
@@ -211,6 +212,27 @@ async function clean() {
     ok("§8 an answered one keeps its source ids", logged.some(r => r.answered && /help:tasks/.test(r.sources || "")), logged.slice(0, 2));
     ok("§8 the website's questions are logged with no org", logged.filter(r => r.surface === "site").every(r => r.org_id === null), "");
     ok("§8 the unanswered payroll question is in the list to write next", logged.some(r => r.answered === false && r.surface === "support"), "");
+
+    // ATLAS-29 item 3: HELP NEVER DENIES WHAT THE APP HAS. Help said "A saved report cannot be edited or deleted yet" while
+    // DELETE /saved-reports/:id and its button were there, and knew nothing of gifts waiting to post. A help sentence that
+    // denies a step is read against the route map (docs/architecture/route-map.md, which CI keeps current): where a route
+    // does that to the thing the sentence names, the sentence is wrong.
+    const routes = [...fs.readFileSync(path.join(ROOT, "docs/architecture/route-map.md"), "utf8").matchAll(/^\| `(GET|POST|PUT|PATCH|DELETE) (\/[^`?]+)/gm)].map(m => ({ method: m[1], parts: m[2].split("/").filter(Boolean) }));
+    const VERBS = [[/\b(?:edit(?:ed)?|renam(?:e|ed)|chang(?:e|ed))\b/i, r => /PUT|PATCH/.test(r.method)], [/\bdeleted?\b|\bremoved?\b/i, r => r.method === "DELETE"], [/\bundo(?:ne)?\b/i, r => r.parts.at(-1) === "undo"]];
+    const named = r => r.parts[r.parts.length - 1 - (r.parts.at(-1) === "undo" ? 1 : 0)].startsWith(":") ? r.parts.filter(p => !p.startsWith(":") && p !== "undo").pop() : null;   // /saved-reports/:id → saved-reports
+    const denied = text => String(text).split(/(?<=[.;])\s+/).filter(x => /\b(?:cannot|can't|can not|no way to|not yet|doesn't let you)\b/i.test(x)).flatMap(x =>
+      VERBS.filter(([re]) => re.test(x)).flatMap(([, does]) => routes.filter(does).map(r => ({ x, r, thing: named(r) })).filter(h => h.thing && h.thing.includes("-") && x.toLowerCase().includes(h.thing.replace(/-/g, " ").replace(/s$/, "")))
+        .map(h => `"${h.x}" but ${h.r.method} /${h.r.parts.join("/")} exists`)));
+    ok("§10 the check can fail: the sentence Help used to say is caught", denied("A saved report cannot be edited or deleted yet; build a new one if you need a change.").some(d => /DELETE \/saved-reports/.test(d)), routes.length);
+    const passages = JSON.parse(fs.readFileSync(path.join(ROOT, "support/index.json"), "utf8")).passages, wrongs = passages.flatMap(p => denied(p.text).map(d => `${p.id}: ${d}`));
+    ok("§10 no help passage denies what a route does", passages.length > 100 && !wrongs.length, wrongs.slice(0, 4));
+    // The questions the fleet asked, through both doors: in the app, and the public site (no model).
+    const WANT = [["waiting to post", /recorded in Steward and not on the books yet/], ["Why is a gift waiting to post?", /recorded in Steward and not on the books yet/],
+      ["can I delete a saved report", /click "Delete"/], ["Can I edit a saved report?", /click "Delete"/], ["saved report", /click "Delete"/]];
+    for (const [text, re] of WANT) {
+      const inApp = (await ask(`${text} [sup1]`, ta, "dashboard")).body, site = (await post("/support/site/chat", { messages: [{ role: "user", text: `${text} [sup1]` }] })).body;
+      for (const [door, b] of [["in the app", inApp], ["on the site", site]]) ok(`§10 ${door}, "${text}" gets the one true answer`, re.test(b.text || "") && !/cannot be edited|can't be (?:edited|deleted)/i.test(b.text || ""), b.text);
+    }
 
     // The committed index is what the sources build today.
     let fresh = true;
