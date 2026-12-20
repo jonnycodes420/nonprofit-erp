@@ -252,7 +252,7 @@ async function timed(tok, text, label) {
     await q("SET session_replication_role = origin");
     const SM = require("../scripts/load/seed-many.js");
     await SM.seedOrg(BIG, bcrypt.hashSync("loadtest1234", 8));
-    await SM.pool.query("ANALYZE donors; ANALYZE gifts");
+    for (const t of ["donors", "gifts"]) await SM.pool.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
   }
   const GR = require("../server/groups/groups.js"), LP = require("../server/donors/listPage");
   const num = sql => { let i = 0; return sql.replace(/\?/g, () => "$" + (++i)); };

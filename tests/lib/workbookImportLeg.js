@@ -68,7 +68,7 @@ async function wipe() {
     for (const t of tabs) await c.query(`DELETE FROM "${t}" WHERE org_id=$1`, [ORG]).catch(() => {});
     await c.query(`DELETE FROM orgs WHERE id=$1`, [ORG]);
     await c.query("SET session_replication_role = origin");
-    await c.query("ANALYZE donors; ANALYZE gifts");
+    for (const t of ["donors", "gifts"]) await c.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
   } finally { await c.end(); }
 }
 

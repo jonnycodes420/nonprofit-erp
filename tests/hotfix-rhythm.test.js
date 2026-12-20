@@ -98,7 +98,7 @@ async function linksLeg() {
   await q("SET session_replication_role = origin");
   const seedMany = require("../scripts/load/seed-many.js");
   await seedMany.seedOrg(ORG, bcrypt.hashSync(PASSWORD, 8));
-  await seedMany.pool.query("ANALYZE donors; ANALYZE gifts");
+  for (const t of ["donors", "gifts"]) await seedMany.pool.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
   await seedMany.pool.end();
   const late = await q(`SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY id LIMIT $2`, [ORG.id, LATE]);
   // a stale line: the two people it names were deleted since the import

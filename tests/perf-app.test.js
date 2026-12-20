@@ -143,7 +143,7 @@ async function seed() {
   await q("SET session_replication_role = origin");
   const seedMany = require("../scripts/load/seed-many.js");
   await seedMany.seedOrg(ORG, bcrypt.hashSync("loadtest1234", 8));
-  await seedMany.pool.query("ANALYZE donors; ANALYZE gifts; ANALYZE interactions; ANALYZE tasks");
+  for (const t of ["donors", "gifts", "interactions", "tasks"]) await seedMany.pool.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
   await seedMany.pool.end();
 }
 

@@ -165,7 +165,7 @@ async function walk(chromium) {
   await wipe(SEED.id);
   const seedMany = require("../scripts/load/seed-many.js");
   await seedMany.seedOrg(SEED, bcrypt.hashSync(PASSWORD, 4));
-  await seedMany.pool.query("ANALYZE donors; ANALYZE gifts");
+  for (const t of ["donors", "gifts"]) await seedMany.pool.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
   await seedMany.pool.end();
   await q(`UPDATE orgs SET giving_level_mid_cents = 50000, giving_level_major_cents = 150000 WHERE id = $1`, [SEED.id]);
   const auth = (await api("POST", "/auth/login", null, { email: `admin@${SEED.slug}.load`, password: PASSWORD })).body || {};
