@@ -203,5 +203,21 @@ run(async () => {
       const seen = await page.evaluate(() => ({ text: document.body.innerText, hrefs: [...document.querySelectorAll("a[href], [data-person-id], [data-donor-id]")].map(a => [a.getAttribute("href"), a.dataset.personId, a.dataset.donorId].join(" ")).join("\n") }));
       ok(`§6 ${label}: the screen loaded, names nobody erased and links to nobody erased`, seen.text.length > 300 && !NAMED.test(seen.text) && !f.erased.some(id => seen.hrefs.includes(id)), (seen.text.match(NAMED) || [seen.text.slice(0, 200)])[0]);
     }
+    // §7 ATLAS-28: an amount in the Ask box opens its rows OVER the box. They opened under it: cut in half at 1440, not seen at all on a phone.
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`${APP}/app/reports`, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.locator('[data-testid="ask-input"]').first().fill("How much has this organization raised, and how much of that is erased money?");
+      await page.keyboard.press("Enter");
+      await page.locator('[data-testid="ask-sentence"] [data-source-key="gifts-erased"]').first().click({ timeout: 30000 }).catch(() => {});
+      await page.waitForSelector('[data-testid="figure-rows"]:not([data-total="undefined"])', { timeout: 20000 }).catch(() => {});
+      await wait(800);
+      const top = await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="figure-rows"]'); if (!el) return null;
+        const box = el.closest('[role="dialog"]') || el, r = box.getBoundingClientRect(), on = (x, y) => box.contains(document.elementFromPoint(x, y));
+        return { left: on(r.left + 12, r.top + r.height / 2), right: on(r.right - 12, r.top + r.height / 2), text: box.innerText.slice(0, 400) };
+      });
+      ok(`§7 at ${w}, an Ask amount's rows open over the Ask panel, and say no build's name`, top && top.left && top.right && !/\b[A-Z]+-\d+\b/.test(top.text), top);
+    }
   } finally { await browser.close(); }
 });
