@@ -74,7 +74,7 @@ function erasedLine(all, where = "finance") {
     : `is on file outside every total: the gifts of ${who}. Their names are gone and the money stays on file, on this erased line only.`;
   return { amount: e.cents / 100, people: e.people, gifts: e.gifts, all: all.cents / 100, rest, sentence: `${exact(e.cents)} ${rest}` };
 }
-const ERASED_SENTENCE = "Gifts of people who have been erased. The name is gone and the money stays on file, on this named line only: it is in no total, not Finance's, Reports' All time, Atlas's or the Donors tab's (FIX-66).";
+const ERASED_SENTENCE = "Gifts of people who have been erased. The name is gone and the money stays on file, on this named line only: it is in no total, not Finance's, Reports' All time, Atlas's or the Donors tab's.";
 
 // ATLAS-27 item 3: the erased people's gifts in a span ({ from, to } civil days, or null for every gift on file):
 // { people, cents }. The clause every Atlas gift total ends with (server/atlas/includes.js).

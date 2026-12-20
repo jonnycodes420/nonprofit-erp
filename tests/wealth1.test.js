@@ -71,7 +71,7 @@ const settle = async (fn, want) => { let rows = []; for (let i = 0; i < 20; i++)
   await reset();
   const admin = await token("admin"), staff = await token("staff");
   ok("both sign in", !!admin && !!staff);
-  const t = civilDay();   // FIX-70: the org's own today. CURRENT_DATE is UTC in CI, so from 7 PM Eastern today's gift was dated tomorrow and didn't count yet (red on 19 Dec)
+  const t = civilDay();   // the org's day: the database's is UTC, so from 7 PM Eastern Pell's gift was dated tomorrow and counted nowhere
   const year = Number(t.slice(0, 4));
   // Pell gave this year (well inside any fiscal year that began this calendar year or last);
   // Cato gave $12,000 last calendar year and nothing since.
