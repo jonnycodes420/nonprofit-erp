@@ -1635,7 +1635,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   return (
     <div className="comm-layout no-caps" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
       {/* COMMS-4: the tabs are Communications' four (communications/CommsHome.jsx). A part opened from Sending says the way back. */}
-      {!sendingOpen && !tplOpen && nav !== "templates" && <button type="button" data-testid="back-to-sending" onClick={() => setNav("campaigns")}
+      {!sendingOpen && !tplOpen && nav !== "templates" && <button type="button" data-testid="back-to-sending" onClick={() => onNavigate("communications", { subtab: "sending" })}
         style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, marginBottom: 14, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" }}>&larr; Back to Sending</button>}
       {nav === "sequences" && <MailTypeSwitches keys={["journey_steps"]} from="sequences" />}
 
@@ -1680,7 +1680,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             <div style={{ flex: "1 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>
-                  Communications
+                  Audiences and recent sends
                 </h2>
                 <div style={{ fontSize: 14, color: T.ink2, marginTop: 6, lineHeight: 1.5, maxWidth: "52ch" }}>
                   {hub === null && !hubErr ? "Counting who you can reach…"

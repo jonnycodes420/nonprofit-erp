@@ -1947,7 +1947,7 @@ export function Events({ data, isReadOnly }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <EventsHero events={events} today={today} />
+      <EventsHero events={events} today={today} onOpen={evt => setSelectedId(evt.id)} />
 
       {/* Stats strip. SWEEP-4: each number says what it counts (a sentence on
           its "?"), in sentence case, and an average with nothing to average is

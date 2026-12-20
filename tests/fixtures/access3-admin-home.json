@@ -1,5 +1,5 @@
 {
-  "orgAndGreetingOneRow": true,
+  "dayAndOrgOneRow": true,
   "dateUnderGreeting": true,
   "workBlocks": [
     "home-head-wide",

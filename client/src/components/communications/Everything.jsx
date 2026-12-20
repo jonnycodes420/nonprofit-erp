@@ -6,7 +6,6 @@
 // the grid, one sentence from those same rows and one step (WHY-1); when neither read gives a fact
 // to say, there is no sentence.
 import { useMemo, useState } from "react";
-import { apiFetch } from "../../api";
 import { saveFile } from "../../lib/saveFile";
 import { T, Modal } from "../shared";
 import { Figure } from "../Figure";
@@ -87,8 +86,8 @@ function QrModal({ it, onClose }) {
 }
 
 export function EmailPreview({ it, onClose }) {
-  const [p, setP] = useState(null);
-  useState(() => { apiFetch(emailPicturePath(it)).then(setP).catch(() => setP({ failed: true })); });
+  const [r] = useRead(emailPicturePath(it), ["draft", "fund", "org"]);
+  const p = r.loading ? null : r.data || { failed: true };
   return (
     <Modal onClose={onClose} title={it.title} width={720}>
       <div data-testid="email-preview">

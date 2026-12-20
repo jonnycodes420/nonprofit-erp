@@ -4,8 +4,9 @@
 // (send, approve, duplicate, delete), and hands them here in `x`. Drawn as COMMS-4 drew it: the email's own
 // picture, who gets it, how many people, when, and what happened. Each number is a figure the server computed
 // (GET /communications/sending `results`) or the send's own count. Opens are per campaign, never per person.
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { apiFetch } from "../../api";
+import { useLiveRead } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { displayOrgDate } from "../../lib/orgDay";
@@ -25,17 +26,14 @@ import { segLabel } from "./SegmentPicker";
 
 // ── Campaign Briefing panel (rendered inside expanded row) ──────────────────
 function CampaignBriefing({ campaign }) {
-  const [progress, setProgress] = useState(null);
+  const progressRead = useLiveRead("campaign.briefing", ["fund", "gift", "totals"], () => apiFetch(`/campaigns/${campaign.id}/progress`), [campaign.id]);
+  const progress = progressRead.data;
   const [briefing, setBriefing] = useState(campaign.briefing || "");
   const [goal, setGoal] = useState(campaign.goal_amount || "");
   const [startDate, setStartDate] = useState(campaign.start_date ? campaign.start_date.split("T")[0] : "");
   const [endDate, setEndDate] = useState(campaign.end_date ? campaign.end_date.split("T")[0] : "");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    apiFetch(`/campaigns/${campaign.id}/progress`).then(r => setProgress(r)).catch(() => {});
-  }, [campaign.id]);
 
   const save = useCallback(async () => {
     if (!amountsOk(goal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
@@ -45,7 +43,7 @@ function CampaignBriefing({ campaign }) {
         method: "PUT",
         body: JSON.stringify({ briefing, goal_amount: goal || null, start_date: startDate || null, end_date: endDate || null }),
       });
-      apiFetch(`/campaigns/${campaign.id}/progress`).then(r => setProgress(r)).catch(() => {});
+      progressRead.reload();
       setSaved(true); setTimeout(() => setSaved(false), 2000);
     } catch (e) { console.error(e); }
     setSaving(false);
@@ -231,11 +229,14 @@ export default function SendingPanel({ x, results }) {
             ) : emailCampaigns.length === 0 ? (
               /* First-run signpost (BUILD-08 Phase D) — the gold "start
                  here" pattern from shared.jsx, not a bare "no data" box. */
+              <>
               <StartHere
                 line="Your first campaign doesn't need to be clever. A plain thank-you to everyone who gave this year is the highest-return email in fundraising. Three warm sentences; Steward handles the sending, the footer, and who opened it."
                 actionLabel={isReadOnly?undefined:"Write that thank-you →"} onAction={()=>openBuilder()}/>
+              {!isReadOnly && <button type="button" onClick={() => openBuilder()} style={{ ...S.btn("ghost"), marginTop: 12, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, color: T.ink }}>New campaign</button>}
+              </>
             ) : (
-              <div data-testid="campaigns-table" style={{ border: "1px solid " + T.bg3, borderRadius: 14, background: T.white, overflow: "clip" }}>
+              <div data-testid="campaigns-table" style={{ border: "1px solid " + T.bg3, borderRadius: 14, background: T.white }}>
                 <style>{`
                   .fx39-row { display: grid; grid-template-columns: 96px minmax(0,1.5fr) minmax(0,1.2fr) 76px 138px minmax(0,1.3fr) 138px; gap: 14px; align-items: center; padding: 12px 16px; }
                   .fx39-head { background: ${T.bg}; padding-top: 10px; padding-bottom: 10px; }
@@ -319,11 +320,11 @@ export default function SendingPanel({ x, results }) {
                         <div className="fx39-cell" data-label="People" data-testid="camp-row-sent" style={{ fontFamily: DISPLAY, fontSize: 22, color: T.ink }}>
                           {gone && sentCt > 0
                             ? <OpenRows testid="camp-sent-open" source={{ key: "emails-sent", params: { campaign: c.id } }} title={`Emails ${c.name} sent`} value={sentCt}>{sentCt.toLocaleString("en-US")}</OpenRows>
-                            : !gone && res.people ? <Figure variant="inline" whole value={res.people.value} label={`Who ${c.name} goes to`} source={res.people.source} figureKey="camp.reach" why={false} />
-                            : <span style={{ fontFamily: "inherit", fontSize: 22 }}>{gone ? "0" : "Not yet"}</span>}
+                            : !gone && res.people && res.people.value > 0 ? <Figure variant="inline" whole value={res.people.value} label={`Who ${c.name} goes to`} source={res.people.source} figureKey="camp.reach" why={false} />
+                            : <span style={gone ? undefined : { fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 13.5, color: T.ink3 }}>{gone ? "0" : "Not yet"}</span>}
                         </div>
                         <div className="fx39-cell" data-label="When" data-testid="camp-row-date" style={{ color: T.ink }}>
-                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "Not set"}
+                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "No date yet"}
                         </div>
                         <div className="fx39-cell fx39-what" data-label="What happened" data-testid="camp-row-rate" style={{ lineHeight: 1.45 }}>
                           {gone && sentCt > 0 ? <span style={{ color: T.greenDk, fontWeight: 700 }}>
@@ -411,7 +412,7 @@ export default function SendingPanel({ x, results }) {
                                   </span>
                                   {failedOnly === c.id && r.failure_reason && <span data-testid="camp-failed-reason" style={{ gridColumn: "1 / -1", color: T.ink3, fontSize: 11.5 }}>{r.failure_reason}</span>}
                                   <span style={{ color: T.ink3, fontSize: 11 }}>
-                                    {(r.opened_at || r.sent_at) ? new Date(r.opened_at || r.sent_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Not set"}
+                                    {(r.opened_at || r.sent_at) ? new Date(r.opened_at || r.sent_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "No date yet"}
                                   </span>
                                 </div>
                               ))}
