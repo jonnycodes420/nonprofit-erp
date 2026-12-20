@@ -28,8 +28,11 @@ export default function BigJobs({ first, onNavigate }) {
     }
     was.current = running;
     if (!running) return undefined;
-    const t = setTimeout(reload, EVERY_MS);
-    return () => clearTimeout(t);
+    // Asks again after each read settles, a failed one too: waiting on a new answer alone froze the card at the last percent.
+    let t = null, over = false;
+    const again = () => { t = setTimeout(() => reload().finally(() => { if (!over) again(); }), EVERY_MS); };
+    again();
+    return () => { over = true; clearTimeout(t); };
   }, [running, jobs, reload]);
   const newest = jobs.find(j => j.status !== "running"), shown = jobs.filter(j => j.status === "running" || (j === newest && !running && !hidden.includes(j.id + ":" + j.status)));
   if (!shown.length) return null;

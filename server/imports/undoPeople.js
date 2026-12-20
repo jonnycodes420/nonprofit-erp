@@ -27,9 +27,11 @@
 // Used here and by undo.js's list of the people it moves, so the confirm and the move agree.
 // NUMBERS-13 item 5: a gift delete's own line ("Gift deleted: …", "Thank-you cancelled: …", metadata via gift_delete)
 // is a gift's line too, so it is never activity: deleting an imported gift by hand must not keep its person on Undo.
-const NOT_DELETE_LINE = a => `COALESCE(${a}.metadata->>'via', '') <> 'gift_delete'`;
+// FIX-71: nor is the stage Steward set by itself. Until 20 Dec that line carried no author, so undoing an import of people
+// who last gave years ago kept up to 200 of them for "a line on their timeline" nobody wrote. A person's own move has her id.
+const NOT_STEWARDS_LINE = a => `COALESCE(${a}.metadata->>'via', '') <> 'gift_delete' AND NOT (${a}.type = 'stage_change' AND ${a}.created_by IS NULL)`;
 const ACTIVITY_LINE_SQL = a => `(${a}.import_id IS DISTINCT FROM ? AND COALESCE(${a}.created_by, '') NOT LIKE 'system:%'
-  AND (${a}.type IN ('note', 'call') OR (${a}.type NOT IN ('note', 'call', 'gift') AND ${a}.gift_id IS NULL AND ${NOT_DELETE_LINE(a)})))`;
+  AND (${a}.type IN ('note', 'call') OR (${a}.type NOT IN ('note', 'call', 'gift') AND ${a}.gift_id IS NULL AND ${NOT_STEWARDS_LINE(a)})))`;
 
 // What was added to each person since, by a person. Rows the run itself wrote
 // (import_id = this run) never count; the undo removes those first anyway.
@@ -46,13 +48,13 @@ async function activityOf(query, orgId, ids, imp) {
             (SELECT COUNT(*) FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id AND i.import_id IS DISTINCT FROM ?
                 AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND i.type = 'call')::int AS calls,
             (SELECT COUNT(*) FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id AND i.import_id IS DISTINCT FROM ?
-                AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND i.type NOT IN ('note', 'call', 'gift') AND i.gift_id IS NULL AND ${NOT_DELETE_LINE("i")})::int AS other,
+                AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND i.type NOT IN ('note', 'call', 'gift') AND i.gift_id IS NULL AND ${NOT_STEWARDS_LINE("i")})::int AS other,
             (SELECT COUNT(*) FROM tasks t WHERE t.org_id = d.org_id AND t.donor_id = d.id AND t.import_id IS DISTINCT FROM ?
                 AND COALESCE(t.created_by, '') NOT LIKE 'system:%')::int AS tasks,
             -- IMPORT-13: when the latest of it was added, so the confirm and the receipt can say "a note was added Nov 27"
             GREATEST((SELECT MAX(g.created_at) FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND g.import_id IS DISTINCT FROM ? AND g.created_at >= ?::timestamptz),
                      (SELECT MAX(i.created_at) FROM interactions i WHERE i.org_id = d.org_id AND i.donor_id = d.id AND i.import_id IS DISTINCT FROM ?
-                         AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND (i.type IN ('note', 'call') OR (i.gift_id IS NULL AND ${NOT_DELETE_LINE("i")}))),
+                         AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND (i.type IN ('note', 'call') OR (i.gift_id IS NULL AND ${NOT_STEWARDS_LINE("i")}))),
                      (SELECT MAX(t.created_at) FROM tasks t WHERE t.org_id = d.org_id AND t.donor_id = d.id AND t.import_id IS DISTINCT FROM ?
                          AND COALESCE(t.created_by, '') NOT LIKE 'system:%')) AS last_at,
             (SELECT o.timezone FROM orgs o WHERE o.id = d.org_id) AS tz
