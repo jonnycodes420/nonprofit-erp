@@ -8,7 +8,7 @@
 export const HOME_FIRST_READS=["/data-health/notice","/journey-sends/notice","/recurring/exceptions","/readouts/latest","/move",
   "/sequences/home","/agent/daily-line","/threads/health","/me/home-layout",
   "/dashboard/my-stats","/donors/stage-counts","/impact","/fundraising/overview","/goals/active","/drift",
-  "/ask/pins","/home/lead",
+  "/home/lead",
   // HARDEN-2: Home's people counts (lib/people.js peopleCounts), read on every open.
   "/donors/counts"];
 // HOME-4: the right rail's reads, in their own bundle, asked for at the same

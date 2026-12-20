@@ -1092,7 +1092,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const homeCrossoverCard = HL.homeCrossoverCard({ crossover, onNavigate, surface });
 
   const threadSection=(
-      HL.threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
+      HL.threadSection({ pinned:(railReads.cards&&railReads.cards.pins)||0, cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData })
   );
 
   // ── BUILD-83 Part 5.3 — YOUR MONTHLY DONORS, between the Thread and Drift.

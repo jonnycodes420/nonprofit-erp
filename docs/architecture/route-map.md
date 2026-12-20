@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1972 routes · 307 screens · 0 Two sources rows
+1972 routes · 306 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -252,7 +252,7 @@ None.
 | `POST /atlas/actions/:id/separate` | `server/atlas/giftConfirm.js` | the handler itself |
 | `POST /atlas/actions/:id/undo` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/actions/:id/yes` | `routes/atlas.js` | `server/atlas/cardToken.js`<br>`server/atlas/giftConfirm.js` readConfirm(), sheet()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
-| `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/erasedQuestions.js` dropErasedLines()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/core/bigJobs.js` bellLines()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/giftPerson.js` |
+| `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/erasedQuestions.js` dropErasedLines()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/auth/portfolio.js` isScoped()<br>`server/core/bigJobs.js` bellLines()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/giftPerson.js` |
 | `GET /atlas/agent/budget` | `server/atlas/agent/settingsRoutes.js` | `server/org/aiBudget.js` budget() |
 | `POST /atlas/agent/setting` | `server/atlas/agent/settingsRoutes.js` | `server/org/atlasAgent.js` agentSetting(), setAgent() |
 | `GET /atlas/agent/terms` | `server/atlas/agent/settingsRoutes.js` | `server/org/atlasAgent.js` agentSetting() |
@@ -2490,7 +2490,6 @@ None.
 | `client/src/components/home/driftSection.jsx` | `POST /drift/:donorId/done` |
 | `client/src/components/home/HandledMoves.jsx` | `GET /home/moves/handled` |
 | `client/src/components/home/homeLower.jsx` | `GET /org/vocabulary`, `PUT /org/vocabulary` |
-| `client/src/components/home/homeParts.jsx` | `GET /ask/pins`, `POST /ask/pins` |
 | `client/src/components/home/PortfolioCard.jsx` | `GET /home/portfolio` |
 | `client/src/components/home/threadRows.jsx` | `POST /threads/:id/done` |
 | `client/src/components/home/threadSection.jsx` | `POST /data-health/notice/:id/dismiss` |

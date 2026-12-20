@@ -103,7 +103,6 @@ export const SURFACES = [
   { name: "volunteers.shift-drawer", file: "components/VolunteerSchedule.jsx", read: "One shift, opened from elsewhere", shows: ["volunteer_slots", "volunteer_signups"] },
   { name: "volunteers.shift-reminders", file: "components/VolunteerSchedule.jsx", read: "A shift's people and their reminders", shows: ["volunteer_signups"] },
   { name: "events.ticket-types", file: "components/events/EventTicketTypes.jsx", read: "An event's ticket types and how many sold", shows: ["event_levels", "event_attendees"] },
-  { name: "home.pins", file: "components/home/homeParts.jsx", read: "Home: whether there are pinned answers", shows: ["ask_pins"] },
   { name: "campaign.plan", file: "components/Fundraising.jsx", read: "A campaign's plan and its steps", shows: ["campaigns", "gifts"] },
   { name: "volunteers.kiosk", file: "components/VolunteersHub.jsx", read: "The kiosk: who is here", shows: ["volunteer_signups", "volunteer_shifts"] },
   { name: "volunteers.panels", file: "components/VolunteersHub.jsx", read: "Volunteers: every panel that reads by a path (who gives and volunteers, hours, opportunities, groups)", shows: ["volunteer_shifts", "volunteer_signups", "donors"] },

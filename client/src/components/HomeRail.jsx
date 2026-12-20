@@ -55,7 +55,7 @@ export function useRailReads() {
   // The worker's echo of a write this rail just re-read for is skipped: a read after a write is already fresh
   // (FRESH-4's scoresPending), and reading twice took one gift on Home past stale1's request budget.
   const railReadAt = useRef(0);
-  useChanged(["gift", "draft", "task", "person", "totals"], m => {
+  useChanged(["gift", "draft", "task", "person", "totals", "report"], m => {
     const now = Date.now();
     if (m && m.source === "worker" && now - railReadAt.current < 10000) return;
     railReadAt.current = now;
