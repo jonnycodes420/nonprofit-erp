@@ -108,6 +108,7 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
   useEffect(() => { if (openTemplateId) { setOpenId(openTemplateId); if (onBackFromOpen) setOpenedFrom(openTemplateId); } }, [openTemplateId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [openLetter, setOpenLetter] = useState(null);
   const [busy, setBusy] = useState("");
+  const [refused, setRefused] = useState(null);   // FIX-72: { key, words }, said on the card that was pressed
   const [showArchived, setShowArchived] = useState(false);
 
   const load = useCallback(() => {
@@ -119,7 +120,8 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
   useEffect(() => { load(); loadLetters(); }, [load, loadLetters]);
 
   const start = async body => {
-    setBusy(body.starterKey || body.copyOf || "x");
+    const key = body.starterKey || body.copyOf || "x";
+    setBusy(key); setRefused(null);
     try {
       const r = await apiFetch("/email-templates", { method: "POST", body: JSON.stringify(body) });
       const id = r.template.id;
@@ -128,7 +130,7 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
         const x = await apiFetch(`/email-templates/${id}/archive`, { method: "POST", body: "{}" }); setOpenId(null); load(); return x;
       } }, "template");
       load(); setOpenId(id);
-    } catch (e) { setErr(say(e, "That template could not be started.")); }
+    } catch (e) { setRefused({ key, words: say(e, "That template could not be started.") }); }
     setBusy("");
   };
   const archive = async t => {
@@ -210,7 +212,7 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
   // (the lapsed note) opens the letter editor, and its card says so.
   for (const t of (letters?.templates || [])) {
     const isLetter = t.channel === "letter", emailed = !isLetter || EMAILED_LETTERS.has(t.kind);
-    cards.push({ id: "letter-" + t.kind, store: emailed ? "person" : "letter", section: templateSection("letter", t.kind, t.label),
+    cards.push({ id: "letter-" + t.kind, key: "person_" + t.kind, store: emailed ? "person" : "letter", section: templateSection("letter", t.kind, t.label),
       name: t.label, medium: !isLetter ? "Email" : emailed ? "Email and printed letter" : "Printed letter", editor: emailed ? "email" : "letter",
       how: !isLetter ? "To one person, as a draft you send" : emailed ? "A draft you send, or a letter you print" : "Prints with this person's details",
       review: t.reviewed ? `Reviewed${t.reviewedBy ? " by " + t.reviewedBy : ""}` : "Not yet reviewed", reviewed: !!t.reviewed,
@@ -220,12 +222,12 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
   }
   for (const t of live) {
     if (BRIDGED.test(t.starterKey || "")) continue;
-    cards.push({ id: "designed-" + t.id, store: "designed", section: templateSection("designed", t.starterKey, `${t.name} ${t.purpose || ""}`),
+    cards.push({ id: "designed-" + t.id, key: t.id, store: "designed", section: templateSection("designed", t.starterKey, `${t.name} ${t.purpose || ""}`),
       name: t.name, medium: "Email", how: (t.subject && previewSubject ? previewSubject(t.subject) : t.subject) || t.purpose || "Designed with your brand", editor: "email",
       review: "In your templates", reviewed: true, onOpen: () => setOpenId(t.id), openLabel: "Edit in editor", designed: t });
   }
   for (const t of campaignStarters) {
-    cards.push({ id: "campaign-" + t.key, store: "campaign", section: templateSection("campaign", t.key, `${t.label} ${t.blurb || ""}`),
+    cards.push({ id: "campaign-" + t.key, key: "campaign_" + t.key, store: "campaign", section: templateSection("campaign", t.key, `${t.label} ${t.blurb || ""}`),
       name: t.label, medium: "Email", how: previewSubject ? previewSubject(t.subject) : t.subject, editor: "email",
       review: t.reviewed ? "Reviewed" : "Not yet reviewed", reviewed: !!t.reviewed,
       onOpen: (isReadOnly && !live.some(x => x.starterKey === "campaign_" + t.key)) || busy ? null : () => openBridged("campaign_" + t.key),
@@ -237,7 +239,7 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
   const listed = new Set(cards.map(c => sameName(c.name)));
   for (const s of (data?.starters || [])) {
     if (listed.has(sameName(s.name))) continue;
-    cards.push({ id: "starter-" + s.starterKey, store: "designed", section: templateSection("designed", s.starterKey, `${s.name} ${s.purpose || ""}`),
+    cards.push({ id: "starter-" + s.starterKey, key: s.starterKey, store: "designed", section: templateSection("designed", s.starterKey, `${s.name} ${s.purpose || ""}`),
       name: s.name, medium: "Email", how: s.purpose, editor: "email",
       review: "Not yet reviewed", reviewed: false,
       onOpen: isReadOnly || busy ? null : () => start({ starterKey: s.starterKey }),
@@ -288,6 +290,7 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
                           <span style={{ fontSize: 12, color: T.ink3, overflowWrap: "anywhere" }}>{c.how}</span>
                           <span data-reviewed={c.reviewed ? "1" : "0"} style={reviewedStyle(c.reviewed)}>{c.review}</span>
                           {c.onOpen && <span data-testid={c.openLabel === "Edit in editor" ? "edit-in-editor" : undefined} style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginTop: 4 }}>{c.openLabel} &rarr;</span>}
+                          {refused && refused.key === c.key && <span role="alert" data-testid="template-refused" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.45 }}>{refused.words}</span>}
                         </div>
                         {c.quick && (
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>

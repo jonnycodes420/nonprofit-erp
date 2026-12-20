@@ -814,7 +814,7 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
             <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{t.label} {t.year}</div>
             <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.6, margin: "4px 0 8px" }}>{t.blurb}</div>
             <div style={{ fontSize: 12, color: T.ink2 }}>
-              {t.campaign.startDate} to {t.campaign.endDate} &middot; {t.steps.length} dated reminders
+              {displayDate(t.campaign.startDate)} to {displayDate(t.campaign.endDate)} &middot; {t.steps.length} dated reminders
             </div>
             {t.existingCampaignId ? (
               <div className="camp-tpl-done" style={{ fontSize: 12.5, color: T.ink2, marginTop: 8 }}>

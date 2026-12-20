@@ -56,7 +56,7 @@ function SaveToFolder({ entry, folders, onSaved, isReadOnly }) {
 
 // One card for everything on offer (FIX-68, F12): a tall picture of the real page or email, what
 // kind it is, its name and one line. The picture and "Use this" both open it in its editor.
-function TemplateCard({ entry, picture, sample, brand, busy, onUse, folders, onFolderSaved, isReadOnly, mayMake }) {
+function TemplateCard({ entry, picture, sample, brand, busy, refused = "", onUse, folders, onFolderSaved, isReadOnly, mayMake }) {
   const [asking, setAsking] = useState(false);
   const [ev, setEv] = useState({ name: "", date: "" });
   const email = entry.kind === "email", asks = !!(entry.make && entry.make.event);
@@ -85,6 +85,7 @@ function TemplateCard({ entry, picture, sample, brand, busy, onUse, folders, onF
         {!isReadOnly && <span aria-hidden="true" style={{ color: T.ink3 }}>&middot;</span>}
         <SaveToFolder entry={entry} folders={folders} onSaved={onFolderSaved} isReadOnly={isReadOnly}/>
       </div>
+      {refused && <div role="alert" data-testid="template-refused" style={{ fontSize: 13, color: T.ink, lineHeight: 1.45, borderLeft: "3px solid " + T.gold500, paddingLeft: 8 }}>{refused}</div>}
     </div>
   );
 }
@@ -151,7 +152,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
   const [medium, setMedium] = useState("");   // "", page or email
   const [look, setLook] = useState("");
   const [busy, setBusy] = useState("");
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(null);   // { id, words }: FIX-72, said on the card that was pressed, never at a top she has scrolled past
 
   const found = searchCatalog(all, q);
   const counts = sectionCounts(found);   // the counts follow the search: each says what its section shows
@@ -173,7 +174,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
   // A look applied to the page being edited, or a new Draft page wearing it.
   // Only the look changes: the page's words, fund, amounts and photos stay.
   const pick = async entry => {
-    setBusy(entry.id); setErr("");
+    setBusy(entry.id); setErr(null);
     try {
       let id = editingPageId;
       if (!id) {
@@ -184,16 +185,16 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
         await put(`/giving-pages/${encodeURIComponent(id)}/page/settings`, { settings: { design: { look: entry.look } } });
       }
       window.location.href = editPageHref("page=" + encodeURIComponent(id), BACK);
-    } catch (e) { setErr(said(e, "The look could not be applied.")); setBusy(""); }
+    } catch (e) { setErr({ id: entry.id, words: said(e, "The look could not be applied.") }); setBusy(""); }
   };
   const openEntry = async (entry, ev) => {
     if (entry.kind === "look") return pick(entry);
-    setBusy(entry.id); setErr("");
+    setBusy(entry.id); setErr(null);
     try {
       if (entry.kind === "screen") {
         const sc = screens[entry.id] || {};
         if (sc.edit) { window.location.href = `${sc.edit}&back=${encodeURIComponent(BACK)}`; return; }   // she has this page: its own editor
-        if (entry.make.thanks) { setErr("The thank-you page comes with a giving page. Start your giving page first: pick a look under Giving pages."); setSection("giving"); setBusy(""); return; }
+        if (entry.make.thanks) { setErr({ id: entry.id, words: "The thank-you page comes with a giving page. Start your giving page first: pick a look under Giving pages." }); setBusy(""); return; }
         if (entry.make.event) {
           const made = await post("/events", { name: ev.name.trim(), date: ev.date, eventType: "community" });
           askEventPage(made.id); onNavigate("events", { eventId: made.id }); return;
@@ -205,12 +206,12 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
       const r = await post("/email-templates", { starterKey: entry.starterKey });
       const id = (r && r.template && r.template.id) || (r && r.id);
       onNavigate("communications", { subtab: "templates", templateId: id, back: BACK });
-    } catch (e) { setErr(said(e, entry.kind === "email" ? "The email could not be opened." : "The page could not be made.")); }
+    } catch (e) { setErr({ id: entry.id, words: said(e, entry.kind === "email" ? "The email could not be opened." : "The page could not be made.") }); }
     setBusy("");
   };
 
   const one = e => <TemplateCard key={e.id} entry={e} picture={e.kind === "look" ? pictures[e.id] : (screens[e.id] || {}).picture} sample={e.kind === "look" ? data.sample : null} brand={b}
-    busy={busy === e.id} onUse={openEntry} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly || (!!busy && busy !== e.id)} mayMake={mayMakePage(e, isAdmin)}/>;
+    busy={busy === e.id} refused={err && err.id === e.id ? err.words : ""} onUse={openEntry} folders={folders} onFolderSaved={onFolderSaved} isReadOnly={isReadOnly || (!!busy && busy !== e.id)} mayMake={mayMakePage(e, isAdmin)}/>;
   const pick1 = k => { setSection(k); setFolder(null); setQ(""); };
   const row = (key, label, n) => {
     const on = !folder && !q && section === key;
@@ -252,7 +253,6 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
           </div>
         </div>
         {editingPageId && <div style={{ ...card, marginBottom: 12, fontSize: 13.5, color: T.ink }}>Picking a look for the page you are editing. Its words, fund, amounts and photos stay as they are.</div>}
-        {err && <div role="alert" style={{ ...card, marginBottom: 12, fontSize: 13.5, color: T.ink }}>{err}</div>}
         {shown.length > 0 && <div className="pp-grid">{shown.map(one)}</div>}
         {shown.length === 0 && <div style={{ ...card, fontSize: 14, color: T.ink3 }}>{folder ? "This folder is empty. Save a template to it from its card." : q ? "Nothing matches. Try fewer words." : "Nothing here with that filter."}
           {(medium || look) && <> <button type="button" style={textBtn} onClick={() => { setMedium(""); setLook(""); }}>Show them all</button></>}</div>}

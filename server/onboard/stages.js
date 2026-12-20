@@ -22,6 +22,7 @@
 // has its own check: day 14 from data in with no first gift is flagged, and a
 // failed payment is flagged; neither goes to the customer.
 "use strict";
+const { agoWords } = require("../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 
 const DAY = 86400000;
 const STAGES = ["paper", "data", "connections", "kickoff", "first_month"];
@@ -147,7 +148,7 @@ function nextAction(stage, g, f, days, manual, now) {
     if (f.signature && !f.cardOnFile && (!f.startLink || f.startLink.signedAt)) return "Signed, no card yet: chase the card";
     if (!f.startLink) return "Send start link";
     if (f.startLink.status === "expired" || (f.startLink.expiresAt && t(f.startLink.expiresAt) < now && !f.startLink.signedAt)) return "The start link expired: send a new one";
-    if (!f.startLink.signedAt) return `Chase the signature: link sent ${daysSince(f.startLink.createdAt, now)} days ago`;
+    if (!f.startLink.signedAt) return `Chase the signature: link sent ${agoWords(daysSince(f.startLink.createdAt, now))}`;
     return "Signed, no card yet: chase the card";
   }
   if (stage === "data") {

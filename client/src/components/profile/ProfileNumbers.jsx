@@ -47,7 +47,7 @@ function LabelDef({ label, def }) {
 // Last gift's date beside it.
 const fullTitle = el => { if (el && el.innerText && el.scrollWidth > el.clientWidth) el.title = el.innerText.replace(/\s+/g, " "); else if (el) el.removeAttribute("title"); };
 
-function Tile({ label, def, testid, f, kind, figureKey, suffix = "", under = null, giveWay = 1 }) {
+function Tile({ label, def, testid, f, kind, figureKey, ago = false, under = null, giveWay = 1 }) {
   const filled = has(f);
   const noted = filled && !!under;
   return (
@@ -56,7 +56,7 @@ function Tile({ label, def, testid, f, kind, figureKey, suffix = "", under = nul
       <div style={{ display: "flex", alignItems: "baseline", flexWrap: "nowrap", columnGap: 6, minWidth: 0 }}>
         <span style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.3, color: T.ink, whiteSpace: "nowrap", flex: "none" }}>
           {filled
-            ? <Figure value={f.value} kind={kind} suffix={suffix && Number(f.value) === 1 ? suffix.replace("days", "day") : suffix} label={label} definition={def || f.sentence}
+            ? <Figure value={f.value} kind={kind} ago={ago} label={label} definition={def || f.sentence}
                 source={f.source} blank={f.blank} blankShort={f.blankShort} figureKey={figureKey} variant="inline" why={false} />
             : <span data-figure={figureKey} data-figure-key={figureKey} data-blank="" aria-label={`${label}: none yet`} style={{ color: INK40 }}>—</span>}
         </span>
@@ -90,7 +90,7 @@ export function ProfileNumbers({ figures }) {
       <Tile label="This fiscal year" def={censusById("profile.thisYear").sentence} testid="dp-fig-thisYear" f={F.thisYear} kind="money" figureKey="profile.thisYear" under={fyUnder} />
       <Tile label="Last gift" def={censusById("profile.lastGift").sentence} testid="dp-fig-lastGift" f={F.lastGift} kind="money" figureKey="profile.lastGift"
         under={lg && lg.date ? `${displayDate(lg.date)}${lg.method && !/^(unknown|needs you)$/i.test(lg.method) ? ` · ${lg.method}` : ""}${lg.refundWords ? ` · ${lg.refundWords}` : ""}` : null} />
-      <Tile label="Last contact" def={lc.def} testid="dp-fig-lastContact" f={lc.f} kind="count" suffix=" days ago" figureKey={lc.key} under={lc.under} />
+      <Tile label="Last contact" def={lc.def} testid="dp-fig-lastContact" f={lc.f} kind="count" ago figureKey={lc.key} under={lc.under} />
     </div>
   );
 }

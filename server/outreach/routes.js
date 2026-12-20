@@ -37,6 +37,11 @@ PT_READY.then(m => { PT = m; });
 // was asking for it first. Six real emails instead, in the org's own words and
 // colours.
 const templatesMod = () => import("../../shared/emailTemplates.js");
+// FIX-72: the board report asks Outreach how many each campaign went to, the number its history opens.
+ctx.reportHooks.withSentCounts = async (orgId, campaigns) => {
+  const { sentCount } = await import("../../shared/campaignKind.js");
+  return (await require("../mail/campaignDelivery").withDelivery(orgId, campaigns)).map(c => ({ ...c, sentCount: sentCount(c) }));
+};
 let app = routers.r0;
 
 app.get("/campaigns/templates", requireAuth, wrap(async (req, res) => {
@@ -984,9 +989,9 @@ app.get("/communications/hub", requireAuth, wrap(async (req, res) => {
   // that went out, Overview said 0 emails sent while Analytics said 180. Both
   // now read campaignStats over the same rows (shared/campaignKind.js).
   const CK = await import("../../shared/campaignKind.js");
-  const every = await query(
+  const every = await require("../mail/campaignDelivery").withDelivery(orgId, await query(   // FIX-72: how many each went to, as its history counts
     `SELECT id, status, subject, body, sent_at, scheduled_at, recipient_count, open_count, goal_amount, email_blocks
-       FROM campaigns WHERE org_id=?`, [orgId]);
+       FROM campaigns WHERE org_id=?`, [orgId]));
   const cs = CK.campaignStats(every);
   const totalSent = cs.totalSent;
   const mail = await hubMailState(orgId);

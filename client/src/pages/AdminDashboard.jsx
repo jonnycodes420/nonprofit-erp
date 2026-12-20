@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { agoLabel, daysAgo as orgDaysAgo } from "../lib/orgToday";   // FIX-72 item 1: the one relative day
 import { roleWord } from "../../../shared/viewOnly.js";
 import { GoingOut } from "../components/MailTypes";   // SEND-GATE-2: read-only, for any org
 import { useNavigate } from "react-router-dom";
@@ -135,10 +136,8 @@ function fmtDate(s) {
 }
 function daysAgo(s) {
   if (!s) return "Not set";
-  const d = Math.floor((Date.now() - new Date(s)) / 86400000);
-  if (d === 0) return "Today";
-  if (d === 1) return "Yesterday";
-  return d + "d ago";
+  const d = orgDaysAgo(s);
+  return agoLabel(d);
 }
 
 function PlanBadge({ plan }) {

@@ -30,6 +30,7 @@ export function clearPaper(img) {
     const i = (y * w + x) * 4;
     const dist = Math.abs(p[i] - paper[0]) + Math.abs(p[i + 1] - paper[1]) + Math.abs(p[i + 2] - paper[2]);
     if (p[i + 3] < 20 || dist < 60) { p[i + 3] = 0; continue; }
+    p[i] = 15; p[i + 1] = 26; p[i + 2] = 18;   // FIX-72: ink, as it prints (server/receipts/inkSignature.js)
     if (dist < 120) p[i + 3] = Math.round(p[i + 3] * (dist - 60) / 60);   // a soft edge, not a jagged one
     if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
   }
@@ -54,7 +55,7 @@ export default function SignatureField({ scope = "mine", isReadOnly = false, sig
     try {
       await apiFetch(`/letters/signatures/${mine ? "mine" : "org"}`, { method: "PUT", body: JSON.stringify({ image }) });
       setData(d => ({ ...d, [mine ? "mine" : "org"]: { ...(d ? d[mine ? "mine" : "org"] : {}), image } }));
-      setMsg(image ? "Saved. Letters print it above the name, in its own color." : "Removed.");
+      setMsg(image ? "Saved. Letters print it above the name, in black ink." : "Removed.");
     } catch (e) { setMsg(errorMessage(e, "The signature could not be saved.")); }
     setBusy(false);
   };

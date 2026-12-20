@@ -30,7 +30,7 @@ import { campaignBlocksFromHtml } from "../../../shared/emailTemplateLibrary.js"
 import { renderMergeFields, normalizeMergeFields, templatesFor } from "../../../shared/emailTemplates";
 import { makeT } from "../../../shared/vocabulary";
 import DupeName from "./DupeName";   // POLISH-8: two of one name say which is which
-import { campaignStats, reachedAnyone, statusWord, filterCampaigns } from "../../../shared/campaignKind";
+import { campaignStats, sentCount, openRateOf, statusWord, filterCampaigns } from "../../../shared/campaignKind";
 import { displayDate } from "../../../shared/displayDate";
 import { SendsPerMonth, EmailToolGifts, OpenRows } from "./CommsOpens";
 import { AudienceTab } from "./communications/AudienceView";   // COMMS-3: who you can reach
@@ -1249,21 +1249,11 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     return () => clearInterval(tid);
   }, [anySending]);
 
-  // ── Derived stats ───────────────────────────────────────────────────────────
-  const stats = useMemo(() => {
-    const sent = campaigns.filter(c => c.status === "sent" && reachedAnyone(c));   // POLISH-7
-    const totalSent = sent.reduce((s, c) => s + (c.recipient_count || 0), 0);
-    const totalOpen = sent.reduce((s, c) => s + (c.open_count || 0), 0);
-    const avgOpen   = totalSent > 0 ? Math.round(totalOpen / totalSent * 100) : 0;
-    const active    = campaigns.filter(c => c.status === "sending" || c.status === "scheduled").length;
-    return { totalSent, avgOpen, active };
-  }, [campaigns]);
-
   // ── Analytics (must be before any early return — Rules of Hooks) ────────────
   const topByOpen = useMemo(() => {
     return [...campaigns]
-      .filter(c => c.status === "sent" && (c.recipient_count || 0) > 0)
-      .map(c => ({ ...c, rate: Math.round((c.open_count || 0) / c.recipient_count * 100) }))
+      .filter(c => c.status === "sent" && sentCount(c) > 0)
+      .map(c => ({ ...c, rate: openRateOf(c) }))
       .sort((a, b) => b.rate - a.rate)
       .slice(0, 5);
   }, [campaigns]);
@@ -1369,14 +1359,19 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   });
 
   // A template of her own, opened as a draft campaign. Undo deletes the draft.
+  // FIX-72 item 5: the press answers on the button itself: "Opening…", then the draft, or why not, there.
+  const [tplPress, setTplPress] = useState(null);   // { id, busy } or { id, error }
   const startFromMyTemplate = async (tpl) => {
+    if (tplPress && tplPress.busy) return;
+    setTplPress({ id: tpl.id, busy: true });
     try {
       const c = await apiFetch("/campaigns/from-template", { method: "POST", body: JSON.stringify({ templateId: tpl.id, name: tpl.name }) });
       offerUndo({ message: c.sentence || `Started ${c.name} from a template.`,
         undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}`, { method: "DELETE" }); setView("list"); return x; } }, "campaign");
       openBuilder(c);
       if (presetSeg) setForm(f => ({ ...f, seg: { ...presetSeg } }));
-    } catch (e) { alert(errorMessage(e)); }
+      setTplPress(null);
+    } catch (e) { setTplPress({ id: tpl.id, error: errorMessage(e, "That draft could not be started.") }); }
   };
 
   // Approval: somebody who is not an admin asks; an admin approves. Each has
@@ -1520,10 +1515,11 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
               <div style={{ ...S.label, marginBottom: 10 }}>Start from a template</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                 {myTemplates.map(mt => (
-                  <button key={mt.id} type="button" data-testid={"my-template-" + mt.id} onClick={() => startFromMyTemplate(mt)}
+                  <button key={mt.id} type="button" data-testid={"my-template-" + mt.id} onClick={() => startFromMyTemplate(mt)} aria-busy={!!(tplPress && tplPress.id === mt.id && tplPress.busy)}
                     style={{ ...S.btn("ghost"), textAlign: "left", display: "flex", flexDirection: "column", gap: 2, maxWidth: 260 }}>
                     <span style={{ fontWeight: 700, color: T.ink }}>{mt.name}</span>
                     {mt.subject && <span style={{ fontSize: 12, color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 230 }}>{renderPreview(mt.subject, { text: true })}</span>}
+                    {tplPress && tplPress.id === mt.id && <span role={tplPress.error ? "alert" : "status"} data-testid="my-template-said" style={{ fontSize: 12.5, fontWeight: 700, color: T.ink, whiteSpace: "normal", lineHeight: 1.45 }}>{tplPress.busy ? "Opening the draft…" : tplPress.error}</span>}
                   </button>
                 ))}
               </div>
@@ -1750,7 +1746,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                 ) : (
                   <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
                     {hub.campaigns.map((c, i) => {
-                      const rate = c.recipient_count > 0 ? Math.round((c.open_count || 0) / c.recipient_count * 100) : null;
+                      const rate = openRateOf(c);
                       return (
                         <li key={c.id} data-testid="hub-recent" {...interactive(() => c.status === "sent" ? setAsSent(`/campaigns/${c.id}/as-sent`) : setNav("campaigns"), { label: `Open ${c.name}` })}
                           style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", cursor: "pointer",
@@ -1922,7 +1918,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                 style={{ textAlign: "left", font: "inherit", cursor: "pointer", background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: 16 }}>
                 <div style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}>Best campaign</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginTop: 2, textDecoration: "underline" }}>{bestCampaign.name}</div>
-                <div style={{ fontSize: 12, color: T.ink3 }}>{bestCampaign.rate}% open rate, {Number(bestCampaign.recipient_count).toLocaleString("en-US")} sent</div>
+                <div style={{ fontSize: 12, color: T.ink3 }}>{bestCampaign.rate}% open rate, {sentCount(bestCampaign).toLocaleString("en-US")} sent</div>
               </button>
             )}
 
@@ -1942,7 +1938,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                     <span style={{ fontSize: 11, color: T.ink3, width: 16, textAlign: "right" }}>{i + 1}</span>
                     <span style={{ flex: 1 }}>
                       <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: T.ink, textDecoration: "underline" }}>{c.name}</span>
-                      <span style={{ display: "block", fontSize: 11.5, color: T.ink3 }}>{Number(c.recipient_count).toLocaleString("en-US")} sent, {displayOrgDate(c.sent_at)}</span>
+                      <span style={{ display: "block", fontSize: 11.5, color: T.ink3 }}>{sentCount(c).toLocaleString("en-US")} sent, {displayOrgDate(c.sent_at)}</span>
                     </span>
                     <span style={{ fontSize: 16, fontWeight: 800, color: T.ink }}>{c.rate}%</span>
                   </button>

@@ -389,9 +389,7 @@ function daysAgo(value, org, atInstant = new Date()) {
   const day = orgDayOf(value, org);
   return day ? daysBetween(day, orgToday(org, atInstant)) : null;
 }
-function agoWords(days) {
-  return days == null ? "" : days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
-}
+const { agoWords } = require("./ago");   // FIX-72 item 1: the words, written once
 
 module.exports = {
   orgDayOf, daysAgo, agoWords,

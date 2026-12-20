@@ -150,7 +150,7 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
   for (const r of guests) {
     const slot = byEvent.get(r.event_id); if (!slot) continue;
     const cameBy = !!r.came && dayCame(slot.ev);
-    Object.assign(member(partyOf(slot, r), r), { onList: true, came: cameBy, registered: !!r.registered || !!r.came, declined: !!r.declined });
+    Object.assign(member(partyOf(slot, r), r), { onList: true, came: cameBy, early: !!r.came && !cameBy, registered: !!r.registered || !!r.came, declined: !!r.declined });
   }
   for (const r of givers) {
     const slot = byEvent.get(r.event_id); if (!slot) continue;
@@ -160,6 +160,7 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
   return events.map(e => {
     const past = !!(e.date_unknown || !asOf || e.date <= asOf);
     const lists = Object.fromEntries(LIST_KEYS.map(k => [k, []]));
+    let markedEarly = 0;   // FIX-72: parties marked as having come before the day has
     for (const p of byEvent.get(e.id).parties.values()) {
       const ms = [...p.members.values()];
       const any = f => ms.some(f);
@@ -170,6 +171,7 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
         lists[k].push({ id: p.id, name: partyName(people, p.householdName), people, donorId: withRecord ? withRecord.id : null,
           ...(withRecord ? {} : { noRecord: true }) });
       };
+      if (any(m => m.early)) markedEarly++;
       if (onList) {
         put("invited", m => m.onList);
         if (registered) put("registered", m => m.registered);
@@ -192,7 +194,7 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
       // the shape the screens read: each list's parties, and the three totals in parties
       cameGave: lists.cameGave, cameNoGift: lists.cameNoGift, saidYes: lists.saidYes, notYet: lists.saidYes,
       declined: lists.declined, noReply: lists.noReply, invitedNoShow: lists.invitedNoShow,
-      came: counts.came.parties, registered: counts.registered.parties, invited: counts.invited.parties,
+      markedEarly, came: counts.came.parties, registered: counts.registered.parties, invited: counts.invited.parties,
     };
   });
 }

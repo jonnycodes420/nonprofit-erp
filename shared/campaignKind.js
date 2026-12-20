@@ -90,11 +90,20 @@ export function filterCampaigns(emails, filterId) {
 // at least one person. One that went out to nobody is "Not sent: nobody could
 // receive it", and no Sent count includes it.
 export const NOBODY_SENTENCE = "Not sent: nobody could receive it";
-export function reachedAnyone(campaign) {
+// FIX-72 item 2 · HOW MANY A CAMPAIGN WENT TO, COUNTED ONCE: the people with a sent time
+// (server/mail/campaignDelivery.js `delivery.sent`), the rows the campaign's history and the
+// emails-sent figure open. Analytics added up the stored `recipient_count`, a second copy of
+// the same number, and read 0 beside a history of 9 to 15. The stored copy answers only for a
+// row that came without its delivery. Every Sent number and open rate below reads this.
+export function sentCount(campaign) {
   const c = campaign || {};
   const d = c.delivery || null;
-  if (d && d.sent != null) return Number(d.sent) > 0;
-  return Number(c.recipient_count || 0) > 0;
+  return Number(d && d.sent != null ? d.sent : c.recipient_count) || 0;
+}
+export const reachedAnyone = campaign => sentCount(campaign) > 0;
+export function openRateOf(campaign) {
+  const sent = sentCount(campaign);
+  return sent ? Math.round((Number((campaign && campaign.open_count) || 0) / sent) * 100) : null;
 }
 export function wentOutToNobody(campaign) {
   const c = campaign || {};
@@ -102,17 +111,15 @@ export function wentOutToNobody(campaign) {
   return (status === "sent" || !!c.sent_at) && !["draft", "scheduled", "awaiting_approval", "sending"].includes(status) && !reachedAnyone(c);
 }
 export function sentWord(campaign) {
-  const n = Number((campaign && campaign.recipient_count) || 0);
+  const n = sentCount(campaign);
   if (n > 0) return n.toLocaleString("en-US");
   const status = String((campaign && campaign.status) || "").toLowerCase();
   return ["draft", "scheduled", "awaiting_approval"].includes(status) || !campaign.sent_at ? "Not yet" : "0";
 }
 
 export function openRateWord(campaign) {
-  const sent = Number((campaign && campaign.recipient_count) || 0);
-  if (!sent) return "Not yet";
-  const opened = Number((campaign && campaign.open_count) || 0);
-  return Math.round((opened / sent) * 100) + "%";
+  const rate = openRateOf(campaign);
+  return rate == null ? "Not yet" : rate + "%";
 }
 
 // The three figures over the list, computed from the EMAIL campaigns only.
@@ -121,7 +128,7 @@ export function openRateWord(campaign) {
 export function campaignStats(rows) {
   const { emails } = splitCampaigns(rows);
   const sent = emails.filter(c => (String(c.status || "").toLowerCase() === "sent" || c.sent_at) && reachedAnyone(c));   // POLISH-7: reached somebody
-  const totalSent = sent.reduce((s, c) => s + (Number(c.recipient_count) || 0), 0);
+  const totalSent = sent.reduce((s, c) => s + sentCount(c), 0);
   const totalOpen = sent.reduce((s, c) => s + (Number(c.open_count) || 0), 0);
   const active = emails.filter(c => ["sending", "scheduled"].includes(String(c.status || "").toLowerCase()));
   return {

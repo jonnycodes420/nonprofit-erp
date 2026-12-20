@@ -70,7 +70,7 @@ function planState(plan, payments, today) {
   const sentence = cancelled ? "Cancelled. No more payments are expected."
     : !next ? "Complete: every payment through its end date is recorded."
     : waiting ? `Waiting: the ${$(plan.amount)} payment expected ${words(next, today)} is not recorded yet. An offline plan is past due ${GRACE_DAYS} days after its date, the time a person has to record the gift.`
-    : behind ? `Past due: ${missed === 1 ? "a payment" : `${missed} payments`} expected by ${words(nthDate(plan, paid), today)} ${missed === 1 ? "has" : "have"} not been recorded (a payment is late after ${GRACE_DAYS} days).`
+    : behind ? `Past due: ${missed === 1 ? "a payment" : `${missed} payments`} expected ${missed === 1 ? words(nthDate(plan, paid), today) : `from ${words(nthDate(plan, paid), today)} to ${words(nthDate(plan, paid + missed - 1), today)}`} ${missed === 1 ? "has" : "have"} not been recorded (a payment is late after ${GRACE_DAYS} days).`
     : `On track. Next payment of ${$(plan.amount)} expected ${words(next, today)}.`;
   return { nextExpected: cancelled ? null : next, behind, missed, paidCount: paid, sentence,
            status: cancelled ? "cancelled" : !next ? "complete" : behind ? "behind" : waiting ? "waiting" : "active" };

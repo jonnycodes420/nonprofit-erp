@@ -18,6 +18,7 @@
 "use strict";
 const express = require("express");
 const inProcess = require("../server/shared/inProcess");
+const PINS = require("../server/donors/listPins");   // FIX-72: "yours" is the Mine tab's count
 const { NOT_DELETED } = require("../server/money/campaignMatch");   // FIX-52: a deleted person's money is nobody's
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -102,7 +103,8 @@ async function readFacts(req, nowMs) {
     const at = g.received_at || (g.created_at && civil(g.created_at) === civil(g.date) ? g.created_at : null);
     if (at) return whenWords(tz, nowMs, new Date(at).toISOString());
     const day = civil(g.date);
-    return day === today ? "today" : day === orgTime.addDays(today, -1) ? "yesterday" : `on ${day}`;
+    const n = orgTime.daysBetween(day, today);
+    return n <= 1 ? orgTime.agoWords(n) : `on ${day}`;
   };
   const gifts = giftRows.map(g => ({ giftId: g.id, donorId: g.donor_id, donorName: g.name, amount: num(g.amount),
     priorMax: num(g.prior_max), priorCount: num(g.prior_count), when: arrivedWords(g),
@@ -293,12 +295,15 @@ app.get("/home/owners", requireAuth, wrap(async (req, res) => {
   // say what is true once owners are chosen, instead of hiding: it hides only when nobody has given.
   const [r] = await query(`SELECT COUNT(*) FILTER (WHERE assigned_to IS NULL AND pending_assignee_invite_id IS NULL)::int AS unowned,
       COUNT(*) FILTER (WHERE assigned_to IS NOT NULL OR pending_assignee_invite_id IS NOT NULL)::int AS owned,
-      COUNT(*) FILTER (WHERE assigned_to = ?)::int AS mine, COUNT(*)::int AS givers
-    FROM donors WHERE org_id=? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND total_giving > 0`, [req.user.userId, req.user.orgId]);
-  const unowned = num(r && r.unowned), owned = num(r && r.owned), mine = num(r && r.mine), givers = num(r && r.givers);
-  if (req.user.role !== "admin") return res.json({ offer: false, mine, givers });
+      COUNT(*)::int AS givers
+    FROM donors WHERE org_id=? AND deleted_at IS NULL AND is_sample IS NOT TRUE AND total_giving > 0`, [req.user.orgId]);
+  const unowned = num(r && r.unowned), owned = num(r && r.owned), givers = num(r && r.givers);
+  // FIX-72 item 2: hers is the Donors list's Mine tab, the same count, not a third one ("You own 100 givers" beside
+  // Mine 86 counted archived people and anyone who ever gave); the card prints what it counts.
+  const mine = num(await PINS.mineTotal(req)), mineSentence = PINS.MINE_SENTENCE;
+  if (req.user.role !== "admin") return res.json({ offer: false, mine, mineSentence, userId: req.user.userId, givers });
   // offered while nobody owns anyone: once owners are being chosen, the Donors list is where
-  res.json({ offer: unowned > 0 && owned === 0, unowned, top: Math.min(OWNERS_TOP, unowned), mine, givers });
+  res.json({ offer: unowned > 0 && owned === 0, unowned, top: Math.min(OWNERS_TOP, unowned), mine, mineSentence, userId: req.user.userId, givers });
 }));
 app.post("/home/owners/assign", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (req.user.role !== "admin") return res.status(403).json({ error: "admin_only", message: "Only an admin can choose owners." });

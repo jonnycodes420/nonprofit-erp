@@ -8,6 +8,7 @@
 // sits above the signer's name, as in the PDF. Drawn from the same letters the
 // PDF is, so the two files hold the same people and the same words.
 "use strict";
+const { inkSignature } = require("./inkSignature");
 
 const d = require("docx");
 const { imageBuffer, SIG } = require("./letterPdf");
@@ -112,6 +113,7 @@ function layoutSection(L, { signature }) {
 }
 
 async function renderLettersDocx(org, letters, { dateLine, signature = null }) {
+  signature = await inkSignature(signature);   // FIX-72: in ink, as the PDF prints it
   const sections = letters.map(L => (L.layout ? layoutSection(L, { signature }) : plainSection(org, L, { dateLine, signature })));
   const doc = new d.Document({ creator: org.display || "Steward", title: "Letters", sections });
   return d.Packer.toBuffer(doc);

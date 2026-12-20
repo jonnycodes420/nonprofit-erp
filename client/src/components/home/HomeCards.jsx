@@ -135,7 +135,8 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
   const taskWord = n => `${n.toLocaleString("en-US")} ${n === 1 ? "task" : "tasks"}`;
   return <>
     <div data-testid="home-today" style={RAIL}>
-      <div style={EYEBROW}>Today</div>
+      {/* FIX-72 item 2: the label is what the card counts: with nothing due or booked today and tasks past due, it is Overdue. */}
+      <div data-testid="home-today-label" style={{ ...EYEBROW, ...(!dueToday && !meetings.length && overdue > 0 ? { color: T.gold700 || T.gold } : {}) }}>{!dueToday && !meetings.length && overdue > 0 ? "Overdue" : "Today"}</div>
       {(dueToday > 0 || overdue > 0) && <div data-testid="home-today-tasks" data-today={dueToday} data-overdue={overdue} style={{ fontSize: 13.5, color: T.ink, padding: "2px 0 6px" }}>
         {dueToday > 0 && <button type="button" data-testid="home-today-due" style={{ ...LNK, fontSize: 13.5 }} onClick={() => onNavigate && onNavigate("tasks", { view: "today", scope: "mine" })}>{taskWord(dueToday)} due today</button>}
         {dueToday > 0 && overdue > 0 && <span style={{ color: T.ink3 }}> · </span>}

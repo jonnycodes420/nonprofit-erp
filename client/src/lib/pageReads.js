@@ -19,12 +19,16 @@ import { startHomeReads } from "./bootReads";   // PROFILE-SPEED-1: Home's own b
 const DONORS = ["/privacy", "/me", "/donors/counts", "/donors/list-setup", "/org/team", "/portfolio/officers",
   "/custom-fields?entity=donor", "/donors/custom-field-values/all",
   "/donors/list-pins", "/org/menu"];   // DATA-1: the pinned tabs with their counts, and the org's menu (Top 100's switch)
+const DASH = /^dash:(board|fundraising|people|recurring)$/;
 export const PAGE_READS = [
   [/^\/donors\/?$/, () => DONORS],
   [/^\/donors\/[^/]+$/, () => DONORS],
   [/^\/app\/fundraising\/?$/, () => ["/atlas/notes?place=gifts", "/fundraising/overview", "/fundraising/campaigns", "/giving-pages"]],
   // PROFILE-SPEED-1: the rail opens Reports with no report named, and lands on Giving summary.
-  [/^\/app\/reports\/?$/, search => (["giving-summary", null].includes(new URLSearchParams(search).get("report"))
+  // FIX-72 item 5: a dashboard named in the address (the board view) reads its body with the boot, like Giving summary.
+  [/^\/app\/reports\/?$/, search => (DASH.test(new URLSearchParams(search).get("report") || "")
+    ? ["/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/dashboards/" + new URLSearchParams(search).get("report").slice(5)]
+    : ["giving-summary", null].includes(new URLSearchParams(search).get("report"))
     ? ["/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
        "/reports/top-donors?scope=lifetime&limit=1", "/campaigns", "/reports/giving-summary?yearMode=fiscal"]
     : null)],

@@ -311,12 +311,12 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
               </button>
               {/* GUARD-1: with no file yet, pressing the button opens the picker AND says what it needs, so
                   the press is answered even where the picker is slow to show. */}
-              {picking && state === "idle" && <p key={picking} data-testid="lf-needs-file" data-press={picking} role="status" aria-live="polite" style={{ fontSize: 14, color: GREY, margin: "12px 0 0", scrollMarginBottom: 24 }}>
+              {picking > 0 && state === "idle" && <p key={picking} data-testid="lf-needs-file" data-press={picking} role="status" aria-live="polite" style={{ fontSize: 14, color: GREY, margin: "12px 0 0", scrollMarginBottom: 24 }}>
                 Choose a CSV or Excel file from your computer to start the audit. Nothing is read until you pick one.</p>}
               <div data-testid="lf-privacy" style={{ display: "inline-flex", alignItems: "center", gap: 8,
                 marginTop: compact ? 14 : 18, fontSize: 14, fontWeight: 600, color: WASH_INK, background: WASH,
                 borderRadius: 99, padding: "8px 16px" }}>
-                <LockGlyph/> {PRIVACY_LINE}
+                {PRIVACY_LINE}
               </div>
               {!compact && <p style={{ fontSize: 13, color: GREY, margin: "12px 0 0", lineHeight: 1.55 }}>
                 The whole audit runs in this browser tab. Your results are free and complete with no
@@ -545,15 +545,6 @@ function Groups({ result, open, setOpen }) {
         </div>
       )}
     </>
-  );
-}
-
-function LockGlyph() {
-  return (
-    <svg width="13" height="15" viewBox="0 0 13 15" fill="none" aria-hidden="true">
-      <rect x="1" y="6" width="11" height="8" rx="2" stroke="currentColor" strokeWidth="1.4"/>
-      <path d="M3.6 6V4.2a2.9 2.9 0 0 1 5.8 0V6" stroke="currentColor" strokeWidth="1.4"/>
-    </svg>
   );
 }
 

@@ -18,24 +18,33 @@ const BUILT_IN = ["all", "mine", "no_owner"];
 const DEFAULT_PINS = BUILT_IN.slice();
 const MAX_PINS = 12;
 
-function mount(ctx) {
-  const { query, run, requireAuth, requireCrm, wrap, actor, orgToday, orgTz, buildDonorListFilter } = ctx;
+// The total GET /donors gives for these filters (server/donors/routes.js: the role counts, else a COUNT
+// over the same filter), so a tab's count is the list it opens. Null when the filter can't run.
+const listTotalWith = ctx => async function listTotal(req, f) {
+  const { query, buildDonorListFilter } = ctx;
   const GR = require("../groups/groups");
+  const { listQuery } = await import("../../shared/listQuery.js");
+  const q = { ...Object.fromEntries(listQuery(f)), roleCounts: "1" };
+  const r = { ...req, query: q };
+  const { roleCounts, role, everyoneFilter } = await GR.directoryRoles(req.user.orgId, q, rq => buildDonorListFilter({ ...r, query: rq }));
+  const counted = GR.totalFromRoleCounts(roleCounts, role);
+  if (counted != null) return Number(counted);
+  const filter = everyoneFilter && String(role || "") === "" ? everyoneFilter : await buildDonorListFilter(role === q.role ? r : { ...r, query: { ...q, role } });
+  if (filter.badFilter || filter.badRole || filter.badStatus) return null;
+  const [c] = await query(`SELECT COUNT(*) AS c FROM donors WHERE ${filter.whereSql}`, filter.params);
+  return Number(c.c);
+};
+// FIX-72 item 2: how many donors are this person's, for anything that says so: the Mine tab's own count.
+// Home reads it, whose own context has no donor filter, so it counts with the one this file was mounted with.
+let mounted = null;
+const mineTotal = async req => listTotalWith(mounted)(req, (await import("../../shared/listQuery.js")).builtInFilters("mine", req.user.userId));
+const MINE_SENTENCE = "Your donors are the people on your Mine tab in Donors: everyone there assigned to you.";
+
+function mount(ctx) {
+  mounted = ctx;
+  const { query, run, requireAuth, requireCrm, wrap, actor, orgToday, orgTz } = ctx;
   const LQ = () => import("../../shared/listQuery.js");
-  // The total GET /donors gives for these filters (server/donors/routes.js: the role counts, else a COUNT
-  // over the same filter), so a tab's count is the list it opens. Null when the filter can't run.
-  async function listTotal(req, f) {
-    const { listQuery } = await LQ();
-    const q = { ...Object.fromEntries(listQuery(f)), roleCounts: "1" };
-    const r = { ...req, query: q };
-    const { roleCounts, role, everyoneFilter } = await GR.directoryRoles(req.user.orgId, q, rq => buildDonorListFilter({ ...r, query: rq }));
-    const counted = GR.totalFromRoleCounts(roleCounts, role);
-    if (counted != null) return Number(counted);
-    const filter = everyoneFilter && String(role || "") === "" ? everyoneFilter : await buildDonorListFilter(role === q.role ? r : { ...r, query: { ...q, role } });
-    if (filter.badFilter || filter.badRole || filter.badStatus) return null;
-    const [c] = await query(`SELECT COUNT(*) AS c FROM donors WHERE ${filter.whereSql}`, filter.params);
-    return Number(c.c);
-  }
+  const listTotal = listTotalWith(ctx);
   // Each pinned tab's count, side by side.
   async function countsFor(req, pins) {
     const { builtInFilters, viewFilters, BUILT_IN_TABS } = await LQ();
@@ -74,4 +83,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, BUILT_IN, DEFAULT_PINS };
+module.exports = { routers, mount, BUILT_IN, DEFAULT_PINS, mineTotal, MINE_SENTENCE };

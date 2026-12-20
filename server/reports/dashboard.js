@@ -871,7 +871,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     const isLapsing = atRiskDonorIds.has(d.id);
     let reason, action;
     if (isLapsing) {
-      reason = `Gave $${lastAmt.toLocaleString()}: last gift ${daysSinceGift} days ago, lapsing risk`;
+      reason = `Gave $${lastAmt.toLocaleString()}: last gift ${orgTime.agoWords(daysSinceGift)}, lapsing risk`;
       action = "call";
     } else if (daysSinceContact) {
       const prefix = totalGiving > 0 ? `Gave $${totalGiving.toLocaleString()} total · ` : "";
@@ -900,7 +900,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     const totalGiving = parseFloat(l.total_giving) || 0;
     const lapsedItem = {
       donorId: l.id, donorName: l.name,
-      reason: `Lapsed · ${daysSince != null ? `last gift ${daysSince} days ago` : "no gift on record"}${totalGiving > 0 ? `, $${totalGiving.toLocaleString()} lifetime value` : ""}`,
+      reason: `Lapsed · ${daysSince != null ? `last gift ${orgTime.agoWords(daysSince)}` : "no gift on record"}${totalGiving > 0 ? `, $${totalGiving.toLocaleString()} lifetime value` : ""}`,
       priority: 60 + Math.min(20, totalGiving / 5000), action: "lapsed",
       totalGiving, isLapsing: true,
     };

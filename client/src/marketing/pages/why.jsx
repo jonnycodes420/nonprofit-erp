@@ -96,7 +96,7 @@ export function MoveSpreadsheet() {
     <section style={{ paddingTop: 0 }}><div className="wrap">
       <div className="callout">
         <b>Bring your sheet to a call.</b>
-        <p>In 20 minutes we will show you your own donors in Steward. Or run the free Lost & Found audit on your giving export first. It runs in your browser and nothing is uploaded.</p>
+        <p>In half an hour we will show you your own donors in Steward. Or run the free Lost & Found audit on your giving export first. It runs in your browser and nothing is uploaded.</p>
         <div className="ctas" style={{ marginTop: 6 }}><Pill href="/book">Book a call</Pill><Pill kind="soft" href="/tools/lost-and-found">Run Lost & Found</Pill></div>
       </div>
     </div></section>
@@ -133,7 +133,7 @@ export function MoveCrm() {
     <section style={{ paddingTop: 0 }}><div className="wrap">
       <div className="callout">
         <b>Bring your export to a call.</b>
-        <p>In 20 minutes we will show you your own donors in Steward and what your move looks like. Or run the free Lost & Found audit on a giving export first. It runs in your browser and nothing is uploaded.</p>
+        <p>In half an hour we will show you your own donors in Steward and what your move looks like. Or run the free Lost & Found audit on a giving export first. It runs in your browser and nothing is uploaded.</p>
         <div className="ctas" style={{ marginTop: 6 }}><Pill href="/book">Book a call</Pill><Pill kind="soft" href="/tools/lost-and-found">Run Lost & Found</Pill></div>
       </div>
     </div></section>
@@ -171,7 +171,7 @@ export function MoveGivingPlatform() {
     <section style={{ paddingTop: 0 }}><div className="wrap">
       <div className="callout">
         <b>See your own donors in Steward.</b>
-        <p>Bring a giving export to a 20-minute call. Or run the free Lost & Found audit on it first. It runs in your browser and nothing is uploaded.</p>
+        <p>Bring a giving export to a half-hour call. Or run the free Lost & Found audit on it first. It runs in your browser and nothing is uploaded.</p>
         <div className="ctas" style={{ marginTop: 6 }}><Pill href="/book">Book a call</Pill><Pill kind="soft" href="/tools/lost-and-found">Run Lost & Found</Pill></div>
       </div>
     </div></section>

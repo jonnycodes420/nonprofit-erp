@@ -27,7 +27,7 @@ export const NEVER_INCLUDED = "Never included: this person was erased.";
 export function ErasedProfile({ donor, onClose }) {
   return (
     <div className="fade-in page-takeover dp3-frame" data-testid="donor-profile" data-erased="1" style={{ position: "relative", background: T.bg, display: "flex", flexDirection: "column" }}>
-      <div className="donor-profile-body dp2-body" data-rail-ground={RAIL.bg} style={{ flex: 1, display: "grid", gridTemplateColumns: "minmax(0,1fr) var(--rail-w,360px)", backgroundImage: `linear-gradient(to right, ${T.bg} calc(100% - var(--rail-w,360px)), ${RAIL.bg} calc(100% - var(--rail-w,360px)))` }}>
+      <div className="donor-profile-body dp2-body takeover-band" data-rail-ground={RAIL.bg} style={{"--band":RAIL.bg, flex: 1, display: "grid", gridTemplateColumns: "minmax(0,1fr) var(--rail-w,360px)", backgroundImage: `linear-gradient(to right, ${T.bg} calc(100% - var(--rail-w,360px)), ${RAIL.bg} calc(100% - var(--rail-w,360px)))` }}>
         <div data-testid="dp-main-column" className="dp3-main" style={{ background: T.bg, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div data-testid="dp-band" className="dp3-band" style={{ background: T.white, padding: "16px var(--dp-gutter,40px) 20px" }}>
             {onClose && <button onClick={onClose} className="dph-back" aria-label="Back to donors" style={{ background: "none", border: "none", padding: "1px 0", color: T.ink3, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", minHeight: 22 }}>← Donors</button>}

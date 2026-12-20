@@ -128,7 +128,7 @@ export function ReceiptsAndLetters({ org, reload }) {
     <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 14 }}>{field("receiptSignatureName", "Who signs", true)}{field("receiptSignatureTitle", "Their title", true)}</div>
     <div style={{ marginTop: 14 }}>
       <span style={label}>Their signature</span>
-      <div style={side}>A photo of it on white paper. It prints in its own color, so blue ink stays blue.</div>
+      <div style={side}>A photo of it on white paper. It prints in black ink, whatever pen it was signed with.</div>
       <Suspense fallback={null}><SignatureField scope="org" signerName={f.receiptSignatureName} /></Suspense>
     </div>
     <div style={{ marginTop: 18 }}>

@@ -920,7 +920,7 @@ function AppShell() {
 
     {/* Main column — right of the sidebar (marginLeft) and below the fixed bar
         (marginTop) on desktop; both offsets reset to 0 ≤768px in GlobalStyles. */}
-    <div className="app-main" style={{marginLeft:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,transition:"margin-left 0.16s ease",marginTop:52,display:"flex",flexDirection:"column",flex:1,minWidth:0}}>
+    <div className="app-main" data-atlas={isReadOnly?undefined:"1"} style={{marginLeft:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,transition:"margin-left 0.16s ease",marginTop:52,display:"flex",flexDirection:"column",flex:1,minWidth:0}}>
 
     {/* FIX-57: a Steward support session says so on every page. */}
     {auth?.user?.support&&<SupportBanner support={auth.user.support} orgName={auth?.org?.name}/>}
@@ -1098,7 +1098,7 @@ function AppShell() {
         legacy tabs) go fluid full-width with 32px side padding so 1920px+
         displays get working room instead of dead gutters. Mobile is
         untouched — GlobalStyles' 768px rules override this with !important. */}
-    <div className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px 24px 28px 24px":"20px 32px 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+    <div className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px var(--page-r,24px) 28px 24px":"20px var(--page-r,32px) 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {/* Per-surface crash insurance (BUILD-21 Part 2): a render error in one tab
           shows a graceful fallback in the content area — the sidebar/top bar stay
           usable and switching tabs (resetKey=tab) recovers — instead of a black

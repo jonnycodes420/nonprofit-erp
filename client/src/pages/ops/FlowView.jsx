@@ -7,6 +7,7 @@
 // draws it top to bottom.
 import { useEffect, useMemo, useState } from "react";
 import { countLabel, countWords } from "../../../../shared/countWords.js";
+import { agoWords } from "../../lib/orgToday";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
 const SERIF = "'DM Serif Display', Georgia, serif";
@@ -90,7 +91,7 @@ const ago = (at, now) => {
   if (s < 90) return "just now";
   if (s < 5400) return `${countWords(Math.round(s / 60), "minute")} ago`;
   if (s < 2 * 86400) return `${countWords(Math.round(s / 3600), "hour")} ago`;
-  return `${countWords(Math.round(s / 86400), "day")} ago`;
+  return agoWords(Math.round(s / 86400));
 };
 const boxHealthy = b => b.modules.every(m => m.exists) && b.jobs.every(j => !j.dead) && !(b.area && b.area.failed);
 

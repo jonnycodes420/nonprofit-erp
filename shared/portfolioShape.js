@@ -23,6 +23,7 @@
 // rather than showing a percentage of nothing.
 //
 // Pure: no DB, no network, no clock, no JSX.
+import AGO from "./numbers/ago.js";   // FIX-72 item 1: the one relative day
 
 // A day count is a reading off a date, never a threshold claim — so the one
 // number this module names out loud is the org's own, passed in.
@@ -45,9 +46,7 @@ export function rankPortfolio(rows = []) {
 export function contactPhrase(daysSinceContact) {
   if (daysSinceContact == null) return "No conversation logged yet";
   const d = Number(daysSinceContact) || 0;
-  if (d === 0) return "Spoke today";
-  if (d === 1) return "Spoke yesterday";
-  if (d < 14) return `Spoke ${d} days ago`;
+  if (d < 14) return `Spoke ${AGO.agoWords(d)}`;
   if (d < 60) return `Spoke ${Math.round(d / 7)} weeks ago`;
   if (d < 730) return `Spoke ${Math.round(d / 30)} months ago`;
   return `Spoke ${Math.round(d / 365)} years ago`;

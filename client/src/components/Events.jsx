@@ -395,7 +395,7 @@ function EventReport({ eventId, onOpenRows }) {
   if (!r) return null;
   return (
     <div data-testid="ev-report" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", marginBottom: 14 }}>
-      <div style={{ fontSize: 10, fontWeight: 800, color: T.ink3, marginBottom: 10 }}>After the event</div>
+      <div style={{ fontSize: 10, fontWeight: 800, color: T.ink3, marginBottom: 10 }}>{r.guests && r.guests.past === false ? "So far" : "After the event"}</div>
       {updating ? <div data-testid="ev-report-updating" role="status" style={{ fontSize: 13, color: T.ink3, padding: "6px 0" }}>Updating the counts for what you just changed…</div> : <>
       {/* HOME-3: raised the way she says it, each part opening its rows. */}
       {r.money && <EventRaised e={r.money} style={{ marginBottom: 12 }} />}
@@ -1493,8 +1493,8 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   const confirmedCount = event.attendees?.filter(a => a.status === "confirmed").length || 0;
   const attendedCount = event.attendees?.filter(a => a.status === "attended").length || 0;
   const totalCount = event.attendees?.length || 0;
-  // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised),
-  // never amounts typed onto guest rows.
+  const notYet = !event.date_unknown && civil(event.date) > orgTodayCivil();   // FIX-72: nobody counts as came before the day
+  // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised), never amounts typed onto guest rows.
   const totalGifts = event.money ? Number(event.money.received) || 0 : 0;
 
   const existingDonorIds = new Set((event.attendees || []).filter(a => a.donor_id).map(a => a.donor_id));
@@ -1690,7 +1690,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                       {/* GIFTS-1: a guest who came says whether they gave ("Came, gave $250"). */}
                       <span data-testid="ev-att-given" title={event.givenSentence}
                         style={{ fontSize: 11, color: a.event_given ? T.greenDk : "rgba(240,237,230,0.7)", fontWeight: a.event_given ? 700 : 400 }}>
-                        {a.status === "attended" || a.checked_in_at ? (a.event_given ? `Came, gave ${fmtFull(a.event_given)}` : "Came, didn't give") : a.event_given ? fmtFull(a.event_given) : "None"}
+                        {(a.status === "attended" || a.checked_in_at) && !notYet ? (a.event_given ? `Came, gave ${fmtFull(a.event_given)}` : "Came, didn't give") : a.event_given ? fmtFull(a.event_given) : notYet && (a.status === "attended" || a.checked_in_at) ? "Counts on the day" : "None"}
                       </span>
                     </div>
                     <RemoveMenu kind="guest" id={a.id} label="⋯" onDone={reload}

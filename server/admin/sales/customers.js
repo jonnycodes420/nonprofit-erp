@@ -25,6 +25,7 @@ const { newId } = require("../../shared/newId");
 const { GIFT } = require("../../../shared/numbers/money");
 const LINK = require("./stewardLink");
 const Q = require("./quotes");
+const { agoWords } = require("../../../shared/numbers/ago");   // FIX-72
 const { endOnName } = require("../../../shared/endOnName.js");   // POLISH-12
 
 const PLANT = Q.PLANT;
@@ -39,7 +40,7 @@ const numWords = n => (n >= 0 && n <= 10 ? NUM[n] : String(n));
 
 // ── The facts, and the sentence that defines each ───────────────────────────
 const FACTS = {
-  daysSinceSignIn: { label: "Days since anyone signed in", words: v => (v == null ? "no one has signed in yet" : v === 0 ? "signed in today" : `last sign-in ${plural(v, "day")} ago`),
+  daysSinceSignIn: { label: "Days since anyone signed in", words: v => (v == null ? "no one has signed in yet" : v === 0 ? "signed in today" : `last sign-in ${agoWords(v)}`),
     sentence: "Days since the latest day someone at the org (not Steward's staff) signed in or was active." },
   signIns14: { label: "Sign-ins in the last 14 days", words: v => `${plural(v, "sign-in")} in the last 14 days`,
     sentence: "Sessions started by people at the org (not Steward's staff) in the last 14 days." },
@@ -51,7 +52,7 @@ const FACTS = {
     sentence: "Journeys with at least one step the org has turned on to send." },
   dataHealthOpen: { label: "Open data-health items", words: v => (v == null ? "no data-health check yet" : `${plural(v, "data-health item")} open`),
     sentence: "From the org's latest data-health check: possible duplicates, addresses to tidy or unreadable, emails to fix, names with notes in them and event duplicates." },
-  daysToStart: { label: "Days to billing", words: v => (v == null ? "no billing day" : v < 0 ? `billing started ${plural(-v, "day")} ago` : `billing starts in ${plural(v, "day")}`),
+  daysToStart: { label: "Days to billing", words: v => (v == null ? "no billing day" : v < 0 ? `billing started ${agoWords(-v)}` : v === 0 ? "billing starts today" : v === 1 ? "billing starts tomorrow" : `billing starts in ${plural(v, "day")}`),
     sentence: "Days from today to the first charge: the accepted quote's start day, or the org's trial end." },
 };
 const OPS = { ">=": (a, b) => a >= b, ">": (a, b) => a > b, "<=": (a, b) => a <= b, "<": (a, b) => a < b, "=": (a, b) => a === b };

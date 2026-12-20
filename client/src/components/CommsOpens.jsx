@@ -4,6 +4,7 @@
 // 2,700-line Communications.jsx only places them.
 import { useState } from "react";
 import { T } from "./shared";
+import { sentCount } from "../../../shared/campaignKind.js";
 import MetricBreakdownPanel from "./MetricBreakdownPanel";
 
 // "$55,000" for whole dollars, "$55,000.50" otherwise. One way to write money here.
@@ -54,7 +55,7 @@ export function SendsPerMonth({ campaigns }) {
   for (const c of campaigns) {
     if (!c.sent_at) continue;
     const k = new Date(c.sent_at).toISOString().slice(0, 7);
-    per[k] = (per[k] || 0) + (Number(c.recipient_count) || 0);
+    per[k] = (per[k] || 0) + sentCount(c);
   }
   const max = Math.max(1, ...months.map(m => per[m.key] || 0));
   return (

@@ -148,9 +148,17 @@ export function eventProgress({ raisedCents = 0, goalCents = null }) {
   };
 }
 
-export function attendanceRate({ registered = 0, attended = 0 }) {
+// FIX-72 item 2: `upcoming` is the event's day in words when it has not come yet. Nobody counts as came before it
+// (HONEST-8), so the line never says "0 of 3 came" over rows marked Attended: it says when they count, and how many
+// are marked already (`early`).
+export function attendanceRate({ registered = 0, attended = 0, upcoming = null, early = 0 }) {
   const r = Math.max(0, Number(registered) || 0);
   const a = Math.max(0, Number(attended) || 0);
+  const e = Math.max(0, Number(early) || 0);
+  if (upcoming && r) {
+    return { registered: r, attended: 0, early: e, percent: null,
+             sentence: `${r.toLocaleString("en-US")} registered. Who came is counted from the day, ${upcoming}.${e ? ` ${e.toLocaleString("en-US")} already marked Attended ${e === 1 ? "counts" : "count"} then.` : ""}` };
+  }
   if (!r) return { registered: 0, attended: a, percent: null,
                    sentence: "Nobody is registered, so there is no rate to give." };
   return { registered: r, attended: a, percent: Math.round((a / r) * 100),

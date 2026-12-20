@@ -4,6 +4,7 @@
 // (send, approve, duplicate, delete), and hands them here in `x`. Drawn as COMMS-4 drew it: the email's own
 // picture, who gets it, how many people, when, and what happened. Each number is a figure the server computed
 // (GET /communications/sending `results`) or the send's own count. Opens are per campaign, never per person.
+import { agoWords } from "../../lib/orgToday";   // FIX-72 item 1: the one relative day
 import { useState, useCallback } from "react";
 import { apiFetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";
@@ -11,7 +12,7 @@ import { errorMessage } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { displayOrgDate } from "../../lib/orgDay";
 import { displayDateTime } from "../../../../shared/displayDate.js";
-import { sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns } from "../../../../shared/campaignKind.js";
+import { sentCount, sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns } from "../../../../shared/campaignKind.js";
 import { countLabel } from "../../../../shared/countWords.js";
 import { T, Spin, fmtFull, StartHere, interactive, Modal } from "../shared";
 import { RecordLink, DonorLink } from "../RecordLink";
@@ -102,7 +103,7 @@ function CampaignBriefing({ campaign }) {
               {progress?.donorCount > 0 && <div style={{ fontSize: 11, color: T.ink3, marginTop: 6 }}>{countLabel(progress.donorCount, "donor")} contributed</div>}
               {progress?.daysRemaining !== null && progress?.daysRemaining !== undefined && (
                 <div style={{ fontSize: 11, color: progress.daysRemaining < 0 ? T.gold700 : T.ink3, marginTop: 4, fontWeight: progress.daysRemaining < 7 ? 700 : 400 }}>
-                  {progress.daysRemaining < 0 ? `Ended ${Math.abs(progress.daysRemaining)} days ago` : progress.daysRemaining === 0 ? "Ends today" : `${progress.daysRemaining} days remaining`}
+                  {progress.daysRemaining < 0 ? `Ended ${agoWords(-progress.daysRemaining)}` : progress.daysRemaining === 0 ? "Ends today" : `${countLabel(progress.daysRemaining, "day")} remaining`}
                 </div>
               )}
             </div>
@@ -191,7 +192,7 @@ export default function SendingPanel({ x, results }) {
                     <div key={c.id} data-testid="camp-stat-row" style={{ padding: "9px 0", borderBottom: "1px solid " + T.bg3 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink }}>{c.name}</div>
                       <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>
-                        {sentWord(c)}{Number(c.recipient_count) > 0 ? ` · ${openRateWord(c)} opened` : ""}
+                        {sentWord(c)}{sentCount(c) > 0 ? ` · ${openRateWord(c)} opened` : ""}
                         {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${displayDateTime(new Date(c.scheduled_at))}` : ""}
                       </div>
                     </div>
@@ -296,7 +297,7 @@ export default function SendingPanel({ x, results }) {
                   const raw = typeof c.segment === "string" ? JSON.parse(c.segment || "{}") : (c.segment || {});
                   const recs = c.recipients || [];
                   const sr = sentById[c.id] || null;
-                  const sentCt = sr ? sr.delivered : (c.recipient_count || recs.filter(r => r.sent_at).length || 0);
+                  const sentCt = sr ? sr.delivered : (sentCount(c) || recs.filter(r => r.sent_at).length || 0);
                   const openCt = sr ? sr.opened : (c.open_count || recs.filter(r => r.opened_at).length || 0);
                   const openRate = sentCt > 0 ? Math.round(openCt / sentCt * 100) : 0;
                   const gone = ["sent", "sending", "failed"].includes(c.status) || !!c.sent_at;

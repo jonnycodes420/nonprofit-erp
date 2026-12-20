@@ -4,7 +4,7 @@
 // she just typed. Which tool and which link live here, and only here, so moving to another
 // calendar is one provider below and one value in config.js, not a page rewrite.
 //
-// Today the provider is Calendly: the "Steward intro call" event (20 minutes, Google Meet), whose
+// Today the provider is Calendly: the "Steward intro call" event (half an hour, Google Meet), whose
 // link is the one value in booking/config.js. The booking tool sends her its own confirmation and
 // puts the event on Jonathan's calendar; Steward sends a prospect nothing, and SALES-4's calendar
 // read moves her deal to Meeting booked when the event appears.

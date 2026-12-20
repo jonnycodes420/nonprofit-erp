@@ -18,7 +18,7 @@
 // is why "stewardship debt" is not on any of them.
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
-import { T, Spin, activeMark } from "./shared";
+import { T, activeMark } from "./shared";
 import { makeT } from "../../../shared/vocabulary";
 import { displayDate } from "../../../shared/displayDate";
 import { Figure, FigureContext } from "./Figure";
@@ -175,6 +175,23 @@ export function GivingLine({ m }) {
       </svg>
     </div>
   );
+}
+
+// FIX-72 item 5: the body is on the page from the first paint: its cards, where they will stand, then their figures.
+// It was a lone spinner under the heading until the read answered.
+function DashSkeleton() {
+  const bar = (w, h) => <div style={{ width: w, height: h, borderRadius: 6, background: T.bg2 }} />;
+  const card = (n, k) => (
+    <section key={k} className="dash-card" aria-hidden="true">
+      {bar(90, 11)}
+      <div className="dash-tiles wide" style={{ marginTop: 14 }}>
+        {Array.from({ length: n }, (_, i) => <div key={i} className="fig-tile" style={{ minHeight: 78, display: "flex", flexDirection: "column", gap: 9 }}>{bar("62%", 24)}{bar("84%", 11)}</div>)}
+      </div>
+    </section>);
+  return <div data-testid="dash-loading" role="status" aria-label="Reading this dashboard">
+    <div className="dash-two">{card(4, "a")}{card(2, "b")}</div>
+    <div className="dash-two even">{card(2, "c")}{card(2, "d")}</div>
+  </div>;
 }
 
 export function BoardBody({ get, fyShort }) {
@@ -492,7 +509,7 @@ export function Dashboards({ data, onNavigate, dashKey, dashLabel = null }) {
             </div>}
           </div>
 
-          {loading && <div data-testid="dash-loading" style={{ padding: 30 }}><Spin /></div>}
+          {loading && <DashSkeleton />}
           {!loading && board?.key === "board" && <BoardBody get={get} fyShort={board?.fiscalYear?.short} />}
           {!loading && board?.key === "fundraising" && <FundraisingBody get={get} />}
           {!loading && board?.key === "people" && <PeopleBody get={get} openPerson={openPerson} />}

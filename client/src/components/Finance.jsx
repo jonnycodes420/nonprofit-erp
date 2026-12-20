@@ -913,7 +913,12 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
 
   const reloadTxns = (yr) => apiFetch(`/finance/transactions?year=${yr}`).then(setTransactions);
   const reloadBudgets = (yr, ym = yearMode) => apiFetch(budgetsUrl(yr, ym)).then(takeBudgets);
-  const reloadSummary = (ym = yearMode) => apiFetch(`/finance/summary?yearMode=${ym}`).then(setSummary);
+  // FIX-72 item 5: an answer for a basis she has since clicked away from is never drawn.
+  const basisNow = useRef(yearMode); basisNow.current = yearMode;
+  const reloadSummary = (ym = yearMode) => { basisNow.current = ym; return apiFetch(`/finance/summary?yearMode=${ym}`).then(s => { if (basisNow.current === ym) setSummary(s); }); };
+  // The figures on screen are the other basis's until the new ones land: the label and the period move with the click,
+  // and a figure waits as a dash, so it is never a fiscal total under a calendar name.
+  const basisReady = !!summary && (!summary.yearMode || summary.yearMode === yearMode);
   const handleYearModeChange = (v) => {
     localStorage.setItem("steward_fin_yearmode", v);
     setYearMode(v);
@@ -1114,8 +1119,8 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             </div>
           </div>
           {summary?.periodLabel && (
-            <div style={{ fontSize:11, color:T.ink3 }}>
-              {yearMode === "fiscal" ? "Fiscal Year" : "Calendar Year"} &nbsp;·&nbsp; {summary.periodLabel}
+            <div data-testid="finance-basis" style={{ fontSize:11, color:T.ink3 }}>
+              {yearMode === "fiscal" ? "Fiscal Year" : "Calendar Year"}{basisReady ? <> &nbsp;·&nbsp; {summary.periodLabel}</> : null}
             </div>
           )}
         </div>
@@ -1225,11 +1230,11 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 // explicit so a treasurer never reads cash and period revenue as the
                 // same kind of number.
                 ["Cash on hand", fmt(summary.cashOnHand), summary.cashOnHand >= 0 ? IN : T.gold700, CASH_ON_HAND_SENTENCE, () => gotoTxns({ type: "" })],
-                [yearMode==="fiscal" ? "FY revenue" : "YTD revenue", fmt(summary.ytdRevenue), IN, revDeltaCaption || summary.periodLabel, () => gotoTxns({ type: "income" }), summary.basis && summary.basis.revenue],
+                [yearMode==="fiscal" ? "FY revenue" : "YTD revenue", basisReady ? fmt(summary.ytdRevenue) : "–", IN, basisReady ? revDeltaCaption || summary.periodLabel : "Reading…", () => gotoTxns({ type: "income" }), summary.basis && summary.basis.revenue],
                 // SWEEP-5: spending is not an error. Expenses read ink; a
                 // negative surplus is brass, the "look here" colour, not red.
-                [yearMode==="fiscal" ? "FY expenses" : "YTD expenses", fmt(summary.ytdExpenses), IN, summary.periodLabel, () => gotoTxns({ type: "expense" })],
-                ["Net surplus", fmt(summary.netSurplus), summary.netSurplus >= 0 ? IN : T.gold700, summary.periodLabel, () => gotoTxns({ type: "" })],
+                [yearMode==="fiscal" ? "FY expenses" : "YTD expenses", basisReady ? fmt(summary.ytdExpenses) : "–", IN, basisReady ? summary.periodLabel : "Reading…", () => gotoTxns({ type: "expense" })],
+                ["Net surplus", basisReady ? fmt(summary.netSurplus) : "–", !basisReady || summary.netSurplus >= 0 ? IN : T.gold700, basisReady ? summary.periodLabel : "Reading…", () => gotoTxns({ type: "" })],
               ].map(([label, value, color, caption, onClick, basis]) => (
                 <div key={label} {...interactive(onClick, { label: `View ${label} in transactions` })} title={basis || undefined}
                   style={{ background:T.white, border:"1px solid "+T.bg3, borderRadius:12, padding:"14px 16px" }}>

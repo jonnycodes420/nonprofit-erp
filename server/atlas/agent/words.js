@@ -2,6 +2,7 @@
 //
 // The model copies what it reads, so every amount, date and gap of time is already in words here, worked out by code.
 "use strict";
+const { agoWords } = require("../../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 const { formatCentsPlain } = require("../../money/cents");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY = /^\d{4}-\d{2}-\d{2}/;
@@ -13,8 +14,7 @@ const addMonths = (d, n) => { const t = new Date(`${d}T12:00:00Z`), on = t.getUT
 function ago(d, today) {
   if (!DAY.test(String(d || "")) || d > today) return null;
   const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${String(d).slice(0, 10)}T12:00:00Z`)) / 86400000);
-  if (days < 1) return "today";
-  if (days < 45) return days === 1 ? "yesterday" : `${days} days ago`;
+  if (days < 45) return agoWords(days);
   let m = (Number(today.slice(0, 4)) - Number(d.slice(0, 4))) * 12 + Number(today.slice(5, 7)) - Number(d.slice(5, 7));
   if (today.slice(8, 10) < d.slice(8, 10)) m--;
   return m < 24 ? `${m} months ago` : `${Math.floor(m / 12)} years ago`;
