@@ -202,7 +202,7 @@ function cached(name, { perUser = true, when = null, reads = null, ignores = nul
       stats.misses++;
       // POOL-2 item 3: a stored report (one that names the tables it reads) is never computed on the
       // person's request: she reads what is stored, said to be stale, and it refreshes in the background.
-      if (reads && stale && !req[FRESH] && await require("../reports/storedServe").serve({ req, res, orgId, key, today })) return;
+      if (reads && (typeof stale === "function" ? stale(req) : stale) && !req[FRESH] && await require("../reports/storedServe").serve({ req, res, orgId, key, today })) return;
       const [{ x, snap }] = await query(`SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS x, pg_current_snapshot()::text AS snap`);
       const t0 = Date.now();
       const json = res.json.bind(res);

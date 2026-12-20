@@ -985,9 +985,14 @@ async function directoryRoles(orgId, q, build) {
   // everyone else, so one grouped count answers all three. A search's match
   // ran once per count, and again for the page's total; now it runs once here.
   const PT = await personTypeMod();
+  // SPEED-5: the list opened with no search and no filter asked the org's own count (auto, below) and this one in the same
+  // words; then it is this one, read once.
+  const EVERYONE = require("../../shared/numbers/everyone").EVERYONE("donors");
+  const f = await build({ ...q, role: "" });
+  const bad = f.badFilter || f.badRole || f.badStatus;
+  const whole = !bad && f.whereSql === `org_id = ? AND ${EVERYONE}` && f.params.length === 1 && f.params[0] === orgId;
   const counted = (async () => {
-    const f = await build({ ...q, role: "" });
-    if (f.badFilter || f.badRole || f.badStatus) return null;
+    if (bad) return null;
     const [r] = await query(`SELECT COUNT(*) AS everyone, COUNT(*) FILTER (WHERE ${IS_DONOR("")}) AS donors FROM donors WHERE ${f.whereSql}`, f.params);
     everyoneFilter = f;
     return { everyone: parseInt(r.everyone, 10), donors: parseInt(r.donors, 10) };
@@ -998,9 +1003,8 @@ async function directoryRoles(orgId, q, build) {
   // FLAKE-5: Guest of, Introduced by and Brought people in search Everyone too (connections.namesConnection).
   if (role === "auto" && require("../donors/connections").namesConnection(q.where)) role = "";
   // the org's own donors, not this search's: the view she opens on does not hop as she types
-  const auto = role === "auto"
-    ? query(`SELECT COUNT(*) AS c FROM donors WHERE org_id=? AND ${require("../../shared/numbers/everyone").EVERYONE("donors")} AND ${IS_DONOR("")}`, [orgId])   // POLISH-13: Everyone's one rule
-    : null;
+  const auto = role !== "auto" ? null : whole ? counted.then(c => [{ c: c.donors }])
+    : query(`SELECT COUNT(*) AS c FROM donors WHERE org_id=? AND ${EVERYONE} AND ${IS_DONOR("")}`, [orgId]);   // POLISH-13: Everyone's one rule
   const [c, a] = await Promise.all([counted, auto]);
   if (c) roleCounts = { everyone: c.everyone, donors: c.donors, contacts: c.everyone - c.donors };
   if (a) role = parseInt(a[0].c, 10) > 0 ? "donor" : "";

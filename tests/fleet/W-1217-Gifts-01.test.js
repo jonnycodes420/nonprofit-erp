@@ -50,4 +50,19 @@ run(async () => {
   const set = await api("PUT", "/settings/gift-check", st, { over: "500" }), own = await typed("600");
   ok("a small org's $1,000 and $24,999 ask nothing, its $25,000 asks, and the amount it sets itself ($500) wins", under.every(r => r.status === 201) && at.status === 409 && set.status === 200 && own.status === 409,
     { under: under.map(r => r.status), at: at.status, set: set.status, own: own.status });
+
+  // SPEED-5: the quick answer (giftOutlier.plainlyInside) says "no question" only where the whole reading does too: an org
+  // with an amount of its own, one whose usual gifts are known, and a young one with too few to say. Planted: ORG_PATTERN read as 1 → red.
+  const GO = require("../../shared/numbers/giftOutlier");
+  const qm = (sql, args) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); };
+  const YOUNG = "org_fleet_w1217g3", yt = await freshOrg(YOUNG, "Fleet W-1217-Gifts-01 young (test)"), yp = await person(yt, "Orla Newbridge");
+  for (let i = 0; i < 4; i++) await give(yt, yp, { amount: 30 + i, date: dayOffset(-10 - i) });
+  const wrong = []; let quick = 0;
+  for (const [o, who] of [[ORG, p], [SMALL, sp], [YOUNG, yp]]) for (const c of [100, 5000, 49999, 50000, 99999, 600000, 2499999, 2500000, 90000000]) {
+    const full = GO.farOutside(c, await GO.patternOf(qm, o, who));
+    const fast = await GO.plainlyInside(qm, o, c);
+    if (fast) quick++;
+    if (fast && full) wrong.push([o, c, full]);
+  }
+  ok("the quick answer never says no where the whole reading asks, and does answer the ordinary gift", !wrong.length && quick >= 12, { wrong, quick });
 });

@@ -282,7 +282,8 @@ async function reportByGroup(orgId, p) {
   const cfg = JOINS[p.groupBy];
   const params = [];
   const where = reportGiftWhere(p, orgId, params);
-  const rows = await query(
+  // SPEED-5: the rows and the two figures read the same gifts and neither needs the other, so they run side by side.
+  const pRows = query(
     `SELECT ${cfg.name} AS name, MIN(x.id) AS key_id, COUNT(DISTINCT x.id)::int AS key_ids, COALESCE(SUM(${cfg.amount || "g.amount"}),0) AS total,
             COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors
      FROM gifts g JOIN donors d ON d.id = g.donor_id ${cfg.join}
@@ -299,8 +300,8 @@ async function reportByGroup(orgId, p) {
   };
   // FLOWS-9 (W-1113-Fundraising-01): a split gift is a line in each of its funds, so the
   // rows' counts may add to more than the gifts; the total counts each gift once.
-  const figures = await reportFigures(orgId, { grandTotal: { key: "gifts", params: base },
-    grandCount: { key: "gifts", params: { ...base, measure: "count" } } });
+  const [rows, figures] = await Promise.all([pRows, reportFigures(orgId, { grandTotal: { key: "gifts", params: base },
+    grandCount: { key: "gifts", params: { ...base, measure: "count" } } })]);
   const grand = rows.reduce((s, r) => s + Number(r.total), 0);
   return {
     figures,

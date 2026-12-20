@@ -120,6 +120,13 @@ const DUE_NOW = c => (Number(c.today) || 0) + (Number(c.overdue) || 0);
   ok("§4 both notes are on the record, as notes (the Notes tab's rows)", ints.filter(i => i.type === "note").length === 2, ints.map(i => i.type));
 
   // ── §5 the other counts, and /donors/counts ─────────────────────────────
+  // SPEED-5: the stored answer is kept until a table it reads changes, so every table the SQL names is on its list.
+  // Planted: "gifts" taken off READS → red here, and the truth check (§6) reads a count from before a gift.
+  const PC = require("../server/donors/peopleCounts"), sqlOf = PC.countsSql("o", "2026-01-01", null).sql;
+  const ctes = new Set([...sqlOf.matchAll(/\b([a-z_]+) AS (?:NOT )?(?:MATERIALIZED )?\(/gi)].map(m => m[1].toLowerCase()));
+  const named = [...new Set([...sqlOf.matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)/gi)].map(m => m[1].toLowerCase()))].filter(t => !ctes.has(t) && !["lateral", "unnest"].includes(t));
+  const off = named.filter(t => !PC.READS.includes(t === "donors" ? "donors.people" : t));
+  ok("§5 every table /donors/counts reads is one that clears its stored answer", named.length >= 6 && off.length === 0, { named, off });
   const item3 = optional("./lib/counts1Item3");
   if (item3) { const fails = await item3.checkItem3({ token: tok, orgId: ORG, q }); ok("§5 events, volunteers, sequences, campaign audience, SYBUNT and lapsed agree", fails.length === 0, fails); }
   const perf = optional("./lib/counts1Perf");

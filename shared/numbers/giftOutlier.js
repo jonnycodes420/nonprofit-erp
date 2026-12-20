@@ -132,11 +132,34 @@ async function patternOf(query, orgId, donorId, except = null, org = null) {
   return { setCents, typicalCents, gifts, line: lineCents({ setCents, typicalCents, gifts }), usualCents: Number(r.usual || 0), largestCents: Number(r.largest || 0) };
 }
 
+// SPEED-5 · MOST GIFTS NEED NO PATTERN. Reading the usual large gift goes through three years of the org's gifts: 243 of the
+// 271 ms a save took at 30,000 people (1.1 to 2.1 s on the nightly load), on every gift anybody typed. An org that set no
+// amount of its own is never asked about a gift below LOWEST_LINE ($25,000), since its line is never below that (lineCents);
+// and the person's own pattern is read only for an org with fewer than ORG_PATTERN gifts that feed the line. So for a gift
+// below LOWEST_LINE the whole answer is "no" once ORG_PATTERN such gifts are found, and the newest ten usually are. An org
+// that set an amount is answered from that alone. Everything else (a large gift, a young org) reads the pattern as before.
+// The same answer, always: tests/fleet/W-1217-Gifts-01.test.js runs both over the same gifts.
+async function plainlyInside(query, orgId, cents, except = null) {
+  const c = Math.abs(Number(cents) || 0);
+  if (!c) return true;
+  const [r] = await query(
+    `WITH o AS MATERIALIZED (SELECT w.id, w.gift_ask_over_cents AS line, ${TIME.orgTodaySql("COALESCE(NULLIF(w.timezone, ''), 'America/New_York')")}::text AS today FROM orgs w WHERE w.id = ?)
+     SELECT o.line, CASE WHEN o.line IS NULL AND ?::bigint < ${LOWEST_LINE} THEN
+              (SELECT COUNT(*)::int FROM (SELECT 1 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                 WHERE g.org_id = o.id AND LEFT(g.date, 10) >= (LEFT(o.today, 4)::int - ${RECENT_YEARS}) || SUBSTR(o.today, 5) AND LEFT(g.date, 10) <= o.today
+                   AND ${FEEDS("g", "d")} AND (?::text IS NULL OR g.id <> ?) LIMIT ${ORG_PATTERN}) few) END AS found
+       FROM o`, [orgId, Math.round(c), except, except]);
+  if (!r) return false;
+  if (r.line != null && Number(r.line) > 0) return c < Number(r.line);
+  return Number(r.found || 0) >= ORG_PATTERN;
+}
+
 // The form's question, or null: { code, sentence } for a 409. `org` is orgPattern's answer, when a door already read it.
 async function askFor(query, { orgId, donorId, cents, except = null, org = null }) {
+  if (!org && await plainlyInside(query, orgId, cents, except)) return null;
   const p = await patternOf(query, orgId, donorId, except, org);
   const f = farOutside({ cents, ...p });
   return f ? { error: "far_outside", code: "far_outside", sentence: sentence({ ...p, by: f.by }), ...p } : null;
 }
 
-module.exports = { farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE, LOWEST_LINE };
+module.exports = { plainlyInside, farOutside, sentence, compared, times, orgPattern, patternOf, askFor, lineCents, typicalOf, usd, FEEDS, PERSON_TIMES, ORG_TIMES, ORG_PATTERN, RECENT_YEARS, TYPICAL, FIRST_LINE, LOWEST_LINE };
