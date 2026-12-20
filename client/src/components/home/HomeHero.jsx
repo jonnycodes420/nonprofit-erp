@@ -30,7 +30,8 @@ export const WALL_CSS = `
 .home-walled>:not(.home-wall){position:relative;z-index:1;}
 .home-wall{position:absolute;top:0;left:0;right:0;height:max(720px,100vh);z-index:0;overflow:hidden;background:${T.ground};pointer-events:none;}
 .home-wall img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;}
-.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,26,18,0.58) 0%,rgba(15,26,18,0.26) 22%,rgba(15,26,18,0.06) 38%,rgba(15,26,18,0) 46%),linear-gradient(180deg,rgba(${GROUND},0) 42%,rgba(${GROUND},0.5) 54%,rgba(${GROUND},0.9) 63%,rgb(${GROUND}) 70%);}
+.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,26,18,0.58) 0%,rgba(15,26,18,0.26) 22%,rgba(15,26,18,0.06) 38%,rgba(15,26,18,0) 46%),linear-gradient(180deg,rgba(${GROUND},0) 46%,rgba(${GROUND},0.55) 57%,rgba(${GROUND},0.9) 65%,rgb(${GROUND}) 71%);}
+.home-wall img[data-lift]{top:-26%;height:126%;}   /* a landscape: its sky is the top half, so the land rises into the gap between the greeting and the cards */
 .home-greet{width:100%;max-width:1152px;margin:0 auto;box-sizing:border-box;padding:56px 0 min(124px,14vh);position:relative;}
 .home-greet h1{font-family:${FONT};font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-0.015em;margin:0;color:${T.inkInverse};text-shadow:0 1px 12px rgba(15,26,18,0.35);overflow-wrap:anywhere;text-wrap:balance;}
 .home-greet-line{font-size:16.5px;line-height:1.5;margin-top:12px;color:${T.inkInverse};max-width:640px;min-height:1.5em;text-shadow:0 1px 6px rgba(15,26,18,0.45);}
@@ -59,7 +60,7 @@ export function HomeWallpaper({ wait }) {
   const show = photo && broken !== photo.url;
   return (
     <div className="home-wall" aria-hidden="true" data-testid="home-wallpaper" data-hero-photo={show ? (photo.stock ? "stock" : "own") : "none"}>
-      {show && (!wait || seen === photo.url) && <img src={sizedPhoto(photo.url)} alt="" decoding="async" style={{ opacity: seen === photo.url ? 1 : 0 }}
+      {show && (!wait || seen === photo.url) && <img src={sizedPhoto(photo.url)} alt="" decoding="async" data-lift={photo.landscape ? "" : undefined} style={{ opacity: seen === photo.url ? 1 : 0 }}
         onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }}
         onError={() => setBroken(photo.url)} />}
       <div className="home-wall-shade" />
