@@ -151,7 +151,7 @@ function landingFor(g, map) {
   if (g.revenue && !(type && type.accountId)) {
     const k = KINDS.saleKind(g.kind);
     return { ok: false, problem: "no_sale_account",
-      sentence: `${require("../money/cents").formatCents(Number(g.cents))} of this paid for a ${k.one}, which is a sale and not a gift, and "${k.label}" has no QuickBooks account yet. Choose one in the mapping, then press Retry.` };
+      sentence: `${require("../money/cents").formatCents(BG.whole(g.cents))} of this paid for a ${k.one}, which is a sale and not a gift, and "${k.label}" has no QuickBooks account yet. Choose one in the mapping, then press Retry.` };
   }
   // A sale goes where its kind says. A gift goes by campaign, then by its kind if that has an account, then by fund.
   const order = g.revenue ? [type] : [camp, type, fund];
@@ -503,11 +503,11 @@ function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId, 
       Entity: { value: String(customerId), type: "Customer" } },
   }));
   const grossCents = items.reduce((t, x) => t + Number(x.g.cents), 0);
-  const refundCents = refunds.reduce((t, x) => t + Number(x.cents), 0);
+  const refundCents = BG.total(refunds);
   for (const x of refunds) lines.push({ Amount: -dollars(x.cents), DetailType: "DepositLineDetail", Description: `Refund to ${safeName(x.name || "a donor", 200)}`,
     DepositLineDetail: { AccountRef: { value: String(x.accountId) }, ...(x.classId ? { ClassRef: { value: String(x.classId) } } : {}),
       Entity: { value: String(x.customerId), type: "Customer" } } });
-  const giftFees = items.reduce((t, x) => t + Number(x.g.fee_cents || 0), 0), feeCents = giftFees + otherFeeCents;
+  const giftFees = BG.total(items, x => x.g.fee_cents), feeCents = giftFees + otherFeeCents;
   if (giftFees > 0 || otherFeeCents !== 0) {
     if (!feeAccountId) return { ok: false, sentence: "This payout carries processing fees and no fees account is chosen. Choose one in the mapping, then press Retry." };
     const byFund = new Map();
@@ -530,8 +530,8 @@ function buildPayoutDeposit(payoutRef, items, { depositAccountId, feeAccountId, 
   const net = grossCents - refundCents - feeCents, { formatCents } = require("../money/cents");
   if (lineCents !== net)
     return { ok: false, sentence: "This deposit's lines do not come to the payout's net, so nothing was sent." };
-  if (bankCents != null && net !== Number(bankCents))
-    return { ok: false, sentence: `${formatCents(Number(bankCents))} reached the bank and the lines Steward has for this payout come to ${formatCents(net)}, a difference of ${formatCents(Math.abs(net - Number(bankCents)))}. Nothing was sent.` };
+  if (bankCents != null && net !== bankCents)
+    return { ok: false, sentence: `${formatCents(bankCents)} reached the bank and the lines Steward has for this payout come to ${formatCents(net)}, a difference of ${formatCents(Math.abs(net - bankCents))}. Nothing was sent.` };
   if (!(net > 0)) return { ok: false, sentence: "This payout took out at least as much as it paid in, and QuickBooks doesn't take a deposit like that. Enter it in QuickBooks by hand, then press Skip here." };
   const loc = GP.locationOf(items.map(x => x.landing));
   const date = day || items.map(x => String(x.g.deposited_on || x.g.date).slice(0, 10)).sort().pop();
@@ -564,9 +564,9 @@ async function claim(ctx, g, landing, txnType, { items = [], netted = [], giftCe
              AND gift_bookkeeping_syncs.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes')
      RETURNING id`,
     [newId("gbs"), ctx.orgId, g.id, VENDOR, ctx.connId, ctx.realmId, txnType,
-     landing ? landing.accountId : null, landing ? landing.classId : null, Number(g.cents),
-     JSON.stringify(GP.sentLines(items)), JSON.stringify(netted), giftCents == null ? Number(g.gift_cents || g.cents) : giftCents,
-     txnType === "Deposit" ? Number(g.fee_cents || 0) : 0, ctx.map.depositAccount.id, bankCents, ctx.who.id, ctx.who.name]);
+     landing ? landing.accountId : null, landing ? landing.classId : null, BG.whole(g.cents),
+     JSON.stringify(GP.sentLines(items)), JSON.stringify(netted), giftCents == null ? BG.whole(g.gift_cents || g.cents) : giftCents,
+     txnType === "Deposit" ? BG.whole(g.fee_cents) : 0, ctx.map.depositAccount.id, bankCents, ctx.who.id, ctx.who.name]);
   if (!rows.length) return null;
   // The request id an unknown outcome was sent under is kept: it is the only
   // way to ask QuickBooks "did that one land?" without making a second entry.
@@ -645,7 +645,7 @@ async function syncSalesReceipt(ctx, g) {
   const sr = r.body.SalesReceipt || {};
   if (!sr.Id) return fail({ kind: "server", status: 502 }, rid);
   await markSynced(ctx, [g.id], { txnType: "SalesReceipt", qboId: sr.Id, rid, customerIds: { [g.id]: cust.id } });
-  return { giftId: g.id, status: "synced", qboId: String(sr.Id), link: txnLink("SalesReceipt", sr.Id), cents: Number(g.cents),
+  return { giftId: g.id, status: "synced", qboId: String(sr.Id), link: txnLink("SalesReceipt", sr.Id), cents: BG.whole(g.cents),
            sentence: `Sent to QuickBooks as a sales receipt on ${GP.landsSentence(placed.items)}.` };
 }
 

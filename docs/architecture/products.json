@@ -1041,6 +1041,7 @@
       "gift_day_holds",
       "gift_duplicate_questions",
       "gift_fund_lines",
+      "gift_refund_facts",
       "gift_soft_credits",
       "gifts",
       "group_crossings",
@@ -1160,7 +1161,6 @@
       "fin_transactions",
       "form_events",
       "gift_bookkeeping_syncs",
-      "gift_refund_facts",
       "gift_starts",
       "giving_page_versions",
       "giving_pages",
@@ -1484,6 +1484,7 @@
       "tables": [
         "gifts",
         "gift_fund_lines",
+        "gift_refund_facts",
         "gift_soft_credits",
         "gift_day_holds",
         "gift_duplicate_questions"
@@ -1659,7 +1660,6 @@
         "books_checks",
         "books_check_rows",
         "bookkeeping_entries",
-        "gift_refund_facts",
         "processor_payouts",
         "qbo_read_lines",
         "qbo_read_runs",

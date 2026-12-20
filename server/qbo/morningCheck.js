@@ -63,8 +63,7 @@ function accountsOf(conn, today) {
 // Deposited gifts to account for: deposited inside the window and not already agreed at this amount, or still open on the
 // last check (shared/numbers/booksGifts.js).
 // QBO-2: what Stripe took back off a gift since it was sent (a refund taken off before that is already out of what was sent).
-const FACTS = `COALESCE((SELECT SUM(f.cents) FROM gift_refund_facts f WHERE f.org_id = b.org_id AND f.gift_id = b.gift_id AND f.reversed_at IS NULL
-       AND NOT COALESCE(b.netted_refunds, '[]'::jsonb) @> to_jsonb('fact:' || f.id)), 0)`;
+const FACTS = require("../../shared/numbers/refundFacts").BACK_SINCE_SQL("b");
 const SETTLED = `EXISTS (SELECT 1 FROM books_check_rows r WHERE r.org_id = ? AND r.realm_id = ? AND r.gift_id = s.id AND r.bucket = 'agree' AND (r.cents = s.cents
      OR EXISTS (SELECT 1 FROM gift_bookkeeping_syncs b WHERE b.org_id = r.org_id AND b.realm_id = r.realm_id AND b.gift_id = s.id AND b.status = 'synced'
                    AND b.amount_cents = r.cents AND COALESCE(b.gift_cents, b.amount_cents) = s.cents + ${FACTS})))`;
@@ -77,13 +76,13 @@ async function giftsById(orgId, ids) {
 
 // ── ONE CHECK ─────────────────────────────────────────────────────────────
 // `automatic` looks through yesterday; a person's Check now looks through today, and the next morning reads that day again.
-async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }) {
+async function checkOrg({ orgId, conn, today, tz, who, tokenFor, automatic = false }) {
   const realmId = String((conn && conn.realm_id) || "");
   if (!realmId) return { ok: false, status: 409, error: "no_company", sentence: "Steward does not know which QuickBooks company this is. Connect it again." };
   const { accounts, map, read } = accountsOf(conn, today);
   if (!Object.keys(accounts).length) return { ok: false, status: 409, error: "needs_accounts", sentence: NEEDS_ACCOUNTS };
 
-  const startedAt = new Date(), [{ timezone: tz }] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
+  const startedAt = new Date();
   const yesterday = T.addDays(today, -1), through = automatic ? yesterday : today;
   const [last] = await query(`SELECT * FROM books_checks WHERE org_id=? AND realm_id=? AND status='ok' ORDER BY started_at DESC LIMIT 1`, [orgId, realmId]);
   const [first] = await query(`SELECT MIN(window_from) AS day FROM books_checks WHERE org_id=? AND realm_id=? AND status='ok'`, [orgId, realmId]);
@@ -189,7 +188,7 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
   const takenOut = (k, lines, list) => {
     if (!k.startsWith("Deposit:") || list.some(s => s.fee_cents == null) || !(lines.some(looked) || list.some(s => inScope.has(s.gift_id)))) return;
     const there = parsed.minus.get(k) || 0, bank = list[0].bank_cents;
-    const here = bank == null ? sum(list, s => s.fee_cents) : sum(list, s => s.amount_cents) - BG.whole(bank), same = there === here;
+    const went = list.map(s => BG.whole(s.amount_cents)), here = bank == null ? sum(list, s => s.fee_cents) : sum(went, c => c) - BG.whole(bank), same = there === here;
     if (!there && !here) return;
     const l = lines[0], pseudo = { ...l, key: `${k}:out`, cents: -there };
     inSum.push(pseudo);

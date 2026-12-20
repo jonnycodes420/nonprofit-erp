@@ -15,6 +15,7 @@
 // Pure apart from `loadLines`. `g` is a qboSync pending row (id, cents,
 // fee_cents, fund_id, fund_name, campaign_id, …).
 "use strict";
+const int = require("../../shared/numbers/booksGifts").whole;   // stored cents, which the driver hands over as text
 
 const { cutInProportion } = require("../reports/splitGiftRows");
 const { linesFor } = require("../../shared/numbers/fundLines");
@@ -28,8 +29,8 @@ async function loadLines(query, orgId, gifts) {
 // `revenue`, and the fund lines share what is left. A gift with part of it refunded before it went is cut in the same
 // proportion, so the parts always add to what is being sent.
 function partsOf(g, linesByGift) {
-  const net = Number(g.cents), fee = Number(g.fee_cents || 0), fmv = Number(g.fmv_cents || 0);
-  const whole = Math.max(Number(g.gift_cents || 0), net, fmv);
+  const net = int(g.cents), fee = int(g.fee_cents), fmv = int(g.fmv_cents);
+  const whole = Math.max(int(g.gift_cents), net, fmv);
   if (!(fmv > 0)) return fundParts(g, linesByGift);
   const weights = [whole - fmv, fmv];
   const [given, sold] = cutInProportion(net, weights), [givenFee, soldFee] = cutInProportion(fee, weights);
@@ -73,7 +74,7 @@ function landsSentence(items) {
 
 // What went, line by line, kept on the sync row: a refund puts each line back where it came from.
 const sentLines = items => items.map(({ g, landing }) => ({ accountId: landing.accountId, accountName: landing.accountName, classId: landing.classId || null,
-  className: landing.className || null, locationId: landing.locationId || null, cents: Number(g.cents), revenue: g.revenue === true }));
+  className: landing.className || null, locationId: landing.locationId || null, cents: int(g.cents), revenue: g.revenue === true }));
 // QuickBooks takes one location for a whole entry: the one every line shares, or none.
 function locationOf(landings) {
   const ids = new Set(landings.map(l => l.locationId || null));

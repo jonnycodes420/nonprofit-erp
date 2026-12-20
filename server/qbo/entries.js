@@ -16,21 +16,14 @@
 "use strict";
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
+const BG = require("../../shared/numbers/booksGifts"), RF = require("../../shared/numbers/refundFacts");
+const { REFUND_KEYS_SQL, REFUNDS_SQL } = RF, whole = BG.whole;
 const { cutInProportion } = require("../reports/splitGiftRows");
 const { formatCents } = require("../money/cents");
 const crypto = require("crypto");
 const QS = () => require("./qboSync");
 const VENDOR = "quickbooks", STALE = "10 minutes";
 
-const ROW_KEY = r => `'row:' || ${r}.id`, FACT_KEY = f => `'fact:' || ${f}.id`;
-// SQL: the keys of every refund already on gift `g`, read in the same statement as its amount.
-const REFUND_KEYS_SQL = (g = "g") => `ARRAY(SELECT ${ROW_KEY("rk")} FROM gifts rk WHERE rk.org_id = ${g}.org_id AND rk.refund_of = ${g}.id AND rk.amount < 0
-     UNION ALL SELECT ${FACT_KEY("fk")} FROM gift_refund_facts fk WHERE fk.org_id = ${g}.org_id AND fk.gift_id = ${g}.id AND fk.reversed_at IS NULL)`;
-// Every refund Steward knows of. Args: org, org.
-const REFUNDS_SQL = `SELECT ${ROW_KEY("r")} AS key, r.refund_of AS gift_id, r.id AS row_id, -ROUND(r.amount * 100)::bigint AS cents, LEFT(r.date, 10) AS day, NULL::text AS stripe_payment_id
-      FROM gifts r WHERE r.org_id = ? AND r.refund_of IS NOT NULL AND r.amount < 0
-    UNION ALL SELECT ${FACT_KEY("f")}, f.gift_id, NULL, f.cents, f.refunded_on, f.stripe_payment_id
-      FROM gift_refund_facts f WHERE f.org_id = ? AND f.reversed_at IS NULL`;
 const OPEN = e => `(${e}.id IS NULL OR ${e}.status = 'failed' OR (${e}.status = 'sending' AND ${e}.updated_at < NOW() - INTERVAL '${STALE}'))`;
 const json = v => (typeof v === "string" ? JSON.parse(v) : v);
 
@@ -39,7 +32,7 @@ async function refundsOf(orgId, giftIds) {
   const out = new Map();
   if (!giftIds.length) return out;
   for (const r of await query(`SELECT * FROM (${REFUNDS_SQL}) x WHERE x.gift_id = ANY(?) ORDER BY x.day, x.key`, [orgId, orgId, giftIds]))
-    (out.get(r.gift_id) || out.set(r.gift_id, []).get(r.gift_id)).push({ ...r, cents: Number(r.cents) });
+    (out.get(r.gift_id) || out.set(r.gift_id, []).get(r.gift_id)).push({ ...r, cents: whole(r.cents) });
   return out;
 }
 
@@ -47,11 +40,10 @@ async function refundsOf(orgId, giftIds) {
 async function refundsWaiting(orgId, realmId, since) {
   const rows = await query(
     `SELECT x.*, s.sent_lines, s.account_id, s.class_id, s.amount_cents, s.customer_id, s.txn_type AS gift_txn, s.qbo_id AS gift_qbo_id, s.deposit_account_id,
-            COALESCE(x.stripe_payment_id, g.stripe_payment_id) AS pi, bc.customer_name AS name,
+            x.stripe_payment_id AS pi, bc.customer_name AS name,
             e.status AS sync_status, e.error AS sync_error, e.updated_at AS sync_updated_at
        FROM (${REFUNDS_SQL}) x
        JOIN gift_bookkeeping_syncs s ON s.org_id = ? AND s.gift_id = x.gift_id AND s.vendor = '${VENDOR}' AND s.realm_id = ? AND s.status = 'synced'
-       LEFT JOIN gifts g ON g.org_id = s.org_id AND g.id = x.gift_id
        LEFT JOIN LATERAL (SELECT customer_name FROM bookkeeping_customers b WHERE b.org_id = s.org_id AND b.vendor = s.vendor AND b.realm_id = s.realm_id AND b.customer_id = s.customer_id LIMIT 1) bc ON true
        LEFT JOIN bookkeeping_entries e ON e.org_id = s.org_id AND e.vendor = s.vendor AND e.realm_id = s.realm_id AND e.kind = 'refund' AND e.source_key = x.key
       WHERE ${OPEN("e")} AND x.day >= ? AND NOT COALESCE(s.netted_refunds, '[]'::jsonb) @> to_jsonb(x.key)
@@ -61,20 +53,22 @@ async function refundsWaiting(orgId, realmId, since) {
   for (const e of await query(`SELECT gift_id, sent_lines FROM bookkeeping_entries WHERE org_id=? AND vendor=? AND realm_id=? AND kind='refund' AND status='synced' AND gift_id = ANY(?)`,
     [orgId, VENDOR, realmId, rows.map(r => r.gift_id)])) addTo(gone, e.gift_id, json(e.sent_lines) || []);
   return rows.map(r => {
-    const base = { id: `refund:${r.key}`, key: r.key, giftId: r.gift_id, rowId: r.row_id, cents: Number(r.cents), day: r.day, pi: r.pi || null, name: r.name || "a donor",
+    const base = { id: `refund:${r.key}`, key: r.key, giftId: r.gift_id, rowId: r.row_id, cents: whole(r.cents), day: r.day, pi: r.pi || null, name: r.name || "a donor",
       customerId: r.customer_id, giftTxn: r.gift_txn, depositAccountId: r.deposit_account_id || null, syncStatus: r.sync_status, syncError: r.sync_error, syncUpdatedAt: r.sync_updated_at };
     const lines = mirror(sentLinesOf(r), gone.get(r.gift_id) || [], base.cents);
-    if (!lines) return { ...base, lines: [], problem: `Steward sent ${formatCents(Number(r.amount_cents))} for this gift, and this refund is more than what is left of it there. Enter it in QuickBooks by hand, then press Skip.` };
+    if (!lines) return { ...base, lines: [], problem: `Steward sent ${formatCents(whole(r.amount_cents))} for this gift, and this refund is more than what is left of it there. Enter it in QuickBooks by hand, then press Skip.` };
     addTo(gone, r.gift_id, lines);   // a second refund of the same gift in this list starts from what this one leaves
     return { ...base, lines };
   });
 }
-const addTo = (m, id, lines) => { const had = m.get(id) || []; m.set(id, lines.map((l, i) => Number(l.cents) + (had[i] || 0))); };
+const addTo = (m, id, lines) => { const had = m.get(id) || []; m.set(id, lines.map((l, i) => whole(l.cents) + (had[i] || 0))); };
+// What these refunds already put back on each line of their gift.
+const putBack = refunds => { const m = new Map(); refunds.forEach(r => addTo(m, 0, r.lines)); return m.get(0) || []; };
 // A gift sent before this build kept only its first account: the refund goes back there.
-const sentLinesOf = s => { const l = json(s.sent_lines); return l && l.length ? l : [{ accountId: s.account_id, accountName: null, classId: s.class_id || null, locationId: null, cents: Number(s.amount_cents) }]; };
+const sentLinesOf = s => { const l = json(s.sent_lines); return l && l.length ? l : [{ accountId: s.account_id, accountName: null, classId: s.class_id || null, locationId: null, cents: whole(s.amount_cents) }]; };
 // `cents` of a sent gift, cut over what is still on each of its lines. Null when that is less than the refund.
 function mirror(sent, back, cents) {
-  const left = sent.map((l, i) => Number(l.cents) - (back[i] || 0)), total = left.reduce((n, c) => n + c, 0);
+  const left = sent.map((l, i) => whole(l.cents) - (back[i] || 0)), total = BG.total(left, c => c);
   if (cents > total || sent.some(l => !l.accountId)) return null;
   const on = left.map((c, i) => i).filter(i => left[i] > 0), cut = cutInProportion(cents, on.map(i => left[i]));
   return sent.map((l, i) => ({ ...l, cents: on.includes(i) ? cut[on.indexOf(i)] : 0 }));
@@ -87,17 +81,17 @@ const SALE_CENTS = "(p.total_cents - p.gift_cents)";
 async function salesWaiting(orgId, realmId, since, map) {
   const rows = await query(
     `SELECT p.id, p.occurred_on, p.person_id, p.event_id, COALESCE(p.buyer_name, d.name) AS name, d.email, ${SALE_CENTS} AS cents, e.status AS sync_status, e.error AS sync_error, e.updated_at AS sync_updated_at
-       FROM pos_sales p LEFT JOIN donors d ON d.id = p.person_id AND d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
+       FROM pos_sales p ${BG.toLivePerson("d", "p.person_id", "p.org_id")}
        LEFT JOIN bookkeeping_entries e ON e.org_id = p.org_id AND e.vendor = '${VENDOR}' AND e.realm_id = ? AND e.kind = 'sale' AND e.source_key = p.id
       WHERE p.org_id = ? AND ${SALE_CENTS} > 0 AND LEFT(p.occurred_on, 10) >= ? AND ${OPEN("e")} ORDER BY p.occurred_on, p.id`, [realmId, orgId, since]);
-  const cents = rows.reduce((n, r) => n + Number(r.cents), 0), acct = map.types && map.types.sale && map.types.sale.accountId ? map.types.sale : null;
+  const cents = BG.total(rows), acct = map.types && map.types.sale && map.types.sale.accountId ? map.types.sale : null;
   const many = `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "sale" : "sales"} at the register (${formatCents(cents)}) ${rows.length === 1 ? "isn't" : "aren't"} sent`;
   if (rows.length && (!acct || map.mode === "deposit")) return { rows: [], count: rows.length, cents, sentence: !acct
     ? `${many}: they are sales, not gifts, and "Auction and store sales" has no QuickBooks account yet. Choose one in the mapping to send them.`
     : `${many}: each payout goes as one deposit, and Steward can't see which payout a register sale arrived in. Enter those in QuickBooks by hand, or send sales receipts instead.` };
-  return { count: rows.length, cents, sentence: null, rows: rows.map(r => ({ id: `sale:${r.id}`, key: r.id, cents: Number(r.cents), day: String(r.occurred_on).slice(0, 10), name: r.name || "Register sale",
+  return { count: rows.length, cents, sentence: null, rows: rows.map(r => ({ id: `sale:${r.id}`, key: r.id, cents: whole(r.cents), day: String(r.occurred_on).slice(0, 10), name: r.name || "Register sale",
     person: r.name && r.person_id ? { donor_id: r.person_id, donor_name: r.name, donor_email: r.email } : { donor_id: "register", donor_name: "Register sales", donor_email: null },
-    lines: [{ accountId: acct.accountId, accountName: acct.accountName, classId: acct.classId, className: acct.className, locationId: acct.locationId, cents: Number(r.cents), revenue: true }],
+    lines: [{ accountId: acct.accountId, accountName: acct.accountName, classId: acct.classId, className: acct.className, locationId: acct.locationId, cents: whole(r.cents), revenue: true }],
     syncStatus: r.sync_status, syncError: r.sync_error, syncUpdatedAt: r.sync_updated_at })) };
 }
 
@@ -108,16 +102,14 @@ async function voids(orgId, realmId) {
     `SELECT 'gift' AS what, s.gift_id AS id, s.amount_cents AS cents, s.txn_type, s.qbo_id, s.synced_at, ${name}
        FROM gift_bookkeeping_syncs s
       WHERE s.org_id = ? AND s.vendor = '${VENDOR}' AND s.realm_id = ? AND s.status = 'synced' AND s.void_done_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = s.org_id AND g.id = s.gift_id)
-        AND COALESCE((SELECT SUM(f.cents) FROM gift_refund_facts f WHERE f.org_id = s.org_id AND f.gift_id = s.gift_id AND f.reversed_at IS NULL), 0) < s.amount_cents
+        AND ${RF.VOIDED_SQL("s")}
      UNION ALL
      SELECT 'refund', 'refund:' || s.source_key, s.amount_cents, s.txn_type, s.qbo_id, s.synced_at, ${name}
        FROM bookkeeping_entries s
       WHERE s.org_id = ? AND s.vendor = '${VENDOR}' AND s.realm_id = ? AND s.kind = 'refund' AND s.status = 'synced' AND s.void_done_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = s.org_id AND ${ROW_KEY("g")} = s.source_key)
-        AND NOT EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id = s.org_id AND ${FACT_KEY("f")} = s.source_key AND f.reversed_at IS NULL)
+        AND ${RF.TAKEN_BACK_SQL("s")}
      ORDER BY 6 DESC LIMIT 100`, [orgId, realmId, orgId, realmId]);
-  return rows.map(r => ({ id: r.id, what: r.what, name: r.name || "A donor", cents: Number(r.cents), amount: Number(r.cents) / 100, link: QS().txnLink(r.txn_type, r.qbo_id),
+  return rows.map(r => ({ id: r.id, what: r.what, name: r.name || "A donor", cents: whole(r.cents), amount: whole(r.cents) / 100, link: QS().txnLink(r.txn_type, r.qbo_id),
     sentence: r.txn_type === "Deposit" ? `${r.what === "gift" ? "Voided" : "This refund was taken back"} in Steward after it was sent. It went inside a deposit, so take its line off that deposit in QuickBooks too.`
       : r.what === "gift" ? "Voided in Steward after it was sent. Void it in QuickBooks too." : "This refund was taken back in Steward after it was sent. Void it in QuickBooks too." }));
 }
@@ -151,7 +143,7 @@ async function settle(ctx, x, { ok, qboId = null, rid = null, customerId = null,
     [ok ? "synced" : "failed", qboId, rid, customerId, error ? String(error).slice(0, 400) : null, code, ok, ctx.orgId, VENDOR, ctx.realmId, kindOf(x), x.key]);
 }
 function buildEntry(x, { customerId, itemIds, depositAccountId }) {
-  const dollars = c => Math.round(Number(c)) / 100, refund = kindOf(x) === "refund", loc = require("./giftParts").locationOf(x.lines);
+  const dollars = c => Math.round(whole(c)) / 100, refund = kindOf(x) === "refund", loc = require("./giftParts").locationOf(x.lines);
   return { TxnDate: x.day, CustomerRef: { value: String(customerId) }, DepositToAccountRef: { value: String(depositAccountId) }, ...(loc ? { DepartmentRef: { value: String(loc) } } : {}),
     PrivateNote: refund ? `Refund to ${QS().safeName(x.name, 200)} via Steward` : "Sale at the register via Steward",
     DocNumber: String(refund ? x.key.replace(/^\w+:/, "") : x.key).slice(0, 21),
@@ -195,19 +187,4 @@ async function skipEntries(orgId, realmId, ids, who, map, since, restore) {
   return n;
 }
 
-// ── A REFUND STRIPE REPORTED ──────────────────────────────────────────────
-// Written in the same transaction that takes the money off the gift. `totalCents` is everything refunded on the charge so
-// far; what is kept is the part not already on file, so a redelivered event adds nothing. `tx` is a pg client.
-async function noteStripeRefund(tx, { orgId, giftId, pi, totalCents, day, source }) {
-  const { rows: [had] } = await tx.query(
-    `SELECT (SELECT COALESCE(SUM(cents), 0) FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL)
-          + (SELECT COALESCE(-SUM(ROUND(amount * 100)), 0) FROM gifts WHERE org_id=$1 AND refund_of=$2) AS cents`, [orgId, giftId]);
-  const cents = Math.round(Number(totalCents)) - Number(had.cents);
-  if (!(cents > 0)) return null;
-  const id = newId("grf");
-  await tx.query(`INSERT INTO gift_refund_facts (id,org_id,gift_id,stripe_payment_id,cents,refunded_on,source,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,'system:stripe-webhook','Stripe (online)')`,
-    [id, orgId, giftId, pi, cents, day, source]);
-  return id;
-}
-
-module.exports = { REFUND_KEYS_SQL, REFUNDS_SQL, refundsOf, refundsWaiting, salesWaiting, voids, voidDone, claimEntry, settle, sendEntry, sigOf, skipEntries, noteStripeRefund, mirror };
+module.exports = { REFUND_KEYS_SQL, refundsOf, refundsWaiting, salesWaiting, voids, voidDone, claimEntry, settle, sendEntry, sigOf, skipEntries, mirror, putBack };

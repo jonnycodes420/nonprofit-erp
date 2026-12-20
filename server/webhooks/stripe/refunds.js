@@ -10,8 +10,8 @@ const { newId } = require("../../shared/newId");   // IDS-1: every new row id is
 
 // QBO-2 item 3: the gift row keeps no trace of what came off it, so the refund is kept beside it, in the same transaction
 // (gift_refund_facts). QuickBooks is told from that, once, if the gift had gone there.
-const noteRefund = (client, orgId, g, ch, day) => require("../../qbo/entries").noteStripeRefund(client,
-  { orgId, giftId: g.id, pi: ch.payment_intent, totalCents: ch.amount_refunded || 0, day, source: "stripe_refund" });
+const noteRefund = (client, orgId, g, ch, day) => require("../../donors/refundFacts").noteStripeRefund(client,
+  { orgId, giftId: g.id, pi: ch.payment_intent, totalCents: ch.amount_refunded || 0, day });
 
 function mount(ctx) {
 const {

@@ -112,7 +112,7 @@ function mount(ctx) {
   app.post("/qbo/morning/run", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
     const g = await gate(req, res); if (!g) return;
     const { orgId } = req.user;
-    const out = await once(orgId, () => MC.checkOrg({ orgId, conn: g.conn, today: orgTodayNow(g.org), who: actor(req), tokenFor: tokenFor(orgId) }));
+    const out = await once(orgId, () => MC.checkOrg({ orgId, conn: g.conn, today: orgTodayNow(g.org), tz: g.org, who: actor(req), tokenFor: tokenFor(orgId) }));
     if (!out) return res.status(409).json({ error: "busy", sentence: "A check is already running. Look again in a minute." });
     if (req.audit) req.audit.summary(out.ok ? "Checked Steward against QuickBooks" : "Tried to check Steward against QuickBooks");
     if (!out.ok && !out.checkId) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
@@ -185,7 +185,7 @@ function mount(ctx) {
       const tries = await query("SELECT status, started_at FROM books_checks WHERE org_id=? AND realm_id=? AND org_day=? AND automatic ORDER BY started_at DESC", [org.id, String(conn.realm_id || ""), clock.date]);
       if (tries.some(t => t.status === "ok") || tries.length >= 3) continue;
       if (tries.length && new Date(now) - new Date(tries[0].started_at) < 2 * 3600e3) continue;
-      const r = await once(org.id, () => MC.checkOrg({ orgId: org.id, conn, today: clock.date, who: JOB, tokenFor: tokenFor(org.id), automatic: true }))
+      const r = await once(org.id, () => MC.checkOrg({ orgId: org.id, conn, today: clock.date, tz: org, who: JOB, tokenFor: tokenFor(org.id), automatic: true }))
         .catch(e => { console.error("[books-morning]", org.id, e.message); return null; });
       if (!r || !r.checkId) continue;
       touched.push(org.id); if (r.ok) ok++; else failed++;

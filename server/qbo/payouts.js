@@ -12,6 +12,8 @@
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
 const { formatCents } = require("../money/cents");
+const BG = require("../../shared/numbers/booksGifts"), int = BG.whole;
+const { markPaidOut, stripeAccountOf } = require("../donors/refundFacts");
 const E = require("./entries");
 const GP = require("./giftParts");
 
@@ -23,9 +25,9 @@ const useStripe = s => { stripe = s; };   // server/finance/bookkeeping.js hands
 // ── WHAT STRIPE PAID OUT ──────────────────────────────────────────────────
 // Reads only; a payout is asked about once. Stripe not answering leaves what is already kept, and those gifts wait.
 async function refresh(orgId, since) {
-  const [org] = await query("SELECT stripe_account_id, timezone FROM orgs WHERE id=?", [orgId]);
-  if (!stripe || !org || !org.stripe_account_id) return { ok: true, read: 0 };
-  const opts = { stripeAccount: org.stripe_account_id }, PR = await import("../../shared/payoutReconcile.js");
+  const account = stripe ? await stripeAccountOf(orgId) : null;
+  if (!account) return { ok: true, read: 0 };
+  const opts = { stripeAccount: account }, PR = await import("../../shared/payoutReconcile.js");
   let read = 0;
   try {
     const from = Math.floor(new Date(`${since}T00:00:00Z`).getTime() / 1000) - 86400, list = [];
@@ -53,11 +55,9 @@ async function refresh(orgId, since) {
                  ON CONFLICT (org_id, provider, payout_ref) DO NOTHING`, [newId("ppo"), orgId, p.id, p.amount, day, JSON.stringify(lines), WHO.id, WHO.name]);
       read++;
     }
-    // A gift in a payout reached the bank that day, unless somebody already said when it did.
-    await run(`UPDATE gifts g SET deposit_ref = p.payout_ref, deposited_on = p.arrived_on
-                 FROM processor_payouts p, jsonb_array_elements(p.lines) l
-                WHERE p.org_id = ? AND g.org_id = p.org_id AND l->>'kind' = 'charge' AND g.stripe_payment_id = l->>'pi'
-                  AND COALESCE(g.deposit_ref, '') = '' AND COALESCE(g.deposited_on, '') = '' AND g.import_id IS NULL`, [orgId]);
+    const paidOut = new Map();
+    for (const p of (await stored(orgId)).values()) for (const l of p.lines) if (l.kind === "charge" && l.pi) paidOut.set(l.pi, { ref: p.ref, day: p.day });
+    await markPaidOut(orgId, paidOut);
     return { ok: true, read };
   } catch (e) {
     console.error("[qbo-payouts]", orgId, e && e.message);
@@ -65,12 +65,12 @@ async function refresh(orgId, since) {
   }
 }
 const stored = async orgId => new Map((await query(`SELECT payout_ref, amount_cents, arrived_on, lines FROM processor_payouts WHERE org_id=?`, [orgId]))
-  .map(r => [r.payout_ref, { ref: r.payout_ref, bankCents: Number(r.amount_cents), day: r.arrived_on, lines: typeof r.lines === "string" ? JSON.parse(r.lines) : r.lines }]));
+  .map(r => [r.payout_ref, { ref: r.payout_ref, bankCents: int(r.amount_cents), day: r.arrived_on, lines: typeof r.lines === "string" ? JSON.parse(r.lines) : r.lines }]));
 
 // What the plan and the send both need in deposit mode, read once. A gift's payout is the one Stripe says it was in, whatever
 // name a person gave its deposit.
 async function load({ orgId, realmId, since, pending }) {
-  const payouts = await stored(orgId), byPi = new Map(), [org] = await query("SELECT stripe_account_id FROM orgs WHERE id=?", [orgId]);
+  const payouts = await stored(orgId), byPi = new Map();
   for (const p of payouts.values()) for (const l of p.lines) if (l.kind === "charge" && l.pi) byPi.set(l.pi, p.ref);
   // A gift wholly refunded is never pending by itself, but its charge is still in the payout it arrived in.
   if (byPi.size) {
@@ -78,7 +78,7 @@ async function load({ orgId, realmId, since, pending }) {
     pending.push(...(await query(q.sql, q.args)).filter(g => byPi.has(g.stripe_payment_id)));
   }
   for (const g of pending) if (g.stripe_payment_id && byPi.has(g.stripe_payment_id)) g.deposit_ref = byPi.get(g.stripe_payment_id);
-  return { payouts, stripeOn: !!(org && org.stripe_account_id), refundsByGift: await E.refundsOf(orgId, pending.map(g => g.id)), waiting: await E.refundsWaiting(orgId, realmId, since) };
+  return { payouts, stripeOn: !!(await stripeAccountOf(orgId)), refundsByGift: await E.refundsOf(orgId, pending.map(g => g.id)), waiting: await E.refundsWaiting(orgId, realmId, since) };
 }
 
 // ── ONE PAYOUT'S LINES (pure) ─────────────────────────────────────────────
@@ -111,14 +111,14 @@ function assemble({ ref, gifts, money, map, lines, landingFor }) {
       taken.add(back.id); otherFeeCents += l.fee + back.fee;
       continue;
     }
-    const its = money.refundsByGift.get(g.id) || [], whole = Number(g.cents) + its.reduce((n, r) => n + r.cents, 0);
+    const its = money.refundsByGift.get(g.id) || [], whole = int(g.cents) + BG.total(its);
     if (whole !== l.gross) return hold(`Stripe charged ${formatCents(l.gross)} for ${g.donor_name}'s gift, which Steward has at ${formatCents(whole)}, a difference of ${formatCents(Math.abs(l.gross - whole))}.`);
     const bad = add({ ...g, cents: l.gross, gift_cents: l.gross, fee_cents: l.fee });
     if (bad) return no(bad.sentence, g);
     used.add(g.id);
   }
   const stray = gifts.find(g => !used.has(g.id));
-  if (stray) return hold(`${stray.donor_name}'s gift of ${formatCents(Number(stray.cents))} isn't one of the charges Stripe lists in it.`);
+  if (stray) return hold(`${stray.donor_name}'s gift of ${formatCents(int(stray.cents))} isn't one of the charges Stripe lists in it.`);
   for (const l of p.lines.filter(x => x.kind !== "charge" && !taken.has(x.id))) {
     if (l.kind === "fee") { otherFeeCents += -l.net; continue; }
     const cents = -l.gross, g = l.pi ? byPi.get(l.pi) : null, spent = new Set(refunds.map(r => r.key));
@@ -129,7 +129,7 @@ function assemble({ ref, gifts, money, map, lines, landingFor }) {
     otherFeeCents += l.fee;
     if (later) refunds.push({ ...later, own: false });
     else {
-      const its = GP.sentLines(sent.get(g.id)), back = refunds.filter(r => r.giftId === g.id).reduce((had, r) => r.lines.map((x, i) => x.cents + (had[i] || 0)), []);
+      const its = GP.sentLines(sent.get(g.id)), back = E.putBack(refunds.filter(r => r.giftId === g.id));
       refunds.push({ id: `refund:${own.key}`, key: own.key, giftId: g.id, cents, day: own.day, name: g.donor_name, customerId: null, lines: E.mirror(its, back, cents), own: true });
     }
   }
