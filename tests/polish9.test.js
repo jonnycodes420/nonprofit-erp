@@ -191,7 +191,7 @@ function stripeStandIn() {
     });
 
     if (leg("6")) await step("§6", async () => {
-      await open("/app/communications");
+      await open("/app/communications?subtab=sending");
       await page.getByRole("button", { name: "New campaign" }).first().click();
       await page.locator('[data-testid="campaign-gallery"]').waitFor({ timeout: 15000 });
       await page.locator('[data-testid="campaign-gallery"] :text("General appeal")').first().click();

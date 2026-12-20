@@ -8,6 +8,7 @@
 // then the rail. Dashboard.jsx calls these from where it drew the old stack.
 import { HomePanel, HomeBottomRow } from "./HomePanel";
 import { MajorPlanned, RailCards } from "./HomeCards";
+export { default as HomeHero } from "./HomeHero";   // COMMS-4: the photo at the top, outside the grid
 
 // "See all" on the Planned card opens the four-tab deck (home/WeekFive.jsx listens) at its Planned tab.
 const openDeck = tab => {

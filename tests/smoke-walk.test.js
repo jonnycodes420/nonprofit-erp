@@ -88,7 +88,7 @@ function routes() {
 const PROFILE_TABS = ["activity", "giving", "conversations", "contact", "emails", "tasks", "notes", "files", "related"];
 // The rail shows a LABEL, the registry holds an id; the two differ for three
 // tabs and a walk that assumed they matched would skip them.
-const LABELS = { dashboard: "Home", board: "Dashboards", portal: "Donor Portal", p2p: "Peer-to-peer", majorgifts: "Major Gifts", publicpages: "Public pages" };   // ASKS-1
+const LABELS = { dashboard: "Home", board: "Dashboards", portal: "Donor Portal", p2p: "Peer-to-peer", majorgifts: "Major Gifts" };   // ASKS-1
 // FIX-25: rail ids that open a PART of Fundraising (tabRegistry FR_PART_TABS).
 // Each is walked like a tab and must land on its own part, not the Overview.
 const FR_PART_TABS = Object.fromEntries([...((/const FR_PART_TABS\s*=\s*\{([^}]*)\}/.exec(
@@ -383,7 +383,7 @@ async function emailEditorEverywhere(browser) {
     const d = await drawn();
     ok(`§fix56 Communications tab "${label}" switches and draws`, (await tab.getAttribute("aria-selected")) === "true" && d.text > 0 && !d.boundary, d);
   }
-  await page.locator(".comm-tabbar [role=tab]", { hasText: "Templates" }).first().click();
+  await page.goto(`${APP}/app/communications?subtab=saved`, { waitUntil: "domcontentloaded", timeout: 45000 });   // COMMS-4: her own emails and letters, one press from Templates
   await page.waitForSelector("[data-template-card]", { timeout: 15000 }).catch(() => {});
   for (const [label, sel] of [["Brand", "text=Your brand"], ["Media library", '[data-testid="templates-merged"] >> text=/photo|video|upload/i'], ["Templates", "[data-template-card]"]]) {
     const tab = page.getByTestId("templates-merged").getByRole("tab", { name: label, exact: true });
@@ -846,8 +846,8 @@ async function commsScreensSayNothingWrong(browser) {
     [/\{\{[^}]*\}\}/, "a {{placeholder}}"], [/\[[A-Za-z][A-Za-z _]+\]/, "a placeholder"],
     [/ (?:for|to|with|from|of|by|about|in) \.(?:\s|$)/, "a hole"]];
   const screens = [
-    ["Overview", "/app/communications"], ["Campaigns", "/app/communications?subtab=campaigns"], ["Templates", "/app/communications?subtab=templates"],
-    ["Templates › Brand", "/app/communications?subtab=templates", "Brand"], ["Templates › Media library", "/app/communications?subtab=templates", "Media library"],
+    ["Everything you've made", "/app/communications"], ["Brand and photos", "/app/communications?subtab=brand"], ["Saved emails and letters", "/app/communications?subtab=saved"], ["Overview", "/app/communications?subtab=overview"], ["Campaigns", "/app/communications?subtab=campaigns"], ["Templates", "/app/communications?subtab=templates"],
+    ["Templates › Brand", "/app/communications?subtab=saved", "Brand"], ["Templates › Media library", "/app/communications?subtab=saved", "Media library"],
     ["Audience", "/app/communications?subtab=audience"], ["Analytics", "/app/communications?subtab=analytics"], ["Sequences", "/app/communications?subtab=sequences"],
     ["Your email tool", "/app/communications?subtab=emailtool"], ["Drafts to review", "/app/communications?subtab=milestones"], ["Surveys", "/app/communications?subtab=surveys"],
     ["Automatic email", "/app/settings?section=automatic"], ["Going out", "/app/settings?section=going-out"], ["Journeys", "/app/journeys"],
@@ -1820,7 +1820,7 @@ async function donorScreensSayNothingWrong(browser) {
     const [lt, cs, et] = await Promise.all(["/templates", "/campaigns/templates", "/email-templates"].map(p => api("GET", p, auth.token)));
     const want = (lt.body.templates || []).length + (cs.body.templates || []).length
       + (et.body.templates || []).filter(t => !t.archived).length + (et.body.starters || []).length;
-    for (const sub of ["templates", "emailtemplates"]) {
+    for (const sub of ["saved"]) {   // COMMS-4: ?subtab=templates is the picture library now; these are behind its "Your saved emails and letters"
       trouble = [];
       await page.goto(`${APP}/app/communications?subtab=${sub}`, { waitUntil: "domcontentloaded", timeout: 45000 });
       await page.waitForSelector("[data-template-card]", { timeout: 15000 }).catch(() => {});

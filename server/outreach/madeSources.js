@@ -5,6 +5,7 @@
 //   not-heard-since   the people the last campaign went to who have had no campaign email since.
 "use strict";
 const { inOrgDays } = require("../figures/engine");
+const { withPeople } = require("../figures/withPeople");
 
 module.exports = function madeSources() {
   return {
@@ -18,9 +19,9 @@ module.exports = function madeSources() {
         let w = "";
         if (p.from) { w += ` AND ${inOrgDays("a.sent_at", "a", "?", null)}`; args.push(p.from); }
         if (p.to) { w += ` AND ${inOrgDays("a.sent_at", "a", null, "?")}`; args.push(p.to); }
-        return { sql: `SELECT a.id, 'email' AS type, d.id AS donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, a.sent_at::text AS date, NULL::numeric AS amount, a.subject AS detail
-                         FROM auto_mail_sent a LEFT JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id AND d.deleted_at IS NULL
-                        WHERE a.org_id = ? AND a.type_key = ?${w}`, args, order: "date DESC NULLS LAST, id" };
+        return withPeople(orgId, { onFile: false, sql: `SELECT a.id, 'email' AS type, a.donor_id, a.sent_at::text AS date, NULL::numeric AS amount, a.subject AS detail
+                         FROM auto_mail_sent a
+                        WHERE a.org_id = ? AND a.type_key = ?${w}`, args, order: "date DESC NULLS LAST, id" });
       },
     },
     "not-heard-since": {
@@ -28,12 +29,12 @@ module.exports = function madeSources() {
       measure: () => "count",
       params: { campaign: "id:required" },
       sentence: () => "Each person this campaign went to who has had no later campaign email from Steward.",
-      sql: (orgId, p) => ({
-        sql: `SELECT d.id, 'donor' AS type, d.id AS donor_id, d.name, MAX(cr.sent_at)::text AS date, NULL::numeric AS amount, 'Last campaign email' AS detail
-                FROM campaign_recipients cr JOIN donors d ON d.id = cr.donor_id AND d.org_id = cr.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
+      sql: (orgId, p) => withPeople(orgId, {
+        sql: `SELECT cr.donor_id AS id, 'donor' AS type, cr.donor_id, MAX(cr.sent_at)::text AS date, NULL::numeric AS amount, 'Last campaign email' AS detail
+                FROM campaign_recipients cr
                WHERE cr.org_id = ? AND cr.campaign_id = ? AND cr.sent_at IS NOT NULL
                  AND NOT EXISTS (SELECT 1 FROM campaign_recipients later WHERE later.org_id = cr.org_id AND later.donor_id = cr.donor_id AND later.campaign_id <> cr.campaign_id AND later.sent_at > cr.sent_at)
-               GROUP BY d.id, d.name`,
+               GROUP BY cr.donor_id`,
         args: [orgId, p.campaign], order: "name ASC, id",
       }),
     },

@@ -714,6 +714,7 @@
       "shared/nextMove.js",
       "shared/nextStep.js",
       "shared/nextStepAgree.js",
+      "shared/numbers/campaignOpens.js",
       "shared/sequenceShape.js",
       "shared/socialNetworks.js",
       "shared/stepCase.js",
@@ -1422,7 +1423,7 @@
     "client/src/main.jsx": "the client's routes",
     "client/src/lib/tabRegistry.js": "the list of tabs",
     "client/src/lib/pageEditorParts.js": "hands each product's page-editor parts to the one page editor",
-    "client/src/lib/commsParts.js": "hands Money's templates to Communications, the one library of pages and emails",
+    "client/src/lib/commsParts.js": "hands Money's templates and Atlas's drafts to Communications, the one library of pages and emails",
     "server/boot/signalReaders.js": "loads each product's signal readers",
     "client/src/lib/publicPageParts.js": "hands Money's drawing of a public page to every card that shows one"
   },

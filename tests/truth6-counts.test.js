@@ -243,7 +243,7 @@ const { DIST } = require("./lib/dist");
     ok("§8 Finance: the reconciling line, FY revenue's basis on hover, Posted named for its basis", /^Fundraising \$[\d,.]+ [+−] pledges, grants and other income/.test(recon) && /^Income dated in this period: every gift that counts/.test(revBasis || "") && /Posted to the ledger \(deposit batches\)/.test(posted), { recon, revBasis, posted: posted.slice(0, 80) });
     await shot("finance");
 
-    await page.goto(`${APP}/app/communications`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(`${APP}/app/communications?subtab=overview`, { waitUntil: "networkidle", timeout: 60000 });
     const aud = ((await page.locator('[data-testid="aud-sentence-builtin:donors"]').first().innerText({ timeout: 20000 }).catch(() => "")) || "");
     ok("§8 Communications: All donors says its people and why each can't get it", new RegExp(`${counts.total} people · \\d+ can get this email`).test(aud) && /has no email address/.test(aud), aud);
     await shot("communications");

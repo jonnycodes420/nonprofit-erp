@@ -12,7 +12,7 @@ export default function HomeHero({ greeting, firstName, day, orgName, scoped, ed
         <button type="button" onClick={resetLayout} style={act}>Reset to default</button>
         <button type="button" onClick={cancelEdit} style={act}>Cancel</button>
         <button type="button" onClick={saveEdit} style={act}>Done</button>
-      </> : <button type="button" onClick={enterEdit} disabled={!layoutReady} aria-label="Edit Home layout, reorder or hide sections" style={{ ...act, visibility: layoutReady ? undefined : "hidden" }}>Edit</button>;
+      </> : <button type="button" onClick={enterEdit} disabled={!layoutReady} title={layoutReady ? undefined : "Waiting for your layout to load"} aria-label="Edit Home layout, reorder or hide sections" style={{ ...act, visibility: layoutReady ? undefined : "hidden" }}>Edit</button>;
   return <PhotoHero tall gutter={24} inner={1152} testid="home-greeting" actions={actions}
     title={`${greeting}${firstName ? (greeting === "Hi" ? ` ${firstName}` : `, ${firstName}`) : ""}`} titleProps={{ "data-testid": "home-greeting-line" }}
     line={<><span className="home-day">{day}</span>{orgName && <span data-testid="home-org-name"> · {orgName}</span>}</>} />;

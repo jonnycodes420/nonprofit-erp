@@ -240,7 +240,7 @@ async function main() {
         .map(l => l.split("|").map(c => c.trim())).filter(c => c[5] && c[5].includes(" · "))
         .map(c => { const [tab, sel, how] = c[5].split(" · ").map(x => x.trim()); return { tab, sel: sel.replace(/^`|`$/g, ""), how, what: c[2] }; });
       ok("§dead the list names its probes", probes.length >= 20, probes.length);
-      const SUB = { hub: "hub", campaigns: "campaigns", audience: "audience", analytics: "analytics", emailtool: "emailtool", milestones: "milestones" };
+      const SUB = { hub: "overview", campaigns: "campaigns", audience: "audience", analytics: "analytics", emailtool: "emailtool", milestones: "milestones" };
       for (const viewport of [{ width: 1440, height: 900 }]) {
         const { ctx, page } = await b.signedIn(ADMIN, viewport);
         const errors = [];
@@ -277,7 +277,7 @@ async function main() {
             // COUNTS-1: an audience's number is the builder's count and opens the
             // builder on that audience, whose "Who it goes to" names who is left out.
             const opened = await page.locator('[data-figure-row], [data-person-row], [role=dialog], [data-testid=builder-who]').count();
-            const moved = !/subtab=(hub|audience)/.test(page.url()) || opened > 0;
+            const moved = !/subtab=(overview|audience)/.test(page.url()) || opened > 0;
             ok(`§dead ${p.tab}: ${p.what} opens its rows`, opened > 0 || moved, [page.url(), opened]);
           } else if (p.how === "page") {
             const pageOpen = await page.locator('[data-testid=email-as-sent], [data-testid=emailtool-campaign-page]').count();
@@ -327,7 +327,7 @@ async function main() {
         const page = await ctx.newPage();
         const [{ id: someone }] = await q(`SELECT id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY total_giving DESC NULLS LAST LIMIT 1`, [DEMO_ORG]);
         const pages = ["/app/home", "/app/donors", `/donors/${someone}`, "/app/fundraising", "/app/reports", "/app/finance",
-          ...["hub", "campaigns", "templates", "audience", "analytics", "sequences", "emailtool", "milestones", "surveys"].map(s => `/app/communications?subtab=${s}`)];
+          ...["made", "brand", "overview", "campaigns", "templates", "saved", "audience", "analytics", "sequences", "emailtool", "milestones", "surveys"].map(s => `/app/communications?subtab=${s}`)];
         for (const p of pages) {
           await page.goto(b.APP + p, { waitUntil: "domcontentloaded" }); await settle(page); await page.waitForTimeout(800);
           const hits = await plainOnPage(page, names);

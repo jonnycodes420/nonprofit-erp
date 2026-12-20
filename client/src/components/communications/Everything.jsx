@@ -7,6 +7,7 @@
 // to say, there is no sentence.
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../api";
+import { saveFile } from "../../lib/saveFile";
 import { T, Modal } from "../shared";
 import { Figure } from "../Figure";
 import { SkeletonPage } from "../Skeleton";
@@ -67,6 +68,9 @@ function CopyLink({ link }) {
   return <button type="button" data-act="copy" style={textBtn} onClick={copy}>{done ? "Copied" : "Copy link"}</button>;
 }
 
+// The picture the page already drew, as bytes to save.
+const pngOf = url => new Blob([Uint8Array.from(atob(url.split(",")[1]), c => c.charCodeAt(0))], { type: "image/png" });
+
 function QrModal({ it, onClose }) {
   const [src, setSrc] = useState("");
   useState(() => { import("qrcode").then(m => (m.default || m).toDataURL(it.link, { width: 640, margin: 2, color: { dark: T.ink, light: T.white } })).then(setSrc).catch(() => setSrc("failed")); });
@@ -76,7 +80,7 @@ function QrModal({ it, onClose }) {
         : src ? <div style={{ textAlign: "center" }}>
             <img src={src} alt={`Scan to open ${it.title}`} style={{ width: 260, height: 260 }} />
             <p style={{ fontSize: 13, color: T.ink3, margin: "6px 0 14px" }}>Scanning it opens the sign-up page.</p>
-            <a href={src} download="volunteer-sign-up-qr.png" style={{ ...quietBtn, textDecoration: "none", display: "inline-block" }}>Download</a>
+            <button type="button" style={quietBtn} onClick={() => saveFile(pngOf(src), "volunteer-sign-up-qr.png")}>Download</button>
           </div> : <p style={{ fontSize: 14, color: T.ink3 }}>Drawing it…</p>}
     </Modal>
   );

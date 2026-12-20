@@ -2,11 +2,11 @@
 //
 // Read when a page or an email is made, never later: picking another look changes nothing already made.
 "use strict";
-const { query } = require("../../db");
+const { query, run } = require("../../db");
 
 // The look she picked, or null when nobody has picked one.
 async function orgLook(orgId) {
-  const [r] = await query(`SELECT page_look FROM portal_settings WHERE org_id = ?`, [orgId]);
+  const [r] = await query(`SELECT page_look FROM orgs WHERE id = ?`, [orgId]);
   const { LOOK_KEYS } = await import("../../shared/looks.js");
   return r && LOOK_KEYS.includes(r.page_look) ? r.page_look : null;
 }
@@ -16,4 +16,6 @@ async function wearing(orgId, blocks) {
   const look = await orgLook(orgId);
   return !look || !Array.isArray(blocks) ? blocks : blocks.map(b => (b && b.type === "footer" && !b.look ? { ...b, look } : b));
 }
-module.exports = { orgLook, wearing };
+// look is one of LOOK_KEYS (the route checks it).
+const setOrgLook = (orgId, look) => run(`UPDATE orgs SET page_look = ? WHERE id = ?`, [look, orgId]);
+module.exports = { orgLook, setOrgLook, wearing };

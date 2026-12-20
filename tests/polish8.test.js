@@ -173,7 +173,7 @@ const leg = k => !ONLY.length || ONLY.includes(k);
       // 1:01 AM in New York, the org's zone (the browser is there too, as the fleet's was).
       await p2.clock.setFixedTime(new Date("2026-11-10T06:01:00Z"));
       await p2.goto(APP + "/dashboard", { waitUntil: "networkidle", timeout: 60000 });
-      const g = await p2.locator('[data-testid="home-greeting"]').first().innerText({ timeout: 20000 }).catch(() => "");
+      const g = await p2.locator('[data-testid="home-greeting-line"]').first().innerText({ timeout: 20000 }).catch(() => "");
       ok("§7 (browser) at 1:01 AM the greeting is \"Hi Mike\", never \"Good evening\"", /Hi Mike$/.test(g.trim()) && !/Good/.test(g), g);
       await p2.close();
     });
@@ -202,7 +202,7 @@ const leg = k => !ONLY.length || ONLY.includes(k);
         const [n] = await q(`SELECT count(*)::int AS n FROM campaigns WHERE org_id=$1 AND name='General appeal (autumn)'`, [ORG]);
         ok("§9 (browser) Rename in place renames one", n.n === 1, n);
       }
-      await open("/app/communications?subtab=templates");
+      await open("/app/communications?subtab=saved");
       await page.getByText("General appeal", { exact: true }).first().waitFor({ timeout: 20000 }).catch(() => {});
       const tw = await page.locator('[data-template-card] [data-testid="dupe-name-words"]').allInnerTexts();
       ok("§9 (browser) the two General appeal templates are told apart", tw.filter(w => /yours/.test(w)).length === 2 && new Set(tw).size === tw.length, tw);

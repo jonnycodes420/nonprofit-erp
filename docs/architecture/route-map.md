@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1971 routes · 305 screens · 0 Two sources rows
+1976 routes · 308 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -711,7 +711,7 @@ None.
 | `POST /email-export` | `routes/emailTemplates.js` | the handler itself |
 | `POST /email-preview` | `routes/emailTemplates.js` | the handler itself |
 | `GET /email-templates` | `routes/emailTemplates.js` | the handler itself |
-| `POST /email-templates` | `routes/emailTemplates.js` | the handler itself |
+| `POST /email-templates` | `routes/emailTemplates.js` | `server/mail/emailEditorExtras.js` isThankYou()<br>`server/org/pageLook.js` wearing() |
 | `PUT /email-templates/:id` | `routes/emailTemplates.js` | the handler itself |
 | `POST /email-templates/:id/${path}` | `routes/emailTemplates.js` | the handler itself |
 | `POST /email-templates/:id/discard-draft` | `routes/emailTemplates.js` | the handler itself |
@@ -721,7 +721,7 @@ None.
 | `POST /email-templates/:id/publish` | `routes/emailTemplates.js` | the handler itself |
 | `POST /email-templates/:id/test` | `routes/emailTemplates.js` | `routes/email.js` demoMailNote(), orgMaySendEmail()<br>`server/mail/mailPolicy.js` categoryOf()<br>`server/mail/testSendWords.js` afterError(), taken(), wentSentence()<br>→ `shared/numbers/orgTime.js` |
 | `GET /email-templates/:id/usage` | `routes/emailTemplates.js` | the handler itself |
-| `GET /email-templates/starters/:key/picture` | `routes/emailTemplates.js` | the handler itself |
+| `GET /email-templates/starters/:key/picture` | `routes/emailTemplates.js` | `server/mail/emailEditorExtras.js` isThankYou()<br>`server/org/pageLook.js` wearing() |
 | `GET /watch/:orgSlug/:provider/:videoId` | `routes/emailTemplates.js` | the handler itself |
 
 ## events
@@ -948,7 +948,7 @@ None.
 | `POST /give/:orgSlug/started` | `server/give/checkout.js` | `server/volunteers/volunteerPage.js` GIVE_KIND_SQL()<br>→ `server/figures/index.js`, `shared/numbers/orgTime.js` |
 | `GET /giving-page-templates` | `server/give/pages.js` | `server/give/givingPageEdit.js` templateList() |
 | `GET /giving-pages` | `server/give/pages.js` | `server/figures/index.js` figureValue()<br>`server/give/pageLive.js` isLivePage()<br>`server/memberships/membershipPage.js`<br>`server/public/shortLinks.js` shortVolunteerUrl()<br>`server/volunteers/volunteerPage.js`<br>`shared/numbers/pageCard.js` sayCard()<br>`shared/numbers/pageProgress.js` progressFor()<br>→ `server/figures/donors.js`, `server/figures/engine.js`, `server/figures/events.js`, `server/figures/gifts.js`, `server/figures/grants.js`, `server/figures/mail.js`, `server/figures/majorGifts.js`, `server/figures/pledges.js`, `server/figures/recurring.js`, `server/figures/registry.js`, `server/figures/reports.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/memberRows.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js` |
-| `POST /giving-pages` | `server/give/pages.js` | `server/give/givingPageEdit.js`<br>`server/give/p2pCampaign.js` ensureP2pCampaign()<br>`server/give/pageLive.js`<br>`server/memberships/membershipPage.js`<br>`server/shared/startPhotos.js` lookStartPhotos(), pickStartPhotos()<br>`server/volunteers/volunteerPage.js`<br>→ `server/figures/index.js`, `shared/numbers/memberRows.js`, `shared/numbers/orgTime.js` |
+| `POST /giving-pages` | `server/give/pages.js` | `server/give/givingPageEdit.js`<br>`server/give/p2pCampaign.js` ensureP2pCampaign()<br>`server/give/pageLive.js`<br>`server/memberships/membershipPage.js`<br>`server/org/pageLook.js` orgLook()<br>`server/shared/startPhotos.js` lookStartPhotos(), pickStartPhotos()<br>`server/volunteers/volunteerPage.js`<br>→ `server/figures/index.js`, `shared/numbers/memberRows.js`, `shared/numbers/orgTime.js` |
 | `DELETE /giving-pages/:id` | `server/give/pages.js` | `server/removal/removal.js` plan() |
 | `PUT /giving-pages/:id` | `server/give/pages.js` | `server/give/p2pCampaign.js` ensureP2pCampaign()<br>`server/give/pageLive.js` publishRefusal()<br>`shared/numbers/pageProgress.js` PAGE_RAISED()<br>→ `shared/numbers/countsInTotals.js`, `shared/numbers/money.js` |
 | `PUT /giving-pages/:id/ab-test` | `server/give/pages.js` | the handler itself |
@@ -1048,9 +1048,9 @@ None.
 | `GET /pos/mapping` | `server/give/sources.js` | the handler itself |
 | `PUT /pos/mapping` | `server/give/sources.js` | the handler itself |
 | `POST /pos/sales` | `server/give/sources.js` | the handler itself |
-| `GET /public-pages` | `server/give/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/give/pageCards.js` eventCard(), levelsPage(), pictureOf(), stateOf()<br>`server/money/cents.js` formatCentsPlain(), storedCentsOr0()<br>`server/shared/publicFacts.js` fundNames(), orgPayState()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`server/shared/startPhotos.js` THUMB_COLS(), pageThumb()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/pageProgress.js` progressFor()<br>→ `server/figures/registry.js`, `shared/numbers/amount.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /public-pages` | `server/give/publicPages.js` | the handler itself |
 | `GET /public-pages/brand` | `server/give/publicPages.js` | the handler itself |
-| `PUT /public-pages/brand` | `server/give/publicPages.js` | `server/shared/publicFacts.js` saveOrgPageWords() |
+| `PUT /public-pages/brand` | `server/give/publicPages.js` | `server/org/pageLook.js` setOrgLook()<br>`server/shared/publicFacts.js` saveOrgPageWords() |
 | `GET /public-pages/cards` | `server/give/pageCards.js` | `server/figures/engine.js` orgTz()<br>`server/give/takesGifts.js` orgTakesGifts()<br>`server/shared/publicFacts.js` orgPageWords(), orgPayState()<br>`server/shared/startPhotos.js` pickStartPhotos()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `POST /public-pages/folders` | `server/give/publicPages.js` | the handler itself |
 | `DELETE /public-pages/folders/:id` | `server/give/publicPages.js` | the handler itself |
@@ -1649,6 +1649,7 @@ None.
 | `GET /org/export/csv` | `server/org/data.js` | `server/donors/customFields.js` loadDefs()<br>`server/figures/engine.js` orgTz()<br>`server/org/exportZip.js` exportZip(), leftOutSentence()<br>`server/org/recurringExport.js` COLUMNS(), recurringRows()<br>`shared/numbers/exportFooting.js` GIFT_KIND_LABEL(), zipFooting()<br>`shared/numbers/giftPerson.js` FUNDRAISER_NAME(), PERSON_FIELD(), PERSON_NAME(), hideErasedFunders()<br>`shared/numbers/ledgerStatus.js` FILE_KIND()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/pickable.js` NOT_ERASED()<br>`shared/numbers/thanks.js` THANKED()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/recurringPlans.js`, `shared/numbers/scheduled.js` |
 | `GET /org/export/full` | `server/org/data.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/pickable.js` NOT_ERASED()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PUT /org/grant-lead-days` | `server/org/routes.js` | `server/figures/engine.js` grantMsMod()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /org/hero` | `server/org/brandUses.js` | the handler itself |
 | `GET /org/import-health` | `server/org/routes.js` | the handler itself |
 | `POST /org/import-health/confirm-gift` | `server/org/routes.js` | the handler itself |
 | `GET /org/invites` | `server/org/invites.js` | `server/org/inviteMail.js` sendStateByInvite() |
@@ -1744,6 +1745,9 @@ None.
 | `GET /campaigns/templates` | `server/outreach/routes.js` | `server/outreach/previewPerson.js` newestGiver(), previewPerson()<br>→ `shared/numbers/lastGift.js`, `shared/numbers/money.js` |
 | `GET /communications/audience` | `server/outreach/routes.js` | `server/outreach/audienceView.js` audienceView()<br>→ `shared/numbers/everyone.js`, `shared/numbers/isDonor.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/populations.js`, `shared/numbers/reach.js` |
 | `GET /communications/hub` | `server/outreach/routes.js` | `server/mail/campaignDelivery.js` withDelivery()<br>`server/outreach/campaignTurnOn.js` campaignEmailsOff(), isAdminReq(), turnOnNote()<br>`server/outreach/sequenceCounts.js` sequencesRunning() |
+| `GET /communications/made` | `server/outreach/made.js` | `shared/numbers/orgTime.js` |
+| `GET /communications/picture/:of/:id` | `server/outreach/made.js` | `routes/emailTemplates.js` pictureHtml()<br>→ `shared/numbers/index.js`, `shared/numbers/orgTime.js` |
+| `GET /communications/sending` | `server/outreach/made.js` | `shared/numbers/orgTime.js` orgPeriodBounds() |
 | `GET /donors/:id/journey-preview` | `server/outreach/journeys.js` | `server/figures/engine.js` orgTz()<br>`server/outreach/journeyActive.js` journeyStateOf()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /donors/:id/journeys` | `server/outreach/journeys.js` | the handler itself |
 | `POST /gifts/:id/not-thanked` | `server/outreach/thanks.js` | `server/outreach/giftNotThanked.js` |
@@ -2072,6 +2076,7 @@ None.
 |---|---|---|
 | `GET /stock-photos` | `routes/stockPhotos.js` | the handler itself |
 | `POST /stock-photos/:id/use` | `routes/stockPhotos.js` | the handler itself |
+| `GET /stock-photos/full/:id` | `routes/stockPhotos.js` | the handler itself |
 | `GET /stock-photos/thumb/:id` | `routes/stockPhotos.js` | the handler itself |
 
 ## support
@@ -2398,9 +2403,11 @@ None.
 | `client/src/components/CaptureCard.jsx` | `POST /capture/:id/apply`, `POST /capture/:id/confirm`, `POST /capture/:id/skip`, `POST /capture/:id/unskip` |
 | `client/src/components/CaptureInbox.jsx` | `GET /capture/skipped`, `GET /capture`, `GET /finance/funds`, `POST /capture/:id/undo`, `POST /capture/:id/unskip`, `POST /capture/settings`, `POST /finance/funds` |
 | `client/src/components/CheckSnapSheet.jsx` | `GET /finance/funds`, `POST /finance/funds` |
-| `client/src/components/Communications.jsx` | `DELETE /campaigns/:id`, `DELETE /org/sending-domain`, `DELETE /sequences/:id`, `GET /campaigns/:id/progress`, `GET /campaigns/:id`, `GET /campaigns/sent`, `GET /campaigns/templates`, `GET /campaigns`, `GET /communications/hub`, `GET /email-marketing/campaigns/:id/people`, `GET /email-marketing/campaigns`, `GET /email-templates`, `GET /me`, `GET /milestone-drafts`, `GET /org/sending-domain`, `GET /sequences/:id/enrollments`, `GET /sequences/:id/steps`, `GET /sequences/builder`, `GET /sequences/home`, `GET /sequences/tracked/:id/preview`, `GET /sequences/tracked/:id/turn-on-preview`, `GET /sequences/tracked/:id`, `GET /sequences`, `PATCH /orgs/:id`, `PATCH /sequences/:id/status`, `POST /ai/draft-email`, `POST /campaigns/:id/approve`, `POST /campaigns/:id/request-approval`, `POST /campaigns/:id/send`, `POST /campaigns/:id/test`, `POST /campaigns/:id/unapprove`, `POST /campaigns/:id/withdraw-approval`, `POST /campaigns/from-template`, `POST /campaigns/segment-preview`, `POST /campaigns`, `POST /email-templates`, `POST /milestone-drafts/:id/from-template`, `POST /milestone-drafts/:id/restore`, `POST /milestone-drafts/:id/reviewed`, `POST /milestone-drafts/:id/send`, `POST /org/sending-domain`, `POST /sequences/:id/unenroll`, `POST /sequences/tracked/:id/turn-off`, `POST /sequences/tracked/:id/turn-on`, `POST /sequences`, `POST /stripe/campaign-link`, `PUT /campaigns/:id/briefing`, `PUT /campaigns/:id`, `PUT /milestone-drafts/:id`, `PUT /sequences/:id`, `PUT /sequences/tracked/:id` |
+| `client/src/components/Communications.jsx` | `DELETE /campaigns/:id`, `DELETE /org/sending-domain`, `DELETE /sequences/:id`, `GET /campaigns/:id`, `GET /campaigns/sent`, `GET /campaigns/templates`, `GET /campaigns`, `GET /communications/hub`, `GET /communications/sending`, `GET /email-marketing/campaigns/:id/people`, `GET /email-marketing/campaigns`, `GET /email-templates`, `GET /me`, `GET /milestone-drafts`, `GET /org/sending-domain`, `GET /sequences/:id/enrollments`, `GET /sequences/:id/steps`, `GET /sequences/builder`, `GET /sequences/home`, `GET /sequences/tracked/:id/preview`, `GET /sequences/tracked/:id/turn-on-preview`, `GET /sequences/tracked/:id`, `GET /sequences`, `PATCH /orgs/:id`, `PATCH /sequences/:id/status`, `POST /ai/draft-email`, `POST /campaigns/:id/approve`, `POST /campaigns/:id/request-approval`, `POST /campaigns/:id/send`, `POST /campaigns/:id/test`, `POST /campaigns/:id/unapprove`, `POST /campaigns/:id/withdraw-approval`, `POST /campaigns/from-template`, `POST /campaigns/segment-preview`, `POST /campaigns`, `POST /email-templates`, `POST /milestone-drafts/:id/from-template`, `POST /milestone-drafts/:id/restore`, `POST /milestone-drafts/:id/reviewed`, `POST /milestone-drafts/:id/send`, `POST /org/sending-domain`, `POST /sequences/:id/unenroll`, `POST /sequences/tracked/:id/turn-off`, `POST /sequences/tracked/:id/turn-on`, `POST /sequences`, `PUT /campaigns/:id`, `PUT /milestone-drafts/:id`, `PUT /sequences/:id`, `PUT /sequences/tracked/:id` |
 | `client/src/components/communications/AudienceView.jsx` | `GET /communications/audience` |
+| `client/src/components/communications/CommsHome.jsx` | `GET /agent/waiting`, `GET /milestone-drafts`, `GET /thank-yous` |
 | `client/src/components/communications/SegmentPicker.jsx` | `GET /groups`, `POST /groups` |
+| `client/src/components/communications/SendingPanel.jsx` | `GET /campaigns/:id/progress`, `POST /stripe/campaign-link`, `PUT /campaigns/:id/briefing` |
 | `client/src/components/Connections.jsx` | `GET /api-keys`, `GET /bookkeeping/:id/agreement`, `GET /bookkeeping`, `GET /connections/:id/gifts`, `GET /connections/:id/log`, `GET /connections/:id/sales`, `GET /connections`, `GET /email-marketing/:provider/audiences`, `GET /email-marketing`, `GET /oauth/status`, `GET /pos/mapping`, `GET /settings/inbound-email`, `GET /webhooks`, `POST /api-keys`, `POST /connections/checks/run`, `POST /email-marketing/:provider/mapping`, `POST /email-marketing/:provider/preview`, `POST /email-marketing/:provider/sync`, `POST /giving-sources/:id/sync`, `POST /oauth/:provider/start`, `POST /settings/inbound-email/switch`, `POST /webhooks/:id/resume`, `POST /webhooks`, `PUT /bookkeeping/:id/mapping`, `PUT /pos/mapping` |
 | `client/src/components/connections/flowParts.jsx` | `GET /connections`, `POST /connections/ask` |
 | `client/src/components/Dashboard.jsx` | `DELETE /donors/:id`, `DELETE /me/home-layout`, `DELETE /sequences/:id`, `DELETE /tasks/:id`, `DELETE /threads/:id`, `GET /agent/daily-line`, `GET /dashboard/home`, `GET /dashboard/my-stats`, `GET /dashboard/retention/breakdown`, `GET /dashboard/stewardship-debt/breakdown`, `GET /dashboard/today`, `GET /data-health/notice`, `GET /donors/:id`, `GET /donors/birthdays-near`, `GET /donors/stage-counts`, `GET /fundraising/overview`, `GET /goals/active`, `GET /home/lead`, `GET /impact`, `GET /journey-sends/notice`, `GET /me/home-layout`, `GET /metrics/stewardship-summary`, `GET /move`, `GET /org/sample-data-status`, `GET /org/setup-status`, `GET /readouts/:id`, `GET /readouts/latest`, `GET /recurring/exceptions`, `GET /recurring/health`, `GET /sequences/home`, `GET /tasks/:id`, `GET /tasks/counts`, `GET /thank-yous`, `GET /threads/health`, `GET /threads`, `GET /volunteer-hub/crossover`, `PATCH /tasks/:id`, `POST /goals`, `POST /thank-yous/:id/opened`, `POST /thank-yous/mark-all-sent`, `PUT /donors/:id`, `PUT /me/home-layout`, `PUT /org/setup-card`, `PUT /sequences/:id`, `PUT /tasks/:id`, `PUT /threads/:id` |
@@ -2546,6 +2553,7 @@ None.
 | `client/src/components/page-layers/LayerSettingsPane.jsx` | `POST /email-headlines` |
 | `client/src/components/PeerToPeer.jsx` | `DELETE /giving-pages/:id`, `GET /giving-pages/:id/fundraisers`, `GET /giving-pages/:id/p2p`, `GET /giving-pages/:id/teams`, `GET /giving-pages`, `GET /peer-fundraisers/:id/gifts`, `GET /pictures/:kind/:id`, `POST /giving-pages/:id/fundraisers`, `POST /giving-pages/:id/p2p/off`, `POST /giving-pages/:id/teams`, `POST /giving-pages`, `PUT /giving-pages/:id`, `PUT /p2p-teams/:id`, `PUT /peer-fundraisers/:id`, `PUT /pictures/:kind/:id` |
 | `client/src/components/PhotoField.jsx` | `POST /pictures/upload` |
+| `client/src/components/PhotoHero.jsx` | `GET /org/hero` |
 | `client/src/components/Pipeline.jsx` | `GET /pipeline`, `POST /pipeline/:donorId/move` |
 | `client/src/components/PlanFollowUp.jsx` | `DELETE /threads/:id`, `GET /donors`, `GET /tasks`, `POST /donors/:id/threads`, `POST /donors`, `POST /tasks`, `POST /threads/plan`, `PUT /threads/:id` |
 | `client/src/components/PlanPicker.jsx` | `GET /public/pricing`, `POST /billing/create-checkout` |
@@ -2580,7 +2588,7 @@ None.
 | `client/src/components/ProfileStatus.jsx` | `GET /donors/:id/status` |
 | `client/src/components/ProfileTimeline.jsx` | `GET /donors/:id/attachments`, `GET /donors/:id/tasks`, `GET /donors/:id/volunteer-hours`, `POST /donors/:id/volunteer-hours` |
 | `client/src/components/ProfileTimelineParts.jsx` | `DELETE /interactions/:id/attachments`, `POST /interactions/:id/attachments` |
-| `client/src/components/publicPages/PagePicture.jsx` | `GET /email-templates/starters/:key/picture`, `GET /public-pages/cards` |
+| `client/src/components/publicPages/PagePicture.jsx` | `GET /public-pages/cards` |
 | `client/src/components/publicPages/TemplatesView.jsx` | `DELETE /public-pages/folders/:id`, `PUT /public-pages/folders/:id` |
 | `client/src/components/qbo/SyncPreview.jsx` | `POST /qbo/sync/preview`, `POST /qbo/sync` |
 | `client/src/components/QboRead.jsx` | `GET /qbo/read/run`, `GET /qbo/read`, `POST /qbo/lists`, `POST /qbo/read/preview`, `POST /qbo/read/save`, `POST /qbo/read/undo`, `PUT /qbo/read/settings` |

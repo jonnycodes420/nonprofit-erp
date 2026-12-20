@@ -333,7 +333,7 @@ async function brandOut(orgId, base = "") {
   const RRm = await receiptsReadyMod();
   const PH = await import("../../shared/placeholderCopy.js");
   const [words, [ps]] = await Promise.all([PF.orgPageWords(orgId),
-    query(`SELECT logo_url, logo_data AS ps_logo_data, logo_light_url, brand_ground, accent_color, button_color, primary_color, background_tint, page_look
+    query(`SELECT logo_url, logo_data AS ps_logo_data, logo_light_url, brand_ground, accent_color, button_color, primary_color, background_tint
              FROM portal_settings WHERE org_id = ?`, [orgId])]);
   const o = { ...(words || {}), ...(ps || {}) };
   const colours = L.brandColours(o || {});
@@ -365,7 +365,7 @@ async function brandOut(orgId, base = "") {
     photos: photos.map(p => ({ id: p.id, url: p.url, alt: p.alt, title: p.title, usedOn: usedOn(p.url) })),
     photoCount: photos.length,
     uses: await require("../figures").figureValue(orgId, { key: "brand-uses", params: {} }).then(v => ({ value: v.value })),
-    look: o && L.LOOK_KEYS.includes(o.page_look) ? o.page_look : null, town: L.townOf(o && o.receipt_address),   // COMMS-4
+    look: await require("../org/pageLook").orgLook(orgId), town: L.townOf(o && o.receipt_address),   // COMMS-4
     // What stands in until she adds her own: real photos for her kind of work, never an empty box.
     stock: await (async () => {
       const S = await import("../../shared/stockPhotos.js"), group = await require("../../routes/stockPhotos").orgGroup(orgId);
@@ -418,7 +418,7 @@ app.put("/public-pages/brand", requireAuth, requireAdmin, checkWriteAccess, wrap
   }
   if (b.look !== undefined) {   // COMMS-4: what new pages and emails start in; nothing already made changes
     if (!L.LOOK_KEYS.includes(b.look)) errors.push({ field: "look", message: "Choose Evening, Morning, Editorial or Bold." });
-    else await run(`UPDATE portal_settings SET page_look = ? WHERE org_id = ?`, [b.look, orgId]);
+    else await require("../org/pageLook").setOrgLook(orgId, b.look);
   }
   for (const [key, col] of [["logo", "logo_url"], ["logoLight", "logo_light_url"]]) {
     if (b[key] === undefined) continue;
