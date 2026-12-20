@@ -1491,8 +1491,8 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
 
   const t = EVENT_TYPES[event.event_type] || EVENT_TYPES.other;
   const confirmedCount = event.attendees?.filter(a => a.status === "confirmed").length || 0;
-  const attendedCount = event.attendees?.filter(a => a.status === "attended").length || 0;
   const dayAhead = !event.date_unknown && !!event.date && String(event.date).slice(0, 10) > orgTodayCivil();   // FIX-73 item 6: Came is 0 until the day (numbers/events.js), so a row marked in before it says "Marked in early"
+  const attendedCount = dayAhead ? 0 : event.attendees?.filter(a => a.status === "attended").length || 0;
   const totalCount = event.attendees?.length || 0;
   // FIX-59: received for the event is the gifts themselves (numbers.eventsRaised), never amounts typed onto guest rows.
   const totalGifts = event.money ? Number(event.money.received) || 0 : 0;
