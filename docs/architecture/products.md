@@ -610,7 +610,6 @@ product, and the reader goes through Core.
 | `server/insights/readout.js` | Outreach | Core, Money, Imports, Atlas | stays in Outreach |
 | `server/insights/store.js` | Outreach | Core | stays in Outreach |
 | `server/insights/taskSpread.js` | Outreach | Atlas | stays in Outreach |
-| `server/mail/campaignDelivery.js` | Outreach | Core | stays in Outreach |
 | `server/mail/confirmScope.js` | Outreach | Money | stays in Outreach |
 | `server/mail/draftCheck.js` | Outreach | Atlas | stays in Outreach |
 | `server/mail/emailCompose.js` | Outreach | Core, Money, Atlas | **Core** |
@@ -703,7 +702,6 @@ product, and the reader goes through Core.
 | `shared/briefCite.js` | Atlas | Programs | stays in Atlas |
 | `shared/briefShape.js` | Atlas | Core | stays in Atlas |
 | `shared/calendarLog.js` | Outreach | Core | stays in Outreach |
-| `shared/campaignKind.js` | Outreach | Core | stays in Outreach |
 | `shared/campaignPage.js` | Outreach | Core | stays in Outreach |
 | `shared/careShape.js` | Programs | Core | stays in Programs |
 | `shared/chequeRead.js` | Money | Imports | stays in Money |
