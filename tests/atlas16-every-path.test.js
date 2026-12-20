@@ -643,11 +643,13 @@ function families(S) {
 
     // ATLAS-29: where the money sits, in each wording the fleet was answered wrongly in, against Finance's own card and list. Planted:
     // fundBalance.js answering with the card's `received` (this fiscal year) instead of its balance turns every fund line red.
-    await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('f_a16_go',$1,'General Operating',false)", [ORG]);
-    await q("INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source) VALUES ('t_a16_1',$1,'2024-09-09','Opening',4000,'income','f_a16_go','manual'), ('t_a16_2',$1,$2,'Printing',250.25,'expense','f_a16_go','manual')", [ORG, today]);
+    const [had] = await q("SELECT id FROM fin_funds WHERE org_id=$1 AND name='General Operating'", [ORG]), GO = had ? had.id : "f_a16_go";   // a new org has one of its own
+    if (!had) await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($2,$1,'General Operating',false)", [ORG, GO]);
+    const before = (((await api("GET", "/finance/funds-detail", F.tok)).body || {}).funds || []).find(f => f.id === GO) || { balanceCents: 0, outCents: 0 };
+    await q("INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source) VALUES ('t_a16_1',$1,'2024-09-09','Opening',4000,'income',$3,'manual'), ('t_a16_2',$1,$2,'Printing',250.25,'expense',$3,'manual')", [ORG, today, GO]);
     await q("INSERT INTO giving_pages (id,org_id,slug,title,status,created_by,created_by_name) VALUES ('gp_a16_wd',$1,'winter-drive','Winter Drive','active','system:test','test')", [ORG]);
-    const card = ((await api("GET", "/finance/funds-detail", F.tok)).body || {}), go = (card.funds || []).find(f => f.id === "f_a16_go") || {};
-    if (go.balanceCents !== 374975 || (go.received || {}).cents === go.balanceCents) bad.push(`ATLAS-29 fixture: ${JSON.stringify(go)}`);
+    const card = ((await api("GET", "/finance/funds-detail", F.tok)).body || {}), go = (card.funds || []).find(f => f.id === GO) || {};
+    if (go.balanceCents !== before.balanceCents + 374975 || (go.received || {}).cents === go.balanceCents) bad.push(`ATLAS-29 fixture: ${JSON.stringify(go)}`);
     const LYB = require("../shared/populationWords.js").population("lybunt").sentence;
     for (const [topic, wordings, door] of require("../scripts/ci/atlas-consistency").MONEY) for (const w of door ? [] : wordings) {
       const l = await line(w);

@@ -56,11 +56,13 @@ async function read(text, { query, orgId }) {
   // A fund's whole name in her words, the longest first; then whatever her words leave once the asking is taken out.
   const whole = funds.map(f => ({ ...f, at: norm(f.name) })).filter(f => f.at && ` ${t} `.includes(` ${f.at} `)).sort((a, b) => b.at.length - a.at.length)[0];
   const rest = (whole ? ` ${t} `.replace(` ${whole.at} `, " ") : t).split(" ").filter(w => w && !FILL.has(w)).join(" ");
+  const twins = f => { const same = funds.filter(x => norm(x.name) === norm(f.name)); return same.length > 1 ? { ids: same.map(x => x.id) } : {}; };   // two funds of one name: neither is picked for her
   const step = x => ({ kind: "fund_balance", which, ...(thisYear ? { thisYear } : {}), words: String(text || "").trim(), ...x });
-  if (whole) return rest ? null : step({ id: whole.id, name: whole.name });
+  if (whole) return rest ? null : step({ id: whole.id, name: whole.name, ...twins(whole) });
   if (rest) {
     const hits = CA().matchNamed(rest, funds);
-    if (hits.length === 1) return step({ id: hits[0].id, name: hits[0].name });
+    if (hits.length === 1) return step({ id: hits[0].id, name: hits[0].name, ...twins(hits[0]) });
+    if (hits.length > 1 && new Set(hits.map(h => norm(h.name))).size === 1) return step({ id: hits[0].id, name: hits[0].name, ...twins(hits[0]) });
     return hits.length ? step({ choose: hits.slice(0, 4).map(h => h.name) }) : null;
   }
   // No fund named: every fund together. "What is our balance?" alone names nothing Steward keeps.
@@ -76,6 +78,11 @@ async function run(st, { get, query, orgId }) {
   if (!b) return null;   // groundTruth.js refuses in one plain line
   const link = { tab: "finance", subtab: "funds", ...(st.id ? { fundId: st.id } : {}) };
   const figure = (label, cents, definition, extra = []) => ({ type: "figure", topic: "fund_balance", definition, parts: [{ label, cents }, ...extra] });
+  if (st.ids) {
+    const all = (b.funds || []).filter(x => st.ids.includes(x.id)), of = x => (st.which === "spent" ? `${usd(x.outCents)} of money out` : st.which === "waiting" ? `${n(x.waiting.count)} waiting to post (${usd(x.waiting.cents)})` : usd(x.balanceCents));
+    return { line: `${n(all.length)} funds are called ${st.name}, so here is each one's ${st.which === "spent" ? "money out" : st.which === "waiting" ? "waiting gifts" : "balance"} on the books, every year: ${all.map(of).join("; ")}. ${b.definitions.balance}`,
+      link: { tab: "finance", subtab: "funds" }, answer: figure(`${st.name}, the first`, st.which === "spent" ? all[0].outCents : st.which === "waiting" ? all[0].waiting.cents : all[0].balanceCents, b.definitions.balance, all.slice(1).map(x => ({ label: `${st.name}, another`, cents: st.which === "spent" ? x.outCents : st.which === "waiting" ? x.waiting.cents : x.balanceCents }))) };
+  }
   const f = st.id ? (b.funds || []).find(x => x.id === st.id) : null;
   if (st.id && !f) return null;
   if (st.which === "spent") {

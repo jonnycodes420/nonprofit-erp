@@ -14,7 +14,7 @@ function read(text) {
   const t = String(text || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/'s\b/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!t || t.length > 140 || !SAID.test(t)) return null;
   if (/\bcalendar\b/.test(t) && !/\bfiscal\b/.test(t)) return null;   // she asked for calendar years: the report's other year mode
-  if (!/\b(?:how (?:many|much)|periods?|years?|timeframe|span|dates|count(?:s|ed)?|mean|means|defined?|definition|number|total|worth)\b/.test(t) || /\b(?:list|show|who)\b/.test(t)) return null;   // "give me the LYBUNT list" is the agent's, every row of it
+  if (!/\b(?:how (?:many|much)|periods?|years?|timeframe|span|dates|counts?|counted|mean|means|defined?|definition|number|total|worth)\b/.test(t) || /\b(?:list|show|who)\b/.test(t)) return null;   // "give me the LYBUNT list" is the agent's, every row of it
   if (t.replace(SAID, " ").split(" ").some(w => w && !FILL.has(w))) return null;
   return { kind: "population", key: "lybunt", words: String(text || "").trim(), ...(/\blapsed\b/.test(t) ? { lapsedWord: true } : {}) };
 }

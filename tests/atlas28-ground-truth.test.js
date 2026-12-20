@@ -195,6 +195,11 @@ async function build() {
     for (const text of ["What was the General Operating fund balance in March 2024?", "What is the balance on Ida Fernleigh's pledge?", "What is our Stripe balance?", "How much did the General Operating fund raise this year?", "How does the General Operating balance compare with last year?"])
       ok(await FB.read(text, { query: async (s, p) => (await require("../db").query(s, p)), orgId: MID }) === null, `"${text}" is left to the others`);
     for (const text of ["Give me the LYBUNT list.", "Who is LYBUNT?", "How many LYBUNT donors are in Lexington?", "How many donors are LYBUNT by calendar year?"]) ok(require("../server/atlas/lybuntAsk").read(text) === null, `"${text}" is left to the others`);
+    // Two funds of one name: both figures, never one picked for her.
+    await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('f29_twin',$1,'General Operating',false)", [MID]);
+    await q("INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source) VALUES ('t29_twin',$1,'2025-01-05','Twin',61,'income','f29_twin','manual')", [MID]);
+    for (const s of await both("What is the General Operating fund balance?")) ok(/^2 funds are called General Operating/.test(s) && s.includes(usd(go.balanceCents)) && s.includes("$61"), "two funds of one name: each one's balance", s);
+    await q("DELETE FROM fin_transactions WHERE id='t29_twin'"); await q("DELETE FROM fin_funds WHERE id='f29_twin'");
     // The agent: a compound question reads the tool, and a denial is sent back.
     const brief = "Give me a board briefing on our money: the year so far, and where the funds stand.";
     const gt = (topic, name = "") => use("ground_truth", { topic, from: "", to: "", amount: "", at_least: false, name });
