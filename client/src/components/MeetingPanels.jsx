@@ -528,6 +528,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
         : (ts.key === "thanked" ? `Thanked${g.acknowledged_via ? ` by ${g.acknowledged_via}` : ""}${g.acknowledged_by_name ? `, ${g.acknowledged_by_name}` : ""}.` : `${ts.words}.`)
           + (receiptWords(g) ? ` ${receiptWords(g)}.` : "");   // THANKS-1: the receipt is its own fact
       { const tw = tributeLine(g.tribute_type, g.tribute_name); if (tw) body = `${tw}. ${body}`; }   // SAFE-2 item 2
+      if (g.unconfirmed) body = "Amount not confirmed yet, so it is in no total.";   // FIX-70 item 5
       if (g.anonymous) body = `${ANON_MARK}. ${body}`;   // SAFE-3 item 3
       by = g.created_by_name || "";
     }

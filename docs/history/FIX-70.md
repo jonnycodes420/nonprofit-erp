@@ -20,6 +20,8 @@ totals.
 4. **Amounts.** One box and one reader, about 60 fields moved to them, and the same check on the server.
 5. **Unconfirmed gifts** go through countsInTotals on every surface, and the guard now sees rankings and averages as well as sums.
    Xero was being sent them too (QuickBooks was not). Home's newest gift counts as of the day that Home is for.
+   The staging walk after the merge found two sentences the guard could not see, because neither holds a wrong number: the Gift
+   History header called the gift "refunded in full", and the timeline said only "Not thanked yet". Both now say it is not confirmed.
 6. **Giving pages.** One computation for goal, raised and givers. A start closes for good when its gift comes in.
 
 **The probe worth keeping.** A read that is fast on a quiet test database can be quadratic the hour after an import, when the

@@ -12,17 +12,19 @@
 //   total      every row that is money (isMoney): the gifts, less refunds, so a gift refunded in full
 //              nets to $0 and a partial refund comes off
 //   notCounted the listed rows that are not in the count, by reason: refunds, refunded in full,
-//              scheduled (dated after today), credits (soft or matching), $0 records
+//              not confirmed (saved through "Save anyway?"), scheduled (dated after today), credits (soft or matching), $0 records
 //
 //   listed = gifts.n + every notCounted n, always. The header reads "Total: $800 · 11 gifts", and when
 //   any row is listed but not counted, "· 13 rows listed: 1 refund (-$15), 1 scheduled".
 "use strict";
 const { isMoney, isGift, centsOf } = require("./money");
 const { isCredit } = require("../../server/money/creditTypes");
+const { isUnconfirmed } = require("./giftCheck");
 
 const REASONS = [
   ["refund", "refund", "refunds"],
   ["refundedInFull", "gift refunded in full", "gifts refunded in full"],
+  ["unconfirmed", "gift not confirmed", "gifts not confirmed"],
   ["scheduled", "scheduled gift, counted on its date", "scheduled gifts, counted on their dates"],
   ["credit", "soft or matching credit", "soft or matching credits"],
   ["zero", "$0 record", "$0 records"],
@@ -34,7 +36,7 @@ function reasonOf(r) {
   if (isCredit(r && (r.type ?? r.gift_type))) return "credit";
   const c = centsOf(r);
   if (c < 0) return "refund";
-  if (c > 0) return "refundedInFull";
+  if (c > 0) return isUnconfirmed(r) && r.refunded_in_full !== true ? "unconfirmed" : "refundedInFull";   // FIX-70 item 5: it said a gift nobody had confirmed was refunded
   return "zero";
 }
 

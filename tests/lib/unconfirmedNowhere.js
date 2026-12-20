@@ -52,6 +52,8 @@ async function unconfirmedNowhere({ ok, api, q, freshOrg, surfaces }) {
   ok("§F70 and he is not tagged a Major donor for it", await level() !== "major", await level());
   ok("§F70 and the wealth read is the one his $40, $50 and $60 make", w.suggestion ? Number(w.suggestion.cents) <= 15000 : w.score != null, w);
   ok("§F70 no thank-you is drafted for an amount nobody has confirmed", (await rows(DRAFTS)).length === 0);
+  const head = ((await api("GET", `/donors/${s.rex}`, s.tok)).body || {}).gift_history_head || {};
+  ok("§F70 the gifts table calls it not confirmed, never refunded", (head.notCounted || []).map(x => x.reason).join() === "unconfirmed", head.notCounted);
   const credit = async () => (await api("GET", `/figures/donor-soft-credit/rows?donor=${s.ada}`, s.tok)).body.value;
   ok("§F70 nobody is credited with it yet", Number(await credit() || 0) === 0);
   if (surfaces) await surfaces(ORG, { token: s.tok, step: "F70 unconfirmed" });
