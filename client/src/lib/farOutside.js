@@ -10,13 +10,13 @@ export async function askFarOutside(askConfirm, e) {
 }
 
 // SAFE-5 item 2 · A GIFT ALREADY ON FILE ASKS FIRST (server/donors/giftOnFile.js, a 409 already_on_file):
-// "Already on file: $25 from Ana Ruiz, Dec 5. Record it anyway?"
+// "A $25 gift from Stripe on Dec 5 already exists. Same gift?"
 export const isOnFile = e => !!e && (e.code === "already_on_file" || (e.body && e.body.code === "already_on_file"));
 export async function askOnFile(askConfirm, e) {
   const q = (e && e.body) || e || {};
-  // CONNECT-5 item 5: it came in from a source, Stripe or a file. "Open that gift" leaves the form and shows it.
-  if (q.cameIn) {
-    const said = await askConfirm({ title: "Is this the same gift?", body: q.sentence, yes: "Save anyway", no: "Go back", alt: "Open that gift" });
+  // CONNECT-5 item 5, FIX-73: "Open that gift" leaves the form and shows it.
+  if (q.giftId && q.donorId) {
+    const said = await askConfirm({ title: "Is this the same gift?", body: q.sentence, yes: "Save anyway", no: "Cancel", alt: "Open that gift" });
     if (said === "alt") window.open(giftHref(q.donorId, q.giftId), "_blank", "noopener");   // beside the form, so what she typed stays
     return said === true;
   }

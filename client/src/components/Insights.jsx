@@ -781,7 +781,7 @@ export function WhatWorked() {
 // Not now and Doesn't fit, and the ask on the right. No field labels and no
 // rung chips: the profile's one tag set is the header's. With no move it is
 // one quiet line, so the timeline moves up.
-export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn, quietNone = false, onAfter = null }) {
+export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn, quietNone = false, onAfter = null, onTask = null, onNote = null }) {
   const [d, setD] = useState(undefined);
   // HONEST-6 item 5: the rail's thank-you step names the gifts this line names (useProfileRail.jsx).
   useEffect(() => { if (onAfter) onAfter(d && !(d.move && d.move.item) ? d.after || null : null); }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -812,6 +812,12 @@ export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn,
       <div style={{ fontSize: 15, color: T.ink, fontWeight: 700 }}>{hh ? hh.line : `Next: thank ${firstName || "them"} for ${after.thankWords || `the ${after.amount} gift on ${after.day}`}.`}</div>
       {hh && <div data-testid="dp-next-move-household" style={{ fontSize: 12.5, color: T.ink3 }}>{hh.note}</div>}
       <div data-testid="dp-next-move-none-why" style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>{after.why}</div></div>;
+    // FIX-73 item 2: someone marked do not contact is offered a task or a note, never a drafted send
+    if (after && after.doNotContact) return <div data-testid="dp-next-move-do-not-contact" style={{ padding: "2px 0" }}>
+      <div data-testid="dp-next-move-none-why" style={{ fontSize: 14, color: T.ink, lineHeight: 1.5 }}>{after.why}</div>
+      {!isReadOnly && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        {[[onNote, "Add a note", "dp-dnc-note"], [onTask, "Add a task", "dp-dnc-task"]].filter(x => x[0]).map(([act, label, id]) => <button key={id} type="button" data-testid={id} onClick={act}
+          style={{ background: T.white, border: "1px solid " + T.ink, borderRadius: 8, padding: "7px 13px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" }}>{label}</button>)}</div>}</div>;
     return <div style={{ padding: "2px 0" }}><div data-testid="dp-next-move-none" style={{ fontSize: 14, color: T.ink3 }}>
       {firstName ? `Nothing due for ${firstName} right now.` : "Nothing due right now."}</div>
       {after && <div data-testid="dp-next-move-none-why" style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>{after.why}</div>}</div>;

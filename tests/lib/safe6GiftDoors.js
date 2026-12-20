@@ -65,8 +65,8 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   // 2. + New person, "Use that record": the gift goes on someone on file, and asks like the form.
   const uer = await api("POST", "/gifts/new-person", tok, { useExistingId: fen, person: { firstName: "Fenwright", lastName: "Holdings" },
     amount: "25", date: dec5, type: "cash", payment_method: "Check", askIfOnFile: true, idempotencyKey: "s6-uer" });
-  ok("§S6.2 + New person's \"Use that record\" with the $25 already on file asks \"Already on file …\" and writes nothing (main: written)",
-    uer.status === 409 && uer.body.code === "already_on_file" && /^Already on file: \$25 from Fenwright Holdings, .+\. Record it anyway\?$/.test(uer.body.sentence || "")
+  ok("§S6.2 + New person's \"Use that record\" with the $25 already on file asks \"… already exists. Same gift?\" and writes nothing (main: written)",
+    uer.status === 409 && uer.body.code === "already_on_file" && /^A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?$/.test(uer.body.sentence || "")
     && (await giftsOf(fen)) === g0, { status: uer.status, body: uer.body });
 
   // 4. To confirm (POST /capture/:id/confirm).
@@ -85,7 +85,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
     cNew.status === 409 && cNew.body.code === "far_outside" && (await people()) === p0 && (await cardState(c2)) === "waiting", { status: cNew.status, body: cNew.body, people: await people() });
   const c3 = await card("cap_s6_dup");
   const cDup = await api("POST", `/capture/${c3}/confirm`, tok, { kind: "check", amountCents: 2500, date: dec5, donorId: fen });
-  ok("§S6.4 a $25 check already on file asks \"Already on file …\" and the card still waits (main: written)",
+  ok("§S6.4 a $25 check already on file asks \"… already exists. Same gift?\" and the card still waits (main: written)",
     cDup.status === 409 && cDup.body.code === "already_on_file" && (await cardState(c3)) === "waiting", { status: cDup.status, body: cDup.body });
 
   // 3. Log a touch with an amount (POST /donors/:id/conversations).
@@ -101,7 +101,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   ok("§S6.3 …the same save again is a replay: it asks nothing and writes no second gift",
     tFarAgain.status !== 409 && (await giftsOf(fen)) === g0t + 1, { status: tFarAgain.status, body: tFarAgain.body });
   const tDup = await touch("25");
-  ok("§S6.3 Log a touch with the $25 already on file asks \"Already on file …\" (main: written)",
+  ok("§S6.3 Log a touch with the $25 already on file asks \"… already exists. Same gift?\" (main: written)",
     tDup.status === 409 && tDup.body.code === "already_on_file" && (await giftsOf(fen)) === g0t + 1, { status: tDup.status, body: tDup.body });
   const tDupYes = await api("POST", `/donors/${fen}/conversations`, tok, { touch: "gift", line: "Handed over 25 at the open house.", date: dec5,
     gift: { amount: "25", paymentMethod: "Check", confirmOnFile: true }, nextStep: { skipped: true } });
@@ -109,7 +109,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
 
   // 4, continued: "Save anyway" on the first card, after the touch door (its $480,000 is now the org's largest; the two written stay under $1M so the deck prints them on one line).
   const g1b = await giftsOf(fen);
-  const cFarYes = await api("POST", `/capture/${c1}/confirm`, tok, { kind: "check", amountCents: 48000000, date: today, donorId: fen, confirmFarOutside: true });
+  const cFarYes = await api("POST", `/capture/${c1}/confirm`, tok, { kind: "check", amountCents: 48000000, date: today, donorId: fen, confirmFarOutside: true, confirmOnFile: true });
   ok("§S6.4 …\"Save anyway\" logs it", cFarYes.status === 200 && (await giftsOf(fen)) === g1b + 1, { status: cFarYes.status, body: cFarYes.body });
   // 5. Atlas's Record this gift? (POST /atlas, then Confirm), a $25 already on file today.
   const ros = await person("Rosalind Atterbury");
@@ -123,7 +123,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   const bare = line ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, {}) : { body: {} };
   const sheet = bare.body && bare.body.sheet;
   const aDup = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
-  ok("§S6.5 Atlas's Record this gift? with the $25 already on file asks \"Already on file …\" (main: written)",
+  ok("§S6.5 Atlas's Record this gift? with the $25 already on file asks \"… already exists. Same gift?\" (main: written)",
     !!line && aDup.status === 409 && aDup.body.code === "already_on_file" && (await giftsOf(ros)) === 1, { line: !!line, status: aDup.status, body: aDup.body });
   const aYes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date }, confirmOnFile: true }) : { status: 0 };
   ok("§S6.5 …\"Record it anyway\" records it", aYes.status === 200 && (await giftsOf(ros)) === 2, { status: aYes.status, body: aYes.body });

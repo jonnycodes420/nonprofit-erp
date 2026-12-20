@@ -20,6 +20,6 @@ export function taskRowOf(t, today) {
     state: done ? "done" : "open",
     // where the row sits on the timeline: the day it was done, else its due day
     date: (done ? doneOn || String(t.created_at || "").slice(0, 10) : due || String(t.created_at || "").slice(0, 10)) || "",
-    doneWords: done ? (doneOn ? `Done ${displayDateShort(doneOn, today)}.` : "Done.") : null,
+    doneWords: done ? (/^Closed: /.test(t.closed_reason || "") ? `${t.closed_reason}${doneOn ? `, ${displayDateShort(doneOn, today)}` : ""}.` : doneOn ? `Done ${displayDateShort(doneOn, today)}.` : "Done.") : null,
   };
 }

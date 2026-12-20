@@ -34,6 +34,7 @@ import { useLiveRead } from "../lib/liveRead";
 import { Figure } from "./Figure";
 import SUMS from "../../../shared/numbers/chosenSums.js";
 import { BeforeSteward } from "./fundraising/BeforeSteward";   // FIX-63 item 5: drafts for gifts from before Steward
+import { SamePerson } from "./merge/SamePerson";   // FIX-73: the person is on file twice, with the way to merge
 import { SkippedThanks } from "./fundraising/SkippedThanks";   // SAFE-4 item 1: Acknowledgments' Skipped list, with Restore
 // NUMBERS-10 item 4: a draft for one person's day of gifts names each one ("$1,000 and $25 on …").
 const giftsOnDate = d => {
@@ -157,6 +158,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
               </span>
             </div>
             {d.amountNote && <div data-testid="ty-draft-amount-note" role="note" style={{ fontSize: 12.5, color: d.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: d.amountNoteKind === "changed" ? 700 : 400, marginTop: 2 }}>{d.amountNote}</div>}{/* MONEY-2 item 3: seen without opening the draft */}
+            {d.sameAs && <SamePerson donorId={d.donorId} sameAs={d.sameAs} onChanged={() => { reload(); announce(); }} />}
             {!isOpen && <div data-testid="ty-draft-preview" style={{ fontSize: 12.5, color: T.ink3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(d.body)}</div>}
           </div>
           <button type="button" data-testid="ty-draft-open" aria-expanded={isOpen} onClick={() => toggle(d)} style={{ ...plain, flexShrink: 0 }}>

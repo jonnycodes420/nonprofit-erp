@@ -17,7 +17,7 @@ import * as GR from "../importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "../importTypeWords.js";
 import { saysSoftCredit } from "../importRowKind.js";
 import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "../importUnreadable.js";
-import { SOFT_CREDIT_STATUS, softCreditRow, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
+import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
 import {
   RESTRICTION_CODES, MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines, demotePeopleSheetAmounts, mergedLinesOf,
   partnersAndHouseholds, spouseQuestion, choiceLines, amountChecks, notePreferences, personFields, peopleSheetGiftsOf,
@@ -318,6 +318,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const rowFacts = new Map();   // MIGRATE-1
   const gifts = [], pledges = [], aside = [], totals = [], flags = [], totalChecks = [];   // IMPORT-10: totals that do not foot
   const refundCands = [], columnCredits = [], rowCredits = [];   // IMPORT-12: settled after every row is read
+  let ownCreditRows = 0;   // FIX-73 item 5: rows whose Soft Credit column names only their own person
   const nearMisses = [];
   // FIX-59 · ONE PERSON, TWO SPELLINGS, ON TWO LISTS OF ONE EVENT. When an
   // event's file brings in more than one list (a guest list and a seating
@@ -625,7 +626,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
-      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method"))) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
+      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method"))
+        || (!isRefund && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
       if (!isRefund && status && STATUS_ASIDE.has(status)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `marked "${s(get(b, "status"))}" in your file`, cents: cents(amt), ...(status === "split main" ? { splitTotal: true } : {}) }); continue; }
       const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
       if (rk.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rk.aside }); continue; }
@@ -1003,7 +1005,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       columns: t.cols.map(c => ({ index: c.index, header: c.header, role: c.role, roleLabel: c.role ? ROLE_LABELS[c.role] : null, by: c.by,
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),
       refused: t.refused })),
-    refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, rowFacts, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
+    ownCreditRows, refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, rowFacts, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
     nearDuplicates: nearDupes, noteRows, namesCleaned, giftsDeposited: answers.giftsDeposited === "no" ? "no" : "yes",
     addressExample: (() => { const p = peopleList.find(x => x.addressFrom); return p ? { from: p.addressFrom, address: p.address, address2: p.address2, city: p.city, state: p.state, zip: p.zip } : null; })(),
     columns: columnList, columnAccount, keptHeaders: [...keptHeaders.values()], notesSheets, figureChecks, sheetKindRefused,

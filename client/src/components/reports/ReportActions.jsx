@@ -157,7 +157,7 @@ function MailingForm({ info, spec, onClose }) {
     setBusy(false);
   };
   return <div data-testid="ra-mailing-form">
-    <Head title="Start a mailing draft">An email draft addressed to the {people(info.count)} on this report. It is a draft: nothing is sent until you write it and press Send in Email.</Head>
+    <Head title="Start a mailing draft">An email draft addressed to the {people(info.count)} on this report{info.cannotMail ? `, less ${info.cannotMail} marked do not contact or deceased` : ""}. It is a draft: nothing is sent until you write it and press Send in Email.</Head>
     {done && <div data-testid="ra-mailing-done" style={{ fontSize: 13, color: T.greenDk, fontWeight: 600, marginTop: 12 }}>{done.message}</div>}
     {err && <div style={{ fontSize: 13, color: T.ink, marginTop: 8 }}>{err}</div>}
     <div style={{ display: "flex", gap: 8, marginTop: 14 }}>

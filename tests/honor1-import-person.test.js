@@ -150,6 +150,16 @@ Lark Penhallow,lark@honor1.test,40,2026-03-04,soft_credit`);
   const left = await one(`SELECT (SELECT COUNT(*) FROM gift_soft_credits WHERE org_id=$1)::int sc, (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int g`, [ORG]);
   ok("§2 Undo takes the credits it put on gifts already here, and leaves the gifts", left.sc === 0 && left.g === 2, left);
   await agree(ORG, tok, "§2 after the undo");
+  // FIX-73 item 5 (fleet W220): one row, the donor and the soft_credit the same person. Red on main: a $45 gift.
+  const OWN = sheet("fleet-w220-softcredit.csv", `donor,email,amount,date,soft_credit
+Solo Credenza,solo@honor1.test,45,2026-03-10,Solo Credenza`);
+  const o = (await api("POST", "/sheet-import/understand", tok, OWN)).body;
+  ok("§2 a lone row that credits its own person is set aside in plain words on the preview",
+    (o.gifts || []).length === 0 && (o.aside || []).length === 1 && o.softAsideSentence === "1 soft credit has no gift to credit. It wasn't added.", [o.softAsideSentence, o.aside, (o.gifts || []).length]);
+  await api("POST", "/sheet-import/commit", tok, { ...OWN, importId: "imp_honor1_own" });
+  const after = await one(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int g, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND name='Solo Credenza' AND deleted_at IS NULL)::int d`, [ORG]);
+  ok("§2 … and importing it writes no gift and no $0 contact", after.g === 2 && after.d === 0, after);
+  await agree(ORG, tok, "§2 after a soft credit with no gift");
 }
 
 // ── §3 a gift ID after an undo ──────────────────────────────────────────────

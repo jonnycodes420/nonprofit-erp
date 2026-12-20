@@ -387,6 +387,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/nextMove.js": "a person's one next move (thank first, ask held) and the twelve-month floor under any ask",
   "shared/numbers/taskDue.js": "which tasks are due or overdue",
   "shared/numbers/oneDraft.js": "which waiting milestone or hours draft may be shown: none naming $0 or 0 hours, one of each kind a person; it holds no figure",
+  "shared/numbers/sameThanks.js": "which people look like the same person, and which second thank-you draft is held back for it",
   "shared/numbers/thankBacklog.js": "the gifts waiting to be thanked, as a list",
   "shared/numbers/thankDue.js": "when a thank-you is due",
   "shared/numbers/thankWindow.js": "the words for which gifts a count of waiting thank-yous covers",

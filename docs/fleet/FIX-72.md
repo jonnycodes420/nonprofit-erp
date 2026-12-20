@@ -15,7 +15,7 @@
 - F2: Home, right side. "N donors are yours" is the number on the Mine tab in Donors, the card says so, and its link opens that
   tab. With tasks past due and none due today the card is headed Overdue, in brass. Fundraising > Overview "Active goals" is the
   "active today" in Campaigns, which says what active means. Communications > Sending > Analytics: each Sent is the number its
-  campaign's history opens. An event still to come, with people marked Attended, says who came is counted from its day. An
+  campaign's history opens. An event still to come, with people marked Attended, says who came is counted from its day, and each such row says "Marked in early" (FIX-73). An
   offline recurring plan three payments behind gives the first and last missed dates.
 - F3: /book says half an hour in every place, and so does every "book a call" line. /status: count the stored checks for a day;
   2,880 is "about every 30 seconds".

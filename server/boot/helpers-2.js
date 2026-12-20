@@ -658,10 +658,10 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
-    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also
-                      FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
-                        WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date AND t.gift_id <> g.id
-                        ORDER BY t.created_at LIMIT 1) od ON g.date IS NOT NULL
+    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped
+                      FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
+                        WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date))
+                        ORDER BY (g.id = ANY(t.also_gift_ids)) IS TRUE DESC, (t.skipped_at IS NULL) DESC, t.created_at LIMIT 1) od ON g.date IS NOT NULL
                      WHERE g.id=? AND g.org_id=?`, [giftId, orgId]) : [],
   ]);
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
@@ -687,6 +687,11 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // `giftId` is EXCLUDED from the history (read above) so the gift being
   // thanked for is not counted as one that came before it.
   const [thisGift] = thisGiftRows;
+  // FIX-73 item 1: A DRAFT IS KEYED TO THE GIFTS IT COVERS. A gift another draft already thanks for (folded into its day,
+  // or joined by a merge) never gets a second one, not even the "you finished your pledge" letter: waiting or sent, that
+  // draft is the thank-you; set aside, nobody meant to send one.
+  if (thisGift && thisGift.draft_covers && (replace || thisGift.cover_sent || thisGift.cover_skipped))
+    return thisGift.cover_skipped ? null : { id: thisGift.day_draft_id, voice: null, folded: true };
   const monthsSince = hist && hist.last_date && thisGift && thisGift.date
     ? Math.max(0, Math.round((new Date(thisGift.date) - new Date(hist.last_date)) / (1000 * 60 * 60 * 24 * 30.44)))
     : null;

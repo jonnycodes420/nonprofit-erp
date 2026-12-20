@@ -201,8 +201,8 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
                   ...(setAddPledgeOpen?[["Record a pledge",()=>{setDpTab("giving");setAddPledgeOpen(true);},isReadOnly,"dp-record-pledge"]]:[]),
                   // FIX-14 Part 3 — the quick drafts live here.
                   // ATLAS-3: an email is a draft for this person (Atlas writes it, she reviews and sends); a call script is a script.
-                  ...(isTeam?[["Draft an email",()=>openTellSteward(donor,{text:`Draft an email to ${donor.name}`,send:true}),isReadOnly||!donor.email,"dp-draft-email"],
-                    ["Draft outreach",()=>{setSuggestOpen(true);getAI(donor,"outreach");},false],
+                  ...(isTeam?[["Draft an email",()=>openTellSteward(donor,{text:`Draft an email to ${donor.name}`,send:true}),isReadOnly||!donor.email||!!donor.deceased||!!donor.doNotContact,"dp-draft-email"],
+                    ["Draft outreach",()=>{setSuggestOpen(true);getAI(donor,"outreach");},!!donor.deceased||!!donor.doNotContact],
                     ["Call script",()=>setMoreOpen("call"),!!donor.deceased||!!donor.doNotContact,"dp-call-script"]]:[]),
                   /* MEMBERS-2 — staff send the link; they never see the token it carries. */
                   ["Send their page link",sendYourPageLink,isReadOnly||!donor.email],
@@ -211,10 +211,10 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
                 ]],
                 ["plan","Plan",[
                   // ATLAS-4 — the rail's own journey picker, brought to her.
-                  ["Add to a journey",()=>openJourneyPicker(onNavigate),isReadOnly,"dp-add-journey"],
+                  ["Add to a journey",()=>openJourneyPicker(onNavigate),isReadOnly||!!donor.deceased||!!donor.doNotContact,"dp-add-journey"],
                   // BUILD-85 — only when there is no open thread, and only when the Next step's button is not already showing.
                   ...(!dpThread&&!planOnScreen?[["Plan a follow-up",()=>setPlanOpen(true),isReadOnly,"dp-plan-followup"]]:[]),
-                  ...(isTeam?[["Draft the next move",()=>{setSuggestOpen(true);getAI(donor,"nextmove",openForNextMove);},false]]:[]),
+                  ...(isTeam?[["Draft the next move",()=>{setSuggestOpen(true);getAI(donor,"nextmove",openForNextMove);},!!donor.deceased||!!donor.doNotContact]]:[]),
                   [`Suggested${sugN?` (${sugN})`:""}`,()=>setSuggestOpen(true),false],
                   // WHY-1 — only for a lapsed donor.
                   ...(donor.stage==="lapsed"?[["Why did they stop?",()=>setWhyStopOpen(true),false,"dp-why-stop"]]:[]),

@@ -270,7 +270,7 @@ module.exports = [
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(${require("../../shared/numbers/thankBacklog").AMOUNT("g")}::numeric, 2) AS amount, NULL::text AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE g.org_id = ? AND ${require("../../shared/numbers/thankBacklog").WAITING("g", "d")}${p.to ? " AND g.date <= ?" : ""}${p.donor ? " AND g.donor_id = ?" : ""}${p.undrafted ? ` AND NOT ${require("../../shared/numbers/thankBacklog").DRAFTED("g")}` : ""}`,   // TRUST-3: Home's "no draft yet" line
+             WHERE g.org_id = ? AND ${require("../../shared/numbers/thankBacklog").WAITING("g", "d")}${p.to ? " AND g.date <= ?" : ""}${p.donor ? " AND g.donor_id = ?" : ""}${p.undrafted ? ` AND d.do_not_contact IS NOT TRUE AND NOT ${require("../../shared/numbers/thankBacklog").DRAFTED("g")}` : ""}`,   // TRUST-3: Home's "no draft yet" line
       args: [orgId, p.since, ...(p.to ? [p.to] : []), ...(p.donor ? [p.donor] : [])],
     }),
   },

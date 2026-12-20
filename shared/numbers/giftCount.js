@@ -72,6 +72,20 @@ async function giftsUpTo(query, orgId, giftId) {
   return { before: Number(r.before) || 0, lastDate: r.last_date || null };
 }
 
+// FIX-73 item 1 · giftsUpTo's `before` for many gifts at once: Map gift id -> n. A thank-you that says "your first gift"
+// (giftText.js restateFirst) is checked against it wherever drafts are listed.
+async function giftsBefore(query, orgId, giftIds) {
+  const ids = giftIds.filter(Boolean);
+  if (!ids.length) return new Map();
+  const rows = await query(
+    `SELECT t.id, COUNT(o.id)::int AS n
+       FROM gifts t
+       JOIN gifts o ON o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.id <> t.id
+                   AND o.date IS NOT NULL AND LEFT(o.date, 10) <= LEFT(t.date, 10) AND ${COUNTED("o")}
+      WHERE t.org_id = ? AND t.id = ANY(?::text[]) GROUP BY t.id`, [orgId, ids]);
+  return new Map(rows.map(r => [r.id, Number(r.n)]));
+}
+
 const ZERO_LABEL = require("../giftWords.js").ZERO_GIFT_LABEL;
 const alsoOnFile = n => (n > 0 ? `Also on file: ${n} $0 ${n === 1 ? "record" : "records"}, not counted.` : "");
 const isZero = r => isMoney(r) && centsOfRow(r) === 0;
@@ -91,4 +105,4 @@ function zeroOnFileSql(where, args, byFund) {
 
 const SENTENCE = "A gift is a hard-credit gift above $0. A $0 or soft-credit record shows in history, labeled, but is never counted, averaged or receipted.";
 
-module.exports = { giftsUpTo, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
+module.exports = { giftsUpTo, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };

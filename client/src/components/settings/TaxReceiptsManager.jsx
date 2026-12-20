@@ -86,7 +86,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
   const lbl={fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4};
 
   // POLISH-5: the badge says what is sent, read from the two switches below it.
-  const badge=receiptBadge(form.receiptsEnabled, mailPage?mailTypes:null);
+  const badge=receiptBadge(form.receiptsEnabled, mailPage?mailTypes:null, !!(mailPage&&mailPage.mailOn));
   if(!loaded) return <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px",fontSize:13,color:T.ink3}}>Loading…</div>;
 
   return(

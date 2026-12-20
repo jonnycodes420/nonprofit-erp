@@ -107,7 +107,7 @@ const timelineOf = id => q(`SELECT id, type, note, gift_id FROM interactions WHE
     touch: "gift", line: "The cheque from the gala, logged again from my notes.", date: TODAY,
     gift: { amount: "1000", paymentMethod: "Check" }, nextStep: { skipped: true },
   });
-  ok("SAFE-6: the same gift logged on a second conversation asks \"Already on file …\" and writes nothing",
+  ok("SAFE-6: the same gift logged on a second conversation asks \"… already exists. Same gift?\" and writes nothing",
     convAgain.status === 409 && convAgain.body.code === "already_on_file" && (await giftsOf(donors.conv)).length === 1,
     { status: convAgain.status, body: convAgain.body });
 

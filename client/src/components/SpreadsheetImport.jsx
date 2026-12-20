@@ -821,6 +821,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           c.monthly ? `${n(c.monthly, "monthly giver")} flagged for you to confirm, never charged.` : null,
                           ...u.pledges.slice(0, 3).map(p => `Row ${p.line}: ${p.who}, ${money(p.pledgeCents)}${p.openCents !== p.pledgeCents ? `, ${money(p.openCents)} to go` : ""}. ${p.why}.`)].filter(Boolean)} />
               )}
+              {u.softAsideSentence && <div data-testid="sheet-soft-aside" role="note" style={{ ...small, color: T.ink, margin: "-4px 0 6px 32px" }}>{u.softAsideSentence}</div>}
               {/* FIX-66 item 3: each soft credit is a line under its gift, never a new person */}
               {(u.softCreditLines || []).length > 0 && (
                 <div data-testid="sheet-soft-credits" style={{ ...small, margin: "-4px 0 6px 32px" }}>

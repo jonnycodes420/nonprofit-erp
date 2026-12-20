@@ -94,7 +94,7 @@ async function readFacts(req, nowMs) {
         AND COALESCE(g.received_at, g.created_at) > ? AND COALESCE(g.received_at, g.created_at) <= ?
         AND g.date >= ? AND g.date <= ?
         AND COALESCE(g.created_by,'') <> ?
-        AND d.deleted_at IS NULL${M}
+        AND d.deleted_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE${M}   -- FIX-73: nobody is told to thank someone marked do not contact
       ORDER BY g.amount DESC LIMIT 3`, [orgId, today, since, nowIso, orgTime.addDays(today, -1), today, scope.userId, ...Ma]);
   // When it arrived: its own arrival time when it has one (a webhook, a
   // capture), its write time when that is on its own date, else just the day.
