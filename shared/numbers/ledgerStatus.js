@@ -107,4 +107,46 @@ async function ledgerSplit(query, orgId, fyFrom) {
   return out;
 }
 
-module.exports = { FILE_KIND, POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit };
+// SCOPE-1 item 4 (waves 31, 114, 133, 193: "$100,097.56 of waiting money, oldest from Jul 1, 2026, is explained
+// nowhere"). How old the waiting gifts are: the oldest one's date, and how many (and how much) are more than 30 and more
+// than 90 days old, by the gift's own date against the org's today. The same gifts as the bucket (a gift with no date
+// is waiting and has no age, so it is in neither count). `today` YYYY-MM-DD.
+const AGE_SENTENCE = "Waiting gifts by their own date. A gift posts to the books when it is on a deposit: match the oldest to a bank deposit first.";
+async function waitingAge(query, orgId, fyFrom, today) {
+  const d = new Date(today + "T12:00:00Z");
+  const back = k => new Date(d.getTime() - k * 86400000).toISOString().slice(0, 10);
+  const [r] = await query(
+    `SELECT MIN(LEFT(s.date, 10)) FILTER (WHERE s.counted AND COALESCE(s.date, '') <> '') AS oldest,
+            COUNT(*) FILTER (WHERE s.counted AND LEFT(s.date, 10) < ?)::int AS n30, COALESCE(SUM(ROUND(s.amount * 100)) FILTER (WHERE LEFT(s.date, 10) < ?), 0)::bigint AS c30,
+            COUNT(*) FILTER (WHERE s.counted AND LEFT(s.date, 10) < ?)::int AS n90, COALESCE(SUM(ROUND(s.amount * 100)) FILTER (WHERE LEFT(s.date, 10) < ?), 0)::bigint AS c90
+       FROM (SELECT g.amount, g.date, ${GIFT("g")} AS counted, ${STATUS("g")} AS status
+               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+              WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}) s
+      WHERE s.status = 'waiting'`, [back(30), back(30), back(90), back(90), fyFrom, orgId]);
+  return { oldest: (r && r.oldest) || null, over30: { n: Number(r && r.n30) || 0, cents: Number(r && r.c30) || 0, olderThan: back(30) },
+    over90: { n: Number(r && r.n90) || 0, cents: Number(r && r.c90) || 0, olderThan: back(90) }, sentence: AGE_SENTENCE };
+}
+
+// SCOPE-1 item 4 (wave 193: "Overview's 'Deposits not yet matched $2,515,755.62' is reconciled to the Waiting bucket in
+// one sentence, or one of them is wrong"). Neither is wrong: they are two checks. Deposits not yet matched is the bank's
+// side (checks, cash and transfers from the last 90 days on no deposit, plus payouts not lined up); Waiting to post is
+// the books' side (every gift not posted yet, in any year). `bankedSql` is the unmatched gifts' rule
+// (server/finance/notYetDeposited.js, alias g); `unmatchedCents` Overview's figure. Every cent is named.
+async function waitingVsUnmatched(query, orgId, { fyFrom, bankedSql, unmatchedCents }) {
+  const [r] = await query(
+    `SELECT COALESCE(SUM(ROUND(g.amount*100)) FILTER (WHERE ${STATUS("g")} = 'waiting'), 0)::bigint AS both_c,
+            COALESCE(SUM(ROUND(g.amount*100)) FILTER (WHERE ${STATUS("g")} <> 'waiting'), 0)::bigint AS booked_c
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${MONEY("g")} AND ${bankedSql}`, [fyFrom, fyFrom, orgId]);
+  const waiting = (await ledgerSplit(query, orgId, fyFrom)).waiting.cents;
+  const U = Number(unmatchedCents) || 0, both = Number(r && r.both_c) || 0, booked = Number(r && r.booked_c) || 0, payout = U - both - booked;
+  const usd = c => (c < 0 ? "-" : "") + "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return { unmatchedCents: U, waitingCents: waiting, bothCents: both, bookedCents: booked, payoutCents: payout, waitingElseCents: waiting - both,
+    foots: both + booked + payout === U && both <= waiting,
+    sentence: `Deposits not yet matched (${usd(U)}) and Waiting to post (${usd(waiting)}) are two checks, the bank's and the books'. `
+      + `${usd(both)} is in both: checks, cash and transfers from the last 90 days that are on no deposit and not on the books. `
+      + `${usd(booked)} of Deposits not yet matched is already posted to the books but on no bank deposit${payout ? `, and ${usd(payout)} is payouts Steward could not line up with its gifts` : ""}. `
+      + `The other ${usd(waiting - both)} of Waiting to post is older than 90 days, or came in some other way (online, an import, a pledge payment).` };
+}
+
+module.exports = { waitingVsUnmatched, FILE_KIND, POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit, waitingAge, AGE_SENTENCE };

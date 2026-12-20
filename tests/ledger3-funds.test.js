@@ -168,6 +168,42 @@ const cents = v => Math.round(Number(v || 0) * 100);
   const agree3 = await assertSurfacesAgree(ORG, { token: tok, only: ["funds"], skip: ["flows11", "flows14", "flows18", "flows20"], soft: true, label: "§3" });
   ok("§3 the truth check's funds pass still agrees after post and Undo", agree3.ok, agree3.diffs);
 
+  // ── §4 SCOPE-1: Transactions says what it counts and foots; one fund name; Home's yours is Mine ──────────
+  console.log("\n§4 SCOPE-1");
+  const inc = await api("POST", "/finance/transactions", tok, { date: today, description: "Bake sale cash", amount: 40, type: "income", fundId: gen.id });
+  const exp = await api("POST", "/finance/transactions", tok, { date: today, description: "Table hire", amount: 12.5, type: "expense", fundId: gen.id });
+  ok("§4 fixture: $40 of other income and $12.50 out, neither a gift", inc.status < 300 && exp.status < 300, { inc: inc.body, exp: exp.body });
+  const [me] = await q(`SELECT id FROM users WHERE org_id=$1 LIMIT 1`, [ORG]);
+  await q(`UPDATE donors SET assigned_to=$2 WHERE id=$1`, [ida, me.id]);
+  const agree4 = await assertSurfacesAgree(ORG, { token: tok, only: ["scope1"], soft: true, label: "§4" });
+  ok("§4 the truth check's SCOPE-1 pass agrees: Transactions' gifts = Posted, the funds' Waiting = the bucket, yours = Mine", agree4.ok, agree4.diffs);
+  const ran = Object.keys(agree4.facts || {}).filter(k => /^scope1/.test(k));
+  ok("§4 the SCOPE-1 pass ran every check (never vacuous)", ran.length >= 6, ran);
+  const TS = require("../shared/numbers/txnScope");
+  const lines = (await api("GET", "/finance/transactions?year=all", tok)).body || [];
+  const sum4 = (await api("GET", "/finance/summary", tok)).body || {};
+  const cmp = TS.compare(lines, sum4.ledgerStatus, "all");
+  ok("§4 the compare line names the other income less money out ($27.50) and foots to Posted", cmp.foots === true && cmp.otherNetCents === 2750 && /\$40 of other income/.test(cmp.sentence) && /Posted's/.test(cmp.sentence), cmp.sentence);
+  ok("§4 the Type filter's Gifts and Other income split the lines", lines.filter(r => TS.typeMatches(r, "other_income")).length === 1 && lines.filter(r => TS.typeMatches(r, "gifts")).every(r => r.gift_id), lines.length);
+  // The planted defect: a line with no gift counted as a gift. The truth check must go red.
+  const plantMods = ["../shared/numbers/txnScope", "./lib/scope1Checks"].map(m => require.resolve(m));
+  const prevPlant = [process.env.SCOPE1_PLANT, process.env.TEST_MODE];
+  process.env.SCOPE1_PLANT = "nongift"; process.env.TEST_MODE = "1"; plantMods.forEach(m => delete require.cache[m]);
+  const planted = await assertSurfacesAgree(ORG, { token: tok, only: ["scope1"], soft: true, label: "§4 planted" });
+  process.env.SCOPE1_PLANT = prevPlant[0] || ""; process.env.TEST_MODE = prevPlant[1] || ""; plantMods.forEach(m => delete require.cache[m]);
+  ok("§4 planted (a non-gift line counted as a gift): the truth check goes red on Transactions = Posted", !planted.ok && planted.diffs.some(d => /scope1 Transactions/.test(d)), planted.diffs);
+  // One fund name: an imported code reads as one, and is offered as a merge with the fund it is short for.
+  const code = (await api("POST", "/finance/funds", tok, { name: "GEN", restricted: false })).body || {};
+  await q(`UPDATE fin_funds SET description='Created by an import' WHERE id=$1`, [code.id]);
+  const fd5 = (await api("GET", "/finance/funds-detail", tok)).body || {};
+  const near = (await api("GET", "/finance/funds/near-duplicates", tok)).body || {};
+  ok("§4 an imported code reads \"GEN (from your import)\" and is offered as a merge into General Operating",
+    (fd5.funds || []).some(f => f.id === code.id && f.displayName === "GEN (from your import)")
+      && (near.groups || []).some(g => g.code && g.keeperId === gen.id && g.mergeIds.includes(code.id)), { funds: (fd5.funds || []).map(f => f.displayName), near: near.groups });
+  // A name as a screen prints it, with its same-name tag, finds its person.
+  const found = (await api("GET", `/donors?search=${encodeURIComponent("Ida Thornbury (record 2 of 3)")}`, tok)).body || {};
+  ok("§4 \"Ida Thornbury (record 2 of 3)\" finds Ida in Donors search", (found.donors || found.rows || []).some(d => d.id === ida), { total: found.total });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); try { await closeDb(); } catch {} process.exit(1); });

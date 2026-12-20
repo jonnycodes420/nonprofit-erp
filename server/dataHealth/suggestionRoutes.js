@@ -62,7 +62,7 @@ function mount(c) {
     const { limit, offset } = pageOf(req);
     res.json({
       // the count at the top is the length of this list (every kind, before a filter)
-      ...S.countsOf(rows), sentence: S.sentenceOf(rows, { forImport: !!imp }),
+      ...S.countsOf(rows), sentence: S.sentenceOf(rows, { forImport: !!imp }), measure: S.MEASURE,   // SCOPE-1 item 6
       import: imp ? { id: imp.id, name: imp.name } : null, kind, shown: list.length, offset,
       // what "Accept all" of a kind would do, said before it is pressed
       acceptAll: Object.fromEntries(S.KINDS.map(k => [k, acceptAllOf(rows, k).length])),

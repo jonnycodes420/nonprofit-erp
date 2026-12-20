@@ -1423,6 +1423,9 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   //    Waiting to confirm line, Cash on hand and Unrestricted, each against a key by hand (tests/lib/fix66Checks.js) ──
   if (!skip.has("fix66")) await require("./fix66Checks").fix66Checks({ orgId, get, q, agree, skip: skipSet, today: orgTime.orgToday(org || {}, new Date(testNow())) });
 
+  // ── SCOPE-1 · Transactions (All years, Gifts) = Posted; the funds' Waiting = the bucket, and its ages; Home's yours = Mine (tests/lib/scope1Checks.js) ──
+  if (!skip.has("scope1")) await require("./scope1Checks").scope1Checks({ orgId, get, q, agree, skip });
+
   // ── YEAREND-1 · a year-end statement = the gift rows for its calendar year (tests/lib/yearend1Agree.js) ──
   if (!skip.has("statements")) await require("./yearend1Agree").yearend1Agree({ orgId, get, q, agree, diffs, skip });
   await require("./honest16Agree").honest16Agree({ orgId, get, q, agree, diffs, skip });   // HONEST-16: memberships and the statements' one sum

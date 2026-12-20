@@ -165,4 +165,14 @@ function matchReasonWords(reason) {
   return value ? `${label}: ${value}` : label;
 }
 
-module.exports = { FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
+// SCOPE-1 item 5 (waves 143 to 162: two of Home's five "are not findable in Donors search"). A screen that lists two
+// records of one name tells them apart in brackets after the name ("Ledger Recheck One (record 2 of 3)", or a city:
+// server/insights/insights.js sameNamesApart). Searched as shown, those words matched nobody. A search's trailing
+// bracket is the screen's tag, not the name: it is set aside, so the name as any screen prints it finds its person.
+function withoutNameTag(q) {
+  const s = String(q || "").trim();
+  const m = s.match(/^(.*\S)\s*\([^()]*\)$/);
+  return m ? m[1].trim() : s;
+}
+
+module.exports = { withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };

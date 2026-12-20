@@ -8,7 +8,7 @@ import { Figure } from "../Figure";
 
 // SWEEP-5: the fund cards' definitions arrive keyed by field; a person reads
 // the words, never "inPeriod.". (Moved here from Finance.jsx by LEDGER-3.)
-export const FUND_DEF_WORDS = { received: "Received this fiscal year (gifts)", waiting: "Waiting to post", balance: "Balance (books)", gifts: "Gifts to this fund", inPeriod: "In this period", restrictedBy: "Restricted by" };
+export const FUND_DEF_WORDS = { received: "Received (posted and waiting)", waiting: "Waiting to post", balance: "Balance on the books", gifts: "Gifts to this fund", inPeriod: "Posted in and out", restrictedBy: "Restricted by" };
 
 export function FundDefaultChip({ f }) {
   if (!f.isDefault) return null;
@@ -26,22 +26,22 @@ function Hold({ children, ...rest }) {
   }}>{children}</span>;
 }
 
-export function FundBooksLines({ f, defs = {} }) {
+export function FundBooksLines({ f, defs = {}, heads = {} }) {   // SCOPE-1 item 2: each header names its scope and period
   return (
     <>
       {f.received && (
         <div data-testid="fund-received" style={{ fontSize:12.5, color:T.ink2, marginTop:8, display:"flex", justifyContent:"space-between", gap:8 }}>
-          <span>Received this fiscal year (gifts)</span>
-          <Hold style={{ fontWeight:700, color:T.ink }}><Figure variant="inline" kind="money" value={f.received.amount} label={`${f.name}, received this fiscal year`} definition={defs.received} source={f.received.source}/></Hold>
+          <span>{heads.received || "Received this fiscal year (gifts)"}</span>
+          <Hold style={{ fontWeight:700, color:T.ink }}><Figure variant="inline" kind="money" value={f.received.amount} label={`${f.displayName || f.name}, ${(heads.received || "received this fiscal year").toLowerCase()}`} definition={defs.received} source={f.received.source}/></Hold>
         </div>
       )}
-      <div style={{ fontSize:12.5, color:T.ink2, marginTop:6 }}>Balance (books)</div>
+      <div style={{ fontSize:12.5, color:T.ink2, marginTop:6 }}>{heads.balance || "Balance (books)"}</div>
       <div data-testid="fund-balance" style={{ fontSize:26, fontWeight:800, color:T.ink, fontFamily:"'DM Serif Display',serif", lineHeight:1.15 }}>{fmtFull(f.balance)}</div>
       {f.balanceWords && <div data-testid="fund-balance-words" style={{ fontSize:12, color:T.ink3, marginTop:2 }}>{f.balanceWords}</div>}
       {f.waiting && f.waiting.cents !== 0 && (
         <div data-testid="fund-waiting" style={{ fontSize:12.5, color:T.ink2, marginTop:4 }}>
           <Hold><Figure variant="inline" kind="money" value={f.waiting.amount} label={`${f.name}, waiting to post`} definition={defs.waiting} source={f.waiting.source}/></Hold>
-          {` in ${f.waiting.count === 1 ? "1 gift" : `${f.waiting.count.toLocaleString("en-US")} gifts`} not on the books yet.`}
+          {` in ${f.waiting.count === 1 ? "1 gift" : `${f.waiting.count.toLocaleString("en-US")} gifts`} not on the books yet${heads.waiting ? ` (${heads.waiting.toLowerCase()})` : ""}.`}
         </div>
       )}
       <FundGapLines f={f} name={f.name}/>

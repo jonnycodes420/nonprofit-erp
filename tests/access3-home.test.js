@@ -185,7 +185,11 @@ function adminShape() {
   let card = null; try { card = JSON.parse(text); } catch { /* not JSON */ }
   ok("§card the cabinet member's card answers 200, scoped", r.status === 200 && card && card.scoped === true && card.empty === false, { status: r.status, body: text.slice(0, 160) });
   card = card || {};
-  ok("§card their count is Everyone over their people (the household's member in, the trash out)", card.people === want.people, { got: card.people, want: want.people });
+  // SCOPE-1 item 5: the count is the Mine tab's (the six assigned, the trash out); the household's member is said beside it.
+  const minePins = await (await get(cab.token, "/donors/list-pins")).json().catch(() => ({}));
+  const mineTab = minePins.counts ? Number(minePins.counts.mine) : null;
+  ok("§card their count is their Mine tab, and the rest of the people they see (the household's member) is said beside it, the trash out",
+    mineTab != null && card.people === mineTab && card.people + card.inHouseholds === want.people, { got: [card.people, card.inHouseholds], mineTab, want: want.people });
   ok("§card given this fiscal year is shared/numbers over their people, to the cent", card.givenCents === want.givenCents, { got: card.givenCents, want: want.givenCents });
   ok("§card people with a next step overdue is theirs (Amara; Xavier's is outside)", card.overdue === want.overdue && want.overdue === 1, { got: card.overdue, want: want.overdue });
   ok("§card the top five are theirs, by this year's giving, each to the cent",
@@ -272,7 +276,7 @@ function adminShape() {
     const cardText = m.card || "";
     ok("§rail the rail is one card, Your portfolio", m.railCards === 1 && /^Your portfolio/.test(cardText), { cards: m.railCards, text: cardText.slice(0, 80) });
     ok("§rail its figures are the route's: people, given this year, overdue",
-      cardText.includes(`${want.people} people`) && cardText.includes(money(want.givenCents)) && cardText.includes(`${want.overdue} with a next step overdue`), cardText);
+      cardText.includes(`${card.people} ${card.people === 1 ? "person" : "people"}`) && cardText.includes(`in their households`) && cardText.includes(money(want.givenCents)) && cardText.includes(`${want.overdue} with a next step overdue`), cardText);
     ok("§rail the top five by this year's giving, in order", JSON.stringify(m.topLinks.map(x => x.split("\n")[0])) === JSON.stringify(want.top.map(t => t.name)), { got: m.topLinks, want: want.top.map(t => t.name) });
     ok("§rail the next touches show with their dates", next.every(n => cardText.includes(n.label)), cardText);
     ok("§rail nobody outside their portfolio is on Home", !leaked(cardText).length, leaked(cardText));

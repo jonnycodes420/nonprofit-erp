@@ -47,6 +47,8 @@ module.exports = {
   defaultFund: require("./defaultFund"),   // LEDGER-3: the org's one unrestricted fund
   fundBooks: require("./fundBooks"),   // LEDGER-3: a fund's gifts beside its books
   fundCard: require("./fundCard"),
+  fundScope: require("./fundScope"),   // SCOPE-1: a fund figure names its period; one display name per fund
+  txnScope: require("./txnScope"),   // SCOPE-1: Transactions says what it counts and foots
   fundGap: require("./fundGap"),   // NUMBERS-9: gifts on the books beside transactions in   // NUMBERS-8: a fund's card and its dialog, one function
   waitingToPost: require("./waitingToPost"),   // LEDGER-3: the waiting gifts, by deposit
   topDonors: require("./topDonors"),   // TRUTH-4
