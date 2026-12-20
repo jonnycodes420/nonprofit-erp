@@ -238,6 +238,14 @@ ok("template cards wear the ORG's band and logo, with the name in serif",
   comms.includes("'DM Serif Display',serif\", fontSize: 21"));
 ok("sequence rows are cream cards, not near-black panels", comms.includes('<div key={seq.id} style={{ background: T.white') && !comms.includes('background: "#0f1a12", borderRadius: 12, border: "1px solid #1a2e1f"'));
 
+// HUB-1 (Jonathan, 20 Dec: "Reverse everything except for Home"): only Home has a photo header. The hub hero is
+// gone (PhotoHero.jsx), and Home's wallpaper, its greeting and the photo read may be drawn only by Home's own files
+// (home/HomeHero.jsx, home/homeWeek.jsx, Dashboard.jsx on surface "home"); the Volunteers screen reads the photo only
+// for the picture of a page not made yet. Plant to see red: put <PhotoHero …> or <HW.HomeWallpaper/> back on Communications.
+const HERO_HOME = new Set(["components/home/HomeHero.jsx", "components/home/homeWeek.jsx", "components/home/HomeFirstLook.jsx", "components/Dashboard.jsx", "lib/orgPhoto.js", "components/volunteers/VolunteerPagesTop.jsx"]);
+const heroElsewhere = files.filter(rel => !HERO_HOME.has(rel) && /PhotoHero|photo-hero|HomeWallpaper|home-wall\b|HomeHero|useHeroPhoto|\/org\/hero/.test(read("src/" + rel)));
+ok("HUB-1: the photo header is drawn on Home only, never on a hub", !heroElsewhere.length && !/PhotoHero/.test(read("src/components/home/HomeHero.jsx")), heroElsewhere);
+
 // shared.jsx: the status/tier pill sets are on-palette by construction.
 ok("SC status colors reference T tokens", /export const SC = \{ major:T\.greenDk/.test(shared));
 ok("TIER_COLOR references T tokens", /export const TIER_COLOR = \{Micro:T\.ink3/.test(shared));

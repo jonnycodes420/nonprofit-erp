@@ -31,6 +31,7 @@ import StewardEditor, { useNarrow, railInput, railQuietBtn, railNote, builderQui
 import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: one rule for who a preview is drawn for
 import { pastGivingFlag } from "../../../shared/pastGiving.js";   // FLOWS-12 item 1
 import { useBuilderWorkspace } from "./email-builder/useBuilderWorkspace";
+import StarterNote from "./email-builder/StarterNote";   // HUB-1: the starter-words note, with its X
 import { stripKeys } from "./email-builder/useEmailBuilder";
 import { PageBackground } from "./email-builder/Panes";
 import { Sec, paneInput, paneBtn, paneNote } from "./email-builder/controls";
@@ -479,7 +480,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
     <div style={{ padding: "10px 18px 0", display: "flex", flexDirection: "column", gap: 8 }}>
       <div data-testid="email-subject-line" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.4, textAlign: "center" }}><b style={{ color: T.ink }}>Subject:</b> {preview.subject || subject || "No subject yet"}</div>
       {pgf && <div data-testid="past-giving-flag" style={PROBLEM_BOX}>{pgf} Click the block and write a first-gift version in its settings; people who have never given read that instead.</div>}
-      {ws.starterBanner && <div data-testid="starter-words-banner" data-layers={ws.starterLeft.join("|")} role="status" style={{ ...PROBLEM_BOX }}>✨ {ws.starterBanner}</div>}
+      <StarterNote id={template && template.id} sentence={ws.starterBanner} layers={ws.starterLeft} style={PROBLEM_BOX} />
     </div>
   );
 

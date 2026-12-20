@@ -332,6 +332,9 @@ async function main() {
            VALUES ($1,'Harborlight Youth Collective','harborlight',1,'active','team',$2,NOW(),
                    'After-school arts and mentoring for young people on the north shore.',
                    false,true,$3)`, [ORG, TZ, await require("../../server/org/navTurnOn").allFourOn()]);   // INCIDENT 2026-09-22: a seeded org sends nothing · NAV-2: the menu with all four entries that start off on
+  // HUB-1: Harborlight's Home opens on a 4K landscape (server/shared/landscapes.js): "mountain-ridges-sunset",
+  // layered ridges at sunset, by Sven Pieren on Unsplash (assets/landscapes/LICENSES.md).
+  await q(`UPDATE orgs SET home_photo='landscape:mountain-ridges-sunset' WHERE id=$1`, [ORG]);
   // FIX-5 — the two staff names are claimed FIRST, before a generated donor
   // can be handed either of them. The director's own name turning up again
   // halfway down her donor list is the worst version of this bug.

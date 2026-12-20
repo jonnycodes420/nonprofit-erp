@@ -1350,9 +1350,10 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const holdUnderDeck=surface==="home"&&!editMode&&!movesSettled&&!scopedHome;   // ACCESS-3: no deck is drawn for them, so nothing waits on one
   const homeHead=FL.homeHead({ scoped:scopedHome, onMovesSettled, onWeekData:setWeekData, agentDaily, cancelEdit, data, editMode, enterEdit, firstName, greeting, homeDay, isReadOnly, layout, loadThreads, noDonorsYet, onNavigate, resetLayout, sampleStatus, saveEdit, setupFirst, surface, threadScope, todayLongStr, todayStr });
   return(
-    <div className="dash-root dash-bleed" style={{background:surface==="home"?T.ground:T.bgDeep,margin:"-20px calc(-1 * var(--page-r,24px)) -28px -24px",padding:"20px var(--page-r,24px) 28px 24px",display:"flex",flexDirection:"column",gap:16,minHeight:"calc(100vh - 92px)"}}>
-      {/* COMMS-4: Home opens as every hub does, with the org's photo; it runs the width of the screen, above the column. */}
-      {surface==="home"&&<HW.HomeHero greeting={greeting} firstName={firstName} day={todayLongStr} orgName={data.org?.name} scoped={scopedHome} editMode={editMode} enterEdit={enterEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} resetLayout={resetLayout} layoutReady={layout!==undefined} wait={!scopedHome&&!railReady}/>}
+    <div className={surface==="home"?"dash-root dash-bleed home-walled":"dash-root dash-bleed"} style={{background:surface==="home"?T.ground:T.bgDeep,margin:"-20px calc(-1 * var(--page-r,24px)) -28px -24px",padding:"20px var(--page-r,24px) 28px 24px",display:"flex",flexDirection:"column",gap:16,minHeight:"calc(100vh - 92px)"}}>
+      {/* HUB-1: only Home has a photo: wallpaper behind the whole page, fading into cream; the greeting sits on it. */}
+      {surface==="home"&&<><style>{HW.WALL_CSS}</style><HW.HomeWallpaper wait={!scopedHome&&!railReady}/></>}{/* HUB-1: Home's photo, as wallpaper behind the whole page */}
+      {surface==="home"&&<HW.HomeHero greeting={greeting} firstName={firstName} day={todayLongStr} orgName={data.org?.name} scoped={scopedHome} editMode={editMode} enterEdit={enterEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} resetLayout={resetLayout} layoutReady={layout!==undefined} isAdmin={isAdmin}/>}
       {/* BUILD-87 F.3.1 — ONE CONTENT COLUMN. Home was as wide as the window,
           which on a 27" monitor stretched a four-section morning screen across
           1800px and made every card look like a table. 1100px is the column.

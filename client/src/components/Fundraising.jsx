@@ -5,7 +5,7 @@ import { apiFetch } from "../api";
 import { LoadFailed, isAbort } from "./LoadFailed";
 import { useChanged } from "../lib/changes";   // STALE-1
 import { T, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
-import PhotoHero from "./PhotoHero";
+import HubTitle from "./HubTitle";   // HUB-1
 import { DepositSheetModal } from "./DepositSheet";
 import { RecurringView } from "./RecurringGiving";
 import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pledges
@@ -231,7 +231,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
 
   return (
     <div className="fade-in">
-      <PhotoHero title="Your fundraising." line={sec.question} />
+      <HubTitle title="Your fundraising." line={sec.question} />
       {/* FIX-1 §B — four tabs, each a question. The strip FITS at 1440 and
           at 390 (.fr-tabbar tightens it on a phone); nothing scrolls sideways. */}
       <SectionTabs tabs={FR_SECTIONS.map(s => ({ id: s.id, label: s.label }))} active={sec.id}

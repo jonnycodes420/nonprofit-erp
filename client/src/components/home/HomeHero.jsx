@@ -1,19 +1,99 @@
-// home/HomeHero.jsx · COMMS-4. How Home opens: the shared hero, the greeting as its title, and the day and
-// the org under it. What sat at the right of the old greeting row (Print this week's notes; Edit, for
-// somebody whose Home still has sections to arrange) sits in the same place in the photo.
-import PhotoHero from "../PhotoHero";
+// home/HomeHero.jsx · HUB-1 item 2 and 3 (approved by Jonathan, 20 Dec; mockup home-wallpaper.png). HOW HOME OPENS.
+//
+// The org's photo fills Home's whole background as wallpaper: darker at the top behind the greeting, fading into
+// cream by about two thirds down, with no banner block and no hard edge. The five, the panel and the right-hand
+// cards sit on it as white cards with a soft shadow (WALL_CSS, read by Dashboard.jsx on Home only). The photo is
+// the one GET /org/hero answers (lib/orgPhoto.js): the one Change photo chose, a 4K landscape for a demo org, the
+// org's own from Brand and photos, else the real one picked for its kind of work. Never a flat color.
+//
+// Home is the only screen with a photo. A hub opens with its title on cream (shared.jsx HubTitle), and no other
+// screen gets a photo header unless Jonathan approved a mockup of that exact screen (tests/clickability.test.js).
+//
+// Change photo (admins only; nobody else sees it) sits quietly at the top right of Home's main area and opens the
+// picker from Brand and photos. It loads that picker only when pressed: Home's first look is on its budget.
+import { lazy, Suspense, useState } from "react";
+import { apiFetch } from "../../api";
+import { retryImport } from "../../lib/lazyRetry";
+import { setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
 import { T } from "../shared";
 
-const act = { background: "transparent", border: "none", padding: 0, color: T.inkInverse, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
+const MediaPicker = lazy(() => retryImport(() => import("../MediaPicker")));
+const FONT = "'DM Serif Display',Georgia,serif";
+const act = { background: "transparent", border: "none", padding: 0, color: T.inkInverse, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3, textShadow: "0 1px 2px rgba(15,26,18,0.45)" };
+const rgb = hex => [1, 3, 5].map(i => parseInt(String(hex).slice(i, i + 2), 16)).join(",");
+const GROUND = rgb(T.ground);
+let seen = null;   // the photo already drawn this visit: coming back to Home neither waits nor fades
 
-export default function HomeHero({ greeting, firstName, day, orgName, scoped, editMode, enterEdit, cancelEdit, saveEdit, resetLayout, layoutReady, wait }) {
+// The wallpaper, and the cards that sit on it. `.home-walled` is Home's dash-root.
+export const WALL_CSS = `
+.home-walled{position:relative;isolation:isolate;}
+.home-walled>:not(.home-wall){position:relative;z-index:1;}
+.home-wall{position:absolute;top:0;left:0;right:0;height:max(720px,100vh);z-index:0;overflow:hidden;background:${T.ground};pointer-events:none;}
+.home-wall img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;}
+.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,26,18,0.58) 0%,rgba(15,26,18,0.26) 22%,rgba(15,26,18,0.06) 38%,rgba(15,26,18,0) 46%),linear-gradient(180deg,rgba(${GROUND},0) 42%,rgba(${GROUND},0.5) 54%,rgba(${GROUND},0.9) 63%,rgb(${GROUND}) 70%);}
+.home-greet{width:100%;max-width:1152px;margin:0 auto;box-sizing:border-box;padding:56px 0 min(124px,14vh);position:relative;}
+.home-greet h1{font-family:${FONT};font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-0.015em;margin:0;color:${T.inkInverse};text-shadow:0 1px 12px rgba(15,26,18,0.35);overflow-wrap:anywhere;text-wrap:balance;}
+.home-greet-line{font-size:16.5px;line-height:1.5;margin-top:12px;color:${T.inkInverse};max-width:640px;min-height:1.5em;text-shadow:0 1px 6px rgba(15,26,18,0.45);}
+.home-greet-act{position:absolute;top:8px;right:0;display:flex;align-items:center;gap:18px;}
+.home-walled .home-shell{background:transparent;border:none;overflow:visible;gap:24px;}
+.home-walled .home-shell-top{gap:24px;}
+.home-walled .home-shell-top>:first-child,.home-walled .home-shell-lower{background:${T.white};border-radius:16px;box-shadow:0 1px 2px rgba(15,26,18,0.06),0 10px 30px rgba(15,26,18,0.12);}
+.home-walled .home-shell-lower{border-top:none;padding-top:32px;}
+.home-walled .home-rail{background:transparent;border:none;padding:0;}
+.home-walled .home-rail [data-testid="home-rail"]>*{box-shadow:0 1px 2px rgba(15,26,18,0.06),0 10px 30px rgba(15,26,18,0.12);border-color:transparent;}
+@media (min-width:1100px){.home-walled .home-shell-top{column-gap:24px;}}
+@media (max-width:768px){
+  .home-wall{height:max(560px,85vh);}
+  .home-greet{padding:20px 0 14px;}
+  .home-greet h1{font-size:34px;}
+  .home-greet-line{font-size:14.5px;margin-top:6px;}
+  .home-greet-act{position:static;margin-top:12px;flex-wrap:wrap;}
+  .home-walled .home-rail{padding:0!important;}
+}`;
+
+// The photo, behind everything on Home. `wait`: Home's own reads first, so on a slow phone the photo never takes
+// the line its numbers are waiting for.
+export function HomeWallpaper({ wait }) {
+  const photo = useHeroPhoto();
+  const [broken, setBroken] = useState(null);   // the address that didn't load
+  const show = photo && broken !== photo.url;
+  return (
+    <div className="home-wall" aria-hidden="true" data-testid="home-wallpaper" data-hero-photo={show ? (photo.stock ? "stock" : "own") : "none"}>
+      {show && (!wait || seen === photo.url) && <img src={sizedPhoto(photo.url)} alt="" decoding="async" style={{ opacity: seen === photo.url ? 1 : 0 }}
+        onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }}
+        onError={() => setBroken(photo.url)} />}
+      <div className="home-wall-shade" />
+    </div>
+  );
+}
+
+function ChangePhoto() {
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState("");
+  const pick = async item => {
+    setOpen(false); setErr("");
+    try { const r = await apiFetch("/org/home-photo", { method: "POST", body: JSON.stringify({ mediaId: item.id }) }); setOrgPhoto(r && r.photo); }
+    catch (e) { setErr((e && e.sentence) || "The photo didn't change. Try again in a moment."); }
+  };
+  return <>
+    <button type="button" data-testid="home-change-photo" onClick={() => setOpen(true)} style={act}>Change photo</button>
+    {err && <span role="alert" style={{ ...act, textDecoration: "none", fontWeight: 600 }}>{err}</span>}
+    {open && <Suspense fallback={null}><MediaPicker kind="photo" onPick={pick} onClose={() => setOpen(false)} /></Suspense>}
+  </>;
+}
+
+export default function HomeHero({ greeting, firstName, day, orgName, scoped, editMode, enterEdit, cancelEdit, saveEdit, resetLayout, layoutReady, isAdmin }) {
   const actions = !scoped ? <a href="/print/notes?print=1" target="_blank" rel="noopener" data-testid="home-print-notes" style={act}>Print this week's notes</a>
     : editMode ? <>
         <button type="button" onClick={resetLayout} style={act}>Reset to default</button>
         <button type="button" onClick={cancelEdit} style={act}>Cancel</button>
         <button type="button" onClick={saveEdit} style={act}>Done</button>
       </> : <button type="button" onClick={enterEdit} disabled={!layoutReady} title={layoutReady ? undefined : "Waiting for your layout to load"} aria-label="Edit Home layout, reorder or hide sections" style={{ ...act, visibility: layoutReady ? undefined : "hidden" }}>Edit</button>;
-  return <PhotoHero tall gutter={24} inner={1152} testid="home-greeting" wait={wait} actions={actions}
-    title={`${greeting}${firstName ? (greeting === "Hi" ? ` ${firstName}` : `, ${firstName}`) : ""}`} titleProps={{ "data-testid": "home-greeting-line" }}
-    line={<><span className="home-day">{day}</span>{orgName && <span data-testid="home-org-name"> · {orgName}</span>}</>} />;
+  return (
+    <header className="home-greet" data-testid="home-greeting">
+      <h1 data-testid="home-greeting-line">{`${greeting}${firstName ? (greeting === "Hi" ? ` ${firstName}` : `, ${firstName}`) : ""}`}</h1>
+      <div className="home-greet-line"><span className="home-day">{day}</span>{orgName && <span data-testid="home-org-name"> · {orgName}</span>}</div>
+      <div className="home-greet-act">{actions}{isAdmin && <ChangePhoto />}</div>
+    </header>
+  );
 }

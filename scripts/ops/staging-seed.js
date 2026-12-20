@@ -183,11 +183,14 @@ async function main() {
     let j = null; try { j = await res.json(); } catch { /* none */ }
     return { status: res.status, body: j };
   };
-  const freshOrg = async (id, name, email, userName) => {
+  // HUB-1: each seeded org's Home opens on one of Steward's 4K landscapes (server/shared/landscapes.js), never a stray photo.
+  // The walk org's is "wheat-field-low-sun" by Dean Vallance; the fixtures org's "golden-rolling-hills" by Spencer DeMera.
+  const freshOrg = async (id, name, email, userName, landscape) => {
     await q(`DELETE FROM users WHERE lower(email) = lower($1) AND org_id <> $2`, [email, id]);
     if ((await q(`SELECT 1 FROM orgs WHERE id=$1`, [id])).length) await teardownOrg(q, id);
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled)
              VALUES ($1,$2,$3,1,'active','team','America/New_York',NOW(),false)`, [id, name, id.replace(/_/g, "-")]);
+    await q(`UPDATE orgs SET home_photo=$2 WHERE id=$1`, [id, "landscape:" + landscape]);
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,'admin')`, ["u_" + id, id, email, bcrypt.hashSync(PASSWORD, 10), userName]);
     const login = await api("POST", "/auth/login", null, { email, password: PASSWORD });
     if (login.status !== 200) throw new Error(`could not sign in to ${id} (${login.status})`);
@@ -196,7 +199,7 @@ async function main() {
 
   // 2. the walk org: people through the app's own routes, each gift through recordGift
   const qbo = require("./staging-qbo"), signedIn = await qbo.keep(q, WALK);   // QBO-2: one sign-in to Intuit's sandbox outlives a rebuild
-  const wt = await freshOrg(WALK, IDENTITY.name, WALK_EMAIL, "Walk Account");
+  const wt = await freshOrg(WALK, IDENTITY.name, WALK_EMAIL, "Walk Account", "wheat-field-low-sun");
   await qbo.putBack(q, signedIn);
   await ensureCiWalker(q);
   const dressed = await dressWalkOrg(q, WALK);
@@ -237,7 +240,7 @@ async function main() {
   // 3. the real-shaped fixtures, imported the way a person imports them
   const XLSX = require(path.join(ROOT, "client", "node_modules", "xlsx"));
   const R = await import(path.join(ROOT, "shared", "sheetRead.js"));
-  const ft = await freshOrg(FIX, "Real-shaped fixtures (made-up names)", FIX_EMAIL, "Fixture Account");
+  const ft = await freshOrg(FIX, "Real-shaped fixtures (made-up names)", FIX_EMAIL, "Fixture Account", "golden-rolling-hills");
   for (const file of FIXTURE_FILES) {
     const sheets = R.gridsFromWorkbook(XLSX.read(fs.readFileSync(path.join(FX, file)), { type: "buffer", cellDates: true }), XLSX);
     const body = { fileName: file, sheets, ...(FIXTURE_ANSWERS[file] ? { answers: FIXTURE_ANSWERS[file] } : {}) };

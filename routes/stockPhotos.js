@@ -43,6 +43,7 @@ function stockBytes(p) {
 }
 // The photo at a phone's width or a desktop's (COMMS-4): made once, then kept. Any other width is the whole photo.
 const sizedCache = new Map();
+const landscapeCache = new Map();   // HUB-1: "<id>@<width>" -> the WebP bytes
 async function stockAt(p, w) {
   if (!["800", "1600"].includes(String(w))) return stockBytes(p);
   const key = `${p.id}:${w}`;
@@ -135,6 +136,20 @@ function mount(ctx) {
     if (!p) return res.status(404).json({ error: "not_found" });
     res.set({ "Content-Type": CONTENT_TYPE, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" });
     res.send(await stockAt(p, req.query.w));
+  }));
+
+  // HUB-1: a landscape a demo org's Home opens on, as WebP at the width asked for (shared/landscapes.js). Bundled, so
+  // public like the photos above. Made once per width and kept: the 4K original is never sent to a browser.
+  app.get("/landscapes/:id", wrap(async (req, res) => {
+    const L = require("../server/shared/landscapes");
+    const p = L.byId(req.params.id);
+    if (!p) return res.status(404).json({ error: "not_found" });
+    const w = L.widthFor(req.query.w), key = `${p.id}@${w}`;
+    if (!landscapeCache.has(key)) landscapeCache.set(key, require("sharp")(path.join(L.LANDSCAPE_DIR, p.file)).resize({ width: w, withoutEnlargement: true }).webp({ quality: 70 }).toBuffer());
+    let bytes;
+    try { bytes = await landscapeCache.get(key); } catch (e) { landscapeCache.delete(key); throw e; }
+    res.set({ "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" });
+    res.send(bytes);
   }));
 
   // A POST because the first use stores the photo for the org.

@@ -38,6 +38,7 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { T } from "./shared";
 import { apiFetch } from "../api";
+import { useEditorRail } from "../lib/editorRail";
 import { readPicture, pictureSrc, focusOf } from "./Picture";
 import { uploadPicture, PHOTO_ACCEPT } from "./PhotoField";
 
@@ -251,6 +252,7 @@ function Sheet({ title, onClose, side = "left", children, testid }) {
 // left:      the rail's sections (RailSection elements)
 // right:     the right rail's contents, or null
 export default function StewardEditor(props) {
+  useEditorRail();   // HUB-1: the app's left rail folds to icons while an editor is open, and comes back as it was
   return props.layout === "builder" ? <BuilderLayout {...props} /> : <RailsLayout {...props} />;
 }
 function RailsLayout({

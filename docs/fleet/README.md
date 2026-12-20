@@ -20,7 +20,7 @@ Surfaces changed, the exact steps and what is right, at least one step off the h
 
 A screen that works but looks unfinished is a FAIL. For every screen a build changed, and for any donor page you open, open the build's mockups (`_briefs/<BRIEF>-mockups/` or the PNGs Jonathan attaches) and check, at 1440 wide and on a phone:
 
-1. **Pictures.** Every page, email, template card and hub has a real photo where the mockup has one. An empty slot, a flat color block or a text-only card where a picture belongs is a FAIL.
+1. **Pictures.** Home shows the org's own photo. No other screen gets a photo header unless Jonathan approved a mockup of that exact screen. Pages, emails and templates a donor sees always carry a real photo. Every page, email and template card has a real photo where the mockup has one. An empty slot, a flat color block or a text-only card where a picture belongs is a FAIL, and so is a photo header on any screen but Home that has no approved mockup (HUB-1).
 2. **Matches the mockup.** Same sections in the same order, same tabs, same buttons. A missing section, tab or button is a FAIL; a small spacing difference is a note.
 3. **Colors.** Only ink, white and cream, emerald (buttons and Live), brass, and in dark mode warm black and espresso. Any mint or pale green, any blue, any color from outside the brand is a FAIL.
 4. **Words.** No placeholder text ("A sentence or two about why this matters"), no test codes or random letters in a name a person can see, nothing that reads like a developer wrote it. A FAIL if a director would be embarrassed to show it.
