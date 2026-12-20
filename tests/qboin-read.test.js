@@ -142,10 +142,13 @@ const qboGifts = () => q(`SELECT g.id, g.donor_id, ROUND(g.amount::numeric*100):
   // ── §7 · REFUNDS AND VOIDS ─────────────────────────────────────────────
   company.RefundReceipt.push({ Id: "601", TxnDate: day(-1), TotalAmt: 250, CustomerRef: { value: "1", name: "Ada Okafor" },
     Line: [{ Id: "1", Amount: 250, DetailType: "SalesItemLineDetail", SalesItemLineDetail: { ItemRef: { value: "11" } } }] });
+  // QBO-2: a refund receipt Steward sent itself, for the same person and amount. Read as new, it would refund the gift again.
+  company.RefundReceipt.unshift({ ...company.RefundReceipt[company.RefundReceipt.length - 1], Id: "602", PrivateNote: "Refund to Ada Okafor via Steward" });
   const ben = company.SalesReceipt.find(t => t.Id === "103");
   ben.TotalAmt = 0; ben.PrivateNote = "Voided"; ben.Line[0].Amount = 0;
   const p3 = await api("POST", "/qbo/read/preview", tok, {});
   ok("§7 the refund receipt is found against Ada's check", p3.body?.figures?.refund?.count === 1, p3.body?.refunds);
+  ok("§7 …and the one Steward sent itself is left alone", !JSON.stringify(p3.body?.refunds || []).includes("602"), p3.body?.refunds);
   ok("§7 the voided receipt is found against Ben's gift", p3.body?.figures?.removed?.count === 1, p3.body?.refunds);
   const s3 = await api("POST", "/qbo/read/save", tok, { runId: p3.body.runId, picks: {} });
   ok("§7 saving applies both", s3.status === 200 && s3.body?.refunded === 1 && s3.body?.removed === 1, s3.body);

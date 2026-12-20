@@ -43,8 +43,8 @@ const STUB_PORT = Number(process.env.BOOKKEEPING_MOCK_PORT || 5632);
 // Two companies, each with its own books. Account "81" exists in both and is
 // a different account in each, which is exactly why a mapping is per company.
 const books = {
-  [REALM_A]: { customers: [], items: [], receipts: [] },
-  [REALM_B]: { customers: [], items: [], receipts: [] },
+  [REALM_A]: { customers: [], items: [], receipts: [], refunds: [] },
+  [REALM_B]: { customers: [], items: [], receipts: [], refunds: [] },
 };
 const unq = s => String(s).replace(/\\'/g, "'").replace(/\\\\/g, "\\");
 let stub;
@@ -55,7 +55,7 @@ function startStub() {
       req.on("end", () => {
         res.setHeader("Content-Type", "application/json");
         const u = new URL(req.url, "http://stub");
-        const m = u.pathname.match(/^\/v3\/company\/([^/]+)\/(query|customer|item|salesreceipt)$/);
+        const m = u.pathname.match(/^\/v3\/company\/([^/]+)\/(query|customer|item|salesreceipt|refundreceipt)$/);
         const co = m && books[m[1]];
         if (!co) { res.statusCode = 404; res.end(JSON.stringify({ Fault: { Error: [{ code: "404", Message: "no such company" }] } })); return; }
         const kind = m[2];
@@ -72,6 +72,7 @@ function startStub() {
         let body = {}; try { body = JSON.parse(b || "{}"); } catch { /* the stub is not under test */ }
         if (kind === "customer") { const c = { ...body, Id: String(100 + co.customers.length) }; co.customers.push(c); res.end(JSON.stringify({ Customer: c })); return; }
         if (kind === "item") { const it = { ...body, Id: String(200 + co.items.length) }; co.items.push(it); res.end(JSON.stringify({ Item: it })); return; }
+        if (kind === "refundreceipt") { const r = { ...body, Id: String(3000 + co.refunds.length) }; co.refunds.push(r); res.end(JSON.stringify({ RefundReceipt: r })); return; }
         // NO requestid dedupe: every POST is a new receipt.
         const sr = { ...body, Id: String(1000 + co.receipts.length) }; co.receipts.push(sr);
         res.end(JSON.stringify({ SalesReceipt: sr }));
@@ -89,7 +90,7 @@ const mappingBody = (acctName) => ({
 });
 
 async function clean() {
-  for (const t of ["gift_bookkeeping_syncs", "bookkeeping_customers", "bookkeeping_connections", "gifts", "donors", "fin_funds", "users"])
+  for (const t of ["bookkeeping_entries", "gift_bookkeeping_syncs", "bookkeeping_customers", "bookkeeping_connections", "gifts", "donors", "fin_funds", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
 }
@@ -167,6 +168,16 @@ const receiptsFor = (realm, gid) => books[realm].receipts.filter(r => r.DocNumbe
   const rows = await q(`SELECT realm_id, status FROM gift_bookkeeping_syncs WHERE org_id=$1 AND gift_id='g_f20r' ORDER BY realm_id`, [ORG]);
   ok("§5 one synced row per company, two in all", rows.length === 2 && rows.every(r => r.status === "synced")
      && rows[0].realm_id === REALM_A && rows[1].realm_id === REALM_B, rows);
+
+  // ── §6 · A REFUND FOLLOWS ITS GIFT INTO THE COMPANY CONNECTED, ONCE (QBO-2) ──
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,refund_of) VALUES ('g_f20r_back',$1,'d_f20r',-12.34,'2026-09-20','refund','fnd_f20r','g_f20r')`, [ORG]);
+  await sync({ all: true }); await sync({ all: true });
+  const refunds = () => [REALM_A, REALM_B].map(r => books[r].refunds.map(x => Math.round(x.Line[0].Amount * 100)));
+  ok("§6 the refund goes to A once, and B hears nothing while A is connected", JSON.stringify(refunds()) === "[[1234],[]]", refunds());
+  await q(`UPDATE bookkeeping_connections SET realm_id=$2 WHERE id=$1`, [CONN, REALM_B]);
+  await api("PUT", "/qbo/mapping", tok, mappingBody("Contributions (B)"));
+  await sync({ all: true }); await sync({ all: true });
+  ok("§6 back on B, which has the gift too, it goes there once", JSON.stringify(refunds()) === "[[1234],[1234]]", refunds());
 
   await clean();
   if (stub) stub.close();

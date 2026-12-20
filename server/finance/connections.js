@@ -118,7 +118,7 @@ import("../../shared/oauth.js").then(O => {
 
 app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, checkWriteAccess, wrap(async (req, res) => {
   const O = await oauthMod();
-  const key = String(req.params.provider || "");
+  const key = O.providerKeyOf(String(req.params.provider || ""));
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
   if (O.PROVIDERS[key].held) return res.status(503).json({ error: "not_available", sentence: O.PROVIDERS[key].held });
   // PARITY-2 Part 5: QuickBooks opens only where the founder turned it on.
@@ -175,7 +175,7 @@ app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, check
 // nothing; it forwards the query to the app and stops.
 app.get("/oauth/:provider/callback", wrap(async (req, res) => {
   const O = await oauthMod();
-  const key = String(req.params.provider || "");
+  const key = O.providerKeyOf(String(req.params.provider || ""));
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
   res.redirect(302, require("../shared/publicUrl").oauthLandingUrl(key, req.query));
 }));
@@ -185,7 +185,7 @@ app.get("/oauth/:provider/callback", wrap(async (req, res) => {
 // forged, copied or stale callback writes no token.
 app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, checkWriteAccess, wrap(async (req, res) => {
   const O = await oauthMod();
-  const key = String(req.params.provider || "");
+  const key = O.providerKeyOf(String(req.params.provider || ""));
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
 
   const state = String(req.body?.state || "");
@@ -551,7 +551,7 @@ sharedAccessTokenFor = accessTokenFor;
 // history and Steward has no business deleting it to tidy up after itself.
 app.post("/oauth/:provider/disconnect", requireAuth, requireAdminUnlessMailbox, checkWriteAccess, wrap(async (req, res) => {
   const O = await oauthMod();
-  const key = String(req.params.provider || "");
+  const key = O.providerKeyOf(String(req.params.provider || ""));
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
   // THREE KINDS, THREE TABLES, ONE PROMISE. Whichever it is, disconnecting
   // drops the tokens and keeps every record already brought in: the campaigns

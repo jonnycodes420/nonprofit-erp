@@ -13,6 +13,9 @@
 // ── HOW THEY ARE MATCHED ──────────────────────────────────────────────────
 // 1. What Steward sent, by its QuickBooks id (gift_bookkeeping_syncs), and what it read, by its line (qbo_read_gifts).
 //    Matched AND the same amount today, or it is a difference: somebody changed one side.
+//    QBO-2: what was sent is what is compared: a gift sent at what was left after a refund, a refund receipt and a register
+//    sale by their own ids (bookkeeping_entries), and the fees and refunds inside a deposit Steward sent, so a deposit agrees
+//    only when it still adds up to what reached the bank.
 // 2. Amount, date and payer: qboRead.matchLines, the matcher the QuickBooks read uses. There is no second one.
 // 3. What is left, as whole sets that add up exactly (shared/numbers/depositMatch.js): one gift entered as two deposits,
 //    and one Steward deposit entered as one or more lump deposits, before or after its processing fees.
@@ -37,7 +40,7 @@ const { formatCents } = require("../money/cents");
 const VENDOR = QS.VENDOR;
 const LOOKBACK_DAYS = 45;   // a gift marked deposited late is still found; an open difference is carried however old
 const KEEP_DAYS = 90;       // older checks' rows are let go; an open row is copied onto each new check, so none is lost
-const CANT_SEE = "Checks deposited gifts only; QuickBooks journal entries aren't read. A refund recorded only in Steward isn't compared.";
+const CANT_SEE = "Checks deposited gifts only; QuickBooks journal entries aren't read. In-kind gifts and stock aren't sent, so they aren't compared.";
 const NEEDS_ACCOUNTS = "Steward doesn't know which QuickBooks income accounts hold donations yet, so there is nothing to check. Map your funds in Settings, Connections, QuickBooks.";
 const ENTITIES = ["SalesReceipt", "Payment", "Deposit", "RefundReceipt"];
 const ENTITY_WORDS = { SalesReceipt: "sales receipt", Payment: "payment", Deposit: "deposit", RefundReceipt: "refund receipt" };
@@ -50,7 +53,8 @@ const sum = BG.total;
 function accountsOf(conn, today) {
   const read = QR.readSettings(conn, today), map = QS.readMapping(conn);
   const accounts = { ...read.accounts };
-  for (const v of [...Object.values(map.funds), ...Object.values(map.campaigns)])
+  // QBO-2: the accounts kinds of gifts go to, too. A sale's own account holds sales nobody gave, so it isn't one of these.
+  for (const v of [...Object.values(map.funds), ...Object.values(map.campaigns), ...require("./kinds").GIFT_KINDS.map(k => (map.types || {})[k.key] || {})])
     if (v.accountId && !accounts[v.accountId]) accounts[v.accountId] = { name: v.accountName || v.accountId, fundId: null };
   return { accounts, map, read };
 }
@@ -58,7 +62,11 @@ function accountsOf(conn, today) {
 // ── STEWARD'S SIDE ────────────────────────────────────────────────────────
 // Deposited gifts to account for: deposited inside the window and not already agreed at this amount, or still open on the
 // last check (shared/numbers/booksGifts.js).
-const SETTLED = "EXISTS (SELECT 1 FROM books_check_rows r WHERE r.org_id = ? AND r.realm_id = ? AND r.gift_id = s.id AND r.bucket = 'agree' AND r.cents = s.cents)";
+// QBO-2: what Stripe took back off a gift since it was sent (a refund taken off before that is already out of what was sent).
+const FACTS = require("../../shared/numbers/refundFacts").BACK_SINCE_SQL("b");
+const SETTLED = `EXISTS (SELECT 1 FROM books_check_rows r WHERE r.org_id = ? AND r.realm_id = ? AND r.gift_id = s.id AND r.bucket = 'agree' AND (r.cents = s.cents
+     OR EXISTS (SELECT 1 FROM gift_bookkeeping_syncs b WHERE b.org_id = r.org_id AND b.realm_id = r.realm_id AND b.gift_id = s.id AND b.status = 'synced'
+                   AND b.amount_cents = r.cents AND COALESCE(b.gift_cents, b.amount_cents) = s.cents + ${FACTS})))`;
 const scopeGifts = async (orgId, realmId, { floor, through, openIds }) =>
   (await query(BG.scopeSql(SETTLED), [orgId, [...NON_CASH_TYPES], openIds, floor, through, orgId, realmId])).map(BG.asGift);
 async function giftsById(orgId, ids) {
@@ -68,7 +76,7 @@ async function giftsById(orgId, ids) {
 
 // ── ONE CHECK ─────────────────────────────────────────────────────────────
 // `automatic` looks through yesterday; a person's Check now looks through today, and the next morning reads that day again.
-async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }) {
+async function checkOrg({ orgId, conn, today, tz, who, tokenFor, automatic = false }) {
   const realmId = String((conn && conn.realm_id) || "");
   if (!realmId) return { ok: false, status: 409, error: "no_company", sentence: "Steward does not know which QuickBooks company this is. Connect it again." };
   const { accounts, map, read } = accountsOf(conn, today);
@@ -98,6 +106,14 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
      UNION ALL SELECT gift_id, txn_type, txn_id FROM qbo_read_gifts WHERE org_id=? AND realm_id=? AND status IN ('recorded','part_refunded') AND gift_id = ANY(?)`,
     [orgId, VENDOR, realmId, [...inScope], orgId, realmId, [...inScope]]) : [];
   known.forEach(k => want(k.txn_type, k.txn_id));
+  // QBO-2: the refund receipts and register sales Steward sent that no check has agreed yet.
+  const entries = await query(
+    `SELECT e.kind, e.source_key, e.gift_id, e.txn_type, e.qbo_id, e.amount_cents, e.synced_at, bc.customer_name AS name,
+            EXISTS (SELECT 1 FROM books_check_rows r WHERE r.org_id=e.org_id AND r.realm_id=e.realm_id AND r.bucket='agree' AND r.txns @> ARRAY[e.txn_type || ':' || e.qbo_id]) AS agreed
+       FROM bookkeeping_entries e LEFT JOIN LATERAL (SELECT customer_name FROM bookkeeping_customers b WHERE b.org_id=e.org_id AND b.vendor=e.vendor AND b.realm_id=e.realm_id AND b.customer_id=e.customer_id LIMIT 1) bc ON true
+      WHERE e.org_id=? AND e.vendor=? AND e.realm_id=? AND e.status='synced' AND e.qbo_id IS NOT NULL AND e.txn_type <> 'Deposit'`, [orgId, VENDOR, realmId]);
+  const entryKey = e => `${e.txn_type}:${e.qbo_id}`, due = e => !e.agreed && T.orgDayOf(e.synced_at, tz) >= back;
+  entries.filter(due).forEach(e => want(e.txn_type, e.qbo_id));
   open.filter(r => r.txn_id).forEach(r => want(r.txn_type, r.txn_id));
   const carried = new Set(open.filter(r => r.txn_id).map(r => `${r.txn_type}:${r.txn_id}`).concat(known.map(k => `${k.txn_type}:${k.txn_id}`)));
 
@@ -119,7 +135,7 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
   // since): the agreement is judged again whole, with every gift and every entry that was in it. Otherwise an entry comes
   // back with nothing left to match it, and the card would offer to record money Steward already has.
   const again = [...seen].filter(k => changed.has(k) || carried.has(k) || (days.get(k) >= from && days.get(k) <= through));
-  const before = last ? await query(`SELECT gift_id, txns FROM books_check_rows WHERE org_id=? AND realm_id=? AND bucket='agree' AND gift_id IS NOT NULL AND txns && ?::text[]`, [orgId, realmId, again]) : [];
+  const before = last ? await query(`SELECT gift_id, txns FROM books_check_rows WHERE org_id=? AND realm_id=? AND bucket='agree' AND gift_id IS NOT NULL AND kind <> 'refund' AND txns && ?::text[]`, [orgId, realmId, again]) : [];
   if (before.length) {
     scope = await scopeGifts(orgId, realmId, { floor, through, openIds: [...openIds, ...before.map(r => r.gift_id)] });
     inScope = new Set(scope.map(g => g.id));
@@ -146,7 +162,7 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
     lines.forEach(l => used.add(l.key)); gifts.forEach(g => claimed.add(g.id));
     if (!lines.some(looked) && !gifts.some(g => inScope.has(g.id))) return;   // agreed on an earlier morning
     const l = lines[0], at = { day: l.date, txnType: l.txnType, txnId: l.txnId, lineKey: lines.length === 1 && gifts.length === 1 ? l.key : null, txns: [...new Set(lines.map(txnOf))] };
-    for (const g of gifts) rows.push({ bucket: "agree", kind: "gift", cents: g.cents, giftId: g.id, reason, ...at });
+    for (const g of gifts) rows.push({ bucket: "agree", kind: "gift", cents: g.cents, giftId: g.gone ? null : g.id, name: l.customerName, reason, ...at });
     const fees = sum(gifts, g => g.cents) - sum(lines, x => x.cents);
     if (fees) rows.push({ bucket: "agree", kind: "fee", cents: -fees, name: "Processing fees", reason: "Taken out before the money reached the bank.", ...at });
     inSum.push(...lines);
@@ -157,12 +173,31 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
   // ── 1a · WHAT STEWARD SENT ─────────────────────────────────────────────
   const byTxn = new Map();
   for (const l of parsed.lines) (byTxn.get(txnOf(l)) || byTxn.set(txnOf(l), []).get(txnOf(l))).push(l);
-  const sent = await query(`SELECT gift_id, txn_type, qbo_id FROM gift_bookkeeping_syncs WHERE org_id=? AND vendor=? AND realm_id=? AND status='synced' AND qbo_id IS NOT NULL`, [orgId, VENDOR, realmId]);
+  const sent = await query(`SELECT b.gift_id, b.txn_type, b.qbo_id, b.amount_cents, b.gift_cents, b.fee_cents, b.bank_cents, ${FACTS}::bigint AS back FROM gift_bookkeeping_syncs b WHERE org_id=? AND vendor=? AND realm_id=? AND status='synced' AND qbo_id IS NOT NULL`, [orgId, VENDOR, realmId]);
   const sentIn = new Map();
-  for (const s of sent) { const k = `${s.txn_type}:${s.qbo_id}`; (sentIn.get(k) || sentIn.set(k, []).get(k)).push(s.gift_id); }
-  const sentGifts = await giftsById(orgId, [...sentIn].filter(([k]) => byTxn.has(k)).flatMap(([, g]) => g).concat([...inScope]));
-  for (const [k, giftIds] of sentIn) {
-    const lines = byTxn.get(k), gifts = giftIds.map(id => sentGifts.get(id)).filter(Boolean);
+  for (const s of sent) { const k = `${s.txn_type}:${s.qbo_id}`; (sentIn.get(k) || sentIn.set(k, []).get(k)).push(s); }
+  const sentGifts = await giftsById(orgId, [...sentIn].filter(([k]) => byTxn.has(k)).flatMap(([, g]) => g.map(s => s.gift_id)).concat([...inScope]));
+  // The gift as it should read in QuickBooks: what was sent, and any change to the gift since then that isn't a refund. A
+  // gift Stripe refunded whole is gone from Steward, and its entry still stands beside its refund.
+  const asSent = s => {
+    const g = sentGifts.get(s.gift_id), whole = BG.whole(s.gift_cents == null ? s.amount_cents : s.gift_cents), back_ = BG.whole(s.back);
+    if (g) return { ...g, cents: BG.whole(s.amount_cents) + g.cents + back_ - whole };
+    return back_ && back_ >= whole ? { id: s.gift_id, cents: BG.whole(s.amount_cents), gone: true } : null;
+  };
+  // What came out of a deposit Steward sent: its own row on the check, agreed or not.
+  const takenOut = (k, lines, list) => {
+    if (!k.startsWith("Deposit:") || list.some(s => s.fee_cents == null) || !(lines.some(looked) || list.some(s => inScope.has(s.gift_id)))) return;
+    const there = parsed.minus.get(k) || 0, bank = list[0].bank_cents;
+    const went = list.map(s => BG.whole(s.amount_cents)), here = bank == null ? sum(list, s => s.fee_cents) : sum(went, c => c) - BG.whole(bank), same = there === here;
+    if (!there && !here) return;
+    const l = lines[0], pseudo = { ...l, key: `${k}:out`, cents: -there };
+    inSum.push(pseudo);
+    rows.push({ bucket: same ? "agree" : "qbo_only", kind: "fee", cents: -there, day: l.date, txnType: l.txnType, txnId: l.txnId, name: "Fees and refunds in this deposit", line: pseudo, lineKey: null,
+      reason: same ? "Taken out before the money reached the bank." : `QuickBooks takes ${formatCents(there)} out of this deposit; Steward sent ${formatCents(here)}, so it no longer adds up to what reached the bank.` });
+  };
+  for (const [k, list] of sentIn) {
+    const lines = byTxn.get(k), gifts = list.map(asSent).filter(Boolean);
+    if (lines) takenOut(k, lines, list);
     if (!lines) {
       // Asked for by id and not there, or voided: Steward sent it and the books no longer have it.
       const gone = parsed.voided.has(k) ? "voided" : "deleted";
@@ -181,6 +216,22 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
     if (lines.some(looked) || left.some(g => inScope.has(g.id)))
       for (const g of left) lacking(g, `QuickBooks has ${formatCents(sum(lines, x => x.cents))} on the entry Steward sent for this.`);
     left.forEach(g => claimed.add(g.id));
+  }
+
+  // QBO-2: a refund receipt or a register sale Steward sent, by its id and its whole amount.
+  for (const e of entries) {
+    const k = entryKey(e), there = parsed.totals.get(k), here = BG.whole(e.amount_cents), refund = e.kind === "refund", sign = refund ? -1 : 1;
+    const what = refund ? "refund" : "sale", name = e.name || (refund ? "A refund" : "Register sale");
+    if (there == null) {
+      if (due(e)) rows.push({ bucket: "steward_only", kind: refund ? "refund" : "gift", cents: sign * here, day: T.orgDayOf(e.synced_at, tz), name, reason: `Steward sent this ${what} and it was ${parsed.voided.has(k) ? "voided" : "deleted"} in QuickBooks.` });
+      continue;
+    }
+    for (const l of [...parsed.lines, ...parsed.refunds]) if (txnOf(l) === k) used.add(l.key);
+    const l = { key: `${k}:sent`, txnType: e.txn_type, txnId: String(e.qbo_id), date: days.get(k), cents: there };
+    if (!due(e) && !looked(l)) continue;
+    inSum.push(l);
+    rows.push({ bucket: there === here ? "agree" : "qbo_only", kind: refund ? "refund" : "gift", cents: sign * there, day: l.date, txnType: l.txnType, txnId: l.txnId, name, line: l,
+      reason: there === here ? `Steward sent this ${what} to QuickBooks.` : `Steward sent this ${what} at ${formatCents(here)}, and QuickBooks now has ${formatCents(there)}.` });
   }
 
   // ── 1b · WHAT STEWARD READ, OR RECORDED FROM THIS CARD ─────────────────
@@ -269,6 +320,11 @@ async function checkOrg({ orgId, conn, today, who, tokenFor, automatic = false }
   }
 
   // ── STEWARD'S GIFTS QUICKBOOKS DOES NOT HAVE ────────────────────────────
+  // QBO-2: a refund of a gift that went, not in QuickBooks yet (server/qbo/entries.js: exactly what Sync has waiting).
+  for (const r of await require("./entries").refundsWaiting(orgId, realmId, QS.startDateOf(conn, map))) {
+    if (r.day > through || (r.rowId && claimed.has(r.rowId))) continue;
+    rows.push({ bucket: "steward_only", kind: "refund", cents: -r.cents, day: r.day, name: r.name, lineKey: r.id, reason: "Refunded in Steward, and the refund hasn't gone to QuickBooks yet. Sync sends it." });
+  }
   const skip = new Set((await query(`SELECT gift_id FROM gift_bookkeeping_syncs WHERE org_id=? AND vendor=? AND realm_id=? AND status='skipped'`, [orgId, VENDOR, realmId])).map(r => r.gift_id));
   let skipped = 0;
   for (const g of scope) {
@@ -296,7 +352,7 @@ async function saveCheck(c) {
       [c.id, c.orgId, c.realmId, c.today, c.from, c.through, c.status, c.error || null, c.sentence || null, c.automatic, c.otherAccounts || 0, c.skipped || 0,
        c.startedAt, new Date(), c.who.id, c.who.name]);
     const list = c.rows.map(r => ({ id: newId("bkcr"), bucket: r.bucket, kind: r.kind, cents: r.cents, day: r.day || null, gift_id: r.giftId || null, line_key: r.lineKey || null,
-      txn_type: r.txnType || null, txn_id: r.txnId || null, customer_id: r.customerId || null, name: r.bucket === "qbo_only" || r.kind === "fee" ? (r.name || null) : null,
+      txn_type: r.txnType || null, txn_id: r.txnId || null, customer_id: r.customerId || null, name: r.bucket === "qbo_only" || r.kind === "fee" || !r.giftId ? (r.name || null) : null,
       reason: r.reason || null, txns: r.txns || (r.txnType ? [`${r.txnType}:${r.txnId}`] : []), recordable: r.recordable === true, fund_id: r.recordable ? r.fundId || null : null, method: r.recordable ? r.line.method || null : null,
       check_number: r.recordable ? r.line.checkNumber || null : null, memo: r.recordable && r.line.memo ? String(r.line.memo).slice(0, 2000) : null }));
     if (list.length) await client.query(
@@ -317,16 +373,18 @@ async function saveCheck(c) {
 function liveRowsSql() {
   return `SELECT r.id, r.org_id, r.check_id, r.realm_id, r.kind, r.cents, r.day, r.line_key, r.txn_type, r.txn_id, r.customer_id, r.recordable, r.fund_id, r.method, r.check_number, r.memo,
       CASE WHEN r.bucket = 'qbo_only' AND rg.id IS NOT NULL AND ${BG.STILL("rg", "r.cents")} THEN 'agree'
-           WHEN r.bucket = 'steward_only' AND s.id IS NOT NULL THEN 'agree' ELSE r.bucket END AS bucket,
+           WHEN r.bucket = 'steward_only' AND (s.id IS NOT NULL OR e.id IS NOT NULL) THEN 'agree' ELSE r.bucket END AS bucket,
       COALESCE(r.gift_id, rg.id) AS gift_id, d.id AS donor_id,
       ${BG.nameOr("d", "r.name")} AS name,
       CASE WHEN r.bucket = 'qbo_only' AND rg.id IS NOT NULL THEN 'Recorded in Steward since the check.'
-           WHEN r.bucket = 'steward_only' AND s.id IS NOT NULL THEN 'Sent to QuickBooks since the check.' ELSE r.reason END AS reason
+           WHEN r.bucket = 'steward_only' AND (s.id IS NOT NULL OR e.id IS NOT NULL) THEN 'Sent to QuickBooks since the check.' ELSE r.reason END AS reason
     FROM books_check_rows r JOIN books_checks c ON c.id = r.check_id AND c.org_id = r.org_id
     LEFT JOIN qbo_read_gifts q ON q.org_id = r.org_id AND q.realm_id = r.realm_id AND q.line_key = r.line_key AND r.bucket = 'qbo_only' AND q.status = 'recorded'
     ${BG.toGift("rg", "q.gift_id", "r.org_id")}
     LEFT JOIN gift_bookkeeping_syncs s ON s.org_id = r.org_id AND s.realm_id = r.realm_id AND s.vendor = '${VENDOR}' AND s.gift_id = r.gift_id AND r.bucket = 'steward_only'
          AND s.status = 'synced' AND s.synced_at > c.started_at AND s.amount_cents = r.cents
+    LEFT JOIN bookkeeping_entries e ON e.org_id = r.org_id AND e.realm_id = r.realm_id AND e.vendor = '${VENDOR}' AND r.bucket = 'steward_only' AND r.kind = 'refund'
+         AND r.line_key = e.kind || ':' || e.source_key AND e.status = 'synced' AND e.synced_at > c.started_at
     ${BG.toGift("gg", "COALESCE(r.gift_id, rg.id)", "r.org_id")}
     ${BG.toPerson("d", "gg", "r.org_id")}
    WHERE r.org_id = ? AND r.check_id = ?`;

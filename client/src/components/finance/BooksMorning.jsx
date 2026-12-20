@@ -122,7 +122,7 @@ export default function BooksMorning({ onNavigate }) {
           {r => <Row key={r.id} r={r} onNavigate={onNavigate}>{write && r.recordable && <RecordGift row={r} onDone={s => { setMsg(s); reload(); }} />}</Row>}
         </Differences>
         <Differences title="In Steward, not in QuickBooks" testid="books-list-steward" rows={d.stewardOnly}
-          action={admin && d.sendIds.length > 0 && <button type="button" data-testid="books-send" style={btn(true)} onClick={() => setSending(true)}>Send {countLabel(d.sendIds.length, "gift")} to QuickBooks</button>}>
+          action={admin && d.sendIds.length > 0 && <button type="button" data-testid="books-send" style={btn(true)} onClick={() => setSending(true)}>Send {countLabel(d.sendIds.length, ...(d.sendIds.some(id => /^refund:/.test(id)) ? ["entry", "entries"] : ["gift"]))} to QuickBooks</button>}>
           {r => <Row key={r.id} r={r} onNavigate={onNavigate} />}
         </Differences>
         <div data-testid="books-checked" style={{ ...small, marginTop: 14, color: d.late ? T.gold700 : T.ink3 }}>{d.late ? "This morning's check hasn't run yet. " : ""}{d.checked} {d.cantSee} {d.leftOut}</div>

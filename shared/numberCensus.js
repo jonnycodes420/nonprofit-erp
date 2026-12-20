@@ -369,6 +369,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/recordsGap.js": "why Billing's records and the Donors tab differ",
   "shared/numbers/recurringPlans.js": "how many recurring plans, and how much a month",
   "shared/numbers/refundUndoState.js": "whether a refund can be undone",
+  "shared/numbers/refundFacts.js": "every refund on file, with a key each, for QuickBooks",
   "shared/numbers/refunds.js": "what has been refunded on a gift",
   "shared/numbers/retained.js": "who gave in both of two fiscal years",
   "shared/numbers/retention.js": "retention this fiscal year so far: its window and its count (FIX-67)",

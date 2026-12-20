@@ -60,6 +60,8 @@ async function disputeEvents(event, res) {
                      SET gift_snapshot=EXCLUDED.gift_snapshot, receipt_id=EXCLUDED.receipt_id, dispute_id=EXCLUDED.dispute_id, created_at=NOW()`,
                   [newId("drev"), orgId, piId, dispute.id, JSON.stringify(g), rcptToVoid?.id || null]).catch(e => console.error("[stripe] reversal snapshot failed:", e.message));
                 await withTransaction(async (client) => {
+                  // QBO-2 item 3: the money went back, so QuickBooks hears of it as a refund (server/qbo/entries.js).
+                  await require("../../donors/refundFacts").noteDisputeLost(client, { orgId, g, pi: piId, day: today });
                   await runTx(client,
                     `UPDATE receipts SET voided_at=NOW(), void_reason='Gift lost to a Stripe dispute/chargeback', gift_id=NULL
                      WHERE gift_id=$1 AND org_id=$2 AND type='gift' AND voided_at IS NULL`, [g.id, orgId]);
@@ -143,6 +145,8 @@ async function disputeEvents(event, res) {
                 // REDTEAM-2: each column a quoted name, each value bound (server/db/sql.js).
                 const cols = Object.keys(snap).filter(k => snap[k] !== undefined);
                 await run(sql`INSERT INTO gifts (${sql.join(cols.map(k => sql.ident(k)))}) VALUES (${sql.join(cols.map(k => sql`${snap[k]}`))}) ON CONFLICT (id) DO NOTHING`);
+                // QBO-2: the money came back, so it is not a refund any more.
+                await require("../../donors/refundFacts").disputeReversed(orgId, snap.id);
                 // Re-stamp the ledger through the ONE ledger helper (same as the
                 // online-gift path); idempotent on gift_id.
                 try {

@@ -40,7 +40,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
   const ORG = "org_books1", { A, B, CONTRIB, FEES, BANK, CLASS, state } = C;
   const is = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
   const wipe = async () => {
-    for (const t of ["books_check_rows", "books_checks", "qbo_read_lines", "qbo_read_gifts", "qbo_read_runs", "oauth_states", "thank_you_drafts", "fin_transactions", "receipts", "gift_bookkeeping_syncs",
+    for (const t of ["books_check_rows", "books_checks", "qbo_read_lines", "qbo_read_gifts", "qbo_read_runs", "oauth_states", "thank_you_drafts", "fin_transactions", "receipts", "gift_bookkeeping_syncs", "bookkeeping_entries", "gift_refund_facts",
       "bookkeeping_customers", "bookkeeping_connections", "interactions", "threads", "tasks", "gifts", "donors", "budgets", "accounts", "fin_funds", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     await q("DELETE FROM orgs WHERE id=$1", [ORG]).catch(() => {});
   };
@@ -86,7 +86,8 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const card = async (t = tok) => (await api("GET", "/qbo/morning", t)).body;
     const connect = async realm => {
       const s = await api("POST", "/oauth/intuit/start", tok, {});
-      return api("POST", "/oauth/intuit/complete", tok, { state: new URL(s.body.url).searchParams.get("state"), code: "good", realmId: realm });
+      // QBO-2: Intuit lands on the address registered with it, which says "quickbooks". It used to answer 404 here.
+      return api("POST", "/oauth/quickbooks/complete", tok, { state: new URL(s.body.url).searchParams.get("state"), code: "good", realmId: realm });
     };
     // The job itself, at 6 AM on the org's own clock (the routes module mounted with only what the job uses).
     const job = require("../server/finance/booksMorning"), db = require("../db");
@@ -162,7 +163,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const go = (await api("POST", "/qbo/sync", tok, { shown: all.shown })).body;
     const posted = state.writes.filter(w => w.kind === "salesreceipt");
     is("§4 what was sent is what was shown, to the cent", [go.sentCents, Math.round(posted.reduce((t, w) => t + w.body.Line.reduce((n, l) => n + l.Amount, 0), 0) * 100), posted.length, go.failed], [all.totalCents, all.totalCents, all.gifts, 0]);
-    const writesAfterSync = state.writes.length;
+    let writesAfterSync = state.writes.length;
     is("§4 the unmapped gift was not sent", (await q("SELECT status FROM gift_bookkeeping_syncs WHERE gift_id='g_bk_roof' AND status='synced'")).length, 0);
 
     console.log("\n§5 the next morning");
@@ -184,6 +185,31 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     is("§5 …its amount changed: both sides show it", [BG.total(ben.qboOnly.filter(r => /^Ben/.test(r.name))), BG.total(ben.stewardOnly.filter(r => /^Ben/.test(r.name)))], [51000, 50000]);
     ok("§5 …and it can't be recorded as a new gift", !ben.qboOnly.some(r => /^Ben/.test(r.name) && r.recordable), ben.qboOnly);
     edit(was); await api("POST", "/qbo/morning/run", tok, {});
+
+    console.log("\n§5b what Steward sent besides gifts: a refund, and a deposit with its fee (QBO-2)");
+    const check = async () => { await api("POST", "/qbo/morning/run", tok, {}); return card(); };
+    const refundsIn = async d => [d.stewardOnly, await rowsOf(d, "agree"), d.qboOnly].map(l => l.filter(r => r.name === "Ed Park" && (r.cents === undefined ? Math.round(Number(r.amount) * 100) : r.cents) < 0).map(r => (r.cents === undefined ? Math.round(Number(r.amount) * 100) : r.cents)));
+    await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,refund_of,created_by,created_by_name) VALUES ('g_bk_edback',$1,'d_bk_ed',-20.25,$2,'refund','fnd_bk_camp','g_bk_ed','system:test','books1 suite')", [ORG, day(0)]);
+    is("§5b a refund of a sent gift, not in QuickBooks yet, is one Steward has alone", await refundsIn(await check()), [[-2025], [], []]);
+    const l5 = (await api("POST", "/qbo/sync/preview", tok, { all: true })).body, w5 = state.writes.filter(w => w.kind === "refundreceipt").length;
+    await api("POST", "/qbo/sync", tok, { shown: l5.shown.filter(x => /^refund:/.test(x.id)) });
+    const made = state.companies[A].RefundReceipt.find(t => /via Steward$/.test(t.PrivateNote || "")) || { Line: [{}] };
+    is("§5b Sync sends it as one refund receipt, and the card moves it to Agree", [state.writes.filter(w => w.kind === "refundreceipt").length - w5, await refundsIn(await card())], [1, [[], [-2025], []]]);
+    is("§5b the next check finds it by its own id", await refundsIn(await check()), [[], [-2025], []]);
+    const size = d => { made.Line[0].Amount = d; made.MetaData = { LastUpdatedTime: new Date(testNow()).toISOString() }; };
+    writesAfterSync = state.writes.length;
+    size(25); is("§5b changed in QuickBooks, it is a difference", await refundsIn(await check()), [[], [], [-2500]]);
+    size(20.25); is("§5b put back, it agrees", await refundsIn(await check()), [[], [-2025], []]);
+    await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,deposited_on,deposit_ref,processor_fee_amount,created_by,created_by_name) VALUES ('g_bk_fee',$1,'d_bk_jo',200,$2,'online','fnd_bk_gen','card',$2,'po_bk2',6.4,'system:test','books1 suite')", [ORG, day(-1)]);
+    await q(`INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,vendor,realm_id,status,txn_type,qbo_id,amount_cents,gift_cents,fee_cents,bank_cents,synced_at,created_by,created_by_name)
+      VALUES ('gbs_bk_fee',$1,'g_bk_fee','quickbooks',$2,'synced','Deposit','950',20000,20000,640,19360,NOW(),'system:test','books1 suite')`, [ORG, A]);
+    const dep = C.deposit(A, "950", day(-1), 200, null), fee = d => { dep.Line[1] = { Id: "2", Amount: -d, DetailType: "DepositLineDetail", DepositLineDetail: { AccountRef: { value: "60" } } }; dep.MetaData = { LastUpdatedTime: new Date(testNow()).toISOString() }; };
+    const inDep = async () => { const d = await check(); return [(await rowsOf(d, "agree")), d.qboOnly].map(l => l.map(r => (r.cents === undefined ? Math.round(Number(r.amount) * 100) : r.cents)).filter(c => [20000, -640, -900].includes(c)).sort()); };
+    fee(6.4); is("§5b a sent deposit agrees with its fee, and adds up to what reached the bank", await inDep(), [[-640, 20000], []]);
+    fee(9); is("§5b its fee changed in QuickBooks: the deposit no longer adds up, and says so", await inDep(), [[20000], [-900]]);
+    fee(6.4); await q("UPDATE gifts SET amount=150 WHERE id='g_bk_fee'");
+    await q("INSERT INTO gift_refund_facts (id,org_id,gift_id,cents,refunded_on,source,created_by) VALUES ('grf_bk',$1,'g_bk_fee',5000,$2,'stripe_refund','system:test')", [ORG, "2020-01-01"]);
+    is("§5b Stripe took part of that gift back since: what was sent still agrees", await inDep(), [[-640, 20000], []]);
     Object.assign(d3, await card());
 
     console.log("\n§6 disconnect, another company, the same company");
