@@ -69,7 +69,7 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
   // part of the name, with accents or without, in any order, and by email or phone.
   const PM = require("./personMatch");
   const pm = q ? PM.personMatchSql(PM.foldedPattern(q), orgId) : null;
-  const where = `donors.org_id = ? AND ${IN_TRASH("donors")}${pm ? ` AND ${pm.sql}` : ""}`;
+  const where = `donors.org_id = ? AND ${IN_TRASH("donors")}${q ? ` AND ${PM.PERSON_MATCH_SQL}` : ""}`;   // a constant; what was typed goes in args only
   const args = pm ? [orgId, ...pm.args] : [orgId];
   // The page's people first, then what each one's trash row and gifts say, read once for the page. Both were read person by
   // person through the org's whole trash: 8 seconds for 50 people of 2,300, and 200 ran out of time.

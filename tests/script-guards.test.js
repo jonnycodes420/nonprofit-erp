@@ -575,6 +575,9 @@ const PROD_READONLY = [
   "unwired-controls",
   // HOUSE-2 — the silent-downloads scan and arch-check's module for it: a pure SOURCE scan of client/src.
   "silent-downloads",
+  // FIX-71 — arch-check's live-reads module: a pure SOURCE scan of client/src for a list or count that does not listen.
+  // No server, no database, no network, no writes.
+  "live-reads",
   // FIX-66 — arch-check's counts-rule module: a pure SOURCE scan of server/ and shared/ for a gift sum that reads
   // none of shared/numbers/countsInTotals.js. No server, no database, no network, no writes.
   "countsRule",

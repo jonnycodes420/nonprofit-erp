@@ -19,7 +19,7 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
   const [done, setDone] = useState(null);
   const [err, setErr] = useState("");
   const [near, setNear] = useState([]);
-  const liveRev = useLiveRev("finance.fund-twins", ["fund"]);
+  const liveRev = useLiveRev("finance.fund-twins", ["fund", "gift", "pledge"]);
   useEffect(() => { apiFetch("/finance/funds/near-duplicates").then(r => setNear(r.groups || [])).catch(() => setNear([])); }, [funds, liveRev]);
   if (isReadOnly || live.length < 2) return null;
   const body = () => JSON.stringify({ keeperId: keeper, mergeIds: merge });

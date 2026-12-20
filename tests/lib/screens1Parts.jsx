@@ -95,6 +95,7 @@ import * as goalSections from "../../client/src/components/home/goalSections.jsx
 import * as homeChips from "../../client/src/components/home/homeChips.jsx";
 import * as HomeFirstLook from "../../client/src/components/home/HomeFirstLook.jsx";
 import * as homeLower from "../../client/src/components/home/homeLower.jsx";
+import BigJobs from "../../client/src/components/home/BigJobs.jsx";   // FIX-71
 import * as WeekFive from "../../client/src/components/home/WeekFive.jsx";   // HOME-7
 import * as HomePanel from "../../client/src/components/home/HomePanel.jsx";   // HOME-7
 import * as HomeCards from "../../client/src/components/home/HomeCards.jsx";   // HOME-7
@@ -267,6 +268,7 @@ export const CASES = [
   ["home/PortfolioCard", () => <PortfolioCard.ScopedHead data={{ org: { name: "Zzwren Valley Arts Trust" } }} editMode={false} firstName="Sam" greeting="Good evening" layout={[]} todayLongStr="Tuesday, November 10" enterEdit={noop} cancelEdit={noop} saveEdit={noop} resetLayout={noop}/>, /Tuesday, November 10[\s\S]*Good evening, Sam[\s\S]*Zzwren Valley Arts Trust/],
   ["home/HomeLater", () => <div>{["threadSection", "driftSection", "sectionStack", "homeOverlays", "cardsBlock"].filter(k => typeof HomeLater[k] === "function").join(" ")}</div>, /threadSection driftSection sectionStack homeOverlays cardsBlock/],
   // HOME-7: this week's five (while it reads), the panel, the cards and Home's work column.
+  ["home/BigJobs", () => <BigJobs onNavigate={noop} first={[{ id: "undo:i1", importId: "i1", kind: "undo", status: "running", percent: 40, title: "Undoing “old donors.csv”", sentence: "12,000 records to take back, 40% done." }]}/>, /Undoing “old donors.csv”[\s\S]*40% done/],   // FIX-71
   ["home/WeekFive", () => <WeekFive.WeekFive onNavigate={noop} isReadOnly={false}/>, /Reading your donors|could not be read/],
   ["home/HomeMailLine", () => <HomeMailLine onNavigate={noop}/>, /^$/],   // nothing until the mail status has loaded
   ["home/HandledMoves", () => <HandledMoves onNavigate={noop} isReadOnly={false} initial={{ rows: [{ kind: "five", id: "wf1", donorId: "d1", name: "Odessa Penwright", state: "done", words: "Marked done", reopen: "/home/five/wf1/reopen" }], sentence: "1 move you marked done or set aside since Monday. Reopen puts one back." }}/>, /Odessa Penwright[\s\S]*Marked done[\s\S]*Reopen/],
