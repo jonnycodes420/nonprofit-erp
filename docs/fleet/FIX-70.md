@@ -21,7 +21,8 @@ amount she types is the amount saved.
   says "Thank first".
 - F4: a donor > Giving > **+ Add Gift** and **+ Add Pledge**; Fundraising > Campaigns > **New campaign** > Goal; Memberships > a
   level's Price. What you typed stays in the box. "$1,250.00" saves.
-- F5: record $9,999,999 on a person and leave it unconfirmed; read their profile. Then press "The amount is right".
+- F5: record $9,999,999 on a person and leave it unconfirmed; read their profile. The timeline says "Amount not confirmed yet, so
+  it is in no total" and the Gift History header "1 gift not confirmed". Then press "The amount is right".
 - F6: Fundraising > Campaigns & pages > Giving pages, the editor's Goal bar, the public page. Money in > **Started, not
   finished**, and Home's Thread: "Follow up on 3 gifts started and not finished".
 

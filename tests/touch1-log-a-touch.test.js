@@ -253,7 +253,7 @@ const log = (tok, id, body) => api("POST", `/donors/${id}/conversations`, tok, {
 
     // FIX-70 item 5: a gift nobody has confirmed says so wherever the profile lists it. The timeline said "Not thanked yet" and
     // the Gift History header said it was refunded in full.
-    const held = await api("POST", `/donors/${WALK}/gifts`, lg.body.token, { amount: "9999999", date: new Date(Date.now() - 2 * 86400e3).toISOString().slice(0, 10), type: "one-time", payment_method: "check", markUnconfirmed: true, confirmFarOutside: true });
+    const held = await api("POST", `/donors/${WALK}/gifts`, lg.body.token, { amount: "9999999", date: dayOffset(-2), type: "one-time", payment_method: "check", markUnconfirmed: true, confirmFarOutside: true });
     await page.reload({ waitUntil: "networkidle", timeout: 60000 });
     const big = page.locator('[data-testid="dp-timeline"] .tl-card', { hasText: "$9,999,999" }).first();
     await big.waitFor({ timeout: 15000 }).catch(() => {});
