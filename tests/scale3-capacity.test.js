@@ -50,6 +50,14 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   ok("§1 retention has its own 800 ms bar (850 ms fails, by name)", tight.pass === false && tight.misses.some(m => /retention p95 850 ms \(its bar is 800 ms\)/.test(m)), JSON.stringify(tight.misses));
   ok("§1 another route at 850 ms is still inside the 1 s bar", !tight.misses.some(m => /GET \/donors/.test(m)));
 
+  // SPEED-5: the four budgets, at the walk org's size and at 30,000. Planted: the budget line taken out of report() → red.
+  const budgeted = (over) => TEN.report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: 2, DURATION: 0,
+    budgets: [2500, 30000].flatMap(donors => Object.entries(TEN.BUDGETS).map(([name, budget]) => ({ donors, route: name, count: 30, p50: 100, p95: over === name && donors === 30000 ? budget + 212 : budget - 1, max: 900, budget, bad: 0 }))) });
+  const inside = budgeted(null), each = Object.keys(TEN.BUDGETS).map(name => [name, budgeted(name)]);
+  ok("§1 four endpoints have a budget, and a run inside all of them passes", each.length === 4 && inside.pass === true, inside.misses);
+  ok("§1 each one over its budget fails the run, and the miss names it, its size and by how much",
+    each.every(([name, r]) => r.pass === false && r.misses.length === 1 && r.misses[0].startsWith(`${name} at 30,000 donors`) && r.misses[0].includes("212 ms over")), each.map(([, r]) => r.misses));
+
   // §2 the gauge
   const now = testNow();
   const pass = { ok: true, level: "ok", detail: "last run 3h ago · slowest GET /donors p95 640 ms" };

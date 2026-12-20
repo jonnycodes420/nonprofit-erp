@@ -82,6 +82,11 @@ async function seed() {
     catch (e) { if (e.code !== "40P01" || i >= 5) throw e; console.log(`  ANALYZE deadlocked with a background index build; trying again (${i})`); await new Promise(r => setTimeout(r, 2000 * i)); }
   }
   console.log(await cleanPages(pool));
+  // SPEED-5: the run measures an org as it stands, not the minute after 300,000 rows landed at once. Postgres's own vacuum
+  // marks the pages clean (gifts at 2% new, list5Indexes.js); this waits for it, up to three minutes, and says what it saw.
+  const t1 = Date.now();
+  while (Date.now() - t1 < 180000 && !(await mostlyClean(pool))) await new Promise(r => setTimeout(r, 5000));
+  console.log(`${await cleanPages(pool)} (${Math.round((Date.now() - t1) / 1000)} s waiting for Postgres's own vacuum)`);
   console.log(`seeded ${ORGS.length} orgs in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   await pool.end();
 }
@@ -90,6 +95,10 @@ async function seed() {
 async function cleanPages(pool) {
   const { rows } = await pool.query(`SELECT relname, relpages, relallvisible FROM pg_class WHERE relname IN ('gifts', 'donors') AND relkind = 'r' ORDER BY 1`);
   return "pages marked clean: " + rows.map(r => `${r.relname} ${r.relallvisible} of ${r.relpages}`).join(", ");
+}
+async function mostlyClean(pool) {
+  const { rows } = await pool.query(`SELECT bool_and(relallvisible >= 0.9 * relpages) AS ok FROM pg_class WHERE relname IN ('gifts', 'donors') AND relkind = 'r'`);
+  return rows[0].ok === true;
 }
 // What seedOrg leaves out: journeys (a cultivation plan with three steps for
 // one person in twenty), and the stored scores and rhythm every list reads.

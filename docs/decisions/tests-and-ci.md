@@ -309,6 +309,23 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
   yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a
   refused entry is itself red. Fix the suite and delete its line; never move a date to keep one.
+- **Four endpoints have a time budget, and the nightly load run fails when one goes over (SPEED-5).** p95, at
+  2,500 people with 10,000 gifts (the walk org's size) and at 30,000 people, each size judged on its own:
+
+  | Endpoint | Budget |
+  |---|---|
+  | `POST /donors/:id/gifts` | 800 ms |
+  | `GET /donors` (the list as the screen first asks for it) | 800 ms |
+  | `GET /donors/counts` | 500 ms |
+  | `GET /reports/by-group` | 500 ms |
+
+  The numbers live in one place, `BUDGETS` in `scripts/load/ten-orgs.js`. Before the twenty users start, the run saves a
+  gift and then asks for the other three, so a stored answer never hides the cost of working it out. A miss names the
+  endpoint, the size and how many ms over. `node scripts/load/ten-orgs.js budgets` runs that part alone, in under a
+  minute, against the local stack. Raising a budget is a decision, not a fix: say why in the PR.
+- **A column the counting rule reads goes in the index the totals read (SPEED-5).** FIX-66 made every total read two more
+  gift columns and the index (`gifts_person_counts`, at the time `gifts_person_money`) held neither, so every org-wide sum went
+  back to the gift rows and the next load night was red. `tests/list5-fast-list.test.js` §0 fails when they part.
 - **A red load night opens an issue labelled `load` (SIGNAL-1),** with the run's link and the
   failed steps. Its cause is written on the issue before it closes.
 - **A run never removes a lock it does not own (FIX-58).** Every lock goes through
@@ -490,7 +507,7 @@ Full before/after + break-glass: `audit/deploy-rewire.md`. The shape:
     then builds `list5`/`scale4` indexes with `CREATE INDEX CONCURRENTLY`, which holds gifts' SHARE UPDATE EXCLUSIVE lock and
     waits for every older snapshot. A whole-database `ANALYZE` (insights2-off-request's seed), `ALTER TABLE … SET` or
     `TRUNCATE` that holds a snapshot and then reaches gifts waits for the build, which waits for it: a deadlock (pg.log,
-    16 Dec, `ANALYZE gifts` vs `gifts_person_money`). Call `tests/lib/bootIndexes.js` `untilBootIndexes` first.
+    16 Dec, `ANALYZE gifts` vs `gifts_person_money`, now `gifts_person_counts`). Call `tests/lib/bootIndexes.js` `untilBootIndexes` first.
   - **A timing bar on a shared laptop says when the machine, not the code, is slow.** insights2 §5's 1,000 ms read
     1,053 to 2,190 ms on the branch at a load of 24 on 10 cores. A bar measured beside a unit (one group's count) did not
     separate the branch from main's shape under that load, so locally a machine busier than its cores gets CI's guard
