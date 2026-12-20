@@ -7,6 +7,7 @@
 //   gift_refund_facts        a refund or a lost dispute Stripe reported, which takes money off the gift row or deletes it and
 //                            leaves no row of its own. Won back, it is marked reversed, never deleted
 //   processor_payouts        a payout as Stripe states it: what reached the bank, and the lines behind it
+// The two Stripe's own events write go with their org: nobody reads them without it.
 // Additive only; no row is written here.
 "use strict";
 async function run(pool) {
@@ -42,7 +43,7 @@ async function run(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS gift_refund_facts (
       id TEXT PRIMARY KEY,
-      org_id TEXT NOT NULL REFERENCES orgs(id),
+      org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       gift_id TEXT NOT NULL,
       stripe_payment_id TEXT,
       cents INTEGER NOT NULL CHECK (cents > 0),
@@ -56,7 +57,7 @@ async function run(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS processor_payouts (
       id TEXT PRIMARY KEY,
-      org_id TEXT NOT NULL REFERENCES orgs(id),
+      org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       provider TEXT NOT NULL DEFAULT 'stripe',
       payout_ref TEXT NOT NULL,
       amount_cents BIGINT NOT NULL,
