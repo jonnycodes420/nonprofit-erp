@@ -10,15 +10,17 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 export function ReengageChange({ hidden = false, onSelectDonor = null }) {
   const [c, setC] = useState(null);
+  const liveRev = useLiveRev("donors.reengage-change", ["gift", "person"]);
   useEffect(() => {
     if (hidden) return undefined;
     let live = true;
     apiFetch("/donors/reengage-change").then(r => { if (live) setC(r || null); }).catch(() => { if (live) setC(null); });
     return () => { live = false; };
-  }, [hidden]);
+  }, [hidden, liveRev]);
   if (hidden || !c) return null;
   const sentence = c.sentence || "Steward keeps who is on Re-engage each day; tomorrow this says who moved since today, and why.";
   const named = (c.moves || []).filter(m => m.id && m.name).slice(0, 5);

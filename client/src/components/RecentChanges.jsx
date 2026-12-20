@@ -15,6 +15,7 @@ import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { sessionOffers, markUndone, announceUndone } from "../lib/recentUndo";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" };
 
@@ -56,6 +57,7 @@ export function RecentChangesPanel({ onClose }) {
     })
     .catch(e => { setRows([]); setErr(errorMessage(e, "Recent changes did not load.")); });
   useEffect(() => { load(); }, []);
+  useLive("recent-changes.list", ["person", "gift", "pledge", "task", "note", "group", "event", "volunteer"], load);
 
   const undo = async row => {
     if (busy) return;

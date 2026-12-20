@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { T, Card, SectionLabel } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 const btn = (primary) => ({ background: primary ? T.green : "transparent", color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
   borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" });
@@ -18,7 +19,8 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
   const [done, setDone] = useState(null);
   const [err, setErr] = useState("");
   const [near, setNear] = useState([]);
-  useEffect(() => { apiFetch("/finance/funds/near-duplicates").then(r => setNear(r.groups || [])).catch(() => setNear([])); }, [funds]);
+  const liveRev = useLiveRev("finance.fund-twins", ["fund", "gift", "pledge"]);
+  useEffect(() => { apiFetch("/finance/funds/near-duplicates").then(r => setNear(r.groups || [])).catch(() => setNear([])); }, [funds, liveRev]);
   if (isReadOnly || live.length < 2) return null;
   const body = () => JSON.stringify({ keeperId: keeper, mergeIds: merge });
   const look = (k = keeper, m = merge) => { setErr(""); setDone(null); apiFetch("/finance/funds/merge/preview", { method: "POST", body: JSON.stringify({ keeperId: k, mergeIds: m }) }).then(setPreview).catch(e => setErr(errorMessage(e))); };

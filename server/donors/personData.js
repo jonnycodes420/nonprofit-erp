@@ -50,6 +50,8 @@ const DELETE_BY_DONOR = ["interactions", "threads", "thank_you_drafts", "milesto
   "tribute_notices", "opportunities", "planned_gifts", "portfolio_members", "care_plans", "donor_designations", "cultivation_plans", "reconnect_sends",
   "sequence_enrollments", "sequence_sends", "gift_duplicate_questions", "import_merges", "donor_account_links",
   "portal_audit_log",
+  // FIX-71 item 6: an erased person's old addresses stayed here; field history's own comment said they went.
+  "donor_address_history",
   // PROSPECT-1 — screening results and a public filing looked up for them.
   "screening_results", "public_filings",
   // SAFE-7 item 5 — what was still waiting to reach them or point at them: a video thank-you and its public link,
@@ -77,6 +79,7 @@ async function exportPerson(orgId, donorId) {
                          LEFT JOIN events e ON e.id=a.event_id WHERE a.org_id=? AND a.donor_id=?`, [orgId, donorId]),
     volunteerHours: await one(`SELECT id, date, hours, note FROM volunteer_shifts WHERE org_id=? AND person_id=?`, [orgId, donorId]),
     customFields: await one(`SELECT field_id, value FROM custom_field_values WHERE org_id=? AND donor_id=?`, [orgId, donorId]),
+    changesToTheRecord: await one(`SELECT created_at, created_by_name, before, after FROM person_changes WHERE org_id=? AND donor_id=? ORDER BY created_at`, [orgId, donorId]),   // FIX-71
     // PROSPECT-1 — what a screening provider returned about them, with the
     // provider and the date, so a request for their data covers it.
     screeningResults: await one(`SELECT provider, screened_on, capacity_low_cents, capacity_high_cents, real_estate_low_cents, real_estate_high_cents,
@@ -168,6 +171,8 @@ async function erasePerson(orgId, donorId, who) {
     // name (the Drift list, the top donors); the writes above already make
     // every one of them unservable, and these take the bytes away too. Each
     // recomputes on its next read.
+    // FIX-71 item 6: what History kept of their old details. After the last write to the record, so nothing follows it in.
+    await step(`DELETE FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     await step(`DELETE FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     // SIGNALS-1: their signals go, and the one that says a person was erased names nobody.
     await require("../core/signals").erasePerson(client, orgId, donorId, who);

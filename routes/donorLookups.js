@@ -78,7 +78,7 @@ app.get("/donors/pick", requireAuth, wrap(async (req, res) => {
     // it is archived, so Record a gift's From box labels one (never hides it).
     if (m === "person") {
       const PM = require("../server/donors/personMatch");
-      const pat = PM.foldedPattern(req.query.q), pm = PM.personMatchSql(pat);
+      const pat = PM.foldedPattern(req.query.q), pm = PM.personMatchSql(pat, req.user.orgId);
       where.push(pm.sql); args.push(...pm.args);
       personOrder = { sql: `ORDER BY (${PM.FOLD("donors.name")} LIKE ? ESCAPE '\\') DESC, total_giving DESC, id`, args: [pat] };
     } else if (m === "name") { where.push("strpos(LOWER(COALESCE(name,'')), ?) > 0"); args.push(q); }

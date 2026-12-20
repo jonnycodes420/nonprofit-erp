@@ -14,6 +14,7 @@ import { errorMessage } from "../lib/domainError";
 import { urlParam } from "../lib/appUrls";
 import { displayDate } from "../../../shared/displayDate";
 import { displayOrgDate } from "../lib/orgDay";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const money = n => `$${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const btn = (primary, disabled) => ({
@@ -67,6 +68,7 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
   const [flash, setFlash] = useState("");
   const load = () => apiFetch("/gift-starts").then(setData).catch(e => setErr(errorMessage(e, "This list could not load.")));
   useEffect(() => { load(); }, []);
+  useLive("fundraising.started", ["gift", "person"], load);
   // SIGNALS-1: a link names one gift in this list ("Card declined" on a timeline): it is brought into view and marked.
   const [named] = useState(() => urlParam("fundraising", "focus"));
   useEffect(() => { const el = data && named && document.getElementById("unfinished-" + named); if (el) el.scrollIntoView({ block: "center" }); }, [data, named]);

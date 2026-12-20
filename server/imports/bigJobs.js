@@ -1,0 +1,118 @@
+// server/imports/bigJobs.js · FIX-71 item 3. A BIG JOB SAYS IT IS RUNNING, HOW FAR IT IS, AND WHEN IT IS DONE.
+//
+// Undoing a 100,000-row import ran 72 minutes and only the Imports screen knew. An import or an undo of more than BIG_ROWS
+// rows is now read here, once, for every place that shows it: the card on Home (GET /home/cards `jobs`, then GET
+// /import-jobs/big while one runs), the line in the bell when it ends (GET /atlas/activity), and one email to the person
+// who started it. The numbers are the job's own (sheet_import_jobs; imports.undo_state); nothing is kept twice.
+//
+// THE ESTIMATE IS WORKED OUT, NOT GUESSED: how long this job has taken for what it has done, over what is left. It is not
+// said until a twentieth of the work and ten seconds are behind it, and then always as "about".
+"use strict";
+const CORE = require("../core/bigJobs");   // the screens ask there; this file answers (registered at the end)
+
+const BIG_ROWS = 10000;
+const SHOWN_HOURS = 24;                 // a finished one stays on Home this long
+const QUIET_MS = 3 * 60 * 1000;         // an import nobody has touched this long died with its server (routes/sheetImport.js STALE_MS)
+const N = x => Number(x || 0).toLocaleString("en-US");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const obj = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
+
+// done, total: of the whole job. from: { at, done } where this attempt began. → whole minutes left, or null
+function minutesLeft({ done, total, from, now = Date.now() }) {
+  const did = done - (from.done || 0), ms = now - new Date(from.at).getTime();
+  if (!(total > 0) || did < total / 20 || ms < 10000 || done > total) return null;
+  return Math.max(0, Math.ceil(((total - done) * (ms / did)) / 60000));
+}
+const leftWords = m => (m == null ? "" : m <= 1 ? "About a minute left at the pace so far." : `About ${N(m)} minutes left at the pace so far.`);
+const took = (a, b) => { const s = Math.max(1, Math.round((new Date(b) - new Date(a)) / 1000)); return s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`; };
+
+function view({ id, kind, file, rows, status, done, total, from, startedAt, endedAt, result, error, who }) {
+  const name = file ? `“${file}”` : "your file", doing = kind === "undo" ? "Undoing" : "Importing";
+  const size = kind === "undo" ? `${N(rows)} records to take back` : `${N(rows)} rows`;
+  const left = status === "running" ? minutesLeft({ done, total, from }) : null;
+  const pct = status === "running" ? (total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0) : status === "done" ? 100 : null;
+  return { id: `${kind}:${id}`, importId: id, kind, file: file || null, rows, status, done, total, percent: pct, minutesLeft: left, startedAt, endedAt: endedAt || null, who: who || null,
+    title: status === "running" ? `${doing} ${name}` : status === "done" ? `Finished ${doing.toLowerCase()} ${name}` : `${doing} ${name} stopped`,
+    sentence: status === "running"
+      ? done >= total && total > 0 ? `${size}. ${kind === "undo" ? "Everything it wrote is taken back" : "Everything is written"}; the last checks are running.`
+        : `${size}, ${pct}% done. ${leftWords(left) || "Steward says how long is left once a little more is done."} You can keep working; the totals settle when it finishes.`
+      : status === "done" ? `${result || (kind === "undo" ? "The import was taken back." : "The file is in.")} It took ${took(startedAt, endedAt)}.`
+      : kind === "undo" ? `${error || "It stopped before it finished."} Press Undo again on the Imports screen to finish it; nothing is removed twice.`
+      : `${error || "The import stopped."} Nothing was written.` };
+}
+
+// Every big import and undo that is running, or ended in the last `hours`. One statement each; both tables are short for an org.
+async function bigJobs(query, orgId, { hours = SHOWN_HOURS } = {}) {
+  const [ins, undos] = await Promise.all([
+    query(`SELECT id, file_name, rows, status, done, total, error, started_at, finished_at, created_by_name, result -> 'body' -> 'headline' ->> 'sentence' AS said,
+                  (updated_at < NOW() - (? * interval '1 millisecond')) AS quiet
+             FROM sheet_import_jobs WHERE org_id = ? AND rows > ? AND (status = 'running' OR finished_at > NOW() - (? * interval '1 hour')) ORDER BY started_at DESC LIMIT 10`, [QUIET_MS, orgId, BIG_ROWS, hours]),
+    query(`SELECT i.id, COALESCE(i.source_filename, i.name) AS file_name, i.undo_state, i.reversed_at, i.reversed_by
+             FROM imports i
+            WHERE i.org_id = ? AND COALESCE((i.undo_state ->> 'size')::int, 0) > ?
+              AND (i.reversed_at IS NULL OR i.reversed_at > NOW() - (? * interval '1 hour')) ORDER BY i.committed_at DESC LIMIT 10`, [orgId, BIG_ROWS, hours]),
+  ]);
+  const out = ins.map(j => view({ id: j.id, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
+    from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at, result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name }));
+  const queue = await CORE.queued(query, undos.map(i => obj(i.undo_state).jobId).filter(Boolean));
+  for (const i of undos) {
+    const st = obj(i.undo_state), o = st.overall || {}, q = queue.get(st.jobId) || {};
+    const status = i.reversed_at && st.status !== "running" ? "done" : st.status === "failed" || q.status === "dead" ? "failed" : "running";
+    const at = st.queuedAt || st.startedAt || i.reversed_at;
+    if (status === "failed" && st.endedAt && Date.now() - new Date(st.endedAt) > hours * 3600e3) continue;
+    out.push(view({ id: i.id, kind: "undo", file: i.file_name, rows: Number(st.size), status, done: Number(o.done) || 0, total: Number(o.total) || 0, from: o.from || { at, done: 0 }, startedAt: at,
+      endedAt: i.reversed_at, result: st.result && st.result.sentence, error: st.error || q.last_error, who: i.reversed_by }));
+  }
+  return out.sort((a, b) => (b.status === "running") - (a.status === "running") || new Date(b.startedAt) - new Date(a.startedAt));
+}
+
+// What the confirm says of the time, from this import's own run: an undo has not taken longer than the import it undoes.
+async function undoTakes(query, orgId, imp) {
+  if (imp.reversed_at || Number(imp.rows_in) <= BIG_ROWS) return "";
+  const [j] = await query("SELECT started_at, finished_at FROM sheet_import_jobs WHERE id = ? AND org_id = ? AND finished_at IS NOT NULL", [imp.id, orgId]);
+  return ` ${j ? `The import took ${took(j.started_at, j.finished_at)}, and taking it back takes about as long or less.` : "Taking back this many rows takes a few minutes."} It runs in the background: Home shows how far it is, and you can keep working.`;
+}
+
+// "import", "undo" or null: what is running for this org right now, of any size (a stored report says why it is a moment old).
+async function runningNow(query, orgId) {
+  const [r] = await query(`SELECT CASE WHEN EXISTS (SELECT 1 FROM sheet_import_jobs WHERE org_id = ? AND status = 'running' AND updated_at > NOW() - interval '3 minutes') THEN 'import'
+      WHEN EXISTS (SELECT 1 FROM imports WHERE org_id = ? AND reversed_at IS NULL AND undo_state ->> 'status' = 'running') THEN 'undo' END AS job`, [orgId, orgId]);
+  return (r && r.job) || null;
+}
+
+// The bell's lines: one for each big job that ended in the last week. They wait on nobody.
+const bellLines = async (query, orgId) => (await bigJobs(query, orgId, { hours: 24 * 7 })).filter(j => j.status !== "running")
+  .map(j => ({ id: "job:" + j.id, kind: "job", by: "Steward", state: "done", waits: false, undoable: false, line: `${j.title}. ${j.sentence}`, at: j.endedAt || j.startedAt, link: { tab: "imports", importId: j.importId } }));
+
+// One email to the person who started it, when it ends. Staff mail: their own org's switches decide, and it goes once per job.
+async function tellStarter({ query, notifyUserOnce, appUrl }, orgId, jobId, userId) {
+  const j = (await bigJobs(query, orgId)).find(x => x.id === jobId && x.status !== "running");
+  if (!j || !userId || String(userId).startsWith("system:")) return { sent: false, reason: "nothing_to_tell" };
+  const { org, user: u } = await CORE.starter(query, orgId, userId);
+  if (!org || !u) return { sent: false, reason: "no_recipient" };
+  return notifyUserOnce({ org, userId: u.id, email: u.email, eventKey: `bigjob:${j.id}:${j.status}`, channel: "import", prefKind: null, subject: j.title,
+    bodyHtml: `<p><strong>${esc(j.title)}.</strong></p><p>${esc(j.sentence)}</p><p><a href="${appUrl}/settings?section=imports&import=${encodeURIComponent(j.importId)}">Open the import</a></p>` });
+}
+
+// An undo's whole progress, from its steps: each step counts on from the ones before it.
+function undoProgress({ size, gifts, put, people, totals }, from) {
+  const parts = { "removing gifts": gifts, "putting back what the file changed": put, "moving the people this file created to the trash": people, "recomputing totals": totals };
+  const order = Object.keys(parts), total = order.reduce((n, k) => n + (parts[k] || 0), 0) || size || 1;
+  let done = 0;
+  return (phase, k = 0) => {
+    const at = order.indexOf(phase);
+    const so = at < 0 ? (phase === "finishing" ? total : done) : order.slice(0, at).reduce((n, p) => n + (parts[p] || 0), 0) + Math.min(k, parts[phase] || 0);
+    done = Math.max(done, so);
+    return { done, total, from };
+  };
+}
+
+function mount(app, { query, requireAuth, wrap }) {
+  app.get("/import-jobs/big", requireAuth, wrap(async (req, res) => res.json({ jobs: await bigJobs(query, req.user.orgId) })));
+}
+
+// An import's file, by its id.
+const fileNames = async (query, orgId, ids) => new Map((ids.length ? await query("SELECT id, name FROM imports WHERE org_id = ? AND id = ANY(?)", [orgId, ids]) : []).map(i => [i.id, i.name]));
+
+CORE.register({ bigJobs, bellLines, runningNow, fileNames });
+module.exports = { runningNow, BIG_ROWS, undoTakes, bigJobs, bellLines, tellStarter, undoProgress, minutesLeft, leftWords, mount };

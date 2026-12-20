@@ -6,7 +6,7 @@ import { Figure } from "../Figure";
 // TRUST-3 item 2: "Ask the N volunteers" opens exactly those N (Volunteers → Reach → Gives and volunteers).
 const ASK_VOLUNTEERS={section:"reach",subtab:"crossover",focus:"volunteer_never_asked"};
 
-export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData }) {
+export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, foldBtn, homeCalm, homePanel, homeData, homeFold, homeRows, isReadOnly, jsNotice, loadThreads, moveLine, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, sampleStatus, setDhNotice, setPlanFor, setThreadAllOpen, setThreadExpanded, setThreadScope, surface, threadAllOpen, threadExpanded, threadList, threadRows, threadScope, threadStat, threadsData }) {
   const planBtn=<button data-testid="home-plan-followup" onClick={()=>setPlanFor({donor:null})} disabled={isReadOnly}
     style={{background:"transparent",border:"1px solid "+T.ink,borderRadius:7,padding:"4px 10px",color:T.ink,fontSize:11,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Plan a follow-up</button>;
   const unfinished=surface==="home"&&threadsData&&threadsData.unfinished;   // FIX-70 item 6
@@ -109,7 +109,7 @@ export function threadSection({ cPad, cardWrap, crossover, dhNotice, foldBtn, ho
                 rail of questions the org's own records can answer. An
                 answer's step lands on this Thread. */}
             {surface==="home"&&<div className="dash-cpad" style={{...cPad,paddingTop:0,paddingBottom:8}}>
-              <PinsIfAny isReadOnly={isReadOnly}/>
+              <PinsIfAny n={pinned} isReadOnly={isReadOnly}/>
             </div>}
             {threadsData&&threadsData.failed&&threadList.length===0&&<OneLineEmpty flush={onPanel} testId="thread-load-failed" line="The Thread could not be loaded just now." detail="Reload the page to try again."/>}
             {threadsData&&!threadsData.failed&&threadList.length===0&&!unfinished&&(

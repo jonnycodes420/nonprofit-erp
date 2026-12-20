@@ -6,7 +6,8 @@
 require("dotenv").config();
 // SPLIT-2 end
 // SPLIT-2 db.js piece 2
-const { Pool } = require("pg");
+const { Pool, Client } = require("pg");
+const CHANGE_ACTOR = require("./changeActor");   // FIX-71: a statement that changes a person names its actor
 // SPLIT-2 end
 // SPLIT-2 db.js piece 3
 const { randomUUID: uuid } = require("crypto");
@@ -30,6 +31,7 @@ const { POOL_MAX, SET_POOL_MAX, APP_NAME, isPoolFull, setPool, querySetwise } = 
 // SPLIT-2 end
 // SPLIT-2 db.js piece 9
 const pool = new Pool({
+  Client: CHANGE_ACTOR.marked(Client),   // FIX-71
   // Default keeps prod behavior (Supabase requires SSL). DB_SSL=disable turns it
   // off for a plain, non-SSL Postgres — the stock image CI uses (BUILD-38 Part 2).
   // REDTEAM-2: with PGSSLROOTCERT_PEM/_PATH set, the server's certificate is checked (server/shared/dbTls.js).
@@ -53,6 +55,8 @@ const pool = new Pool({
   // database's own connection limit allows across every replica and the worker.
   max: POOL_MAX,
 });
+const poolQuery = pool.query.bind(pool);
+pool.query = (q, ...rest) => poolQuery(CHANGE_ACTOR.query(q), ...rest);   // FIX-71: marked before it can wait for a connection
 // SPLIT-2 end
 // SPLIT-2 db.js piece 10
 // LOAD-1: every connection handed out below goes through LIMITS.checkout, so a web request's

@@ -65,20 +65,27 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
   const q = String(req.query.q || "").trim().slice(0, 100);
   const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
   const offset = Math.max(0, Number(req.query.offset) || 0);
-  const like = q ? `%${q.replace(/[%_\\]/g, m => "\\" + m)}%` : null;
-  const where = `d.org_id = ? AND ${IN_TRASH("d")}${like ? " AND (d.name ILIKE ? OR d.email ILIKE ?)" : ""}`;
-  const args = like ? [orgId, like, like] : [orgId];
-  const [{ n }] = await query(`SELECT COUNT(*)::int AS n FROM donors d WHERE ${where}`, args);
-  const all = await require("../../shared/numbers/trash").trashCount(query, orgId);   // INTEGRITY-3: the breakdown reads this too
-  const rows = await query(
-    `SELECT d.id, d.name, d.email, d.deleted_at, ${LEAVES_ON("d")} AS leaves_on,
-            (SELECT COUNT(*) FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id)::int AS gifts,
-            r.id AS trash_id, r.created_by, r.created_by_name, r.row_data
-       FROM donors d
-       LEFT JOIN LATERAL (SELECT * FROM deleted_records x WHERE x.org_id = d.org_id AND x.table_name = 'donors' AND x.record_id = d.id
-                           ORDER BY (x.restored_at IS NULL) DESC, x.created_at DESC LIMIT 1) r ON true
-      WHERE ${where}
-      ORDER BY d.deleted_at DESC, d.name, d.id LIMIT ? OFFSET ?`, [...args, limit, offset]);
+  // FIX-71 item 1: the Trash is searched by the one person rule (personMatch.js), so whoever the list shows is found by any
+  // part of the name, with accents or without, in any order, and by email or phone.
+  const PM = require("./personMatch");
+  const pm = q ? PM.personMatchSql(PM.foldedPattern(q), orgId) : null;
+  const where = `donors.org_id = ? AND ${IN_TRASH("donors")}${q ? ` AND ${PM.PERSON_MATCH_SQL}` : ""}`;   // a constant; what was typed goes in args only
+  const args = pm ? [orgId, ...pm.args] : [orgId];
+  // The page's people first, then what each one's trash row and gifts say, read once for the page. Both were read person by
+  // person through the org's whole trash: 8 seconds for 50 people of 2,300, and 200 ran out of time.
+  const [[{ n }], all, page] = await Promise.all([
+    query(`SELECT COUNT(*)::int AS n FROM donors WHERE ${where}`, args),
+    require("../../shared/numbers/trash").trashCount(query, orgId),   // INTEGRITY-3: the breakdown reads this too
+    query(`SELECT donors.id, donors.name, donors.email, donors.deleted_at, ${LEAVES_ON("donors")} AS leaves_on FROM donors
+            WHERE ${where} ORDER BY donors.deleted_at DESC, donors.name, donors.id LIMIT ? OFFSET ?`, [...args, limit, offset])]);
+  const ids = page.map(d => d.id);
+  const [held, stones] = ids.length ? await Promise.all([
+    query("SELECT donor_id, COUNT(*)::int AS gifts FROM gifts WHERE org_id = ? AND donor_id = ANY(?::text[]) GROUP BY donor_id", [orgId, ids]),
+    query(`SELECT DISTINCT ON (record_id) record_id, id AS trash_id, created_by, created_by_name, row_data FROM deleted_records
+            WHERE org_id = ? AND table_name = 'donors' AND record_id = ANY(?::text[])
+            ORDER BY record_id, (restored_at IS NULL) DESC, created_at DESC`, [orgId, ids])]) : [[], []];
+  const giftsOf = new Map(held.map(h => [h.donor_id, h.gifts])), stoneOf = new Map(stones.map(x => [x.record_id, x]));
+  const rows = page.map(d => ({ ...d, gifts: giftsOf.get(d.id) || 0, ...(stoneOf.get(d.id) || { trash_id: null, created_by: null, created_by_name: null, row_data: null }) }));
   const tz = await orgTzName(orgId);
   const back = await require("./restoreWords").comesBack(query, orgId, rows, tz);   // IMPORT-14
   const importIds = [...new Set(rows.map(r => { const x = r.row_data ? (typeof r.row_data === "string" ? JSON.parse(r.row_data) : r.row_data) : {}; return (x.__why && x.__why.importId) || x.__importUndo; }).filter(Boolean))];

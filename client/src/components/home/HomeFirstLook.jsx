@@ -44,6 +44,7 @@ export function homeHead({ scoped, onMovesSettled, onWeekData, agentDaily, cance
       {surface==="home"&&!editMode&&(
         <div style={{padding:0,marginTop:6}}>
           {setupFirst&&<div style={{marginBottom:18}}>{setupFirst}</div>}
+          <div id="home-big-jobs"/>{/* FIX-71: a big import or undo shows here, above the five (home/BigJobs.jsx) */}
           {/* HOME-7: this week's five; the moves deck is its See all */}
           <Suspense fallback={MOVES_WAIT}><HomeWeekView onNavigate={onNavigate} isReadOnly={isReadOnly} noDonors={noDonorsYet} importAbove={!!setupFirst} onSettled={onMovesSettled} onData={onWeekData}
             sample={sampleStatus&&!sampleStatus.hasSampleData&&!isReadOnly}/></Suspense>

@@ -14,6 +14,7 @@ import RecordGiftDialog from "./gifts/RecordGiftDialog";   // GIFTS-1: a payment
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ""; };
@@ -29,6 +30,7 @@ export function GrantChecklist({ grantId, isReadOnly }) {
   const [msg, setMsg] = useState("");
   const load = () => apiFetch(`/grants/${grantId}/checklist`).then(setD).catch(e => setMsg(errorMessage(e, "The checklist did not load.")));
   useEffect(() => { load(); }, [grantId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("grant.checklist", ["grant", "task"], load);
   const put = (id, body) => apiFetch(`/grants/checklist/${id}`, { method: "PUT", body: JSON.stringify(body) });
   const add = async () => {
     setMsg("");

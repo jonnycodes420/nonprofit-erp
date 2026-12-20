@@ -13,6 +13,8 @@
 //   §7 a person erased is erased from the rows the sheet keeps.
 //   §8 an import is in one move only, and undoing one after signing shows.
 //   §9 an import from before its rows were kept, with gifts deleted since, names them as changed.
+//   §10 FIX-71: a report that says less than the files hold: Not explained is never more than the difference, the line that
+//      can't foot is named, and the sheet is not signed.
 //
 // RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
 // the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
@@ -211,14 +213,40 @@ async function types1() {
   ok("§8 … and what is left still adds up", after.sections.flatMap(x => x.lines).every(l => !l.unexplained) && lineOf(after, "total").diff === lineOf(after, "total").reasons.reduce((n, r) => n + r.value, 0), lineOf(after, "total"));
 }
 
+// FIX-71 item 5 (fleet: a DonorPerfect sheet read "Not explained $6,372,395.31" on a difference of +$2,192,856.78).
+async function contradicts({ O, mig, f }) {
+  const sums = l => l.reasons.reduce((n, r) => n + r.value, 0);
+  const brief = Sheet.foot({ diff: 219285678, gap: 637239531, parts: [{ key: "aside", value: -400000000 }, { key: "dup", value: -17953853 }] });
+  ok("§10 the fleet's own numbers: Not explained is the difference, not three times it, and the line is called wrong", brief.unexplained === 219285678 && !brief.reasons.length && brief.wrong === "contradicts", brief);
+  const some = Sheet.foot({ diff: 1000, gap: 5000, parts: [{ key: "changed", value: 1000 }, { key: "dup", value: -5000 }] });
+  ok("§10 a part that makes the difference is still named when the rest can't be", some.reasons.length === 1 && some.unexplained === 0 && some.wrong === null, some);
+  for (let i = 0; i < 3000; i++) {   // any parts at all: they foot, and Not explained is never more than the difference
+    const n = () => Math.round((Math.random() - 0.5) * 1e6), parts = [1, 2, 3].map(k => ({ key: "p" + k, value: n() })), gap = i % 3 ? n() : 0, diff = parts.reduce((t, x) => t + x.value, 0) + gap, f = Sheet.foot({ diff, gap, parts });
+    if (f.reasons.reduce((t, x) => t + x.value, 0) + f.unexplained !== diff || Math.abs(f.unexplained) > Math.abs(diff)) { ok("§10 every line foots, whatever its parts", false, { diff, gap, parts, f }); return; }
+  }
+  ok("§10 every line foots, whatever its parts (3,000 made up)", true);
+  const at = `/migrations/${mig}`, now = lineOf((await api("GET", at, O.a)).body, "total").steward, less = now - 50000;
+  const text = f.reports.summary.text.replace(/(Grand Total,[^,]+,[^,]+),.*/, `$1,${(less / 100).toFixed(2)}`);   // its own years, a smaller total
+  await addReports(O, mig, { reports: { summary: { fileName: "Short Giving Summary.csv", text } } });
+  const s = (await api("GET", at, O.a)).body, t = lineOf(s, "total"), lines = s.sections.flatMap(x => x.lines).filter(l => l.diff != null);
+  ok("§10 on a real sheet Steward holds $500 more, and Not explained is at most that", t.diff === 50000 && Math.abs(t.unexplained) <= 50000, t);
+  ok("§10 … every line foots and none is more unexplained than its difference", lines.every(l => sums(l) + l.unexplained === l.diff && Math.abs(l.unexplained) <= Math.abs(l.diff)), lines.filter(l => Math.abs(l.unexplained) > Math.abs(l.diff)));
+  ok("§10 … the line says why it can't be right", /Your files hold \$[\d,.]+ more here than .+ says/.test(t.wrong || ""), t.wrong);
+  const sign = await api("POST", at + "/sign", O.a, { name: "Odessa Fennimore", title: "Executive Director", stateKey: s.stateKey });
+  ok("§10 … and it is not signed: the answer names the line", /^This sheet can't be signed yet: Total giving doesn't add up/.test(s.signBlocked || "") && sign.status === 409 && sign.body.message === s.signBlocked, [s.signBlocked, sign.status, sign.body]);
+  const open = await rowsOf(O, t.sources.reason.unexplained);
+  ok("§10 … Not explained still opens, at its own amount", Math.round(open.body.rows.reduce((n, r) => n + Number(r.amount), 0) * 100) === t.unexplained, open.body.rows);
+}
+
 (async () => {
   R = await import("../shared/sheetRead.js");
   ok("every reason has a name", Object.values(Sheet.GROUPS).every(Boolean));
   const dp = await system("donorPerfect");
-  await system("bloomerang");
+  const bl = await system("bloomerang");
   await signing(dp);
   await erased(dp);
   await before();
+  await contradicts(bl);
   await types1();
   summary();
   await closeDb(); process.exit(process.exitCode || 0);

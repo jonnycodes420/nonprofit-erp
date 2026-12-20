@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 // ── FIX-1 D — STAFF AND BOARD, under Organization ─────────────────────────
 // They are people on the one list (a person record with the Staff and board
@@ -11,13 +12,14 @@ import { T, SectionLabel } from "../shared";
 export function StaffBoardList({onNavigate}){
   const [people,setPeople]=useState(null);
   const [err,setErr]=useState("");
+  const liveRev = useLiveRev("settings.staff-board", ["person"]);
   useEffect(()=>{
     let gone=false;
     apiFetch("/people?role=staff_board")
       .then(r=>{if(!gone)setPeople(r.people||[]);})
       .catch(e=>{if(!gone){setErr(errorMessage(e,"Could not load staff and board"));setPeople([]);}});
     return()=>{gone=true;};
-  },[]);
+  },[liveRev]);
   return (
     <div data-testid="staff-board" style={{marginTop:16,background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
       <SectionLabel>Staff and board</SectionLabel>

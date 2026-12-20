@@ -64,7 +64,10 @@ export function isGiftIdHeader(header) {
 // way to reach anyone on the row, is the list's own count, never a person.
 export function isTotalPersonRow({ nameText, contact = [] }) {
   const t = s(nameText);
-  if (!t || contact.some(v => s(v))) return false;
+  // FIX-71: a count in the phone column ("Grand total", 3) is no way to reach anyone; an email, a phone or a street is
+  const reaches = v => /@/.test(s(v)) || s(v).replace(/\D/g, "").length >= 7 || /[a-z]{2}/i.test(s(v));
+  if (!t || contact.some(reaches)) return false;
+  if (/^all\s+(donors?|people|contacts?|records?|households?|members?)\s*:?\s*\d*$/i.test(t)) return true;
   return isTotalLabel(t) || (/^(grand\s+)?totals?\b/i.test(t) && /[:\d]/.test(t) && t.split(/\s+/).length <= 4);
 }
 

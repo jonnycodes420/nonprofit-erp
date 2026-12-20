@@ -9,11 +9,13 @@ import { T, fmtFull } from "./shared";
 import { DonorLink } from "./RecordLink";
 import { driftCounts, driftBadgeLabel, EARLY_SIGNS_HEADING, EARLY_SIGNS_MEANING } from "../../../shared/driftWords";
 import { countLabel } from "../../../shared/countWords.js";
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 export function DriftList({ onSelectDonor, onBack }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(false);
-  useEffect(() => { apiFetch("/drift?all=1&includeMedium=1").then(setD).catch(() => setErr(true)); }, []);
+  const liveRev = useLiveRev("drift.list", ["gift", "person"]);
+  useEffect(() => { apiFetch("/drift?all=1&includeMedium=1").then(setD).catch(() => setErr(true)); }, [liveRev]);
   const c = driftCounts(d);
   const rows = (d && d.list) || [];
   const high = rows.filter(r => r.confidence !== "medium"), early = rows.filter(r => r.confidence === "medium");

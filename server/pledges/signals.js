@@ -37,4 +37,5 @@ require("../core/giftsGone").register({
   kind: "pledges",
   pointing: async (q, orgId, ids) => (await q("SELECT id FROM pledges WHERE org_id=? AND fulfilled_gift_id = ANY(?::text[])", [orgId, ids])).map(p => p.id),
   letGo: (x, orgId, ids) => x("UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE org_id=$1 AND fulfilled_gift_id = ANY($2::text[])", [orgId, ids]),
+  afterGone: (x, orgId, ids) => require("./afterUndo").recalcPledges(x, orgId, ids),   // FIX-71
 });

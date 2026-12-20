@@ -7,8 +7,13 @@
 // (homeGrid.js): on a phone the greeting, the five, the panel, the two cards,
 // then the rail. Dashboard.jsx calls these from where it drew the old stack.
 import { HomePanel, HomeBottomRow } from "./HomePanel";
+import { lazy, Suspense } from "react";
+import { retryImport } from "../../lib/lazyRetry";
 import { MajorPlanned, RailCards } from "./HomeCards";
 export { default as HomeHero } from "./HomeHero";   // COMMS-4: the photo at the top, outside the grid
+
+// FIX-71: a big import or undo, its progress and its end. Most days there is none, and its code never loads.
+const BigJobs = lazy(() => retryImport(() => import("./BigJobs")));
 
 // "See all" on the Planned card opens the four-tab deck (home/WeekFive.jsx listens) at its Planned tab.
 const openDeck = tab => {
@@ -31,6 +36,7 @@ export function homeWork({ threadSection, setPlanFor, auth, today, threadList, t
   };
   return (
     <div data-testid="home-week" style={{ display: "flex", flexDirection: "column", gap: "var(--h-4, 24px)" }}>
+      {cards && cards.jobs && cards.jobs.length > 0 && <Suspense fallback={null}><BigJobs first={cards.jobs} onNavigate={onNavigate} /></Suspense>}
       <HomePanel userId={auth && auth.user && auth.user.id} today={today} threads={threadList} threadOpen={threadsData && !threadsData.failed ? (threadStat && threadStat.open) || 0 : null}
         threadNode={threadSection} finishRow={finishRow} onSeeThread={seeThread} onPlan={setPlanFor ? () => setPlanFor({ donor: null }) : null} cards={cards} drift={drift} thankYouDrafts={thankYouSection} onNavigate={onNavigate} openProfile={openProfile} isReadOnly={isReadOnly} />
       <MajorPlanned cards={cards} planned={weekData ? weekData.planned : null} onNavigate={onNavigate} openProfile={openProfile} onSeePlanned={() => openDeck("planned")} />

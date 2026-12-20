@@ -10,6 +10,7 @@ import { Figure } from "./Figure";
 import { QrCodeBlock, EmbedCodeBlock } from "./ShareBlocks";
 import { errorMessage } from "../lib/domainError";
 import { QUESTION_TYPES, CHOICE_TYPES, privacySentence } from "../../../shared/surveyShape.js";
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "16px 18px" };
@@ -172,7 +173,8 @@ function SurveyBuilder({ initial, orgName, onClose, onSaved }) {
 
 function SurveyResults({ id, onBack }) {
   const [d, setD] = useState(null);
-  useEffect(() => { apiFetch(`/surveys/${id}/results`).then(setD).catch(() => setD(false)); }, [id]);
+  const liveRev = useLiveRev("surveys.results", ["note"]);
+  useEffect(() => { apiFetch(`/surveys/${id}/results`).then(setD).catch(() => setD(false)); }, [id, liveRev]);
   const exportCsv = () => downloadFile(`/surveys/${id}/export.csv`, `${(d && d.survey.slug) || "survey"}-responses.csv`);
   if (d === null) return <div style={{ padding: 40, textAlign: "center" }}><Spin /></div>;
   if (!d) return <div style={card}>These results could not be loaded. <button style={quiet} onClick={onBack}>Back</button></div>;

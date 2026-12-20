@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 const STAGE_LABEL = { prospect: "Prospect", qualify: "Qualify", cultivate: "Cultivate", solicit: "Solicit", steward: "Ongoing care" };
 const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.white, cursor: "pointer", fontFamily: "inherit" };
@@ -17,7 +18,8 @@ export function StageTopDonors({ isReadOnly, onDone, onClose }) {
   const [pick, setPick] = useState({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  useEffect(() => { apiFetch("/pipeline/stage-top").then(setD).catch(e => setMsg(errorMessage(e, "Your top donors did not load."))); }, []);
+  const liveRev = useLiveRev("major-gifts.stage-top", ["person", "gift"]);
+  useEffect(() => { apiFetch("/pipeline/stage-top").then(setD).catch(e => setMsg(errorMessage(e, "Your top donors did not load."))); }, [liveRev]);
   const chosen = Object.values(pick).filter(Boolean).length;
   const save = async () => {
     setBusy(true); setMsg("");

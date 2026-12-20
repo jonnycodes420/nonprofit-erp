@@ -46,6 +46,7 @@ function SpendPanel({ grantId, isReadOnly, onChanged }) {
   const load = () => apiFetch(`/grants/${grantId}/restricted`).then(setD)
     .catch(e => { setD({ spend: [] }); setMsg(errorMessage(e, "The spending could not be loaded.")); });
   useEffect(() => { load(); }, [grantId]);
+  useLive("grant.restricted", ["grant", "fund"], load);
   const add = async () => {
     if (!amountsOk(form.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");

@@ -17,7 +17,6 @@
     "server/memberships/memberList.js": 1,
     "server/memberships/routes.js": 1,
     "server/onboard/weekNotes.js": 1,
-    "server/outreach/thanks.js": 1,
     "server/removal/removal.js": 2,
     "server/tasks/dupThanks.js": 1,
     "server/tasks/routes.js": 2,

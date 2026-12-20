@@ -38,9 +38,10 @@ const stats = { stale: 0, waitedFresh: 0, asked: 0 };
 const pause = ms => new Promise(r => setTimeout(r, ms).unref());
 
 // The note a stale answer carries, at the front of its JSON object.
-function withNote(body, row) {
-  const note = { stale: true, refreshing: true, computedAt: new Date(row.computed_at).toISOString(),
-    sentence: "These figures are being brought up to date; something changed since they were worked out." };
+function withNote(body, row, job = null) {
+  const note = { stale: true, refreshing: true, computedAt: new Date(row.computed_at).toISOString(), ...(job ? { job } : {}),
+    sentence: job ? `An ${job === "undo" ? "import is being taken back" : "import is running"}, so these figures are from before it. They come up to date on their own when it finishes.`
+      : "These figures are being brought up to date; something changed since they were worked out." };
   const b = String(body).trim();
   if (b[0] !== "{") return b;
   return `{"storedAnswer":${JSON.stringify(note)}` + (b === "{}" ? "}" : "," + b.slice(1));
@@ -66,7 +67,10 @@ async function serve({ req, res, orgId, key, today }) {
     }
   }
   stats.stale++;
-  return send(withNote(row.body, row), "stale");
+  // FIX-71: every batch of a big import makes the stored answer old again, so the note stood for the whole import and said
+  // only "something changed". While one runs (or is being undone) it says that.
+  const busy = await require("../core/bigJobs").runningNow(query, orgId);
+  return send(withNote(row.body, row, busy), "stale");
 }
 
 module.exports = { serve, withNote, stats, QUICK_MS, WAIT_FRESH_MS };

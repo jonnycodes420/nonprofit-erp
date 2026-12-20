@@ -442,15 +442,15 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     // POOL-2 item 3: a stored answer said to be stale is being refreshed in the background; it is
     // asked for again, quietly, every few seconds (five times at most) until the new one is in.
     let timer = null;
-    function again(n) {
-      if (n > 5) return;
-      timer = setTimeout(() => apiFetch(url).then(d => { if (dead) return; setData({ key: active, params: paramsStr, d }); if (d && d.storedAnswer && d.storedAnswer.stale) again(n + 1); }).catch(() => {}), 3000);
+    function again(n, job) {
+      if (n > 5 && !job) return;   // FIX-71: while an import runs it keeps asking, more slowly, until the import is done
+      timer = setTimeout(() => apiFetch(url).then(d => { if (dead) return; setData({ key: active, params: paramsStr, d }); if (d && d.storedAnswer && d.storedAnswer.stale) again(n + 1, d.storedAnswer.job); }).catch(() => {}), job ? 15000 : 3000);
     }
     apiFetch(url)
       // Tag the payload with the report key it belongs to — between
       // switching reports and the effect firing there's one render where
       // `data` still holds the previous report's shape.
-      .then(d => { if (!dead) { setData({ key: active, params: paramsStr, d }); setLoading(false); } if (!dead && d && d.storedAnswer && d.storedAnswer.stale) again(1); })
+      .then(d => { if (!dead) { setData({ key: active, params: paramsStr, d }); setLoading(false); } if (!dead && d && d.storedAnswer && d.storedAnswer.stale) again(1, d.storedAnswer.job); })
       .catch(e => { if (!dead) { setErr(e.message); setLoading(false); } });
     return () => { dead = true; clearTimeout(timer); };
   }, [active, isTab, paramsStr, customIncomplete, presetPending]);
@@ -952,7 +952,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                 : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
                   message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
               : d ? <>
-                  {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>Updating: these figures are from {new Date(d.storedAnswer.computedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, and something has changed since. The new ones appear here in a moment.</div>}
+                  {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{d.storedAnswer.job ? d.storedAnswer.sentence : <>Updating: these figures are from {new Date(d.storedAnswer.computedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, and something has changed since. The new ones appear here in a moment.</>}</div>}
                   {narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.bg2}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}

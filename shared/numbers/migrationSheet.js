@@ -5,12 +5,19 @@
 //
 //   each file row says what the OLD number holds because of it (oldPart) and what STEWARD holds because of it (nowPart);
 //   a row where the two differ is a difference, under its one name (groupOf);
-//   Not explained = everything oldPart accounts for − the number her old system printed.
+//   Not explained = the difference − every part named under it, worked out in one place (foot, below).
 //
 // FIX-65: every difference reads In Steward minus your file (+ means Steward holds more), the line's, each part's
 // (nowPart − oldPart) and Not explained's alike. So Steward − old = the named parts + Not explained, always, and a part
 // left out moves Not explained by exactly its amount. Not explained is a line of its own: it is never hidden and never
 // set to zero.
+//
+// FIX-71 item 5. A PART IS NAMED ONLY WHEN IT CAN BE PART OF THE DIFFERENCE. A part comes from her files' rows, and her old
+// system's number can hold less than her files do (a report for fewer years, or one that left out what was set aside). The
+// parts then pulled the other way: one sheet said $6,372,395.31 was not explained on a difference of $2,192,856.78. A
+// part that takes the line away from its difference is not a reason for it, so it is not named, and Not explained is
+// never more than the difference. When parts are left out and something is still not explained, her number and her files
+// contradict each other: the line says so (`wrong`) and the sheet can't be signed until it is settled.
 //
 // The old number is her old system's own report when there is one ("report"), or the export file's own rows ("file").
 // A report and an export do not count the same things, and most reports do not say what they count. COUNTS is what a
@@ -184,16 +191,28 @@ function cellsOf(rows, { counts, span, dim, key }) {
   return out;
 }
 
+// The parts of one difference, footed: { reasons, unexplained, wrong }. `gap` is how much more her files hold than the number
+// printed. diff = Σ reasons + unexplained, and |unexplained| <= |diff|, always. `fileSide`: the old number is the files' own
+// total, so any gap at all is Steward's rows not adding up to it.
+function foot({ diff, parts, gap, fileSide = false }) {
+  const sum = list => list.reduce((n, r) => n + r.value, 0), all = parts.filter(r => r.value);
+  if (fileSide && gap) return { reasons: [], unexplained: diff, wrong: "rows" };
+  if (Math.abs(diff - sum(all)) <= Math.abs(diff)) return { reasons: all, unexplained: diff - sum(all), wrong: null };
+  const toward = all.filter(r => Math.sign(r.value) === Math.sign(diff)), left = diff - sum(toward);
+  if (Math.abs(left) <= Math.abs(diff) && Math.sign(left) !== -Math.sign(diff)) return { reasons: toward, unexplained: left, wrong: left ? "contradicts" : null };
+  return { reasons: [], unexplained: diff, wrong: diff ? "contradicts" : null };
+}
+
 // One line of the sheet. `printed` is the old number (null: the old side doesn't print one).
-function lineOf({ key, label, kind, printed, cells, note }) {
+function lineOf({ key, label, kind, printed, cells, note, fileSide }) {
   const f = kind === "money" ? "cents" : "n", sum = side => cells.reduce((t, c) => t + (c[side] ? c[side][f] : 0), 0);
   const steward = sum("now"), accounted = sum("old");
-  if (printed == null) return { key, label, kind, old: null, steward, diff: null, reasons: [], unexplained: 0, ...(note ? { note } : {}) };
+  if (printed == null) return { key, label, kind, old: null, steward, diff: null, reasons: [], unexplained: 0, gap: 0, wrong: null, ...(note ? { note } : {}) };
   const by = new Map();
   for (const c of cells) { const d = (c.now ? c.now[f] : 0) - (c.old ? c.old[f] : 0); if (d) { const [g] = groupOf(c.r); by.set(g, (by.get(g) || 0) + d); } }
-  const unexplained = accounted - printed;
-  const reasons = [...by].filter(([g, v]) => v || cells.some(c => groupOf(c.r)[0] === g)).map(([g, v]) => ({ key: g, label: GROUPS[g], value: v })).sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
-  return { key, label, kind, old: printed, steward, diff: steward - printed, reasons: reasons.filter(x => x.value), unexplained, ...(note ? { note } : {}) };
+  const gap = accounted - printed;
+  const parts = [...by].map(([g, v]) => ({ key: g, label: GROUPS[g], value: v })).sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+  return { key, label, kind, old: printed, steward, diff: steward - printed, gap, ...foot({ diff: steward - printed, parts, gap, fileSide }), ...(note ? { note } : {}) };
 }
 
 // The donors line counts people, so its parts are people: an old record with nothing counted in Steward, two old records
@@ -223,4 +242,4 @@ const oldCents = cells => cells.reduce((n, c) => n + (c.old ? c.old.cents : 0), 
 const oldGifts = rows => rows.reduce((n, r) => { const o = oldPart(r, null); return n + (o ? o.n : 0); }, 0);
 const fileCents = runs => runs.reduce((n, r) => n + r.moneyCents, 0);
 
-module.exports = { oldCents, oldGifts, fileCents, GROUPS, ORDER, COUNTS, countsOf, rowsOf, oldPart, nowPart, groupOf, dimsOf, cellsOf, lineOf, donorCells, hash, nameKey };
+module.exports = { oldCents, oldGifts, fileCents, GROUPS, ORDER, COUNTS, countsOf, rowsOf, oldPart, nowPart, groupOf, dimsOf, cellsOf, foot, lineOf, donorCells, hash, nameKey };

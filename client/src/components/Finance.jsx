@@ -397,13 +397,14 @@ const PAYOUT_STATUS = { paid:IN, in_transit:T.gold, pending:T.gold, canceled:OUT
 const fmtDate = (iso, year) => iso ? ((year ? displayDate(iso) : displayDateShort(iso, new Date())) || "Not set") : "Not set";
 const useStripeSummary = () => {
   const [s, setS] = useState(null);
+  const liveRev = useLiveRev("finance.stripe-summary", ["gift"]);
   useEffect(() => {
     let alive = true;
     apiFetch("/finance/stripe-summary")
       .then(r => { if (alive) setS(r); })
       .catch(() => { if (alive) setS({ connected:false }); });
     return () => { alive = false; };
-  }, []);
+  }, [liveRev]);
   return s;
 };
 
@@ -755,6 +756,7 @@ function MonthCloseChecklist({ month }) {
     apiFetch(`/finance/month-close?month=${month}`).then(r => { if (alive) setD(r); }).catch(() => {});
     return () => { alive = false; };
   }, [month]);
+  useLive("finance.month-close", ["gift", "fund"], () => apiFetch(`/finance/month-close?month=${month}`).then(setD).catch(() => {}));
   if (!d) return null;
   return (
     <Card>

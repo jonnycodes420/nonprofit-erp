@@ -992,7 +992,7 @@
     "h": "What you see",
     "p": [
      "A table of every import, newest first: its name, date, who ran it, rows in, gifts created and dollars in. Open a row to see the receipt it showed when it finished. If an import does not add up, the row says \"Does not reconcile\" so you can open it and see why.",
-     "Every receipt here has Undo for 30 days after the import: open the import and press Undo to take out everything it added. There is no import button here. To import, go to Donors and use \"↑ Import & tools ▾\". See Import donors."
+     "Every receipt here has Undo for 30 days after the import: open the import and press Undo to take out everything it added. It can take a few minutes: a small file is undone while you wait, and one of about 100,000 rows takes up to ten minutes. Over 5,000 rows it runs in the background, and over 10,000 Home shows how far it is and about how long is left. You can keep working, and the bell tells you when it is done. If your staff emails are on, whoever started it gets one too. There is no import button here. To import, go to Donors and use \"↑ Import & tools ▾\". See Import donors."
     ]
    },
    {
@@ -1296,7 +1296,7 @@
    {
     "h": "Afterwards",
     "p": [
-     "Every import is listed in Settings, under Imports, with what it added and whether it adds up. Every receipt there has Undo for 30 days after the import.",
+     "Every import is listed in Settings, under Imports, with what it added and whether it adds up. Every receipt there has Undo for 30 days after the import. A small file is undone while you wait, and one of about 100,000 rows takes up to ten minutes. Over 5,000 rows it runs in the background, and over 10,000 Home shows how far it is and about how long is left. You can keep working, and the bell tells you when it is done. If your staff emails are on, whoever started it gets one too.",
      "To add gifts for people already on file, use \"Add giving history\" from the same menu. \"Merge duplicates\" is there too."
     ]
    }

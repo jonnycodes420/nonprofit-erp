@@ -27,6 +27,7 @@ import { DonorLink } from "./RecordLink";
 import { GoalRow } from "./GoalRow";
 import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 3: the deck, on a schedule
 import { downloadFile } from "../lib/downloadFile";   // SAFE-5 item 3: the board pack's download, and its outcome in words
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // FIX-60 · "0 ? grants". A count in the Board's answer is followed by a text
 // part that starts with its noun; the noun moves into the figure's `unit`, so
@@ -405,11 +406,12 @@ export function Dashboards({ data, onNavigate, dashKey, dashLabel = null }) {
   const key = dashKey || ownKey;
 
   useEffect(() => { if (ownRail) apiFetch("/dashboards").then(r => setRail(r.dashboards || [])).catch(() => {}); }, [ownRail]);
+  const liveRev = useLiveRev("reports.dashboard", ["person", "gift", "pledge", "task"]);
   useEffect(() => {
     let dead = false;
     apiFetch(`/dashboards/${key}`).then(r => { if (!dead) setGot({ key, board: r }); }).catch(() => { if (!dead) setGot({ key, board: null }); });
     return () => { dead = true; };
-  }, [key]);
+  }, [key, liveRev]);
   const loading = !got || got.key !== key;
   const board = loading ? null : got.board;
   const name = board?.label || dashLabel || (rail.find(d => d.key === key) || {}).label || "";

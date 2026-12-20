@@ -36,7 +36,7 @@ function mount(ctx) {
       signatures: L.signatures.map(s => ({ id: s.id, name: s.signer_name, title: s.signer_title, at: s.signed_at, on: W.dayYear(s.signed_at, tz), pdfSha256: s.pdf_sha256 })),
       signers: L.signers.map(s => ({ userId: s.user_id, name: s.name || s.email })),
       canSign: maySign(req, L), canEdit: ["admin", "staff"].includes(req.user.role), canName: req.user.role === "admin",
-      signBlocked: sheet.state === "importing" ? (sheet.staged ? "An import in this move isn't live yet. Make it live, then sign." : sheet.runs.length ? "An import is still running. Sign when it has finished." : "Add an import to this move first.") : null };
+      signBlocked: sheet.state === "importing" ? (sheet.staged ? "An import in this move isn't live yet. Make it live, then sign." : sheet.runs.length ? "An import is still running. Sign when it has finished." : "Add an import to this move first.") : W.cantFoot(sheet) };
   }
   const short = v => ({ id: v.id, name: v.name, systemLabel: v.systemLabel, state: v.state, stateWords: v.stateWords, headline: v.headline, changed: v.changed, runs: v.runs.map(r => ({ id: r.id, fileName: r.fileName })), signatures: v.signatures });
 

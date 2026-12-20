@@ -8,6 +8,7 @@
 "use strict";
 const express = require("express");
 const JQ = require("../jobs/jobQueue");
+const BJ = require("./bigJobs");   // FIX-71: a big undo on Home, in the bell, and told to who started it
 
 const routers = {
   r1: express.Router(),
@@ -18,6 +19,8 @@ const {
   DEPOSIT_REVERSE_HOURS, UNDO_NOT_YOURS, actor, checkWriteAccess, mayUndoImport, query,
   recalcPledgePayment, recomputeScoresForOrg, requireAuth, run, withAdvisoryLock, wrap,
 } = ctx;
+const tell = { query, notifyUserOnce: ctx.notifyUserOnce, appUrl: require("../shared/publicUrl").publicAppUrl() };
+BJ.mount(routers.r1, { query, requireAuth, wrap });
 const { cancelRecentWork, stopImportJourneys, WHOLE_IMPORT_SHAPES, SHAPE_REVERSE_HOURS } = ctx.importUndoParts;
 const app = routers.r1;
 
@@ -50,6 +53,12 @@ const stateOf = imp => (imp && imp.undo_state ? (typeof imp.undo_state === "stri
 const saveState = (orgId, id, patch) => run(`UPDATE imports SET undo_state = COALESCE(undo_state, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
   [JSON.stringify(patch), id, orgId]);
 
+// FIX-71: what a later run picks up from, written once each, beside the state and never in it: the progress written with
+// every batch, and read by every look at it, carried 100,000 ids.
+const saveCarry = (orgId, id, patch) => run(`UPDATE imports SET undo_carry = COALESCE(undo_carry, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
+  [JSON.stringify(patch), id, orgId]);
+const carryOf = imp => { const c = imp && imp.undo_carry; return { ...(stateOf(imp)), ...(c ? (typeof c === "string" ? JSON.parse(c) : c) : {}) }; };   // an undo begun before this kept them in the state
+
 // What the screen reads while a queued undo runs. A GET, and it writes nothing.
 async function undoStatus(orgId, imp) {
   const st = stateOf(imp);
@@ -58,11 +67,12 @@ async function undoStatus(orgId, imp) {
   // reversed_at and was still finishing read as done with no count.
   const status = imp.reversed_at && st.status !== "running" ? "done" : st.status === "failed" || (job && job.status === "dead") ? "failed" : st.status === "running" ? "running" : "none";
   const done = Number(st.done) || 0, total = Number(st.total) || 0;
+  const o = st.overall || null, left = status === "running" && o ? BJ.leftWords(BJ.minutesLeft(o)) : "";   // FIX-71: the whole undo, not one step of it
   return {
-    status, job: !!st.jobId, phase: st.phase || null, done, total, reversedAt: imp.reversed_at || null,
+    status, percent: status === "running" && o && o.total ? Math.min(99, Math.floor((o.done / o.total) * 100)) : null, job: !!st.jobId, phase: st.phase || null, done, total, reversedAt: imp.reversed_at || null,
     result: status === "done" ? st.result || { reversed: true, sentence: "Undone. The whole import was removed." } : null,
     error: status === "failed" ? (st.error || (job && job.last_error) || "The undo stopped.") : null,
-    sentence: status === "running" ? `Undoing: ${st.phase || "waiting for its turn"}${total ? `, ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}` : ""}.`
+    sentence: status === "running" ? `Undoing: ${st.phase || "waiting for its turn"}${total ? `, ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}` : ""}.${left ? " " + left : ""}`
       : status === "failed" ? `The undo stopped before it finished: ${st.error || (job && job.last_error) || "no reason was given"}. Press Undo again to finish it; nothing is removed twice.`
       : status === "done" ? ((st.result && st.result.sentence) || "Undone. The whole import was removed.") : null,
   };
@@ -83,7 +93,7 @@ async function undoSize(orgId, id) {
 async function handOff(orgId, id, who, size, alsoMove = false, voidReceipts = false) {
   const jobId = await JQ.enqueue({ name: "importUndo", orgId, key: `importUndo:${id}`, payload: { orgId, importId: id, who: { id: who.id, name: who.name }, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts }, priority: 2 });
   const [w] = jobId ? [{ id: jobId }] : await query(`SELECT id FROM job_queue WHERE key=? AND status IN ('waiting','running') ORDER BY created_at DESC LIMIT 1`, [`importUndo:${id}`]);
-  await saveState(orgId, id, { status: "running", jobId: (w && w.id) || null, phase: "waiting for its turn", done: 0, total: size, error: null, queuedAt: new Date().toISOString() });
+  await saveState(orgId, id, { status: "running", jobId: (w && w.id) || null, phase: "waiting for its turn", done: 0, total: size, size, overall: null, error: null, queuedAt: new Date().toISOString() });
   const [imp] = await query("SELECT id, reversed_at, undo_state FROM imports WHERE id=? AND org_id=?", [id, orgId]);
   return { status: 202, body: { ...(await undoStatus(orgId, imp)), queued: true } };
 }
@@ -131,18 +141,25 @@ JQ.handle("importUndo", async (payload) => {
     const [imp] = await query("SELECT * FROM imports WHERE id=? AND org_id=?", [id, orgId]);
     if (!imp || imp.reversed_at) return { skipped: true };
     let last = 0;
+    // FIX-71: how far the whole undo is, for the card on Home, beside the step it is on. `from` is this attempt's own start, so a
+    // second try's estimate is not slowed by the wait before it.
+    const size = Number(stateOf(imp).size) || 0, before = Number((stateOf(imp).overall || {}).done) || 0; let overall = null;
+    const onSizes = parts => { const at = new Date().toISOString(), go = BJ.undoProgress({ size, ...parts }, { at, done: 0 }); let first = null;
+      overall = (phase, n) => { const o = go(phase, n); if (first == null) first = o.done; return { ...o, done: Math.max(before, o.done), from: { at, done: Math.max(before, first) } }; }; };
     const onProgress = async (phase, done, total) => {
       if (Date.now() - last < 500) return;
       last = Date.now();
-      await saveState(orgId, id, { phase, done, total });
+      await saveState(orgId, id, { phase, done, total, ...(overall ? { overall: overall(phase, done) } : {}) });
     };
     try {
       const actorOf = who || { id: "system:import-undo", name: "Steward (undo)" };
       // INTEGRITY-3: on the queue the job writes each person's row as they move
       const onMoved = m => require("./undoMoves").writeRows(orgId, actorOf, id, m);
-      const out = await undoImport(orgId, imp, actorOf, { onProgress, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved });
+      const { result: out, trips } = await require("../../db").countRoundTrips(() => undoImport(orgId, imp, actorOf, { onProgress, onSizes, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved }));
+      if (trips != null) await saveState(orgId, id, { roundTrips: trips });   // FIX-71: TEST_MODE only, as an import's job says
       if (out.status !== 200) await saveState(orgId, id, { status: "failed", error: out.body.message || out.body.error });
       else require("../../routes/dataHealth").recheckSoon(orgId, "undo");
+      if (size > BJ.BIG_ROWS) await BJ.tellStarter(tell, orgId, `undo:${id}`, actorOf.id).catch(e => console.error("[imports] telling the starter:", e.message));   // FIX-71: once, when it ends
       return { status: out.status };
     } catch (e) {
       await saveState(orgId, id, { error: String(e.message || e).slice(0, 300) }).catch(() => {});
@@ -171,16 +188,16 @@ async function undoRefusal(req, imp) {
   return null;
 }
 
-async function undoImport(orgId, imp, who, { deadline = null, onProgress = null, alsoMove = false, voidReceipts = false, onMoved = async () => {} } = {}) {
+async function undoImport(orgId, imp, who, { deadline = null, onProgress = null, onSizes = null, alsoMove = false, voidReceipts = false, onMoved = async () => {} } = {}) {
   const id = imp.id;
-  const st = stateOf(imp);
+  const st = carryOf(imp);
   const removed = { gifts: 0, pledges: 0, interactions: 0, tasks: 0, journeys: 0, people: 0, alreadyDeleted: 0, backToTrash: 0, movedToo: 0, discarded: 0, ...(st.removed || {}) };
   // a step boundary: past the request's limit, the rest goes to the queue
   const step = async (phase, done = 0, total = 0) => {
     if (deadline && Date.now() > deadline) throw new UndoHandOff();
     if (onProgress) await onProgress(phase, done, total);
   };
-  const keep = async (patch = {}) => saveState(orgId, id, { removed, ...patch });
+  const keep = async () => saveState(orgId, id, { removed });
   if (!st.status) await saveState(orgId, id, { status: "running", startedAt: new Date().toISOString() });
 
   // FIX-37: undo while the recent-gift work runs: stop it first, so nothing
@@ -188,7 +205,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   await cancelRecentWork(orgId, id);
   // IMPORT-14: what each person holds from this file, read before it goes, so the trash says what Restore gives back
   const giftsByPerson = st.giftsByPerson || await require("../donors/restoreWords").removedByPerson(query, orgId, id);
-  if (!st.giftsByPerson) await saveState(orgId, id, { removed, giftsByPerson });
+  if (!st.giftsByPerson) await saveCarry(orgId, id, { giftsByPerson });
   const gifts = await query("SELECT id, donor_id, pledge_id FROM gifts WHERE org_id=? AND import_id=?", [orgId, id]);
   const giftIds = gifts.map(g => g.id);
   // LIVE-1 — the journeys this import's gifts started are stopped and taken
@@ -204,7 +221,12 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const GONE = require("../core/giftsGone"), keptBy = (await GONE.pointing(query, orgId, giftIds)).pledges || [];   // FIX-64: recomputed below too
   const pledgeIds = [...new Set([...(st.pledgeIds || []), ...gifts.map(g => g.pledge_id).filter(Boolean), ...keptBy])];
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
-  await keep({ donorIds, pledgeIds });
+  const known = new Set(donorIds), alsoRecompute = ids => { for (const d of ids) if (d && !known.has(d)) { known.add(d); donorIds.push(d); } };   // FIX-71: a Set, never includes() over 100,000 ids
+  await saveCarry(orgId, id, { donorIds, pledgeIds });
+  if (onSizes) {   // FIX-71: the size of each step, so the whole has one progress
+    const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);
+    onSizes({ gifts: giftIds.length, put: require("../core/importPutBack").sizeOf(typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json || "{}") : imp.summary_json || {}), people: Number(made.n) || 0, totals: donorIds.length });
+  }
   for (let k = 0; k < giftIds.length; k += UNDO_CHUNK) {
     await step("removing gifts", k, giftIds.length);
     const chunk = giftIds.slice(k, k + UNDO_CHUNK);
@@ -239,8 +261,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // tasks, its relationships, and the attachments put on its lines.
   const ixIds = (await query("SELECT id, donor_id FROM interactions WHERE org_id=? AND import_id=?", [orgId, id]));
   if (ixIds.length) {
-    for (const i of ixIds) if (i.donor_id && !donorIds.includes(i.donor_id)) donorIds.push(i.donor_id);
-    await keep({ donorIds });
+    alsoRecompute(ixIds.map(i => i.donor_id));
+    await saveCarry(orgId, id, { donorIds });
     await run("UPDATE interaction_attachments SET deleted_at=NOW(), deleted_by=? WHERE org_id=? AND interaction_id = ANY(?) AND deleted_at IS NULL",
       [who.name || who.id, orgId, ixIds.map(i => i.id)]).catch(() => {});
     await run("DELETE FROM interactions WHERE org_id=? AND import_id=?", [orgId, id]);
@@ -265,17 +287,12 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(sj.giftUpdates.map(x => x.donorId))]);
   }
   const HISTORY_FLAGS = new Set(["do_not_solicit", "do_not_contact", "do_not_mail", "do_not_email", "do_not_call"]);
-  for (const f of (sj.flagsSet || [])) {
-    if (!HISTORY_FLAGS.has(f.flag)) continue;
-    await run(`UPDATE donors SET ${f.flag}=false WHERE org_id=? AND id=?`, [orgId, f.donorId]);
-  }
-  for (const t of (sj.tagsAdded || [])) {
-    const [d] = await query("SELECT tags FROM donors WHERE org_id=? AND id=?", [orgId, t.donorId]);
-    if (!d) continue;
-    let tags = []; try { tags = JSON.parse(d.tags || "[]"); } catch { tags = []; }
-    const drop = new Set((t.tags || []).map(x => String(x).toLowerCase()));
-    await run("UPDATE donors SET tags=? WHERE org_id=? AND id=?", [JSON.stringify(tags.filter(x => !drop.has(String(x).toLowerCase()))), orgId, t.donorId]);
-  }
+  // FIX-71 item 3: what the file changed on people who were already here is put back a batch of people to a statement
+  // (server/core/importPutBack.js). It was one or two statements a person: free on a laptop, 72 minutes for 100,000 rows on the hosted database.
+  const PUT = require("../core/importPutBack"), putting = n => step("putting back what the file changed", n, PUT.sizeOf(sj));
+  await putting(0);
+  await PUT.flagsOff({ run }, orgId, (sj.flagsSet || []).filter(f => HISTORY_FLAGS.has(f.flag)));
+  await PUT.tagsOff({ query, run }, orgId, sj.tagsAdded || [], putting);
   // IMPORT-3: a spreadsheet import also made pledges, households and perhaps
   // the event its gifts were given at. Each goes, and what it changed on a
   // person who was already here (a household, the monthly-giver flag) is put back.
@@ -286,8 +303,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   {
     const pl = await query("SELECT id, donor_id FROM pledges WHERE org_id=? AND import_id=?", [orgId, id]);
     if (pl.length) {
-      for (const p of pl) if (!donorIds.includes(p.donor_id)) donorIds.push(p.donor_id);
-      await keep({ donorIds });
+      alsoRecompute(pl.map(p => p.donor_id));
+      await saveCarry(orgId, id, { donorIds });
       await run("UPDATE gifts SET pledge_id=NULL WHERE org_id=? AND pledge_id = ANY(?)", [orgId, pl.map(p => p.id)]);
       await run("DELETE FROM pledge_installments WHERE org_id=? AND pledge_id = ANY(?)", [orgId, pl.map(p => p.id)]);
       await run("DELETE FROM pledges WHERE org_id=? AND id = ANY(?)", [orgId, pl.map(p => p.id)]);
@@ -296,8 +313,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     }
   }
   if (imp.shape === "sheet") {
-    for (const d of (sj.householdAssigned || [])) await run("UPDATE donors SET household_id=NULL WHERE org_id=? AND id=?", [orgId, d]);
-    for (const d of (sj.sustainerFlagged || [])) await run("UPDATE donors SET imported_sustainer=false, imported_sustainer_amount=NULL WHERE org_id=? AND id=?", [orgId, d]);
+    await PUT.householdsOff({ run }, orgId, sj.householdAssigned || []);
+    await PUT.sustainersOff({ run }, orgId, sj.sustainerFlagged || []);
     // IMPORT-4: attendance, communication choices, kept columns and the
     // timeline lines that said where they came from go too, and a person who
     // was already here is put back exactly as they were.
@@ -308,19 +325,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     if ((sj.tablesCreated || []).length) await run(`DELETE FROM event_tables t WHERE t.org_id=? AND t.id = ANY(?)
                                                       AND NOT EXISTS (SELECT 1 FROM event_attendees a WHERE a.table_id = t.id)`, [orgId, sj.tablesCreated]);
     if ((sj.suppressions || []).length) await run("DELETE FROM email_suppressions WHERE org_id=? AND id = ANY(?)", [orgId, sj.suppressions]);
-    const SAFE_COLS = new Set(["email", "phone", "address", "address2", "city", "state", "zip", "external_donor_id", "person_types", "about_them",
-      "do_not_email", "do_not_contact", "do_not_mail", "do_not_call", "deceased",
-      "phone_unreachable", "phone_unreachable_reason", "address_unmailable", "address_unmailable_reason", "address_unmailable_at"]);
-    for (const pc of (sj.personChanges || [])) {
-      const cols = Object.keys(pc.before || {}).filter(k => SAFE_COLS.has(k));
-      if (!cols.length) continue;
-      await run(`UPDATE donors SET ${cols.map(k => k === "person_types" ? `${k}=?::jsonb` : `${k}=?`).join(", ")} WHERE org_id=? AND id=?`,
-        [...cols.map(k => k === "person_types" ? JSON.stringify(pc.before[k]) : pc.before[k]), orgId, pc.id]);
-    }
-    for (const cv of (sj.customValuesSet || [])) {
-      for (const k of cv.keys || []) await run("UPDATE donors SET custom_fields = custom_fields - ? WHERE org_id=? AND id=?", [k, orgId, cv.donorId]);
-      if (cv.wasNull) await run("UPDATE donors SET custom_fields = NULL WHERE org_id=? AND id=? AND custom_fields = '{}'::jsonb", [orgId, cv.donorId]);
-    }
+    await PUT.peopleBack({ run }, orgId, sj.personChanges || [], putting);
+    await PUT.customValuesBack({ run }, orgId, sj.customValuesSet || []);
   }
   // INTEGRITY-2: a line Steward wrote by itself (created_by system:…) is not
   // activity; it goes with the person (undoPeople.js).
@@ -422,7 +428,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await step("recomputing totals", k, recompute.length);
     await TOTALS.recomputeStoredTotals(run, orgId, recompute.slice(k, k + RECOMPUTE_PART)).catch(() => {});
   }
-  for (const pid of pledgeIds) await recalcPledgePayment(pid, orgId).catch(() => {});
+  await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: pledgeIds });
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the
@@ -431,7 +437,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   const done = async body => {
     await run(`UPDATE imports SET reversed_at=COALESCE(reversed_at, NOW()), reversed_by=COALESCE(reversed_by, ?),
-                 undo_state = COALESCE(undo_state, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
+                 undo_carry = NULL, undo_state = (COALESCE(undo_state, '{}'::jsonb) - 'giftsByPerson' - 'donorIds' - 'pledgeIds') || ?::jsonb WHERE id=? AND org_id=?`,
       [who.name || who.id, JSON.stringify({ status: "done", phase: null, error: null, result: body }), id, orgId]);
     return { status: 200, body };
   };

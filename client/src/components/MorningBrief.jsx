@@ -13,6 +13,7 @@ import { T, firstNameOf } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { civilDaysAgo, daysAgo } from "../lib/orgToday";
 import { retryImport } from "../lib/lazyRetry";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 export const DARK_BRASS = T.gold700;      // the artboards' #8A6D1F
 export const LABEL = { fontSize: 12, color: T.ink3 };
@@ -91,6 +92,7 @@ export function MorningBrief({ userName, onOpenPerson, compact = false, skipMeet
     apiFetch("/calendar/to-log").then(r => setToLog(r.meetings || [])).catch(() => setToLog([]));
   };
   useEffect(() => { load(); }, []);
+  useLive("home.morning", ["note", "task", "person"], load);
   if (!today || !toLog) return null;
   const upcoming = today.meetings.filter(m => new Date(m.endsAt).getTime() > Date.now());
   const lead = upcoming.find(m => m.brief && m.id !== skipMeetingId) || null;

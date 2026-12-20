@@ -107,7 +107,7 @@ const CLOSED_SEGMENTS = new Set(`
   figures financials finance fundraising funders geocode gift-attribution gift-starts gifts giving-page-templates
   giving-pages giving-recurring giving-sources give-settings gmail goals going-out grant-funders grant-library
   grant-outlines grant-overview grant-reports grant-sends grants groups help history-import home households
-  impact impact-metrics impact-updates import-field-mappings import-mappings import-merges import-shapes
+  impact impact-metrics impact-updates import-jobs import-field-mappings import-mappings import-merges import-shapes
   import-values imports insights interactions journey-sends journeys mail-types mailbox major-gifts matching-employers
   materials me media meetings membership-levels memberships metrics migrations milestone-drafts move network note-reminders
   nudges oauth offline-plans old-reports onboard onboarding opportunities org org-form org-summary orgs p2p-off p2p-teams

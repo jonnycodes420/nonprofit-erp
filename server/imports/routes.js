@@ -1340,7 +1340,7 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
         if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
         return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
       })() : "")
-    + ". It sends nothing and starts nothing.";
+    + ". It sends nothing and starts nothing." + await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: and about how long it takes
   // INTEGRITY-2: who has activity since, named in the confirm with the choice up front (undoPeople.js)
   const activitySince = imp.reversed_at ? [] : await require("./undoPeople").peopleWithActivity(query, orgId, imp, sj.restoredFromTrash || []);
   // SENDS-3 item 5: the receipts the movable people hold, asked about in the same confirm

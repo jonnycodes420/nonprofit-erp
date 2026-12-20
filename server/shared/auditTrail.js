@@ -497,7 +497,7 @@ function describeAuditRowRaw(row, ctx = {}) {
   if (action === "downloaded") return `Downloaded ${row.entity_label || "a file"}`;
   if (type === "session") return action === "signed out" ? "Signed out" : upperFirst(action);
   const changed = row.before && row.after && action === "updated"
-    ? Object.keys({ ...row.before, ...row.after }).filter(k => !/^(edited_|updated_at|created_at)/.test(k)) : [];
+    ? Object.keys({ ...row.before, ...row.after }).filter(k => !/^(edited_|updated_at|created_at|geocode)/.test(k)) : [];
 
   // CONVERSATIONS: a call, a meeting, an email, a note, a visit.
   if (/^(interaction|conversation|touchpoint)$/.test(type)) {

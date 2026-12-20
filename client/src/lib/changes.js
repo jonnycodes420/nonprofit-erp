@@ -27,7 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { pageOrgId } from "./orgBinding.js";   // FRESH-3: a write is told only to tabs on the same org
 import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
-export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales", "invariant", "report"];   // FIX-66: report = a saved report or dashboard
+export const KINDS = ["person", "gift", "pledge", "event", "grant", "task", "group", "volunteer", "fund", "totals", "note", "import", "draft", "insights", "org", "sales", "invariant", "report", "health"];   // FIX-66: report = a saved report or dashboard
 const ALL = KINDS;
 
 // ── WHAT A WRITE TOUCHED ─────────────────────────────────────────────────────

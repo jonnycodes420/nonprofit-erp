@@ -16,6 +16,7 @@ import { SameGifts, oneGiftIds, lifetimeAfter, goingFrom } from "./merge/SameGif
 import { CompareGroup } from "./merge/CompareGroup";
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: the duplicates on screen are the ones Atlas merges
+import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // DATA-1: the import a receipt's link opened Data health for (?dhImport=), taken once when the app loads,
 // before the Donors list rewrites the address, and handed to the first Data health that mounts.
@@ -97,6 +98,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   const [cmpQ, setCmpQ] = useState(null);
   const load = () => apiFetch("/data-health").then(setHealth).catch(e => setErr(e.message || "Data health couldn't load."));
   useEffect(() => { load(); }, []);
+  useLive("data-health.counts", ["person", "gift", "pledge", "event", "health"], () => { load(); setTimeout(load, 1200); });
   const toggle = k => setOpen(o => (o === k ? null : k));
   // SWEEP-2: the pairs list re-reads on the tick, so an Undo below redraws the
   // pairs above it; the "Checked … after" line is re-read once the server's
@@ -227,6 +229,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
       .finally(() => { if (timer) clearTimeout(timer); });
   };
   useEffect(() => { load(); }, [tick]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("data-health.duplicates", ["person", "health"], () => load());
   const more = () => { const n = shown + PAGE; setShown(n); load(n); };
   const notDup = async p => {
     try {
@@ -396,6 +399,7 @@ function MergesPanel({ onDone, isReadOnly }) {
   const [rows, setRows] = useState(null);
   const load = () => apiFetch("/data-health/merges").then(r => setRows(r.merges)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
+  useLive("data-health.merges", ["person"], load);
   const [err, setErr] = useState(null);
   const undo = async m => {
     try { await apiFetch(`/data-health/merges/${m.id}/undo`, { method: "POST", body: "{}" }); load(); onDone(`Undone. ${m.kept_name} and ${m.merged_name} are two records again, with everything back where it was.`); }
@@ -427,8 +431,9 @@ function AddressesPanel({ onDone, onOpenDonor, isReadOnly }) {
   const [sel, setSel] = useState(new Set());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  const load = () => apiFetch("/data-health/addresses").then(r => { setData(r); setSel(new Set()); }).catch(e => setErr(e.message));
+  const load = () => apiFetch("/data-health/addresses").then(r => { setData(r); setSel(x => new Set((r.tidy || []).map(y => y.donorId).filter(id => x.has(id)))); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.addresses", ["person", "health"], load);
   const apply = async ids => {
     setBusy(true);
     try {
@@ -493,6 +498,7 @@ function CouplesPanel({ onDone, isReadOnly }) {
   const [batch, setBatch] = useState(null);
   const load = () => apiFetch("/data-health/couples").then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.couples", ["person", "health"], load);
   const apply = async ids => {
     setBusy(true); setErr(null);
     try { const r = await apiFetch("/data-health/couples/apply", { method: "POST", body: JSON.stringify({ donorIds: ids }) }); setBatch(r.batchId); load(); onDone(r.sentence); }
@@ -540,6 +546,7 @@ function PledgeDatesPanel({ onDone, isReadOnly }) {
   const [batch, setBatch] = useState(null);
   const load = () => apiFetch("/data-health/pledge-dates").then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.pledge-dates", ["pledge", "health"], load);
   const apply = async ids => {
     setBusy(true); setErr(null);
     try { const r = await apiFetch("/data-health/pledge-dates/apply", { method: "POST", body: JSON.stringify({ pledgeIds: ids }) }); setBatch(r.batchId); load(); onDone(r.sentence); }
@@ -588,6 +595,7 @@ function NamesPanel({ onDone, onOpenDonor, isReadOnly }) {
   const [batch, setBatch] = useState(null);
   const load = () => apiFetch("/data-health/names").then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.names", ["person", "health"], load);
   const call = async (path, body, after) => {
     setBusy(true); setErr(null);
     try { const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body) }); after(r); load(); onDone(r.sentence); }
@@ -628,6 +636,7 @@ function BusinessesPanel({ onDone, onOpenDonor, isReadOnly }) {
   const [shown, setShown] = useState(PAGE);
   const load = (limit = shown) => apiFetch(`/data-health/businesses?limit=${limit}`).then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.businesses", ["person", "health"], () => load());
   const link = async f => {
     try { const r = await apiFetch("/data-health/businesses/link", { method: "POST", body: JSON.stringify({ a: f.a, b: f.b }) }); setMade(r.id); load(); onDone(r.sentence); }
     catch (e) { setErr(e.sentence || e.error || e.message); }
@@ -677,6 +686,7 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
   const [shown, setShown] = useState(PAGE);
   const load = (limit = shown) => apiFetch(`/data-health/families?limit=${limit}`).then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.families", ["person", "health"], () => load());
   const link = async f => {
     try {
       const h = await apiFetch("/households", { method: "POST", body: JSON.stringify({ memberIds: [f.a, f.b], primaryDonorId: f.a }) });
@@ -729,6 +739,7 @@ function EventPairsPanel({ eventId, onDone, onOpenDonor, isReadOnly }) {
   const [last, setLast] = useState(null);
   const load = () => apiFetch(`/data-health/event-pairs?eventId=${encodeURIComponent(eventId)}`).then(r => setRows(r.rows)).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.event-pairs", ["person", "event", "health"], load);
   const answer = async (p, a) => {
     setBusy(true); setErr(null);
     try {
@@ -813,8 +824,9 @@ function MovedPanel({ onDone, isReadOnly, note, demo = false }) {
   const [sel, setSel] = useState(new Set());
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = () => apiFetch("/data-health/ncoa/moves").then(r => { setMoves(r.moves); setSel(new Set()); }).catch(e => setMsg(e.message));
+  const load = () => apiFetch("/data-health/ncoa/moves").then(r => { setMoves(r.moves); setSel(x => new Set((r.moves || []).map(y => y.id).filter(id => x.has(id)))); }).catch(e => setMsg(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.moved", ["person", "health"], load);
   const download = () => downloadFile("/data-health/ncoa/file", `address-update-file-${new Date().toISOString().slice(0, 10)}.csv`, { say: r => setMsg(r.sentence),
     words: (_, r) => `File prepared with ${plural(Number(r.headers.get("X-Row-Count") || 0), "mailable address", "mailable addresses")}. Send it to your provider, then bring their results back here.` });
   const fileInput = useRef(null);
@@ -939,6 +951,7 @@ function EmailsPanel({ onDone, onOpenDonor, isReadOnly }) {
   const [err, setErr] = useState(null);
   const load = () => apiFetch("/data-health/emails").then(r => setRows(r.rows)).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
+  useLive("data-health.emails", ["person", "health"], load);
   if (!rows) return <Card>{err ? `Couldn't load the emails. ${err}` : "Checking emails…"}</Card>;
   return (
     <Card data-testid="dh-emails">
@@ -951,7 +964,8 @@ function EmailsPanel({ onDone, onOpenDonor, isReadOnly }) {
 
 function UnreachablePanel({ onOpenDonor }) {
   const [rows, setRows] = useState(null);
-  useEffect(() => { apiFetch("/data-health/unreachable").then(r => setRows(r.rows)).catch(() => setRows([])); }, []);
+  const liveRev = useLiveRev("data-health.unreachable", ["person", "health"]);
+  useEffect(() => { apiFetch("/data-health/unreachable").then(r => setRows(r.rows)).catch(() => setRows([])); }, [liveRev]);
   if (!rows) return <Card>Finding them…</Card>;
   return (
     <Card data-testid="dh-unreachable">

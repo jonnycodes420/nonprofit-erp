@@ -8,6 +8,7 @@ import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always s
 import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
 import ReceiptDrift from "../ReceiptDrift";   // PLEDGES-3
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 export default function IssuedReceipts({ isAdmin, isReadOnly }) {
   const [q, setQ] = useState("");
@@ -17,6 +18,7 @@ export default function IssuedReceipts({ isAdmin, isReadOnly }) {
   const [err, setErr] = useState("");
   const load = (text = q) => apiFetch(`/receipts?q=${encodeURIComponent(text)}`).then(setData).catch(e => setErr(errorMessage(e)));
   useEffect(() => { load(""); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("settings.issued-receipts", ["gift"], () => load());
   const pdf = r => downloadFile(`/receipts/${r.id}/pdf`, r.type === "year_end" ? `${r.tax_year}-giving-statement.pdf` : `receipt-${r.receipt_number}.pdf`);
   // RECEIPTS-1: void and make again, same number with a suffix. Nothing is emailed.
   const [said, setSaid] = useState("");

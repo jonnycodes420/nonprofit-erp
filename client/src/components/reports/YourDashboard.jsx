@@ -10,6 +10,7 @@ import { T, Modal, fmtFull } from "../shared";
 import { Figure } from "../Figure";
 import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 const GHOST = { background: T.white, color: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" };
 const LINK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline" };
@@ -39,6 +40,7 @@ export function YourDashboard({ onPick }) {
   const [gallery, setGallery] = useState(false);
   const load = () => apiFetch("/your-dashboard").then(d => { setData(d); setErr(""); }).catch(e => setErr(errorMessage(e, "Your dashboard did not load.")));
   useEffect(() => { load(); }, []);
+  useLive("reports.your-dashboard", ["person", "gift", "pledge", "task"], load);
   const remove = async t => {
     try {
       const r = await apiFetch(`/your-dashboard/tiles/${encodeURIComponent(t.key)}`, { method: "DELETE" });

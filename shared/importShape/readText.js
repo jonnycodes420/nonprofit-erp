@@ -3,6 +3,7 @@
 // SPLIT-5: moved VERBATIM from shared/importShape.js, which stays as the index. Nothing in it changed.
 import { decodeUtf16 } from "../localeCells.js";
 import { normalizeMoney } from "./cells.js";
+import { plainTotalLabel } from "../totalRows.js";   // FIX-71
 
 // ── BUILD-58 Part 2 — encoding: never store mojibake ───────────────────────
 // A windows-1252 CSV ("José Muñoz") read as UTF-8 stores permanent "Jos�"
@@ -270,14 +271,16 @@ export function classifyBodyRow(cells, headerCells) {
   }
   if (filled.length <= 2 && filled.some(c => PAGE_RE.test(c))) return { kind: "page_marker" };
   if (filled.some(c => END_RE.test(c)) && filled.length <= 2) return { kind: "end_marker" };
-  const label = filled.find(c => TOTAL_LABEL_RE.test(c));
-  const subLabel = filled.find(c => SUBTOTAL_RE.test(c));
+  const plain = plainTotalLabel(cells), isSub = !!plain && /^sub/i.test(plain);   // FIX-71: "Total:", "Grand" | "Total", "Subtotal - October"
+  const label = filled.find(c => TOTAL_LABEL_RE.test(c)) || (isSub ? null : plain);
+  const subLabel = filled.find(c => SUBTOTAL_RE.test(c)) || (isSub ? plain : null);
   if (label || subLabel) {
     // BUILD-82: a workbook's TOTAL cell is numeric and stringifies bare
     // ("32523933.89") — accept it alongside the $-prefixed report form.
     const amountCell = filled.find(c => CURRENCY_RE.test(c))
-      || filled.find(c => c !== label && c !== subLabel && /^-?[\d,]+\.\d{1,2}$/.test(c));
-    const { value } = amountCell ? normalizeMoney(amountCell) : { value: null };
+      || filled.find(c => c !== label && c !== subLabel && /^-?[\d,]+\.\d{1,2}$/.test(c))
+      || (plain ? filled.slice(1).reverse().find(c => /^-?[\d,]+$/.test(c)) : null);
+    const { value } = amountCell && !/\b(number|count|donors?|people|contacts?|records?|members?|rows?)\b/i.test(plain && !/\(/.test(plain) ? plain : "") ? normalizeMoney(amountCell) : { value: null };
     return { kind: label ? "total_row" : "subtotal_row", amount: value };
   }
   // a line whose ONLY non-empty content is one currency value (an unlabeled

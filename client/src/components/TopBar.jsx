@@ -168,6 +168,8 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
   const rootRef = useRef(null);
   const seqRef = useRef(0);
   const shownSeqRef = useRef(0);                 // LIST-3: the question the answer on screen answers
+  const [failed,setFailed] = useState(null);     // FIX-71: the words whose search did not finish
+  const [again,setAgain] = useState(0);          // FIX-71: "Try again"
   const [pending,setPending] = useState(false);  // LIST-3: the latest question is still on its way
   const qRef = useRef(""); qRef.current = q;
   const movedRef = useRef(false);
@@ -194,10 +196,10 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
   // shows while the first is on its way.
   useEffect(()=>{
     const term = q.trim();
-    if (term.length < 2) { setResults(null); setResultsFor(null); setPending(false); shownSeqRef.current = ++seqRef.current; return; }
+    if (term.length < 2) { setFailed(null); setResults(null); setResultsFor(null); setPending(false); shownSeqRef.current = ++seqRef.current; return; }
     if (!open) return;
     const seq = ++seqRef.current;
-    setPending(true);
+    setPending(true); setFailed(null);
     const t = setTimeout(async ()=>{
       const land = (list, moreOf, trash = 0) => {
         if (seq < shownSeqRef.current) return; // a newer answer is already on screen
@@ -212,10 +214,15 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
       try {
         const r = await apiFetch(`/search?q=${encodeURIComponent(term)}`);
         land(Array.isArray(r?.results) ? r.results : [], r?.more || {}, r?.inTrash || 0);
-      } catch { land([], {}); }
+      } catch {
+        // FIX-71 item 1: a search that ran out of time said "No matches" for a donor who was there. It is not an answer.
+        if (seq !== seqRef.current) return;
+        enterRef.current = null; shownSeqRef.current = seq;
+        setResults(null); setMore({}); setInTrash(0); setExpanded(null); setResultsFor(null); setPending(false); setFailed(term);
+      }
     }, enterRef.current === term ? 0 : 220);
     return ()=>clearTimeout(t);
-  },[q,open]);
+  },[q,open,again]);
 
   const navMatches = useMemo(()=>{
     const term = q.trim().toLowerCase();
@@ -297,7 +304,7 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
 
   const empty = q.trim().length===0;
   const searching = pending && q.trim().length>=2 && results===null;
-  const showDrop = open && (empty || flat.length>0 || searching || (q.trim().length>=2 && results!==null));
+  const showDrop = open && (empty || flat.length>0 || searching || !!failed || (q.trim().length>=2 && results!==null));
 
   // POLISH-1 — ⌘K / Ctrl K opens the list even when the box already has the
   // focus (focusing a focused field fires no focus event).
@@ -352,7 +359,9 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
       {showDrop && <div data-testid="search-dropdown" style={{position:"absolute",top:"calc(100% + 6px)",left:0,right:0,background:T.ink,border:"1px solid "+T.green650,borderRadius:12,boxShadow:"0 12px 40px rgba(0,0,0,0.45)",padding:"6px 0",maxHeight:420,overflowY:"auto",zIndex:130}}>
         {searching && !flat.length && <div data-testid="search-searching" style={{padding:"8px 14px 4px",fontSize:12.5,color:"rgba(240,237,230,0.7)"}}>Searching…</div>}
         {empty && <div data-testid="search-hint" style={{padding:"8px 14px 4px",fontSize:12.5,color:"rgba(240,237,230,0.7)"}}>Type a name, a gift, a note or a meeting.</div>}
-        {!empty && !searching && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.55)"}}>No matches for “{q.trim()}”</div>}
+        {!empty && !searching && failed && <div data-testid="search-failed" role="alert" style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)"}}>The search for “{failed}” did not finish, so nobody is ruled out.{" "}
+          <button type="button" data-testid="search-again" onMouseDown={e=>e.preventDefault()} onClick={()=>setAgain(n=>n+1)} style={{background:"none",border:"none",padding:0,color:T.inkInverse,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>Try again</button></div>}
+        {!empty && !searching && !failed && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.55)"}}>No matches for “{q.trim()}”</div>}
         {/* HONEST-16: somebody who can't be found may be in the Trash, so that is said */}
         {!empty && !searching && inTrash>0 && <RecordLink to={tabHref("settings",{section:"trash"})} data-testid="search-in-trash" style={{display:"block",padding:"8px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)",textDecoration:"underline"}}>{inTrash===1?"1 person in the Trash matches":`${inTrash} people in the Trash match`}. Open Trash</RecordLink>}
         {groups.map(gr=><div key={gr.name}>
