@@ -12,6 +12,7 @@ import { useState } from "react";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { PagePicture } from "./PagePicture";
+import { inPageEditor, signedInAdmin } from "../../lib/pageEditor";
 
 const primary = { background: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, boxSizing: "border-box", fontFamily: "inherit", textDecoration: "none", display: "inline-flex", alignItems: "center" };
 const quiet = { ...primary, background: T.white, border: "1px solid " + T.bg3, color: T.ink };
@@ -26,6 +27,7 @@ export function PageState({ card }) {
 }
 
 export default function PageCard({ card, brand, isReadOnly = false, back = null, onEdit = null, make = null, editLabel = "Edit page", noView = null, children = null, testid = "page-card-top", compact = false, heading = null }) {
+  const isAdmin = signedInAdmin();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!card) return null;
@@ -46,7 +48,7 @@ export default function PageCard({ card, brand, isReadOnly = false, back = null,
           {card.statusWords && <PageState card={card} />}
           {card.why && <div data-testid="page-card-why" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>{card.why}</div>}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-            {isReadOnly ? null : onEdit ? <button type="button" data-testid="page-card-edit" style={primary} onClick={onEdit}>{editLabel}</button>
+            {isReadOnly ? null : !isAdmin && (href ? inPageEditor(href) : !onEdit && make) ? <span style={{ fontSize: 12.5, color: T.ink3, alignSelf: "center" }}>An admin edits this page</span> : onEdit ? <button type="button" data-testid="page-card-edit" style={primary} onClick={onEdit}>{editLabel}</button>
               : href ? <a href={href} data-testid="page-card-edit" style={primary}>{editLabel}</a>
               : make ? <button type="button" data-testid="page-card-edit" style={primary} disabled={busy} title={busy ? "Opening the editor" : undefined} onClick={start}>{busy ? "Opening…" : editLabel}</button> : null}
             {card.view ? <a href={card.view} target="_blank" rel="noopener noreferrer" data-testid="page-card-view" style={quiet}>View as a donor</a>

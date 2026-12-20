@@ -5,6 +5,8 @@
 //   §14 a Live page's card: its figure is the page's own (GET /giving-pages), and opens the rows that add up to it.
 //   §15 an automatic thank-you turned on with only ONE of the two switches sends nothing; with both, it goes.
 //       The card's switch is Settings' own switch, and the card writes nothing itself.
+//   §16 a page's Edit and Use this are drawn for exactly the people the server lets in: an officer pressed Edit
+//       and met "Admin access required" (main before it: no lib/pageEditor.js, and the button drawn for everyone).
 //
 // What makes it fail on main: lib/commsTabs.js doesn't exist and ?view=templates stays on Public pages (§13);
 // GET /communications/made is a 404 and the list has no such card (§14, §15's source check).
@@ -104,12 +106,28 @@ async function oneSwitch(tok) {
   } finally { if (sink) await new Promise(r => sink.close(r)); }
 }
 
+async function whoEdits(tok) {
+  const P = await import(pathToFileURL(path.join(ROOT, "client/src/lib/pageEditor.js")).href).catch(() => null);
+  const staff = await login("comms4s@test.local", PW), wrong = [];
+  for (const [t, isAdmin] of [[tok, true], [staff, false]]) {
+    const row = (((await api("GET", "/public-pages", t)).body || {}).tabs || []).flatMap(x => x.rows).find(r => r.id === "gp_c4") || {};
+    const opens = (await api("GET", "/giving-pages/gp_c4/page", t)).status === 200;
+    const makes = (await api("POST", "/giving-pages", t, { title: "Made by the walk" })).status !== 403;
+    const drawn = P ? [P.mayEditPage(row.edit, isAdmin), P.mayMakePage({ kind: "look" }, isAdmin)] : [!!row.edit, true];
+    if (drawn[0] !== opens || drawn[1] !== makes || opens !== isAdmin) wrong.push({ isAdmin, drawn, opens, makes });
+  }
+  ok("§16 Edit and Use this on a page are drawn for exactly the people the server lets in", wrong.length === 0, wrong);
+  const src = f => fs.readFileSync(path.join(ROOT, "client/src/components", f), "utf8");
+  ok("§16 …by the one rule, on every screen with a page card", ["communications/Everything.jsx", "publicPages/PageCard.jsx", "publicPages/TemplatesView.jsx"].every(f => /lib\/pageEditor/.test(src(f))));
+}
+
 module.exports = async function comms4() {
   await wipe();
   try {
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,emails_enabled,onboarded_at,stripe_account_id,stripe_connected,legal_name,ein,receipt_address,receipts_enabled)
              VALUES ($1,'Comms Four Trust (test)','comms4t',1,'active','team','America/New_York',true,NOW(),$2,true,'Comms Four Trust, Inc.','84-7654321','12 Pier Road, Salem, MA 01970',true)`, [ORG, ACCT]);
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_c4',$1,'comms4@test.local',$2,'Odile Varga','admin')`, [ORG, bcrypt.hashSync(PW, 4)]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_c4s',$1,'comms4s@test.local',$2,'Piet Lanver','staff')`, [ORG, bcrypt.hashSync(PW, 4)]);
     await q(`INSERT INTO giving_pages (id,org_id,slug,title,status,created_by,created_by_name) VALUES ('gp_c4',$1,'pier','Keep the pier open','active',${sys})`, [ORG]);
     for (const [id, name, amt] of [["d_c4_a", "Quill Ambrose", 100], ["d_c4_b", "Rhea Tolland", 150]]) {
       await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,$3,${sys})`, [id, ORG, name]);
@@ -120,6 +138,7 @@ module.exports = async function comms4() {
     const tok = await login("comms4@test.local", PW);
     await addresses();
     await cards(tok);
+    await whoEdits(tok);
     await oneSwitch(tok);
   } finally { await wipe().catch(() => {}); }
 };

@@ -17,6 +17,7 @@ import { useChanged } from "../../lib/changes";
 import { errorMessage } from "../../lib/domainError";
 import { CopyLinkButton } from "../fundraising/CampaignPages";
 import PageCard from "../publicPages/PageCard";
+import { useHeroPhoto } from "../PhotoHero";
 import { usePageCards } from "../publicPages/PagePicture";
 import { downloadQr } from "./doorQr";
 
@@ -77,9 +78,9 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
   const cardOf = id => pages.cards.find(c => c.id === id) || null;
   // The hours page is the volunteer's own, opened from the link in each shift reminder, so it has no
   // address of its own to view; its picture is the sign-up page's look with the hours words.
-  const own = (signup && cardOf(signup.id)) || null;
+  const own = (signup && cardOf(signup.id)) || null, heroPhoto = useHeroPhoto();   // COMMS-4: no sign-up page yet, so the photo every hub opens with: never a black box
   const hoursCard = data ? { id: "hours", title: "Log your hours", status: own ? own.status : "draft", statusWords: own ? own.statusWords : "Not made yet", why: own ? own.why : "It is made with your sign-up page.",
-    edit: hours && hours.edit, view: null, picture: { ...((own && own.picture) || { look: "evening" }), headline: "Log your hours", lede: "Tell us when you served. It takes a minute.", cta: "Log hours" } } : null;
+    edit: hours && hours.edit, view: null, picture: { ...((own && own.picture) || { look: "evening", photo: heroPhoto }), headline: "Log your hours", lede: "Tell us when you served. It takes a minute.", cta: "Log hours" } } : null;
   const makeRow = () => apiFetch("/giving-pages", { method: "POST", body: JSON.stringify({ title: "Volunteer with us", page_kind: "volunteer" }) });
   // No page yet: make one through the one creation path, then open it in the editor.
   const make = async (tab) => {
