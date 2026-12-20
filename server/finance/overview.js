@@ -440,7 +440,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
       GROUP BY 1,2,3
       UNION ALL
      SELECT gf.fund_id, 'donor', ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")}, ${NUM.fundLines.LINES_CENTS("gf")}
-       FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+       FROM gifts g JOIN ${NUM.money.GIVER("g")} d ON TRUE
        JOIN ${NUM.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id   -- GIFTS-2
       WHERE g.org_id=? AND gf.fund_id IS NOT NULL AND ${NUM.money.LIVE("d")} AND ${NUM.money.MONEY("g")}
       GROUP BY 1,2,3
@@ -476,7 +476,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
         received: { cents: b.receivedCents, amount: toDollars(b.receivedCents), count: b.receivedCount, source: ATTACH.gifts({ from: fyFrom, to: today, fund: f.id }) },
         waiting: { cents: b.gifts.waiting.cents, amount: toDollars(b.gifts.waiting.cents), count: b.gifts.waiting.n, source: { key: "ledger-status", params: { status: "waiting", fund: f.id } } },
         balanceCents: balance, balance: toDollars(balance), balanceWords: NUM.fundCard.balanceWords(b), transactions: b.rows,
-        inCents: b.inCents, feesInCents: b.feesInCents, feeWords: NUM.fundCard.feeWords(b),   // NUMBERS-10 item 1: covered fees in, or the fee line
+        inCents: b.inCents, outCents: b.outCents, feesInCents: b.feesInCents, feeWords: NUM.fundCard.feeWords(b),   // NUMBERS-10 item 1: covered fees in, or the fee line
         gapWords: NUM.fundCard.gapWords(b), gapLines: NUM.fundGap.gapLines(b, f.id),   // NUMBERS-9 item 1: the dialog's own line
         inPeriod: toDollars(b.inPeriodCents), outPeriod: toDollars(b.outPeriodCents),
         inPeriodCents: b.inPeriodCents, outPeriodCents: b.outPeriodCents,
@@ -490,6 +490,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
       };
     }),
     fiscalYearFrom: fyFrom, defaultFundId: defaultId,
+    total: NUM.fundCard.fundsTotal(books, funds.map(f => f.id)),   // ATLAS-29: every fund together
     noFund: books.noFund.n || books.noFund.cents ? { count: books.noFund.n, cents: books.noFund.cents, amount: toDollars(books.noFund.cents), source: ATTACH.gifts({ from: fyFrom, to: today, fund: "none" }),
       sentence: `${books.noFund.n} ${books.noFund.n === 1 ? "gift" : "gifts"} this fiscal year (${money.formatCentsPlain(books.noFund.cents)}) ${books.noFund.n === 1 ? "names" : "name"} no fund. Reports shows them as Unrestricted (no fund); when they post, they post to the default fund.` } : null,
     definitions: {

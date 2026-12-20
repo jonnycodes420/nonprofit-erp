@@ -83,6 +83,16 @@ async function makeOrg(id, name) {
            VALUES ($1,$2,$3,1,'active','team','America/New_York',NOW(),NOW() - INTERVAL '4 years',true,true,$4,NOW() - INTERVAL '4 years')`, [id, name, id.replace(/_/g, "-"), JSON.stringify({ fiscal_year_start_month: 7 })]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Odile Marsh','admin')`, [`u_${id}`, id, mailOf(id), bcrypt.hashSync("loadtest1234", 4)]);
 }
+// ATLAS-29: the books. General Operating: what posted this year and before, a cost, and gifts that wait, the oldest on `oldest`.
+// The balance, the received figure and the waiting figure are three different numbers, so reading the wrong one shows.
+async function money(id, { posted, before, out, waiting }) {
+  const key = id.slice(-4);
+  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'General Operating',false), ($3,$2,'Lantern Repair Fund',true)`, [`f29_${key}`, id, `f29b_${key}`]);
+  await q(`INSERT INTO giving_pages (id,org_id,slug,title,status,created_by,created_by_name) VALUES ($1,$2,'winter-drive','Winter Drive','active',${STAMP})`, [`gp29_${key}`, id]);
+  await q(`INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source) VALUES ($1,$2,'2024-09-09','Opening gifts',$3,'income',$4,'manual'), ($5,$2,$6,'Gifts',$7,'income',$4,'manual'), ($8,$2,$6,'Printing',$9,'expense',$4,'manual'), ($10,$2,$6,'Lantern',127.5,'income',$11,'manual')`,
+    [`t29a_${key}`, id, before / 100, `f29_${key}`, `t29b_${key}`, civilToday(), posted / 100, `t29c_${key}`, out / 100, `t29d_${key}`, `f29b_${key}`]);
+  for (const [i, gid] of waiting.entries()) await q("UPDATE gifts SET fund_id=$2 WHERE id=$1", [gid, i % 2 ? `f29b_${key}` : `f29_${key}`]);
+}
 async function person(org, id, name, gifts, { erased = false, email = `${id}@fixture.test` } = {}) {
   const money = gifts.reduce((n, g) => n + g[0], 0);
   await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,person_types,total_giving,gift_count,last_gift_date,erased_at,created_at,created_by,created_by_name)
@@ -99,6 +109,7 @@ async function build() {
   await person(MID, "a28_noor1", "Noor Vantongeren", [[60000, month(5), false]], { email: "noor@fixture.test" });
   await person(MID, "a28_noor2", "Noor Vantongeren", [[70000, month(6), false]], { email: "noor@fixture.test" });   // filed twice
   await person(MID, "a28_gus", "Gus Wetherall", [[90000, month(7), false], [250000, "2024-03-02", true]]);
+  await person(MID, "a28_lyb", "Lyb Osterhaus", [[41250, addDays(require("../shared/numbers/fiscalYear").fiscalYearToDate({ vocabulary_json: JSON.stringify({ fiscal_year_start_month: 7 }) }).from, -100), true]]);   // last fiscal year, not this one
   for (let i = 0; i < 14; i++) await person(MID, `a28_er${i}`, "Erased Person", [[i < 13 ? 1331 : 5997, i < 13 ? month(2) : "2025-02-02", true]], { erased: true });   // 14 people, $233 in all, 13 of them last month
   await makeOrg(TINY, "Cedar Creek Food Pantry");
   for (let i = 0; i < 40; i++) await person(TINY, `a28_t${i}`, `Pantry Friend ${i}`, [[2500 + (i % 20) * 2500, month(i % 27), i % 3 !== 0]]);
@@ -109,6 +120,9 @@ async function build() {
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,acknowledgement_sent,thanked_at,created_by,created_by_name)
            SELECT 'g_a28_b'||i||'_'||k, $1, 'a28_b'||i, CASE k WHEN 0 THEN 20 + (i % 300) * 5 ELSE 25 END, CASE k WHEN 0 THEN $2 ELSE '2025-03-03' END, 'One-time', i % 50 <> 0, CASE WHEN i % 50 <> 0 THEN NOW() END, ${STAMP}
              FROM generate_series(1,30000) i, generate_series(0,1) k`, [BIG, month(12)]);
+  await money(MID, { posted: 255857506, before: 12500000, out: 104400, waiting: ["g_a28_ida_0", "g_a28_ida_1", "g_a28_gus_0"] });
+  await money(TINY, { posted: 1250, before: 8000, out: 300, waiting: ["g_a28_t1_0"] });
+  await money(BIG, { posted: 91234567, before: 5000, out: 120099, waiting: ["g_a28_b1_0", "g_a28_b2_0"] });
   await q("ANALYZE donors"); await q("ANALYZE gifts");
   return { today, d };
 }
@@ -146,7 +160,7 @@ async function build() {
   console.log("§2 the harness, on three shapes");
   for (const [org, name, runs] of [[MID, "mid", 3], [TINY, "pantry, 40 donors", 3], [BIG, "30,000 donors", 2]]) {
     const t0 = testNow(), v = await HC.run({ base: process.env.BASE, token: tok[org], runs, askRuns: runs - 1, now: new Date(testNow()) });
-    ok(v.ok, `${name}: seven questions, every run the app's figure (${testNow() - t0} ms)`, v.problems.map(p => [p, (v.runs[p.topic] || []).map(a => `${a.door}: ${a.text}`)]));
+    ok(v.ok, `${name}: the seven questions, and where the money sits in every wording, each run the app's figure (${testNow() - t0} ms)`, v.problems.map(p => [p, (v.runs[p.topic] || []).map(a => `${a.door}: ${a.text}`)]));
     if (process.env.SHOW) for (const [k, l] of Object.entries(v.runs)) console.log(`      ${k}: ${l[0].text}`);
   }
   // In the Ask box each amount opens its rows, and what opens is the amount said.
@@ -162,6 +176,46 @@ async function build() {
   const planted = await HC.run({ base: process.env.BASE, token: tok[TINY], runs: 2, askRuns: 1, plant: "month", now: new Date(testNow()) });
   ok(!planted.ok && planted.problems.every(p => p.topic === "month") && /month/.test(planted.line), "a planted wrong figure fails it, and the line says where", planted.line);
   ok(asked === 0, "and no model was asked for any of them", asked);
+
+  console.log("§2b where the money sits (ATLAS-29)");
+  {
+    const usd = C.usd, GO = "f29_" + MID.slice(-4), both = async text => [(await ask(tok[MID], text)).text, String((await api("POST", "/ask", tok[MID], { text })).body.sentence || "")];
+    const card = (await api("GET", "/finance/funds-detail", tok[MID])).body, go = card.funds.find(f => f.id === GO);
+    ok(go.balanceCents === 255857506 + 12500000 - 104400 && go.received.cents !== go.balanceCents && card.total.balanceCents === go.balanceCents + 12750, "the fixture's balance, received and combined figures are three different numbers", card.total);
+    // The planted defect (the fleet's first wrong answer): the fund answered with what it received this fiscal year.
+    const FB = require("../server/atlas/fundBalance"), real = FB.run;
+    FB.run = async (st, deps) => { const o = await real(st, deps); return o && { ...o, line: o.line.replace(usd(go.balanceCents), usd(go.received.cents)) }; };
+    const wrong = await HC.run({ base: process.env.BASE, token: tok[MID], runs: 1, askRuns: 0, now: new Date(testNow()) });
+    FB.run = real;
+    ok(!wrong.ok && wrong.problems.length === 1 && wrong.problems[0].topic === "fund_balance", "a fund answered with Received this fiscal year fails the check", wrong.line);
+    for (const [text, re] of [["How much is in the General Operating fund?", /balance of General Operating is/], ["What is the Lantern Repair fund balance?", /balance of Lantern Repair Fund is \$127\.50/], ["What are our fund balances?", /All 2 funds together hold/],
+      ["How much has the General Operating fund spent?", /\$1,044 of money out on the books, in every year/], ["How many gifts are waiting to post to the Lantern Repair fund?", /^1 gift is waiting to post to Lantern Repair Fund/]])
+      for (const s of await both(text)) ok(re.test(s.replace(/\.00\b/g, "")) && !/in the bank/i.test(s), `"${text}"`, s);
+    // Narrower than the card, or another balance: not answered with the every-year figure.
+    for (const text of ["What was the General Operating fund balance in March 2024?", "What is the balance on Ida Fernleigh's pledge?", "What is our Stripe balance?", "How much did the General Operating fund raise this year?", "How does the General Operating balance compare with last year?"])
+      ok(await FB.read(text, { query: async (s, p) => (await require("../db").query(s, p)), orgId: MID }) === null, `"${text}" is left to the others`);
+    for (const text of ["Give me the LYBUNT list.", "Who is LYBUNT?", "How many LYBUNT donors are in Lexington?", "How many donors are LYBUNT by calendar year?"]) ok(require("../server/atlas/lybuntAsk").read(text) === null, `"${text}" is left to the others`);
+    // Two funds of one name: both figures, never one picked for her.
+    await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('f29_twin',$1,'General Operating',false)", [MID]);
+    await q("INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,source) VALUES ('t29_twin',$1,'2025-01-05','Twin',61,'income','f29_twin','manual')", [MID]);
+    for (const s of await both("What is the General Operating fund balance?")) ok(/^2 funds are called General Operating/.test(s) && s.includes(usd(go.balanceCents)) && s.includes("$61"), "two funds of one name: each one's balance", s);
+    await q("DELETE FROM fin_transactions WHERE id='t29_twin'"); await q("DELETE FROM fin_funds WHERE id='f29_twin'");
+    // The agent: a compound question reads the tool, and a denial is sent back.
+    const brief = "Give me a board briefing on our money: the year so far, and where the funds stand.";
+    const gt = (topic, name = "") => use("ground_truth", { topic, from: "", to: "", amount: "", at_least: false, name });
+    const a = await ask(tok[MID], brief, [() => reply({ sentence: "Steward doesn't track a fund balance, since it doesn't record spending." }), () => gt("fund_balance", "General Operating"), () => reply({ sentence: "Here is where the funds stand." })]);
+    ok(a.model >= 3 && a.text.includes(usd(go.balanceCents)) && /on the books, every year/.test(a.text) && !/doesn't (?:track|record)/.test(a.text), "the agent's denial is sent back, and the card's line is in the answer", a);
+    const no = await ask(tok[MID], brief, [() => gt("fund_balance", "Zephyr"), x => reply({ sentence: /The funds are General Operating, Lantern Repair Fund/.test(JSON.stringify(x.messages)) ? "That fund isn't on file." : "broken" })]);
+    ok(/That fund isn't on file/.test(no.text), "a fund that isn't there: the tool names the ones that are", no.text);
+    const b = await ask(tok[MID], "Give me a briefing on the LYBUNT donors and what changed.", [() => reply({ sentence: "Here is what changed." })]);
+    ok(b.text.includes(require("../server/atlas/lybuntAsk").definition()), "an answer about LYBUNT says the period in Reports' sentence", b.text);
+    // In a campaign's own words, and a page that has a goal.
+    await q("INSERT INTO campaigns (id,org_id,name,status,created_by,created_by_name) VALUES ('c29_mid',$1,'Spring Roof',$2,'system:test','test')", [MID, "active"]);
+    for (const s of await both("How much is left on Spring Roof?")) ok(/It has no goal set/.test(s) && /You can set one/.test(s), "a campaign with no goal says so, and where to set one", s);
+    await q("UPDATE giving_pages SET goal_amount=5000 WHERE org_id=$1", [MID]);
+    for (const s of await both("How much is left on Winter Drive?")) ok(/\$5,000(?:\.00)? left/.test(s), "a page with a goal says what is left", s);
+    await q("UPDATE giving_pages SET goal_amount=NULL WHERE org_id=$1", [MID]);
+  }
 
   console.log("§3 the erased line is the app's, word for word");
   {
@@ -207,7 +261,7 @@ async function build() {
     // Someone who sees only the people assigned to them: no organization figure by any of these doors.
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,sees) VALUES ('u_a28_staff',$1,'a28-staff@fixture.test',$2,'Perrin Vale','staff','assigned')`, [MID, bcrypt.hashSync("loadtest1234", 4)]);
     const staff = await login("a28-staff@fixture.test");
-    for (const text of [ERASED_Q, "What is our lifetime total raised?", "Who should I thank first?", "How many gifts are waiting to be thanked?"]) {
+    for (const text of [ERASED_Q, "What is our lifetime total raised?", "Who should I thank first?", "How many gifts are waiting to be thanked?", "What is the General Operating fund balance?", "what's waiting to post?", "How many donors are LYBUNT, and for what period?"]) {
       const s = await ask(staff, text), r = await api("POST", "/ask", staff, { text });
       ok(!/\$\d/.test(s.text) && !/Gus Wetherall/.test(s.text) && !/\$\d|Gus Wetherall/.test(JSON.stringify(r.body || {})), `sees only their own people: "${text.slice(0, 40)}" gives no organization figure`, { atlas: s.text, ask: r.status });
     }

@@ -8,7 +8,7 @@ const F = require("./find");
 const L = require("./look");
 const { marksByIds } = require("../../donors/peopleByIds");
 
-const GT_TOPICS = ["lifetime", "erased", "month", "over", "goal", "thanks", "thank_first"];
+const GT_TOPICS = ["lifetime", "erased", "month", "over", "goal", "thanks", "thank_first", "fund_balance", "waiting_to_post", "lybunt"];
 const S = (description, extra = {}) => ({ type: "string", description, ...extra });
 const tool = (name, description, properties) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, properties, required: Object.keys(properties) } });
 
@@ -36,9 +36,9 @@ const TOOLS = [
     group_by: S("Break it down.", { enum: L.GROUPS }), fund: S("Fund name, or empty."), campaign: S("Campaign name, or empty."), event: S("Event name, or empty."),
     top: { type: "integer", description: "With raised, donor_count or new_donor_count: the people behind it, the largest givers first, this many. 0 for none." },
   }),
-  tool("ground_truth", "The app's own figure and its printed sentence for what directors ask most. The only source for these: lifetime (all the organization has raised), erased (the erased line: how many people, how much, and that it is in no total), month (one month's total: from and to), over (how many gave more than, or at least, an amount between from and to), goal (what is left on a goal: name it, or leave name empty for Home's), thanks (the thank-you queue, gifts and dollars), thank_first (who to thank first). Quote `printed` word for word. If it says the figure couldn't be read, say so; never estimate.", {
+  tool("ground_truth", "The app's own figure and its printed sentence for what directors ask most. The only source for these: lifetime (all the organization has raised), erased (the erased line: how many people, how much, and that it is in no total), month (one month's total: from and to), over (how many gave more than, or at least, an amount between from and to), goal (what is left on a goal: name it, or leave name empty for Home's), thanks (the thank-you queue, gifts and dollars), thank_first (who to thank first), fund_balance (a fund's balance on the books and its money out: name the fund, or leave name empty for every fund together), waiting_to_post (gifts not on the books yet, with the oldest), lybunt (how many, their dollars, and the period it covers). Quote `printed` word for word. If it says the figure couldn't be read, say so; never estimate.", {
     topic: S("Which question.", { enum: GT_TOPICS }), from: S("First day for month or over, 2026-12-01, else empty."), to: S("Last day for month or over, else empty."),
-    amount: S("For over: the dollars, else empty."), at_least: { type: "boolean", description: "For over: true when the amount itself counts (at least, or more)." }, name: S("For goal: the campaign's name, or empty.") }),
+    amount: S("For over: the dollars, else empty."), at_least: { type: "boolean", description: "For over: true when the amount itself counts (at least, or more)." }, name: S("For goal: the campaign's name; for fund_balance: the fund's; or empty.") }),
   tool("reasons", "Why something happened, as groups of people worked out by Steward, worth the most dollars first: giving_change (why giving is up or down this year), who_to_call (who to call this week and why), retention (why donors did not give again), stopped_monthly (monthly gifts that stopped), second_gift (first-time donors with no second gift).", {
     topic: S("Which question.", { enum: L.TOPICS }) }),
   tool("compute", "Arithmetic, done by Steward in whole cents: add, subtract, difference (larger less smaller), remaining (b is the goal, a is what is in so far), percent (a as a share of b). Each of a and b is a figure ref from this turn (f1) or an amount written in the question ($20,000). Use it for every sum; never work one out yourself.", {

@@ -26,7 +26,7 @@
 // fundGap.js). Staging's Harborlight had four such rows from the demo seed; scripts/ops/numbers10-fee-rows.js
 // moves them to the charge, and then gifts on the books and transactions in agree to the cent.
 "use strict";
-const { MONEY, LIVE } = require("./money");
+const { MONEY, LIVE, GIVER } = require("./money");
 const { COUNTED } = require("./giftCount");
 const { GIFT_FUND_ROWS, LEDGER_FUND_ROWS } = require("./fundLines");
 const LS = require("./ledgerStatus");
@@ -88,7 +88,7 @@ async function fundCard(query, orgId, { fyFrom, today, month, defaultId = null, 
               COALESCE(SUM(ROUND(gf.amount * 100)), 0)::bigint AS cents,
               COUNT(*) FILTER (WHERE ${COUNTED("g")})::int AS n,
               COUNT(*) FILTER (WHERE gf.fund_id IS NULL AND ${COUNTED("g")})::int AS no_fund
-         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+         FROM gifts g JOIN ${GIVER("g")} d ON TRUE
          JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id
         WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}${fundId ? " AND COALESCE(gf.fund_id, ?::text) = ?" : ""}
         GROUP BY 1, 2`,
@@ -113,6 +113,26 @@ async function fundCard(query, orgId, { fyFrom, today, month, defaultId = null, 
   for (const [id, g] of gaps) if (out.has(id)) out.get(id).gap = g;
   out.noFund = books.noFund;
   return out;
+}
+
+// ATLAS-29: the org's funds by name, and the money out of one (or all of them) over dates, in cents.
+const fundNames = (query, orgId) => query(`SELECT id, name FROM fin_funds WHERE org_id = ? AND COALESCE(name, '') <> '' ORDER BY name`, [orgId]);
+async function moneyOut(query, orgId, { from, to, fundId = null }) {
+  let cents = 0;
+  for (const f of (await fundLedger(query, orgId, { month: { from, to }, fundId })).values()) cents += f.outPeriodCents;
+  return cents;
+}
+
+// ATLAS-29 item 1: every fund together, the one sum of the cards (`books`: fundCard's map; `ids`: the org's funds).
+function fundsTotal(books, ids) {
+  const t = { balanceCents: 0, inCents: 0, outCents: 0, waiting: { count: 0, cents: 0 } };
+  for (const id of ids) {
+    const f = books.get(id);
+    if (!f) continue;
+    t.balanceCents += f.balanceCents; t.inCents += f.inCents; t.outCents += f.outCents;
+    t.waiting.count += f.gifts.waiting.n; t.waiting.cents += f.gifts.waiting.cents;
+  }
+  return t;
 }
 
 // The words for one fund's figures, the same on the card and in the dialog.
@@ -143,4 +163,4 @@ function giftWords(f) {
 // NUMBERS-9 item 1: the line that says why the two figures differ (fundGap.js), the same on card and dialog.
 const gapWords = f => FG.gapWords(f);
 
-module.exports = { fundCard, fundLedger, balanceWords, giftWords, gapWords, feeWords, SENTENCES };
+module.exports = { fundCard, fundLedger, fundsTotal, fundNames, moneyOut, balanceWords, giftWords, gapWords, feeWords, SENTENCES };

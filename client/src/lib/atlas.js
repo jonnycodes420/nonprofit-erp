@@ -5,6 +5,7 @@
 // "Atlas" shows until the answer arrives.
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
+import { editPageHref } from "./appUrls";
 
 let statusPromise = null;
 let known = { name: "Atlas", ai: "on", rules: [], aiOffLine: null };
@@ -36,11 +37,13 @@ export function linkTarget(link) {
     case "top100": return ["fundraising", { frSection: "top100" }];
     case "careplan": return ["donors", { selectDonorId: link.donorId }];
     // ATLAS-8: a Home figure Atlas answered from (the goal bar, the stopped monthly cards).
-    case "fundraising": return ["fundraising", link.section ? { frSection: link.section } : {}];
+    case "fundraising": return ["fundraising", link.section ? { frSection: link.section, ...(link.campaignId ? { campaignId: link.campaignId } : {}) } : {}];
     // BUILDER-3: a comment that mentions her opens the email it is on (followLink goes by its address).
     case "template": return ["communications", { subtab: "templates" }];
     // FIX-61: "open Finance yourself" opens Finance (these were named on lines and opened nothing).
-    case "finance": case "volunteers": case "grants": return [link.tab, {}];
+    case "finance": return ["finance", link.subtab ? { subtab: link.subtab, ...(link.fundId ? { fundId: link.fundId } : {}) } : {}];   // ATLAS-29: a fund's card
+    case "volunteers": case "grants": return [link.tab, {}];
+    case "givingpage": return ["communications", {}];   // followLink opens its editor
     default: return null;
   }
 }
@@ -51,6 +54,11 @@ export function followLink(link) {
   // BUILDER-3: the email a comment is on opens by its address (Communications reads ?template=).
   if (link && link.tab === "template" && /^et_[a-f0-9]+$/.test(String(link.templateId || ""))) {
     window.location.assign(`/app/communications?subtab=templates&template=${encodeURIComponent(link.templateId)}`);
+    return null;
+  }
+  // ATLAS-29: a giving page's goal is set in its editor.
+  if (link && link.tab === "givingpage" && /^[\w-]+$/.test(String(link.pageId || ""))) {
+    window.location.assign(editPageHref(`page=${encodeURIComponent(link.pageId)}`));
     return null;
   }
   if (link && link.tab === "careplan") {

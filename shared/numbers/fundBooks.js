@@ -16,7 +16,7 @@
 //                                      gift with no fund posts to the org's
 //                                      default fund, so it waits there.
 "use strict";
-const { MONEY, LIVE } = require("./money");
+const { MONEY, LIVE, GIVER } = require("./money");
 const { COUNTED } = require("./giftCount");
 const { GIFT_FUND_ROWS } = require("./fundLines");
 const LS = require("./ledgerStatus");
@@ -35,14 +35,14 @@ async function fundBooks(query, orgId, { from, to, fyFrom, defaultId }) {
     query(
       `SELECT gf.fund_id, COALESCE(SUM(ROUND(gf.amount * 100)), 0)::bigint AS cents,
               COUNT(*) FILTER (WHERE ${COUNTED("g")})::int AS n
-         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+         FROM gifts g JOIN ${GIVER("g")} d ON TRUE
          JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id
         WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND g.date >= ? AND g.date <= ?
         GROUP BY gf.fund_id`, [orgId, from, to]),
     query(
       `SELECT COALESCE(gf.fund_id, ?::text) AS fund_id, COALESCE(SUM(ROUND(gf.amount * 100)), 0)::bigint AS cents,
               COUNT(*) FILTER (WHERE ${COUNTED("g")})::int AS n
-         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+         FROM gifts g JOIN ${GIVER("g")} d ON TRUE
          JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id
         WHERE ${LS.STATUS("g")} = 'waiting' AND g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}
         GROUP BY 1`, [defaultId || null, fyFrom, orgId]),
