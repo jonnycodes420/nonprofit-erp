@@ -71,10 +71,13 @@ async function freshOrg() {
   ok("§2 the draft written before the mark is in no list", !open(await queue()).some(d => (d.donor_id || d.donorId) === n));
   const steps = async () => Number((await q(`SELECT COUNT(*)::int n FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, n]))[0].n);
   const closed = await steps();
+  const said = async () => (await q(`SELECT done, closed_reason AS why FROM tasks WHERE org_id=$1 AND donor_id=$2 AND thread_id IS NOT NULL`, [ORG, n])).map(t => `${t.done}:${t.why || ""}`).join();
+  const saidOn = await said();
   await api("PUT", `/donors/${n}`, tok, { name: "Odell Nightjar", email: "odell@fix73.test", doNotContact: false });
-  const again = await steps(), listed = open(await queue()).some(d => (d.donor_id || d.donorId) === n);
+  const saidOff = await said(), again = await steps(), listed = open(await queue()).some(d => (d.donor_id || d.donorId) === n);
   await api("PUT", `/donors/${n}`, tok, { name: "Odell Nightjar", email: "odell@fix73.test", doNotContact: true });
-  ok("§2 the gift's open thank-you step closes with the mark; step and draft come back when it is taken off", closed === 0 && again === 1 && listed && (await steps()) === 0, [closed, again, listed]);
+  ok("§2 the gift's open thank-you step closes with the mark; step and draft come back when it is taken off", closed === 0 && again === 1 && listed && (await steps()) === 0
+    && saidOn === "1:Closed: marked do not contact" && saidOff === "0:", [closed, again, listed, saidOn, saidOff]);
   const before = (await rowsOf(n)).length; await gift(n, 75, dayOffset(-2));
   ok("§2 a gift after the mark gets no draft", (await rowsOf(n)).length === before, await rowsOf(n));
   const move = (await api("GET", `/insights/donor/${n}`, tok)).body;
