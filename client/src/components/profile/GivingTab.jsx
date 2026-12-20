@@ -30,7 +30,7 @@ import { thankState, REFUNDED_WORDS } from "../../../../shared/thankState.js";  
 import { MailTypeSwitches } from "../MailTypes";
 import { pledgeMoneyWords } from "../../../../shared/pledgeWords.js";
 import { pledgeCoverWords } from "../../../../shared/pledgeCover.js";   // PLEDGES-3: what a payment covers, before Save
-import { EditedMarker } from "../EditHistory";
+import { EditedMarker } from "../RecordHistory";
 import { stepAgainstProposals } from "../../../../shared/nextStepAgree.js";
 import RefundDialog from "../gifts/RefundDialog";   // MONEY-4: Record a refund
 import UndoRefundDialog from "../gifts/UndoRefundDialog";   // UNDO-1: Undo refund

@@ -25,7 +25,8 @@ import { RAIL, RAIL_LABEL, RailSection } from "./ProfileRail";
 import { T, fmtFull, STAGES, moveUrgency, Spin, AIPanel, Modal, firstNameOf } from "./shared";
 import { BriefPanel, useDonorProposals } from "./MajorGifts";
 import { LogConversationModal, ThreadDismissMenu, PutItOnMyCalendar } from "./LogConversation";
-import { ItemMenu, EditedMarker, offerUndo } from "./EditHistory";
+import { offerUndo } from "./EditHistory";
+import { ItemMenu, EditedMarker } from "./RecordHistory";
 import { askConfirm } from "./ConfirmDialog";
 import { PlanFollowUpModal } from "./PlanFollowUp";
 import { useIsPhone } from "../lib/stickyRail";
@@ -228,7 +229,6 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
               <RailSection title="Journeys" testid="dp-rail-journeys">{rhythmNode}</RailSection>
               <RailAboutSections {...{setRelPickerOpen,R,aboutStatusTags,canMajorGifts,contactPerson,donor,handleReassign,household,isAdmin,isReadOnly,isTeam,onSelectRelatedDonor,orgTeam,publicFiling,railData,reassignId,reassignLoading,relationships,broughtIn,givesThrough,scores,setConvoOpen,setReassignId,setRelatedOpen,setShowReassign,showReassign,status,onEdit,noGifts,nothingLogged}}/>
           <RailPersonCards {...{R,donor,donorEvents,inboxConnected,isReadOnly,loadRel,onNavigate,rel,nothingLogged}}/>
-
 
             </>;
           })()}

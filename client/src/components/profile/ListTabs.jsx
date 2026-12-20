@@ -6,7 +6,7 @@ import { InboxNudge } from "../InboxConnect";
 import { ThankYouDrafts } from "../ThankYouDrafts";
 import { EmailsReceived } from "../EmailAsSent";
 import { ProfileTimeline } from "../ProfileTimeline";
-import { HistoryList } from "../EditHistory";
+import { HistoryList } from "../RecordHistory";
 import { shownTags } from "../../lib/internalLabels";
 import { NotesBanner } from "./NotesBanner";   // FLOWS-4
 import { attachedLine } from "../../lib/profileFiles";

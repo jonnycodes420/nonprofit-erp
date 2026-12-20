@@ -2,7 +2,7 @@
 import { Modal, PersonMark, Pill, Spin, T, activeMark, fmtFull } from "../shared";
 import { RecordLink } from "../RecordLink";
 import { householdHref } from "../../lib/appUrls";
-import { EditedMarker } from "../EditHistory";
+import { EditedMarker } from "../RecordHistory";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { Figure } from "../Figure";

@@ -16,7 +16,7 @@ export * from "./driftSection";
 export * from "./threadRows";
 export * from "./threadSection";
 export * from "./moreSections";
-export * from "./railViews";
+export * from "./railLater";
 export * from "./sectionStack";
 export * from "./homeLower";
 export * from "./threadCompact";   // HOME-8: the Thread on Home, one line per step

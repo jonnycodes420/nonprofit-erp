@@ -41,6 +41,14 @@ function stockBytes(p) {
   if (!bytesCache.has(p.id)) bytesCache.set(p.id, fs.readFileSync(path.join(STOCK_DIR, p.file)));
   return bytesCache.get(p.id);
 }
+// The photo at a phone's width or a desktop's (COMMS-4): made once, then kept. Any other width is the whole photo.
+const sizedCache = new Map();
+async function stockAt(p, w) {
+  if (!["800", "1600"].includes(String(w))) return stockBytes(p);
+  const key = `${p.id}:${w}`;
+  if (!sizedCache.has(key)) sizedCache.set(key, require("sharp")(stockBytes(p)).resize({ width: Number(w), withoutEnlargement: true }).jpeg({ quality: 72, mozjpeg: true }).toBuffer());
+  return sizedCache.get(key);
+}
 // The asset id a bundled photo has for one org (assetStore's own rule).
 function stockAssetId(orgId, p) { return assetIdFor(orgId, KIND, CONTENT_TYPE, stockBytes(p)); }
 
@@ -126,7 +134,7 @@ function mount(ctx) {
     const p = SP.stockById(req.params.id);
     if (!p) return res.status(404).json({ error: "not_found" });
     res.set({ "Content-Type": CONTENT_TYPE, "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" });
-    res.send(stockBytes(p));
+    res.send(await stockAt(p, req.query.w));
   }));
 
   // A POST because the first use stores the photo for the org.

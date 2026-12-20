@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1976 routes · 308 screens · 0 Two sources rows
+1976 routes · 309 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -2429,7 +2429,7 @@ None.
 | `client/src/components/donors/ReEngageFilter.jsx` | `DELETE /donors/:id`, `GET /donors/:id`, `GET /donors/ids`, `PUT /donors/:id` |
 | `client/src/components/DraftDismiss.jsx` | `GET /drafts/dismissed`, `POST /drafts/dismiss`, `POST /drafts/restore` |
 | `client/src/components/DriftList.jsx` | `GET /drift` |
-| `client/src/components/EditHistory.jsx` | `GET /donors/:id/history`, `GET /records/:id/history`, `POST /deleted-records/:id/restore` |
+| `client/src/components/EditHistory.jsx` | `POST /deleted-records/:id/restore` |
 | `client/src/components/email-builder/BlockSettings.jsx` | `GET /letters/signatures`, `POST /pictures/upload` |
 | `client/src/components/email-builder/BlocksTab.jsx` | `DELETE /email-blocks/:id`, `GET /email-blocks/ready`, `GET /email-blocks`, `POST /email-blocks`, `PUT /email-blocks/:id` |
 | `client/src/components/email-builder/EmailPanel.jsx` | `DELETE /org/sending-domain`, `GET /org/sending-domain`, `POST /email-headlines`, `POST /org/sending-domain` |
@@ -2595,6 +2595,7 @@ None.
 | `client/src/components/QboSync.jsx` | `GET /qbo/pending`, `GET /qbo`, `POST /oauth/:provider/disconnect`, `POST /qbo/lists`, `POST /qbo/preview`, `POST /qbo/skip`, `PUT /qbo/auto-sync`, `PUT /qbo/mapping` |
 | `client/src/components/ReceiptDrift.jsx` | `POST /receipts/:id/reissue` |
 | `client/src/components/RecentChanges.jsx` | `GET /atlas/:id`, `GET /atlas/activity`, `GET /recent-changes` |
+| `client/src/components/RecordHistory.jsx` | `GET /donors/:id/history`, `GET /records/:id/history` |
 | `client/src/components/RecurringGiving.jsx` | `GET /donors`, `GET /finance/funds`, `GET /recurring/exceptions`, `GET /recurring/movement`, `GET /recurring/recovery`, `GET /recurring/roster`, `GET /recurring/unlinked`, `POST /donors`, `POST /finance/funds`, `POST /recurring/:donorId/resend`, `POST /recurring/proposals/:id/resend`, `POST /recurring/proposals`, `POST /recurring/subs/:subId/cancel`, `POST /recurring/subs/:subId/pause`, `POST /recurring/subs/:subId/resume`, `PUT /recurring/subs/:subId/fund` |
 | `client/src/components/ReportBuilder.jsx` | `GET /report-builder/catalogue`, `GET /saved-reports`, `POST /report-builder/run`, `POST /saved-reports` |
 | `client/src/components/ReportCheck.jsx` | `GET /old-reports/:id/check`, `POST /goals`, `POST /old-reports/:id/add-person/undo`, `POST /old-reports/:id/add-person`, `POST /old-reports/:id/check`, `POST /old-reports/baseline`, `POST /old-reports/fund-map` |

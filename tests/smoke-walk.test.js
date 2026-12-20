@@ -874,7 +874,7 @@ async function commsScreensSayNothingWrong(browser) {
         const roots = [...document.querySelectorAll(".no-caps")].filter(n => !n.parentElement || !n.parentElement.closest(".no-caps"));
         const caps = [];
         for (const root of roots) for (const el of root.querySelectorAll("*")) {
-          if (!el.offsetParent || el.children.length || !/[a-z]{2}/i.test(el.textContent || "")) continue;
+          if (!el.offsetParent || el.children.length || !/[a-z]{2}/i.test(el.textContent || "") || el.closest('[data-testid="page-picture"],[data-testid="email-picture"]')) continue;   // COMMS-4: a picture of a donor's page wears its own look
           if (getComputedStyle(el).textTransform === "uppercase") caps.push((el.textContent || "").trim().slice(0, 40));
         }
         return { text: roots.map(n => n.innerText).join("\n"), caps: caps.slice(0, 6) };
@@ -1504,7 +1504,7 @@ async function donorScreensSayNothingWrong(browser) {
   // visible text is read for a missing interpolation: " for .", "Dear ,", two
   // spaces in a sentence, "undefined", "null", "NaN". A loading moment counts:
   // that is when the hole shows. Inputs and textareas are not visible text.
-  await page.addInitScript(() => {
+  await page.addInitScript(() => { if (window.top !== window) return;   // COMMS-4: a picture of an email is a locked frame; a timer in it is refused, and said so, ten times a second
     const BAD = [/ (?:for|to|with|from|of|by|about) \./, /\b(?:Dear|Hi|Hello) ,/, /\S {2,}\S/, /\bundefined\b/, /\bnull\b/, /\bNaN\b/];
     window.__holes = [];
     const scan = () => {

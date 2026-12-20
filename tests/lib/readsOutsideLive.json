@@ -26,7 +26,7 @@
   "components/DonorPortalHub.jsx",
   "components/DonorProfile.jsx",
   "components/DriftList.jsx",
-  "components/EditHistory.jsx",
+  "components/RecordHistory.jsx",
   "components/EmailAsSent.jsx",
   "components/EmailEditor.jsx",
   "components/EmailTemplates.jsx",

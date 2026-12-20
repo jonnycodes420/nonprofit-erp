@@ -10,7 +10,7 @@ import { stepAgainstProposals } from "../../../../shared/nextStepAgree.js";
 import { MEETING_ACTION } from "../MeetingPanels";
 import { SuggestedAskLine } from "../SuggestedAskLine";
 import { PutItOnMyCalendar, ThreadDismissMenu } from "../LogConversation";
-import { EditedMarker } from "../EditHistory";
+import { EditedMarker } from "../RecordHistory";
 import OpenPledgeBanner from "../OpenPledgeBanner";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";

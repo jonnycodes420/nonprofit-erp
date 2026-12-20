@@ -118,6 +118,7 @@
       "client/src/components/DriftList.jsx",
       "client/src/components/DupeName.jsx",
       "client/src/components/EditHistory.jsx",
+      "client/src/components/RecordHistory.jsx",
       "client/src/components/ErasedGiving.jsx",
       "client/src/components/EveryoneBreakdown.jsx",
       "client/src/components/Figure.jsx",

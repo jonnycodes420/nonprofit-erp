@@ -182,6 +182,7 @@ function resolve(p, n, B) {
     [/^\/privacy\/marks\//, { id: `cmk_${B}` }],
     [/^\/privacy\/removals\//, { id: `cer_${B}` }],
     [/^\/email-templates\//, { id: `et_${B.slice(-1)}0000000000${B.slice(-1)}` }],
+    [/^\/communications\/picture\//, { of: "campaign", id: `c_${B}` }],   // COMMS-4: org B's email, drawn for its card
     [/^\/email-blocks\/(?!ready\/)/, { id: `esb_${B.slice(-1)}${"0".repeat(18)}${B.slice(-1)}` }],   // BUILDER-2A
     [/^\/email-comments\//, { id: `ecm_${B}` }],            // BUILDER-3
     [/^\/email-comment-mentions\//, { id: `ecmn_${B}` }],   // BUILDER-3
