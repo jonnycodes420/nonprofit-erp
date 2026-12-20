@@ -92,7 +92,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
       ? " OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : "";
     // LIST-2: the one person rule (server/donors/personMatch.js): household and
     // linked organization names too, case and accents folded.
-    const pm = require("../donors/personMatch").personMatchSql(require("../donors/personMatch").foldedPattern(search));
+    const pm = require("../donors/personMatch").personMatchSql(require("../donors/personMatch").foldedPattern(search), orgId);
     where.push(`(${pm.sql}${phone})`);
     params.push(...pm.args);
     if (phone) params.push("%" + digits + "%", "%" + digits + "%");

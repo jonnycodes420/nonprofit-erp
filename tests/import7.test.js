@@ -170,12 +170,12 @@ async function importJob(tok, body) {
   const byName = s3 ? Object.fromEntries(s3.sheets.map(x => [x.sheet, x])) : {};
   ok("§3 the receipt has one line per sheet, each naming its sheet and what it counts",
     !!s3 && byName.People && byName.Gifts && /^12 rows in the People sheet = 12 people created \+ 0 set aside \+ 0 errored ✓$/.test(byName.People.sentence)
-      && /^\d+ rows in the Gifts sheet = 8 gift rows written \+ \d+ set aside \+ 0 errored ✓$/.test(byName.Gifts.sentence),
+      && /^\d+ rows in the Gifts sheet = 8 gifts \+ \d+ set aside \+ 0 errored ✓$/.test(byName.Gifts.sentence),
     { status: u3.status, job: j3.end && j3.end.status, error: j3.end && (j3.end.error || j3.end.sentence), sheets: s3 && s3.sheets.map(x => x.sentence) });
   const sum = k => s3 ? s3.sheets.reduce((t, x) => t + x[k], 0) : -1;
   ok("§3 ...and the file's line is the sheets added up, with its own words",
     !!s3 && s3.file.rows === sum("rows") && s3.file.giftRowsWritten === sum("giftRowsWritten") && s3.file.balanced
-      && s3.file.sentence === `${s3.file.rows} rows in all 2 sheets = 12 people created + 8 gift rows written + ${s3.file.setAside} set aside + 0 errored ✓`,
+      && s3.file.sentence === `${s3.file.rows} rows in all 2 sheets = 12 people created + 8 gifts + ${s3.file.setAside} set aside + 0 errored ✓`,
     s3 && s3.file);
   // the workbook screen's two numbers that both said "rows in the file"
   const wbSrc = fs.readFileSync(path.join(__dirname, "..", "client", "src", "components", "WorkbookImport.jsx"), "utf8");

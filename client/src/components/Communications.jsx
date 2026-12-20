@@ -3,7 +3,7 @@ import { population } from "../../../shared/populationWords.js";   // DEFINE-1
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1
 import { useChangeRev } from "../lib/changes";   // STALE-1: the "draft" kind (COMMS-1)
-import { useLiveRead } from "../lib/liveRead";   // FRESH-2: Overview, Campaigns and Sent re-read from one place
+import { useLiveRead, useLiveRev, useLive } from "../lib/liveRead";   // FRESH-2: Overview, Campaigns and Sent re-read from one place
 import { dismissDrafts, DismissX, SelectBar, SelectBox, useSelection, DismissedDrafts } from "./DraftDismiss";   // COMMS-1 item 4
 import { AgentDraftsWaiting } from "./AgentDraftsWaiting";   // COMMS-1: Atlas's drafts as rows
 import { SurveysPanel } from "./Surveys";
@@ -66,9 +66,10 @@ function CampaignBriefing({ campaign }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const liveRev = useLiveRev("comms.campaign-progress", ["gift", "fund"]);
   useEffect(() => {
     apiFetch(`/campaigns/${campaign.id}/progress`).then(r => setProgress(r)).catch(() => {});
-  }, [campaign.id]);
+  }, [campaign.id, liveRev]);
 
   const save = useCallback(async () => {
     if (!amountsOk(goal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
@@ -637,6 +638,7 @@ function SequencesPanel({ data }) {
     setSeqLoading(false);
   };
   useEffect(() => { loadSeqs(); }, []);
+  useLive("comms.sequences", ["task"], loadSeqs);
 
   const openBuilder = async (seq = null) => {
     if (seq) {

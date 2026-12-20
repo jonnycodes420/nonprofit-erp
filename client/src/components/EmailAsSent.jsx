@@ -13,6 +13,7 @@ import { apiFetch } from "../api";
 import { T, Spin, Modal } from "./shared";
 import { DonorLink } from "./RecordLink";
 import { displayDateTime } from "../../../shared/displayDate";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const KIND = { campaign: "Campaign", sequence: "Sequence step", journey: "Journey email", "thank-you": "Thank-you", "email tool": "From your email tool" };
 
@@ -109,6 +110,7 @@ export function EmailsReceived({ donorId, firstName }) {
       .then(d => { if (live) setRows(d.emails || []); }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
   }, [donorId]);
+  useLive("profile.emails-received", ["note"], () => apiFetch(`/donors/${encodeURIComponent(donorId)}/emails-received`).then(d => setRows(d.emails || [])).catch(() => {}));
   if (rows === null) return null;
   return (
     <section data-testid="dp-emails-received" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>

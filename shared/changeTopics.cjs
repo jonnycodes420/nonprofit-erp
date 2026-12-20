@@ -26,7 +26,8 @@ const RULES = [
   [/^(stored_insights|insight_|home_week_five$)/, ["insights"]],
   // FIX-66 item 6 (Jarvis, 17-18 Dec: "a saved report stayed in the sidebar"): a saved report or dashboard deleted,
   // put back or saved in one tab is in Reports' rail in every tab; they were silent, so only the screen that wrote re-read.
-  [/^(saved_reports|saved_dashboards)$/, ["report"]],
+  [/^(saved_reports|saved_dashboards|ask_pins)$/, ["report"]],
+  [/^data_health_/, ["health"]],   // FIX-71 (Bug 9): "not a duplicate" wrote here and said nothing, so its row and the count stayed
   [/^(imports?|import_|migrations$|migration_|sheet_import_jobs|setup_runs|setup_files|old_report_|screening_imports|statement_mappings|stored_sheets)/, ["import"]],
   [/^(agent_drafts|milestone_drafts|thank_you_drafts|video_thanks|tribute_notices|email_starter_reviews)$/, ["draft", "task"]],
   [/^(pledges?|pledge_|planned_gifts)/, ["pledge", "gift", "person", "totals"]],
@@ -47,10 +48,12 @@ const RULES = [
 const SILENT = [
   // ONBOARD-5: her yearly events are listed only on the setup page's Funds step, which re-reads them; no figure reads them.
   /^org_yearly_events$/,
+  // FIX-71: what changed on a person, written beside the write to donors, which is what announces it.
+  /^person_changes$/,
   /^(audit_log|audit_trail|fin_audit_log|fin_audit_redactions|portal_audit_log|api_call_log|ai_log|ai_usage|ai_fallbacks|question_log|rate_limit_hits)$/,
   /^(job_queue|events_outbox|org_changes|org_changes_floor|org_summary|donor_drift|number_checks|reengage_snapshots|send_plans|write_effects|smart_move_state|smart_move_sweeps)$/,
   /_sessions$|^(oauth_states|mfa_recovery_codes|portal_magic_links|volunteer_magic_links|start_links|start_signatures|order_signatures|close_links|terms_acceptances|support_tickets)$/,
-  /^(client_marks|client_email_removals|donor_list_layouts|donor_list_views|donor_list_pins|saved_report_sends|board_reports|ask_pins|home_lead_dismissals|data_health_|onboard_|metric_snapshots|org_record_months|readouts?|readout_events|form_events|group_sweep_seen|insight_shown)/,
+  /^(client_marks|client_email_removals|donor_list_layouts|donor_list_views|donor_list_pins|saved_report_sends|board_reports|home_lead_dismissals|onboard_|metric_snapshots|org_record_months|readouts?|readout_events|form_events|group_sweep_seen|insight_shown)/,
   /^(notification_|digest_sends|board_pack_|mail_|mailbox_|email_suppressions|email_marketing_|gmail_|bookkeeping_connections|bookkeeping_customers|gift_bookkeeping_syncs|calendar_pushes|send_confirms|invite_sends|grant_sends|webhook_deliveries|billing_webhook_events|platform_payments|sample_data_audit|asset_|media_items|portal_assets|pos_item_mappings|public_filings|ncoa_batches|network_applications|donor_org_follows|donor_account_links|agent_instructions|agent_runs|agent_writes|atlas_actions|atlas_card_decisions|atlas_fixes|workflow_runs|workflow_conversions|touch_batches|support_|connection_asks|connection_checks)/,
   /^(audiences_seen|journey_start_skips|journey_sends|sequence_sends|privacy_requests|setup_invites|grant_library|grant_library_versions|portfolio_lists)$/,
   // BUILDER-3: who has an email open (a heartbeat), its comments, mentions and review links; the editor re-reads them itself.

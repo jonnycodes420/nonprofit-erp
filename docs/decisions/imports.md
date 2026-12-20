@@ -683,3 +683,13 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **The receipt foots to the file.** It starts from the file's own Amount column and names each part not counted: "File
   total $4,310 · total row $2,155 not counted · 1 email-only row with no amount" (`server/imports/fileTotal.js`).
 - **"Done" is the last thing an import writes (FIX-62).** Her column answers, and the after-change step (totals, Lapsing, On track), are written before the job says done. A restart between the two lost them.
+
+## FIX-71 · big jobs, batched undo, Total rows (19 Dec 2026)
+
+- Over 10,000 rows a job is big: Home's card, the bell and the undo box all read `server/imports/bigJobs.js`. An estimate is given
+  only once enough is done to base it on. The starter is emailed only if staff email is on.
+- An undo works in batches. No statement per person: `server/core/importPutBack.js` and `server/pledges/afterUndo.js`.
+- A file over 5,000 rows is read on a worker thread (`readFile.js`), with the same reader.
+- `shared/totalRows.js` decides what a Total row is, for every reader. It is set aside and named, never a person.
+- The verification sheet's Not explained comes from `foot()` (`shared/numbers/migrationSheet.js`) and is never more than the
+  difference. A line whose parts contradict each other is named, and the sheet can't be signed.

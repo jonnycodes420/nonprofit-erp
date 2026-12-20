@@ -13,6 +13,7 @@ import { RecordLink } from "../RecordLink";
 import { tabHref } from "../../lib/appUrls";
 import DateInput from "../inputs/LazyDateInput";
 import TimeInput from "../inputs/TimeInput";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
 const label = { fontSize: 10, fontWeight: 800, color: T.ink3 };
@@ -33,6 +34,7 @@ export function EventVolunteerTeam({ eventId, initial }) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => apiFetch(`/events/${eventId}/volunteer-team`).then(setData).catch(() => setData(null)), [eventId]);
   useEffect(() => { if (initial) setData(initial); }, [initial]);
+  useLive("events.volunteer-team", ["volunteer", "event"], load);
   const open = () => {
     setMsg(""); setForm(blank(data && data.event.date));
     apiFetch("/volunteer-hub/opportunities").then(d => setOpps(d.opportunities || [])).catch(() => setOpps([]));

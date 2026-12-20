@@ -31,6 +31,7 @@ const GroupUndoBar = ({ cards, ...p }) => (groupDecided || (cards || []).some(c 
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when shown (Home's first look stays in budget)
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const SERIF = "'DM Serif Display', Georgia, serif";
 const money = c => {
@@ -752,7 +753,8 @@ const KIND_LABEL = { review: "Rows that may not be gifts", year_end: "Year-end g
   lapsing: "Lapsing donors", thank: "Thank them first", impact_note: "What their first gift did" };
 export function WhatWorked() {
   const [d, setD] = useState(null);
-  useEffect(() => { apiFetch("/insights/worked").then(setD).catch(() => setD(null)); }, []);
+  const liveRev = useLiveRev("insights.worked", ["gift", "insights"]);
+  useEffect(() => { apiFetch("/insights/worked").then(setD).catch(() => setD(null)); }, [liveRev]);
   if (!d) return null;
   return (
     <section data-testid="what-worked" style={CARD}>

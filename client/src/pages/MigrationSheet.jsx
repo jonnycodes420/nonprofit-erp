@@ -39,7 +39,7 @@ function Section({ s, diffSentence }) {
           {s.lines.map(l => (
             <tbody key={l.key} data-testid="sheet-line" data-line={l.key}>
               <tr>
-                <td style={{ ...td(0), fontWeight: s.key === "totals" ? 700 : 500 }}>{l.label}{l.note && <div style={{ fontSize: 12.5, fontWeight: 400, color: C.muted }}>{l.note}</div>}</td>
+                <td style={{ ...td(0), fontWeight: s.key === "totals" ? 700 : 500 }}>{l.label}{l.note && <div style={{ fontSize: 12.5, fontWeight: 400, color: C.muted }}>{l.note}</div>}{l.wrong && <div data-testid="sheet-line-wrong" style={{ fontSize: 12.5, fontWeight: 600, borderLeft: `3px solid ${C.brass}`, paddingLeft: 8, marginTop: 4, maxWidth: 420 }}>{l.wrong}</div>}</td>
                 <td style={td(1)} data-part="old"><Num l={l} value={l.old} source={l.sources.old} label={`${l.label}, your old system`} /></td>
                 <td style={td(1)} data-part="steward"><Num l={l} value={l.steward} source={l.sources.steward} label={`${l.label}, Steward`} /></td>
                 <td style={{ ...td(1), fontWeight: 700 }} data-part="diff">{l.diff == null ? "" : l.diff === 0 ? <span style={{ color: C.emerald }}>✓ Same</span> : signedText(l.diff, l.kind)}</td>
@@ -149,7 +149,7 @@ export default function MigrationSheet() {
     <div style={card} data-testid="sheet-sign">
       <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>{d.signatures.length ? "Signed copies" : "Sign the sheet"}</h2>
       {d.signatures.map(s => <p key={s.id} data-testid="sheet-signature" style={{ margin: "0 0 8px", fontSize: 14 }}>Signed by {s.name}, {s.title}, on {s.on}. <button type="button" data-testid="sheet-pdf" style={link} onClick={() => signedPdf(d.id, s)}>Download the PDF</button></p>)}
-      {d.state === "signed" ? null : d.signBlocked ? <p style={{ margin: 0, fontSize: 14 }}>{d.signBlocked}</p>
+      {d.state === "signed" ? null : d.signBlocked ? <p data-testid="sheet-sign-blocked" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{d.signBlocked}</p>
         : !d.canSign ? <p data-testid="sheet-cannot-sign" style={{ margin: 0, fontSize: 14 }}>You can read this sheet. An admin signs it, or names you as someone who can.</p>
         : <form onSubmit={e => { e.preventDefault(); act("/sign", "POST", { ...who, stateKey: d.stateKey }).then(ok => ok && setWho({ name: "", title: "" })); }}>
           <p style={{ margin: "0 0 10px", fontSize: 14, lineHeight: 1.5 }}>{d.unexplained ? "Some of this is not explained, and the signed copy will say so. " : ""}Typing your name and title and pressing Sign says you have read this sheet. Steward keeps a PDF of it exactly as it reads now.</p>

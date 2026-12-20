@@ -285,7 +285,8 @@ async function reset() {
   const undo = await fetch(BASE + `/data-health/merges/${mj.mergeId}/undo`, { method: "POST", headers: H, body: "{}" });
   ok("undo succeeds", undo.status === 200, `${undo.status} ${(await undo.text()).slice(0, 300)}`);
   const after = await snapshot();
-  const diff = Object.keys(before).filter(t => JSON.stringify(before[t]) !== JSON.stringify(after[t]));
+  // FIX-71: History keeps the merge's line and the undo's, as the audit log does; every line from before is as it was
+  const diff = Object.keys(before).filter(t => (t === "person_changes" ? before[t].some(x => !after[t].includes(x)) : JSON.stringify(before[t]) !== JSON.stringify(after[t])));
   ok("every row in every table, both people included, is exactly as it was", diff.length === 0, diff.map(t => {
     const b = new Set(before[t]), a = new Set(after[t]);
     return `${t}: -${[...b].filter(x => !a.has(x)).join(" ").slice(0, 3000)} +${[...a].filter(x => !b.has(x)).join(" ").slice(0, 3000)}`;

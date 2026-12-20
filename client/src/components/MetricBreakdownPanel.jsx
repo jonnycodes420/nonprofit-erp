@@ -6,6 +6,7 @@ import { offerUndo } from "./EditHistory";
 import { ratioFootLine } from "../lib/figureFoot";
 import { DonorLink } from "./RecordLink";
 import { donorHref, rowClick } from "../lib/appUrls";
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // NUMBERS-8 item 3: a rows read that failed says why in her words; signed out, it offers the way back.
 function rowsError(e) {
@@ -66,8 +67,9 @@ export function SourceRows({ source, initial, onSelectDonor, heading }) {
   const [page, setPage] = useState(initial?.page || 1);
   const [loading, setLoading] = useState(!initial);
   const [error, setError] = useState(null);
+  const liveRev = useLiveRev("figure.rows", ["person", "gift", "pledge", "task", "fund", "event", "grant", "volunteer"]);
   useEffect(() => {
-    if (initial && page === (initial.page || 1)) { setData(initial); setLoading(false); return; }
+    if (initial && !liveRev && page === (initial.page || 1)) { setData(initial); setLoading(false); return; }
     let live = true;
     setLoading(true);
     apiFetch(`/figures/${encodeURIComponent(source.key)}/rows?${qs({ ...source.params, page, pageSize: PAGE_SIZE })}`)
@@ -76,7 +78,7 @@ export function SourceRows({ source, initial, onSelectDonor, heading }) {
       .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source.key, JSON.stringify(source.params), page]);
+  }, [source.key, JSON.stringify(source.params), page, liveRev]);
 
   const giftRows = data?.rows || [];
   const total = data?.totalRows || 0;
@@ -275,6 +277,7 @@ export function KeepRows({ source, title }) {
 export function SourcePanel({ source, figure, onSelectDonor, title }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const liveRev = useLiveRev("figure.panel", ["person", "gift", "pledge", "task", "fund", "event", "grant", "volunteer"]);
   useEffect(() => {
     let live = true;
     apiFetch(`/figures/${encodeURIComponent(source.key)}/rows?${qs({ ...source.params, page: 1, pageSize: PAGE_SIZE })}`)
@@ -282,7 +285,7 @@ export function SourcePanel({ source, figure, onSelectDonor, title }) {
       .catch(e => { if (live) setError(rowsError(e)); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source.key, JSON.stringify(source.params)]);
+  }, [source.key, JSON.stringify(source.params), liveRev]);
   if (error) return <div style={{ padding: "24px", fontSize: 13, color: T.ink }}>{error}</div>;
   if (!data) return <div style={{ padding: "32px 24px", color: T.ink3, fontSize: 13, display: "flex", gap: 8, alignItems: "center", justifyContent: "center" }}><Spin />Reading the rows…</div>;
   const blank = (figure && (figure.value === null || figure.value === undefined)) || data.value === null ? (data.blank || figure?.blank) : null;

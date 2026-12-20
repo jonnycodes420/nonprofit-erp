@@ -12,6 +12,7 @@ import Uploader from "./Uploader";
 import { SnapChecks, prepareCaptureFile, uploadCaptureFiles, CAPTURE_MAX_BYTES, CAPTURE_MAX_LABEL } from "./SnapChecks";
 import { CaptureCard } from "./CaptureCard";
 import { UNDONE } from "../lib/recentUndo";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const DROP_ACCEPT = ["image/*", "application/pdf", ".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"];
 
@@ -156,6 +157,7 @@ export function CaptureInbox({ isReadOnly, onOpenThanks }) {
     window.addEventListener(UNDONE, onUndone);
     return () => window.removeEventListener(UNDONE, onUndone);
   }, []);
+  useLive("capture.waiting", ["gift", "person"], load);
 
   // The batch just read first, then every batch still waiting (a slip photographed earlier).
   const shownBatches = [batch, ...((data && data.batches) || []).filter(x => !batch || x.id !== batch.id)].filter(Boolean);

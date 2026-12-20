@@ -22,6 +22,7 @@ import { errorMessage } from "../lib/domainError";
 import { rememberOffer, markUndone, announceUndone } from "../lib/recentUndo";
 import { openRecentChanges } from "../lib/openRecentChanges";
 import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" };
 const UNDO_TOAST_SECONDS = 60;   // FIX-45: a minute, or until dismissed
@@ -215,13 +216,14 @@ export function HistoryList({ donorId }) {
   // Home's first look (this file hosts the undo toast, which Home carries).
   const [words, setWords] = useState(null);
   useEffect(() => { let alive = true; quietly(() => import("../lib/auditWords")).then(m => { if (alive) setWords(() => m.auditValue); }).catch(() => {}); return () => { alive = false; }; }, []);
+  const liveRev = useLiveRev("profile.history", ["person", "gift", "pledge", "note", "task"]);
   useEffect(() => {
     let alive = true;
     apiFetch(`/donors/${encodeURIComponent(donorId)}/history`)
       .then(r => { if (alive) setState({ loading: false, rows: r.rows || [], tz: r.timezone || null, err: "" }); })
       .catch(e => { if (alive) setState({ loading: false, rows: [], tz: null, err: errorMessage(e, "Could not load the history.") }); });
     return () => { alive = false; };
-  }, [donorId]);
+  }, [donorId, liveRev]);
   if (state.loading) return <div style={{ fontSize: 12, color: T.ink3, padding: 16 }}>Loading…</div>;
   if (state.err) return <div style={{ fontSize: 12, color: T.ink, padding: 16 }}>{state.err}</div>;
   if (!state.rows.length) return <div style={{ fontSize: 12, color: T.ink3, padding: 16 }}>Nothing has been changed on this record yet. Every change from here on shows up here.</div>;
@@ -240,7 +242,7 @@ export function HistoryList({ donorId }) {
             </div>
             {open === r.id && moved && (
               <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.5 }}>
-                {Object.keys({ ...r.before, ...r.after }).map(k => (
+                {Object.keys({ ...r.before, ...r.after }).filter(k => !/^geocode/.test(k)).map(k => (
                   <div key={k}><span style={{ color: T.ink3 }}>{k.replace(/_/g, " ")}: </span>{show(r.before[k])} <span style={{ color: T.ink3 }}>became</span> {show(r.after[k])}</div>
                 ))}
               </div>

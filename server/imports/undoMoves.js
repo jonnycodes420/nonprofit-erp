@@ -53,10 +53,8 @@ async function trashCreated(db, orgId, imp, people, who) {
   if (staged.length) {
     await db.run("DELETE FROM interactions WHERE org_id=? AND donor_id = ANY(?)", [orgId, staged]).catch(() => {});
     await db.run("DELETE FROM tasks WHERE org_id=? AND donor_id = ANY(?) AND COALESCE(created_by, '') LIKE 'system:%'", [orgId, staged]).catch(() => {});
-    for (const id of staged) {
-      try { await db.run("DELETE FROM donors WHERE org_id=? AND id=? AND staged_import_id=?", [orgId, id, imp.id]); discarded.push({ id, from: "staged", to: "discarded", how: "staged" }); }
-      catch (e) { console.error("[imports] undo kept a staged person another record holds:", id, e.code || e.message); }
-    }
+    // FIX-71: five hundred at a time (server/core/importPutBack.js)
+    for (const id of await require("../core/importPutBack").discardStaged(db, orgId, imp.id, staged)) discarded.push({ id, from: "staged", to: "discarded", how: "staged" });
   }
   const out = live.length ? await require("../donors/personTrash").trashPeople(orgId, live, actor,
     { why: WHY(imp.id), extra: { __importUndo: imp.id, __created: true } }) : [];
@@ -76,25 +74,22 @@ async function putBackRestored(db, orgId, imp, ids, who) {
          FROM deleted_records WHERE org_id = ? AND table_name = 'donors' AND record_id = ANY(?)
           AND restored_at IS NOT NULL AND (row_data -> '__bringBack' ->> 'importId') = ?
         ORDER BY record_id, restored_at DESC, created_at DESC`, [orgId, ids, imp.id]);
-    const back = [];
-    for (const r of rows) {
-      const [d] = await db.queryTx(c, `UPDATE donors SET deleted_at = ? WHERE org_id = ? AND id = ? AND deleted_at IS NULL RETURNING id`,
-        [r.created_at, orgId, r.record_id]);
-      if (d) back.push(r);
-    }
+    const CORE = require("../core/importPutBack"), x = (sql, params) => db.queryTx(c, sql, params);
+    const put = new Set(await CORE.backToTrash(x, orgId, rows));   // FIX-71: one statement, whatever the number of people
+    const back = rows.filter(r => put.has(r.record_id));
     if (!back.length) return [];
     // what their delete took the first time, taken again (it came back with them)
     const links = await PL.takeLinks(db, c, orgId, back.map(r => r.record_id));
-    const at = new Date().toISOString();
+    const at = new Date().toISOString(), patches = [];
     for (const r of back) {
       const data = typeof r.row_data === "string" ? JSON.parse(r.row_data) : (r.row_data || {});
       const l = links.get(r.record_id);
       const patch = { __bringBackUndone: [...(Array.isArray(data.__bringBackUndone) ? data.__bringBackUndone : []),
         { ...(data.__bringBack || {}), undoneAt: at, undoneBy: (who && who.id) || "system:import-undo" }] };
       if (PL.hasLinks(l)) patch.__links = l;
-      await db.runTx(c, `UPDATE deleted_records SET restored_at = NULL, row_data = (row_data - '__bringBack' - '__links') || ?::jsonb
-                          WHERE org_id = ? AND id = ?`, [JSON.stringify(patch), orgId, r.id]);
+      patches.push({ id: r.id, patch });
     }
+    await CORE.reopenTrashRows(x, orgId, patches);
     return back.map(r => ({ id: r.record_id, from: "active", to: "trash", how: "restored" }));
   });
 }

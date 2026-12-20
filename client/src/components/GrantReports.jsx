@@ -16,6 +16,7 @@ import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box", fontFamily: "inherit" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
@@ -263,6 +264,7 @@ export function GrantReportsPanel({ grantId, funderId, isReadOnly = false }) {
     loadReports(); loadSends();
     apiFetch("/grant-library").then(d => setPieces(d.pieces || [])).catch(() => setPieces([]));
   }, [grantId]);
+  useLive("grant.reports", ["grant"], () => { loadReports(); loadSends(); });
   const changed = rep => { setReports(rs => (rs || []).map(x => (x.id === rep.id ? rep : x))); loadSends(); };
 
   const create = async () => {
@@ -335,13 +337,14 @@ export function GrantReportsPanel({ grantId, funderId, isReadOnly = false }) {
 
 export function FunderHistoryPanel({ funderId }) {
   const [data, setData] = useState(null);
+  const liveRev = useLiveRev("funder.history", ["grant"]);
   useEffect(() => {
     let alive = true;
     Promise.all([apiFetch(`/funders/${funderId}/reports`), apiFetch(`/funders/${funderId}/sends`)])
       .then(([r, s]) => { if (alive) setData({ name: r.funder.name, reports: r.reports || [], sends: s.sends || [] }); })
       .catch(e => { if (alive) setData({ name: "", reports: [], sends: [], err: errorMessage(e, "The funder's history could not be loaded.") }); });
     return () => { alive = false; };
-  }, [funderId]);
+  }, [funderId, liveRev]);
   if (!data) return null;
   return (
     <div style={card} data-testid="funder-history">

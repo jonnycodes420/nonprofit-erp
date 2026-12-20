@@ -20,6 +20,7 @@ import { WhyAnswerBody } from "./WhyAnswer";
 import { errorMessage } from "../lib/domainError";
 import { orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { drawable, NOT_THROUGH } from "../../../shared/askDrawable.js";   // ATLAS-23 item 1
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const CHIP = { background: T.white, color: T.greenDk, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
@@ -295,6 +296,7 @@ export function PinnedAnswers({ isReadOnly }) {
     for (const p of r.pins || []) ask({ plan: p.plan }).then(a => setAnswers(m => ({ ...m, [p.id]: a }))).catch(() => {});
   }).catch(() => setPins([]));
   useEffect(() => { load(); }, []);
+  useLive("ask.pins", ["person", "gift", "pledge", "report"], load);
   if (!pins || !pins.length) return null;
   const unpin = id => apiFetch(`/ask/pins/${id}`, { method: "DELETE" }).then(load).catch(() => {});
   return (

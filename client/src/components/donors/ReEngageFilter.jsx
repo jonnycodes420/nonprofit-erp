@@ -8,9 +8,10 @@
 // Directory's own filter, every page of it) and lists only those, under a
 // chip "Filtered: 3 filters" with Clear. The search box is not counted: it is
 // on screen already, and Re-engage reads it as before.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 // How many of the Directory's filters are set. `f` holds the list's own state.
 export function directoryFilterCount(f) {
@@ -23,10 +24,12 @@ export function directoryFilterCount(f) {
 export function useDirectoryIds(params, on) {
   const key = on ? JSON.stringify(params) : "";
   const [ids, setIds] = useState(null);
+  const asked = useRef("");
+  const liveRev = useLiveRev("donors.directory-ids", ["person", "gift"]);
   useEffect(() => {
     if (!key) { setIds(null); return undefined; }
     let live = true;
-    setIds(null);
+    if (asked.current !== key) { asked.current = key; setIds(null); }   // a re-read after a save keeps the list on screen
     (async () => {
       const qs = new URLSearchParams();
       Object.entries(JSON.parse(key)).forEach(([k, v]) => { if (v) qs.set(k, v); });
@@ -41,7 +44,7 @@ export function useDirectoryIds(params, on) {
       if (live) setIds(new Set(all));
     })().catch(e => { console.error("[re-engage] the Directory's filters:", e && e.message); if (live) setIds(new Set()); });
     return () => { live = false; };
-  }, [key]);
+  }, [key, liveRev]);
   return ids;
 }
 

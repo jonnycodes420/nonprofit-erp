@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
 import { Modal, T } from "./shared";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const POLL_MS = 1500;
 const btn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
@@ -164,6 +165,7 @@ export function JourneyBatches({ journeyId }) {
   const [msg, setMsg] = useState("");
   const load = () => apiFetch("/journeys/batches").then(r => setRows(((r && r.batches) || []).filter(b => b.journeyId === journeyId && b.canUndo && b.started > 0))).catch(() => setRows([]));
   useEffect(() => { load(); }, [journeyId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("journeys.batches", ["task"], load);
   if (!rows.length && !msg) return null;
   const undo = async b => {
     try { const r = await apiFetch(`/journeys/batches/${encodeURIComponent(b.batchId)}/undo`, { method: "POST", body: "{}" }); setMsg(r.sentence || ""); load(); }

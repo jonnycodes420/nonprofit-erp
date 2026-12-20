@@ -12,7 +12,7 @@
 // kept at the foot, and every person row opening that person.
 import { useState, useEffect, useMemo } from "react";
 import { apiFetch } from "../api";
-import { useAnswerFor } from "../lib/liveRead";
+import { useAnswerFor, useLiveRev } from "../lib/liveRead";
 import { T, Card } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { cellText, centsOf, footCents, footCount, sortValue, nextSort, sortRows, splitHandlerRows } from "../lib/reportFormat";
@@ -313,13 +313,14 @@ export function ReportRunView({ id, meta, onOpen, onListChanged }) {
   const out = run && run.out ? run.out : null;
   const msg = run && run.msg ? run.msg : "";
   const setMsg = m => putRun([id, qs], r => ({ ...(r || {}), msg: m }));
+  const liveRev = useLiveRev("reports.run", ["person", "gift", "pledge", "task", "report"]);
   useEffect(() => {
     let dead = false;
     apiFetch(`/saved-reports/${encodeURIComponent(id)}/run${qs ? "?" + qs : ""}`)
       .then(o => { if (!dead) putRun([id, qs], { out: o }); })
       .catch(e => { if (!dead) putRun([id, qs], { msg: errorMessage(e, "That report could not run.") }); });
     return () => { dead = true; };
-  }, [id, qs, putRun]);
+  }, [id, qs, putRun, liveRev]);
   const name = meta?.name || out?.report?.name || "";
   const question = meta?.question || out?.report?.question || "";
   return (

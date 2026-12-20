@@ -19,6 +19,7 @@ import { DocumentRow } from "./GrantDocuments";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
@@ -39,6 +40,7 @@ export function FunderPanel({ donorId, isReadOnly, isTeam, onOpenGrant, onMerge 
   ]).then(([g, d]) => { setData(g); setType(g.funder.funderType || ""); setEin(g.funder.ein || ""); setDocs(d.documents || []); })
     .catch(e => { setData({ error: errorMessage(e, "The funder details could not be loaded."), grants: [] }); });
   useEffect(() => { load(); }, [donorId]);
+  useLive("profile.funder", ["grant", "person"], load);
 
   const saveFunder = async () => {
     setMsg(""); setDup(false);

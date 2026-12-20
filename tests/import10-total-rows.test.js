@@ -27,6 +27,10 @@
 //      donor-only import store them as contacts, and the Directory counts so.
 //   §9 HONOR-1 item 5: the receipt foots to the file's raw column total, the total
 //      row and the email-only row named ("File total $490 · total row $245 not counted").
+//   §10 FIX-71 item 4: "Grand total" with a count in the phone column, "Grand" | "Total" over two name columns, "All
+//      donors" and "Total number of donors …" are never people, in the spreadsheet door and the report layer; a name
+//      and an amount that sums dated rows is listed with Include; a giver named Total Wine & More stays. A workbook of one
+//      gift and two pledges says "1 gift + 2 pledges" on its line, as its headline does.
 //
 // (Include then leaves the bottom "Total" short by $75, so that row is listed in
 // its turn: the check is honest, never silent.)
@@ -218,6 +222,36 @@ async function freshOrg(id, name) {
     const f9 = (one9.body && (one9.body.footing || (one9.body.import && one9.body.import.footing))) || (row.footing || {});
     ok("§9 the Imports receipt says the same line", f9.fileTotalSentence === want, JSON.stringify(f9).slice(0, 300));
   }
+
+  // ── §10 FIX-71 item 4
+  const P = [["Ada Penn", "ada@x.test", "100", "2026-03-01"], ["Bo Lund", "bo@x.test", "50", "2026-03-02"], ["Cy Marsh", "cy@x.test", "25", "2026-03-03"]];
+  const H4 = ["Name", "Email", "Amount", "Date"], who = P.map(r => [r[0], r[1], "555-010-1234"]), two = [["Ada", "Penn", "a@x.test", "100", "2026-03-01"], ["Bo", "Lund", "b@x.test", "50", "2026-03-02"]];
+  const SHAPES = {
+    '"Grand total" with a count in the phone column': [["Name", "Email", "Phone"], ...who, ["Grand total", "", "3"]],
+    '"Grand" | "Total" over First and Last name': [["First Name", "Last Name", "Email", "Amount", "Date"], ...two, ["Grand", "Total", "", "150", ""]],
+    '"All donors" on a row that sums the column': [H4, ...P, ["All donors", "", "175", ""]],
+    '"Total number of donors listed above"': [H4, ...P, ["Total number of donors listed above", "", "3", ""]],
+    '"Subtotal" on a list of people': [["Name", "Email", "Phone"], ...who, ["Subtotal", "", ""]],
+  };
+  for (const [k, g] of Object.entries(SHAPES)) {
+    const v = read(g), last = g.length, named = [...v.aside, ...v.totals, ...(v.totalChecks || [])].some(x => x.line === last), led = (v.rowLedger.setAside || []).some(x => x.line === last && x.reason);
+    ok(`§10 ${k} is never a person: set aside and named`, v.people.length === g.length - 2 && named && led, { people: v.people.map(p => p.name), ledger: v.rowLedger.setAside });
+  }
+  const sumG = [H4, ...P, ["Dee Marrow", "", "175", ""]], sumU = read(sumG), key = (sumU.totalChecks[0] || {}).key;
+  ok("§10 a name and an amount that sums the dated rows above is listed to check, not read in silence", sumU.people.length === 3 && /only a name and an amount/.test((sumU.totalChecks[0] || {}).reason || ""), sumU.totalChecks);
+  ok("§10 … and Include reads it as the person it was", read(sumG, { includeRows: [key] }).gifts.some(g => g.who === "Dee Marrow" && g.cents === 17500));
+  const wineU = read([H4, ...P, ["Total Wine & More", "gifts@wine.test", "500", "2026-03-04"]]);
+  ok("§10 a giver called Total Wine & More, with a way to reach them, is still a giver", wineU.people.length === 4 && wineU.gifts.length === 4, wineU.people.map(p => p.name));
+  const { classifyBodyRow } = await import("../shared/importShape.js"), kind = r => (classifyBodyRow(r, ["Name", "Email", "Amount"]) || {}).kind || null;
+  ok("§10 the report layer reads the same labels", kind(["Total:", "", "$175.00"]) === "total_row" && kind(["Grand", "Total", "175"]) === "total_row" && kind(["Subtotal - October", "", "50"]) === "subtotal_row"
+    && kind(["Total number of donors", "3", ""]) === "total_row" && kind(["Total Wine & More", "", "500"]) === null && kind(["Ada Total", "ada@x.test", "5"]) === null);
+  { const t10 = await freshOrg(ORG + "_wb", "Workbook line (test)"), sheets = [{ name: "Gifts", grid: [H4, P[0], ["Total", "", "100", ""]] },
+      { name: "Pledges", grid: [["Name", "Email", "Pledge Amount", "Pledge Date"], ["Bo Lund", "bo@x.test", "500", "2026-03-01"], ["Cy Marsh", "cy@x.test", "250", "2026-03-01"], ["Total", "", "750", ""]] }];
+    const b10 = { fileName: "one gift two pledges.xlsx", sheets, answers: {} }, u10 = (await api("POST", "/sheet-import/understand", t10, b10)).body;
+    const c10 = await api("POST", "/sheet-import/commit", t10, { ...b10, fileKey: u10.fileKey }), r10 = c10.body.sheetRows || {};
+    ok("§10 the workbook's line says 1 gift and 2 pledges, as its headline does", c10.status === 201 && /1 gift \+ 2 pledges \+ 2 set aside/.test((r10.file || {}).sentence || "") && /1 gift .*2 pledges/.test((c10.body.headline || {}).sentence || "") && r10.file.balanced,
+      [c10.status, (r10.file || {}).sentence, (c10.body.headline || {}).sentence, c10.body.message]);
+    ok("§10 … and no one called Total is in Steward", (await q(`SELECT name FROM donors WHERE org_id=$1 ORDER BY name`, [ORG + "_wb"])).map(r => r.name).join() === "Ada Penn,Bo Lund,Cy Marsh"); }
 
   clearTimeout(deadline);
   await closeDb();

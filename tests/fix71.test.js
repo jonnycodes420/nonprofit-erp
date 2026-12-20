@@ -1,0 +1,104 @@
+// tests/fix71.test.js: FIX-71's one new suite. Guards donor data and money.
+//
+//   §1 HISTORY. A phone edit writes a History line that says who, when, from what and to what; so does a change a second
+//      file makes, and a change on a person nobody opened (a bulk tag). The org next door never sees it. An erased person's
+//      values are gone from person_changes, from History and from every look at the table.
+//   §2 A BIG JOB. A file of more than 10,000 rows shows on Home with its progress while it runs (import, then undo), says
+//      in the bell that it ended, emails the person who started it once, and the undo asks the database for a small number
+//      of statements, not one for each person: 300 people who were already here are put back as they were.
+//   §3 NOTHING GOES STALE. The check that fails a list or a count that reads once and listens for nothing: every screen
+//      passes it, and a planted one does not.
+//
+// HOW IT GOES RED (each planted and seen red, 19 Dec): §1 drop trg_person_changed; §2 put a statement per person back in
+// server/core/importPutBack.js; §3 is its own plant. On main all three fail: there is no line, no card and no check.
+"use strict";
+const bcrypt = require("bcryptjs");
+const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const ORG = "org_fix71", NEXT = "org_fix71_next", PASSWORD = "fixseventyone123";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, ms = 60000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) { const r = await f(); if (r) return r; } return null; };
+
+async function freshOrg(id, name, who) {
+  const tables = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
+  for (let pass = 0; pass < 5; pass++) {
+    for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [id]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [id]).then(() => true).catch(() => false)) break;
+  }
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,legal_name,staff_mail_enabled,onboarded_at) VALUES ($1,$2,$3,1,'active','team',$2,true,NOW())`, [id, name, id.replace(/_/g, "-")]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,'admin')`, ["u_" + id, id, `${id}@test.local`, bcrypt.hashSync(PASSWORD, 4), who]);
+  return login(`${id}@test.local`, PASSWORD);
+}
+const commit = async (tok, fileName, grid, answers = {}) => {
+  const b = { fileName, sheets: [{ name: "Sheet1", grid }], answers };
+  const u = (await api("POST", "/sheet-import/understand", tok, b)).body;
+  return { b: { ...b, fileKey: u.fileKey }, u };
+};
+const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok)).body.rows || []).map(r => `${r.user_name} | ${r.description}`);
+
+(async () => {
+  const deadline = setTimeout(() => { console.error("fix71: past its 170 s deadline"); process.exit(1); }, 170000);
+  const tok = await freshOrg(ORG, "Fix Seventy One", "Wren Tester"), next = await freshOrg(NEXT, "Next Door", "Odell Nextdoor");
+  const made = await api("POST", "/donors", tok, { name: "Marlowe Fenwick", email: "marlowe@fenwick.test", phone: "555-010-0259" });
+  const id = made.body.id || (made.body.donor || {}).id;
+
+  // ── §1 HISTORY ──────────────────────────────────────────────────────────
+  const edit = await api("PATCH", `/donors/${id}/contact`, tok, { phone: "555-010-0281" });
+  const h1 = await until(async () => { const l = await lines(tok, id); return l.some(x => /0281/.test(x)) && l; }, 8000) || await lines(tok, id);
+  ok("§1 a phone edit is a History line with who, the old number and the new", edit.status === 200 && h1.some(l => /^Wren Tester \| .*phone.*555-010-0259.*555-010-0281/.test(l)), h1);
+  const [row] = await q(`SELECT * FROM person_changes WHERE org_id=$1 AND donor_id=$2 AND after ? 'phone' ORDER BY created_at DESC LIMIT 1`, [ORG, id]);
+  ok("§1 … stamped with the person who made it", row && row.created_by === "u_" + ORG && row.created_by_name === "Wren Tester" && row.after.phone === "555-010-0281", row);
+  const bulk = await api("POST", "/donors/bulk", tok, { ids: [id], action: "tag", value: "Choir", tag: "Choir", tags: ["Choir"] });
+  const second = await commit(tok, "second file.csv", [["Name", "Email", "City", "State"], ["Marlowe Fenwick", "marlowe@fenwick.test", "Duluth", "MN"], ["Ada Penn", "ada@penn.test", "Ely", "MN"]]);
+  const c2 = await api("POST", "/sheet-import/commit", tok, second.b);
+  const h2 = await lines(tok, id);
+  ok("§1 a change a file made is a line too, and names the file", c2.status === 201 && h2.some(l => /Duluth/.test(l) && /second file/.test(l)), [c2.status, bulk.status, h2]);
+  ok("§1 the org next door reads none of it", [403, 404].includes((await api("GET", `/donors/${id}/history`, next)).status) || !(await lines(next, id)).length);
+  const er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" });
+  const kept = await q(`SELECT COUNT(*)::int AS n FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [ORG, id]), h3 = JSON.stringify((await api("GET", `/donors/${id}/history`, tok)).body);
+  ok("§1 an erased person's old and new values are gone", er.status === 200 && kept[0].n === 0 && !/0259|0281|Duluth|marlowe@/i.test(h3), [er.status, er.body, kept, h3.slice(0, 300)]);
+
+  // ── §2 A BIG JOB ────────────────────────────────────────────────────────
+  const N = 10400, P = 400, HERE = 300;
+  await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,created_by,created_by_name) SELECT 'd_f71_'||i,$1,'Person'||i||' Family'||i,'p'||i||'@big.test','person','prospect','system:test','Test' FROM generate_series(0,$2) i`, [ORG, HERE - 1]);
+  const was = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
+  const grid = [["First Name", "Last Name", "Email", "Phone", "City", "Tags", "Gift Amount", "Gift Date"]];
+  for (let i = 0; i < N; i++) { const k = i % P; grid.push(["Person" + k, "Family" + k, `p${k}@big.test`, `555-020-${String(k).padStart(4, "0")}`, "Ely", "Choir", String(25 + (i * 13) % 475), `202${3 + i % 3}-0${1 + i % 9}-1${i % 9}`]); }
+  const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + Date.now().toString(36) + "0000", background: true };
+  const c = await api("POST", "/sheet-import/commit", tok, big), imp = c.body.importId;
+  const card = async kind => ((await api("GET", "/import-jobs/big", tok)).body.jobs || []).find(j => j.importId === imp && j.kind === kind);
+  const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 90000); return { seen, end }; };
+  const home = (await api("GET", "/home/cards", tok)).body.jobs || [];
+  const a = await follow("import");
+  ok("§2 the import is a card on Home from its first second", c.status === 202 && home.some(j => j.importId === imp && j.status === "running" && /^Importing .old donors.csv.$/.test(j.title)), [c.status, home]);
+  ok("§2 … with its progress, going up, and its end", a.seen.some(j => j.status === "running" && j.percent > 0) && a.seen.every((j, i) => !i || (j.percent ?? 0) >= (a.seen[i - 1].percent ?? 0)) && a.end && a.end.status === "done" && /10,400 gifts/.test(a.end.sentence),
+    [a.seen.map(j => j.percent), a.end]);
+  ok("§2 no other org sees it", !((await api("GET", "/import-jobs/big", next)).body.jobs || []).length);
+  const pv = await api("GET", `/imports/${imp}/undo-preview`, tok);
+  ok("§2 the confirm says about how long the undo takes", /takes about as long or less/.test(pv.body.sentence || ""), pv.body.sentence);
+  const un = await api("POST", `/imports/${imp}/reverse`, tok, {});
+  const b = await follow("undo");
+  ok("§2 the undo has its own card and ends", un.status === 202 && b.end && b.end.status === "done" && /10,400 gifts removed/.test(b.end.sentence), [un.status, b.seen.map(j => j.percent), b.end]);
+  const [st] = await q(`SELECT (undo_state ->> 'roundTrips')::int AS trips FROM imports WHERE id=$1`, [imp]);
+  ok("§2 it sends a small number of statements, not one for each of the 300 people it puts back", st.trips > 0 && st.trips < 260, st);
+  const now = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
+  const left = await q(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int AS gifts, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND created_import_id=$2)::int AS people`, [ORG, imp]);
+  ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", now[0].h === was[0].h && left[0].gifts === 0 && left[0].people === 0, left);
+  const bell = ((await api("GET", "/atlas/activity", tok)).body.items || []).filter(i => i.kind === "job").map(i => i.line);
+  ok("§2 the bell says each one finished", bell.some(l => /^Finished importing/.test(l)) && bell.some(l => /^Finished undoing/.test(l)), bell);
+  const told = await until(async () => { const r = await q(`SELECT event_key, COUNT(*)::int AS n FROM notification_sends WHERE org_id=$1 AND event_key LIKE 'bigjob:%' GROUP BY 1`, [ORG]); const f = await q(`SELECT DISTINCT event_key FROM notification_failures WHERE org_id=$1 AND event_key LIKE 'bigjob:%'`, [ORG]);
+    return new Set([...r, ...f].map(x => x.event_key)).size === 2 && r.every(x => x.n === 1) && [r, f]; }, 15000);
+  ok("§2 the person who started them is told once for each", !!told, await q(`SELECT event_key FROM notification_sends WHERE org_id=$1`, [ORG]));
+  const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after the big undo" });
+  ok("§2 every screen says the same numbers after it", agree.ok !== false && !(agree.problems || agree.failures || []).length, agree);
+
+  // ── §3 NOTHING GOES STALE ───────────────────────────────────────────────
+  const LR = require("../scripts/ci/live-reads");
+  ok("§3 every list and count of people, gifts or tasks listens for changes", LR.problems().length === 0, LR.problems());
+  const planted = LR.problems({ "components/Planted.jsx": 'export default function Planted() {\n  const [n, setN] = useState(0);\n  useEffect(() => { apiFetch("/donors?limit=1").then(r => setN(r.total)); }, []);\n  return <b>{n}</b>;\n}\n' });
+  ok("§3 … and a count that reads once and listens for nothing fails", planted.length === 1 && /Planted\.jsx#Planted/.test(planted[0]), planted);
+
+  clearTimeout(deadline);
+  await closeDb();
+  summary("fix71");
+})().catch(async e => { console.error(e); try { await closeDb(); } catch { /* closing */ } process.exit(1); });

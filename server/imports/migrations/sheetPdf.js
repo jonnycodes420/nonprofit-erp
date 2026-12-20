@@ -34,6 +34,7 @@ function render({ sheet, sig, tz }) {
         row([l.label, W.amount(l.old, l.kind), W.amount(l.steward, l.kind), W.signed(l.diff, l.kind)], { bold: s.key === "totals" });
         for (const r of l.reasons) row([`     ${r.label}`, "", "", W.signed(r.value, l.kind)], { grey: true, size: 8.5 });
         if (l.unexplained) row(["     Not explained", "", "", W.signed(l.unexplained, l.kind)], { bold: true, size: 8.5 });
+        if (l.wrong) small(`     ${l.wrong}`);
         if (l.note) small(`     ${l.note}`);
       }
       if (s.key === "donors") small("This copy names no one: each donor is their number in your old system. Their names are on the sheet in Steward.");

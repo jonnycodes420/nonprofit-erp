@@ -16,6 +16,7 @@ import { orgTodayCivil } from "../lib/orgToday";   // POLISH-14 item 2
 import { Figure, FigureContext } from "./Figure";
 import { DonorLink } from "./RecordLink";
 import { GoalRow } from "./GoalRow";   // PERF-2: not the dashboards
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 // FIX-70 item 4: the one money box, loaded when "Gifts of $" is being changed, so Home's first look doesn't carry it.
 const LazyAmount = lazy(() => import("./inputs/AmountInput"));
@@ -43,6 +44,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
     load();
     apiFetch("/home/annual-goal").then(r => setGoal(r && r.goal ? r.goal : null)).catch(() => setGoal(null));
   }, []);
+  useLive("home.calls", ["gift", "person"], () => { if (!preload) load(); });
 
   async function act(row, kind) {
     setBusy(row.giftId + kind); setErr(null);

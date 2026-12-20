@@ -15,6 +15,7 @@ import { apiFetch, API } from "../api";
 import { downloadFile } from "../lib/downloadLater";   // HOUSE-2: it always says what happened
 import { useMailTypes, setMailType, reloadMailTypes } from "../lib/mailTypes";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 // PERF-2: the confirm dialog loads when one is asked (it mounts itself), not with Home.
 const askConfirm = opts => import("./ConfirmDialog").then(m => m.askConfirm(opts));
 
@@ -194,6 +195,7 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
   const q = () => { const u = new URLSearchParams(); if (type) u.set("type", type); if (from) u.set("from", from); return u.toString(); };
   const load = () => apiFetch(`/going-out${q() ? "?" + q() : ""}`).then(setData).catch(() => setData(d => d || { next: { groups: [] }, sent: [], held: [], types: [] }));
   useEffect(() => { if (!given) load(); }, [type, from]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("comms.going-out", ["person", "gift", "task", "org"], () => { if (!given) load(); });
   if (!data) return <div style={card}>Loading…</div>;
   const show = async (title, path) => {
     setPreview({ title, subject: "", html: null });

@@ -13,6 +13,7 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { downloadFile } from "../lib/downloadFile";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const ACCEPT = ".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.txt";
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -61,6 +62,7 @@ export function GrantDocuments({ grantId, isReadOnly }) {
   const load = () => apiFetch(`/grants/${grantId}/documents`).then(d => { setData(d); setDocType(t => t || d.docTypes?.[0]?.key || ""); })
     .catch(e => { setData({ documents: [], docTypes: [] }); setMsg(errorMessage(e, "The documents could not be loaded.")); });
   useEffect(() => { load(); }, [grantId]);
+  useLive("grant.documents", ["grant"], load);
 
   const upload = async file => {
     if (!file) return;

@@ -68,16 +68,16 @@ function build(L) {
   const T = from(r => r.total != null && r.kind === "giving_summary") || from(r => r.total != null), tot = S.cellsOf(rows, src(T)), file = !T;
   const kept = L.runs.every(r => L.ledger.kept.has(r.id));
   const dupRep = T ? [{ name: T.title, detail: `The total printed on ${T.fileName}`, cents: T.total }] : null;
-  put("totals", S.lineOf({ key: "total", label: "Total giving", kind: "money", printed: T ? T.total : L.runs.length ? S.fileCents(L.runs) : null, cells: tot }), { cells: tot, oldRows: dupRep });
+  put("totals", S.lineOf({ key: "total", label: "Total giving", kind: "money", printed: T ? T.total : L.runs.length ? S.fileCents(L.runs) : null, cells: tot, fileSide: file }), { cells: tot, oldRows: dupRep });
   const G = T && T.gifts == null ? from(r => r.gifts != null) : T, gc = G === T ? tot : S.cellsOf(rows, src(G));
-  put("totals", S.lineOf({ key: "gifts", label: "Gifts", kind: "gifts", printed: G ? G.gifts : file ? S.oldGifts(rows) : null, cells: gc,
+  put("totals", S.lineOf({ key: "gifts", label: "Gifts", kind: "gifts", printed: G ? G.gifts : file ? S.oldGifts(rows) : null, cells: gc, fileSide: !G,
     note: T && !G ? "Your old system's report doesn't print a number of gifts." : null }), { cells: gc, oldRows: G ? [{ name: G.title, detail: `The number of gifts printed on ${G.fileName}`, n: G.gifts }] : null });
   const N = T && T.donors == null ? from(r => r.donors != null) : T, nc = N === T ? tot : S.cellsOf(rows, src(N)), dc = S.donorCells(nc);
   const dPrinted = N ? N.donors : file ? dc.old : null, dBy = new Map();
   for (const p of dc.parts) dBy.set(p.group, (dBy.get(p.group) || 0) + p.value);
-  put("totals", { key: "donors", label: "Donors", kind: "donors", old: dPrinted, steward: dc.steward, diff: dPrinted == null ? null : dc.steward - dPrinted,
-    reasons: dPrinted == null ? [] : [...dBy].filter(([, v]) => v).map(([k, v]) => ({ key: k, label: S.GROUPS[k], value: v })).sort((a, b) => S.ORDER.indexOf(a.key) - S.ORDER.indexOf(b.key)),
-    unexplained: dPrinted == null ? 0 : dc.old - dPrinted, ...(T && !N ? { note: "Your old system's report doesn't print a number of donors." } : {}) },
+  const dDiff = dPrinted == null ? null : dc.steward - dPrinted, dParts = [...dBy].filter(([, v]) => v).map(([k, v]) => ({ key: k, label: S.GROUPS[k], value: v })).sort((a, b) => S.ORDER.indexOf(a.key) - S.ORDER.indexOf(b.key));
+  put("totals", { key: "donors", label: "Donors", kind: "donors", old: dPrinted, steward: dc.steward, diff: dDiff, gap: dPrinted == null ? 0 : dc.old - dPrinted,
+    ...(dPrinted == null ? { reasons: [], unexplained: 0, wrong: null } : S.foot({ diff: dDiff, parts: dParts, gap: dc.old - dPrinted, fileSide: !N })), ...(T && !N ? { note: "Your old system's report doesn't print a number of donors." } : {}) },
   { donors: dc, cells: nc, oldRows: N ? [{ name: N.title, detail: `The number of donors on ${N.fileName}`, n: N.donors }] : null });
 
   // by year
@@ -129,12 +129,19 @@ const { usd } = require("./words");
 
 // Switching one thing her report counts would leave nothing unexplained on the total: said, never done for her.
 function hintOf(L, B) {
-  const rep = B.T, total = B.lines.get("total").line; if (!rep || !total.unexplained) return null;
+  const rep = B.T, total = B.lines.get("total").line; if (!rep || !total.gap) return null;
   for (const k of Object.keys(S.COUNTS)) {
     const line = S.lineOf({ key: "total", kind: "money", printed: rep.total, cells: S.cellsOf(B.rows, { counts: { ...rep.counts, [k]: !rep.counts[k] }, span: rep.span }) });
-    if (line.unexplained === 0) return { reportId: rep.id, key: k, to: !rep.counts[k], sentence: `${usd(Math.abs(total.unexplained))} isn't explained. It would be exactly $0.00 if this were ${rep.counts[k] ? "not " : ""}true of your report: "${S.COUNTS[k].label}". Check the report's own settings in your old system before you change it.` };
+    if (line.gap === 0) return { reportId: rep.id, key: k, to: !rep.counts[k], sentence: `${usd(Math.abs(total.unexplained || total.gap))} isn't explained. It would be exactly $0.00 if this were ${rep.counts[k] ? "not " : ""}true of your report: "${S.COUNTS[k].label}". Check the report's own settings in your old system before you change it.` };
   }
   return null;
+}
+
+// FIX-71: which line can't foot, and why, in one sentence. Not a reason for the difference: a reason to settle it first.
+function wrongOf(l, B, rep) {
+  const amt = v => (l.kind === "money" ? usd(Math.abs(v)) : `${Math.abs(v).toLocaleString("en-US")} ${l.kind}`), more = l.gap > 0 ? "more" : "less";
+  if (l.wrong === "rows") return `The rows Steward kept from your files come to ${amt(l.gap)} ${more} than the files' own total, so this line can't be broken into parts.`;
+  return `Your files hold ${amt(l.gap)} ${more} here than ${rep ? rep.title : "your old system's report"} says, so what Steward set aside from them can't be what makes the difference. The report and the files don't cover the same gifts.`;
 }
 
 // The sheet as the screen, the PDF and the signed copy read it. No SQL, no adding up.
@@ -146,13 +153,14 @@ function buildSheet(L) {
     const r = named[key];
     return { key, title, from: r ? `From ${r.title}` : "From your export file", span: r ? spanWords(r.span) : null, lines: lines.filter(l => l.section === key) };
   });
+  for (const l of lines) if (l.wrong) l.wrong = wrongOf(l, B, named[l.section]);
   const staged = L.runs.some(r => r.staged), differs = lines.some(l => l.diff), unexplained = lines.filter(l => l.unexplained).length;
   const work = !L.runs.length ? "importing" : L.importing || staged ? "importing" : differs ? "differences" : "ties";
   const cantSee = [...new Set(L.reports.filter(r => !r.unreadable).flatMap(r => r.cantSee))];
   if (!B.T) cantSee.unshift(`There is no summary report from ${systemLabel(L.m.system)} here, so the old numbers are your export file's own totals. They show that everything in the file is in Steward. They can't show a gift that was never in the file.`);
   if (!B.kept) cantSee.push("One of these files was imported before Steward kept every row of a file, so its set-aside rows, and gifts deleted since, have no date or fund here.");
   return { id: mid, name: L.m.name, system: L.m.system, systemLabel: systemLabel(L.m.system), orgName: L.org.legal_name || L.org.name, sections, cantSee, hint: hintOf(L, B),
-    state: work, unexplained, staged,
+    state: work, unexplained, wrong: lines.filter(l => l.wrong).map(l => ({ key: l.key, label: l.label, sentence: l.wrong })), staged,
     runs: L.runs.map(({ aside, fixedAside, ...r }) => r), undone: L.undone, reports: L.reports.map(r => ({ ...rep(r), unreadable: r.unreadable || null })),
     countLabels: Object.fromEntries(Object.entries(S.COUNTS).map(([k, v]) => [k, v.label])) };
 }

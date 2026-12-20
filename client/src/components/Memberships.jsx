@@ -29,6 +29,7 @@ import { AddMemberForm } from "./AddMember";
 import MembershipSetup from "./MembershipSetup";   // MEMBERS-3: the steps to a live page, and the line for the org's website   // HONEST-11 item 1: a member is added from Memberships too
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Canceled", renewed: "Renewed" };
 const STATUS_COLOR = { active: T.greenDk, grace: T.gold500, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
@@ -55,6 +56,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
     apiFetch("/membership-levels").then(r => setLevels((r.levels || []).filter(l => l.active))).catch(() => setLevels([]));
   };
   useEffect(() => { load(); }, [donor.id]);
+  useLive("profile.membership", ["person", "gift", "org"], load);
   // An org that sells no memberships sees nothing here.
   // PROFILE-1 (header): `bare` is the About card's cell, which carries its own
   // heading, so the panel draws only its value and its one link.
@@ -188,6 +190,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
   // Lapsed members are their own list (Part 3): who, which level, when, how
   // many years, and whether they still give. Never a filter on the donor list.
   useEffect(() => { if (status === "lapsed") apiFetch("/memberships/lapsed").then(setLapsed).catch(() => setLapsed({ members: [], sentence: "" })); }, [status]);
+  useLive("memberships.list", ["person", "gift", "org"], () => { loadList(); loadLevels(); if (status === "lapsed") apiFetch("/memberships/lapsed").then(setLapsed).catch(() => {}); });
   const saveLevel = async () => {
     if (!amountsOk(draft.price, draft.fmv)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");

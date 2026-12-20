@@ -98,7 +98,7 @@ async function firstPass(ctx, jobId, sheets, who) {
   }
   const S = await import("../../shared/sheetRead.js");
   const today = require("../../shared/numbers/orgTime").orgToday({ timezone: job.timezone || "America/New_York" });
-  const u = S.understand({ sheets: clean, fileName: job.file_name, today });
+  const u = await require("../imports/readFile").readFile({ sheets: clean, fileName: job.file_name, today });   // FIX-71: a big file is read on its own thread
   const mapping = summarize(u);
   await ctx.run(`UPDATE onboard_concierge_jobs SET sheets = ?::jsonb, mapping = ?::jsonb, mapped_at = NOW(), mapped_by = ?, mapped_by_name = ?, map_error = NULL WHERE id = ?`,
     [JSON.stringify(clean), JSON.stringify(mapping), who.id, who.name, jobId]);

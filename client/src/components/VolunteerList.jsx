@@ -22,6 +22,7 @@ import { orgTodayCivil, orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre
 import { signUpForShift } from "../lib/shiftSignup";   // STALE-2
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { Figure, FigureContext } from "./Figure";   // VOL-3: the header cards open their rows
+import { useLiveRev, useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 12.5, color: T.ink, fontFamily: "inherit", boxSizing: "border-box", maxWidth: "100%" };
 // On a phone the filters fold behind one button, so the people come first.
@@ -44,7 +45,8 @@ const loadCols = () => { try { const c = JSON.parse(window.localStorage.getItem(
 
 export function VolunteerCounts({ onOpen, refreshKey, onOpenPerson }) {
   const [c, setC] = useState(null);
-  useEffect(() => { apiFetch("/volunteer-hub/counts").then(setC).catch(() => setC(null)); }, [refreshKey]);
+  const liveRev = useLiveRev("volunteers.counts", ["volunteer", "person"]);
+  useEffect(() => { apiFetch("/volunteer-hub/counts").then(setC).catch(() => setC(null)); }, [refreshKey, liveRev]);
   if (!c) return null;
   // VOL-3 item 6: every number opens its rows (a <Figure> with its source). The link under each
   // still goes to the screen that works on those rows.
@@ -117,6 +119,7 @@ export function VolunteerListView({ isReadOnly, coordinator, onOpenPerson, initi
     if (first.current) { first.current = false; load(); return undefined; }
     const t = setTimeout(load, 250); return () => clearTimeout(t);
   }, [load]);
+  useLive("volunteers.list", ["volunteer", "person"], load);
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
   const shownCols = ALL_COLS.filter(([k, , giving]) => cols.includes(k) && !(giving && coordinator));
   const rows = data ? data.rows : [];

@@ -6,6 +6,7 @@ import { T, interactive, fmt } from "../shared";
 import { apiFetch } from "../../api";
 import { plural, countLabel } from "../../../../shared/countWords";
 import { reservedDeckHeight, rememberDeckHeight } from "../../lib/movesGate";   // MOPUP-2
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 // SWEEP-6 (PERF-1): what Home opens on a click loads on that click, so a
 // phone's first look downloads Home and not its panels.
@@ -37,7 +38,8 @@ export const Breakdown = p => p.open ? <Suspense fallback={null}><MetricBreakdow
 // Most orgs pin nothing: the pins' code loads only when there is a pin to draw.
 export function PinsIfAny({ isReadOnly }) {
   const [n, setN] = useState(0);
-  useEffect(() => { apiFetch("/ask/pins").then(r => setN(((r && r.pins) || []).length)).catch(() => {}); }, []);
+  const liveRev = useLiveRev("home.pins", ["report"]);
+  useEffect(() => { apiFetch("/ask/pins").then(r => setN(((r && r.pins) || []).length)).catch(() => {}); }, [liveRev]);
   return n ? <Suspense fallback={null}><PinnedAnswers isReadOnly={isReadOnly}/></Suspense> : null;   // PERF-2: it drew itself, and nothing drew it
 }
 

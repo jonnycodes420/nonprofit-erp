@@ -48,6 +48,7 @@ async function clear(org) {
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_s2b_admin',$1,$2,$3,'Elsa Where','admin')`, [OTHER, OTHER_ADMIN, hash]);
   const person = (id, org, name, email) => q(`INSERT INTO donors (id,org_id,name,email,kind,stage,created_by,created_by_name) VALUES ($1,$2,$3,$4,'individual','steward','system:test','test')`, [id, org, name, email]);
   await person(SALT, ORG, "Wilhelmina Saltmarsh", "wil@saltmarsh.test");
+  await q(`UPDATE donors SET email2='wilhelmina@oldfarm.test', mobile='508-555-0177' WHERE id=$1`, [SALT]);
   await person(GONE, ORG, "Ignatius Gone", "ig@gone.test");
   await person(ELSE, OTHER, "Elsewhere Giver", "else@where.test");
   const gift = (id, org, donor, amount, date, check = null) =>
@@ -166,6 +167,13 @@ async function clear(org) {
   const p95 = times[18];
   console.log(`  search p95 at 1,218 people: ${p95.toFixed(0)} ms`);
   ok("the search stays under 1.5 s at p95 with 1,200 people", p95 < 1500, p95);
+
+  // ── FIX-71 item 1: by what she has in hand ───────────────────────────────
+  for (const [typed, what] of [["wil@saltmarsh.test", "the whole email"], ["WIL@Salt", "part of the email, any case"], ["saltmarsh.test", "the email's domain"], ["Saltm", "part of a last name"], ["Wilh", "part of a first name"], ["oldfarm", "their second email"], ["508-555-01", "their mobile"]])
+    ok(`a person by ${what} ("${typed}")`, has(await find(typed), "person", SALT), (await find(typed)).results);
+  for (const typed of ["4321.17", "$4,321.17", "4,321.17", "4321", "$4,321"]) { const g = await find(typed); ok(`a gift by its amount typed "${typed}", in a Gifts section`, has(g, "gift", "g_s2_main"), g.results); }
+  ok("… the whole dollars find it whatever the cents (readAmount)", (a => a.from <= 162 && a.to >= 162.99)(require("../server/donors/searchTerms").readAmount("162")));
+  ok("… and not by an amount a dollar away", !has(await find("$4,322"), "gift", "g_s2_main"));
 
   // ── a coordinator cannot find a gift ────────────────────────────────────
   const ctok = await login(COORD);

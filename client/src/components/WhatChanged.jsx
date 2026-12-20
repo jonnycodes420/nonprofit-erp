@@ -16,6 +16,7 @@ import { T } from "./shared";
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
 import { displayDateShort } from "../../../shared/displayDate";
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 // ── Shared consts, above everything that reads them (the TDZ rule) ─────────
 const SERIF = "'DM Serif Display',Georgia,serif";
@@ -96,6 +97,7 @@ export function WhatChanged({ isReadOnly, onNavigate, wide, only = null }) {
     apiFetch("/readouts").then(d => { setData(d); setErr(""); }).catch(e => setErr(errorMessage(e, "What changed did not load.")));
   }, []);
   useEffect(() => { load(); }, [load]);
+  useLive("home.what-changed", ["gift", "person", "import"], load);
   const restoreKind = async kind => { try { await apiFetch(`/readout-kinds/${kind}/restore`, { method: "POST", body: "{}" }); load(); } catch (e) { setErr(errorMessage(e, "That did not work.")); } };
 
   if (err) return <div data-testid="what-changed-error" style={{ color: T.gold700, fontSize: 14 }}>{err}</div>;

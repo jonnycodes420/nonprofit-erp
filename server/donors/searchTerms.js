@@ -2,8 +2,10 @@
 //
 // ⌘K reads a few kinds of words as more than words:
 //
-//   "$500", "500.00", "$1,250"   an amount: gifts, pledges and monthly plans of exactly that much
+//   "$500", "500.00", "$1,250"   an amount: gifts, pledges and monthly plans of that much
 //   "1053"                       a bare number: an amount, or a cheque number
+//                                FIX-71: with no cents typed, it is every amount Steward shows as that many dollars. A
+//                                gift of $2,686.40 reads "$2,686" on the screens, and searching what she read found nothing.
 //   "Oct 3", "October 3 2025",
 //   "10/3", "10/3/2025",
 //   "2025-10-03"                 a day: that day's gifts and meetings (no year: that day in any year)
@@ -61,14 +63,16 @@ function readDate(q) {
     label: `${MONTHS[m - 1].charAt(0).toUpperCase()}${MONTHS[m - 1].slice(1)} ${d}${y ? " " + y : ""}` };
 }
 
-// "$1,250.50" -> { dollars: 1250.5, explicit: true }; "1053" -> { dollars: 1053, explicit: false }.
+// "$1,250.50" -> { dollars: 1250.5, from: 1250.5, to: 1250.5 }; "1053" -> { dollars: 1053, from: 1052.5, to: 1053.99 }:
+// what rounds to it on a screen, and what starts with it on the check (FIX-71).
 function readAmount(q) {
   const s = String(q || "").trim();
   const hit = s.match(/^(\$\s?)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?$/);
   if (!hit) return null;
   const dollars = Number(hit[2].replace(/,/g, "") + (hit[3] || ""));
   if (!(dollars > 0) || dollars > 1e9) return null;
-  return { dollars, explicit: !!hit[1] || !!hit[3] || hit[2].includes(","), digits: hit[1] || hit[3] ? null : hit[2].replace(/,/g, "") };
+  const cents = !!hit[3];
+  return { dollars, from: cents ? dollars : dollars - 0.5, to: cents ? dollars : dollars + 0.99, explicit: !!hit[1] || !!hit[3] || hit[2].includes(","), digits: hit[1] || hit[3] ? null : hit[2].replace(/,/g, "") };
 }
 
 // "Rafael's gifts" -> "Rafael". Null when the words do not end in gift/gifts/giving.

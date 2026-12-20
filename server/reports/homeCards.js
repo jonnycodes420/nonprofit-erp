@@ -182,7 +182,7 @@ function mount(app, deps) {
     const tz = await deps.orgTz(orgId);   // ORG_TZ_SEAM_OK
     const today = deps.orgToday(tz);
     const safe = (p, label) => p.catch(e => { console.error(`[home/cards] ${label}:`, e.message); return null; });
-    const [ty, rg, mj, ye, rt, cn, td] = await Promise.all([
+    const [ty, rg, mj, ye, rt, cn, td, jobs] = await Promise.all([
       safe(thankYous(query, orgId, today), "thank-yous"),
       safe(recentGifts(query, orgId, today), "recent gifts"),
       majorOn(org && org.nav_layout) && require("../auth/roleRules").hasMajorGifts(req.user) ? safe(major(req, query, orgId, today), "major") : Promise.resolve(null),
@@ -190,8 +190,9 @@ function mount(app, deps) {
       safe(retention(deps, orgId), "retention"),
       safe(connections(deps, orgId), "connections"),
       safe(todayMeetings(query, orgId, req.user.userId, tz, today), "today"),
+      safe(require("../imports/bigJobs").bigJobs(query, orgId), "jobs"),   // FIX-71: a big import or undo, running or just ended
     ]);
-    res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td });
+    res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [] });
   }));
 }
 

@@ -7,6 +7,7 @@ import { useState, useEffect } from "react";
 import { T, fmtFull } from "../shared";
 import { displayDate } from "../../../../shared/displayDate";
 import { apiFetch } from "../../api";
+import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 // [{ head, t, lines } | { t, line }] in the order the table draws them.
 export function groupTxns(sortedTxns) {
@@ -46,12 +47,13 @@ export function FundFootRow({ fund, txns, year }) {
   // (/finance/funds-detail, shared/numbers/fundCard.js), so the list, the card and its dialog are one figure.
   const [card, setCard] = useState(null);
   const id = fund && fund.id;
+  const liveRev = useLiveRev("finance.fund-foot", ["fund", "gift"]);
   useEffect(() => {
     let alive = true;
-    setCard(null);
+    setCard(c => (c && c.id === id ? c : null));
     if (id) apiFetch("/finance/funds-detail").then(r => { if (alive) setCard((r.funds || []).find(f => f.id === id) || null); }).catch(() => {});
     return () => { alive = false; };
-  }, [id]);
+  }, [id, liveRev]);
   if (!fund) return null;
   // NUMBERS-8: the balance's own rule, income less expense (a row of another type is in no balance).
   const netCents = txns.reduce((s, t) => s + (t.type === "income" ? 1 : t.type === "expense" ? -1 : 0) * Math.round(parseFloat(t.amount) * 100), 0);

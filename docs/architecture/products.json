@@ -1087,6 +1087,7 @@
       "org_yearly_events",
       "orgs",
       "password_reset_tokens",
+      "person_changes",
       "person_signals",
       "portal_assets",
       "privacy_holds",

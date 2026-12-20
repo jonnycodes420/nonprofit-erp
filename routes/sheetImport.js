@@ -487,6 +487,7 @@ async function saveMappingAfter(orgId, body, who) {
     [newId("ism"), orgId, key, JSON.stringify(Rm.fileHeaders(body.sheets)), JSON.stringify(mapping), who.id, who.name]);
 }
 
+const READ = require("../server/imports/readFile");   // FIX-71: a big file never holds the server
 async function buildUnderstanding(req, body, opts = {}) {
   const orgId = req.user.orgId;
   const Rm = await R();
@@ -498,11 +499,11 @@ async function buildUnderstanding(req, body, opts = {}) {
   const savedOv = saved ? saved.overrides : {};
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
   const ownPhones = (await query("SELECT sign_phone FROM users WHERE org_id=? AND sign_phone IS NOT NULL AND sign_phone <> ''", [orgId]).catch(() => [])).map(r => r.sign_phone);
-  let u = Rm.understand({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ownPhones });
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ownPhones });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = Rm.understand({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ownPhones });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ownPhones });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
@@ -729,10 +730,11 @@ app.post("/sheet-import/bring-back", requireAuth, checkWriteAccess, wrap(async (
 //     same file again is a new run that adds nothing (every row has its key).
 //   · The modal and the Imports list read the job from the server
 //     (GET /sheet-import/jobs/:id), never a guess from a dropped request.
-//   · A caller that does not ask for `background` (the API, the older suites)
-//     waits for the same job and gets the same 201 as before.
+//   · A caller that does not ask for `background` waits for the same job and gets the same 201 as before.
 const crypto = require("crypto");
 const DB = require("../db");
+const BJ = require("../server/imports/bigJobs");
+const bigTell = () => ({ query: DB.query, notifyUserOnce: ctx.notifyUserOnce, appUrl: require("../server/shared/publicUrl").publicAppUrl() });
 const RUNNING = new Map();          // job id → its promise, in this process
 const JOB_BATCH = 500;
 const GIFT_BATCH = 100;             // IMPORT-7: gifts a statement, and the progress written once a batch
@@ -765,8 +767,10 @@ async function readJob(orgId, id) {
   return j || null;
 }
 async function finishJob(id, status, payload, error) {
-  await DB.runOutside(`UPDATE sheet_import_jobs SET status=?, result=?::jsonb, error=?, finished_at=NOW(), updated_at=NOW(), phase=NULL WHERE id=?`,
+  const [j] = await DB.queryOutside(`UPDATE sheet_import_jobs SET status=?, result=?::jsonb, error=?, finished_at=NOW(), updated_at=NOW(), phase=NULL WHERE id=? RETURNING org_id, created_by, rows`,
     [status, JSON.stringify(payload), error || null, id]);
+  // FIX-71: the person who started a big one is told it ended, once (server/imports/bigJobs.js)
+  if (j && Number(j.rows) > BJ.BIG_ROWS) BJ.tellStarter(bigTell(), j.org_id, `import:${id}`, j.created_by).catch(e => console.error("[sheet-import] telling the starter:", e.message));
 }
 function progress(id) {
   let last = 0;
@@ -804,7 +808,8 @@ async function writePlan({ req, body, importId, who, report }) {
   if (!u.gifts.length && !u.pledges.length && !u.people.length) return { status: 400, body: { error: "nothing", message: "Nothing in this file is a person or a gift." } };
   // TYPES-1: every row is typed once before any writer sees it (shared/importRowKind.js); a row read as two types,
   // or as none, is a plan this door does not write
-  { const tr = (await import("../shared/importRowKind.js")).typedRows(u);
+  let typed = [];
+  { const tr = (await import("../shared/importRowKind.js")).typedRows(u); typed = tr.rows;
     if (tr.conflicts.length || tr.missing.length) return { status: 409, body: { error: "rows_not_typed", message: `${tr.conflicts.length + tr.missing.length} ${tr.conflicts.length + tr.missing.length === 1 ? "row was" : "rows were"} not read as exactly one thing (a gift, a pledge, a soft credit, a refund, a person or set aside), so nothing was imported.`, rows: [...tr.conflicts, ...tr.missing].slice(0, 20) } }; }
   // IMPORT-12: a refund is a gift row of its own, negative, written with the gifts and pointed at its gift after
   u.gifts = [...u.gifts, ...require("../server/imports/giftExtrasWrite").refundsToWrite(u)];
@@ -909,22 +914,24 @@ async function writePlan({ req, body, importId, who, report }) {
   }
   // A person who was already here: the file fills what is missing, adds their
   // roles and their communication choices, and what it changed is kept so
-  // Undo puts them back exactly as they were. (Few rows; one at a time.)
+  // Undo puts them back exactly as they were. FIX-71: everyone is read at once (a second file over 30,000
+  // people read each of them twice); only a person the file changes is written.
+  const beforeOf = new Map(), matchedList = [...matchedIds];
+  for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
+        do_not_email, do_not_contact, do_not_mail, do_not_call, deceased, phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
+        FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, matchedList.slice(k, k + JOB_BATCH)])) beforeOf.set(r.id, r);
   for (const p of u.people) {
     const ids = personIds.get(p.key) || [];
     const c = p.comms || {};
     for (const id of ids.filter(d => matchedIds.has(d))) {
       // IMPORT-8: the file's tags are added (Undo takes back only these)
       if (id === ids[0] && (p.tags || []).length) {
-        const [tg] = await query("SELECT tags FROM donors WHERE id=? AND org_id=?", [id, orgId]);
+        const tg = beforeOf.get(id);
         let have = []; try { have = JSON.parse((tg && tg.tags) || "[]"); } catch { have = []; }
         const add = p.tags.filter(x => !have.some(y => String(y).toLowerCase() === x.toLowerCase()));
         if (add.length) { await run("UPDATE donors SET tags=? WHERE id=? AND org_id=?", [JSON.stringify([...have, ...add]), id, orgId]); (summary.tagsAdded = summary.tagsAdded || []).push({ donorId: id, tags: add }); }
       }
-      const [before] = await query(`SELECT email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
-                                           do_not_email, do_not_contact, do_not_mail, do_not_call, deceased,
-                                           phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
-                                      FROM donors WHERE id=? AND org_id=?`, [id, orgId]);
+      const before = beforeOf.get(id);
       if (!before) continue;
       for (const [k, col] of FLAG_COLUMNS) if (before[col]) flagsHeld.add(`${id}|${k}`);   // HONOR-1: a flag already on gets no second timeline line
       const first = id === ids[0];
@@ -962,6 +969,7 @@ async function writePlan({ req, body, importId, who, report }) {
         [after.email, after.phone, after.address, after.address2, after.city, after.state, after.zip, after.external_donor_id, after.about_them, JSON.stringify(after.person_types),
          after.do_not_email, after.do_not_contact, after.do_not_mail, after.do_not_call, after.deceased,
          after.phone_unreachable, after.phone_unreachable_reason, after.address_unmailable, after.address_unmailable_reason, after.address_unmailable_at, id, orgId]);
+      beforeOf.set(id, { ...before, ...after });
       summary.personChanges.push({ id, before: Object.fromEntries(changed.map(k => [k, before[k] ?? null])) });
     }
   }
@@ -1146,7 +1154,7 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.personRowsInFile = new Set(u.people.flatMap(p => p.lines || [])).size;
   summary.peopleMatched = u.people.reduce((n, p) => n + (matches.get(p.key) ? matches.get(p.key).members.filter(x => x.status === "matched").length : 0), 0);
   summary.columnAccount = u.columnAccount;
-  summary.sheetRows = sheetAccount(u, matches, dupLines);
+  summary.sheetRows = sheetAccount(u, matches, dupLines, typed);
   summary.button = Rm.importButtonSentence(u).text;
   summary.undatedGiftIds = (await query("SELECT id FROM gifts WHERE org_id=? AND import_id=? AND date IS NULL", [orgId, importId])).map(r => r.id);
   // NUMBERS-10 item 6: the headline foots the file, rows and dollars, and names the scheduled gifts (shared/importHeadline.js).
@@ -1217,7 +1225,7 @@ async function undoPreviewOf(orgId) {
 // people created + already in Steward + read into a person above + gift rows
 // written + already here + notes + set aside + errored", and the file's line
 // is the sheets added up. Nothing is called "rows in the file" twice.
-function sheetAccount(u, matches, dupLines) {
+function sheetAccount(u, matches, dupLines, typed = []) {
   const L = u.rowLedger || { readBySheet: {}, setAside: [] };
   const fate = new Map();
   for (const x of L.setAside) fate.set(`${x.sheet}:${x.line}`, "setAside");
@@ -1242,12 +1250,19 @@ function sheetAccount(u, matches, dupLines) {
     by.get(x.sheet).rows++; by.get(x.sheet).errored++;
   }
   const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
+  // FIX-71 item 4: a pledge is not a gift. The headline said "1 gift and 2 pledges" and this line said "3 gift rows written"
+  // of the same workbook, so a written row is said by its type (shared/importRowKind.js typedRows, the headline's own).
+  const KIND = { gift: ["gift", "gifts"], pledge_payment: ["pledge payment", "pledge payments"], refund: ["refund", "refunds"], pledge: ["pledge", "pledges"], soft_credit: ["soft credit", "soft credits"] };
+  const written = new Map();
+  for (const r of typed) { const k = `${r.sheet}:${r.line}`; if (fate.get(k) !== "giftRowsWritten") continue; const w = written.get(r.sheet) || written.set(r.sheet, {}).get(r.sheet); w[r.kind] = (w[r.kind] || 0) + 1; }
+  const writtenWords = x => { const of = x.sheet ? [written.get(x.sheet) || {}] : [...written.values()], by = Object.keys(KIND).map(k => [k, of.reduce((t, w) => t + (w[k] || 0), 0)]).filter(([, c]) => c);
+    return by.reduce((t, [, c]) => t + c, 0) === x.giftRowsWritten ? by.map(([k, c]) => n(c, ...KIND[k])).join(" + ") : n(x.giftRowsWritten, "gift or pledge row", "gift and pledge rows"); };
   const WORDS = { peopleCreated: ["person created", "people created"], peopleMatched: ["already in Steward", "already in Steward"],
-    merged: ["read into a person above", "read into a person above"], giftRowsWritten: ["gift row written", "gift rows written"],
-    giftRowsAlreadyHere: ["gift row already here", "gift rows already here"], notes: ["note on a person", "notes on a person"],
+    merged: ["read into a person above", "read into a person above"],
+    giftRowsAlreadyHere: ["already here", "already here"], notes: ["note on a person", "notes on a person"],
     setAside: ["set aside", "set aside"], errored: ["errored", "errored"] };
   const say = (x, where) => `${n(x.rows, "row", "rows")} ${where} = `
-    + PARTS.filter(k => x[k] || k === "setAside" || k === "errored").map(k => n(x[k], ...WORDS[k])).join(" + ") + (x.balanced ? " ✓" : " ✗");
+    + PARTS.filter(k => x[k] || k === "setAside" || k === "errored").map(k => (k === "giftRowsWritten" ? writtenWords(x) : n(x[k], ...WORDS[k]))).join(" + ") + (x.balanced ? " ✓" : " ✗");
   const lone = by.size === 1 && /^sheet ?1$/i.test([...by.keys()][0] || "");   // a CSV has no "Sheet1"
   const sheets = [...by.values()].filter(x => x.rows).map(x => {
     const y = { ...x, balanced: x.rows === PARTS.reduce((t, k) => t + x[k], 0) };
@@ -1362,9 +1377,9 @@ app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap
     if (same && !stale(same)) return { job: same };
     if (same) await DB.runTx(c, "UPDATE sheet_import_jobs SET status='failed', error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'", [restarted, same.id]);
     const id = asked || "imp_" + uuid().replace(/-/g, "").slice(0, 16);
-    const ins = await DB.queryTx(c, `INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name)
-                                     VALUES (?,?,?,'running','Starting',?,?,?) ON CONFLICT DO NOTHING RETURNING *`,
-      [id, orgId, key, (body.fileName || "Spreadsheet").slice(0, 200), who.id, who.name]);
+    const ins = await DB.queryTx(c, `INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name, rows)
+                                     VALUES (?,?,?,'running','Starting',?,?,?,?) ON CONFLICT DO NOTHING RETURNING *`,
+      [id, orgId, key, (body.fileName || "Spreadsheet").slice(0, 200), who.id, who.name, body.sheets.reduce((n, sh) => n + Math.max(0, sh.grid.length - 1), 0)]);   // FIX-71: a big job is known from its first second
     return { job: ins[0] || null, start: !!ins.length };
   });
   let job = claim.job;

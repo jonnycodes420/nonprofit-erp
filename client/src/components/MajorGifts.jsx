@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch } from "../api";
-import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the tabs hear a person deleted, a gift or an ask anywhere
+import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-66 item 6: the tabs hear a person deleted, a gift or an ask anywhere
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { isAbort } from "../lib/leaving";   // FLAKE-3's rule, POLISH-9: a read cut off by leaving the page is not an error
 import { T, fmtFull, EmptyState, interactive, Modal, Spin, stageName } from "./shared";
@@ -398,6 +398,7 @@ export function useDonorProposals(donorId) {
     apiFetch(`/donors/${donorId}/proposals`).then(setD).catch(e => { if ((e && e.status === 404) || isAbort(e)) return; console.error("[proposals]", e); });
   }, [donorId]);
   useEffect(() => { setD(null); load(); }, [load]);
+  useLive("profile.proposals", ["person", "gift"], load);
   return [d, load];
 }
 
@@ -432,6 +433,7 @@ export function ProposalsPanel({ donorId, donorName, isReadOnly, canWrite, onOpe
     apiFetch(`/donors/${donorId}/proposals`).then(setD).catch(e => { if (!isAbort(e)) console.error("[proposals]", e); });
   }, [donorId, shared, reload]);
   useEffect(() => { if (!shared) load(); }, [load, shared]);
+  useLive("profile.proposals-panel", ["person", "gift"], () => { if (!shared) load(); });
   // HOTFIX-1 — the open proposals go up to the profile, so "what do I do
   // next" can name one instead of saying nothing is open. One fetch, one
   // owner; the profile does not fetch this route a second time.
@@ -703,6 +705,7 @@ export function PlanPanel({ donorId, isReadOnly, canWrite }) {
     apiFetch("/cultivation-templates").then(r => setTpls(r.templates || [])).catch(() => setTpls([]));
   }, [donorId]);
   useEffect(() => { load(); }, [load]);
+  useLive("profile.plan", ["task", "person"], load);
   if (tpls === null) return null;
 
   const apply = async () => {
@@ -980,7 +983,8 @@ function downloadBriefPdf(runId, donorName) {
 // only target in this build is the one she typed on her portfolio.
 export function MajorGiftsDashboard({ onNavigate }) {
   const [d, setD] = useState(null);
-  useEffect(() => { apiFetch("/major-gifts/dashboard").then(setD).catch(e => console.error("[major-gifts]", e)); }, []);
+  const liveRev = useLiveRev("major-gifts.dashboard", ["person", "gift"]);
+  useEffect(() => { apiFetch("/major-gifts/dashboard").then(setD).catch(e => console.error("[major-gifts]", e)); }, [liveRev]);
   if (!d) return <div style={{ padding: 48, textAlign: "center", color: T.ink3, fontSize: 13 }}><Spin /></div>;
 
   const T5 = d.tiles;

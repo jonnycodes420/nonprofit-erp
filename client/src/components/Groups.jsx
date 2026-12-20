@@ -27,6 +27,7 @@ import { EMPTY_AUDIENCE, audienceEmpty, figureCount } from "../lib/emptyAudience
 // SPLIT-6: the small controls other screens draw live in groups/GroupPickers.jsx.
 import { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup } from "./groups/GroupPickers";
 import RenameGroup from "./groups/RenameGroup";   // FORMS-1 item 3
+import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 export { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup };
 
 const ACTION = T.greenDk;
@@ -230,6 +231,7 @@ function Starters({ onAdded, onOpenGroup, isReadOnly }) {
     apiFetch("/groups/starters").then(d => { setData(d); setErr(""); }).catch(() => setErr("The starter groups did not load just now."));
   }, []);
   useEffect(() => { load(); }, [load]);
+  useLive("groups.starters", ["person", "gift", "group"], load);
   const open = key => {
     if (preview && preview.key === key) { setPreview(null); return; }
     setPreview({ key, loading: true });
@@ -306,6 +308,7 @@ export function GroupPage({ groupId, onBack, onOpenPerson, isReadOnly, onNavigat
     apiFetch(`/groups/${groupId}`).then(d => { setData(d); setErr(""); }).catch(e => setErr(errorMessage(e, "This group did not load.")));
   }, [groupId]);
   useEffect(() => { load(); }, [load]);
+  useLive("groups.page", ["person", "gift", "group", "task"], load);
   if (err) return <div role="alert" style={{ ...card, color: T.ink }}>{err}</div>;
   // FIX-21: the page's own shape at once, never a white screen while it loads.
   if (!data) return (
@@ -420,6 +423,7 @@ export default function GroupsPage({ isReadOnly, onNavigate, initialGroupId }) {
   // WALKB-1: a group removed (here, from its own page, by Undo) leaves the list at once.
   const groupRev = useWriteRev(GROUP_WRITES);
   useEffect(() => { load(); }, [load, groupRev]);
+  useLive("groups.list", ["person", "gift"], load);
   const openPerson = id => onNavigate && onNavigate("donors", { selectDonorId: id });
   // TIDY-1: the lists Atlas's "Open list" made sit apart, under From Atlas.
   const mine = list ? list.groups.filter(g => !g.fromAtlas) : [];

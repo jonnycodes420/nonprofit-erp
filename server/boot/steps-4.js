@@ -887,7 +887,7 @@ require("../../routes/historyImport").mount({ query, run, runTx, withTransaction
 // SPLIT-2 end
 // SPLIT-2 server.js piece 778
 require("../../routes/sheetImport").mount({ query, run, requireAuth, checkWriteAccess, wrap, uuid, actor, recordGift, recalcPledgePayment,
-  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
+  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, notifyUserOnce, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
 // SPLIT-2 end
 // SPLIT-2 server.js piece 779
 require("../../routes/groups").mount({
@@ -1042,7 +1042,7 @@ require("../../routes/give").mount({
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 803
-require("../../routes/crm").mount({ buildSha: BUILD_SHA,
+require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
   // DONOR-1: what Public pages (Money) reads of Programs and Outreach, handed over here so Money names none of their tables
   publicPagesReaders: () => ({ events: require("../events/publicPageRows").eventPageRows, eventCards: require("../events/publicPageRows").eventPageCards,
     membership: require("../memberships/publicPageRows").membershipPageRow, thankYou: require("../outreach/pageThankYou").pageThankYou,

@@ -1,9 +1,8 @@
 import { Figure } from "./Figure";
 import { useState, useEffect, useRef } from "react";
 import CampaignTidy from "./campaigns/CampaignTidy";   // LETTERS-1: drafts and same-name campaigns, merge with Undo
-import { apiFetch, apiWriteFile } from "../api";
+import { apiFetch } from "../api";
 import { LoadFailed, isAbort } from "./LoadFailed";
-import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { useChanged } from "../lib/changes";   // STALE-1
 import { T, activeMark, fmt, fmtFull, fmtTotal, PageTitle, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
 import { DepositSheetModal } from "./DepositSheet";
@@ -33,12 +32,10 @@ import { ZERO_GIFT_LABEL as ZERO_LABEL } from "../../../shared/giftWords";   // 
 import { DonorLink, RecordLink, useUrlWriter } from "./RecordLink";
 import { useLocation } from "react-router-dom";
 import { CampaignsView, CategoryBadge, CATEGORY_META, PACE_META, paceBadgeLabel, paceBadgeIcon, daysLeftText, campaignHref } from "./CampaignsList";
-import { tabHref, urlParam, giftHref, editPageHref } from "../lib/appUrls";
+import { tabHref, urlParam, editPageHref } from "../lib/appUrls";
 import RemoveMenu from "./RemoveMenu";
 import { publishItems, isDraftPage } from "../lib/pagePublish";
-import { ThankYouDrafts } from "./ThankYouDrafts";   // CHECK-2
-import { useAckBacklog } from "./fundraising/ackBacklog";   // HONEST-6 item 2
-import { ThankClock } from "./fundraising/ThankClock";   // TRUTH-5: moved, unchanged
+import { AcknowledgmentsView } from "./fundraising/AcknowledgmentsView";   // FIX-71: moved out
 import { OverviewPeriodBar, overviewUrl } from "./fundraising/OverviewPeriodBar";
 import { newPeriodReads } from "../lib/periodRead";   // FLOWS-13 item 3: one click applies the period   // TRUTH-5: This FY / Last FY / custom
 import { EventStory } from "./EventRaised";   // FUNDRAISING-2
@@ -53,6 +50,7 @@ import { usePageCards } from "./publicPages/PagePicture";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { MoneyPeriod } from "./fundraising/MoneyPeriod";   // FLOWS-7: each money card names its period
 import AmountInput, { amountsOk } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // FIX-14 Part 5: a campaign is /app/fundraising?fr=campaigns&campaign=<id>:
 // the Campaigns part, scrolled to that campaign's card and marked.
@@ -876,10 +874,11 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
+  const liveRev = useLiveRev("campaign.plan", ["fund", "gift"]);
   useEffect(() => {
     if (!campaignId) return;
     apiFetch(`/campaigns/${campaignId}/plan`).then(setPlan).catch(() => setPlan({ steps: [] }));
-  }, [campaignId]);
+  }, [campaignId, liveRev]);
 
   async function saveMatch(clear) {
     if (!amountsOk(match.amount)) return; if (busy) return;
@@ -1423,6 +1422,7 @@ function DepositsView({ isReadOnly, roTip }) {
     apiFetch("/dashboard/home?scope=mine").then(r => setToday(r?.today || "")).catch(() => {});
   };
   useEffect(() => { load(); }, []);
+  useLive("fundraising.deposits", ["import", "gift"], load);
   const th = { fontSize: 10.5, fontWeight: 700, color: T.ink3, textAlign: "left", padding: "0 12px 8px 0" };
   const td = { fontSize: 13, color: T.ink, padding: "10px 12px 10px 0", borderTop: "1px solid " + T.bg3 };
   return (
@@ -1472,121 +1472,3 @@ function DepositsView({ isReadOnly, roTip }) {
 }
 
 // ── BUILD-98 (switch) Part 2 — ACKNOWLEDGMENTS ─────────────────────────────
-// CAPTURE-1 · THE GIFT-TO-THANKED CLOCK. One line: how long, on average, a
-// gift waited between arriving and being thanked over the last 30 days. The
-// number opens its gifts, slowest first.
-// The gifts nobody has thanked, older than the org's own N days. Pick them,
-// print one letter per donor (window-envelope address block), print labels,
-// then mark them sent. Printing changes nothing; marking is its own press,
-// because a printed letter still in the tray has not been sent.
-function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
-  const { data, setData, sel, setSel } = useAckBacklog();   // HONEST-6 item 2: re-read on I sent it and Undo (fundraising/ackBacklog.js)
-  const [tpls, setTpls] = useState([]);
-  const [tplId, setTplId] = useState("");
-  const [preview, setPreview] = useState(null);
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = () => {
-    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased).map(g => g.id))); })
-      .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
-    apiFetch("/acknowledgments/templates").then(r => setTpls(r.templates || [])).catch(() => setTpls([]));
-  };
-  useEffect(() => { load(); }, []);
-  const ids = [...sel];
-  const body = () => JSON.stringify({ giftIds: ids, templateId: tplId || null });
-  const download = async (path, name) => {
-    setBusy(true); setMsg("");
-    await downloadFile(null, name, { request: () => apiWriteFile(path, { body: body() }),   // FRESH-5: through api.js, so the write announces
-      words: (n, r) => {
-        const skipped = Number(r.headers.get("X-Letters-Skipped") || 0);
-        return `Downloaded ${n}, ready to print.${skipped ? ` ${skipped} could not be printed. Check the list below for why.` : ""}`;
-      }, say: r => setMsg(r.sentence) });
-    setBusy(false);
-  };
-  const doPreview = async () => {
-    setBusy(true); setMsg("");
-    try { setPreview(await apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body() })); }
-    catch (e) { setMsg(errorMessage(e, "Could not preview the letters.")); }
-    setBusy(false);
-  };
-  const mark = async () => {
-    setBusy(true); setMsg("");
-    try {
-      const r = await apiFetch("/acknowledgments/mark", { method: "POST", body: JSON.stringify({ giftIds: ids, via: "letter" }) });
-      setMsg(`${r.marked} marked as thanked by letter.`); setPreview(null); load();
-    } catch (e) { setMsg(errorMessage(e, "Could not mark them.")); }
-    setBusy(false);
-  };
-  const gifts = data?.gifts || [];
-  const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const btn = (label, onClick, primary, testId) => (
-    <button onClick={onClick} disabled={busy || !ids.length || (isReadOnly && primary)} title={isReadOnly && primary ? roTip : undefined} data-testid={testId}
-      style={{ background: primary ? T.gold : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 10, padding: "9px 16px",
-        color: T.ink, fontSize: 13, fontWeight: 700, cursor: busy || !ids.length ? "not-allowed" : "pointer", opacity: busy || !ids.length ? 0.55 : 1 }}>{label}</button>
-  );
-  if (!data) return <div style={{ padding: 32, color: T.ink3, fontSize: 13 }}>{msg || "Loading…"}</div>;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="ack-view">
-      <ThankClock />
-      <ThankYouDrafts testid="ack-ty-drafts" onNavigate={onNavigate} skipped={{ isReadOnly, roTip }} />
-      <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
-        <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6, maxWidth: 620 }}>{data.sentence}</div>
-        <label style={{ fontSize: 12, color: T.ink3, display: "flex", alignItems: "center", gap: 6 }}>
-          Days
-          <input type="number" min={0} max={365} defaultValue={data.days} data-testid="ack-days" disabled={isReadOnly}
-            onBlur={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n !== data.days)
-              apiFetch("/acknowledgments/settings", { method: "PUT", body: JSON.stringify({ backlogDays: n }) }).then(load)
-                .catch(err => setMsg(errorMessage(err, "Only an administrator can change this."))); }}
-            style={{ width: 60, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, color: T.ink }} />
-        </label>
-      </div>
-      {gifts.length === 0 ? (
-        <div style={{ fontSize: 13, color: T.ink }}>Every gift older than {data.days === 1 ? "a day" : `${data.days} days`} has been thanked.</div>
-      ) : (<>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select value={tplId} onChange={e => setTplId(e.target.value)} data-testid="ack-template"
-            style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink }}>
-            {tpls.map(t => <option key={t.id || "builtin"} value={t.id || ""}>{t.name}</option>)}
-          </select>
-          {btn("Preview", doPreview, false, "ack-preview")}
-          {btn("Print letters", () => download("/acknowledgments/letters/pdf", "thank-you-letters.pdf"), false, "ack-print")}
-          {btn("Mailing labels", () => download("/acknowledgments/labels/pdf", "mailing-labels.pdf"), false, "ack-labels")}
-          {btn("Mark as sent", mark, true, "ack-mark")}
-          <span style={{ fontSize: 12, color: T.ink3 }}>{ids.length} of {gifts.length} chosen</span>
-        </div>
-        {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
-        <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, overflow: "hidden" }}>
-          {gifts.map(g => (
-            <label key={g.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: "1px solid " + T.bg3, fontSize: 13, color: T.ink, cursor: "pointer" }}>
-              <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} style={{ accentColor: T.greenDk }} />
-              <span style={{ fontWeight: 700, minWidth: 160 }}>{g.donorId
-                ? <RecordLink to={giftHref(g.donorId, g.id)} data-record-link="gift" title={`Open ${g.name}`}>{g.name}</RecordLink>
-                : g.name}</span>
-              <span style={{ color: T.ink3, minWidth: 90 }}>{displayDate(g.date)}</span>
-              <span>{fmtFull(g.amount)}</span>
-              {g.fund && <span style={{ color: T.ink3 }}>{g.fund}</span>}
-              <span style={{ marginLeft: "auto", color: T.ink3, fontSize: 12 }}>
-                {g.deceased ? "Marked deceased: thank the family by hand" : !g.hasAddress ? "No postal address, so no letter" : ""}
-              </span>
-            </label>
-          ))}
-        </div>
-      </>)}
-      {preview && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="ack-preview-list">
-          {preview.skipped?.length > 0 && (
-            <div style={{ fontSize: 13, color: T.ink }}>
-              Not printed: {preview.skipped.map(s => `${s.name} (${s.why})`).join("; ")}.
-            </div>
-          )}
-          {(preview.letters || []).slice(0, 3).map(l => (
-            <pre key={l.donorId} style={{ whiteSpace: "pre-wrap", fontFamily: "Georgia, serif", fontSize: 13, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: 16, margin: 0, color: T.ink }}>
-              {l.address.join("\n") + "\n\n" + l.text}
-            </pre>
-          ))}
-          {(preview.letters || []).length > 3 && <div style={{ fontSize: 12, color: T.ink3 }}>and {preview.letters.length - 3} more in the PDF.</div>}
-        </div>
-      )}
-    </div>
-  );
-}

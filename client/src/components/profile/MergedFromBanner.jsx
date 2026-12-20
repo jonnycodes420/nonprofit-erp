@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
+import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 export function MergedFromBanner({ donor, isReadOnly, onDone }) {
   const [m, setM] = useState(null);
@@ -17,6 +18,7 @@ export function MergedFromBanner({ donor, isReadOnly, onDone }) {
     if (donor && donor.id) apiFetch(`/donors/${encodeURIComponent(donor.id)}/merged-from`).then(r => { if (live) setM(r && r.merge); }).catch(() => {});
     return () => { live = false; };
   }, [donor && donor.id]);
+  useLive("profile.merged-from", ["person"], () => { if (donor && donor.id) apiFetch(`/donors/${encodeURIComponent(donor.id)}/merged-from`).then(r => setM(r && r.merge)).catch(() => {}); });
   if (!m && !msg) return null;
   const split = async () => {
     setBusy(true);

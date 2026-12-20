@@ -34,7 +34,7 @@ import { ScheduleView, RosterModeView, ToSendView, ShiftDrawerFor } from "./Volu
 import { RecruitmentView, ApplicationsView } from "./VolunteerRecruit";          // PARITY-3 Part 2
 import { VolunteerCounts, VolunteerListView, VolunteersGroupView } from "./VolunteerList";   // PARITY-3 Parts 3 and 5
 import { countLabel } from "../../../shared/countWords.js";
-import { useLive } from "../lib/liveRead";   // FRESH-2: every list and count re-reads from one place
+import { useLive, useLiveRev } from "../lib/liveRead";   // FRESH-2: every list and count re-reads from one place
 import ShiftRowActions from "./volunteers/ShiftRowActions";   // STALE-2: Edit a logged shift
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { PersonShiftLists } from "./volunteers/PersonShiftLists"; import { entryKey } from "../lib/entryKey";   // FLOWS-3: Coming up and Past, from the Schedule's rows
@@ -503,7 +503,8 @@ function SignupView() {
 // ── Volunteers who give ─────────────────────────────────────────────────────
 function GiversView({ narrow, onOpenRecord, onOpen }) {
   const [data, setData] = useState(null);
-  useEffect(() => { apiFetch("/volunteer-hub/givers").then(setData).catch(() => setData({ people: [], sentence: "The list did not load." })); }, []);
+  const liveRev = useLiveRev("volunteers.givers", ["volunteer", "person", "gift"]);
+  useEffect(() => { apiFetch("/volunteer-hub/givers").then(setData).catch(() => setData({ people: [], sentence: "The list did not load." })); }, [liveRev]);
   if (!data) return <div style={{ fontSize: 13, color: T.ink3, padding: 20 }}>Loading…</div>;
   return (
     <div style={card} data-testid="vol-givers">
@@ -544,6 +545,7 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
     apiFetch(`/volunteer-hub/notes?personId=${encodeURIComponent(person.id)}`).then(setNotes).catch(() => setNotes({ notes: [] }));
   }, [person.id]);
   useEffect(() => { load(); }, [load]);
+  useLive("volunteers.person", ["volunteer", "person", "note"], load);
   const add = async () => {
     setMsg("");
     try {
@@ -747,6 +749,7 @@ function useLoad(path, deps = []) {
       .catch(e => { if (n === seq.current) setErr(errorMessage(e, "That did not load.")); });
   }, [path]);                                          // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load, ...deps]);       // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("volunteers.panels", ["volunteer", "person", "event"], load);   // FIX-71: every panel here that reads by a path
   return [data, load, err, setData];
 }
 
@@ -1078,6 +1081,7 @@ function GroupPanel({ groupId, isReadOnly, onClose, onOpenRecord, onSignUp }) {
     apiFetch(`/volunteer-hub/groups/${groupId}`).then(setG).catch(() => setG(null));
   }, [groupId]);
   useEffect(() => { load(); }, [load]);
+  useLive("volunteers.group", ["volunteer", "person"], load);
   useEffect(() => {
     if (!adding) return undefined;
     apiFetch("/volunteer-hub/roster").then(r => setRoster(r.people || [])).catch(() => setRoster([]));
@@ -1199,6 +1203,7 @@ function KioskView({ isReadOnly, initialSlot = "" }) {
     apiFetch(`/volunteer-hub/kiosk/${slotId}`).then(setBoard).catch(e => setNote(errorMessage(e, "That shift did not load.")));
   }, [slotId]);
   useEffect(() => { load(); }, [load]);
+  useLive("volunteers.kiosk", ["volunteer"], load);
 
   const allSlots = (opps?.opportunities || []).flatMap(o => o.slots.map(s => ({ ...s, oppName: o.name })));
 

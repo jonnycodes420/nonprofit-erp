@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { apiFetch } from "../api";
-import { useLive } from "../lib/liveRead";   // FRESH-3
+import { useLive, useLiveRev } from "../lib/liveRead";   // FRESH-3
 import { T, fmtFull, interactive, EmptyState, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { askSendPlan } from "./SendPlanDialog";   // SENDS-2: more than one person, the list first
@@ -455,6 +455,7 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
   const [toast, setToast] = useState("");
   const load = () => apiFetch("/recurring/unlinked").then(setData).catch(() => {});
   useEffect(() => { load(); }, []);
+  useLive("recurring.unlinked", ["gift", "person"], load);
   if (!data || (data.counts.unlinked === 0 && data.stats.sent === 0)) return null;
   const { counts, stats } = data;
   const stopped = data.list.filter(u => u.stopped);
@@ -549,9 +550,10 @@ function RecoveryPanel({ onNavigate }) {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(null);     // "failed" | "recovered" | "dollars" | null
 
+  const liveRev = useLiveRev("recurring.recovery", ["gift"]);
   useEffect(() => {
     apiFetch("/recurring/recovery").then(setData).catch(() => setData(false));
-  }, []);
+  }, [liveRev]);
 
   if (data === false) return null;
   if (!data) return null;
@@ -897,9 +899,10 @@ export function RecurringView({ onNavigate, isReadOnly }) {
 export function DashboardRecurring({ onNavigate }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const liveRev = useLiveRev("recurring.exceptions", ["gift"]);
   useEffect(() => {
     apiFetch("/recurring/exceptions").then(d => { setData(d); setLoading(false); }).catch(() => setLoading(false));
-  }, []);
+  }, [liveRev]);
 
   if (loading) return <div style={{ padding: 40, textAlign: "center", color: T.ink3, fontSize: 13 }}>Loading…</div>;
   if (!data) return null;
