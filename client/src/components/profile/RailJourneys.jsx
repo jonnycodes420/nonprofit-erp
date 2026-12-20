@@ -272,7 +272,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                 <>
                   <select data-testid="dp-journey-pick" aria-label="Start a journey" value={addPick} onChange={e=>pickJourney(e.target.value)}
                     style={{width:"100%",background:T.greenDk,border:"none",borderRadius:8,appearance:"none",WebkitAppearance:"none",
-                            padding:"9px 30px 9px 12px",color:RAIL.strong,fontSize:13,fontWeight:700,outline:"none",fontFamily:"inherit",cursor:"pointer",
+                            padding:"9px 30px 9px 12px",color:T.white,fontSize:13,fontWeight:700,outline:"none",fontFamily:"inherit",cursor:"pointer",
                             backgroundImage:"linear-gradient(45deg, transparent 50%, #FFFFFF 50%), linear-gradient(135deg, #FFFFFF 50%, transparent 50%)",
                             backgroundPosition:"calc(100% - 16px) 55%, calc(100% - 11px) 55%",backgroundSize:"5px 5px, 5px 5px",backgroundRepeat:"no-repeat"}}>
                     <option value="">Start a journey</option>

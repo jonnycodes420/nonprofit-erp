@@ -23,3 +23,8 @@ over 41 overdue tasks, a blue signature on an ink letter, a button that covered 
 
 **Worth keeping.** A median of alternating gaps is a coin toss. A number beside a list must be the list's count, not a query that
 means nearly the same.
+
+## FIX-72b, after the staging walk
+
+The corner took 24px from the profile's column and its last tab was cut at 1440: a page that loses width needs its tightest row looked at,
+not only its right edge. The same walk found the rail 6px tall under staging's banner and a dark label on green ("Start a journey").

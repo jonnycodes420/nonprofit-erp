@@ -23,7 +23,7 @@ export function ProfileTabsRow({ stuckTabs, donor, photoUrl, headName, isVolunte
       <PersonMark id={donor.id} name={donor.name} kind={donor.kind} url={photoUrl} size={26}/>
       <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{headName}</span>
     </div>}
-    <div className="dp-tabs" role="tablist" aria-label="Profile" data-testid="dp-tabs" style={{display:"flex",flexWrap:"nowrap",overflowX:"auto",flex:"1 1 auto",minWidth:0,scrollbarWidth:"none",gap:stuckTabs.stuck?18:24}}>
+    <div className="dp-tabs" role="tablist" aria-label="Profile" data-testid="dp-tabs" style={{display:"flex",flexWrap:"nowrap",overflowX:"auto",flex:"1 1 auto",minWidth:0,scrollbarWidth:"none",gap:18}}>
       {profileTabsFor(isVolunteer).map(([id,label])=>{
         // PROFILE-2: Giving counts gifts AND pledges (a $50,000 pledge read "Gifts & pledges 0").
         const n=id==="giving"?(giftLoading||giftReadErr?null:giftCountReal+pledges.length)
