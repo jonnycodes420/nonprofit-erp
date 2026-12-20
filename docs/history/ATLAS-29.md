@@ -24,6 +24,10 @@ Jarvis, night of 19 to 20 Dec. Class 1 (one number, one source).
   second run in the hour read "10 of 16 agree" with nothing answered wrongly. Each topic's first wording is asked in Ask and
   every wording in Atlas, so two runs fit, and reaching the limit now says so. The local harness still asks both, every way.
 
+- **A flaky suite fixed on the way** (`fix71`, red on its first run in #857's CI): it read History before the import's audit row,
+  which names the file, had been written. That row is written just after the response. The check now waits for it, as the one
+  above it did. With the row held back a second, the old check fails every time and the new one passes.
+
 **Known limits:** a fund's balance on a past day is not kept, so a question that names one is left to the agent. The combined
 balance adds the funds; money that names no fund is not in it, as on Finance > Funds.
 
