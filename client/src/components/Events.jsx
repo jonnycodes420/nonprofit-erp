@@ -36,6 +36,7 @@ import EventTicketTypes from "./events/EventTicketTypes";   // EVENTS-4: tickets
 import { civil } from "../../../shared/eventPage";   // EVENTS-4: a one-day event is one date
 import KioskWalkIn from "./events/KioskWalkIn";   // EVENTS-4: the door's walk-in part, moved out whole
 import { checkInOnTheDay, confirmNewEventDates } from "../lib/checkInDay";   // INPUT-1: check-in happens on the day; SAFE-5: an end before the start
+import AmountInput, { amountsOk } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // PARITY-4: one chair on the drawn seating chart, in px (the phone tap target).
 const CHAIR = 44;
@@ -121,7 +122,7 @@ function NewEventPanel({ onSave, onClose }) {
   const LBL = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" };
 
   const save = async () => {
-    if (!form.name.trim() || !form.date) return;
+    if (!amountsOk(form.cost, form.goalAmount)) return; if (!form.name.trim() || !form.date) return;
     if (!(await confirmNewEventDates(form.date, form.endDate, orgTodayCivil(), displayDate(form.date), setErr))) return;   // SAFE-5 item 6 refuses an end before the start; INPUT-1: a past date asks first
     setSaving(true);
     try {
@@ -165,7 +166,7 @@ function NewEventPanel({ onSave, onClose }) {
         <div><label style={LBL}>Description</label><textarea value={form.description} onChange={set("description")} rows={3} placeholder="What is this event about?" style={{ ...INP, resize: "vertical" }} /></div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div><label style={LBL}>Capacity</label><input type="number" value={form.capacity} onChange={set("capacity")} placeholder="Max guests" style={INP} /></div>
-          <div><label style={LBL}>Est. Cost ($)</label><input type="number" value={form.cost} onChange={set("cost")} placeholder="0" style={INP} /></div>
+          <div><label style={LBL}>Est. Cost ($)</label><AmountInput value={form.cost} onChange={set("cost")} placeholder="0" style={INP} /></div>
         </div>
         <EventGoalInput value={form.goalAmount} onChange={set("goalAmount")} labelStyle={LBL} inputStyle={INP} />{/* HONEST-11 item 2 */}
 
@@ -1463,7 +1464,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   };
 
   const saveEdit = async () => {
-    setEditSaving(true);
+    if (!amountsOk(editForm.cost, editForm.revenue, editForm.goalAmount)) return; setEditSaving(true);
     try {
       const updated = await apiFetch(`/events/${eventId}`, {
         method: "PUT", body: JSON.stringify(editForm),
@@ -1794,15 +1795,18 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
               ["endTime", "Ends at", "time"],
               ["location", "Location", "text"],
               ["capacity", "Capacity", "number"],
-              ["cost", "Cost ($)", "number"],
-              ["revenue", "Revenue ($)", "number"],
-              ["goalAmount", "Goal ($)", "number"],   // HONEST-11 item 2
+              ["cost", "Cost ($)", "money"],
+              ["revenue", "Revenue ($)", "money"],
+              ["goalAmount", "Goal ($)", "money"],   // HONEST-11 item 2
             ].map(([k, lbl, type]) => (
               <div key={k} style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>{lbl}</div>
-                <input type={type} aria-label={lbl} data-testid={"ev-edit-" + k} value={editForm[k] || ""} onChange={e => setEditForm(f => ({ ...f, [k]: e.target.value }))}
+                {type === "money" ? <AmountInput aria-label={lbl} data-testid={"ev-edit-" + k} value={editForm[k] || ""} onChange={e => setEditForm(f => ({ ...f, [k]: e.target.value }))}
                   style={{ width: "100%", background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 12px", fontSize: 13, color: T.ink, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
                 />
+                  : <input type={type} aria-label={lbl} data-testid={"ev-edit-" + k} value={editForm[k] || ""} onChange={e => setEditForm(f => ({ ...f, [k]: e.target.value }))}
+                  style={{ width: "100%", background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 12px", fontSize: 13, color: T.ink, outline: "none", fontFamily: "inherit", boxSizing: "border-box" }}
+                />}
               </div>
             ))}
             <div style={{ marginBottom: 12 }}>

@@ -230,7 +230,7 @@ app.get("/journeys/suggest-big-gift", requireAuth, wrap(async (req, res) => {
     `SELECT COUNT(*)::int n,
             percentile_disc(0.9) WITHIN GROUP (ORDER BY amount)::float p90,
             MAX(amount)::float top
-       FROM gifts WHERE org_id=? AND amount > 0`, [orgId]);
+       FROM gifts WHERE org_id=? AND ${require("../../shared/numbers/money").GIFT("gifts")}`, [orgId]);
   const n = Number(agg?.n) || 0;
   // A file with almost nothing in it cannot suggest anything honestly. $1,000
   // is offered as a STARTING POINT and said to be one, rather than dressed up
@@ -253,7 +253,7 @@ app.get("/journeys/suggest-big-gift", requireAuth, wrap(async (req, res) => {
   const rows = await query(
     `SELECT g.id, g.amount::float amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-      WHERE g.org_id=? AND g.amount >= ? AND d.deleted_at IS NULL
+      WHERE g.org_id=? AND g.amount >= ? AND ${require("../../shared/numbers/money").GIFT("g")} AND d.deleted_at IS NULL
       ORDER BY g.amount DESC LIMIT 200`, [orgId, suggested]);
   res.json({
     cents: Math.round(suggested * 100), fromTheirData: true, gifts: n,
@@ -637,7 +637,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
   const newestGift = async (minCents) => (await query(
     `SELECT d.id, d.name, g.date, g.amount FROM donors d
        JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+      WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").GIFT("g")}
         ${minCents ? "AND ROUND(g.amount*100) >= " + Number(minCents) : ""}
       ORDER BY g.date DESC NULLS LAST LIMIT 1`, [orgId]))[0] || null;
 
@@ -645,7 +645,7 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     const [r] = await query(
       `SELECT d.id, d.name, MIN(g.date) AS date, MAX(g.amount) AS amount
          FROM donors d JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> ''
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").GIFT("g")}
         GROUP BY d.id, d.name HAVING COUNT(g.id)=1
         ORDER BY MIN(g.date) DESC LIMIT 1`, [orgId]);
     if (r) { donor = r; from = String(r.date).slice(0, 10);
@@ -981,8 +981,8 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
     return await query(
       `SELECT d.id FROM donors d
         WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
-          AND (SELECT COUNT(*) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id) = 1
-          AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id
+          AND (SELECT COUNT(*) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) = 1
+          AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}
                         AND g.date IS NOT NULL AND g.date <> '' AND g.date::date >= ${cut})${a.sql}`,
       [orgId, ...a.params]);
   }
@@ -993,7 +993,7 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
       `SELECT DISTINCT d.id FROM donors d JOIN gifts g ON g.donor_id=d.id AND g.org_id=d.org_id
         WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL
           AND g.date IS NOT NULL AND g.date <> '' AND g.date::date >= ${cut}
-          AND ROUND(g.amount*100) >= ?${a.sql}`, [orgId, need, ...a.params]);
+          AND ROUND(g.amount*100) >= ? AND ${require("../../shared/numbers/money").GIFT("g")}${a.sql}`, [orgId, need, ...a.params]);
   }
   if (trigger === "new_volunteer") {
     return await query(

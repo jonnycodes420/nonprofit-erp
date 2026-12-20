@@ -42,7 +42,7 @@ run(async () => {
   // The screens and the help.
   const src = fs.readFileSync(path.join(ROOT, "client/src/components/Events.jsx"), "utf8");
   ok("New event has a Goal field that it sends", /<EventGoalInput value={form.goalAmount}/.test(src) && /goalAmount: form\.goalAmount/.test(src));
-  ok("Edit event has a Goal field", /\["goalAmount", "Goal \(\$\)", "number"\]/.test(src));
+  ok("Edit event has a Goal field", /\["goalAmount", "Goal \(\$\)", "money"\]/.test(src));
   ok("the card draws the goal as a figure, not a disabled button", /onOpen={rowsKey && onOpenRows/.test(src) && !/disabled={!rowsKey}/.test(src));
   const help = fs.readFileSync(path.join(ROOT, "shared/help/articles.json"), "utf8");
   ok("the help no longer says there is no goal field, and names the one there is", !/there is no goal field/.test(help) && help.includes('\\"Goal ($)\\"'));

@@ -34,6 +34,10 @@ const GENERAL = ", which will go where it's needed most";
 const CLAUSE = new RegExp(`(\\bgifts? of )(${LIST})((?:${DAY})?)((?: to [^.\\n]+?|${GENERAL.replace(/[.']/g, m => "\\" + m)})?)(?=\\.)`, "g");
 const MAKING = new RegExp(`(\\bmaking it )(${AMT})`, "g");
 
+// FIX-70: "gifts of $25 and $0" restated to the one gift left reads "gift of $25", and back; the sentence after it agrees.
+const leadFor = (lead, n) => (n > 1 ? lead.replace(/gift of $/, "gifts of ") : lead.replace(/gifts of $/, "gift of "));
+const EACH_ONE = "Each one is a real help", IT_IS = "It is a real help";
+
 function restateGift(text, g) {
   if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return text;
   const amount = g.cents.length > 1 ? listWords(g.cents) : usd(g.cents[0]);
@@ -44,8 +48,8 @@ function restateGift(text, g) {
     if (g.fund) return ` to ${g.fund}`;
     return old;
   };
-  return String(text)
-    .replace(CLAUSE, (m, lead, _amt, oldDay, oldFund) => `${lead}${amount}${oldDay && day ? ` on ${day}` : oldDay}${fundPart(oldFund)}`)
+  return (g.cents.length === 1 ? String(text).replace(EACH_ONE, IT_IS) : String(text))
+    .replace(CLAUSE, (m, lead, _amt, oldDay, oldFund) => `${leadFor(lead, g.cents.length)}${amount}${oldDay && day ? ` on ${day}` : oldDay}${fundPart(oldFund)}`)
     .replace(MAKING, (m, lead) => `${lead}${amount}`);
 }
 

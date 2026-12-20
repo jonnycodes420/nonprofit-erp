@@ -6,7 +6,7 @@ import { emailStepSentence, receiptPromised, thanksFallbackSentence } from "../.
 import { useParams } from "react-router-dom";
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
 import { API } from "../lib/apiBase";   // SPLIT-6
-import { T, fmtMoney } from "./publicTheme";
+import { T, baseInp, fmtMoney } from "./publicTheme";
 import { fmtFull } from "../lib/money";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";
 import { errorMessage } from "../lib/domainError";
@@ -35,12 +35,17 @@ import PortalBanner, { PORTAL_HEADER_RATIO } from "../components/PortalBanner";
 import { resolvePageTheme } from "../../../shared/pageTheme.js";
 import { PageNotOpen } from "./OrgBrandHeader";   // FLOWS-13 item 2: "Not open yet" still says whose page it is
 import { GiftConfirmation } from "./GiftConfirmation";
-import JoinedWelcome from "./JoinedWelcome";   // MEMBERS-3 item 3: the membership, the card and Your page   // HONEST-9 item 1: the amount, the org and a reference
 // DONOR-1: Evening, Morning, Editorial and Bold, fetched only by a page that wears one, so a Classic page loads not a byte more.
 const MembershipsPage = lazy(() => import("./MembershipsPage"));   // FIX-68: only the memberships link downloads it
+// FIX-70: the fundraiser sign-up, a team, tickets, one membership level and the joined welcome are each behind their own link, so a donor who came to give
+// doesn't download them.
+const other = k => lazy(() => import("./GiveOther").then(m => ({ default: m[k] })));
+const TeamPage = other("TeamPage"), JoinedWelcome = lazy(() => import("./JoinedWelcome"));   // MEMBERS-3 item 3: the membership, the card and Your page
+const StartFundraiserModal = other("StartFundraiserModal"), TicketsPage = other("TicketsPage"), MembershipPage = other("MembershipPage");
 const LookPage = lazy(() => import("./looks/LookPage")), P2PLook = lazy(() => import("./looks/P2PLook"));   // DONOR-2: a fundraiser's page in its campaign's look
 import { ProgressBar, ExampleNote } from "./giveParts";   // HONEST-3: the bar moved out; the demo's example line
 import { layoutFor, storyParagraphs, impactFor as designImpact, trustLines, waysLines, READ_MORE_AFTER } from "../../../shared/givingPageDesign.js";
+import AmountInput, { amountsOk, typedCents } from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // BUILD-60 — THE GIVING PAGE IS THE ORG'S PAGE.
 // Every control, color, logo, type pairing, banner and name on this page comes
@@ -140,259 +145,6 @@ function withPageTheme(th, pageTheme) {
     ...(r.sections === "dark" ? { pageBg: "#0F1A12" } : {}) };
 }
 
-const baseInp = {
-  width: "100%", boxSizing: "border-box",
-  background: T.bg, border: "1px solid " + T.bg3,
-  borderRadius: 10, padding: "11px 14px",
-  color: T.ink, fontSize: 14, outline: "none", fontFamily: "inherit",
-};
-
-// A "Start your own fundraiser" modal, shown only on a parent Giving Page
-// (never the org-wide page, never an existing personal fundraiser page —
-// peer_fundraisers always belong to exactly one giving_pages row). Zero
-// account setup by design: on success the supporter is redirected straight
-// to their new live page, and a "manage your fundraiser" link is emailed
-// as the entire auth model for editing it later (see ManageFundraiser.jsx).
-// PARITY-2 Part 2: `initialTeamId` is "Join a team": the modal opens with
-// that team already picked (from a team's own page, or a row on the Teams
-// board), and `joining` with no team picks the first one. A page that asks for
-// approval answers `pending`, and the modal says so instead of sending the
-// supporter to a page that is not public yet.
-function StartFundraiserModal({ orgSlug, pageSlug, th, onClose, onCreated, initialTeamId = "", joining = false }) {
-  const [form, setForm] = useState({ name: "", email: "", personalGoalAmount: "", story: "", imageUrl: "" });
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState("");
-  const [pendingNote, setPendingNote] = useState("");
-  const inp = { ...baseInp };
-  // BUILD-103 Part 1 — JOIN A TEAM, OR START ONE. One screen: the teams on
-  // this campaign come back from a public read, and "on my own" is the first
-  // option because most people are.
-  const [teams, setTeams] = useState([]);
-  const [teamChoice, setTeamChoice] = useState(initialTeamId || "");     // "" solo · id · "new"
-  const [newTeam, setNewTeam] = useState({ name: "", goalAmount: "" });
-  useEffect(() => {
-    fetch(`${API}/org/${orgSlug}/giving-page/${pageSlug}/teams`)
-      .then(r => r.ok ? r.json() : { teams: [] })
-      .then(d => {
-        const list = d.teams || [];
-        setTeams(list);
-        if (joining && !initialTeamId && list.length) setTeamChoice(c => c || list[0].id);
-      })
-      .catch(() => setTeams([]));
-  }, [orgSlug, pageSlug, joining, initialTeamId]);
-
-  async function submit(e) {
-    e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) { setErr("Please enter your name and email."); return; }
-    setSaving(true); setErr("");
-    try {
-      const body = { ...form };
-      if (teamChoice === "new") { body.teamName = newTeam.name; body.teamGoalAmount = newTeam.goalAmount; }
-      else if (teamChoice) body.teamId = teamChoice;
-      const r = await fetch(`${API}/org/${orgSlug}/giving-page/${pageSlug}/fundraisers`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || "Could not start your fundraiser.");
-      if (d.pending) { setPendingNote((d.pendingSentence || "Your page is waiting for approval. The link to manage it is in your email.") + (d.demoNote ? " " + d.demoNote : "")); setSaving(false); return; }
-      onCreated(d);
-    } catch (e) {
-      setErr(errorMessage(e));
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(26,26,26,0.5)", zIndex: 500, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
-      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      {pendingNote ? (
-        <div data-testid="fundraiser-pending" style={{ background: T.white, borderRadius: 18, padding: "26px 24px", width: 440, maxWidth: "calc(100vw - 32px)", boxShadow: "0 8px 40px rgba(0,0,0,0.18)" }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: th.serif, marginBottom: 8 }}>Thank you. Your page is waiting for approval</div>
-          <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.6, marginBottom: 16 }}>{pendingNote}</div>
-          <button type="button" onClick={onClose} style={{ background: th.button, border: "none", borderRadius: 10, padding: "10px 18px", color: th.buttonFg, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Close</button>
-        </div>
-      ) : (
-      <form onSubmit={submit} style={{ background: T.white, borderRadius: 18, padding: "26px 24px", width: 440, maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100vh - 32px)", overflowY: "auto", boxShadow: "0 8px 40px rgba(0,0,0,0.18)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: th.serif }}>{joining || initialTeamId ? "Join a team" : "Start your own fundraiser"}</div>
-          <button type="button" onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: T.ink3, lineHeight: 1 }}>×</button>
-        </div>
-        <div style={{ fontSize: 13, color: T.ink3, marginBottom: 18, lineHeight: 1.5 }}>
-          Get your own personal page to share with friends and family. No account needed.
-        </div>
-
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your name</div>
-        <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={{ ...inp, marginBottom: 12 }} required />
-
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your email</div>
-        <div style={{ fontSize: 11, color: T.ink3, marginBottom: 4 }}>We'll send your "manage fundraiser" link here, keep it, there's no password.</div>
-        <input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} style={{ ...inp, marginBottom: 12 }} required />
-
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>A team (optional)</div>
-        <select value={teamChoice} onChange={e => setTeamChoice(e.target.value)} style={{ ...inp, marginBottom: teamChoice === "new" ? 8 : 12 }}>
-          <option value="">On my own</option>
-          {teams.map(t => <option key={t.id} value={t.id}>Join {t.name}</option>)}
-          <option value="new">Start a new team…</option>
-        </select>
-        {teamChoice === "new" && <>
-          <input value={newTeam.name} onChange={e => setNewTeam(t => ({ ...t, name: e.target.value }))} placeholder="Team name" style={{ ...inp, marginBottom: 8 }} />
-          <input type="number" value={newTeam.goalAmount} onChange={e => setNewTeam(t => ({ ...t, goalAmount: e.target.value }))} placeholder="Team goal ($, optional)" style={{ ...inp, marginBottom: 12 }} />
-        </>}
-
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Personal goal ($, optional)</div>
-        <input type="number" value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 500" style={{ ...inp, marginBottom: 12 }} />
-
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your story (optional)</div>
-        <textarea value={form.story} onChange={e => setForm(f => ({ ...f, story: e.target.value }))} rows={3} placeholder="Tell people why this cause matters to you." style={{ ...inp, resize: "vertical", marginBottom: 12 }} />
-
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Photo URL (optional)</div>
-        <input value={form.imageUrl} onChange={e => setForm(f => ({ ...f, imageUrl: e.target.value }))} placeholder="https://…" style={{ ...inp, marginBottom: 6 }} />
-
-        {err && <div style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: T.terra700, marginTop: 10 }}>{err}</div>}
-
-        <button type="submit" disabled={saving}
-          style={{ width: "100%", marginTop: 14, background: saving ? T.bg3 : th.button, border: "none", borderRadius: 12, padding: "13px", color: saving ? T.ink3 : th.buttonFg, fontSize: 14, fontWeight: 800, cursor: saving ? "not-allowed" : "pointer" }}>
-          {saving ? "Creating your page…" : "Create my fundraiser →"}
-        </button>
-      </form>
-      )}
-    </div>
-  );
-}
-
-
-// BUILD-98 (switch) Part 4 — TICKETS. `/give/:orgSlug?event=<id>`. The page
-// sends a LEVEL and a QUANTITY; the server prices them, so what is charged is
-// the level's price and nothing the page computed. The deductible part is
-// stated before she pays, because a receipt that surprises somebody afterwards
-// is a receipt that gets a phone call.
-function TicketsPage({ orgSlug, eventId, th, BASE, card }) {
-  const [data, setData] = useState(null);
-  const [err, setErr] = useState("");
-  const [levelId, setLevelId] = useState("");
-  const [qty, setQty] = useState(1);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    fetch(`${API}/org/${orgSlug}/event/${encodeURIComponent(eventId)}/public`)
-      .then(r => r.ok ? r.json() : Promise.reject(new Error("This event is not open for tickets.")))
-      .then(d => { setData(d); const first = (d.levels || []).find(l => l.remaining !== 0); if (first) setLevelId(first.id); })
-      .catch(e => setErr(errorMessage(e, "This event is not open for tickets.")));
-  }, [orgSlug, eventId]);
-  if (err) return <div style={BASE}><div style={{ ...card, padding: 28, color: T.ink }}>{err}</div></div>;
-  if (!data) return <div style={BASE}><div style={{ color: T.ink3, fontSize: 14 }}>Loading…</div></div>;
-  const lvl = (data.levels || []).find(l => l.id === levelId);
-  const total = lvl ? lvl.price * qty : 0, deductible = lvl ? lvl.deductible * qty : 0;
-  const buy = async e => {
-    e.preventDefault();
-    if (!lvl || !firstName.trim() || !lastName.trim() || !email.trim()) { setErr(""); return; }
-    setBusy(true);
-    try {
-      const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ eventLevelId: lvl.id, quantity: qty, firstName, lastName, email, frequency: "once" }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || "Something went wrong.");
-      window.location.href = j.url;
-    } catch (e2) { setErr(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
-  };
-  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
-  return (
-    <div style={BASE}>
-      <form onSubmit={buy} style={{ ...card, width: "100%", maxWidth: 520, padding: 28, display: "flex", flexDirection: "column", gap: 14 }} data-testid="tickets-page">
-        <div style={{ fontSize: 13, color: T.ink3 }}>{data.orgName}</div>
-        <div style={{ fontSize: 26, color: T.ink, fontFamily: th.serif }}>{data.event.name}</div>
-        <div style={{ fontSize: 14, color: T.ink3 }}>{displayDate(data.event.date)||data.event.date}{data.event.location ? ` · ${data.event.location}` : ""}</div>
-        {data.event.description && <div style={{ fontSize: 15, color: T.ink, lineHeight: 1.6 }}>{data.event.description}</div>}
-        {(data.levels || []).map(l => (
-          <label key={l.id} style={{ display: "flex", gap: 10, alignItems: "center", border: `1px solid ${levelId === l.id ? th.primary : T.bg3}`, borderRadius: 10, padding: "10px 12px", cursor: l.remaining === 0 ? "not-allowed" : "pointer", opacity: l.remaining === 0 ? 0.5 : 1 }}>
-            <input type="radio" name="level" checked={levelId === l.id} disabled={l.remaining === 0} onChange={() => setLevelId(l.id)} />
-            <span style={{ flex: 1, fontSize: 15, color: T.ink }}>{l.name}</span>
-            <span style={{ fontSize: 15, color: T.ink, fontWeight: 700 }}>{l.remaining === 0 ? "Sold out" : fmtMoney(l.price)}</span>
-          </label>))}
-        <label style={{ fontSize: 14, color: T.ink, display: "flex", gap: 8, alignItems: "center" }}>How many
-          <input type="number" min={1} max={50} value={qty} onChange={e => setQty(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} style={{ ...inp, width: 80 }} /></label>
-        {lvl && <div style={{ fontSize: 14, color: T.ink, lineHeight: 1.6 }} data-testid="tickets-deductible">
-          {fmtMoney(total)} in all. {lvl.deductible < lvl.price
-            ? `${fmtMoney(total - deductible)} of that is the value of what you receive, so ${fmtMoney(deductible)} is tax-deductible.`
-            : "All of it is tax-deductible."}
-        </div>}
-        <div style={{ display: "flex", gap: 10 }}>
-          <input placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={inp} />
-          <input placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={inp} />
-        </div>
-        <input placeholder="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={inp} />
-        <button type="submit" disabled={busy || !lvl} style={{ background: th.primary, color: th.onPrimary || T.pureWhite, border: "none", borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
-          {busy ? "One moment…" : lvl ? `Buy ${qty === 1 ? "ticket" : qty + " tickets"}` : "Choose a ticket"}
-        </button>
-      </form>
-    </div>
-  );
-}
-
-// BUILD-101 Part 4 — MEMBERSHIP. `/give/:orgSlug?membership=<levelId>`. Like
-// tickets: the page sends a LEVEL, the server prices it, and the deductible
-// part is stated before she pays. A 12-month level may renew itself each
-// year; that is her choice, said plainly, and cancelling is hers too.
-function MembershipPage({ orgSlug, levelId, th, BASE, card }) {
-  const [data, setData] = useState(null);
-  const [err, setErr] = useState("");
-  const [autoRenew, setAutoRenew] = useState(false);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    fetch(`${API}/org/${orgSlug}/membership/${encodeURIComponent(levelId)}/public`)
-      .then(r => r.ok ? r.json() : Promise.reject(new Error("This membership is not available.")))
-      .then(setData)
-      .catch(e => setErr(errorMessage(e, "This membership is not available.")));
-  }, [orgSlug, levelId]);
-  if (err && !data) return <div style={BASE}><div style={{ ...card, padding: 28, color: T.ink }}>{err}</div></div>;
-  if (!data) return <div style={BASE}><div style={{ color: T.ink3, fontSize: 14 }}>Loading…</div></div>;
-  const l = data.level;
-  const join = async e => {
-    e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) return;
-    setBusy(true); setErr("");
-    try {
-      const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ membershipLevelId: l.id, firstName, lastName, email, frequency: autoRenew ? "annual" : "once" }) });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || "Something went wrong.");
-      window.location.href = j.url;
-    } catch (e2) { setErr(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
-  };
-  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
-  return (
-    <div style={BASE}>
-      <form onSubmit={join} style={{ ...card, width: "100%", maxWidth: 520, padding: 28, display: "flex", flexDirection: "column", gap: 14 }} data-testid="membership-page">
-        <div style={{ fontSize: 13, color: T.ink3 }}>{data.orgName}</div>
-        <div style={{ fontSize: 26, color: T.ink, fontFamily: th.serif }}>{l.name} membership</div>
-        <div style={{ fontSize: 15, color: T.ink }}>{fmtMoney(l.price)} · {l.termLabel}{l.scope === "household" ? " · for your household" : ""}</div>
-        {l.benefits.length > 0 && <ul style={{ margin: 0, paddingLeft: 20, fontSize: 15, color: T.ink, lineHeight: 1.6 }}>{l.benefits.map((b, i) => <li key={i}>{b}</li>)}</ul>}
-        <div style={{ fontSize: 14, color: T.ink, lineHeight: 1.6 }} data-testid="membership-deductible">
-          {l.fmv > 0 ? `${fmtMoney(l.fmv)} of that is the value of what you receive, so ${fmtMoney(l.deductible)} is tax-deductible.` : "All of it is tax-deductible."}
-        </div>
-        {l.autoRenew && <label style={{ fontSize: 14, color: T.ink, display: "flex", gap: 8, alignItems: "flex-start" }}>
-          <input type="checkbox" checked={autoRenew} onChange={e => setAutoRenew(e.target.checked)} />
-          <span>Renew automatically each year at {fmtMoney(l.price)}. You can cancel any time.</span></label>}
-        <div style={{ display: "flex", gap: 10 }}>
-          <input placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={inp} />
-          <input placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={inp} />
-        </div>
-        <input placeholder="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={inp} />
-        {err && <div role="status" style={{ fontSize: 14, color: T.ink }}>{err}</div>}
-        <button type="submit" disabled={busy} style={{ background: th.primary, color: th.onPrimary || T.pureWhite, border: "none", borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
-          {busy ? "One moment…" : `Join for ${fmtMoney(l.price)}`}
-        </button>
-      </form>
-    </div>
-  );
-}
 
 // ── PARITY-1 E · SIGN IN, FOR A RETURNING DONOR ─────────────────────────────
 // The portal's own magic link (POST /portal/:slug/request-link), asked for from
@@ -551,62 +303,6 @@ function RecentDonors({ rows, sentence, card }) {
         </div>
       ))}
       {sentence && <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 6, lineHeight: 1.5 }}>{sentence}</div>}
-    </div>
-  );
-}
-
-// A TEAM'S PAGE. `/give/:orgSlug/:pageSlug?team=<slug>`, a mode of the
-// campaign page and not a path segment, so it can never collide with a
-// fundraiser's own slug. Captain, members with what each has raised, the
-// team's total against its goal, and "Join this team".
-function TeamPage({ orgSlug, pageSlug, teamSlug, th, BASE, card, onJoin }) {
-  const [data, setData] = useState(null);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    fetch(`${API}/org/${orgSlug}/giving-page/${pageSlug}/team/${encodeURIComponent(teamSlug)}/public`)
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error("This team could not be found."))))
-      .then(setData)
-      .catch(e => setErr(errorMessage(e, "This team could not be found.")));
-  }, [orgSlug, pageSlug, teamSlug]);
-  if (err) return <div style={BASE}><div style={{ ...card, padding: 28, color: T.ink }}>{err} <a href={`/give/${orgSlug}/${pageSlug}`} style={{ color: th.primary }}>Back to the campaign</a></div></div>;
-  if (!data) return <div style={BASE}><div style={{ color: T.ink3, fontSize: 14 }}>Loading…</div></div>;
-  const t = data.team;
-  return (
-    <div style={BASE}>
-      <div data-testid="p2p-team-page" style={{ width: "100%", maxWidth: 480, display: "flex", flexDirection: "column", gap: 14 }}>
-        <a href={`/give/${orgSlug}/${pageSlug}`} style={{ fontSize: 12, fontWeight: 700, color: th.primary, textDecoration: "none" }}>← Part of {data.givingPage.title}</a>
-        <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>A team fundraising for {data.orgName}</div>
-          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: th.serif }}>{t.name}</h1>
-          {t.captain && <div style={{ fontSize: 13, color: T.ink2, marginTop: 6 }}>Captain: <a href={`/give/${orgSlug}/${pageSlug}/${t.captain.slug}`} style={{ color: th.primary, fontWeight: 700 }}>{t.captain.name}</a></div>}
-        </div>
-        <div style={{ ...card, padding: "18px 22px" }}>
-          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-            <div style={{ fontSize: 20, fontWeight: 800, color: th.primary, fontFamily: th.serif }}>{fmtMoney(t.raisedAmount)}</div>
-            {t.goalAmount > 0 && <div style={{ fontSize: 13, color: T.ink3 }}>of {fmtMoney(t.goalAmount)} team goal</div>}
-          </div>
-          <ProgressBar raised={t.raisedAmount} goal={t.goalAmount} th={th} />
-          <div style={{ fontSize: 12, color: T.ink3, marginTop: 8, lineHeight: 1.55 }}>{t.sentence}</div>
-        </div>
-        <div style={{ ...card, padding: "14px 18px" }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 8 }}>{t.members.length} {t.members.length === 1 ? "member" : "members"}</div>
-          {t.members.map((m, i) => (
-            <a key={m.slug} href={`/give/${orgSlug}/${pageSlug}/${m.slug}`} data-testid="p2p-team-member"
-              style={{ display: "flex", gap: 10, padding: "8px 0", borderTop: i > 0 ? "1px solid " + T.bg3 : "none", textDecoration: "none" }}>
-              <span style={{ flex: 1, fontSize: 13, fontWeight: 700, color: T.ink }}>{m.name}{m.isCaptain ? <span style={{ fontWeight: 600, color: T.ink3 }}> · captain</span> : null}</span>
-              <span style={{ fontSize: 13, fontWeight: 800, color: th.primary }}>{fmtMoney(m.raisedAmount)}</span>
-            </a>
-          ))}
-          {!t.members.length && <div style={{ fontSize: 13, color: T.ink3 }}>Nobody on this team has a page yet.</div>}
-        </div>
-        <button type="button" onClick={() => onJoin(t.id)} data-testid="p2p-join-this-team"
-          style={{ background: th.button, color: th.buttonFg, border: "none", borderRadius: 10, padding: "13px 0", fontSize: 16, fontWeight: 700, cursor: "pointer", fontFamily: th.sans }}>
-          Join this team
-        </button>
-        <div style={{ fontSize: 12.5, color: T.ink3, textAlign: "center", lineHeight: 1.5 }}>
-          To give, open a member&rsquo;s page above, or <a href={`/give/${orgSlug}/${pageSlug}#give-form`} style={{ color: th.primary }}>give to the campaign</a>.
-        </div>
-      </div>
     </div>
   );
 }
@@ -1013,7 +709,7 @@ export default function Donate({ preview = null }) {
   // GIVE-2 §5 — this org's own gross-up, from the rate the public payload
   // carried. Declared above every line that reads it (the TDZ rule).
   const grossUpCents = grossUpWith(org?.feeRate);
-  const effectiveAmount = isCustom ? parseFloat(customAmt) || 0 : (preset || 0);
+  const effectiveAmount = isCustom ? (typedCents(customAmt) || 0) / 100 : (preset || 0);
   const baseCents = Math.round(effectiveAmount * 100);
   const feeCents = baseCents >= 100 ? grossUpCents(baseCents) - baseCents : 0;
   // GIVE-EDIT-1 — a page may hide the fee-cover box; the org's switch still wins.
@@ -1064,6 +760,7 @@ export default function Donate({ preview = null }) {
     if (!firstName.trim() || !lastName.trim() || !email.trim()) {
       setSubmitErr("Please fill in your name and email."); return;
     }
+    if (isCustom && !amountsOk(customAmt)) return;
     if (effectiveAmount < 1) { setSubmitErr("Please enter a valid amount."); return; }
     setSubmitting(true); setSubmitErr("");
     try {
@@ -1238,7 +935,7 @@ export default function Donate({ preview = null }) {
           wants to know next: that a receipt is coming. */}
       {!joined && giftSession ? <GiftConfirmation api={API} orgSlug={orgSlug} sessionId={giftSession} color={T.ink} receiptComing={receiptComing} /> : null}
       {joined ? (
-        <JoinedWelcome api={API} orgSlug={orgSlug} orgName={org.name} th={th} sessionId={giftSession} back={joined.back} receiptComing={receiptComing} />
+        <Suspense fallback={null}><JoinedWelcome api={API} orgSlug={orgSlug} orgName={org.name} th={th} sessionId={giftSession} back={joined.back} receiptComing={receiptComing} /></Suspense>
       ) : thanks.fromTheOrg ? (
         <div className="thanks-own-words" style={{ fontSize: 16, color: T.ink2, maxWidth: 420, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
           {thanks.message}
@@ -1336,19 +1033,19 @@ export default function Donate({ preview = null }) {
   // team" and "Join this team", drawn on the campaign page and the team page.
   const openSignup = (teamId = "", joining = false) => { setJoinTeam({ joining, teamId }); setShowStartFundraiser(true); };
   const signupModal = showStartFundraiser && (
-    <StartFundraiserModal
+    <Suspense fallback={null}><StartFundraiserModal
       orgSlug={orgSlug} pageSlug={pageSlug} th={th}
       initialTeamId={joinTeam.teamId} joining={joinTeam.joining}
       onClose={() => setShowStartFundraiser(false)}
       onCreated={d => { window.location.href = `${d.publicUrl}?fundraiser_created=true&email_sent=${d.emailSent}`
         + (d.demoNote ? `&demo_note=${encodeURIComponent(d.demoNote)}` : ""); }}
-    />
+    /></Suspense>
   );
   if (teamSlug && pageSlug && !fundraiserSlug && p2p) return (
-    <>{signupModal}<TeamPage orgSlug={orgSlug} pageSlug={pageSlug} teamSlug={teamSlug} th={th} BASE={BASE} card={card} onJoin={id => openSignup(id, true)} /></>
+    <>{signupModal}<Suspense fallback={null}><TeamPage orgSlug={orgSlug} pageSlug={pageSlug} teamSlug={teamSlug} th={th} BASE={BASE} card={card} onJoin={id => openSignup(id, true)} /></Suspense></>
   );
-  if (ticketEventId) return <TicketsPage orgSlug={orgSlug} eventId={ticketEventId} th={th} BASE={BASE} card={card} />;
-  if (membershipLevelId) return <MembershipPage orgSlug={orgSlug} levelId={membershipLevelId} th={th} BASE={BASE} card={card} />;
+  if (ticketEventId) return <Suspense fallback={null}><TicketsPage orgSlug={orgSlug} eventId={ticketEventId} th={th} BASE={BASE} card={card} /></Suspense>;
+  if (membershipLevelId) return <Suspense fallback={null}><MembershipPage orgSlug={orgSlug} levelId={membershipLevelId} th={th} BASE={BASE} card={card} /></Suspense>;
   if (membershipsMode) return (
     <Suspense fallback={null}><MembershipsPage orgSlug={orgSlug} th={th} BASE={BASE} card={card} monogram={monogram}
       portalBase={PORTAL_BASE} sessionTick={sessionTick}
@@ -1448,13 +1145,11 @@ export default function Donate({ preview = null }) {
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(activeLadder.length, 5)}, 1fr)`, gap: 8, marginBottom: 12 }}>
             {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); setIsCustom(false); setCustomAmt(""); }))}
           </div>
-          <input
-            type="number" placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
+          <AmountInput placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
             value={customAmt}
             onChange={e => { setCustomAmt(e.target.value); setIsCustom(true); }}
             onFocus={() => setIsCustom(true)}
             style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.bg3}`, fontWeight: 700, fontSize: 16 }}
-            min="1" step="1"
           />
           {/* GIVE-3 — the line the picked amount carries, when the page gave it one. */}
           {designImpact(givingPage?.design, Math.round(effectiveAmount * 100)) ? (
@@ -1579,33 +1274,33 @@ export default function Donate({ preview = null }) {
   const goalBar = () => {
               // GIVE-EDIT-1 — the page's own switch: the goal and its bar off.
               if (givingPage && givingPage.showGoal === false) return null;
+              // FIX-70 item 6: goal, raised and givers are the server's one answer
+              // (shared/numbers/pageProgress.js), and a page with no goal has no
+              // goal bar: a peer-to-peer page keeps its donor count and countdown.
+              const pr = givingPage && givingPage.progress;
+              const hasBar = !!pr && pr.goal > 0;
+              if (!hasBar && !p2p) return null;
               const linked = !!givingPage.campaignId;
-              const shownRaised = linked && givingPage.campaignRaised != null ? givingPage.campaignRaised : givingPage.raisedAmount;
-              const shownGoal = linked ? givingPage.campaignGoal : givingPage.goalAmount;
               return (
-                <div style={{ ...card, padding: "18px 22px" }}>
+                <div data-testid={hasBar ? "goal-bar" : "page-givers"} style={{ ...card, padding: "18px 22px" }}>
+                  {hasBar && <>
                   <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: th.primary, fontFamily: th.serif }}>{fmtMoney(shownRaised)}</div>
-                    {shownGoal > 0 && <div style={{ fontSize: 13, color: T.ink3 }}>of {fmtMoney(shownGoal)} goal</div>}
+                    <div data-testid="goal-raised" style={{ fontSize: 20, fontWeight: 800, color: th.primary, fontFamily: th.serif }}>{fmtMoney(pr.raised)}</div>
+                    <div data-testid="goal-of" style={{ fontSize: 13, color: T.ink3 }}>of {fmtMoney(pr.goal)} goal</div>
                   </div>
-                  {shownGoal > 0 && (
                     <div style={{ background: T.bg, borderRadius: 99, height: 10, overflow: "hidden" }}>
-                      <div style={{
-                        height: "100%",
-                        width: `${Math.min(100, Math.round((shownRaised / shownGoal) * 100))}%`,
-                        background: th.primary, borderRadius: 99, transition: "width 0.6s ease",
-                      }} />
+                      <div style={{ height: "100%", width: `${pr.pct || 0}%`, background: th.primary, borderRadius: 99, transition: "width 0.6s ease" }} />
                     </div>
-                  )}
+                  </>}
                   {linked && givingPage.campaignName && (
-                    <div style={{ fontSize: 12, color: T.ink3, marginTop: 8 }}>Gifts here count toward <strong style={{ color: T.ink2 }}>{givingPage.campaignName}</strong>.</div>
+                    <div style={{ fontSize: 12, color: T.ink3, marginTop: hasBar ? 8 : 0 }}>Gifts here count toward <strong style={{ color: T.ink2 }}>{givingPage.campaignName}</strong>.</div>
                   )}
                   {/* CAMPAIGN-2 — WHAT THE BAR COUNTS, in the server's words.
                       A thermometer is the number a stranger is most likely to
                       doubt, and the two things people assume it leaves out are
                       the two it names: a cheque somebody posted, and a gift
                       given through a supporter's own fundraising page. */}
-                  {givingPage.goalSentence && (
+                  {hasBar && givingPage.goalSentence && (
                     <div className="goal-sentence" style={{ fontSize: 12, color: T.ink3, marginTop: 6, lineHeight: 1.55 }}>
                       {givingPage.goalSentence}
                     </div>
@@ -1621,9 +1316,9 @@ export default function Donate({ preview = null }) {
                   {p2p && <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 4, lineHeight: 1.5 }}>{p2p.donorCountSentence}</div>}
                   {/* GIVE-3 — donors and days left on a campaign's bar, from the
                       campaign's own figures (numbers.campaignGiftTotals). */}
-                  {!p2p && linked && (givingPage.campaignDonors != null || givingPage.campaignDaysLeft != null) && (
+                  {!p2p && linked && (pr.givers > 0 || givingPage.campaignDaysLeft != null) && (
                     <div data-testid="goal-extra" style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 10, fontSize: 13, color: T.ink2 }}>
-                      {givingPage.campaignDonors != null && <span data-testid="goal-donors"><strong style={{ color: T.ink }}>{givingPage.campaignDonors.toLocaleString("en-US")}</strong> {givingPage.campaignDonors === 1 ? "donor" : "donors"}</span>}
+                      <span data-testid="goal-donors"><strong style={{ color: T.ink }}>{pr.givers.toLocaleString("en-US")}</strong> {pr.givers === 1 ? "donor" : "donors"}</span>
                       {/* FLOWS-18: the server's one rule (shared/numbers/endsOn.js): the end date reads "Last day", never "0 days left". */}
                       {givingPage.campaignDaysLeft != null && <span data-testid="goal-days" data-ends-state={givingPage.ends?.state || ""}>{givingPage.ends && givingPage.ends.state !== "open"
                         ? <strong style={{ color: T.ink }}>{givingPage.ends.words}</strong>
@@ -1666,7 +1361,7 @@ export default function Donate({ preview = null }) {
     const shownParas = storyOpen ? paras : paras.slice(0, READ_MORE_AFTER);
     const cover = givingPage.cover || givingPage.imageUrl || (heroW && heroW.image) || null;
     const impacts = Object.entries(design.impact || {}).map(([c, line]) => [Number(c), line]).sort((x, y) => x[0] - y[0]);
-    const showGoalBar = givingPage.showGoal !== false && (layout === "campaign" || (givingPage.campaignId ? givingPage.campaignGoal > 0 : givingPage.goalAmount > 0));
+    const showGoalBar = givingPage.showGoal !== false && (givingPage.progress ? givingPage.progress.goal > 0 || !!p2p : false);   // FIX-70 item 6: no goal, no goal bar
     const pick = preview && preview.onPick ? (e) => {
       const el = e.target.closest && e.target.closest("[data-edit]");
       if (!el) return;

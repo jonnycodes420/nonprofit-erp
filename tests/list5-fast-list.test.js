@@ -50,7 +50,7 @@ async function seed() {
   await q(`UPDATE donors SET archived_at=NOW() WHERE org_id=$1 AND id ~ '_d[0-9]*11$'`, [ORG.id]);
   await q(`UPDATE donors SET imported_total=2500, imported_through='2023-12-31' WHERE org_id=$1 AND id ~ '_d[0-9]*5$'`, [ORG.id]);
   await q(`UPDATE donors SET gift_count=COALESCE(gift_count,0)+3, total_giving=COALESCE(total_giving,0)+1 WHERE org_id=$1`, [ORG.id]);
-  await SM.pool.query("ANALYZE donors; ANALYZE gifts");
+  for (const t of ["donors", "gifts"]) await SM.pool.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
 }
 
 const stTimes = h => Object.fromEntries(String(h || "").split(",").map(p => /(\w+);dur=(\d+)/.exec(p)).filter(Boolean).map(m => [m[1], +m[2]]));

@@ -114,7 +114,7 @@ async function closeness(orgId, d, today, w) {
 // Plain facts from the record. Each is true from the data and opens its rows.
 async function highlights(orgId, d, today, w) {
   const gifts = await query(`SELECT id, LEFT(date,10) AS date, amount::text AS amount, campaign_id, event_id
-      FROM gifts WHERE org_id = ? AND donor_id = ? AND LEFT(date,10) <= ? ORDER BY date ASC, id ASC`, [orgId, d.id, today]);
+      FROM gifts WHERE org_id = ? AND donor_id = ? AND LEFT(date,10) <= ? AND ${require("../shared/numbers/money").MONEY("gifts")} ORDER BY date ASC, id ASC`, [orgId, d.id, today]);
   const pos = gifts.filter(g => Number(g.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(g.date));
   if (!pos.length) return [];
   const out = [];
@@ -189,7 +189,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
     require("../server/tasks/nextStep").nextStepsFor(query, orgId, [d.id], today),
     query(`SELECT 1 AS y FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered') LIMIT 1`, [orgId, d.id]),
     query(`SELECT generosity FROM donor_scores WHERE org_id = ? AND donor_id = ?`, [orgId, d.id]),
-    require("../shared/numbers/stewardStart").stewardStartFor(query, orgId).then(since => query(`SELECT 1 AS y FROM thank_you_drafts t JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id JOIN donors td ON td.id = t.donor_id AND td.org_id = t.org_id WHERE t.org_id = ? AND t.donor_id = ? AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "td")} LIMIT 1`, [orgId, d.id, since])).catch(() => []),   // FIX-63: a ready draft, the one rule
+    require("../shared/numbers/stewardStart").stewardStartFor(query, orgId).then(since => query(`SELECT 1 AS y FROM thank_you_drafts t ${require("../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "td")} WHERE t.org_id = ? AND t.donor_id = ? AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "td")} LIMIT 1`, [orgId, d.id, since])).catch(() => []),   // FIX-63: a ready draft, the one rule
   ]);
   let drifting = false;
   try { drifting = !!(ctx.computeDriftForDonors && (await ctx.computeDriftForDonors(orgId, { donorIds: [d.id] })).map.get(d.id)?.state === "drifting"); } catch { drifting = false; }

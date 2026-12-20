@@ -10,6 +10,8 @@ import ProspectSettings from "./ProspectSettings";
 import PlanSettings from "./PlanSettings";
 import HealthSettings from "./HealthSettings";
 import PartnerCodes from "./PartnerCodes";   // ONBOARD-4
+import AmountInput from "../../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../../lib/amountInput";
 
 const TYPE_WORDS = { text: "Text", long_text: "Long text", number: "Number", currency: "Currency", date: "Date", picklist: "Pick-list", multiselect: "Multi-select", checkbox: "Checkbox", url: "URL" };
 const KIND_WORDS = { open: "Open", won: "Won", later: "Later (closed, needs a revisit date)", lost: "Lost (closed, needs a reason)" };
@@ -86,6 +88,7 @@ function Goal({ goal, onChanged }) {
   const [by, setBy] = useState(goal.by);
   const [msg, setMsg] = useState(null);
   const save = async () => {
+    if (!amountsOk(dollars)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg(null);
     try { await apiFetch("/ops/sales/settings", { method: "PUT", body: JSON.stringify({ goal: { cents: Math.round(Number(dollars.replace(/[$,\s]/g, "")) * 100), by } }) }); setMsg("Saved."); onChanged(); }
     catch (e) { setMsg(e.message); }
@@ -94,7 +97,7 @@ function Goal({ goal, onChanged }) {
     <h2 style={h2}>Goal</h2>
     <p style={says}>The forecast measures MRR now, and MRR now plus the weighted pipeline, against this. Now: {goal.says}.</p>
     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      <label style={{ fontSize: 12, fontWeight: 600 }}>MRR ($) <input value={dollars} onChange={e => setDollars(e.target.value)} style={{ ...box, width: 110 }} aria-label="Goal MRR" /></label>
+      <label style={{ fontSize: 12, fontWeight: 600 }}>MRR ($) <AmountInput value={dollars} onChange={e => setDollars(e.target.value)} style={{ ...box, width: 110 }} aria-label="Goal MRR" /></label>
       <label style={{ fontSize: 12, fontWeight: 600 }}>by <DateInput value={by} onChange={e => setBy(e.target.value)} style={box} aria-label="Goal by" /></label>
       <button type="button" style={btn} onClick={save}>Save goal</button>{msg ? <span style={{ fontSize: 13 }}>{msg}</span> : null}
     </div>

@@ -192,7 +192,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     if (q.volHoursMax !== undefined) { const n = Number(q.volHoursMax); if (!Number.isFinite(n)) return { badStatus: true }; where.push(`${sum} < ?`); params.push(...range, n); }
   }
   if (q.gaveFrom || q.gaveTo) {
-    where.push("EXISTS (SELECT 1 FROM gifts gv WHERE gv.org_id = donors.org_id AND gv.donor_id = donors.id AND gv.amount > 0 AND LEFT(gv.date,10) >= ? AND LEFT(gv.date,10) <= ?)");
+    where.push(`EXISTS (SELECT 1 FROM gifts gv WHERE gv.org_id = donors.org_id AND gv.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("gv")} AND LEFT(gv.date,10) >= ? AND LEFT(gv.date,10) <= ?)`);
     params.push(dateOr(q.gaveFrom, "1900-01-01"), dateOr(q.gaveTo, "2999-12-31"));
   }
   // FIX-44: a first gift EVER on or after a day ("gave for the first time this
@@ -209,7 +209,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // "everyone who gave over $1,000 to the gala") is a list here and not a
   // guess: the Donors list, its export, a Group and Show me all run them.
   if (q.notGaveFrom || q.notGaveTo) {
-    where.push("NOT EXISTS (SELECT 1 FROM gifts gn WHERE gn.org_id = donors.org_id AND gn.donor_id = donors.id AND gn.amount > 0 AND LEFT(gn.date,10) >= ? AND LEFT(gn.date,10) <= ?)");
+    where.push(`NOT EXISTS (SELECT 1 FROM gifts gn WHERE gn.org_id = donors.org_id AND gn.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("gn")} AND LEFT(gn.date,10) >= ? AND LEFT(gn.date,10) <= ?)`);
     params.push(dateOr(q.notGaveFrom, "1900-01-01"), dateOr(q.notGaveTo, "2999-12-31"));
   }
   if (q.notDeceased === "1") where.push("deceased IS NOT TRUE");
@@ -261,7 +261,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
                  WHERE an.org_id = donors.org_id AND an.donor_id = donors.id AND an.event_id = ?
                    AND (lower(COALESCE(an.status,'')) = 'attended' OR an.checked_in_at IS NOT NULL)
                    AND NOT EXISTS (SELECT 1 FROM gifts ag WHERE ag.org_id = donors.org_id AND ag.donor_id = donors.id
-                                     AND ag.amount > 0 AND ag.date >= ae.date::text))`);
+                                     AND ${require("../../shared/numbers/money").GIFT("ag")} AND ag.date >= ae.date::text))`);
     params.push(String(q.attendedNoGift));
   }
   // LIST-1: the list's own filter, any field, joined by and or or (donorList.js).
@@ -279,7 +279,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     params.push(String(q.noContactSince));
   }
   if (q.gaveEvent) {
-    where.push("EXISTS (SELECT 1 FROM gifts ge WHERE ge.org_id = donors.org_id AND ge.donor_id = donors.id AND ge.amount > 0 AND ge.event_id = ?)");
+    where.push(`EXISTS (SELECT 1 FROM gifts ge WHERE ge.org_id = donors.org_id AND ge.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("ge")} AND ge.event_id = ?)`);
     params.push(String(q.gaveEvent));
   }
   if (q.gaveOver !== undefined) {
@@ -342,7 +342,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   const campaignGift = (alias, yearKey) => {
     const y = q[yearKey];
     return `EXISTS (SELECT 1 FROM gifts ${alias} JOIN campaigns c${alias} ON c${alias}.org_id = ${alias}.org_id AND c${alias}.id = ?
-                     WHERE ${alias}.org_id = donors.org_id AND ${alias}.donor_id = donors.id AND ${alias}.amount > 0
+                     WHERE ${alias}.org_id = donors.org_id AND ${alias}.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT(alias)}
                        AND (${alias}.campaign_id = c${alias}.id OR ${alias}.campaign = c${alias}.name)${y ? ` AND LEFT(${alias}.date,4) = ?` : ""})`;
   };
   for (const [key, yearKey, neg] of [["gaveCampaign", "gaveCampaignYear", false], ["notGaveCampaign", "notGaveCampaignYear", true]]) {
@@ -390,8 +390,8 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     }
     // The giving summary's "new" (figureSources givers, first: new).
     if (q.firstGiftThisYear === "1") {
-      where.push(`EXISTS (SELECT 1 FROM gifts gf WHERE gf.org_id = donors.org_id AND gf.donor_id = donors.id AND gf.date >= ? AND gf.date <= ?)
-              AND (SELECT MIN(g2.date) FROM gifts g2 WHERE g2.org_id = donors.org_id AND g2.donor_id = donors.id) >= ?`);
+      where.push(`EXISTS (SELECT 1 FROM gifts gf WHERE gf.org_id = donors.org_id AND gf.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("gf")} AND gf.date >= ? AND gf.date <= ?)
+              AND (SELECT MIN(g2.date) FROM gifts g2 WHERE g2.org_id = donors.org_id AND g2.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("g2")}) >= ?`);
       params.push(cur.from, cur.to, cur.from);
     }
     if (q.gaveMore === "1") {
@@ -449,7 +449,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     where.push(g);
     if (q.eventGuestEvent) params.push(String(q.eventGuestEvent));
   }
-  idRule("gavePage", `SELECT 1 FROM gifts gp WHERE gp.org_id = donors.org_id AND gp.donor_id = donors.id AND gp.amount > 0
+  idRule("gavePage", `SELECT 1 FROM gifts gp WHERE gp.org_id = donors.org_id AND gp.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("gp")}
                         AND gp.giving_page_id IS NOT NULL`, "gp.giving_page_id");
   // A bidder is a person registered to bid (auction_bidders, the paddle),
   // whether or not a bid has been placed yet.
@@ -591,7 +591,7 @@ function eventGuestSql(kind, alias, eventParam = null) {
           AND EXISTS (SELECT 1 FROM event_attendees x WHERE x.event_id = eg.event_id AND x.org_id = eg.org_id
                         AND (lower(COALESCE(x.status,'')) = 'attended' OR x.checked_in_at IS NOT NULL)))))`;
   return `(EXISTS (${base} AND eg.guest_of IS NOT NULL AND lower(COALESCE(eg.status,'')) NOT IN ('cancelled','declined'))
-           AND NOT EXISTS (SELECT 1 FROM gifts gg WHERE gg.org_id = ${alias}.org_id AND gg.donor_id = ${alias}.id AND gg.amount > 0))`;
+           AND NOT EXISTS (SELECT 1 FROM gifts gg WHERE gg.org_id = ${alias}.org_id AND gg.donor_id = ${alias}.id AND ${require("../../shared/numbers/money").GIFT("gg")}))`;
 }
 
 // ── THE RULE ───────────────────────────────────────────────────────────────

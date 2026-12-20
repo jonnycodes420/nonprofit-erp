@@ -27,6 +27,8 @@ import PhotoField from "./PhotoField";
 import { displayOrgDate } from "../lib/orgDay";
 import { AddMemberForm } from "./AddMember";
 import MembershipSetup from "./MembershipSetup";   // MEMBERS-3: the steps to a live page, and the line for the org's website   // HONEST-11 item 1: a member is added from Memberships too
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Canceled", renewed: "Renewed" };
 const STATUS_COLOR = { active: T.greenDk, grace: T.gold500, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
@@ -187,6 +189,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
   // many years, and whether they still give. Never a filter on the donor list.
   useEffect(() => { if (status === "lapsed") apiFetch("/memberships/lapsed").then(setLapsed).catch(() => setLapsed({ members: [], sentence: "" })); }, [status]);
   const saveLevel = async () => {
+    if (!amountsOk(draft.price, draft.fmv)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     try {
       const r = await apiFetch("/membership-levels", { method: "POST", body: JSON.stringify({ ...draft, benefits: String(draft.benefits || "").split("\n") }) });
@@ -197,6 +200,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
   // set the page's order. The server decides who may change what: price,
   // value, term and scope stay with an admin.
   const saveEdit = async () => {
+    if (!amountsOk(edit.price, edit.fmv)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     try {
       const r = await apiFetch(`/membership-levels/${edit.id}`, { method: "PUT", body: JSON.stringify({ ...edit, benefits: String(edit.benefits || "").split("\n") }) });
@@ -314,8 +318,8 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
               <div data-testid="level-edit-form" style={{ display: "flex", flexDirection: "column", gap: 6, margin: "10px 0", maxWidth: 560 }}>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <input aria-label="Level name" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} style={{ ...inp, width: 160 }} />
-                  <input aria-label="Price" inputMode="decimal" value={edit.price} disabled={!isAdmin} onChange={e => setEdit({ ...edit, price: e.target.value })} style={{ ...inp, width: 90 }} />
-                  <input aria-label="Value of benefits" inputMode="decimal" value={edit.fmv} disabled={!isAdmin} onChange={e => setEdit({ ...edit, fmv: e.target.value })} style={{ ...inp, width: 130 }} />
+                  <AmountInput aria-label="Price" value={edit.price} disabled={!isAdmin} onChange={e => setEdit({ ...edit, price: e.target.value })} style={{ ...inp, width: 90 }} />
+                  <AmountInput aria-label="Value of benefits" value={edit.fmv} disabled={!isAdmin} onChange={e => setEdit({ ...edit, fmv: e.target.value })} style={{ ...inp, width: 130 }} />
                   <select aria-label="Term" value={edit.term} disabled={!isAdmin} onChange={e => setEdit({ ...edit, term: e.target.value })} style={inp}>
                     <option value="12_months">12 months</option><option value="1_month">Monthly</option><option value="calendar_year">Calendar year</option><option value="lifetime">Lifetime</option>
                   </select>
@@ -337,8 +341,8 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
           <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, maxWidth: 560 }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <input placeholder="Level name" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} style={{ ...inp, width: 160 }} />
-              <input placeholder="Price" inputMode="decimal" value={draft.price} onChange={e => setDraft({ ...draft, price: e.target.value })} style={{ ...inp, width: 90 }} />
-              <input placeholder="Value of benefits" inputMode="decimal" value={draft.fmv} onChange={e => setDraft({ ...draft, fmv: e.target.value })} style={{ ...inp, width: 130 }} />
+              <AmountInput placeholder="Price" value={draft.price} onChange={e => setDraft({ ...draft, price: e.target.value })} style={{ ...inp, width: 90 }} />
+              <AmountInput placeholder="Value of benefits" value={draft.fmv} onChange={e => setDraft({ ...draft, fmv: e.target.value })} style={{ ...inp, width: 130 }} />
               <select value={draft.term} onChange={e => setDraft({ ...draft, term: e.target.value })} style={inp}>
                 <option value="12_months">12 months</option><option value="1_month">Monthly</option><option value="calendar_year">Calendar year</option><option value="lifetime">Lifetime</option>
               </select>

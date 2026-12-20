@@ -83,6 +83,9 @@ async function run() {
     await q(`INSERT INTO donors (id,org_id,name,email) VALUES ('d_c2x_ruth',$1,'Ruth Okafor','ruth@c2xero-fixture.org')`, [ORG]);
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,processor_fee_amount)
              VALUES ('g_c2x_one',$1,'d_c2x_ruth',100,'2026-10-05','online','fnd_c2x_gen','card',3.20)`, [ORG]);
+    // FIX-70 item 5: a $9,999,999 gift nobody has confirmed. "One Sync sends one" and "nothing pending" below go red if it is sent.
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,amount_asked_at)
+             VALUES ('g_c2x_unsure',$1,'d_c2x_ruth',9999999,'2026-10-06','one-time','fnd_c2x_gen','check',NOW())`, [ORG]);
     await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by,created_by_name)
              VALUES ($1,$2,'xero','active',$3,'{}'::jsonb,'system:test','connect2 xero')`, [CONN, ORG, TENANT]);
     const tok = await login(ADMIN);

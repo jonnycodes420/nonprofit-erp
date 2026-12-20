@@ -1,8 +1,8 @@
 // PARITY-4 Part 2 · GIFTS STARTED BUT NOT FINISHED.
 //
 // Somebody chose an amount on one of the org's own giving forms, gave an
-// email, and did not pay. Each row is one of those; the month's total opens
-// the same rows (figureSources gifts-not-finished). A row offers a short note
+// email, and did not pay. Each row is one of those; the total (the last 60
+// days, the same number as the Thread's step) opens the same rows (figureSources gifts-not-finished). A row offers a short note
 // in the org's voice that a person reads, edits and sends: never sent by
 // Steward, one per person per form, and none to someone who has given since.
 // A row closes by itself when a gift from that email lands, and links to it.
@@ -66,7 +66,7 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
   const [note, setNote] = useState(null);
   const [flash, setFlash] = useState("");
   const load = () => apiFetch("/gift-starts").then(setData).catch(e => setErr(errorMessage(e, "This list could not load.")));
-  useEffect(() => { load(); apiFetch("/gift-starts/notice/seen", { method: "POST", body: "{}" }).catch(() => {}); }, []);
+  useEffect(() => { load(); }, []);
   // SIGNALS-1: a link names one gift in this list ("Card declined" on a timeline): it is brought into view and marked.
   const [named] = useState(() => urlParam("fundraising", "focus"));
   useEffect(() => { const el = data && named && document.getElementById("unfinished-" + named); if (el) el.scrollIntoView({ block: "center" }); }, [data, named]);
@@ -76,29 +76,29 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
   if (!data) return <div style={{ fontSize: 13, color: T.ink3 }}>Loading…</div>;
   const open = data.rows.filter(r => r.status === "open");
   const done = data.rows.filter(r => r.status === "finished");
-  const m = data.month;
+  const m = data.open;
   return (
     <FigureContext.Provider value={{ openPerson }}>
       <div data-testid="started-not-finished" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "16px 18px" }}>
           <div style={{ fontSize: 16, fontWeight: 800, color: T.ink }}>Started but didn't finish</div>
           <div style={{ fontSize: 15, color: T.ink, marginTop: 8, lineHeight: 1.6 }} data-testid="unfinished-total">
-            <Figure variant="inline" kind="money" value={m.total} label="Started and not finished this month"
-              definition="Gifts started this month on your own giving forms, with an email given, and not finished. At the amount each person chose."
-              source={{ key: "gifts-not-finished", params: { from: m.from, to: m.to } }} />
-            {" "}started this month and not finished, across{" "}
-            <Figure variant="inline" kind="count" value={m.count} label="Gifts started and not finished this month"
-              definition="Gifts started this month on your own giving forms, with an email given, and not finished."
-              source={{ key: "gifts-not-finished", params: { from: m.from, to: m.to, measure: "count" } }} />
-            {" "}{m.count === 1 ? "gift" : "gifts"}.
+            <Figure variant="inline" kind="money" value={m.total} label={`Started and not finished, last ${m.days} days`}
+              definition={`Gifts started in the last ${m.days} days on your own giving forms, with an email given, and not finished. At the amount each person chose.`}
+              source={m.source} />
+            {" "}started in the last {m.days} days and not finished, across{" "}
+            <Figure variant="inline" kind="count" value={m.count} label={`Gifts started and not finished, last ${m.days} days`}
+              definition={`Gifts started in the last ${m.days} days on your own giving forms, with an email given, and not finished.`}
+              source={m.countSource} />
+            {" "}{m.count === 1 ? "gift" : "gifts"}.{m.listed < m.count ? ` The newest ${m.listed} are listed here.` : ""}
           </div>
           <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6, lineHeight: 1.5 }}>
-            A gift counts here once an hour has passed or the payment page closed, and leaves the moment a gift from that email comes in. {data.connectedNote}
+            A gift counts here once an hour has passed or the payment page closed, and leaves for good the moment a gift from that person comes in, even if the gift is voided later. {data.connectedNote}
           </div>
         </div>
         {flash && <div role="status" style={{ fontSize: 13, color: T.ink, background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px" }}>{flash}</div>}
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "6px 18px" }}>
-          {open.length === 0 && <div style={{ fontSize: 13, color: T.ink3, padding: "12px 0" }}>Nobody is waiting. Every gift started in the last 60 days either came in or was set aside.</div>}
+          {open.length === 0 && <div style={{ fontSize: 13, color: T.ink3, padding: "12px 0" }}>Nobody is waiting. Every gift started in the last {m.days} days either came in or was set aside.</div>}
           {open.map(r => (
             <div key={r.id} id={"unfinished-" + r.id} data-testid="unfinished-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.bg2, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
               <div style={{ flex: "1 1 260px", minWidth: 0 }}>

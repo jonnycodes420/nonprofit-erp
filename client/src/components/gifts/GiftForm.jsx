@@ -26,6 +26,7 @@ import SameAsLast from "./SameAsLast";
 import { unpickedProblem } from "../../lib/giftForm";
 import { NEGATIVE_GIFT_SENTENCE } from "../../lib/amountCheck";   // INPUT-1
 import { useFormLeave } from "../../lib/formLeave";   // FORMS-1 item 1
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const TYPES = ["cash", "check", "credit_card", "stock", "in_kind", "matching", "other"];
 const UNCONFIRMED_SAYS = "For a gift that arrived from a sync and needs checking. It is saved on file and in no total until someone presses The amount is right.";
@@ -63,8 +64,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
         <label><span style={lbl}>Amount</span>
           {/* GIFTS-3 item 3: the amount is text in whole cents, never a browser's float.
               INPUT-1: a minus stays as typed, so Save can say why it won't take it (it used to vanish). */}
-          <input value={f.amount} onChange={e => set({ amount: e.target.value.replace(/[^0-9.,$-]/g, "") })} placeholder={edit ? "Amount" : "Amount ($)"}
-            inputMode="decimal" autoComplete="off" data-testid={tid + "-amount"} aria-invalid={amountSaid ? "true" : undefined} style={inp} />
+          <AmountInput value={f.amount} onChange={e => set({ amount: e.target.value })} placeholder={edit ? "Amount" : "Amount ($)"} autoComplete="off" data-testid={tid + "-amount"} aria-invalid={amountSaid ? "true" : undefined} style={inp} />
           {amountSaid && <span role="alert" data-testid={tid + "-amount-error"} style={{ display: "block", fontSize: 12, color: T.ink, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "5px 8px", marginTop: 4 }}>{error}</span>}</label>
         <label><span style={lbl}>Date</span>
           <DateInput value={f.date} onChange={e => set({ date: e.target.value })} style={inp} /></label>
@@ -113,10 +113,10 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       {(moreOpen || hasExtras) && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
           <PersonField label="Soft credit to" value={f.sc || null} onChange={pickPerson("sc")} onTyped={typed("sc")} compact={edit} testid={edit ? "gift-edit-sc" : "gift-sc-name"} />
-          <input value={f.scAmount || ""} onChange={e => set({ scAmount: e.target.value })} placeholder="Soft credit amount (blank = whole gift)" inputMode="decimal" style={inp} />
+          <AmountInput value={f.scAmount || ""} onChange={e => set({ scAmount: e.target.value })} placeholder="Soft credit amount (blank = whole gift)" style={inp} />
           <TributeFields form={f} set={set} pickPerson={pickPerson} typed={typed} inp={inp} compact={edit} testid={edit ? "gift-edit-trib" : "gift-trib"} />   {/* THANKS-1: one piece with Record a gift */}
           <PersonField label="Employer that will match it" value={f.match || null} onChange={pickPerson("match")} onTyped={typed("match")} compact={edit} testid={edit ? "gift-edit-match" : "gift-match-employer"} />
-          <input value={f.matchAmount || ""} onChange={e => set({ matchAmount: e.target.value })} placeholder="Expected match (blank = same amount)" inputMode="decimal" style={inp} />
+          <AmountInput value={f.matchAmount || ""} onChange={e => set({ matchAmount: e.target.value })} placeholder="Expected match (blank = same amount)" style={inp} />
         </div>)}
       {/* FIX-66 item 2: admin only, for orgs whose gifts arrive from a sync. The server refuses it for staff (giftUnconfirm.js). */}
       {!edit && (moreOpen || hasExtras) && isAdmin && (

@@ -5,7 +5,7 @@
 // HARDEN-2 item 2: these lived in Dashboard.jsx. They are here so main.jsx can
 // ask for them while the app's code is still downloading (lib/bootReads.js),
 // with the same lists and the same rule for the scope as Home itself.
-export const HOME_FIRST_READS=["/data-health/notice","/gift-starts/notice","/journey-sends/notice","/recurring/exceptions","/readouts/latest","/move",
+export const HOME_FIRST_READS=["/data-health/notice","/journey-sends/notice","/recurring/exceptions","/readouts/latest","/move",
   "/sequences/home","/agent/daily-line","/threads/health","/me/home-layout",
   "/dashboard/my-stats","/donors/stage-counts","/impact","/fundraising/overview","/goals/active","/drift",
   "/ask/pins","/home/lead",

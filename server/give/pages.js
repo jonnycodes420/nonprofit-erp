@@ -13,7 +13,7 @@ const MP = require("../memberships/membershipPage");  // PAGES-1: so is a member
 const GPE = require("./givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
 const SPH = require("../shared/startPhotos");   // FIX-68: the photos a new page starts with
 const PL = require("./pageLive");   // SAFE-2 item 1: born a Draft; Publish refuses while Stripe can't take a gift
-const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6: a page's goal, raised and givers, once
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -51,10 +51,7 @@ app.get("/giving-pages", requireAuth, wrap(async (req, res) => {
   // progress (one goal concept), so the manager list carries the same figures.
   const rows = await query(
     `SELECT gp.*, f.name AS fund_name, c.name AS campaign_name, c.goal_amount AS campaign_goal,
-       COALESCE((SELECT SUM(amount) FROM gifts WHERE giving_page_id = gp.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount,
-       CASE WHEN gp.campaign_id IS NOT NULL THEN
-         COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.org_id = gp.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}), 0)
-       END AS campaign_raised
+       0 AS raised_amount   -- filled below from the one computation (pageProgress.js)
      FROM giving_pages gp
      LEFT JOIN fin_funds f ON f.id = gp.fund_id
      LEFT JOIN campaigns c ON c.id = gp.campaign_id AND c.org_id = gp.org_id
@@ -67,6 +64,7 @@ app.get("/giving-pages", requireAuth, wrap(async (req, res) => {
   // one definition, grants awarded toward it included). The list shows the
   // sources' values, so the number and its rows are one computation.
   const FS = require("../figures");
+  const progress = await PROG.progressFor(query, req.user.orgId, rows.filter(r => (r.page_kind || "give") === "give"));   // FIX-70 item 6
   const [orgRow] = await query("SELECT org_slug, stripe_connected, stripe_account_id, stripe_charges_enabled, stripe_refused_at FROM orgs WHERE id=?", [req.user.orgId]);
   for (const r of rows) {
     r.is_live = PL.isLivePage(r, orgRow);   // HONEST-10 item 3: the card's Live badge is the overview tile's rule
@@ -87,12 +85,13 @@ app.get("/giving-pages", requireAuth, wrap(async (req, res) => {
     // membership gifts Memberships already counts, so no second figure here.
     if (r.page_kind === MP.KIND) { r.public_url = `/membership-page/${orgRow && orgRow.org_slug}/${r.slug}`; continue; }
     r.raised_source = { key: "page-raised", params: { gpage: r.id } };   // MONEY-2 item 4
-    r.raised_amount = (await FS.figureValue(req.user.orgId, r.raised_source)).value;
+    r.progress = progress.get(String(r.id));   // the goal, raised and givers the public page and the editor show
+    r.raised_amount = r.progress.own.raised;
     // GIVE-EDIT-1: a giving card shows raised, gifts and views like the
     // volunteer card, each opening its rows, and whether edits wait.
     r.public_url = `/give/${orgRow && orgRow.org_slug}/${r.slug}`;
     r.gifts_source = { key: "page-gifts", params: { gpage: r.id } };
-    r.gifts_count = (await FS.figureValue(req.user.orgId, r.gifts_source)).value;
+    r.gifts_count = r.progress.own.gifts;
     r.views_source = { key: "page-views", params: { gpage: r.id } };
     r.views = (await FS.figureValue(req.user.orgId, r.views_source)).value;
     if (r.campaign_id) {
@@ -285,7 +284,7 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
     if (!had) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, req.params.id);
   }
   const rows = await query(
-    `SELECT gp.*, COALESCE((SELECT SUM(amount) FROM gifts WHERE giving_page_id = gp.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
+    `SELECT gp.*, ${PROG.PAGE_RAISED("gp")} AS raised_amount
      FROM giving_pages gp WHERE gp.id=?`,
     [req.params.id]
   );

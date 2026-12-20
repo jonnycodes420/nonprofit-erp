@@ -24,3 +24,11 @@ export const T = {
 export function fmtMoney(n) {
   return "$" + Math.round(n || 0).toLocaleString();
 }
+
+// A public form's text box (Donate.jsx and GiveOther.jsx).
+export const baseInp = {
+  width: "100%", boxSizing: "border-box",
+  background: T.bg, border: "1px solid " + T.bg3,
+  borderRadius: 10, padding: "11px 14px",
+  color: T.ink, fontSize: 14, outline: "none", fontFamily: "inherit",
+};

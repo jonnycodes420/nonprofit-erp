@@ -104,6 +104,13 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   `statement_run_items`) that makes papers and emails nobody. Email goes through the send-plan gate (`kind: "year_end"`),
   print is one file, and "I mailed them" is its own click. A donor's own page lists a statement only once it was emailed
   or marked as mailed (`server/receipts/statementOut.js`).
+- **"Made" means every one is built (FIX-70, `server/receipts/statementFacts.js`).** `built()` counts who gets a statement today
+  and has one that still says what is on file, with its legal fields; `builtSentence()` is the one sentence for it ("Making
+  them: 419 of 862 so far", "850 of 862 made"). Home, the statements screen and Help say the same thing. Making is still her
+  click, and still a job.
+- **A list never opens the papers (FIX-70).** It reads `receipts.facts` (name, members, legal fields, property lines), which a
+  trigger keeps whenever a snapshot is written, so an erasure changes both. Read it with `FACTS(r)`. A run's statements come a
+  page at a time (`/runs/:id/statements`). The year's count and runs are stored answers (`OS.cached`, `stale: false`).
 - **One plan and one issuer for every statement (YEAREND-1).** `statementPlan.js` says who gets one and why the others
   don't; `statementIssue.js` makes it. The run, the preview, the profile's button, the household's and Reissue all go
   through both. Who is left out: erased, deceased (the profile can still make one when a family asks), no name, refunded in
@@ -184,3 +191,13 @@ Compliant, branded tax receipts for gifts, plus consolidated calendar-year givin
 - **Frontend**: `Settings.jsx`'s `TaxReceiptsManager` (module-scope component, mirrors the Impact Metrics/Custom Fields manager pattern) — legal/EIN/address/signature fields, a live PDF preview, and the year-end dry-run/generate-and-send controls. `DonorProfile`'s Gifts & Pledges tab gained a "Receipt" column per gift (`Receipt ✓ #2026-00042`, click → PDF download; or a one-click "Send receipt" button, `isReadOnly`-gated with the standard tooltip; a dash if receipts aren't enabled for the org) and a "Year-end statement" button + expandable panel in the tab header.
 - **Cascades**: both the admin org-delete cascade (`DELETE /admin/orgs/:id`) and `clear-sample-data` delete `receipts` before `donors`/`gifts`, matching the FK-ordering convention documented under "Admin data integrity."
 - **Verified**: real local Postgres + Stripe-Connect test infra (not mocks) — schema types spot-checked against what the code writes, EIN normalization, the enable-requires-legal-fields gate, one-click issue + idempotency + void + re-issue, year-end supersede behavior, both PDF types confirmed single-page (re-checked the pdfkit footer-overflow bug pattern specifically), the priority-76-beats-75 dashboard tie-break, and the mismatch bucket — all exercised live, plus a real Stripe-signed `payment_intent.succeeded` webhook (HMAC-signed with a `stripe listen`-issued secret, no live platform API key needed) POSTed to the real `/stripe/webhook` route, confirming the full auto-receipt path fires end-to-end from the actual production code. Full detail in PROGRESS.md's "Tax Receipting & Year-End Giving Statements" entry.
+
+## FIX-70 · One figure for the thank-you queue, and thanks that close (2026-12-19)
+
+- **The queue's gifts and dollars are `thankBacklog.js` `backlog()`.** The drafts' headline, its sentence, Home's rail, the
+  Dashboard tile and Atlas read it; none adds up the drafts it shows. A draft whose first gift was thanked another way stays
+  for the day's other gift, and is for that gift only.
+- **A draft names what it thanks for, or there is no draft (`shared/numbers/oneDraft.js`).** Never a gift refunded in full,
+  never 0 hours, and one milestone letter per person per milestone. Old drafts are restated or left out when read.
+- **Thanking a gift and its "send a thank-you" task close each other (`server/thanks/giftCloses.js`)** at every door, and its
+  Undo opens again only what it closed. The hourly `thankedGiftTasks` job closes the ones left open from before.

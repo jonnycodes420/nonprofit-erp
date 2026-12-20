@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../../api";
 import { INK, CREAM, EMERALD, card, h2, says, btn, quiet, box, link, brassTag, Failure, failureWords } from "./salesBits";
+import AmountInput from "../../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const money = n => (n == null ? "–" : `$${Math.round(n).toLocaleString("en-US")}`);
 
@@ -59,8 +60,8 @@ export default function ProspectsPanel({ onClose, onAdded, startList }) {
         {meta.states.map(s => <option key={s} value={s}>{s}</option>)}</select></label>
       <label style={{ fontSize: 12, fontWeight: 600 }}>Category<br /><select value={f.category} onChange={e => setF(x => ({ ...x, category: e.target.value }))} style={box} data-pp-category="1">
         {meta.categories.map(c => <option key={c.key} value={c.key} title={c.how}>{c.label}</option>)}</select></label>
-      <label style={{ fontSize: 12, fontWeight: 600 }}>Revenue from ($)<br /><input value={f.min} onChange={e => setF(x => ({ ...x, min: e.target.value }))} style={{ ...box, width: 110 }} inputMode="numeric" /></label>
-      <label style={{ fontSize: 12, fontWeight: 600 }}>to ($)<br /><input value={f.max} onChange={e => setF(x => ({ ...x, max: e.target.value }))} style={{ ...box, width: 110 }} inputMode="numeric" /></label>
+      <label style={{ fontSize: 12, fontWeight: 600 }}>Revenue from ($)<br /><AmountInput value={f.min} onChange={e => setF(x => ({ ...x, min: e.target.value }))} style={{ ...box, width: 110 }} /></label>
+      <label style={{ fontSize: 12, fontWeight: 600 }}>to ($)<br /><AmountInput value={f.max} onChange={e => setF(x => ({ ...x, max: e.target.value }))} style={{ ...box, width: 110 }} /></label>
       <label style={{ fontSize: 12, fontWeight: 600 }}>Words (optional)<br /><input value={f.q} onChange={e => setF(x => ({ ...x, q: e.target.value }))} style={{ ...box, width: 150 }} placeholder="e.g. pantry" /></label>
       <button type="button" style={btn} disabled={busy} onClick={() => search(0)} data-pp-search="1">{busy ? "Searching…" : "Search ProPublica"}</button>
       <button type="button" style={quiet} onClick={() => setCsv(c => !c)} data-pp-csv-open="1">Use a CSV instead</button>

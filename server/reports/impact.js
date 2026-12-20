@@ -335,7 +335,7 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
   // (own-Stripe donations, stripe_payment_id set), which the org kept 100% of.
   const pGiving = query(
     `SELECT COALESCE(SUM(amount), 0) AS total
-       FROM gifts g WHERE g.org_id=? AND g.stripe_payment_id IS NOT NULL AND ${NOT_DELETED("g")}`,
+       FROM gifts g WHERE g.org_id=? AND g.stripe_payment_id IS NOT NULL AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}`,
     [orgId]
   );
 

@@ -28,9 +28,7 @@ async function lookPayload(org, page, design, facts) {
   const key = L.normalizeLook(design && design.look);
   const brand = L.brandColours(org);
   const { tokens, adjusted } = L.resolveLookTokens(key, brand);
-  const linked = !!page.campaignId;
-  const raised = linked && page.campaignRaised != null ? page.campaignRaised : page.raisedAmount;
-  const goal = linked ? page.campaignGoal : page.goalAmount;
+  const { raised, goal } = page.progress;   // FIX-70 item 6: pageProgress.js, the page's one computation
   const truth = (await truthMod()).pageTruth({
     legalName: facts.legalName, ein: facts.ein, receiptAddress: facts.receiptAddress,
     receiptsEmailed: facts.receiptsEmailed === true,

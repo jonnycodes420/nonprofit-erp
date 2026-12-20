@@ -1,10 +1,15 @@
 import { Breakdown, PORTFOLIO_BREAKDOWNS, LogConversationModal, YourWords, PlanFollowUpModal } from "./homeParts";
 import { fmtFull, quietPhrase, T, GoldMoment, Modal, activeMark, interactive } from "../shared";
 import { fmtDayLong } from "../../lib/taskDue";
-import { Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { apiFetch } from "../../api";
 import { plural } from "../../../../shared/countWords";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when shown (Home's first look stays in budget)
+
+// FIX-70 item 4: the one money box, loaded with the goal dialog, so Home's first look doesn't carry it (perf-app's budget).
+// Said here and not in a file of its own: the bundler folds a file this small into the box it is meant to keep out.
+const LazyAmount = lazy(() => import("../inputs/AmountInput"));
+const AmountInput = p => <Suspense fallback={<input type="text" disabled aria-busy="true" placeholder={p.placeholder} style={p.style}/>}><LazyAmount {...p}/></Suspense>;
 
 export function homeOverlays({ closePortfolioBreakdown, convoFor, data, debtBreakdown, debtBreakdownLoading, debtBreakdownOpen, goToDonorFromBreakdown, goToDonorFromPortfolio, impact, loadDrift, loadThreads, onNavigate, planFor, portfolioBreakdown, reengBreakdownOpen, retentionBreakdown, retentionBreakdownLoading, retentionBreakdownOpen, setConvoFor, setData, setDebtBreakdownOpen, setPlanFor, setReengBreakdownOpen, setRetentionBreakdownOpen, setWordsDone, setWordsOpen, wordsOpen }) {
   return (
@@ -159,7 +164,7 @@ export function cardsBlock({ goal, goalForm, goalModalMode, inp, layoutError, re
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Label</div>
             <input value={goalForm.label} onChange={e=>setGoalForm(f=>({...f,label:e.target.value}))} placeholder="e.g. Win back $50,000 in lapsed giving" style={inp}/>
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Target amount ($)</div>
-            <input type="number" value={goalForm.goalAmount} onChange={e=>setGoalForm(f=>({...f,goalAmount:e.target.value}))} placeholder="e.g. 25000" style={inp}/>
+            <AmountInput value={goalForm.goalAmount} onChange={e=>setGoalForm(f=>({...f,goalAmount:e.target.value}))} placeholder="e.g. 25000" style={inp}/>
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Goal type</div>
             <div style={{display:"flex",gap:6,marginBottom:10}}>
               {[["total_raised","Total raised"],["lapsed_recovery","Lapsed recovery"]].map(([v,l])=>(

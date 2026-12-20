@@ -21,6 +21,13 @@ async function hoursFor(orgId, personIds, year) {
   return hundredths / 100;
 }
 
+// FIX-70: the same source, every person's hours of a year in one read (Map id -> hundredths of an hour), for a list.
+async function hoursByPerson(orgId, year) {
+  const { query } = require("../../db");
+  const s = await require("../figures").SOURCES["volunteer-hours"].sql(orgId, { from: `${year}-01-01`, to: `${year}-12-31` });
+  return new Map((await query(`SELECT x.donor_id AS id, x.amount AS hours FROM (${s.sql}) x`, s.args)).reduce((m, r) => m.set(r.id, (m.get(r.id) || 0) + Math.round(Number(r.hours) * 100)), new Map()));
+}
+
 function hoursWords(hours) {
   const h = Math.round(Number(hours) * 100) / 100;
   const n = h % 1 ? h.toFixed(2).replace(/0$/, "") : String(h);
@@ -46,4 +53,4 @@ const includedOn = receipt => {
   return !!(snap && snap.hoursGiven);
 };
 
-module.exports = { hoursGiven, hoursFor, hoursSentence, includedOn };
+module.exports = { hoursGiven, hoursFor, hoursByPerson, hoursSentence, includedOn };

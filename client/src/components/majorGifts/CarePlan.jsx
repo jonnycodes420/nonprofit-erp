@@ -20,6 +20,8 @@ import { touchesFromTemplate, touchKind } from "../../../../shared/careShape.js"
 import { TOUCH_KINDS } from "../../../../shared/touchKinds.js";
 import { InlineCell } from "./InlineCell";   // TOUCH-1: the same click-to-edit cells as the Top 100
 import { LogConversationModal } from "../LogConversation";
+import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../../lib/amountInput";
 
 const STAGES = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapsed"];
 // TOUCH-1 · the "Log a touch" kind that fulfils a planned touch ("Handwritten note" ← letter).
@@ -84,6 +86,7 @@ export function CarePlanPanel({ donorId, isReadOnly, onChanged, onNavigate, comp
     setMsg(r.sentence || "Added."); await load(); onChanged && onChanged();
   }, "That person could not be added.");
   const savePlan = () => act(async () => {
+    if (!amountsOk(form.ask)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     const r = await apiFetch(`/donors/${encodeURIComponent(donorId)}/care-plan`, { method: "PUT",
       body: JSON.stringify({ goal: form.goal, askCents: dollarsToCents(form.ask), askBy: form.askBy || null }) });
     setEditing(false); changed(r);
@@ -166,7 +169,7 @@ export function CarePlanPanel({ donorId, isReadOnly, onChanged, onNavigate, comp
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <label><span style={lbl}>Goal</span><input data-testid="care-goal" style={{ ...inp, width: "100%" }} value={form.goal} placeholder="Ask for $50,000 toward the arena by June 2027" onChange={e => setForm(f => ({ ...f, goal: e.target.value }))} /></label>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <label><span style={lbl}>Ask amount</span><input data-testid="care-ask" style={{ ...inp, width: 120 }} value={form.ask} placeholder="e.g. 50,000" onChange={e => setForm(f => ({ ...f, ask: e.target.value }))} /></label>
+            <label><span style={lbl}>Ask amount</span><AmountInput data-testid="care-ask" style={{ ...inp, width: 120 }} value={form.ask} placeholder="e.g. 50,000" onChange={e => setForm(f => ({ ...f, ask: e.target.value }))} /></label>
             <label><span style={lbl}>Ask by</span><DateInput style={{ ...inp, width: 140 }} value={form.askBy} onChange={e => setForm(f => ({ ...f, askBy: e.target.value }))} /></label>
           </div>
           <div style={{ display: "flex", gap: 8 }}><button data-testid="care-save" onClick={savePlan} style={btn}>Save</button><button onClick={() => setEditing(false)} style={quiet}>Cancel</button></div>

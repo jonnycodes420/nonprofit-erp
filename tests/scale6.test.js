@@ -62,7 +62,7 @@ async function seed() {
   await q(`INSERT INTO donor_rhythm (org_id, donor_id, expected_next, created_by, created_by_name)
            SELECT $1, id, (CURRENT_DATE + ((substring(id from '_d(\\d+)$')::int % 120) - 60)), ${W} FROM donors
             WHERE org_id = $1 AND (substring(id from '_d(\\d+)$')::int % 3) = 0 ON CONFLICT DO NOTHING`, [ORG]);
-  await q("ANALYZE donors; ANALYZE gifts; ANALYZE pledges; ANALYZE pledge_installments; ANALYZE donor_relationships; ANALYZE donor_rhythm");
+  for (const t of ["donors", "gifts", "pledges", "pledge_installments", "donor_relationships", "donor_rhythm"]) await q(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
 }
 
 // The top-level SubPlans of a plan (a correlated subquery; one nested inside another is

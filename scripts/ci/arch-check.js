@@ -220,6 +220,7 @@ const MONEY_PARSE = /\b(parseFloat|parseInt|Number)\s*\(\s*(String\s*\(\s*)?[\w.
 const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) && MONEY_PARSE.test(l.replace(/\/\/.*$/, ""))).length;
 const ERASED_NAME = require("./erased-name");   // ERASE-2
 const UNWIRED = require("./unwired-controls");   // GUARD-1
+const RAW_AMOUNT = require("./rawAmountInput");
 // ATLAS-15 item 1: a count Atlas states is the screen's own function (server/atlas/screenCount.js calls the route the
 // screen calls). A SQL COUNT( written in server/atlas/ is a second count of something a screen already counts, so the
 // lines that have one only go down.
@@ -284,9 +285,9 @@ const CHECKS = {
   },
   // FIX-66 item 1: a total that sums gifts reads the one counts rule (scripts/ci/countsRule.js).
   "counts-rule": {
-    what: "SQL that sums a gift amount FROM gifts and reads none of MONEY/GIFT/countsInTotals (shared/numbers/countsInTotals.js)",
+    what: "SQL that sums or ranks a gift amount FROM gifts and reads none of MONEY/GIFT/countsInTotals (shared/numbers/countsInTotals.js)",
     measure: files => { const CR = require("./countsRule"); return Object.fromEntries(files.filter(CR.inScope).map(f => [f, CR.unruled(read(f))]).filter(([, n]) => n > 0)); },
-    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} gift total(s) that skip the counts rule (baseline ${base || 0}); read NUM.money.MONEY / GIFT, or countsInTotals` : null,
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} gift total(s) or ranking(s) that skip the counts rule (baseline ${base || 0}); read NUM.money.MONEY / GIFT, or countsInTotals` : null,
   },
   "route-gift-sql": {
     what: "lines in server code (outside shared/numbers/) that sum an amount or window a gift's date",
@@ -402,6 +403,13 @@ const CHECKS = {
     what: "a disabled <button> with no title or aria-describedby saying why (in-flight disables excepted)",
     measure: files => Object.fromEntries(files.filter(UNWIRED.isClient).map(f => [f, UNWIRED.disabledNoReason(read(f))]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} disabled button(s) that don't say why (baseline ${base || 0}); add a title naming what it waits for` : null,
+  },
+  // FIX-70 item 4: zero in the build that made it, so a hard rule.
+  "raw-amount-input": {
+    what: "a money box that isn't the one money box (a hard rule: client/src/components/inputs/AmountInput.jsx shows what was typed and refuses letters)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(RAW_AMOUNT.isClient).map(f => [f, RAW_AMOUNT.findings(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} money box(es) that drop what they can't read; use AmountInput or CentsInput (client/src/components/inputs/AmountInput.jsx). node scripts/ci/rawAmountInput.js ${key} lists them`,
   },
   "money-parse": {
     what: "parseFloat, parseInt or Number( on a money field outside shared/numbers/ (read text with shared/numbers/amount.js)",

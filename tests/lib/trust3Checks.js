@@ -25,7 +25,7 @@ async function trust3Checks({ orgId, get, q, agree, diffs, skip, today }) {
     if (ty.undraftedSource) {
       const rows = await get(`/figures/unthanked/rows?since=${encodeURIComponent(ty.since)}&undrafted=true`).catch(() => null);
       const [h] = await q(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                            WHERE g.org_id = $1 AND g.thanked_at IS NULL AND g.amount > 0
+                            WHERE g.org_id = $1 AND g.thanked_at IS NULL AND g.amount > 0 AND NOT (g.amount_asked_at IS NOT NULL AND g.amount_confirmed_at IS NULL)   -- FIX-70
                               AND NOT (COALESCE(g.acknowledgement_sent, false) AND NOT EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND rc.type = 'gift')) AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE
                               AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date::text >= $2 AND g.date::text <= $3
                               AND (g.scheduled_on IS NULL OR g.scheduled_on::text <= $3)

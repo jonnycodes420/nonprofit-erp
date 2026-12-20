@@ -55,7 +55,7 @@ function countsSql(orgId, today, visible) {
       -- scores as sets; joined on both columns it expected 232 people, and looked 24,374 up one at a time.
       SELECT x.donor_id, x.org_id, x.last_date, LEFT(NULLIF(d.imported_last_gift_date, ''), 10) AS imp_last
         FROM (SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10) COLLATE "C") AS last_date
-                FROM gifts g WHERE g.org_id = ? AND g.amount > 0 AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}
+                FROM gifts g WHERE g.org_id = ? AND ${require("../../shared/numbers/money").KEPT("g")} AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}
                GROUP BY g.org_id, g.donor_id) x
         JOIN donors d ON d.id = x.donor_id AND d.org_id = ? AND d.deleted_at IS NULL),
     s AS MATERIALIZED (

@@ -52,6 +52,7 @@ import PageCard from "./publicPages/PageCard";   // FIX-68: the page itself, fir
 import { usePageCards } from "./publicPages/PagePicture";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { MoneyPeriod } from "./fundraising/MoneyPeriod";   // FLOWS-7: each money card names its period
+import AmountInput, { amountsOk } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // FIX-14 Part 5: a campaign is /app/fundraising?fr=campaigns&campaign=<id>:
 // the Campaigns part, scrolled to that campaign's card and marked.
@@ -68,7 +69,7 @@ const fundHref = id => tabHref("finance", { subtab: "funds", fundId: id });
 
 // Horizontal thermometer. Gold fill; the fill goes celebratory (deeper gold)
 // at 100%. No goal → caller renders totals instead of this.
-function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceLabel: serverPaceLabel, paceSentence, paceMath, big, raisedSource, raisedLabel }) {
+function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceLabel: serverPaceLabel, paceSentence, paceMath, big, raisedSource, raisedLabel, exact }) {
   const pct = percent == null ? 0 : percent;         // bar width — capped at 100
   const shown = rawPercent == null ? pct : rawPercent; // number — true, uncapped
   const met = pct >= 100;
@@ -81,7 +82,7 @@ function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceL
           {/* REPORTS-4: the raised figure opens the gifts behind it when the
               caller names its source. */}
           <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: big ? 30 : 20, color: T.ink, lineHeight: 1 }}>{raisedSource
-            ? <Figure variant="inline" kind="money" whole value={raised} label={raisedLabel || "Raised"} source={raisedSource} />
+            ? <Figure variant="inline" kind="money" whole={!exact} value={raised} label={raisedLabel || "Raised"} source={raisedSource} />
             : fmtTotal(raised)}</span>
           <span style={{ fontSize: big ? 14 : 12, color: T.ink3 }}>of {fmtTotal(goal)}</span>
         </div>
@@ -787,8 +788,7 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
   const [goal, setGoal] = useState("");
 
   async function create(key) {
-    if (busy) return;
-    setBusy(key); setErr("");
+    if (!amountsOk(goal)) return; if (busy) return; setBusy(key); setErr("");
     try {
       const out = await apiFetch("/campaigns/from-template", {
         method: "POST",
@@ -843,8 +843,8 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
                       ))}
                     </ol>
                     <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-                      <input className="camp-tpl-goal" placeholder="Goal (optional)" value={goal} inputMode="decimal"
-                        onChange={e => setGoal(e.target.value.replace(/[^0-9.]/g, ""))}
+                      <AmountInput className="camp-tpl-goal" placeholder="Goal (optional)" value={goal}
+                        onChange={e => setGoal(e.target.value)}
                         style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px",
                                  color: T.ink, fontSize: 13, fontFamily: "inherit", width: 140 }} />
                       <button className="camp-tpl-go" onClick={() => create(t.key)} disabled={!!busy}
@@ -882,7 +882,7 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
   }, [campaignId]);
 
   async function saveMatch(clear) {
-    if (busy) return;
+    if (!amountsOk(match.amount)) return; if (busy) return;
     setBusy(true); setErr(""); setMatchMsg("");
     try {
       const cents = clear ? null : Math.round(Number(match.amount || 0) * 100);
@@ -933,8 +933,8 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
         </div>
         {!isReadOnly ? (
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <input className="camp-match-amount" placeholder="Amount" value={match.amount} inputMode="decimal"
-              onChange={e => setMatch({ ...match, amount: e.target.value.replace(/[^0-9.]/g, "") })} style={{ ...inp, width: 120 }} />
+            <AmountInput className="camp-match-amount" placeholder="Amount" value={match.amount}
+              onChange={e => setMatch({ ...match, amount: e.target.value })} style={{ ...inp, width: 120 }} />
             <input className="camp-match-sponsor" placeholder="Who is matching (optional)" value={match.sponsor}
               onChange={e => setMatch({ ...match, sponsor: e.target.value })} style={{ ...inp, minWidth: 220, flex: 1 }} />
             <button className="camp-match-save" onClick={() => saveMatch(false)} disabled={busy || !match.amount}
@@ -984,7 +984,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
   const parentOptions = campaigns.filter(c => c.id !== campaign?.id && !c.parentGoalId);
 
   const save = async () => {
-    setErr("");
+    if (!amountsOk(goal)) return; setErr("");
     if (!name.trim()) { setErr("Give your goal a name."); return; }
     const g = parseFloat(goal);
     if (!Number.isFinite(g) || g <= 0) { setErr("Enter a positive goal amount."); return; }
@@ -1038,7 +1038,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
         </div>
         <div style={{ marginBottom: 16 }}>
           <label style={lbl}>Goal amount</label>
-          <input value={goal} onChange={e => setGoal(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="e.g. 15000" inputMode="decimal" style={field} />
+          <AmountInput value={goal} onChange={e => setGoal(e.target.value)} placeholder="e.g. 15000" style={field} />
         </div>
         <div style={{ marginBottom: 16 }}>
           <label style={lbl}>Type</label>
@@ -1300,10 +1300,9 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
           // campaign — its thermometer shows the campaign's live figures, not a
           // separate page-local goal. An unlinked page keeps its own goal.
           const linked = !!p.campaign_id;
-          const raised = linked ? (parseFloat(p.campaign_raised) || 0) : (parseFloat(p.raised_amount) || 0);
-          const raisedSource = linked ? p.campaign_raised_source : p.raised_source;   // REPORTS-4
-          const goal = linked ? (p.campaign_goal != null ? parseFloat(p.campaign_goal) : null) : (p.goal_amount != null ? parseFloat(p.goal_amount) : null);
-          const pct = goal > 0 ? Math.min(100, Math.round((raised / goal) * 100)) : null;
+          // FIX-70 item 6: the bar, its goal and the givers are the public page's
+          // own, one computation on the server (shared/numbers/pageProgress.js).
+          const pr = p.progress || null;
           const isVol = p.page_kind === "volunteer";
           // HONEST-3 item 5: a volunteer page shares its short link (/volunteer/<org>) when that is the page it opens.
           const url = isVol ? (p.short_url ? `${window.location.origin}${p.short_url}` : p.public_url ? `${window.location.origin}${p.public_url}` : "")
@@ -1356,9 +1355,10 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
                 {p.has_draft && draftBadge}{/* FIX-68: the page's state is said by its card above, server/give/pageCards.js */}
                 {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}{isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
               </div>
-              {goal > 0 && p.show_goal !== false && (
-                <Thermometer raised={raised} goal={goal} percent={pct} raisedSource={raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />
+              {pr && pr.showBar && (
+                <Thermometer exact raised={pr.raised} goal={pr.goal} percent={Math.round(pr.pct)} raisedSource={pr.raisedSource} raisedLabel={linked ? `Raised toward ${p.campaign_name || "the campaign"}` : `Raised on ${p.title}`} />
               )}
+              {pr && <div data-testid="page-card-progress" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{pr.moneyWords} <Figure variant="inline" kind="count" value={pr.givers} label={`People who have given · ${p.title}`} source={pr.giversSource} suffix={pr.givers === 1 ? " person has given" : " people have given"} /></div>}
               <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
                 {stats.map(([label, node]) => (
                   <div key={label}>
@@ -1369,7 +1369,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
               </div>
               {p.through_page_sentence && <div data-testid="page-card-sentence" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{p.through_page_sentence}</div>}
               {linked && p.campaign_line_sentence && <div data-testid="page-card-campaign" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>
-                {p.campaign_raised_source ? <Figure variant="inline" kind="money" value={raised} label={`The whole ${p.campaign_name || "campaign"}, every channel`} source={p.campaign_raised_source} /> : null} {p.campaign_line_sentence}</div>}
+                {p.campaign_raised_source ? <Figure variant="inline" kind="money" value={parseFloat(p.campaign_raised) || 0} label={`The whole ${p.campaign_name || "campaign"}, every channel`} source={p.campaign_raised_source} /> : null} {p.campaign_line_sentence}</div>}
               <PageActions url={url} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
               {shareId === p.id && url && <SharePanel url={url} filenameBase={`giving-page-${p.slug}`} />}
             </div>

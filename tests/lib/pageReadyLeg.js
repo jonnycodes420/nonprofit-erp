@@ -63,7 +63,7 @@ async function seedOrg(q, o) {
   try {
     await seedMany.seedOrg(o, bcrypt.hashSync("loadtest1234", 8));
     await require("../../scripts/load/ten-orgs.js").extras(seedMany.pool, o);
-    await seedMany.pool.query("ANALYZE donors; ANALYZE gifts; ANALYZE interactions; ANALYZE tasks; ANALYZE donor_scores; ANALYZE donor_rhythm");
+    for (const t of ["donors", "gifts", "interactions", "tasks", "donor_scores", "donor_rhythm"]) await seedMany.pool.query(`ANALYZE ${t}`);   // FIX-70: one at a time; together they hold one table while waiting for the next, and deadlock with the boot's index builds
   } finally { await seedMany.pool.end().catch(() => {}); }
   const [top] = await q(`SELECT id FROM donors WHERE org_id=$1 ORDER BY gift_count DESC, id LIMIT 1`, [o.id]);
   return { email: `admin@${o.slug}.load`, password: "loadtest1234", top: top.id };

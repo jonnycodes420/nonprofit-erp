@@ -14,8 +14,7 @@ const JQ = require("../jobs/jobQueue");
 const SEND_PLAN = require("../mail/sendPlan");
 const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
-const { toCents } = require("../money/cents");
-const { propertyKey } = require("./statementTotals");
+const { FACTS, RUN_STANDING, matches } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
 const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
@@ -87,30 +86,37 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
   }
 
   // A run's statements that still stand, with nobody erased on them.
-  const STANDING = `SELECT r.*, i.entry_key, i.change FROM statement_run_items i JOIN receipts r ON r.id = i.receipt_id AND r.org_id = i.org_id
-      WHERE i.run_id = ? AND i.org_id = ? AND r.voided_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = r.org_id AND (d.erased_at IS NOT NULL OR d.deleted_at IS NOT NULL)
-                          AND (d.id = r.donor_id AND r.type = 'year_end' OR r.snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[d.id])))`;
-  const bare = STANDING.replace("SELECT r.*", `SELECT r.id, r.org_id, r.donor_id, r.household_id, r.type, r.tax_year, r.receipt_number, r.amount, r.deductible_amount,
-      r.sent_to, r.sent_at, r.mailed_at, r.send_claim, r.voided_at, r.created_at, (r.snapshot::jsonb - 'orgLogo') AS snapshot, (r.pdf_data IS NOT NULL) AS has_pdf`);
-  const standing = (orgId, runId) => query(`${bare} ORDER BY r.amount DESC, r.receipt_number`, [runId, orgId]);
+  // FIX-70: `snapshot` here is the paper's facts (statementFacts.js), never the whole paper with its logo.
+  const standing = (orgId, runId) => query(`SELECT r.id, r.org_id, r.donor_id, r.household_id, r.type, r.tax_year, r.receipt_number, r.amount, r.deductible_amount,
+      r.sent_to, r.sent_at, r.mailed_at, r.send_claim, r.voided_at, r.created_at, ${FACTS("r")} AS snapshot, (r.pdf_data IS NOT NULL) AS has_pdf, i.entry_key, i.change
+      FROM ${RUN_STANDING} ORDER BY r.amount DESC, r.receipt_number`, [runId, orgId]);
+  // FIX-70: one page of them, and how many there are. `find` is part of a name.
+  async function page(orgId, runId, { find = "", limit, offset }) {
+    const named = find ? ` AND ${FACTS("r")} ->> 'donorName' ILIKE ?` : "", like = find ? [`%${find.replace(/[\\%_]/g, "\\$&")}%`] : [];
+    const from = `FROM ${RUN_STANDING}${named}`;
+    const rows = await query(`SELECT r.id, r.donor_id, r.type, r.receipt_number, r.amount, r.deductible_amount, r.sent_at, r.sent_to, r.mailed_at, ${FACTS("r")} ->> 'donorName' AS name, i.change
+      ${from} ORDER BY r.amount DESC, r.receipt_number LIMIT ? OFFSET ?`, [runId, orgId, ...like, limit, offset]);
+    const [t] = await query(`SELECT COUNT(*)::int AS n ${from}`, [runId, orgId, ...like]);
+    return { rows, total: t.n };
+  }
 
   // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.
-  async function channels(org, runRow) {
+  // `plan` is the year's plan when the caller has it already. `mail` false leaves out who may be emailed (canEmail, why):
+  // the year's one sum asks only what still stands.
+  async function channels(org, runRow, { plan = null, mail = true } = {}) {
     const rows = await standing(org.id, runRow.id);
     const today = await issuer.today(org.id);
-    const now = await PLAN.planYear(query, org.id, runRow.tax_year, { today });
+    const now = plan || await PLAN.planYear(query, org.id, runRow.tax_year, { today });
     const byKey = new Map();
     for (const e of now.all) byKey.set(e.household ? `h:${e.household.id}` : `d:${e.people[0].id}`, e);
     const who = [], on = await issuer.dayIn(org.id);
     for (const r of rows) {
       const e = byKey.get(r.entry_key) || null;
       // The same people, the same two totals, the same property described: the paper still says what is on file.
-      const same = !!e && e.totalCents === toCents(String(r.amount)) && e.deductibleCents === toCents(String(r.deductible_amount))
-        && propertyKey(e.lines, day) === propertyKey(snap(r).lineItems);
+      const same = matches(e, r, snap(r), day);
       who.push({ r, e, same, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
     }
-    const decisions = await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
+    const decisions = !mail ? new Map() : await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
     for (const w of who) {
       const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);
       w.bad = paperBlockSentence(paperFieldsMissing(s)) || null;
@@ -215,7 +221,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     return { sent, notSent: notSent.length };
   }, { timeoutMs: 3 * 60 * 60 * 1000, long: true });
 
-  return { emailOne, channels, standing, recipientOf, snap, fileOf };
+  return { emailOne, channels, standing, page, recipientOf, snap, fileOf };
 }
 
 module.exports = { mount };

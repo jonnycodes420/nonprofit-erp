@@ -42,6 +42,8 @@ import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST
 import { ledgerAmountProblem } from "../lib/amountCheck";   // INPUT-1
 import { lineView, ledgerTotals, byAmount } from "../../../shared/numbers/ledgerTotals";   // NUMBERS-13 item 1: one rule for a line and the totals row
 import { parseAmountQuery, inRange, PLACEHOLDER as TXN_SEARCH_HINT } from "../../../shared/numbers/amountQuery";   // FIX-65 item 4: "250", "$250.00", "250-300"
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk, amountReads } from "../lib/amountInput";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 // POLISH-5: the empty ledger's second sentence, one text node with its first.
@@ -182,6 +184,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
   // Save: expenses (and unrecognized income) log as typed; income naming an
   // open-ask foundation or a known donor gets ONE routing prompt first.
   const trySave = async () => {
+    if (!amountsOk(form.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!form.description || !form.amount || busy) return;
     setErr(""); setAmtErr("");
     const amountProblem = ledgerAmountProblem(form.amount, form.type);
@@ -309,7 +312,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
           </div>
           <div style={{ flex:1 }}>
             <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Amount ($)</div>
-            <input type="number" value={form.amount} onChange={e => { setAmtErr(""); set("amount")(e); }} placeholder="0.00" style={inp} data-testid="fin-txn-amount" aria-invalid={amtErr ? "true" : undefined}/>
+            <AmountInput value={form.amount} onChange={e => { setAmtErr(""); set("amount")(e); }} placeholder="0.00" style={inp} data-testid="fin-txn-amount" aria-invalid={amtErr ? "true" : undefined}/>
             {amtErr && <div role="alert" data-testid="fin-txn-amount-error" style={{ fontSize:12, color:T.ink, background:T.gold50, border:"1px solid "+T.gold300, borderRadius:8, padding:"6px 10px", marginTop:6 }}>{amtErr}</div>}
           </div>
         </div>
@@ -1641,15 +1644,15 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
 function BudgetInput({ value, onSave }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(String(value));
+  const keep = () => { if (amountReads(val)) { onSave(val); setEditing(false); } };   // FIX-70 item 4: the box stays open, as typed, until it reads
   if (editing) {
     return (
-      <input
+      <AmountInput
         autoFocus
-        type="number"
         value={val}
         onChange={e => setVal(e.target.value)}
-        onBlur={() => { onSave(val); setEditing(false); }}
-        onKeyDown={e => { if (e.key === "Enter") { onSave(val); setEditing(false); } if (e.key === "Escape") setEditing(false); }}
+        onBlur={keep}
+        onKeyDown={e => { if (e.key === "Enter") keep(); if (e.key === "Escape") setEditing(false); }}
         style={{ ...inp, width:90, padding:"4px 8px", textAlign:"right" }}
       />
     );

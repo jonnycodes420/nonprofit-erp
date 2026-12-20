@@ -9,7 +9,9 @@ const TB = require("../../shared/numbers/thankBacklog");
 
 // The gifts behind every READY draft (or, "before", every BEFORE one): the rows behind "N drafts, $X".
 const DRAFT_ROWS = (which, orgId, since, donorId) => TB.GIFT_ROWS(orgId,
-  `SELECT unnest(t.gift_id || t.also_gift_ids) FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")}
+  // FIX-70: the gifts each letter names: the ones still waiting, never one refunded or thanked another way
+  `SELECT n.id FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")}
+     ${TB.NAMED("t", "n", "d")}
     WHERE t.org_id = ? AND ${(which === "before" ? TB.BEFORE : TB.READY)("t", "g", "d")} AND (?::text IS NULL OR t.donor_id = ?)`, [orgId, since, donorId, donorId]);
 
 module.exports = () => ({

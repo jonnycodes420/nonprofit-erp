@@ -30,8 +30,7 @@ async function skippedList(query, orgId) {
     `SELECT td.id, td.donor_id, td.gift_id, td.skipped_at, td.skipped_by_name, d.name AS donor_name,
             g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
-       JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
-       JOIN donors d ON d.erased_at IS NULL AND d.id = td.donor_id AND d.org_id = td.org_id
+       ${TB.OF_DRAFT("td", "g", "d")}
       WHERE td.org_id = ? AND ${SKIPPED("td", "g", "d")}
       ORDER BY td.skipped_at DESC LIMIT 200`, [orgId]);
   return rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
@@ -44,8 +43,7 @@ async function recentRows(query, orgId, userId) {
   const rows = await query(
     `SELECT td.id, td.skipped_at, d.name AS donor_name, g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
-       JOIN gifts g ON g.id = td.gift_id AND g.org_id = td.org_id
-       JOIN donors d ON d.erased_at IS NULL AND d.id = td.donor_id AND d.org_id = td.org_id
+       ${TB.OF_DRAFT("td", "g", "d")}
       WHERE td.org_id = ? AND td.skipped_by = ? AND td.skipped_at > NOW() - INTERVAL '${LIST_DAYS} days'
         AND ${SKIPPED("td", "g", "d")} AND COALESCE(td.sent_batch_id, '') NOT LIKE '${require("./beforeSteward").PREFIX}\\_%'   -- FIX-63: a Clear is one row of its own (beforeSteward.js); a Mark sent since undone keeps its own tag
       ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);

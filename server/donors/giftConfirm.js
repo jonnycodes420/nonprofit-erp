@@ -17,6 +17,9 @@ const { centsOf } = require("../../shared/numbers/money");
 const { toCents } = require("../money/cents");
 
 const routers = { r1: express.Router() };
+// What else runs once an amount is confirmed, registered at boot by the product that holds it. fn(deps, { orgId, giftId }).
+const listeners = new Map();
+const onConfirmed = (name, fn) => { listeners.set(name, fn); };
 
 // After PUT /gifts/:id wrote a new amount. g is the gift as it was; newCents what it is now.
 async function afterAmountEdit({ query, run }, { orgId, g, newCents, answers }) {
@@ -72,9 +75,12 @@ function mount(ctx) {
       // FIX-66: a confirmed gift starts counting in every total (countsInTotals.js), so the stored totals recompute.
       await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form" })
         .catch(e => console.error("[gift-confirm] after-change:", e.message));
+      // FIX-70 item 5: and what waited for the yes (its thank-you draft, its step, its journeys) runs now.
+      for (const [name, fn] of listeners) await Promise.resolve(fn({ query, orgToday: ctx.orgToday, orgTz: ctx.orgTz }, { orgId, giftId: g.id }))
+        .catch(e => console.error(`[gift-confirm] ${name}:`, e.message));
     }
     res.json({ id: g.id, confirmed: true, sentence: `${g.name}'s ${amount} gift is confirmed. It counts in every total and in their suggested ask from now on.` });
   }));
 }
 
-module.exports = { CHECK_STEP, routers, mount, afterAmountEdit };
+module.exports = { onConfirmed, CHECK_STEP, routers, mount, afterAmountEdit };

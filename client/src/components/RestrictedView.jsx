@@ -14,6 +14,8 @@ import { T, fmtFull } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
@@ -45,6 +47,7 @@ function SpendPanel({ grantId, isReadOnly, onChanged }) {
     .catch(e => { setD({ spend: [] }); setMsg(errorMessage(e, "The spending could not be loaded.")); });
   useEffect(() => { load(); }, [grantId]);
   const add = async () => {
+    if (!amountsOk(form.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     try {
       await apiFetch(`/grants/${grantId}/spend`, { method: "POST", body: JSON.stringify(form) });
@@ -70,7 +73,7 @@ function SpendPanel({ grantId, isReadOnly, onChanged }) {
         </div>))}
       {!isReadOnly && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          <input placeholder="Amount" inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...inp, width: 110 }} data-testid="spend-amount" />
+          <AmountInput placeholder="Amount" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...inp, width: 110 }} data-testid="spend-amount" />
           <DateInput value={form.spentOn} onChange={e => setForm({ ...form, spentOn: e.target.value })} style={inp} data-testid="spend-date" />
           <input placeholder="What it paid for" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} style={{ ...inp, flex: "1 1 160px" }} data-testid="spend-desc" />
           <button style={primaryBtn} onClick={add} data-testid="spend-save">Add spending</button>

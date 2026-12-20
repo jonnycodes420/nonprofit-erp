@@ -31,6 +31,7 @@ const lapseRule = require("../../shared/numbers/lapseRule");
 // NUMBERS-4: the first gift is shared/numbers/firstGift.js's rule.
 const FG = require("../../shared/numbers/firstGift");
 const { IMPORTED_FIRST } = FG;
+const { CONFIRMED } = require("../../shared/numbers/giftCheck");   // FIX-70: nor is one whose amount nobody has confirmed
 const { NOT_CREDIT } = require("../money/creditTypes");   // TRUTH-1: a credit row is not a gift
 
 const IMP_FIRST = IMPORTED_FIRST("d");
@@ -181,7 +182,7 @@ function statusSql(orgId, today, cuts, { donorId = null } = {}) {
           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
          -- TRUTH-1: a soft or matching credit row is recognition, never a
          -- gift: it neither keeps someone off Lapsed nor counts toward a level.
-         WHERE g.org_id = ? AND LEFT(g.date,10) <= ? AND ${NOT_CREDIT("g")}${donorId ? " AND g.donor_id = ?" : ""}
+         WHERE g.org_id = ? AND LEFT(g.date,10) <= ? AND ${NOT_CREDIT("g")} AND ${CONFIRMED("g")}${donorId ? " AND g.donor_id = ?" : ""}
          GROUP BY g.donor_id, g.org_id
         HAVING BOOL_OR(${require("../../shared/numbers/giftCount").KEPT("g")})
       ) a${U ? `

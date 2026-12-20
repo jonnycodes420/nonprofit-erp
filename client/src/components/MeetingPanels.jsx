@@ -53,6 +53,8 @@ import { taskRowOf } from "../lib/taskRow";   // FLOWS-6
 import { compareTasks } from "../../../shared/nextStep.js";   // EDIT-2: the one task order
 import { ANON_MARK } from "../../../shared/anonymousWords.js";   // SAFE-3 item 3
 import { thankState, receiptWords } from "../../../shared/thankState.js";   // FLOWS-14, THANKS-1
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 export { relDay, meetingNoun, AddToRecord, MorningBrief } from "./MorningBrief";
 
 const CHIP_EDGE = T.bg3;           // the artboards draw a hairline one shade off bg3; bg3 is the token
@@ -902,6 +904,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
   const fund = live.find(c => c.kind === "fund" && isOn(c));
   const save = async e => {
     e.preventDefault();
+    if (!amountsOk(askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setMsg("");
     try {
       await apiFetch(`/calendar/events/${meeting.id}/log`, { method: "POST", body: JSON.stringify({ note, nextStep: next.trim() || null,
@@ -970,7 +973,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
           <input data-testid="after-cares" value={cares} onChange={e => setCares(e.target.value)} style={{ ...input, textTransform: "none", letterSpacing: 0 }}/></label>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
           <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, color: T.ink3 }}>Ask made
-            <input data-testid="after-ask-amount" type="number" min="0" step="any" placeholder="Amount" value={askAmount} onChange={e => setAskAmount(e.target.value)} style={{ ...input, width: 150, textTransform: "none", letterSpacing: 0 }}/></label>
+            <AmountInput data-testid="after-ask-amount" placeholder="Amount" value={askAmount} onChange={e => setAskAmount(e.target.value)} style={{ ...input, width: 150, textTransform: "none", letterSpacing: 0 }}/></label>
           <select data-testid="after-ask-outcome" aria-label="What they said" value={askOutcome} onChange={e => setAskOutcome(e.target.value)} style={{ ...input, width: 190 }}>
             <option value="">What they said</option><option value="yes">Yes</option><option value="thinking">Thinking about it</option>
             <option value="no">No</option><option value="not_asked">No ask this time</option>

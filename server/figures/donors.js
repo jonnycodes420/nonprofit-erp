@@ -167,11 +167,11 @@ module.exports = [
               JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
               JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-             WHERE sc.org_id = ? AND sc.donor_id = ?
+             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")}
             UNION ALL
             SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), INITCAP(TRIM(g.type))
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
-             WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")}`,
+             WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")} AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")}`,
       args: [orgId, p.donor, orgId, p.donor],
       order: "date DESC NULLS LAST, id",
     }),
@@ -503,7 +503,7 @@ module.exports = [
       }
       else throw new FigureParamError("origin is page, source, stripe, quickbooks, plan or recurring.");
       w = " AND " + require("../../shared/numbers/refunds").AS_ITS_GIFT("g", w.replace(/^ AND /, ""));
-      return { sql: DONOR_GIFT_SELECT + w, args, order: "date DESC NULLS LAST, id" };
+      return { sql: DONOR_GIFT_SELECT + w + ` AND ${COUNTS_ROW("g")}`, args, order: "date DESC NULLS LAST, id" };   // FIX-70: the one counts rule
     },
   },
   // PARITY-1 Part 1b · AT A GLANCE. Each figure in the profile's glance block
@@ -659,7 +659,7 @@ module.exports = [
                      ROUND((SELECT COALESCE(SUM(v.hours), 0) FROM volunteer_shifts v WHERE v.org_id = d.org_id AND v.person_id = d.id AND ${require("../../shared/numbers/served").SERVED_LIVE("v", "d.org_id")})::numeric, 2) AS amount,
                      'Volunteer hours' AS detail
                 FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.id IN (${m.sql})
-                 AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND g.amount > 0)`,
+                 AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND ${require("../../shared/numbers/money").GIFT("g")})`,
         args: [orgId, ...m.args],
         order: "amount DESC NULLS LAST, name ASC, id",
       };

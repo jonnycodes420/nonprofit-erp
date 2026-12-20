@@ -352,7 +352,13 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
       put("milestonesThisQuarter", { key: "milestones", params: { since: qtr.start } }),
       // 0.6 — GIFTS NOT YET THANKED. A count, with a start date, and the start
       // date is what makes it honest: an imported file is history.
-      put("giftsNotYetThanked", { key: "unthanked", params: { since: start || fy.start } }),
+      (async () => {
+        const since = start || fy.start;
+        await put("giftsNotYetThanked", { key: "unthanked", params: { since } });
+        // FIX-70 item 2: what those gifts come to, the same dollars as the thank-you queue's headline and Home's card.
+        const worth = await fig({ key: "unthanked", params: { since, measure: "sum" } });
+        extra.giftsNotYetThanked.also = [{ key: "worth", label: "Waiting to be thanked, in dollars", kind: "money", value: worth.value, source: worth.source, definition: "What the gifts waiting to be thanked come to, after refunds." }];
+      })(),
       (async () => {
         // BUILD-88a A.5 — the activity report, from the ONE counter
         // (composeActivityReport reads these same sources). Monday to today in

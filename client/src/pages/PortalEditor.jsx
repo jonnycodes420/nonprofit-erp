@@ -15,6 +15,7 @@
 //     an explicit Publish; Revert restores the last published page.
 //   • Device toggle: phone and desktop, PHONE DEFAULT (donors arrive from
 //     email on a phone).
+import { amountsOk, amountReads } from "../lib/amountInput";
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense, cloneElement } from "react";
 import { WIDGETS, typesForSurface, defaultWidget } from "../../../shared/pageWidgets";
 import { apiFetch } from "../api";
@@ -59,6 +60,7 @@ import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
 import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
+import AmountInput, { CentsInput } from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 // FIX-68 item 5: the look's drawing starts with the editor, not once its first frame asks for it.
 if (typeof window !== "undefined" && /[?&]page=/.test(window.location.search)) import("./looks/LookPage").catch(() => {});
 
@@ -162,7 +164,12 @@ function overlayPreview(pv, ds, ps, widgets, orgForm = false, funds = []) {
     gp.imageUrl = img;
     gp.cover = img ? { url: img, ...(ds.imageMeta || {}) } : null;
     gp.showGoal = ds.showGoal !== false;
-    if (!gp.campaignId && ds.goalAmount !== undefined) gp.goalAmount = ds.goalAmount;
+    if (!gp.campaignId && ds.goalAmount !== undefined) {
+      gp.goalAmount = ds.goalAmount;
+      // FIX-70 item 6: raised and givers stay the server's one answer (pageProgress.js); only the goal being typed is laid over it.
+      const goal = amountOf(String(ds.goalAmount ?? ""));
+      if (gp.progress) gp.progress = { ...gp.progress, goal, pct: goal ? Math.min(100, Math.max(0, Math.round((gp.progress.raised / goal) * 1000) / 10)) : null };
+    }
     gp.design = normalizeDesign(ds.design);
     gp.form = draftForm(pv.givingPage, ds, funds, (pv.org && pv.org.name) || "");   // GIFTS-3: the draft's form, as she sets it
   }
@@ -516,7 +523,7 @@ export default function PortalEditor() {
   };
 
   const publish = async () => {
-    if (publishing) return;
+    if (publishing || !amountsOk()) return;   // FIX-70 item 4
     // FLOWS-8 (W-1112-Fundraising-35): publishing a page that can't take gifts says so first.
     const noGifts = meta && meta.takesGifts === false;
     // SAFE-2 item 1: a Draft page goes live on Publish, so it waits for Stripe; no "Publish anyway".
@@ -843,7 +850,7 @@ ${INLINE_CSS}`;
         onClose={() => setSelected(null)} />
     </RailSection>
   );
-  if (surface === "give" && ds) sections.push(...giftSections({ ds, onSet: setSetting, onSetForm: setFormSetting, errors: dsErrors, saveState: dsSave, at,
+  if (surface === "give" && ds) sections.push(...giftSections({ progress: pv && pv.givingPage && pv.givingPage.progress, ds, onSet: setSetting, onSetForm: setFormSetting, errors: dsErrors, saveState: dsSave, at,
     funds: Array.isArray(meta?.funds) && meta.funds.length ? meta.funds : funds, camps: Array.isArray(meta?.campaigns) && meta.campaigns.length ? meta.campaigns : camps,
     facts: (livePayload && livePayload.org && livePayload.org.facts) || {}, formPosition,
     onFormPosition: v => { setFormPosition(v); scheduleSave(widgets, v); },
@@ -1164,8 +1171,7 @@ function DesignRail({ ps, onSet, note }) {
       <div style={lbl}>EIN</div>
       <div data-testid="pe-ein-source" style={{ fontSize: 12.5, color: E.muted, lineHeight: 1.5, marginBottom: 8 }}>{ps.ein_line ? `${ps.ein_line}, from Settings → Tax Receipts. Change it there; the footer, receipts and statements all read it.` : "Add your EIN in Settings → Tax Receipts. The footer, receipts and statements all read it from there."}</div>
       <div style={lbl}>Minimum recurring amount ($)</div>
-      <input style={inp} inputMode="numeric" value={(Number(ps.min_recurring_cents) || 500) / 100}
-        onChange={e => onSet("min_recurring_cents", Math.round((parseFloat(e.target.value) || 5) * 100))} />
+      <CentsInput style={inp} cents={Number(ps.min_recurring_cents) || 500} refill onCents={c => { if (c > 0) onSet("min_recurring_cents", c); }} />
 
       {group("Footer")}
       <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, color: E.body, cursor: "pointer", marginTop: 8, lineHeight: 1.5 }}>
@@ -1210,6 +1216,7 @@ function AmountList({ valueDollars, onChange, min = 0, max = 8, whole = false, t
   useEffect(() => { if (key !== lastSent.current && !typingIn()) { setText((valueDollars || []).map(String)); lastSent.current = key; } }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   const push = (next) => {
     setText(next);
+    if (!next.every(amountReads)) return;   // FIX-70 item 4: the draft keeps the amounts it has until every box reads
     const nums = next.map(t => amountOf(t, whole)).filter(n => n != null).sort((x, y) => x - y);
     lastSent.current = nums.join(",");
     onChange(nums);
@@ -1228,7 +1235,7 @@ function AmountList({ valueDollars, onChange, min = 0, max = 8, whole = false, t
       {text.map((t, i) => (
         <div key={i} style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
           <span style={{ fontSize: 13, color: E.muted }}>$</span>
-          <input style={{ ...inp, width: 110 }} inputMode="decimal" value={t} aria-label={`Amount ${i + 1}`}
+          <AmountInput style={{ ...inp, width: 110 }} value={t} aria-label={`Amount ${i + 1}`}
             onChange={e => push(text.map((x, j) => j === i ? e.target.value : x))} onBlur={tidy} />
           {text.length > min && <button type="button" onClick={() => push(text.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: E.muted, fontSize: 12, cursor: "pointer" }}>Remove</button>}
         </div>
@@ -1252,7 +1259,7 @@ function typedDesign(raw, norm) {
   if (r.lookWords && typeof r.lookWords === "object") for (const k of Object.keys(r.lookWords)) lookWords[k] = str(r.lookWords[k], lookWords[k]);
   return { ...norm, impact, lookWords, privacyUrl: str(r.privacyUrl, norm.privacyUrl), phone: str(r.phone, norm.phone) };
 }
-function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, facts = {}, at, formPosition, onFormPosition, coverSection }) {
+function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, saveState, facts = {}, at, formPosition, onFormPosition, coverSection }) {
   const f = ds.form || {};
   // GIVE-3 — the page's design, one field at a time onto the draft.
   // INPUT-1 item 2: the boxes show what she TYPED. normalizeDesign squeezes and trims every line,
@@ -1378,11 +1385,13 @@ function giftSections({ ds, onSet, onSetForm, errors, funds, camps, saveState, f
       {ds.showGoal !== false && !ds.campaignId && (
         <>
           <div style={lbl}>Goal ($)</div>
-          <input style={inp} inputMode="decimal" value={ds.goalAmount == null ? "" : ds.goalAmount}
-            onChange={e => { const v = e.target.value.replace(/[^0-9.]/g, ""); onSet("goalAmount", v === "" ? null : Number(v)); }} />
+          <AmountInput style={inp} hold value={ds.goalAmount == null ? "" : ds.goalAmount}
+            onChange={e => { const v = e.target.value; onSet("goalAmount", v === "" ? null : Number(v)); }} />
         </>
       )}
       {ds.showGoal !== false && ds.campaignId && <div style={{ fontSize: 11.5, color: E.muted, marginTop: 6 }}>The bar shows the campaign's own goal and what it has raised.</div>}
+      {/* FIX-70 item 6: the goal, raised and givers the public page and Fundraising show, from the same computation. */}
+      {progress && <div data-testid="details-progress" style={{ fontSize: 12, color: E.ink, marginTop: 8, lineHeight: 1.5 }}>{progress.words}{!progress.goal && ds.showGoal !== false ? " With no goal, the page shows no goal bar." : ""}</div>}
       <FieldError errors={errors} prefix="goal" />
     </RailSection>,
     <RailSection key="trust" id="trust" title="Trust panel" focus={at("trust")} defaultOpen={false}>

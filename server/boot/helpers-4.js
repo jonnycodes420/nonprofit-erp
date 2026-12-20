@@ -818,7 +818,7 @@ async function composeWeekInReview(orgId, win, officerId = null) {
   const gifts = await query(
     `SELECT g.amount, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name FROM gifts g
      JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-     WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? ${dFilter}
+     WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/money").MONEY("g")} AND g.date >= ? AND g.date <= ? ${dFilter}
      ORDER BY g.amount DESC`, [orgId, start, end, ...dParam]);
   const asks = await query(
     `SELECT o.name AS opp_name, o.target_amount, o.officer_name, d.name AS donor_name, d.id AS donor_id FROM opportunities o

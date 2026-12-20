@@ -43,7 +43,9 @@ const { query, run, wrap, requireAuth, requireAdmin, checkWriteAccess, actor, pu
 const readers = () => (typeof ctx.publicPagesReaders === "function" ? ctx.publicPagesReaders() : {});
 const app = routers.r1;
 const FS = () => require("../figures");
+const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6
 const GPE = require("./givingPageEdit");
+const cents = require("../money/cents");
 const PC = require("./pageCards");   // FIX-68
 
 async function figureOf(orgId, source, label, measure, sentence) {
@@ -63,16 +65,17 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK: whether a page has ended is the org's own day
   const pages = await query(
     `SELECT gp.id, gp.slug, gp.title, gp.status, gp.page_kind, gp.p2p_enabled, gp.story, gp.draft_settings, ${SPH.THUMB_COLS("gp")}, gp.design,
-            gp.updated_at, gp.campaign_id, gp.fund_id, to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on, gp.created_by_name,
+            gp.updated_at, gp.campaign_id, gp.goal_amount, gp.show_goal, gp.fund_id, to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on, gp.created_by_name,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.giving_page_id = gp.id AND pf.org_id = gp.org_id AND pf.status = 'active') AS fundraisers
        FROM giving_pages gp
       WHERE gp.org_id = ? AND gp.status <> 'archived'
       ORDER BY gp.created_at DESC LIMIT 500`, [orgId]);
   const R = readers();
-  const [thanks, funds, campaigns] = await Promise.all([
+  const [thanks, funds, campaigns, progress] = await Promise.all([
     R.thankYou ? R.thankYou(orgId).catch(() => ({})) : {},
     PF.fundNames(orgId),
     R.campaignNames ? R.campaignNames(orgId).catch(() => ({})) : {},
+    PROG.progressFor(query, orgId, pages.filter(p => (p.page_kind || "give") === "give")),   // FIX-70 item 6: what each page's bar says
   ]);
   for (const r of pages) { r.fund_name = r.fund_id ? funds[String(r.fund_id)] || null : null; r.campaign_name = r.campaign_id ? campaigns[r.campaign_id] || null : null; }
   const offThanks = k => thanks[k] || { on: false, templateId: null, starterKey: null, label: "Thank-you email: off" };
@@ -103,9 +106,12 @@ app.get("/public-pages", requireAuth, wrap(async (req, res) => {
         note: status === "draft" ? "Not published yet" : status === "waiting" ? st.why : "Your active members, across every level" });
     } else {
       const path = `/give/${slug}/${encodeURIComponent(r.slug)}`;
-      const linked = r.campaign_name ? `Counts toward ${r.campaign_name}` : r.fund_name ? `Gifts go to ${r.fund_name}` : "";
+      // FIX-70 item 6: the figure is what came through this page; the note says what its public bar shows, goal and all.
+      const pr = progress.get(String(r.id)), usd = v => cents.formatCentsPlain(cents.storedCentsOr0(v));
+      const linked = [pr.basis === "campaign" ? `Counts toward ${pr.campaignName}` : r.fund_name ? `Gifts go to ${r.fund_name}` : "",
+        pr.showBar ? `its bar shows ${usd(pr.raised)} of ${usd(pr.goal)}` : ""].filter(Boolean).join(" · ").replace(/^its/, "Its");
       Object.assign(base, { preview: path, link: site + path,
-        figure: await figureOf(orgId, { key: "page-raised", params: { gpage: r.id } }, "raised", "money"),
+        figure: await figureOf(orgId, { key: "page-raised", params: { gpage: r.id } }, pr.basis === "campaign" ? "raised through this page" : "raised", "money"),
         note: [status === "draft" ? (orgTakesGifts(org) ? "Not published yet" : "Connect payments to go live") : status === "waiting" ? st.why : linked,
                kind === "p2p" ? `${r.fundraisers} ${r.fundraisers === 1 ? "fundraiser" : "fundraisers"}` : "",
                r.created_by_name && r.status === "draft" ? `Made by ${r.created_by_name}` : ""].filter(Boolean).join(" · ") });
@@ -223,7 +229,7 @@ app.get("/public-pages/templates", requireAuth, wrap(async (req, res) => {
   let sample = null;
   if (orgRow) {
     const pages = await query(gpPageSql("gp.org_id = ? AND COALESCE(gp.page_kind,'give') = 'give' AND gp.status <> 'archived'") + " ORDER BY (gp.p2p_enabled IS NOT TRUE) DESC, (COALESCE(gp.image_meta->>'stock','') <> 'true' AND COALESCE(gp.image_url,'') <> '') DESC, (gp.status = 'active') DESC, raised_amount DESC, gp.created_at DESC LIMIT 1", [orgId]);
-    const page = pages[0] || { id: null, slug: "", title: `Give to ${orgRow.name}`, story: orgRow.mission || "", image_url: "", design: {}, goal_amount: null, raised_amount: 0, page_donors: 0, show_goal: false, form_config: null };
+    const page = pages[0] || { id: null, slug: "", title: `Give to ${orgRow.name}`, story: orgRow.mission || "", image_url: "", design: {}, goal_amount: null, raised_amount: 0, show_goal: false, form_config: null };
     sample = await givingPagePublicPayload(orgRow, page, {}, { editing: true });
     // Every look is drawn with a full set of photos: the page's, then its library's,
     // then Steward's from the org's mission group (named, never stored, on a GET).

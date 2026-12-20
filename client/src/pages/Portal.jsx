@@ -20,6 +20,8 @@ import { PageRenderer } from "../components/PortalWidgets";
 import PortalBanner, { PORTAL_HEADER_RATIO, PORTAL_CAMPAIGN_HERO_RATIO, PORTAL_IMPACT_PHOTO_RATIO, bannerImgStyle, bannerSrcSet } from "../components/PortalBanner";
 import { portalScaleVars } from "../lib/portalScale";
 import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -399,8 +401,9 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
         <div style={{ marginTop: 12 }}>
           <div style={S.label}>New amount (per {sub.interval === "year" ? "year" : "month"})</div>
           <div style={{ display: "flex", gap: 8 }}>
-            <input style={{ ...S.input, maxWidth: 140 }} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder={`${sub.amount}`} />
+            <AmountInput style={{ ...S.input, maxWidth: 140 }} value={amount} onChange={e => setAmount(e.target.value)} placeholder={`${sub.amount}`} />
             <button style={S.btn} disabled={busy} onClick={() => {
+              if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
               const dollars = parseFloat(String(amount).replace(/[$,]/g, ""));
               if (!isFinite(dollars) || dollars <= 0) { setErr("Enter a valid amount."); return; }
               act("amount", { amountCents: Math.round(dollars * 100) });

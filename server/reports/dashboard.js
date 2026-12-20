@@ -768,7 +768,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
       FROM gifts g
       JOIN donors d ON d.id = g.donor_id AND g.org_id = d.org_id   -- SCALE-2: the tenant rule, as above
       WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
-        AND g.amount >= 250
+        AND g.amount >= 250 AND ${require("../../shared/numbers/money").GIFT("g")}
         AND (g.acknowledgement_sent = false OR g.acknowledgement_sent IS NULL)   -- ACK-READ-OK: the tax-receipt bucket reads the IRS mark itself
         AND (g.is_sample IS NOT TRUE)
         AND d.deceased IS NOT TRUE
@@ -803,7 +803,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT md.id AS draft_id, md.donor_id, md.subject, md.created_at, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
-    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' ${scopeClause}
+    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND ${require("../../shared/numbers/oneDraft").LISTED("md", "milestone_drafts")} ${scopeClause}
     ORDER BY md.created_at DESC
     LIMIT 5
   `, [orgId, ...scopeParams]),
@@ -812,7 +812,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     SELECT md.id AS draft_id, md.donor_id, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
-    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND md.milestone_key = 'at_risk' ${scopeClause}
+    WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND md.milestone_key = 'at_risk' AND ${require("../../shared/numbers/oneDraft").LISTED("md", "milestone_drafts")} ${scopeClause}
     ORDER BY md.created_at DESC
     LIMIT 10
   `, [orgId, ...scopeParams]),

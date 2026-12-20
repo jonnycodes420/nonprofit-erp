@@ -780,7 +780,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
        WHERE c.org_id = ?
          AND (c.donor_description IS NOT NULL OR c.donor_story IS NOT NULL OR c.hero_image_url IS NOT NULL)
          AND EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = c.org_id AND g.donor_id = ANY(?)
-                     AND (g.campaign_id = c.id OR g.campaign = c.name)
+                     AND (g.campaign_id = c.id OR g.campaign = c.name) AND ${require("../../shared/numbers/money").GIFT("g")}
                      AND g.date >= ?)
        ORDER BY c.created_at DESC LIMIT 6`,
       [org.id, donorIds, orgTime.addDays(_portalToday, -730)]),   // ORG_TZ_SEAM_OK
@@ -790,7 +790,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     query(
       `SELECT g.amount, g.date, COALESCE(c.donor_facing_name, c.name) AS campaign_name, c.donor_description
        FROM gifts g JOIN campaigns c ON c.org_id = g.org_id AND (g.campaign_id = c.id OR g.campaign = c.name)
-       WHERE g.org_id = ? AND g.donor_id = ANY(?) AND c.donor_description IS NOT NULL
+       WHERE g.org_id = ? AND g.donor_id = ANY(?) AND c.donor_description IS NOT NULL AND ${require("../../shared/numbers/money").GIFT("g")}
          AND g.date >= ?
        ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 1`,
       [org.id, donorIds, orgTime.addDays(_portalToday, -30)]),    // ORG_TZ_SEAM_OK

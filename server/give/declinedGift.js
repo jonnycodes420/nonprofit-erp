@@ -142,7 +142,7 @@ async function recordDeclinedAttempt(event, deps = {}) {
         [planId, org.id, person.id, `declined_${pi.id}`, pi.customer || null, amount, interval, md.fund_id || null]);
     }
     await SIG.together(async () => { await run(`UPDATE gift_starts SET declined_at=NOW(), decline_reason=?, decline_count=1, decline_event_id=?, payment_intent_id=?,
-                                      donor_id=?, declined_plan_id=? WHERE id=?`,
+                                      donor_id=?, declined_plan_id=?, closed_at = CASE WHEN closed_gift_id IS NULL THEN NULL ELSE closed_at END WHERE id=?`,
       [reason, event.id, pi.id, person.id, planId, start.id]);
       await SIG.tell(org.id, "recurring.failed", start.id, ACTOR, { key: event.id }); });   // Stripe telling it again is the same one
 
@@ -189,6 +189,12 @@ async function gaveAfterDecline(event) {
     const [org] = await query("SELECT id FROM orgs WHERE stripe_account_id=?", [event.account]);
     if (!org) return { changed: 0 };
     const orgId = org.id;
+    // FIX-70 item 6: the donor finished this very checkout, so its start leaves "Started, not finished" now, whatever
+    // address they paid with. closed_gift_id stays empty until the gift is written (handlers/giftStarts.js).
+    await run(`UPDATE gift_starts s SET closed_at = NOW(), closed_reason = 'gave',
+                      payment_intent_id = COALESCE(s.payment_intent_id, CASE WHEN EXISTS (SELECT 1 FROM gift_starts o WHERE o.org_id = s.org_id AND o.payment_intent_id = ?) THEN NULL ELSE ? END)
+                WHERE s.org_id = ? AND s.closed_at IS NULL AND (s.checkout_session_id = ? OR s.payment_intent_id = ?)`,
+      [paymentIntentId, paymentIntentId, orgId, sessionId || "", paymentIntentId || ""]);
     const starts = await query(
       `UPDATE gift_starts SET gave_after_decline_at = NOW()
         WHERE org_id=? AND declined_at IS NOT NULL AND gave_after_decline_at IS NULL

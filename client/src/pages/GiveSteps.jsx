@@ -34,6 +34,8 @@ import { upsellFor, upsellSentence, utmFrom } from "../../../shared/formConfig.j
 // are the audited public set). No raw hex here — the palette census RATCHETS DOWN
 // and it caught eleven literals in the first cut of this file.
 import { T } from "./publicTheme";
+import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { typedCents } from "../lib/amountInput";
 import { useFeeBox } from "../lib/feeBox";
 
 // A refusal on this page is BRASS, never red. Nothing a donor typed is
@@ -172,7 +174,7 @@ export default function GiveSteps({
     countFormEvent(apiBase, formId, "view", spec.variant);
   }, [apiBase, formId, spec.variant]);
 
-  const chosenCents = isCustom ? Math.round((parseFloat(customAmt) || 0) * 100) : (amountCents || 0);
+  const chosenCents = isCustom ? (typedCents(customAmt) || 0) : (amountCents || 0);
   const feeCents = chosenCents >= 100 && typeof grossUpCents === "function" ? grossUpCents(chosenCents) - chosenCents : 0;
   const showCoverFees = coverFeesEnabled && chosenCents >= 100;
   const chargedCents = showCoverFees && coverFees ? chosenCents + feeCents : chosenCents;
@@ -398,8 +400,8 @@ export default function GiveSteps({
               {isCustom ? (
                 <label style={{ display: "block" }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>Your amount</span>
-                  <input className="give-custom" inputMode="decimal" value={customAmt}
-                    onChange={e => { choseRef.current = true; setCustomAmt(e.target.value.replace(/[^0-9.]/g, "")); }}
+                  <AmountInput className="give-custom" value={customAmt}
+                    onChange={e => { choseRef.current = true; setCustomAmt(e.target.value); }}
                     placeholder="0.00" style={{ ...inp, marginTop: 4 }} />
                 </label>
               ) : null}

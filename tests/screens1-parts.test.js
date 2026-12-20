@@ -44,6 +44,7 @@ const PAGE = "http://screens1-parts.test", FAKE_API = "http://127.0.0.1:9";
 const FAKE = {
   "/legal/dpa": { published: true },
   // YEAREND-1: one thing missing, so Home's card draws its sentence and its link
+  "/receipts/year-end/runs/yer_1/statements": { total: 41, rows: [{ receiptId: "r1", name: "Fiona Faketon", cents: 25000, deductibleCents: 25000 }] },
   "/receipts/year-end/ready": { year: 2026, today: "2026-12-15", years: [2026, 2025], inSeason: true, receiptsOn: true, missing: [{ key: "ein", label: "EIN", focus: "ein", why: "It is on every statement." }], signatureMissing: false, people: 41, statements: 41, households: 0, noEmail: 3, noPost: 0, lastRun: null },
   "/settings/giving-levels": { midCents: 100000, majorCents: 500000 },
   // WALKB-2: one pending invite under Team

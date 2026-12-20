@@ -15,6 +15,8 @@ import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates 
 import { offerUndo } from "./EditHistory";
 import EventField from "./gifts/EventField";   // GIFTS-1: the event a check was given at
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const KIND_LABEL = {
   check: "check", pledge: "pledge", daf_grant: "donor-advised fund grant", matching_gift: "matching gift",
@@ -210,6 +212,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
     : "Confirm";
 
   const confirm = async () => {
+    if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setErr("");
     const body = { kind: card.kind, amountCents: cents, date, fundId: fundId || null };
     if (eventId && card.kind !== "pledge" && card.kind !== "matching_gift") body.eventId = eventId;
@@ -282,7 +285,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
             {isMoney && (
               <Field title="Amount">
-                <input style={{ ...input, ...(amountBlank ? attention : {}) }} inputMode="decimal" placeholder="0.00" value={amount}
+                <AmountInput style={{ ...input, ...(amountBlank ? attention : {}) }} placeholder="0.00" value={amount}
                   data-testid="capture-amount" disabled={isReadOnly} onChange={e => setAmount(e.target.value)} />
               </Field>
             )}

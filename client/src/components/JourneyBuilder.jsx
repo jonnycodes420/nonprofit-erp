@@ -1,3 +1,4 @@
+import { amountsOk } from "../lib/amountInput";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { T, Modal } from "./shared";
@@ -12,6 +13,7 @@ import { JourneyBatches } from "./BulkJourney";   // DATES-1: undo a batch from 
 import { OlderTemplateNote } from "./OlderTemplateNote";   // POLISH-9
 import { JourneyPriorityField } from "./JourneyPriorityField";   // POLISH-15
 import { ReadyJourneys, TurnOnControl } from "./JourneyReady";   // JOURNEYS-5
+import { CentsInput } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // ── FIX-5 · JOURNEYS: YOURS, AND PREMIUM ──────────────────────────────────
 //
@@ -311,11 +313,10 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
             <span style={LBL}>A big gift for us is</span>
             <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
               <span style={{ fontSize: 14, color: T.ink3 }}>$</span>
-              <input data-testid={tid + "-amount"} type="number" min="1" step="1" style={INP}
-                value={value.amountCents ? Math.round(value.amountCents / 100) : ""}
-                onChange={e => {
-                  const d = parseInt(e.target.value, 10);
-                  onChange({ amountCents: Number.isInteger(d) && d > 0 ? d * 100 : null });
+              <CentsInput data-testid={tid + "-amount"} style={INP}
+                cents={value.amountCents}
+                onCents={c => {
+                  onChange({ amountCents: c > 0 ? c : null });
                 }} />
             </div>
             {amountSuggestion && (
@@ -354,11 +355,10 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
           {trigger.gift && !trigger.needsAmount && (
             <label style={{ display: "block" }}>
               <span style={LBL}>Only gifts of at least</span>
-              <input data-testid={tid + "-min-amount"} type="number" min="0" step="1" placeholder="$ (optional)" style={INP}
-                value={value.amountCents ? Math.round(value.amountCents / 100) : ""}
-                onChange={e => {
-                  const d = parseInt(e.target.value, 10);
-                  onChange({ amountCents: Number.isInteger(d) && d > 0 ? d * 100 : null });
+              <CentsInput data-testid={tid + "-min-amount"} placeholder="$ (optional)" style={INP}
+                cents={value.amountCents}
+                onCents={c => {
+                  onChange({ amountCents: c > 0 ? c : null });
                 }} />
             </label>
           )}
@@ -476,23 +476,21 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
           </label>
           <label style={{ display: "block" }}>
             <span style={LBL}>Largest gift at least</span>
-            <input data-testid={tid + "-cond-gift-min"} type="number" min="0" step="1" placeholder="$" style={INP}
-              value={gift.minCents ? Math.round(gift.minCents / 100) : ""}
-              onChange={e => {
-                const d = parseInt(e.target.value, 10);
+            <CentsInput data-testid={tid + "-cond-gift-min"} placeholder="$" style={INP}
+              cents={gift.minCents}
+              onCents={c => {
                 const next = { ...gift };
-                if (Number.isInteger(d) && d > 0) next.minCents = d * 100; else delete next.minCents;
+                if (c > 0) next.minCents = c; else delete next.minCents;
                 setAud("giftSize", Object.keys(next).length ? next : undefined);
               }} />
           </label>
           <label style={{ display: "block" }}>
             <span style={LBL}>Largest gift at most</span>
-            <input data-testid={tid + "-cond-gift-max"} type="number" min="0" step="1" placeholder="$" style={INP}
-              value={gift.maxCents ? Math.round(gift.maxCents / 100) : ""}
-              onChange={e => {
-                const d = parseInt(e.target.value, 10);
+            <CentsInput data-testid={tid + "-cond-gift-max"} placeholder="$" style={INP}
+              cents={gift.maxCents}
+              onCents={c => {
                 const next = { ...gift };
-                if (Number.isInteger(d) && d > 0) next.maxCents = d * 100; else delete next.maxCents;
+                if (c > 0) next.maxCents = c; else delete next.maxCents;
                 setAud("giftSize", Object.keys(next).length ? next : undefined);
               }} />
           </label>
@@ -730,6 +728,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
   }
 
   async function save(retimeExisting = false) {
+    if (!amountsOk()) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!current || !draft || !meta) return;
     setSaving(true); setErr("");
     try {
@@ -751,6 +750,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
   // Saving an ON journey shows who it reaches first. An OFF one reaches
   // nobody, so it saves straight away rather than asking about nothing.
   async function askThenSave() {
+    if (!amountsOk()) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!current) return;
     if (!current.enabled) return save(false);
     try { setAffects(await apiFetch(`/journeys/${current.id}/affects`)); }
@@ -781,6 +781,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
   }
 
   async function createJourney(body) {
+    if (!amountsOk()) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     try {
       const made = await apiFetch("/journeys", { method: "POST", body: JSON.stringify(body) });
@@ -1355,23 +1356,21 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
               </label>
               <label style={{ display: "block" }}>
                 <span style={LBL}>Largest gift at least</span>
-                <input data-testid="jb-aud-gift-min" type="number" min="0" step="1" disabled={counting}
-                  value={audience.giftSize?.minCents ? Math.round(audience.giftSize.minCents / 100) : ""}
-                  onChange={e => {
-                    const d = parseInt(e.target.value, 10);
+                <CentsInput data-testid="jb-aud-gift-min" disabled={counting}
+                  cents={audience.giftSize?.minCents}
+                  onCents={c => {
                     const next = { ...(audience.giftSize || {}) };
-                    if (Number.isInteger(d) && d > 0) next.minCents = d * 100; else delete next.minCents;
+                    if (c > 0) next.minCents = c; else delete next.minCents;
                     setFilter("giftSize", Object.keys(next).length ? next : undefined);
                   }} placeholder="$" style={INP} />
               </label>
               <label style={{ display: "block" }}>
                 <span style={LBL}>Largest gift at most</span>
-                <input data-testid="jb-aud-gift-max" type="number" min="0" step="1" disabled={counting}
-                  value={audience.giftSize?.maxCents ? Math.round(audience.giftSize.maxCents / 100) : ""}
-                  onChange={e => {
-                    const d = parseInt(e.target.value, 10);
+                <CentsInput data-testid="jb-aud-gift-max" disabled={counting}
+                  cents={audience.giftSize?.maxCents}
+                  onCents={c => {
                     const next = { ...(audience.giftSize || {}) };
-                    if (Number.isInteger(d) && d > 0) next.maxCents = d * 100; else delete next.maxCents;
+                    if (c > 0) next.maxCents = c; else delete next.maxCents;
                     setFilter("giftSize", Object.keys(next).length ? next : undefined);
                   }} placeholder="$" style={INP} />
               </label>

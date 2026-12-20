@@ -524,7 +524,7 @@ const EVENT_ROW_SQL = {
   // these three counts them: First-time givers said 63 with a deleted giver in it.
   raised: `SELECT g.id, g.amount::float AS amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name
              FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
-            WHERE g.org_id=? AND g.event_id=?
+            WHERE g.org_id=? AND g.event_id=? AND ${require("../../shared/numbers/money").MONEY("g")}
             ORDER BY g.amount DESC`,
   // EVENTS-3: First-time givers and Sponsors are figure sources now
   // (event-first-time, event-sponsors); this is their one SQL.
@@ -641,8 +641,8 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
   for (const sp of sponsors) {
     if (!sp.donor_id) continue;
     const [g] = await query(
-      `SELECT id, amount, date FROM gifts WHERE org_id=? AND event_id=? AND donor_id=?
-        ORDER BY amount DESC LIMIT 1`, [orgId, event.id, sp.donor_id]);
+      `SELECT g.id, g.amount, g.date FROM gifts g WHERE g.org_id=? AND g.event_id=? AND g.donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
+        ORDER BY g.amount DESC LIMIT 1`, [orgId, event.id, sp.donor_id]);
     // A sponsor who has only PLEDGED has no gift to thank them for yet, and
     // thanking somebody for money that has not arrived is the one mistake a
     // sponsor notices.

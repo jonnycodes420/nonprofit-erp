@@ -15,6 +15,7 @@
 const { toDollars } = require("../money/cents");
 const PLAN = require("./statementPlan");
 const OUT = require("./statementOut");
+const { FACTS } = require("./statementFacts");
 
 // What a statement says, without the parts that differ every time it is made. `look` counts the logo and colours too:
 // one that has not gone out yet is made again when the brand changed; one the donor is holding is not.
@@ -103,15 +104,14 @@ function make(ctx) {
   async function standing(orgId, entry, year, swap) {
     const ids = entry.people.map(p => p.id);
     // A statement a family asked for with someone who has died on it is theirs: a run's own paper for the survivor doesn't replace it.
-    return query(
-      `SELECT id, receipt_number, type, snapshot, sent_at, mailed_at, sent_to, replaces_id, created_at FROM receipts
-        WHERE org_id = ? AND tax_year = ? AND voided_at IS NULL AND (
-          ${entry.household ? "(type = 'household_year_end' AND household_id = ?)" : "(type = 'year_end' AND donor_id = ?)"}
-          ${swap ? (entry.household ? "OR (type = 'year_end' AND donor_id = ANY(?::text[]))"
-            : "OR (type = 'household_year_end' AND (donor_id = ANY(?::text[]) OR snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[?::text]))"
-              + " AND NOT EXISTS (SELECT 1 FROM donors dd WHERE dd.org_id = receipts.org_id AND dd.deceased AND receipts.snapshot::jsonb -> 'memberIds' @> to_jsonb(ARRAY[dd.id])))") : ""})
-        ORDER BY created_at DESC`,
-      [orgId, year, entry.household ? entry.household.id : ids[0], ...(swap ? (entry.household ? [ids] : [ids, ids[0]]) : [])]);
+    // FIX-70: each half by its own index. Asked as one OR, every statement made read every other one of the year.
+    const COLS = "SELECT r.id, r.receipt_number, r.type, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
+    const own = `${COLS} AND r.type = 'year_end' AND r.donor_id = ANY(?::text[])`, house = `${COLS} AND r.type = 'household_year_end'`;
+    const rows = entry.household
+      ? [...await query(`${house} AND r.household_id = ?`, [orgId, year, entry.household.id]), ...(swap ? await query(own, [orgId, year, ids]) : [])]
+      : [...await query(own, [orgId, year, [ids[0]]]), ...(swap ? await query(`${house} AND (r.donor_id = ANY(?::text[]) OR ${FACTS("r")} -> 'memberIds' @> to_jsonb(ARRAY[?::text]))
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${FACTS("r")} -> 'memberIds') m JOIN donors dd ON dd.id = m AND dd.org_id = r.org_id WHERE dd.deceased)`, [orgId, year, ids, ids[0]]) : [])];
+    return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
   }
   // The last statement before this one that reached the donor: the one before it, or one further back.
   async function lastGone(orgId, r) {

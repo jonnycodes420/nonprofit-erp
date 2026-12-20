@@ -319,7 +319,7 @@ async function agentReadGifts(orgId, win, ids = null) {
     `SELECT g.id, g.donor_id, g.amount, g.date, d.name AS donor_name, d.deceased, d.do_not_contact, d.is_sample
        FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND COALESCE(g.is_sample, false) = false
-        AND g.amount > 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
+        AND ${require("../shared/numbers/money").GIFT("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?
         AND (?::text[] IS NULL OR g.donor_id = ANY(?::text[]))
       ORDER BY LEFT(g.date, 10), g.id
       LIMIT 1000`, [orgId, win.from, win.to, only, only]);
@@ -1088,13 +1088,13 @@ async function agentObjects(orgId, ids, today) {
     safe(query(`SELECT id, donor_id, amount, due_date, status FROM pledges WHERE org_id = ? AND donor_id = ANY(?::text[]) AND status = 'open'
                  ORDER BY due_date NULLS LAST LIMIT 2000`, [orgId, only])),
     safe(query(`SELECT g.id, g.donor_id, g.amount, LEFT(g.date,10) AS date, c.name AS campaign FROM gifts g JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
-                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND COALESCE(g.is_sample, false) = false
+                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
                  ORDER BY LEFT(g.date,10) DESC LIMIT 3000`, [orgId, only])),
     safe(query(`SELECT g.id, g.donor_id, g.amount, LEFT(g.date,10) AS date, p.title AS page FROM gifts g JOIN giving_pages p ON p.id = g.giving_page_id AND p.org_id = g.org_id
-                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND COALESCE(g.is_sample, false) = false
+                 WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
                  ORDER BY LEFT(g.date,10) DESC LIMIT 3000`, [orgId, only])),
     safe(query(`SELECT f.id, f.person_id AS donor_id, f.status, f.personal_goal_amount, p.title AS page,
-                       (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND x.amount > 0) AS raised
+                       (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
                   FROM peer_fundraisers f JOIN giving_pages p ON p.id = f.giving_page_id AND p.org_id = f.org_id
                  WHERE f.org_id = ? AND f.person_id = ANY(?::text[]) AND COALESCE(f.status,'') NOT IN ('rejected','removed') LIMIT 2000`, [orgId, only])),
     safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, ai.paid_at, au.title AS auction
@@ -1196,7 +1196,7 @@ async function agentDraftGifts(orgId, A, text, today, people) {
   if (win) return (await agentReadGifts(orgId, win, ids)).filter(g => !g.deceased && !g.do_not_contact && !g.is_sample);
   return query(
     `SELECT DISTINCT ON (g.donor_id) g.id, g.donor_id, g.amount, g.date
-       FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND COALESCE(g.is_sample, false) = false
+       FROM gifts g WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${require("../shared/numbers/money").GIFT("g")} AND COALESCE(g.is_sample, false) = false
       ORDER BY g.donor_id, LEFT(g.date, 10) DESC, g.id`, [orgId, ids]);
 }
 // AGENT-3: an email template's words as plain text, for a draft to start
@@ -2570,11 +2570,10 @@ async function approveWaitingItem(req, kind, id) {
       [intId, orgId, d.donor_id, "stewardship", "Thank-you sent.", today, who.id, actorName, d.gift_id,
        JSON.stringify({ via: "approval_queue", draftId: d.id })]);
     await run("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=?", [d.id, orgId]);
-    await GSIG.thanked(orgId, d.gift_id, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id=? AND org_id=?", [d.gift_id, orgId]));
-    await query(
-      `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-        WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND next_step_type IN ('thank','thank_you_note') RETURNING id`,
-      [intId, orgId, d.donor_id]);
+    // FIX-70: every gift the letter names is thanked (it thanked only the first), and its task and step close (giftCloses.js)
+    const named = await TH_RULE.namedOf(query, orgId, d);
+    await GSIG.thanked(orgId, named, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [named, orgId]),
+      { interactionId: intId });
     return { status: 200, body: { ok: true, sentence: "Marked as sent, and logged on their record in your name." } };
   }
 
@@ -2621,8 +2620,7 @@ async function approveWaitingItem(req, kind, id) {
         `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                           acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                           acknowledged_via=COALESCE(acknowledged_via, 'email')
-          WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]));
-      await run("UPDATE thank_you_drafts SET sent_at=COALESCE(sent_at, NOW()) WHERE org_id=? AND (gift_id = ANY(?) OR also_gift_ids && ?::text[]) AND sent_at IS NULL AND skipped_at IS NULL", [orgId, giftIds, giftIds]).catch(() => {});
+          WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]), { keepThread: d.thread_id, drafts: true });   // FIX-70: its own step closes below, with the line
     }
     const line = await TLa.timelineLine({ orgId, donorId: d.donor_id, actorId: who.id, actorName, date: today, key: `agent_draft_approved:${d.id}`,
       note: `${d.purpose === "thank_you" ? "Thank-you" : ((await agentShapeMod()).PURPOSE_LABEL[d.purpose] || "Note")} approved to send by ${actorName}${d.subject ? `: "${String(d.subject).slice(0, 120)}"` : ""}.`,
@@ -2688,6 +2686,7 @@ app.post("/agent/waiting/agent_draft/:id/reopen", requireAuth, checkWriteAccess,
   const marked = Array.isArray(d.marked_gift_ids) ? d.marked_gift_ids.map(String) : [];
   if (d.status === "approved" && marked.length) await run(
     `UPDATE gifts SET ${TH_RULE.UNTHANK_SET} WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [orgId, d.donor_id, marked]);   // THANKS-1: a receipt's mark stays
+  if (d.status === "approved") await GSIG.unthanked(orgId, marked, actor(req));   // FIX-70
   if (d.approved_line_id) await run("DELETE FROM interactions WHERE id=? AND org_id=?", [d.approved_line_id, orgId]);
   const PL = (await agentShapeMod()).PURPOSE_LABEL;
   const label = d.purpose === "thank_you" ? "Thank-you draft ready, review and send" : PL[d.purpose] ? `${PL[d.purpose]} draft ready, review and send` : "Draft ready, review and send";
@@ -3320,7 +3319,7 @@ app.get("/workflows", requireAuth, wrap(async (req, res) => {
     const yearAgo = orgTime.addDays(orgToday(await orgTz(req.user.orgId)), -365);   // ORG_TZ_SEAM_OK
     const pct = await query(
       `SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY amount) AS p95, COUNT(*)::int AS n
-         FROM gifts WHERE org_id = ? AND date >= ? AND amount > 0`,
+         FROM gifts WHERE org_id = ? AND date >= ? AND ${require("../shared/numbers/money").GIFT("gifts")}`,
       [req.user.orgId, yearAgo]);
     if ((pct[0]?.n || 0) >= 20 && pct[0].p95 != null) {
       suggestedThreshold = Math.round(parseFloat(pct[0].p95) / 50) * 50 || null;   // rounded to a sayable $50 step

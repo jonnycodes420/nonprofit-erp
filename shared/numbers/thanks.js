@@ -68,4 +68,18 @@ async function awaitingFor(query, orgId, donorId, since) {
 // "Thanked = No" is exactly Home's "not yet thanked", window for window.
 const THANKED_OR_AWAITING = (g = "g") => `(CASE WHEN ${THANKED(g)} THEN true WHEN ${AWAITING(g)} THEN false END)`;
 
-module.exports = { THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };
+// FIX-70 · the same rule for a product that holds gift ids and not the gifts (a draft, a task, a step).
+// SQL: any of `ids` (a text[] expression) still awaits thanks; and gift `id` was thanked after `at`.
+const ANY_AWAITING = (org, ids) => `EXISTS (SELECT 1 FROM gifts aw WHERE aw.org_id = ${org} AND aw.id = ANY(${ids}) AND ${AWAITING("aw")})`;
+const THANKED_SINCE = (org, id, at) => `EXISTS (SELECT 1 FROM gifts ts WHERE ts.org_id = ${org} AND ts.id = ${id} AND ${THANKED("ts")}
+    AND ${at} < COALESCE(ts.thanked_at, ts.acknowledgement_sent_at, NOW()))`;
+// Of these gifts, the thanked ones with their person; and, of a draft's gifts, the ones its letter names: those still
+// waiting (one thanked another way, or refunded, is not thanked again by sending it), or all of them when none is.
+const thankedOf = (query, orgId, ids) => query(`SELECT g.id, g.donor_id FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${THANKED("g")}`, [orgId, ids]);
+async function namedOf(query, orgId, draft) {
+  const all = [...new Set([draft.gift_id, ...(draft.also_gift_ids || [])].filter(Boolean))];
+  const left = (await query(`SELECT g.id FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${AWAITING("g")}`, [orgId, all])).map(r => r.id);
+  return left.length ? all.filter(id => left.includes(id)) : all;
+}
+
+module.exports = { ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };

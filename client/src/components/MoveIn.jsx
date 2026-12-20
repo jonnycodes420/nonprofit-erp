@@ -29,6 +29,8 @@ import { downloadFile, sayOnScreen } from "../lib/downloadFile";   // HOUSE-2: i
 import { T, Modal, Spin } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { countLabel } from "../../../shared/countWords.js";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // The PDF is fetched, not linked: it rides the same Authorization header as
 // every other read, so a board's copy of the proof is never a URL somebody
@@ -261,6 +263,7 @@ export function MoveReport({ importId, onClose }) {
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [importId]);
 
   const saveTyped = async () => {
+    if (!amountsOk(typedDollars)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setSavingTyped(true); setErr("");
     try {
       const cents = typedDollars === "" ? null : Math.round(Number(String(typedDollars).replace(/[$,]/g, "")) * 100);
@@ -376,8 +379,7 @@ export function MoveReport({ importId, onClose }) {
               </label>
               <label style={{ fontSize: 12, color: T.ink3 }}>
                 Total<br />
-                <input data-testid="move-typed-dollars" value={typedDollars} onChange={e => setTypedDollars(e.target.value)}
-                  inputMode="decimal" placeholder="1,204,118.22"
+                <AmountInput data-testid="move-typed-dollars" value={typedDollars} onChange={e => setTypedDollars(e.target.value)} placeholder="1,204,118.22"
                   style={{ width: 150, padding: "8px 10px", border: `1px solid ${T.bg3}`, borderRadius: 8, fontSize: 13 }} />
               </label>
               <button data-testid="move-typed-save" onClick={saveTyped}

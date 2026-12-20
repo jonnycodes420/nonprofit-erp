@@ -109,12 +109,12 @@ async function touchRows(q, orgId, today, donorId = null) {
   // money, dated by its latest gift (the page's creation when it has none yet).
   const pages = await q(
     `SELECT pf.id, pf.person_id AS donor_id, pf.name,
-            COALESCE((SELECT MAX(LEFT(g.date, 10)) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND g.amount > 0),
+            COALESCE((SELECT MAX(LEFT(g.date, 10)) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),
                      (pf.created_at AT TIME ZONE 'UTC')::date::text) AS date,
-            (SELECT COALESCE(SUM(g.amount), 0)::text FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND g.amount > 0) AS raised
+            (SELECT COALESCE(SUM(g.amount), 0)::text FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}) AS raised
        FROM peer_fundraisers pf JOIN donors d ON d.id = pf.person_id AND d.org_id = pf.org_id
       WHERE pf.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${dF}
-        AND (pf.status = 'active' OR EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND g.amount > 0))`,
+        AND (pf.status = 'active' OR EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}))`,
     [orgId, ...dA]);
   for (const r of pages) {
     if (!(r.date >= from)) continue;   // a page made "tomorrow" in UTC is today's: a negative age counts in full

@@ -8,7 +8,6 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
-const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -68,17 +67,17 @@ async function fundraiserByToken(token) {
 // EVERY TOTAL ON EVERY P2P SCREEN IS THIS SUM, over the same gift rows the
 // page's own thermometer sums. Never a stored counter: page = teams + solo
 // fundraisers + direct gifts, in cents, by construction.
-const P2P_RAISED = `COALESCE(SUM(g.amount) FILTER (WHERE g.amount > 0), 0)`;
+const P2P_RAISED = `COALESCE(SUM(g.amount) FILTER (WHERE ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}), 0)`;
 
 async function fundraiserRaisedCents(fundraiserId) {
-  const [r] = await query(`SELECT COALESCE(SUM(amount),0)::float AS t FROM gifts WHERE peer_fundraiser_id=? AND amount > 0 AND ${NOT_DELETED("gifts")}`, [fundraiserId]);
+  const [r] = await query(`SELECT COALESCE(SUM(amount),0)::float AS t FROM gifts WHERE peer_fundraiser_id=? AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}`, [fundraiserId]);
   return Math.round(Number(r?.t || 0) * 100);
 }
 async function teamRaisedCents(orgId, teamId) {
   const [r] = await query(
     `SELECT COALESCE(SUM(g.amount),0)::float AS t FROM gifts g
        JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id
-      WHERE g.org_id=? AND pf.team_id=? AND g.amount > 0`, [orgId, teamId]);
+      WHERE g.org_id=? AND pf.team_id=? AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}`, [orgId, teamId]);
   return Math.round(Number(r?.t || 0) * 100);
 }
 let app = routers.r1;
@@ -104,7 +103,7 @@ app.get("/peer-fundraisers/manage/:token", fundraiserManageLimiter, wrap(async (
   const rows = await query(
     `SELECT g.id, g.amount::float AS amount, g.date, g.show_name_to_fundraiser AS show_name, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.peer_fundraiser_id = ? AND g.amount > 0
+      WHERE g.peer_fundraiser_id = ? AND g.amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
       ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 200`, [f.id]);
   const thanked = new Set(Array.isArray(f.thanked) ? f.thanked : (() => { try { return JSON.parse(f.thanked || "[]"); } catch { return []; } })());
   const gifts = rows.map(r => ({
@@ -124,7 +123,7 @@ app.get("/peer-fundraisers/manage/:token", fundraiserManageLimiter, wrap(async (
     if (t) {
       const members = await query(
         `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug,
-                COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND amount > 0 AND ${NOT_DELETED("gifts")}), 0)::float AS raised
+                COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0)::float AS raised
            FROM peer_fundraisers pf
           WHERE pf.team_id = ? AND pf.org_id = ? AND pf.status = 'active'
           ORDER BY raised DESC, pf.name`, [t.id, f.org_id]);
@@ -218,7 +217,7 @@ app.get("/giving-pages/:id/fundraisers", requireAuth, wrap(async (req, res) => {
   if (!pageRows.length) return res.status(404).json({ error: "Not found" });
   const rows = await query(
     `SELECT pf.id, pf.giving_page_id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.image_url, pf.image_meta, pf.status, pf.created_at, pf.updated_at,
-       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
+       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf WHERE pf.giving_page_id=? AND pf.org_id=? ORDER BY raised_amount DESC, pf.created_at DESC`,
     [req.params.id, req.user.orgId]
   );
@@ -237,7 +236,7 @@ app.get("/giving-pages/:id/teams", requireAuth, wrap(async (req, res) => {
     `SELECT t.id, t.name, t.slug, t.goal_amount, t.status, t.captain_fundraiser_id,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id=t.id AND pf.status='active') AS members,
             COALESCE((SELECT SUM(g.amount) FROM gifts g JOIN peer_fundraisers pf ON pf.id=g.peer_fundraiser_id
-                       WHERE pf.team_id=t.id AND g.amount > 0), 0)::float AS raised
+                       WHERE pf.team_id=t.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}), 0)::float AS raised
        FROM p2p_teams t WHERE t.giving_page_id=? AND t.org_id=? ORDER BY raised DESC, t.name`,
     [pg.id, req.user.orgId]);
   res.json({ teams: rows.map(t => ({ ...t, raisedCents: Math.round(Number(t.raised) * 100),
@@ -323,14 +322,14 @@ app.get("/giving-pages/:id/p2p", requireAuth, wrap(async (req, res) => {
     `SELECT COALESCE(SUM(amount),0)::float AS all_gifts,
             COALESCE(SUM(amount) FILTER (WHERE peer_fundraiser_id IS NOT NULL),0)::float AS through_people,
             COALESCE(SUM(amount) FILTER (WHERE peer_fundraiser_id IS NULL),0)::float AS direct
-       FROM gifts WHERE org_id=? AND giving_page_id=? AND amount > 0`, [orgId, pg.id]);
+       FROM gifts WHERE org_id=? AND giving_page_id=? AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}`, [orgId, pg.id]);
 
   const fundraisers = await query(
     `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug, pf.status, pf.team_id, CASE WHEN ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("pf.person_id")} THEN pf.person_id END AS person_id, pf.personal_goal_amount,
             pf.email, pf.story, pf.image_url,
             t.name AS team_name,
-            COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id=pf.id AND amount > 0),0)::float AS raised,
-            COALESCE((SELECT COUNT(*) FROM gifts WHERE peer_fundraiser_id=pf.id AND amount > 0),0)::int AS gift_count
+            COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id=pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}),0)::float AS raised,
+            COALESCE((SELECT COUNT(*) FROM gifts WHERE peer_fundraiser_id=pf.id AND amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}),0)::int AS gift_count
        FROM peer_fundraisers pf LEFT JOIN p2p_teams t ON t.id=pf.team_id
       WHERE pf.giving_page_id=? AND pf.org_id=?
       ORDER BY raised DESC, pf.name`, [pg.id, orgId]);
@@ -339,7 +338,7 @@ app.get("/giving-pages/:id/p2p", requireAuth, wrap(async (req, res) => {
     `SELECT t.id, t.name, t.slug, t.status, t.goal_amount, t.captain_fundraiser_id,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id=t.id AND pf.status='active') AS members,
             COALESCE((SELECT SUM(g.amount) FROM gifts g JOIN peer_fundraisers pf ON pf.id=g.peer_fundraiser_id
-                       WHERE pf.team_id=t.id AND g.amount > 0),0)::float AS raised
+                       WHERE pf.team_id=t.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised
        FROM p2p_teams t WHERE t.giving_page_id=? AND t.org_id=? ORDER BY raised DESC, t.name`, [pg.id, orgId]);
 
   const cents = n => Math.round(Number(n || 0) * 100);
@@ -423,7 +422,7 @@ app.put("/peer-fundraisers/:id", requireAuth, requireAdmin, checkWriteAccess, wr
   if (status !== undefined) await run("UPDATE peer_fundraisers SET status=?, updated_at=NOW() WHERE id=? AND org_id=?", [status, req.params.id, req.user.orgId]);
   const updated = await query(
     `SELECT pf.id, pf.giving_page_id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.email, pf.slug, pf.personal_goal_amount, pf.story, pf.image_url, pf.image_meta, pf.status, pf.created_at, pf.updated_at,
-       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${NOT_DELETED("gifts")}), 0) AS raised_amount
+       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf WHERE pf.id=? AND pf.org_id=?`,
     [req.params.id, req.user.orgId]
   );
@@ -450,7 +449,7 @@ app.get("/peer-fundraisers/:id/gifts", requireAuth, wrap(async (req, res) => {
     `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, to_char(g.date::date,'YYYY-MM-DD') AS date,
             ROUND(g.amount::numeric, 2)::float AS amount, g.show_name_to_fundraiser, g.show_name_publicly, g.anonymous
        FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id=? AND g.peer_fundraiser_id=? AND g.amount > 0
+      WHERE g.org_id=? AND g.peer_fundraiser_id=? AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}
       ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [req.user.orgId, f.id]);
   // GIFTS-3: a gift marked Anonymous is shown to nobody by name, the fundraiser included.
   const gifts = rows.map(r => ({ id: r.id, donorId: r.donor_id, donorName: r.donor_name || "A supporter", date: r.date,

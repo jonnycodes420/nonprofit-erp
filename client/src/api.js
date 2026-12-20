@@ -180,7 +180,7 @@ const HANDED_SHARE_MS = 1500;
 // no answer any read here is holding, so they forget nothing. Home's cards
 // marked seen the moment they drew, and that threw away Home's own reads
 // still parked for it, which then went out again. A seen-write whose own read
-// is kept or re-read (/org/welcome/seen, /gift-starts/notice/seen) is NOT here.
+// is kept or re-read (/org/welcome/seen) is NOT here.
 // LOAD-1: a conversation's suggested next steps are a POST only because they
 // carry a body; the route reads the note and writes nothing. Opening a profile
 // asks for them, and that threw away the profile's own reads still parked.

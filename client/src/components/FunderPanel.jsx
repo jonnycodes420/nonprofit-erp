@@ -17,6 +17,8 @@ import { errorMessage } from "../lib/domainError";
 import { FUNDER_TYPES } from "../../../shared/grantShape";
 import { DocumentRow } from "./GrantDocuments";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
@@ -49,6 +51,7 @@ export function FunderPanel({ donorId, isReadOnly, isTeam, onOpenGrant, onMerge 
     }
   };
   const addGrant = async () => {
+    if (!amountsOk(form.amountRequested)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     try {
       await apiFetch(`/funders/${donorId}/grants`, { method: "POST", body: JSON.stringify(form) });
@@ -100,7 +103,7 @@ export function FunderPanel({ donorId, isReadOnly, isTeam, onOpenGrant, onMerge 
         {form && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <input placeholder="What it is for" value={form.program} onChange={e => setForm({ ...form, program: e.target.value })} style={{ ...inp, flex: "1 1 180px" }} data-testid="fg-program" />
-            <input placeholder="Amount asked" inputMode="decimal" value={form.amountRequested} onChange={e => setForm({ ...form, amountRequested: e.target.value })} style={{ ...inp, width: 130 }} data-testid="fg-amount" />
+            <AmountInput placeholder="Amount asked" value={form.amountRequested} onChange={e => setForm({ ...form, amountRequested: e.target.value })} style={{ ...inp, width: 130 }} data-testid="fg-amount" />
             <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} style={inp}>
               {(data.statuses || []).filter(s => s.kind === "open").map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>

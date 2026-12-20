@@ -436,6 +436,9 @@ const T = civilToday();
       hub.status === 400 && /is not an email address\./.test(hub.body.error || "") && old.status === 400, { hub, old: old.status });
   }
 
+  // §F70: FIX-70 item 3, one hours thank-you per person and none for 0 hours (tests/lib/fix70ThanksChecks.js)
+  await require("./lib/fix70ThanksChecks").hours({ ok, api, q, ORG, tok, today: civilToday(), day1: civilPlusDays(1) });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); ok("the suite ran to the end", false, e.message); await closeDb().catch(() => {}); summary(); });

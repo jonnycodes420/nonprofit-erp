@@ -11,6 +11,8 @@ import { T, interactive } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import { FunderHistoryPanel } from "./GrantReports";
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const money = c => "$" + Math.round((Number(c) || 0) / 100).toLocaleString("en-US");
@@ -77,6 +79,7 @@ function FunderDetail({ id, isReadOnly, onBack, onOpenGrant, onOpenPerson }) {
   if (!f) return <div style={{ padding: 30, color: T.ink3, fontSize: 13 }}>{msg || "Loading…"}</div>;
   const profile = x => ({ funderType: x.funderType || "", interests: x.interests || "", awardMin: x.awardMin ?? "", awardMax: x.awardMax ?? "", cycle: x.cycle || "", dueMonths: x.dueMonths || [], notes: x.notes || "" });
   const save = async () => {
+    if (!amountsOk(edit.awardMin, edit.awardMax)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setMsg("");
     const was = profile(f);
     try {
@@ -125,8 +128,8 @@ function FunderDetail({ id, isReadOnly, onBack, onOpenGrant, onOpenPerson }) {
               </select>
               <textarea aria-label="Giving interests" rows={3} placeholder="Giving interests" value={edit.interests} onChange={e => setEdit({ ...edit, interests: e.target.value })} style={{ ...inp, resize: "vertical" }} />
               <div style={{ display: "flex", gap: 8 }}>
-                <input aria-label="Smallest typical award" type="number" placeholder="From $" value={edit.awardMin} onChange={e => setEdit({ ...edit, awardMin: e.target.value })} style={{ ...inp, width: "50%" }} />
-                <input aria-label="Largest typical award" type="number" placeholder="To $" value={edit.awardMax} onChange={e => setEdit({ ...edit, awardMax: e.target.value })} style={{ ...inp, width: "50%" }} />
+                <AmountInput aria-label="Smallest typical award" placeholder="From $" value={edit.awardMin} onChange={e => setEdit({ ...edit, awardMin: e.target.value })} style={{ ...inp, width: "50%" }} />
+                <AmountInput aria-label="Largest typical award" placeholder="To $" value={edit.awardMax} onChange={e => setEdit({ ...edit, awardMax: e.target.value })} style={{ ...inp, width: "50%" }} />
               </div>
               <select aria-label="Grant cycle" value={edit.cycle} onChange={e => setEdit({ ...edit, cycle: e.target.value })} style={inp}>
                 <option value="">Cycle not set</option>{f.cycles.map(c => <option key={c} value={c}>{CYCLE_LABEL[c] || c}</option>)}

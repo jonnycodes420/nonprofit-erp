@@ -594,7 +594,7 @@ function indexOutcomes(rows, asOf) {
 
 // Facts the brief asks the org to see about itself (the first-look numbers).
 function orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated) {
-  const pos = gifts.filter(g => g.amount_cents > 0 && reviewed[g.id] !== "not_gift");
+  const pos = gifts.filter(g => g.amount_cents > 0 && reviewed[g.id] !== "not_gift" && !CHECK.isUnconfirmed(g));   // FIX-70: the one counts rule's half a loaded row can answer
   const givers = U.filter(x => x.count > 0);
   const yearSet = y => new Set(givers.filter(x => x.byYear[y] > 0).map(x => x.key));
   const y0 = +dataEnd.slice(0, 4), y1 = y0 - 1, y2 = y0 - 2;

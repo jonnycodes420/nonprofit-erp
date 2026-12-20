@@ -31,7 +31,10 @@ const SPAN_CENTS = (g = "g") => `COALESCE(SUM(ROUND(${g}.amount * 100)) FILTER (
 // zero, `rows` every money row (a refund included), `givers` the people.
 // ACCESS-3: `visible` (server/auth/portfolio.js visibleSql over "d") narrows it
 // to a portfolio user's people; omitted, it is the whole org.
-async function givingBetween(query, orgId, { from, to, today, donorId = null, visible = null }) {
+// FIX-70: `byId` finds each gift's person by id alone, then holds them to the org: the same rows and the same sum. The
+// statements review asks for it, because it opens just after an import or a big run, when the database's row counts are
+// behind and the plain join may read the whole org's people once per gift.
+async function givingBetween(query, orgId, { from, to, today, donorId = null, visible = null, byId = false }) {
   const s = capped({ from, to }, today);
   if (!s.from || !s.to || s.to < s.from) return { cents: 0, gifts: 0, rows: 0, givers: 0, from: s.from, to: s.to };
   const v = visible && visible.sql ? visible : { sql: "", args: [] };
@@ -40,7 +43,7 @@ async function givingBetween(query, orgId, { from, to, today, donorId = null, vi
   const [r] = await query(
     `SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents, COUNT(*) FILTER (WHERE ${require("./giftCount").COUNTED("g")})::int AS n,   -- FLOWS-9: giftCount.js, a gift refunded in full is not one
             COUNT(*)::int AS rows, ${GIVERS("g", "d")}::int AS givers
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id${byId ? " || ''" : ""} = g.org_id
       WHERE g.org_id = ? AND ${LIVE("d")} AND ${IN_SPAN("g")}${donorId ? " AND g.donor_id = ?" : ""}${v.sql}`, [...args, ...v.args]);
   return { cents: Number(r.cents), gifts: Number(r.n), rows: Number(r.rows), givers: Number(r.givers), from: s.from, to: s.to };
 }

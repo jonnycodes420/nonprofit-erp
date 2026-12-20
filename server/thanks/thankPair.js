@@ -111,7 +111,7 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
       await WE.record(db, parent, { kind: "gift_thanked", table: "gifts", rowId: g.id, before: GIFT_BEFORE(g) });
       await GSIG.thanked(orgId, g.id, { id: who.id, name: signed }, () => db.run(`UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()),
                       acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?) WHERE id=? AND org_id=?`,
-        [who.id, signed, g.id, orgId]));
+        [who.id, signed, g.id, orgId]), { keepTask: task && task.id, keepThread: threadId || (task && task.thread_id) });   // FIX-70: the one she ticked is its own Done
       thanked++;
     }
   }
@@ -124,7 +124,9 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
 
 // The Done's Undo: what afterDone wrote under that header goes back (a draft only while unsent).
 async function afterUndone(db, orgId, parent, who) {
-  return WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired"], reason: "Undo" });
+  const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired"], reason: "Undo" });
+  await GSIG.unthanked(orgId, back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId), who);   // FIX-70: another task the same thanks closed
+  return back;
 }
 
 // A task ticked (done 1) or unticked (done 0), by any door (POST /tasks/:id/complete, bulk Done). `answer` is

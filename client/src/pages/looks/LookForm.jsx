@@ -13,8 +13,9 @@
 //   · "Your tax receipt comes by email" only when a receipt really would.
 import { useState } from "react";
 import { lookFeeCents, lookTotalCents } from "../../../../shared/lookTruth.js";
+import AmountInput from "../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk, typedCents } from "../../lib/amountInput";
 import { useFeeBox } from "../../lib/feeBox";
-import AMOUNT from "../../../../shared/numbers/amount.js";
 
 const DEFAULT_AMOUNTS = [2500, 5000, 10000];
 const money = c => {
@@ -43,12 +44,13 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   const [email, setEmail] = useState("");
   const [err, setErr] = useState("");
 
-  const cents = other != null ? (AMOUNT.readAmount(String(other).replace(/[^0-9.,]/g, "")).cents || 0) : picked;   // MONEY-1: the one amount reader
+  const cents = other != null ? (typedCents(other) || 0) : picked;   // MONEY-1: the one amount reader
   const fee = lookFeeCents(cents, truth);
   const total = lookTotalCents(cents, truth, cover && !!truth.fee);
 
   const submit = e => {
     e.preventDefault();
+    if (!amountsOk(other)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     if (!(cents >= 100)) { setErr("Choose an amount of at least $1."); return; }
     if (!first.trim() || !last.trim()) { setErr("Please give your name."); return; }
@@ -99,7 +101,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
         )}
       </div>
       {other != null && (
-        <input className="lk-other" inputMode="decimal" autoFocus aria-label="Your amount in dollars" placeholder="Amount in dollars"
+        <AmountInput className="lk-other" autoFocus aria-label="Your amount in dollars" placeholder="Amount in dollars"
           value={other} onChange={e => setOther(e.target.value)} />
       )}
       {choices.length > 0 && (

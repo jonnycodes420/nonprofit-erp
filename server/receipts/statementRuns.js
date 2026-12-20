@@ -6,7 +6,8 @@
 //   POST /receipts/year-end-run                    { year, campaign, group, over, includeHours, dryRun } makes the statements
 //                                                  (dryRun: says who, makes nothing). MAKING NEVER SENDS.
 //   GET  /receipts/year-end/runs?year=             every run, newest first, and the year's one sum (statementLedger.js)
-//   GET  /receipts/year-end/runs/:id               the review: count, total, the first ten, who is left out and why, the books
+//   GET  /receipts/year-end/runs/:id               the review: count, total, who is left out and why, the books
+//   GET  /receipts/year-end/runs/:id/statements    its statements, a page at a time, by name if asked (FIX-70)
 //   GET  /receipts/year-end/runs/:id/print.pdf     one file for the printer (?who=paper|all)
 //   POST /receipts/year-end/runs/:id/mailed        "I mailed these" (the donor's own page then lists theirs)
 // Email is a send plan (kind year_end, statementSend.js). All of it is for an admin.
@@ -21,7 +22,14 @@ const { add } = YEAR;
 const { toCents } = require("../money/cents");
 const RECON = require("./statementRecon");
 
+const FACTS = require("./statementFacts");
+const OS = require("../orgs/orgSummary");
+
 const LANES = 4;
+// FIX-70 item 1: the year's count and the year's runs are kept once worked out (orgSummary.js), until one of the tables
+// they read changes; the after-change step works them out again in the background, so the screen opens on what is stored.
+const STORED = { perUser: false, stale: false, reads: ["gifts", "orgs", "donors.people", "households", "receipts", "statement_runs", "statement_run_items"] };
+const PAGE = 25, SHOWN = 100, DRY_SHOWN = 200, LEFT_SHOWN = 500;   // a list's page; the rows of a side list sent with the review, the rest by page
 
 function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, wrap, actor, issuer, donorMailDecision, sendReceiptEmail }) {
   const MAIL = () => require("../../routes/email");
@@ -72,16 +80,21 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     return rows;
   }
 
-  app.get("/receipts/year-end/ready", requireAuth, requireAdmin, wrap(async (req, res) => {
+  app.get("/receipts/year-end/ready", requireAuth, requireAdmin, OS.cached("year-end-ready", STORED), wrap(async (req, res) => {
     const org = await orgOf(req.user.orgId), R = await READY(), today = await issuer.today(org.id);
     const year = yearOf(req.query.year) || PLAN.defaultYear(today);
     const p = await PLAN.planYear(query, org.id, year, { today });
     const missing = R.statementFieldsMissing(org), c = counts(p.all);
-    const [last] = await query("SELECT id, status, created_at, finished_at, result FROM statement_runs WHERE org_id = ? AND tax_year = ? ORDER BY created_at DESC LIMIT 1", [org.id, year]);
+    const [last] = await query("SELECT id, status, total, done, created_at, finished_at FROM statement_runs WHERE org_id = ? AND tax_year = ? ORDER BY created_at DESC LIMIT 1", [org.id, year]);
+    // FIX-70: how many of them are built, or being built. "Made" is said only when every one is.
+    const B = await FACTS.built(query, org.id, year, p), going = !!last && await isGoing(last);
+    const making = going ? { id: last.id, done: last.done, total: last.total } : null;
+    if (going) res.locals.orgSummaryValidUntil = new Date(Date.now() + 2000).toISOString();   // its job's end is in no table this answer watches
     const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
     res.json({ year, today, inSeason: PLAN.inSeason(today), receiptsOn: !!org.receipts_enabled, missing, signatureMissing: R.signatureMissing(org),
       ready: !missing.length && !!org.receipts_enabled, blockSentence: R.statementBlockSentence(missing), ...c, leftOut: p.leftOut.length,
-      lastRun: last ? { id: last.id, status: last.status, at: last.finished_at || last.created_at } : null,
+      lastRun: last ? { id: last.id, status: last.status !== "done" && !going ? "stopped" : last.status, at: last.finished_at || last.created_at } : null,
+      ...B, making, builtSentence: FACTS.builtSentence({ ...c, ...B, making }),
       sentence: !c.statements ? `Nobody has a gift in ${year} to state yet.`
         : `${n(c.statements, "statement", "statements")} for ${year}${c.households ? `, ${n(c.households, "of them for a household together", "of them for households together")}` : ""}. `
           + `${c.noEmail ? `${n(c.noEmail, "has", "have")} no email` : "Every one has an email"}, and ${c.noPost ? `${n(c.noPost, "has", "have")} no postal address` : "every one has a postal address"}${c.neither ? ` (${n(c.neither, "has", "have")} neither)` : ""}.` });
@@ -137,13 +150,12 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     if (dryRun) {
       if (req.audit && req.audit.skip) req.audit.skip("a dry run makes nothing");
       // Who the run would be for and what it would say: one row per statement, the hours from each person's own record.
-      const ids = p.entries.flatMap(e => e.people.map(x => ({ id: x.id, name: x.name })));
-      const H = await require("./yearEndDryRun").dryRunRows(query, orgId, ids, taxYear, { includeHours, today });
-      const hours = new Map(H.rows.map(r => [r.donorId, r.hours]));
+      const H = await require("./yearEndDryRun").dryRunHours(orgId, p.entries, taxYear, { includeHours });
+      const hours = H.hours;
       const rows = p.entries.map(e => ({ donorId: e.people[0].id, name: e.name, email: e.emailTo ? e.emailTo.email : null, household: !!e.household,
-        givenCents: e.totalCents, hours: includeHours ? e.people.reduce((n, x) => n + (hours.get(x.id) || 0), 0) : null }));
+        givenCents: e.totalCents, hours: includeHours ? e.people.reduce((n, x) => n + (hours.get(x.id) || 0), 0) / 100 : null }));
       const c = counts(p.entries);
-      return res.json({ dryRun: true, donorCount: p.entries.length, ...c, includeHours, withHours: rows.filter(r => r.hours > 0).length, hoursSentence: H.hoursSentence, rows, missing: (not && not.body.missing) || [], blockSentence: not ? not.body.sentence : null });
+      return res.json({ dryRun: true, donorCount: p.entries.length, ...c, includeHours, withHours: H.withHours, hoursSentence: H.hoursSentence, rows: rows.slice(0, DRY_SHOWN), rowsTotal: rows.length, missing: (not && not.body.missing) || [], blockSentence: not ? not.body.sentence : null });
     }
     if (!p.entries.length) return res.status(409).json({ error: "nobody", sentence: `Nobody${filter ? " in that list" : ""} has a gift in ${taxYear} to state, so nothing was made.` });
     const who = actor(req);
@@ -159,12 +171,17 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     res.status(out.status).json(out.body);
   }));
 
+  // Is this run's job still waiting or working? Reads only: a run whose job died says "stopped", and the next press marks it.
+  async function isGoing(r) {
+    if (r.status !== "waiting" && r.status !== "running") return false;
+    const [j] = await query("SELECT status FROM job_queue WHERE key = ? ORDER BY created_at DESC LIMIT 1", [`yearEndRun:${r.id}`]);
+    return !!j && (j.status === "waiting" || j.status === "running");
+  }
   // A run still going for this year. One whose job died is marked stopped, so the next press starts afresh.
   async function live(orgId, year) {
     const rows = await query("SELECT * FROM statement_runs WHERE org_id = ? AND tax_year = ? AND status IN ('waiting','running') ORDER BY created_at DESC", [orgId, year]);
     for (const r of rows) {
-      const [j] = await query("SELECT status FROM job_queue WHERE key = ? ORDER BY created_at DESC LIMIT 1", [`yearEndRun:${r.id}`]);
-      if (j && (j.status === "waiting" || j.status === "running")) return r;
+      if (await isGoing(r)) return r;
       await run("UPDATE statement_runs SET status = 'stopped', error = COALESCE(error, 'It stopped before it finished.'), finished_at = NOW() WHERE id = ? AND status IN ('waiting','running')", [r.id]);
     }
     return null;
@@ -211,7 +228,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   // moved or deleted since) is voided, with the reason. One made by hand for a family stays.
   async function withdraw(orgId, year, runId, p) {
     const reason = new Map(p.leftOutAll.map(x => [x.donorId, x.reason])), keys = new Set(p.all.map(e => e.key)), on = new Set(p.all.flatMap(e => e.people.map(x => x.id)));
-    const rows = await query(`SELECT r.id, r.donor_id, r.household_id, r.type, r.snapshot::jsonb -> 'memberIds' AS members FROM receipts r
+    const rows = await query(`SELECT r.id, r.donor_id, r.household_id, r.type, ${FACTS.FACTS("r")} -> 'memberIds' AS members FROM receipts r
         WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL AND r.type IN ('year_end','household_year_end')
           AND NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.run_id = ? AND i.receipt_id = r.id)`, [orgId, year, runId]);
     const KEEP = new Set(["deceased", "erased", "no_name", "no_description"]);
@@ -231,7 +248,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     if (!x.changed && !x.same && !x.withdrawn) return x.new ? `The first statements for ${x.new === 1 ? "this person" : "these people"} this year.` : "Nothing was made.";
     return `${n(x.new)} new, ${n(x.changed)} changed since the last run, ${n(x.same)} the same as before and left as ${x.same === 1 ? "it was" : "they were"}${x.withdrawn ? `, and ${n(x.withdrawn)} withdrawn because nothing is left to state` : ""}.`; };
 
-  app.get("/receipts/year-end/runs", requireAuth, requireAdmin, wrap(async (req, res) => {
+  app.get("/receipts/year-end/runs", requireAuth, requireAdmin, OS.cached("year-end-runs", STORED), wrap(async (req, res) => {
     const orgId = req.user.orgId, year = yearOf(req.query.year);
     const rows = await query(`SELECT * FROM statement_runs WHERE org_id = ?${year ? " AND tax_year = ?" : ""} ORDER BY created_at DESC LIMIT 50`, year ? [orgId, year] : [orgId]);
     const runs = [];
@@ -240,9 +257,26 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     let ledger = null;
     if (year) {
       const org = await orgOf(orgId), plan = await PLAN.planYear(query, orgId, year, { today: await issuer.today(orgId) });
-      ledger = await require("./statementLedger").ledger(query, orgId, year, { plan, channels: id => SEND.channels(org, rows.find(r => r.id === id) || { id, tax_year: year }) });
+      ledger = await require("./statementLedger").ledger(query, orgId, year, { plan, channels: id => SEND.channels(org, rows.find(r => r.id === id) || { id, tax_year: year }, { plan, mail: false }) });
     }
     res.json({ runs, ledger });
+  }));
+
+  const row = w => ({ receiptId: w.r.id, donorId: w.r.donor_id, name: w.name, household: w.r.type === "household_year_end", number: w.r.receipt_number, cents: toCents(String(w.r.amount)), deductibleCents: toCents(String(w.r.deductible_amount)),
+    email: w.to ? w.to.email : null, change: w.r.change, sentAt: w.r.sent_at, sentTo: w.r.sent_to, mailedAt: w.r.mailed_at, canEmail: w.canEmail, paperOnly: w.paperOnly, unreachable: w.unreachable, why: w.why });
+  const isWaiting = w => w.held && !w.r.sent_at && w.same;   // a gift dated later this year: named, with its day
+
+  // FIX-70: one page of a run's statements, by name if asked: ?list=all (every one, the default) | paper | waiting.
+  app.get("/receipts/year-end/runs/:id/statements", requireAuth, requireAdmin, wrap(async (req, res) => {
+    const org = await orgOf(req.user.orgId), [r] = await query("SELECT * FROM statement_runs WHERE id = ? AND org_id = ? AND status = 'done'", [req.params.id, org.id]);
+    if (!r) return res.status(404).json({ error: "not_found", sentence: "That run is not on file, or it is still being made." });
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1), size = Math.min(SHOWN, Math.max(1, parseInt(req.query.size, 10) || PAGE)), list = String(req.query.list || "all");
+    if (list === "all") {
+      const got = await SEND.page(org.id, r.id, { find: String(req.query.q || "").trim(), limit: size, offset: (page - 1) * size });
+      return res.json({ page, size, total: got.total, rows: got.rows.map(x => row({ r: x, name: x.name })) });
+    }
+    const all = (await SEND.channels(org, r)).filter(list === "waiting" ? isWaiting : w => w.paperOnly);
+    res.json({ page, size, total: all.length, rows: all.slice((page - 1) * size, page * size).map(row) });
   }));
 
   app.get("/receipts/year-end/runs/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -255,23 +289,22 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     // Compared in SQL: a Date drops the microseconds, and the run read as newer than itself.
     const [newer] = await query(`SELECT id FROM statement_runs WHERE org_id = ? AND tax_year = ? AND status = 'done' AND id <> ? AND filter IS NULL
         AND created_at > (SELECT created_at FROM statement_runs WHERE id = ?) ORDER BY created_at DESC LIMIT 1`, [org.id, r.tax_year, r.id, r.id]);
-    const all = await SEND.channels(org, r), cents = add(all, w => toCents(String(w.r.amount)));
-    let p, recon = null, leftCents = new Map();
+    let p = null, recon = null, leftCents = new Map(), all, cents;
     try {
-      p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter });
+      p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter });   // the one read of the year's gifts; the list below reads it too
+      all = await SEND.channels(org, r, { plan: p }); cents = add(all, w => toCents(String(w.r.amount)));
       ({ leftCents, ...recon } = await RECON.reconcile(query, org.id, p, { today, papers: all.map(w => ({ key: w.r.entry_key, donorId: w.r.donor_id, name: w.name, cents: toCents(String(w.r.amount)) })) }));
-    } catch (e) { if (!e.sentence) throw e; p = { leftOut: [] }; }
-    const row = w => ({ receiptId: w.r.id, donorId: w.r.donor_id, name: w.name, household: w.r.type === "household_year_end", number: w.r.receipt_number, cents: toCents(String(w.r.amount)), deductibleCents: toCents(String(w.r.deductible_amount)),
-      email: w.to ? w.to.email : null, change: w.r.change, sentAt: w.r.sent_at, sentTo: w.r.sent_to, mailedAt: w.r.mailed_at, canEmail: w.canEmail, paperOnly: w.paperOnly, unreachable: w.unreachable, why: w.why });
+    } catch (e) { if (!e.sentence) throw e; p = { leftOut: [] }; all = await SEND.channels(org, r); cents = add(all, w => toCents(String(w.r.amount))); }   // the list it was made for is gone
+    const nameOf = new Map(all.map(w => [w.r.id, w.name])), waiting = all.filter(isWaiting), leftOut = leftOutRows(p.leftOut || [], leftCents, recon);
     const failedNames = new Map((r.failed || []).length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [org.id, r.failed.map(f => f.donorId)])).map(d => [d.id, d.name]) : []);
     const paper = all.filter(w => w.paperOnly), emails = all.filter(w => w.canEmail), n = v => v.toLocaleString("en-US");
     const stale = all.filter(w => !w.same && !w.bad && !w.r.sent_at).length, staleSent = all.filter(w => !w.same && w.r.sent_at).length;
     res.json({ run: { ...base, changeSentence: changeSentence(r) }, current: !newer, newerId: newer ? newer.id : null,
-      statements: all.length, cents, first: all.slice(0, 10).map(row), rows: all.map(row),
-      waiting: all.filter(w => w.held && !w.r.sent_at && w.same).map(row),   // a gift dated later this year: named, with its day
-      paper: paper.map(row), canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent,
-      notSent: base.send && base.send.notSent ? base.send.notSent.map(x => ({ ...x, name: (all.find(w => w.r.id === x.receiptId) || {}).name || "A statement since replaced" })) : [],
-      noField: all.filter(w => w.bad && !w.r.sent_at).length, leftOut: leftOutRows(p.leftOut || [], leftCents, recon), failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
+      statements: all.length, cents, rows: all.slice(0, SHOWN).map(row),   // the rest by page (/statements)
+      waiting: waiting.slice(0, SHOWN).map(row), waitingTotal: waiting.length,
+      paper: paper.slice(0, SHOWN).map(row), paperTotal: paper.length, paperToMail: paper.filter(w => !w.r.mailed_at).length, canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent,
+      notSent: base.send && base.send.notSent ? base.send.notSent.map(x => ({ ...x, name: nameOf.get(x.receiptId) || "A statement since replaced" })).slice(0, SHOWN) : [],
+      noField: all.filter(w => w.bad && !w.r.sent_at).length, leftOut: leftOut.slice(0, LEFT_SHOWN), leftOutTotal: leftOut.length, notSentTotal: base.send && base.send.notSent ? base.send.notSent.length : 0, failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
       books: recon, blocked: not ? not.body : null,
       emailSentence: emails.length ? `${n(emails.length)} can go by email.` : "None can go by email right now.",
       paperSentence: paper.length ? `${n(paper.length)} ${paper.length === 1 ? "is" : "are"} paper only${paper.filter(w => w.unreachable).length ? `, ${n(paper.filter(w => w.unreachable).length)} of them with no postal address either` : ""}. They are in the print file, and nobody is skipped without being named.` : "Nobody is paper only.",

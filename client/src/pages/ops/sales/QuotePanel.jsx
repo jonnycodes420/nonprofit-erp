@@ -9,6 +9,8 @@ import { apiFetch } from "../../../api";
 import DateInput from "../../../components/inputs/LazyDateInput";
 import { INK, CREAM, EMERALD, says, btn, quiet, box, link, brassTag, usd, dayWords, whenWords, downloadFile, failureWords } from "./salesBits";
 import SendToSign from "./SendToSign";   // SALES-6: the one way to a signature
+import AmountInput from "../../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk, typedCents } from "../../../lib/amountInput";
 
 const lab = { display: "block", fontSize: 11, fontWeight: 700, opacity: 0.65, margin: "8px 0 2px" };
 const STATE = { draft: "Draft, no link yet", open: "Link made, not signed", expired: "Link expired", superseded: "Replaced by a newer version", accepted: "Accepted", ordered: "Signed as an order" };
@@ -29,7 +31,7 @@ function QuoteForm({ data, last, onSaved, onCancel }) {
   const yearly = f.billing === "yearly";
   // A yearly quote's list is the annual list (PRICING-2's months for twelve, from the server).
   const listCents = yearly ? monthlyList * data.annualMonths : monthlyList;
-  const centsOf = v => Math.round(Number(String(v).replace(/[$,\s]/g, "")) * 100);
+  const centsOf = v => typedCents(v) ?? NaN;
   const priceCents = f.price === "" ? listCents : centsOf(f.price);
   // Switching to Yearly prefills 12 × the monthly price typed (or the monthly list); back to Monthly, the year ÷ 12.
   const setBilling = b => setF(x => {
@@ -41,6 +43,7 @@ function QuoteForm({ data, last, onSaved, onCancel }) {
   });
   const below = Number.isFinite(priceCents) && priceCents < listCents;
   const save = async () => {
+    if (!amountsOk(f.price, f.setup_fee)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(null);
     try { await apiFetch(`/ops/sales/deals/${encodeURIComponent(data.dealId)}/quotes`, { method: "POST", body: JSON.stringify(f) }); onSaved(); }
     catch (e) { setErr(failureWords(e, "Not saved.")); }
@@ -55,13 +58,13 @@ function QuoteForm({ data, last, onSaved, onCancel }) {
     <select id="q-billing" value={f.billing} onChange={e => setBilling(e.target.value)} style={{ ...box, width: "100%" }} data-quote-billing-select="1">
       {Object.entries(data.billing || { monthly: "Monthly", yearly: "Yearly" }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
     <label style={lab} htmlFor="q-price">{yearly ? "Yearly price ($)" : "Monthly price ($)"} · list {usd(listCents)}{yearly ? " a year" : ""}</label>
-    <input id="q-price" value={f.price} onChange={e => set("price", e.target.value)} placeholder={String(listCents / 100)} inputMode="decimal" style={{ ...box, width: "100%" }} data-quote-price="1" />
+    <AmountInput id="q-price" value={f.price} onChange={e => set("price", e.target.value)} placeholder={String(listCents / 100)} style={{ ...box, width: "100%" }} data-quote-price="1" />
     {below ? <><label style={lab} htmlFor="q-reason">Why below list (kept here, not shown to her)</label>
       <input id="q-reason" value={f.reason} onChange={e => set("reason", e.target.value)} placeholder="family pricing, beta" style={{ ...box, width: "100%" }} data-quote-reason="1" /></> : null}
     <label style={lab} htmlFor="q-start">Billing starts</label>
     <DateInput id="q-start" value={f.start_on} onChange={e => set("start_on", e.target.value)} style={{ ...box, width: "100%" }} aria-label="Billing starts" data-quote-start="1" />
     <label style={lab} htmlFor="q-setup">Setup fee ($, optional, charged with the first {yearly ? "yearly" : "monthly"} charge)</label>
-    <input id="q-setup" value={f.setup_fee} onChange={e => set("setup_fee", e.target.value)} placeholder="none" inputMode="decimal" style={{ ...box, width: "100%" }} data-quote-setup="1" />
+    <AmountInput id="q-setup" value={f.setup_fee} onChange={e => set("setup_fee", e.target.value)} placeholder="none" style={{ ...box, width: "100%" }} data-quote-setup="1" />
     <label style={lab} htmlFor="q-term">Term</label>
     <select id="q-term" value={f.term} onChange={e => set("term", e.target.value)} style={{ ...box, width: "100%" }}>
       {Object.entries(data.terms).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

@@ -11,6 +11,8 @@ import { ItemMenu, EditedMarker, offerUndo } from "./EditHistory";
 import { streamBrief } from "../lib/briefStream";   // ATLAS-3: first words at once
 import { citeWords } from "../../../shared/briefCite.js";   // ATLAS-3: "from 3 gifts", not "(1 row)"
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { amountsOk } from "../lib/amountInput";
 
 // ── Major gifts (BUILD-99) ──────────────────────────────────────────────────
 // Moves management on top of the stages Steward already has, for the
@@ -88,6 +90,7 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   const save = async () => {
+    if (!amountsOk(f.askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setSaving(true); setErr("");
     try {
       const body = {
@@ -126,7 +129,7 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
           <input style={inp} value={f.purpose} onChange={e => set("purpose", e.target.value)} placeholder="Lead gift for the new barn" /></div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div><label style={lbl}>Ask amount</label>
-            <input style={inp} value={f.askAmount} onChange={e => set("askAmount", e.target.value)} placeholder="e.g. 25,000" /></div>
+            <AmountInput style={inp} value={f.askAmount} onChange={e => set("askAmount", e.target.value)} placeholder="e.g. 25,000" /></div>
           <div><label style={lbl}>Expected close</label>
             <DateInput style={inp} value={f.expectedClose} onChange={e => set("expectedClose", e.target.value)} /></div>
         </div>
@@ -257,10 +260,12 @@ function ProposalRow({ p, onMove, onEdit, isReadOnly, showDonor, onDelete = null
         <DonorLink id={p.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: p.donorId }) : undefined}
           style={{ color: T.ink, fontWeight: 600 }}>{p.donorName}</DonorLink></div>}
       <div style={{ minWidth: 0 }}>
+        {/* FIX-66 item 4: the person's one next move (shared/numbers/nextMove.js); the amount stays hers.
+            FIX-70 item 3: thanking (or confirming) leads the row; anything else is said under the ask. */}
+        {p.move && p.move.askHeld && p.move.line && <div data-testid="proposal-next-move" style={{ fontSize: 12, color: T.ink, fontWeight: 700, lineHeight: 1.4, marginBottom: 3 }}>{p.move.line}</div>}
         <div style={{ fontSize: 13, color: T.ink, overflowWrap: "anywhere" }}>{p.purpose}</div>
         <div style={{ fontSize: 11, color: T.ink3 }}>{p.fundName || "No particular fund"}{p.officerName ? " · " + p.officerName : ""}</div>
-        {/* FIX-66 item 4: the person's one next move (shared/numbers/nextMove.js); the amount stays hers. */}
-        {p.move && p.move.line && <div data-testid="proposal-next-move" style={{ fontSize: 11.5, color: T.ink, fontWeight: 600, lineHeight: 1.4, marginTop: 3 }}>{p.move.line}</div>}
+        {p.move && !p.move.askHeld && p.move.line && <div data-testid="proposal-next-move" style={{ fontSize: 11.5, color: T.ink, fontWeight: 600, lineHeight: 1.4, marginTop: 3 }}>{p.move.line}</div>}
       </div>
       <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{fmtFull(p.askAmount)}</div>
       <div style={{ fontSize: 12, color: p.probability == null ? T.ink3 : T.ink2 }}>{p.probability == null ? "not set" : p.probability + "%"}</div>

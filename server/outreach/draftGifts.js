@@ -4,6 +4,7 @@
 // for one day's giving). The draft keeps its first gift in gift_id and the day's others in
 // also_gift_ids; every door that marks a draft sent thanks them all, and Undo puts each back.
 "use strict";
+const { ANY_AWAITING } = require("../../shared/numbers/thanks");
 
 // The draft's gifts, first one first.
 const giftIdsOf = d => [d.gift_id, ...((d && d.also_gift_ids) || [])].filter(Boolean);
@@ -13,7 +14,17 @@ const COVERS = (t = "t") => `(${t}.gift_id = ? OR ? = ANY(${t}.also_gift_ids))`;
 // SQL: draft `t` thanks any of the gift ids in array placeholder `?`.
 const COVERS_ANY = (t = "t") => `(${t}.gift_id = ANY(?) OR ${t}.also_gift_ids && ?::text[])`;
 
+// FIX-70 item 2. These gifts were thanked another way: an open draft whose every gift is now thanked is done (marked sent); one with a gift
+// still waiting stays in the queue for that gift. Answers the ids marked.
+async function settle(query, orgId, giftIds) {
+  return (await query(
+    `UPDATE thank_you_drafts t SET sent_at = NOW()
+      WHERE t.org_id = ? AND t.sent_at IS NULL AND t.skipped_at IS NULL AND ${COVERS_ANY("t")}
+        AND NOT ${ANY_AWAITING("t.org_id", "t.gift_id || t.also_gift_ids")} RETURNING t.id`,
+    [orgId, giftIds, giftIds])).map(r => r.id);
+}
+
 // The open draft for the same person's same day is found by queueThankYouDraft's own gift read
 // (server/boot/helpers-2.js), so a gift costs no extra statement (capture1-zero-day's budget).
 
-module.exports = { giftIdsOf, COVERS, COVERS_ANY };
+module.exports = { giftIdsOf, settle, COVERS, COVERS_ANY };
