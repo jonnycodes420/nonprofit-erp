@@ -20,7 +20,7 @@ export function ImportReceiptExtras({ importId, undone = false, style }) {
     apiFetch(`/data-health/suggestions?importId=${encodeURIComponent(importId)}&limit=1`).then(r => { if (live) setN(r.total); }).catch(() => {});
     return () => { live = false; };
   }, [importId, undone, rev]);
-  const link = { background: "none", border: "none", padding: 0, font: "inherit", fontSize: 12.5, fontWeight: 700, color: T.greenDk, textDecoration: "underline", cursor: "pointer" };
+  const link = { background: "none", border: "none", padding: 0, font: "inherit", fontSize: 12.5, fontWeight: 700, color: T.greenText, textDecoration: "underline", cursor: "pointer" };
   return (
     <div data-testid="import-receipt-extras" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", fontSize: 12.5, color: T.ink3, ...style }}>
       {n != null && (n > 0

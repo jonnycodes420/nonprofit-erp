@@ -133,7 +133,7 @@ function ThankYouRow({ t, donorId }) {
         source={{ key: "gifts", params: { donor: donorId, from: day, to: day } }} />}
       {draft && <Modal onClose={() => setDraft(null)} width={560} title="The thank-you draft">
         {draft.failed ? <div style={{ fontSize: 13, color: T.ink3 }}>The draft could not be loaded just now.</div>
-          : <>{draft.amountNote && <div data-testid="dp-rail-thankyou-amount-note" role="note" style={{ fontSize: 12.5, color: draft.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: draft.amountNoteKind === "changed" ? 700 : 400, marginBottom: 6 }}>{draft.amountNote}</div>}{/* MONEY-2 item 3 */}
+          : <>{draft.amountNote && <div data-testid="dp-rail-thankyou-amount-note" role="note" style={{ fontSize: 12.5, color: draft.amountNoteKind === "changed" ? T.brassText : T.ink3, fontWeight: draft.amountNoteKind === "changed" ? 700 : 400, marginBottom: 6 }}>{draft.amountNote}</div>}{/* MONEY-2 item 3 */}
             <div data-testid="dp-rail-thankyou-draft" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{draft.body}</div>
             <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(draft.body || ""); setCopied(true); } catch { setCopied(false); } }}
               style={{ marginTop: 12, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{copied ? "Copied" : "Copy the draft"}</button></>}
@@ -234,7 +234,7 @@ export function ContactExtras({ contact, donorId, isReadOnly, afterAddress = nul
 // staff turns it on, with a confirm) and every automatic message Steward held
 // because it was off, each with Send: that one message, after a confirm.
 const SMALL_BTN = { background: "none", border: "1px solid " + RAIL.line, borderRadius: 8, padding: "5px 10px", color: RAIL.text, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
-const GO_BTN = { ...SMALL_BTN, background: T.greenDk, border: "none", color: T.white };
+const GO_BTN = { ...SMALL_BTN, background: T.greenDk, border: "none", color: T.onFill };
 export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = false }) {
   const [st, setSt] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -271,7 +271,7 @@ export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = f
         {CHOICES.map(([m, label]) => (
           <button key={m} type="button" role="radio" aria-checked={st.mode === m} data-testid={`dp-auto-email-${m}`} disabled={busy}
             onClick={() => st.mode === m ? null : m === "always" ? setAsking(true) : setMode(m)}
-            style={{ ...SMALL_BTN, ...(st.mode === m ? { background: T.greenDk, color: T.white, borderColor: T.greenDk } : {}) }}>{label}</button>
+            style={{ ...SMALL_BTN, ...(st.mode === m ? { background: T.greenDk, color: T.onFill, borderColor: T.greenDk } : {}) }}>{label}</button>
         ))}
       </div>}
       {asking && <div data-testid="dp-auto-email-confirm" style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

@@ -21,7 +21,7 @@ const askConfirm = opts => import("./ConfirmDialog").then(m => m.askConfirm(opts
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
 const help = { fontSize: 12.5, color: T.ink3, lineHeight: 1.5 };
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 10, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const day = d => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
 const dayLong = d => d ? new Date(String(d).length === 10 ? d + "T12:00:00" : d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
@@ -52,7 +52,7 @@ function TurnOnDialog({ t, onClose, onDone }) {
     <Modal onClose={onClose} title={`Turn on ${t.name.toLowerCase()}?`} width={460} zIndex={500}
       footer={<>
         <button type="button" data-testid="mail-type-cancel" onClick={onClose} style={{ ...btn, background: T.white, color: T.ink, border: "1px solid " + T.ink }}>Cancel</button>
-        <button type="button" data-testid="mail-type-confirm" disabled={busy} onClick={go} style={{ ...btn, background: T.green, color: T.white, border: "none", opacity: busy ? 0.6 : 1 }}>Turn on</button>
+        <button type="button" data-testid="mail-type-confirm" disabled={busy} onClick={go} style={{ ...btn, background: T.green, color: T.onFill, border: "none", opacity: busy ? 0.6 : 1 }}>Turn on</button>
       </>}>
       <div style={{ fontSize: 14, lineHeight: 1.6, color: T.ink }} data-testid="mail-type-confirm-sentence">
         {who === "everyone" ? t.turnOn : `${t.name} will go only to donors you set to Always include on their profile or from the Donors list.`}
@@ -61,7 +61,7 @@ function TurnOnDialog({ t, onClose, onDone }) {
         <div style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>Who gets it</div>
         {[["everyone", "Everyone, from now on"], ["chosen", "Only donors I choose"]].map(([k, label]) => (
           <label key={k} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, color: T.ink, cursor: "pointer" }}>
-            <input type="radio" name="who" data-testid={`mail-type-who-${k}`} checked={who === k} onChange={() => setWho(k)} style={{ accentColor: T.green }} /> {label}
+            <input type="radio" name="who" data-testid={`mail-type-who-${k}`} checked={who === k} onChange={() => setWho(k)} style={{ accentColor: T.greenLine }} /> {label}
           </label>
         ))}
       </div>
@@ -99,7 +99,7 @@ export function MailTypeSwitch({ typeKey, from = "settings", compact = false, ba
     onDone={async who => { await setMailType(t.key, true, who, from); setAsking(false); }} />;
   if (bare) return <span data-testid={`mail-type-${t.key}`} data-on={t.on && !waiting ? "1" : "0"} style={{ flex: "0 0 auto" }}>{sw}{ask}</span>;
   return (
-    <div data-testid={`mail-type-${t.key}`} data-on={t.on && !waiting ? "1" : "0"} style={{ display: "flex", gap: compact ? 12 : 14, alignItems: compact ? "center" : "flex-start", padding: compact ? "4px 0" : "14px 0", borderTop: compact ? "none" : "1px solid " + T.bg2 }}>
+    <div data-testid={`mail-type-${t.key}`} data-on={t.on && !waiting ? "1" : "0"} style={{ display: "flex", gap: compact ? 12 : 14, alignItems: compact ? "center" : "flex-start", padding: compact ? "4px 0" : "14px 0", borderTop: compact ? "none" : "1px solid " + T.hair }}>
       <div style={{ flex: compact ? "0 1 auto" : "1 1 auto", minWidth: 0 }}>
         {compact
           ? <div style={help} data-testid={`mail-type-line-${t.key}`}>{line}{!can && !t.on ? " An admin can turn it on." : ""}</div>
@@ -175,7 +175,7 @@ export function MailTypesSettings({ onNavigate }) {
       <div style={{ ...card, paddingTop: 16 }}>
         <SectionLabel>Always sent</SectionLabel>
         {page.always.map(a => (
-          <div key={a.name} data-testid="mail-types-always" style={{ borderTop: "1px solid " + T.bg2, paddingTop: 12 }}>
+          <div key={a.name} data-testid="mail-types-always" style={{ borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
             <div style={{ fontSize: 14.5, fontWeight: 700, color: T.ink }}>{a.name}</div>
             <div style={{ ...help, fontSize: 13, marginTop: 2 }}>{a.sentence}</div>
           </div>
@@ -187,7 +187,7 @@ export function MailTypesSettings({ onNavigate }) {
 }
 
 // ── Going out ───────────────────────────────────────────────────────────
-const rowStyle = { display: "flex", gap: 12, alignItems: "baseline", padding: "9px 0", borderTop: "1px solid " + T.bg2, fontSize: 13.5, color: T.ink, flexWrap: "wrap" };
+const rowStyle = { display: "flex", gap: 12, alignItems: "baseline", padding: "9px 0", borderTop: "1px solid " + T.hair, fontSize: 13.5, color: T.ink, flexWrap: "wrap" };
 export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) {
   const [data, setData] = useState(given || null);
   const [type, setType] = useState("");
@@ -235,7 +235,7 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
         <SectionLabel>Next 7 days</SectionLabel>
         {!next.groups.length && <div style={help}>Nothing is planned to go on its own in the next 7 days.</div>}
         {next.groups.map(g => (
-          <div key={g.typeKey} data-testid={`going-out-next-${g.typeKey}`} style={{ borderTop: "1px solid " + T.bg2, padding: "10px 0" }}>
+          <div key={g.typeKey} data-testid={`going-out-next-${g.typeKey}`} style={{ borderTop: "1px solid " + T.hair, padding: "10px 0" }}>
             <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{g.name}</span>
               <button type="button" style={{ ...linkBtn, color: T.ink2 }} onClick={() => setOpen(o => ({ ...o, [g.typeKey]: !o[g.typeKey] }))}>
@@ -292,13 +292,13 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
             <span style={{ flex: "2 1 220px", color: T.ink2 }}>{h.what}</span>
             <span style={{ color: T.ink3, flex: "1 1 200px" }}>{`Not sent: ${h.why} · ${day(h.at)}`}{/* POLISH-6: one text, never "Not sent:pledge reminders" */}
               {/* FIX-57: the one fix for a receipt with no address is a link away */}
-              {h.reason === "no_org_address" && <> · <a data-testid="held-add-address" href="/app/settings?section=brandkit" style={{ color: T.greenDk, fontWeight: 700 }}>Add your mailing address in Settings</a></>}
+              {h.reason === "no_org_address" && <> · <a data-testid="held-add-address" href="/app/settings?section=brandkit" style={{ color: T.greenText, fontWeight: 700 }}>Add your mailing address in Settings</a></>}
               {/* SWEEP-3: every held row says what to do next, not only why. */}
               {/* SWEEP-3: every held row says what to do next, not only why. While
                   the organization's email is off a held one cannot be sent by
                   hand either (the send route refuses it), so there is no Send. */}
               {!next.mailOn ? <> · It can go once Steward turns email on with you</>
-                : (h.reason === "type_off" || h.reason === "not_chosen") ? <> · <a data-testid="held-choose" href="/app/settings?section=automatic" style={{ color: T.greenDk, fontWeight: 700 }}>Choose which emails go</a>, or send this one</>
+                : (h.reason === "type_off" || h.reason === "not_chosen") ? <> · <a data-testid="held-choose" href="/app/settings?section=automatic" style={{ color: T.greenText, fontWeight: 700 }}>Choose which emails go</a>, or send this one</>
                 : h.reason === "placeholder" ? <> · See it to find the blank</> : null}</span>
             <button type="button" style={linkBtn} onClick={() => show(h.typeName, `${orgPath}/going-out/held/${h.id}`)}>See it</button>
             {!readOnly && next.mailOn && <button type="button" style={linkBtn} data-testid="going-out-held-send" onClick={() => sendHeld(h)}>Send</button>}

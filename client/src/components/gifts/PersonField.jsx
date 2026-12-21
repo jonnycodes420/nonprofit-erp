@@ -54,7 +54,7 @@ export default function PersonField({ label, value, onChange, onTyped, nameOnlyO
           {none && <div data-testid={testid + "-none"} style={{ padding: "8px 10px", fontSize: fs, color: T.ink2 }}>Nobody called '{typed}' is on file.{nameOnlyOk ? "" : " Add them first, then pick them here."}</div>}
           {nameOnlyOk && !pending && (
             <button type="button" data-testid={testid + "-name-only"} onMouseDown={e => e.preventDefault()} onClick={() => pick({ id: null, name: typed, nameOnly: true })}
-              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg3, padding: "8px 10px", fontSize: fs, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg3, padding: "8px 10px", fontSize: fs, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
               Use the name '{typed}' (not on file)
             </button>)}
         </div>)}

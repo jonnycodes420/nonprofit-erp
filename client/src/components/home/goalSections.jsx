@@ -7,9 +7,9 @@ import { periodWords } from "../../../../shared/periodWords.js";   // POLISH-8: 
 export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fundOverview, g0, goal, goalAmt, goalHeadSub, heroCtx, heroPace, heroPaceCol, isAdmin, isReadOnly, many, onNavigate, openEditGoal, openSetGoal, overAmt, paceLabel, paceSub, pct, period, raised, rawPct, reengStat, twStat }) {
   return (
       fundOverview===undefined?(
-        <div className="dash-goal-banner" style={{background:T.white,border:"1px solid "+T.bg2,borderLeft:"4px solid "+T.gold500,borderRadius:16,padding:"16px 22px",color:T.ink3,fontSize:13,display:"flex",alignItems:"center",gap:8}}><Spin/>Loading goals…</div>
+        <div className="dash-goal-banner" style={{background:T.white,border:"1px solid "+T.hair,borderLeft:"4px solid "+T.gold500,borderRadius:16,padding:"16px 22px",color:T.ink3,fontSize:13,display:"flex",alignItems:"center",gap:8}}><Spin/>Loading goals…</div>
       ):heroCtx?(<>
-          <div className="dash-goal-banner" style={{background:T.white,border:"1px solid "+T.bg2,borderLeft:"4px solid "+T.gold500,borderRadius:16,padding:"16px 22px",color:T.ink}}>
+          <div className="dash-goal-banner" style={{background:T.white,border:"1px solid "+T.hair,borderLeft:"4px solid "+T.gold500,borderRadius:16,padding:"16px 22px",color:T.ink}}>
             <div className="dash-goal-cols" style={{display:"flex",gap:32,flexWrap:"wrap"}}>
               {/* LEFT — the roll-up (or the single goal) */}
               <div style={{flex:"2 1 300px",minWidth:260}}>
@@ -24,13 +24,13 @@ export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fu
                   )}
                 </div>
                 <div style={{display:"flex",alignItems:"baseline",gap:10,marginBottom:8}}>
-                  <div style={{fontSize:44,fontWeight:400,fontFamily:"var(--font-serif)",color:T.gold700,lineHeight:1}}>{rawPct}%</div>
-                  <div style={{fontSize:13,fontWeight:600,color:rawPct>100?T.gold700:T.ink3}}>{goalHeadSub(rawPct,overAmt)}</div>
+                  <div style={{fontSize:44,fontWeight:400,fontFamily:"var(--font-serif)",color:T.brassText,lineHeight:1}}>{rawPct}%</div>
+                  <div style={{fontSize:13,fontWeight:600,color:rawPct>100?T.brassText:T.ink3}}>{goalHeadSub(rawPct,overAmt)}</div>
                 </div>
                 <div style={{background:T.bg2,borderRadius:99,height:9,overflow:"hidden",marginBottom:8}}>
                   <div style={{height:"100%",width:`${pct}%`,background:T.gold500,borderRadius:99,transition:"width 0.6s ease"}}/>
                 </div>
-                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.gold700,fontFamily:"var(--font-serif)",fontWeight:400}}>{fmtFull(raised)}</strong> of {fmtFull(goalAmt)}{many?` · ${fgRollup.activeGoalCount} active goals`:""}</div>
+                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.brassText,fontFamily:"var(--font-serif)",fontWeight:400}}>{fmtFull(raised)}</strong> of {fmtFull(goalAmt)}{many?` · ${fgRollup.activeGoalCount} active goals`:""}</div>
               </div>
               {/* RIGHT — real supporting stats. Pace + the FY comparison are kept;
                   this-week giving + money at risk are the two live
@@ -46,7 +46,7 @@ export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fu
           </div>
         </>
       ):(
-      <div className="dash-goal-banner" style={{background:T.white,border:"1px solid "+T.bg2,borderLeft:"4px solid "+T.gold500,borderRadius:16,padding:"16px 22px",color:T.ink}}>
+      <div className="dash-goal-banner" style={{background:T.white,border:"1px solid "+T.hair,borderLeft:"4px solid "+T.gold500,borderRadius:16,padding:"16px 22px",color:T.ink}}>
         {goal===undefined?(
           <div style={{display:"flex",alignItems:"center",gap:8,color:T.ink3,fontSize:13}}><Spin/>Loading goal…</div>
         ):goal?(
@@ -66,13 +66,13 @@ export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fu
                 </div>
 
                 <div style={{display:"flex",alignItems:"baseline",gap:10,marginBottom:8}}>
-                  <div style={{fontSize:44,fontWeight:400,fontFamily:"var(--font-serif)",color:T.gold700,lineHeight:1}}>{goal.rawPercent??goal.percent}%</div>
-                  <div style={{fontSize:13,fontWeight:600,color:(goal.rawPercent??goal.percent)>100?T.gold700:T.ink3}}>{goalHeadSub(goal.rawPercent??goal.percent,goal.over||0)}</div>
+                  <div style={{fontSize:44,fontWeight:400,fontFamily:"var(--font-serif)",color:T.brassText,lineHeight:1}}>{goal.rawPercent??goal.percent}%</div>
+                  <div style={{fontSize:13,fontWeight:600,color:(goal.rawPercent??goal.percent)>100?T.brassText:T.ink3}}>{goalHeadSub(goal.rawPercent??goal.percent,goal.over||0)}</div>
                 </div>
                 <div style={{background:T.bg2,borderRadius:99,height:9,overflow:"hidden",marginBottom:8}}>
                   <div style={{height:"100%",width:`${goal.percent}%`,background:T.gold500,borderRadius:99,transition:"width 0.6s ease"}}/>
                 </div>
-                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.gold700,fontFamily:"var(--font-serif)",fontWeight:400}}>{fmtFull(goal.currentAmount)}</strong> of {fmtFull(goal.goalAmount)} <span data-testid="goal-period">· {periodWords(goal.periodStart,goal.periodEnd)}</span></div>
+                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.brassText,fontFamily:"var(--font-serif)",fontWeight:400}}>{fmtFull(goal.currentAmount)}</strong> of {fmtFull(goal.goalAmount)} <span data-testid="goal-period">· {periodWords(goal.periodStart,goal.periodEnd)}</span></div>
                 {/* RECONCILE-1: what this goal is measured against. When Steward
                     has no gifts for last year, the old report she chose stands
                     in, and says so. */}
@@ -98,7 +98,7 @@ export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fu
               <div style={{fontSize:15,fontWeight:600,color:T.ink,marginBottom:2}}>No goal set for this period.</div>
               <div style={{fontSize:12,color:T.ink3}}>Set a fundraising target to track progress here.</div>
             </div>
-            {isAdmin&&<button onClick={openSetGoal} style={{background:T.gold,border:"none",borderRadius:10,padding:"9px 18px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>Set a goal →</button>}
+            {isAdmin&&<button onClick={openSetGoal} style={{background:T.gold,border:"none",borderRadius:10,padding:"9px 18px",color:T.onBrass,fontSize:13,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>Set a goal →</button>}
           </div>
         )}
       </div>
@@ -128,7 +128,7 @@ export function goalCardsSection({ activeTop, catMeta, catPaceColor, fgGoals, he
                     </div>
                     <span style={{fontSize:11,fontWeight:700,color:catPaceColor(g.rolledPaceState)}}>{paceText(g.rolledPaceState)}{g.rolledOver>0?` · ${fmtFull(g.rolledOver)} over`:""}</span>
                     {over&&(
-                      <div style={{borderTop:"1px solid "+T.bg2,marginTop:2,paddingTop:7,display:"flex",flexDirection:"column",gap:5}}>
+                      <div style={{borderTop:"1px solid "+T.hair,marginTop:2,paddingTop:7,display:"flex",flexDirection:"column",gap:5}}>
                         <span style={{fontSize:10,fontWeight:800,color:T.ink3}}>Rolls up {countLabel(g.childCount, "goal")}</span>
                         {kids.map(c=>(
                           <div key={c.id} style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:11.5,color:T.ink2}}>
@@ -199,10 +199,10 @@ export function myPortfolioSection({ StatIcon, hoveredStat, myStats, onNavigate,
                     onMouseEnter={()=>setHoveredStat(i)} onMouseLeave={()=>setHoveredStat(h=>h===i?null:h)}
                     style={{padding:"12px 14px",borderRight:i<5?"1px solid "+T.bg3:"none",textAlign:"center",cursor:"pointer",background:hoveredStat===i?T.bg:"transparent",transition:"background 0.12s"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,marginBottom:4}}>
-                      <StatIcon name={m.icon} color={m.warn?T.terracotta:T.greenDk}/>
-                      <span style={{fontSize:9,fontWeight:700,color:m.warn?T.terracotta:T.greenDk}}>{m.label}</span>
+                      <StatIcon name={m.icon} color={m.warn?T.terraText:T.greenText}/>
+                      <span style={{fontSize:9,fontWeight:700,color:m.warn?T.terraText:T.greenText}}>{m.label}</span>
                     </div>
-                    <div style={{fontSize:20,fontWeight:800,color:m.warn?T.terracotta:T.ink,fontFamily:"var(--font-serif)",lineHeight:1}}>{m.value}</div>
+                    <div style={{fontSize:20,fontWeight:800,color:m.warn?T.terraText:T.ink,fontFamily:"var(--font-serif)",lineHeight:1}}>{m.value}</div>
                     <div style={{fontSize:10,color:T.ink3,marginTop:2}}>{m.unit}</div>
                   </div>
                 ))}

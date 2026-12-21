@@ -30,10 +30,10 @@ function YearEndStatements(props) {
 const statementSeason = () => ["12", "01"].includes(String(orgTodayCivil()).slice(5, 7));
 
 const DEF = { fontSize: 12.5, lineHeight: 1.45, color: T.ink3, margin: "4px 0 0" };
-const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
+const LNK = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
 const NAME = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 14, color: T.ink, fontWeight: 700, cursor: "pointer", textAlign: "left" };
 const BIG = { fontFamily: "var(--font-serif)", fontSize: 28, lineHeight: 1.1, color: T.ink };
-const LI = { padding: "10px 0", borderTop: "1px solid " + T.bg2, fontSize: 14 };
+const LI = { padding: "10px 0", borderTop: "1px solid " + T.hair, fontSize: 14 };
 const EYEBROW = { fontSize: 12, fontWeight: 700, color: T.ink2, marginBottom: 6 };
 const RAIL = { border: "1px solid " + T.bg3, borderRadius: 14, padding: "12px 16px", background: T.white };
 const money = c => fmtWhole((Number(c) || 0) / 100);
@@ -136,11 +136,11 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
   return <>
     <div data-testid="home-today" style={RAIL}>
       {/* FIX-72 item 2: the label is what the card counts: with nothing due or booked today and tasks past due, it is Overdue. */}
-      <div data-testid="home-today-label" style={{ ...EYEBROW, ...(!dueToday && !meetings.length && overdue > 0 ? { color: T.gold700 || T.gold } : {}) }}>{!dueToday && !meetings.length && overdue > 0 ? "Overdue" : "Today"}</div>
+      <div data-testid="home-today-label" style={{ ...EYEBROW, ...(!dueToday && !meetings.length && overdue > 0 ? { color: T.brassText || T.gold } : {}) }}>{!dueToday && !meetings.length && overdue > 0 ? "Overdue" : "Today"}</div>
       {(dueToday > 0 || overdue > 0) && <div data-testid="home-today-tasks" data-today={dueToday} data-overdue={overdue} style={{ fontSize: 13.5, color: T.ink, padding: "2px 0 6px" }}>
         {dueToday > 0 && <button type="button" data-testid="home-today-due" style={{ ...LNK, fontSize: 13.5 }} onClick={() => onNavigate && onNavigate("tasks", { view: "today", scope: "mine" })}>{taskWord(dueToday)} due today</button>}
         {dueToday > 0 && overdue > 0 && <span style={{ color: T.ink3 }}> · </span>}
-        {overdue > 0 && <button type="button" data-testid="home-today-overdue" style={{ ...LNK, fontSize: 13.5, color: T.gold700 || T.gold }} onClick={() => onNavigate && onNavigate("tasks", { view: "overdue", scope: "mine" })}>{overdue.toLocaleString("en-US")} overdue</button>}
+        {overdue > 0 && <button type="button" data-testid="home-today-overdue" style={{ ...LNK, fontSize: 13.5, color: T.brassText || T.gold }} onClick={() => onNavigate && onNavigate("tasks", { view: "overdue", scope: "mine" })}>{overdue.toLocaleString("en-US")} overdue</button>}
         <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>Your tasks, as Tasks counts them.</div>
       </div>}
       {!meetings.length ? (!(dueToday > 0 || overdue > 0) && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>{tc ? "Nothing due today." : "Your tasks did not load."}</div>)
@@ -190,7 +190,7 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
         const att = c.state === "attention";
         return (
           // HONEST-5 item 2: the line is the card's own proof line from the server, the Connections page's words.
-          <div key={c.id} data-testid="home-connection" data-state={c.state || ""} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", fontSize: 13.5, borderTop: "1px solid " + T.bg2, ...(att ? { borderLeft: "3px solid " + T.gold, paddingLeft: 8 } : {}) }}>
+          <div key={c.id} data-testid="home-connection" data-state={c.state || ""} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", fontSize: 13.5, borderTop: "1px solid " + T.hair, ...(att ? { borderLeft: "3px solid " + T.gold, paddingLeft: 8 } : {}) }}>
             <span style={{ fontWeight: 600, color: T.ink }}>{c.label}</span>
             <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>{c.words}</button> : c.last || c.words}</span>
           </div>

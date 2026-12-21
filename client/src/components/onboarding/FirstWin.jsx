@@ -15,15 +15,15 @@ const SERIF = "var(--font-serif)";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 const usd = c => { const n = Number(c || 0); return `$${(n / 100).toLocaleString("en-US", { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`; };
-const btn = primary => ({ background: primary ? T.greenDk : "none", color: primary ? T.white : T.greenDk, border: primary ? 0 : "1px solid " + T.bg3,
+const btn = primary => ({ background: primary ? T.greenDk : "none", color: primary ? T.onFill : T.greenText, border: primary ? 0 : "1px solid " + T.bg3,
   borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", minHeight: 36 });
 
 function Tick({ done, n }) {
   return <span aria-hidden style={{ width: 24, height: 24, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700,
-    background: done ? T.green600 : "transparent", color: done ? T.white : T.ink, border: done ? 0 : "1.5px solid " + T.bg3 }}>{done ? "✓" : n}</span>;
+    background: done ? T.green600 : "transparent", color: done ? T.onFill : T.ink, border: done ? 0 : "1.5px solid " + T.bg3 }}>{done ? "✓" : n}</span>;
 }
 function Step({ n, step, title, children }) {
-  return <section data-testid="fs-step" data-step={step.id} data-done={step.done ? "1" : "0"} style={{ borderTop: "1px solid " + T.bg2, padding: "14px 0", display: "flex", gap: 12, alignItems: "flex-start" }}>
+  return <section data-testid="fs-step" data-step={step.id} data-done={step.done ? "1" : "0"} style={{ borderTop: "1px solid " + T.hair, padding: "14px 0", display: "flex", gap: 12, alignItems: "flex-start" }}>
     <Tick done={step.done} n={n} />
     <div style={{ flex: 1, minWidth: 0 }}>
       <h3 style={{ margin: "1px 0 6px", fontSize: 16, fontWeight: 700, color: T.ink }}>{title}</h3>
@@ -35,7 +35,7 @@ function Conn({ name, c, focus, onNavigate }) {
   const on = c.state === "connected";
   return <div data-testid={`fs-conn-${focus}`} data-state={c.state} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "4px 0" }}>
     <span style={{ fontWeight: 700, fontSize: 14, minWidth: 90 }}>{name}</span>
-    <span style={{ flex: "1 1 200px", fontSize: 13, color: on ? T.greenDk : T.ink2 }}>{c.words}</span>
+    <span style={{ flex: "1 1 200px", fontSize: 13, color: on ? T.greenText : T.ink2 }}>{c.words}</span>
     {!on && <button type="button" style={btn(false)} onClick={() => onNavigate && onNavigate("settings", { section: "connections", focus })}>{c.state === "started" ? `Finish ${name}` : `Connect ${name}`} →</button>}
   </div>;
 }
@@ -84,7 +84,7 @@ export function FirstSession({ onNavigate, onClosed }) {
       {d.preparing ? <p style={{ fontSize: 13, color: T.ink3, margin: 0 }}>Steward is still reading your donors. The list will be here in a few minutes.</p>
         : !d.people.length ? <p style={{ fontSize: 13, color: T.ink3, margin: 0 }}>Nobody is on your moves yet, so nobody is waiting on a call. Steward will list them here as your giving comes in.</p>
           : <ol data-testid="fs-people" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {d.people.map(p => <li key={p.id} data-testid="fs-person" data-id={p.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+            {d.people.map(p => <li key={p.id} data-testid="fs-person" data-id={p.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 240px", minWidth: 0 }}>
                 <button type="button" onClick={() => onNavigate && onNavigate("donors", { selectDonorId: p.id })}
                   style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 700, color: T.ink, textAlign: "left" }}>{p.name}</button>

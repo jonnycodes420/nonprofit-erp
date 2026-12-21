@@ -77,7 +77,7 @@ export function InboundEmailCard({isReadOnly}){
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10,alignItems:"center"}}>
               {!isReadOnly&&(m.candidates||[]).map(c=>(
                 <button key={c.id} disabled={busy} onClick={()=>assign(m.id,c.id)}
-                  style={{background:T.green,border:"none",borderRadius:8,padding:"6px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                  style={{background:T.green,border:"none",borderRadius:8,padding:"6px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>
                   File on {c.name}
                 </button>
               ))}
@@ -88,7 +88,7 @@ export function InboundEmailCard({isReadOnly}){
                 </button>
               )}
               {!isReadOnly&&<button disabled={busy} onClick={()=>discard(m.id)}
-                style={{background:"transparent",border:"none",fontSize:12,color:T.terracotta,cursor:"pointer",fontWeight:600,padding:"6px 4px"}}>
+                style={{background:"transparent",border:"none",fontSize:12,color:T.terraText,cursor:"pointer",fontWeight:600,padding:"6px 4px"}}>
                 Discard
               </button>}
             </div>

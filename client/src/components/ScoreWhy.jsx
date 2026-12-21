@@ -85,7 +85,7 @@ export function ScoreCard({ donorId, scores, children, onLog }) {
       </div>
       {s.reason && <div data-testid="dp-score-reason" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.55, marginTop: 4 }}>{s.reason}</div>}
       <button type="button" data-testid="dp-score-why" onClick={() => setWhy(true)}
-        style={{ marginTop: 6, background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>
+        style={{ marginTop: 6, background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>
         See why
       </button>
       {why && <ScoreWhyModal s={s} onClose={() => setWhy(false)} />}
@@ -108,7 +108,7 @@ function PartsTable({ score, parts, total, onOpen }) {
   return (
     <div data-testid={"score-parts-" + score} style={{ border: "1px solid " + T.bg3, borderRadius: 10, overflow: "hidden" }}>
       {parts.map(p => (
-        <div key={p.key} data-score-part={p.key} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 10, padding: "9px 12px", borderTop: "1px solid " + T.bg2, alignItems: "center" }}>
+        <div key={p.key} data-score-part={p.key} style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 10, padding: "9px 12px", borderTop: "1px solid " + T.hair, alignItems: "center" }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink }}>{p.label}{p.weight ? <span style={{ color: T.ink3, fontWeight: 400 }}> · {Math.round(p.weight * 100)}%</span> : null}</div>
             <div style={{ fontSize: 12, color: T.ink3 }}>

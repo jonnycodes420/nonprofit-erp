@@ -19,7 +19,7 @@ function diedWords(v) {
 const label = { display: "block", fontSize: 12.5, fontWeight: 700, color: T.ink, marginBottom: 6 };
 const hint = { fontSize: 12, color: T.ink3, marginTop: 4, lineHeight: 1.5 };
 const field = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontFamily: "inherit", color: T.ink, background: T.white, boxSizing: "border-box" };
-const primary = { background: T.greenDk, color: T.white, border: "none", borderRadius: 9, padding: "0 16px", minHeight: 40, fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" };
+const primary = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 9, padding: "0 16px", minHeight: 40, fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 9, padding: "0 14px", minHeight: 40, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
 function MarkDeceasedModal({ donor, onClose, onDone, onClosed }) {

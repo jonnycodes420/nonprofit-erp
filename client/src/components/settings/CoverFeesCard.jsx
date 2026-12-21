@@ -38,7 +38,7 @@ export function CoverFeesCard({orgId,isAdmin}){
         </div>
         {isAdmin&&(
           <button onClick={toggle} disabled={enabled===null||saving}
-            style={{background:enabled?T.ink:T.bg3,border:"none",borderRadius:99,width:46,height:26,position:"relative",cursor:"pointer",flexShrink:0,transition:"background 0.15s",opacity:enabled===null?0.5:1}}
+            style={{background:enabled?T.inkFill:T.bg3,border:"none",borderRadius:99,width:46,height:26,position:"relative",cursor:"pointer",flexShrink:0,transition:"background 0.15s",opacity:enabled===null?0.5:1}}
             aria-label={enabled?"Disable donor-covers-fees":"Enable donor-covers-fees"}>
             <span style={{position:"absolute",top:3,left:enabled?23:3,width:20,height:20,background:T.white,borderRadius:"50%",transition:"left 0.15s",boxShadow:"0 1px 3px rgba(0,0,0,0.25)"}}/>
           </button>
@@ -47,7 +47,7 @@ export function CoverFeesCard({orgId,isAdmin}){
       {isAdmin&&enabled&&(
         <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:T.ink2,marginTop:14,cursor:"pointer"}}>
           <input data-testid="cover-fees-start-checked" type="checkbox" checked={startChecked} disabled={saving}
-            onChange={e=>setStart(e.target.checked)} style={{accentColor:T.greenDk,width:16,height:16,flexShrink:0}}/>
+            onChange={e=>setStart(e.target.checked)} style={{accentColor:T.greenLine,width:16,height:16,flexShrink:0}}/>
           Start the box checked on every giving page
         </label>
       )}

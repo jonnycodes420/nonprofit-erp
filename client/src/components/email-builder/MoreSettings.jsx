@@ -40,7 +40,7 @@ function ColumnsSettings({ b, set, pick }) {
     {cols.map((col, c) => (
       <Sec key={c} title={`Column ${c + 1}`} testid={"block-column-" + (c + 1)}>
         {(col.items || []).map((it, k) => (
-          <div key={k} style={{ borderLeft: "2px solid " + T.bg2, paddingLeft: 8, marginBottom: 10 }}>
+          <div key={k} style={{ borderLeft: "2px solid " + T.hair, paddingLeft: 8, marginBottom: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
               <span style={{ flex: 1, fontSize: 12.5, fontWeight: 700, color: T.ink }}>{ITEM_NAME[it.type]}</span>
               {k > 0 && <button type="button" style={{ ...paneBtn, padding: "1px 7px" }} aria-label="Move up" onClick={() => setCols(cols.map((x, ci) => ci !== c ? x : { items: swap(x.items, k, k - 1) }))}>↑</button>}

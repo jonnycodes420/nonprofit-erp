@@ -343,7 +343,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
       <Sec title="Name" testid="rail-details">
         <input id="et-name" aria-label="Name" style={paneInput} value={name} onChange={e => { const v = e.target.value; b.changeMeta(() => setName(v), "name"); }} />
       </Sec>
-      <Sec title="Subject" right={<span style={{ fontSize: 11.5, color: subject.length > 60 ? T.gold700 : T.ink3 }} data-testid="subject-count">{subject.length}/60</span>}>
+      <Sec title="Subject" right={<span style={{ fontSize: 11.5, color: subject.length > 60 ? T.brassText : T.ink3 }} data-testid="subject-count">{subject.length}/60</span>}>
         <input id="et-subject" aria-label="Subject" data-testid="email-subject" style={paneInput} value={subject} onFocus={() => { ws.lastInput.current = "subject"; }}
           onChange={e => { const v = e.target.value; b.changeMeta(() => setSubject(v), "subject"); }} onBlur={redraw} />
         {subjectWarning(subject) && <div role="status" data-testid="subject-long" style={{ ...paneNote, color: T.ink, marginTop: 6 }}>{subjectWarning(subject)}</div>}
@@ -370,7 +370,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         <Sec title="Make a draft for someone" testid="email-person-draft">
           <input style={paneInput} aria-label="Find a person" placeholder={who ? who.name : "Find a person by name"} value={whoQ} onChange={e => setWhoQ(e.target.value)} />
           {people.map(p => <button key={p.id} type="button" onClick={() => { setWho(p); setWhoQ(""); }}
-            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg2, padding: "7px 8px", cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>{p.name}</button>)}
+            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.hair, padding: "7px 8px", cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>{p.name}</button>)}
           <button type="button" style={{ ...paneBtn, marginTop: 6 }} disabled={!who || !!(personMsg && personMsg.busy)} onClick={() => draftForPerson(false)} data-testid="email-person-draft-make">{who ? `Make a draft for ${who.name}` : "Make a draft for this person"}</button>
           {personMsg && <div role="status" data-testid="email-person-draft-result" style={{ ...paneNote, marginTop: 6, color: T.ink }}>{personMsg.sentence}
             {personMsg.held && <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
@@ -387,7 +387,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         </div>
         {moreMsg && <div role="status" data-testid="email-more-result" data-why={moreMsg.why || ""} style={{ ...paneNote, marginTop: 8, color: T.ink }}>
           {moreMsg.sentence}{moreMsg.what ? " " + moreMsg.what : ""}
-          {moreMsg.link && <> <a data-testid="email-more-link" href={moreMsg.link.href} style={{ color: T.greenDk, fontWeight: 700 }}>{moreMsg.link.label}</a></>}
+          {moreMsg.link && <> <a data-testid="email-more-link" href={moreMsg.link.href} style={{ color: T.greenText, fontWeight: 700 }}>{moreMsg.link.label}</a></>}
           {moreMsg.save && <div style={{ marginTop: 6 }}><button type="button" style={paneBtn} disabled={saving} data-testid="email-more-save-then" onClick={() => saveThen(moreMsg.save)}>
             {moreMsg.save === "ai" ? "Save and draft" : "Save and start the campaign"}</button></div>}
         </div>}
@@ -398,7 +398,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
               <p style={paneNote}>{ai.sentence}</p>
               {ai.proposals.length === 0 && <p style={paneNote}>No words to change.</p>}
               {ai.proposals.map(p => (
-                <label key={p.id} style={{ display: "flex", gap: 8, padding: "6px 0", borderTop: "1px solid " + T.bg2, fontSize: 12.5, cursor: "pointer" }}>
+                <label key={p.id} style={{ display: "flex", gap: 8, padding: "6px 0", borderTop: "1px solid " + T.hair, fontSize: 12.5, cursor: "pointer" }}>
                   <input type="checkbox" checked={ai.chosen.has(p.id)} onChange={e => setAi(a => { const c = new Set(a.chosen); if (e.target.checked) c.add(p.id); else c.delete(p.id); return { ...a, chosen: c }; })} />
                   <span><span style={{ display: "block", color: T.ink3, textDecoration: "line-through" }}>{p.current}</span><span style={{ display: "block" }}>{p.proposed}</span></span>
                 </label>
@@ -426,7 +426,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
       {panel === "share" && <SharePanel templateId={template.id} as={shownAs} onClose={() => setPanel(null)} say={ws.say} readOnly={isReadOnly} />}
       {panel === "export" && <ExportPanel as={shownAs} onClose={() => setPanel(null)} say={ws.say}
         email={() => ({ blocks: stripKeys(b.latest.current), subject, preheader, name })} />}
-      {historyOpen && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.bg2 }}><EmailHistory templateId={template.id} onClose={() => setHistoryOpen(false)} /></div>}
+      {historyOpen && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.hair }}><EmailHistory templateId={template.id} onClose={() => setHistoryOpen(false)} /></div>}
       {ws.right(emailSettings, { sendsFrom, who: { sentence: template.personKind
         ? "One person at a time, as a draft you read and send."
         : "Nobody yet. It goes out only in a campaign or a journey step somebody starts, and each send is a person's." } })}
@@ -450,7 +450,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         dark={{ on: dark, onToggle: () => setDark(v => !v) }} undo={ws.undo}
         tools={<><Faces people={together.people} me={together.me} /><PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />
           {/* NUMBERS-8 item 6: a gift template previewed as someone who has never given offers the newest giver */}
-          {preview.noGift && <span data-testid="preview-no-gift" style={{ fontSize: 12.5, color: T.ink }}>{preview.noGift.sentence}{preview.noGift.lastGiver && <> <button type="button" data-testid="preview-no-gift-giver" onClick={() => setAs({ id: preview.noGift.lastGiver.id, name: preview.noGift.lastGiver.name })} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{`Preview as ${preview.noGift.lastGiver.name}`}</button></>}</span>}
+          {preview.noGift && <span data-testid="preview-no-gift" style={{ fontSize: 12.5, color: T.ink }}>{preview.noGift.sentence}{preview.noGift.lastGiver && <> <button type="button" data-testid="preview-no-gift-giver" onClick={() => setAs({ id: preview.noGift.lastGiver.id, name: preview.noGift.lastGiver.name })} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenText, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{`Preview as ${preview.noGift.lastGiver.name}`}</button></>}</span>}
           </>}
         status={saving ? "Saving…" : dirty ? "Unsaved changes" : hasDraft ? "Draft saved, not published" : "Saved"}
         actions={[
@@ -485,7 +485,7 @@ export function EmailHistory({ templateId, url, onClose, what = "email" }) {
       </div>
       <div style={{ ...railNote, margin: "4px 0 8px" }}>Everything done to this {what}, with who did it and when.</div>
       {rows === null ? <Spin /> : rows.length === 0 ? <div style={railNote}>Nothing saved here yet.</div> : rows.map(v => (
-        <div key={v.id} data-testid="history-row" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 8, padding: "8px 10px", marginBottom: 6, fontSize: 12.5 }}>
+        <div key={v.id} data-testid="history-row" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 8, padding: "8px 10px", marginBottom: 6, fontSize: 12.5 }}>
           <b>{v.what}</b> by {v.byName}<div style={{ color: T.ink3 }}>{when(v.at)}</div>
         </div>
       ))}

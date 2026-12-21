@@ -4,7 +4,7 @@ import CampaignTidy from "./campaigns/CampaignTidy";   // LETTERS-1: drafts and 
 import { apiFetch } from "../api";
 import { LoadFailed, isAbort } from "./LoadFailed";
 import { useChanged } from "../lib/changes";   // STALE-1
-import { T, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
+import { T, alpha, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
 import HubTitle from "./HubTitle";   // HUB-1
 import { SkeletonPage } from "./Skeleton";
 import { DepositSheetModal } from "./DepositSheet";
@@ -89,7 +89,7 @@ function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceL
         <span style={{ fontSize: big ? 15 : 13, fontWeight: 800, color: met ? T.gold : T.ink2 }}>{shown}%</span>
       </div>
       <div style={{ height: big ? 14 : 9, background: T.bg3, borderRadius: 99, overflow: "hidden" }}>
-        <div style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.5s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.gold600 }} />
+        <div style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.5s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.brassDeep }} />
       </div>
       {paceState && PACE_META[paceState] && (
         <div data-testid="pace-badge" style={{ marginTop: big ? 10 : 8, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: PACE_META[paceState].color, background: PACE_META[paceState].bg, borderRadius: 99, padding: "3px 11px" }}>
@@ -233,7 +233,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   const roTip = isReadOnly ? "Reactivate your subscription to make changes." : undefined;
   const primaryBtn = (label, onClick, disabled) => (
     <button onClick={onClick} disabled={disabled || isReadOnly} title={roTip}
-      style={{ background: T.gold, border: "none", borderRadius: 10, padding: "10px 18px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: (disabled || isReadOnly) ? "not-allowed" : "pointer", opacity: (disabled || isReadOnly) ? 0.5 : 1, whiteSpace: "nowrap" }}>{label}</button>
+      style={{ background: T.gold, border: "none", borderRadius: 10, padding: "10px 18px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: (disabled || isReadOnly) ? "not-allowed" : "pointer", opacity: (disabled || isReadOnly) ? 0.5 : 1, whiteSpace: "nowrap" }}>{label}</button>
   );
 
   if (mgWaiting) return <SkeletonPage label="Loading major gifts" />;
@@ -258,7 +258,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
       </div>
       {sec.parts.length > 1 && (
         <div data-fr-parts="" role="navigation" aria-label={sec.label}
-          style={{ display: "flex", flexWrap: "wrap", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.bg2, width: "fit-content", maxWidth: "100%" }}>
+          style={{ display: "flex", flexWrap: "wrap", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.hair, width: "fit-content", maxWidth: "100%" }}>
           {sec.parts.map(p => {
             const on = subtab === p.id;
             return (
@@ -267,7 +267,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "transparent", color: T.ink3, border: "none", borderRadius: "6px 6px 0 0", padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", ...activeMark(on, "bottom") }}>
                 {p.label}
                 {PART_BADGE[p.id] != null && (p.id === "toconfirm"
-                  ? <span data-testid="toconfirm-badge" style={{ fontSize: 10.5, fontWeight: 800, background: T.gold, color: T.ink, borderRadius: 99, padding: "1px 7px", lineHeight: "15px" }}>{PART_BADGE[p.id]}</span>
+                  ? <span data-testid="toconfirm-badge" style={{ fontSize: 10.5, fontWeight: 800, background: T.gold, color: T.onBrass, borderRadius: 99, padding: "1px 7px", lineHeight: "15px" }}>{PART_BADGE[p.id]}</span>
                   : <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.75 }}>{PART_BADGE[p.id]}</span>)}
               </button>
             );
@@ -444,7 +444,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
             <div style={{ fontSize: 12, color: T.ink2, lineHeight: 1.5 }}>
               Your last 12 months{": "}
               <button onClick={openRows(last12.start, last12.end)}
-                style={{ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, color: T.greenDk, textDecoration: "underline", cursor: "pointer" }}>
+                style={{ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, color: T.greenText, textDecoration: "underline", cursor: "pointer" }}>
                 {fmtTotal(last12.raised)} across {countLabel(last12.giftCount, "gift")}
               </button>
               . A gift dated inside {overview.periodLabel} lands in the figure below the moment it is logged.
@@ -459,7 +459,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
       {/* FIX-10 Part B — THE ORG GOAL: raised, goal and the pace sentence,
           all from the one pace rule (shared/numbers/pace.js). */}
       {orgGoal && (
-        <div style={{ background: T.white, border: "1px solid " + T.bg2, borderLeft: "4px solid " + T.greenDk, borderRadius: 18, padding: "22px 26px" }}>
+        <div style={{ background: T.white, border: "1px solid " + T.hair, borderLeft: "4px solid " + T.greenLine, borderRadius: 18, padding: "22px 26px" }}>
           <div style={{ ...label, letterSpacing: "0.14em", marginBottom: 10 }}>Your goal</div>
           {orgGoal.label && <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, marginBottom: 4 }}>{orgGoal.label}</div>}
           <MoneyPeriod name={orgGoal.label || "Your goal"} start={orgGoal.periodStart} end={orgGoal.periodEnd} style={{ display: "block", marginBottom: 12 }} />
@@ -482,8 +482,8 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
       {/* The roll-up counts the goals running today, and the cards under it
           are exactly those goals. One "Start a campaign" on the page. */}
       {rollup ? (
-        <div data-testid="fr-rollup" data-active-count={rollup.activeGoalCount} {...interactive(() => onGoto && onGoto("campaigns"), { label: "View campaigns" })} style={{ background: T.white, borderRadius: 18, padding: "26px 28px", color: T.ink, position: "relative", overflow: "hidden", border: "1px solid " + T.bg2, borderLeft: "4px solid " + T.gold500 }}>
-          <div style={{ fontSize: 10, fontWeight: 800, color: T.gold700, marginBottom: 10 }}>
+        <div data-testid="fr-rollup" data-active-count={rollup.activeGoalCount} {...interactive(() => onGoto && onGoto("campaigns"), { label: "View campaigns" })} style={{ background: T.white, borderRadius: 18, padding: "26px 28px", color: T.ink, position: "relative", overflow: "hidden", border: "1px solid " + T.hair, borderLeft: "4px solid " + T.gold500 }}>
+          <div style={{ fontSize: 10, fontWeight: 800, color: T.brassText, marginBottom: 10 }}>
             {rollup.activeGoalCount === 1 ? "Active goal" : `Active goals · ${rollup.activeGoalCount}`}
           </div>
           <MoneyPeriod name={rollup.activeGoalCount === 1 ? "The goal running today, over its own dates" : "Goals running today, each over its own dates"} style={{ display: "block", marginBottom: 8 }} />
@@ -583,7 +583,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
               {overview.recentGifts.map((g, i) => {
                 const go = g.donorId ? () => onNavigate && onNavigate("donors", { selectDonorId: g.donorId }) : null;
                 return (
-                  <div key={g.id} {...interactive(go, { label: `View ${g.donorName}` })} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", margin: "0 -10px", borderRadius: 8, borderTop: i === 0 ? "none" : "1px solid " + T.bg2 }}>
+                  <div key={g.id} {...interactive(go, { label: `View ${g.donorName}` })} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", margin: "0 -10px", borderRadius: 8, borderTop: i === 0 ? "none" : "1px solid " + T.hair }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.donorId ? <DonorLink id={g.donorId} onOpen={go}>{g.donorName}</DonorLink> : g.donorName}</div>
                       <div data-testid="fr-recent-for" style={{ fontSize: 11, color: T.ink3 }}>{[g.campaign, g.date ? displayDate(g.date) : "No date", g.method].filter(Boolean).join(" · ")}</div>
@@ -606,7 +606,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
               const pct = g.isOverarching ? g.rolledRawPercent : g.rawPercent;
               return (
                 <div key={g.id} {...interactive(() => onOpenCampaign && onOpenCampaign(g.id), { label: `View ${g.name}` })}
-                  style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderTop: i ? "1px solid " + T.bg2 : "none", fontSize: 13, color: T.ink }}>
+                  style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderTop: i ? "1px solid " + T.hair : "none", fontSize: 13, color: T.ink }}>
                   <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}{g.endDate ? <span style={{ color: T.ink3 }}> · ended {displayDate(String(g.endDate).slice(0, 10))}</span> : null}</span>
                   <span style={{ flexShrink: 0, color: T.ink2 }}>{fmtTotal(raised)} of {fmtTotal(g.goalAmount)} · {pct ?? 0}%</span>
                 </div>
@@ -630,7 +630,7 @@ function PledgeTile({ p, onOpen }) {
       <span style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>
         {fig("dueThisYear", `Pledged, due in ${p.yearLabel || "this fiscal year"}`)}{` due in ${p.yearLabel || "this fiscal year"} · `}{fig("overdue", "Pledged, overdue")}{" overdue"}
       </span>
-      <button onClick={onOpen} style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, fontSize: 12, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" }}>Every pledge →</button>
+      <button onClick={onOpen} style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" }}>Every pledge →</button>
     </div>
   );
 }
@@ -643,7 +643,7 @@ function LeadCampaign({ top, onOpen, onNavigate, card, label }) {
     <div data-testid="fr-lead-campaign" {...interactive(onOpen, { label: `View campaign ${top.name}` })} style={card}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <span style={label}>Leading campaign</span>
-        <button onClick={onOpen} style={{ background: "none", border: "none", padding: 0, fontSize: 12, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Open →</button>
+        <button onClick={onOpen} style={{ background: "none", border: "none", padding: 0, fontSize: 12, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Open →</button>
       </div>
       <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, marginBottom: 4 }}>{top.name}</div>
       <MoneyPeriod name={top.name} start={top.startDate} end={top.endDate} style={{ display: "block", marginBottom: 12 }} />
@@ -654,7 +654,7 @@ function LeadCampaign({ top, onOpen, onNavigate, card, label }) {
           : <>The goal is met{daysLeftText(top.daysLeft, top.endsWords) ? `, ${daysLeftText(top.daysLeft, top.endsWords)}` : ""}.</>}
       </div>
       {(l.topGivers || []).length > 0 && (
-        <div style={{ marginTop: 12, borderTop: "1px solid " + T.bg2, paddingTop: 10 }}>
+        <div style={{ marginTop: 12, borderTop: "1px solid " + T.hair, paddingTop: 10 }}>
           <div style={{ ...label, marginBottom: 6 }}>Gave most this month</div>
           {l.topGivers.map(x => (
             <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, padding: "3px 0" }}>
@@ -676,7 +676,7 @@ function LeadEvent({ e, onNavigate, card, label }) {
     <div data-testid="fr-lead-event" style={card}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
         <span style={label}>Your biggest event this year</span>
-        <button onClick={open} style={{ background: "none", border: "none", padding: 0, fontSize: 12, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Open the event →</button>
+        <button onClick={open} style={{ background: "none", border: "none", padding: 0, fontSize: 12, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Open the event →</button>
       </div>
       <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, marginBottom: 4 }}>
         <RecordLink to={tabHref("events", { eventId: e.id })} onOpen={open} data-record-link="event">{e.name}</RecordLink>
@@ -737,7 +737,7 @@ function GoalCard({ g, allGoals, onClick }) {
         <Thermometer raised={raised} goal={g.goalAmount} percent={percent} rawPercent={rawPercent} over={over} paceState={paceState} paceLabel={paceLabel} paceSentence={paceSentence} />
       )}
       {g.lifecycle === "upcoming" ? null : g.isOverarching ? (
-        <div style={{ borderTop: "1px solid " + T.bg2, paddingTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>Rolls up {countLabel(g.childCount, "goal")}</div>
           {children.map(c => (
             <div key={c.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: T.ink2 }}>
@@ -747,7 +747,7 @@ function GoalCard({ g, allGoals, onClick }) {
           ))}
         </div>
       ) : (
-        <div style={{ fontSize: 12, color: T.ink3, borderTop: "1px solid " + T.bg2, paddingTop: 10 }}>
+        <div style={{ fontSize: 12, color: T.ink3, borderTop: "1px solid " + T.hair, paddingTop: 10 }}>
           {countLabel(g.donorCount, "donor")}
           {daysLeftText(g.daysLeft, g.endsWords) && g.lifecycle === "active" ? ` · ${daysLeftText(g.daysLeft, g.endsWords)}` : g.lifecycle === "upcoming" ? " · upcoming" : g.lifecycle === "ended" ? " · ended" : ""}
           {committedText(g) ? ` · ${committedText(g)}` : ""}
@@ -768,10 +768,10 @@ function GoalThermometerDark({ goal }) {
           <span style={{ fontFamily: "var(--font-serif)", fontSize: 30, color: T.ink, lineHeight: 1 }}>{fmtFull(goal.currentAmount)}</span>
           <span style={{ fontSize: 14, color: T.ink3 }}>of {fmtFull(goal.goalAmount)}{over > 0 ? ` · ${fmtFull(over)} over` : ""}</span>
         </div>
-        <span style={{ fontSize: 16, fontWeight: 800, color: T.gold700 }}>{shown}%</span>
+        <span style={{ fontSize: 16, fontWeight: 800, color: T.brassText }}>{shown}%</span>
       </div>
       <div style={{ height: 14, background: T.bg2, borderRadius: 99, overflow: "hidden" }}>
-        <div style={{ width: `${Math.max(goal.percent, goal.percent > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.6s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.gold600 }} />
+        <div style={{ width: `${Math.max(goal.percent, goal.percent > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.6s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.brassDeep }} />
       </div>
     </div>
   );
@@ -829,12 +829,12 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
                 You started {t.campaign.name}{". "}
                 <a href={campaignHref(t.existingCampaignId)} data-testid="camp-tpl-open"
                   onClick={e => { if (onOpenCampaign && !e.metaKey && !e.ctrlKey) { e.preventDefault(); onOpenCampaign(t.existingCampaignId); } }}
-                  style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a>
+                  style={{ color: T.greenText, fontWeight: 700 }}>Open it</a>
               </div>
             ) : !isReadOnly ? (
               <>
                 <button onClick={() => setOpen(open === t.key ? null : t.key)}
-                  style={{ background: "none", border: "none", padding: 0, marginTop: 8, color: T.greenDk,
+                  style={{ background: "none", border: "none", padding: 0, marginTop: 8, color: T.greenText,
                            fontSize: 12.5, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>
                   {open === t.key ? "Hide the plan" : "See the plan"}
                 </button>
@@ -854,7 +854,7 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
                         style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px",
                                  color: T.ink, fontSize: 13, fontFamily: "inherit", width: 140 }} />
                       <button className="camp-tpl-go" onClick={() => create(t.key)} disabled={!!busy}
-                        style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8,
+                        style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8,
                                  padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: busy ? "default" : "pointer" }}>
                         {busy === t.key ? "Starting…" : `Start ${t.label} ${t.year}`}
                       </button>
@@ -916,9 +916,9 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
           <ul className="camp-plan" style={{ margin: 0, padding: 0, listStyle: "none" }}>
             {plan.steps.map(s => (
               <li key={s.id} style={{ display: "flex", gap: 10, alignItems: "baseline", padding: "7px 0",
-                                      borderTop: "1px solid " + T.bg2, fontSize: 13 }}>
+                                      borderTop: "1px solid " + T.hair, fontSize: 13 }}>
                 {/* Brass for late, never red: red is only for a destructive confirm. */}
-                <span style={{ minWidth: 92, color: s.late ? T.gold700 : T.ink3, fontWeight: s.late ? 700 : 400 }}>{s.due}</span>
+                <span style={{ minWidth: 92, color: s.late ? T.brassText : T.ink3, fontWeight: s.late ? 700 : 400 }}>{s.due}</span>
                 <span style={{ flex: 1, color: T.ink, textDecoration: s.done ? "line-through" : "none", opacity: s.done ? 0.55 : 1 }}>
                   {s.title}
                 </span>
@@ -945,7 +945,7 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
             <input className="camp-match-sponsor" placeholder="Who is matching (optional)" value={match.sponsor}
               onChange={e => setMatch({ ...match, sponsor: e.target.value })} style={{ ...inp, minWidth: 220, flex: 1 }} />
             <button className="camp-match-save" onClick={() => saveMatch(false)} disabled={busy || !match.amount}
-              style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px",
+              style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px",
                        fontSize: 13, fontWeight: 700, cursor: busy || !match.amount ? "default" : "pointer",
                        opacity: match.amount ? 1 : 0.5 }}>Save</button>
             <button onClick={() => saveMatch(true)} disabled={busy}
@@ -1036,7 +1036,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
       footer={<>
         {dirty && !saving && <span style={{ fontSize: 12, color: T.ink3, marginRight: "auto" }}>Unsaved changes</span>}
         <button onClick={close} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 10, padding: "10px 18px", fontSize: 13, fontWeight: 600, color: T.ink2, cursor: "pointer" }}>Cancel</button>
-        <button onClick={save} disabled={saving} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "10px 20px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: saving ? "wait" : "pointer", opacity: saving ? 0.6 : 1 }}>{saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create campaign"}</button>
+        <button onClick={save} disabled={saving} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "10px 20px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: saving ? "wait" : "pointer", opacity: saving ? 0.6 : 1 }}>{saving ? "Saving…" : mode === "edit" ? "Save changes" : "Create campaign"}</button>
       </>}>
       <div onChangeCapture={() => setDirty(true)}>
         <div style={{ marginBottom: 16 }}>
@@ -1153,17 +1153,17 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
             own. An unedited campaign has neither, and the panel renders
             nothing for it. */}
         {mode === "edit" && campaign?.id ? (
-          <div style={{ marginTop: 18, borderTop: "1px solid " + T.bg2, paddingTop: 16 }}>
+          <div style={{ marginTop: 18, borderTop: "1px solid " + T.hair, paddingTop: 16 }}>
             <CampaignPlanPanel campaignId={campaign.id} isReadOnly={false} />
           </div>
         ) : null}
         {/* ENGAGE-1 §4 — "How did it do?", in the same panel. */}
         {mode === "edit" && campaign?.id ? (
-          <div style={{ marginTop: 18, borderTop: "1px solid " + T.bg2, paddingTop: 16 }}>
+          <div style={{ marginTop: 18, borderTop: "1px solid " + T.hair, paddingTop: 16 }}>
             <HowDidItDo campaignId={campaign.id} isReadOnly={false} />
           </div>
         ) : null}
-        {err && <div style={{ fontSize: 13, color: T.terracotta, marginTop: 14 }}>{err}</div>}
+        {err && <div style={{ fontSize: 13, color: T.terraText, marginTop: 14 }}>{err}</div>}
       </div>
     </Modal>
   );
@@ -1190,7 +1190,7 @@ function PageActions({ url, shareOpen, onToggleShare }) {
 
 function SharePanel({ url, embedUrl, filenameBase }) {
   return (
-    <div style={{ borderTop: "1px solid " + T.bg2, paddingTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
       <QrCodeBlock url={url} filenameBase={filenameBase} />
       <EmbedCodeBlock url={embedUrl || url} />
       <div style={{ fontSize: 11.5, color: T.ink3 }}>Width and height are yours to change. A height of 700 shows the whole form without scrolling.</div>
@@ -1207,7 +1207,7 @@ function OrgDonationShare({ orgSlug, orgName, card = null, brand = null, isReadO
   if (!orgSlug) return null;
   const url = `${window.location.origin}/give/${orgSlug}`;
   return (
-    <div data-testid="org-donation-share" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", marginBottom: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+    <div data-testid="org-donation-share" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px", marginBottom: 18, display: "flex", flexDirection: "column", gap: 12 }}>
       {card && <PageCard card={card} brand={brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />}
       <div style={{ minWidth: 0 }}>
         {!card && <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Your donation form</div>}
@@ -1261,7 +1261,7 @@ function NewGivingPage({ onClose }) {
 }
 
 // HONEST-9 item 1 (fleet: "The page card still reads 'Draft waiting' even though the page took the gift"): saved edits are edits waiting; a page taking gifts says Live.
-const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.gold700, border: "1px solid " + T.gold300 }}>Edits not published yet</span>;
+const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.brassText, border: "1px solid " + T.gold300 }}>Edits not published yet</span>;
 
 // ── Giving Pages ────────────────────────────────────────────────────────────
 function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, takesGifts = true }) {
@@ -1274,7 +1274,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
   const top = p => <PageCard compact card={cardOf(p.id)} brand={drawn.brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />;
   const newButton = (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
-      <button type="button" data-testid="new-giving-page" onClick={() => setNewOpen(true)} style={{ background: T.green, border: "none", borderRadius: 10, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>New giving page</button>
+      <button type="button" data-testid="new-giving-page" onClick={() => setNewOpen(true)} style={{ background: T.green, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>New giving page</button>
     </div>
   );
   if (active.length === 0) {
@@ -1298,7 +1298,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
       {!takesGifts && (
         <div data-testid="pages-connect-payments" style={{ background: T.gold100, border: "1px solid " + T.gold300, borderRadius: 12, padding: "12px 16px", marginBottom: 16, fontSize: 13, color: T.ink, lineHeight: 1.5, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: "1 1 320px" }}>Connect Stripe to take gifts on these pages. Until then each page's address shows donors a polite "Not open yet" page, even when it says Published here, and none of them counts as live.</span>
-          <button data-testid="pages-connect-stripe" onClick={() => onNavigate && onNavigate("settings", { section: "connections" })} style={{ background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", color: T.white, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Connect Stripe</button>
+          <button data-testid="pages-connect-stripe" onClick={() => onNavigate && onNavigate("settings", { section: "connections" })} style={{ background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", color: T.onFill, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Connect Stripe</button>
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(320px,1fr))", gap: 16 }}>
@@ -1392,11 +1392,11 @@ function FundsView({ data, onNavigate }) {
   const funds = data?.funds || [];
   return (
     <div>
-      <div style={{ background: T.gold50, border: "1px solid "+T.gold500+"55", borderLeft: "4px solid " + T.gold, borderRadius: 12, padding: "16px 20px", marginBottom: 20, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+      <div style={{ background: T.gold50, border: "1px solid "+alpha(T.gold500, "55"), borderLeft: "4px solid " + T.gold, borderRadius: 12, padding: "16px 20px", marginBottom: 20, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 260px" }}>
           <div style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.6 }}>Funds live in <strong>Finance</strong> they're the accounting home for restricted and unrestricted money. Manage balances, targets, and restrictions there so there's one source of truth.</div>
         </div>
-        <button onClick={() => onNavigate && onNavigate("finance")} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Open Finance → Funds</button>
+        <button onClick={() => onNavigate && onNavigate("finance")} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Open Finance → Funds</button>
       </div>
       {funds.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>
@@ -1441,11 +1441,11 @@ function DepositsView({ isReadOnly, roTip }) {
           rest, and refuses to record the deposit until the cents add up. Nothing is sent.
         </div>
         <button onClick={() => !isReadOnly && setOpen(true)} disabled={isReadOnly} title={roTip} data-testid="add-a-deposit"
-          style={{ background: isReadOnly ? T.bg2 : T.greenDk, border: "none", borderRadius: 10, padding: "10px 18px", color: T.white, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}>
+          style={{ background: isReadOnly ? T.bg2 : T.greenDk, border: "none", borderRadius: 10, padding: "10px 18px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}>
           Add a deposit
         </button>
       </div>
-      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terra700 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText }}>{err}</div>}
       {rows === null && <div style={{ fontSize: 13, color: T.ink3 }}>Loading…</div>}
       {rows && rows.length === 0 && (
         <EmptyState title="No deposits yet" message="The first slip you record appears here, with its own total and what it placed." />
@@ -1462,7 +1462,7 @@ function DepositsView({ isReadOnly, roTip }) {
             <tbody>
               {rows.map(r => (
                 <tr key={r.id} data-testid="deposit-row">
-                  <td style={td}>{r.name}{r.reconciled === false && <div style={{ fontSize: 11.5, color: T.terra700, marginTop: 2 }}>Does not reconcile, open it on the Imports page.</div>}</td>
+                  <td style={td}>{r.name}{r.reconciled === false && <div style={{ fontSize: 11.5, color: T.terraText, marginTop: 2 }}>Does not reconcile, open it on the Imports page.</div>}</td>
                   <td style={td}>{r.committedOn || ""}</td>
                   <td style={td}>{r.by || "Not set"}</td>
                   <td style={{ ...td, textAlign: "right" }}>{r.rowsIn}</td>

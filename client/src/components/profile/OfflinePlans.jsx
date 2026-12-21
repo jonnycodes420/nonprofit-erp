@@ -25,11 +25,11 @@ import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one mon
 import { amountsOk } from "../../lib/amountInput";
 
 const FREQS = [["monthly", "Monthly"], ["weekly", "Weekly"], ["quarterly", "Quarterly"], ["annually", "Annually"]];
-const STATE = { active: { label: "On track", color: T.greenDk }, behind: { label: "Behind", color: T.gold700 },
+const STATE = { active: { label: "On track", color: T.greenText }, behind: { label: "Behind", color: T.brassText },
                 complete: { label: "Complete", color: T.ink3 }, cancelled: { label: "Cancelled", color: T.ink3 } };
 const input = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 12, outline: "none" };
 const btn = (primary) => ({ background: primary ? T.greenDk : T.bg, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px",
-  color: primary ? T.white : T.ink2, fontSize: 12, fontWeight: 700, cursor: "pointer" });
+  color: primary ? T.onFill : T.ink2, fontSize: 12, fontWeight: 700, cursor: "pointer" });
 
 export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
   const [plans, setPlans] = useState(null);

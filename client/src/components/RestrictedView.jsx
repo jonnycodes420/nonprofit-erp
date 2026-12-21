@@ -19,7 +19,7 @@ import { amountsOk } from "../lib/amountInput";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 36 };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 36 };
 const LABELS = { awarded: "Awarded", received: "Received", outstanding: "Still owed", spent: "Spent", remaining: "Remaining to spend" };
 const KEYS = ["awarded", "received", "outstanding", "spent", "remaining"];
 // An overspent balance is the one figure on this screen that is meant to be
@@ -32,7 +32,7 @@ function Figure({ k, value, def, big }) {
   return (
     <div title={def || ""} data-testid={"restricted-" + k} style={{ minWidth: 0 }}>
       <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>{LABELS[k]}</div>
-      <div style={{ fontSize: big ? 22 : 15, fontWeight: 700, color: neg ? T.terracotta : T.ink, fontFamily: big ? "var(--font-serif)" : undefined }}>
+      <div style={{ fontSize: big ? 22 : 15, fontWeight: 700, color: neg ? T.terraText : T.ink, fontFamily: big ? "var(--font-serif)" : undefined }}>
         {fmtFull(Number(value))}
       </div>
     </div>
@@ -109,7 +109,7 @@ export function RestrictedView({ isReadOnly, onNavigate }) {
             <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{g.funderName}{g.program ? <span style={{ fontWeight: 400, color: T.ink3 }}> · {g.program}</span> : null}</div>
             {g.fundName && <span style={{ fontSize: 12, color: T.ink3 }}>Fund: {g.fundName}</span>}
           </div>
-          <div data-testid="restricted-grant-sentence" style={{ fontSize: 13, color: g.overspent ? T.terracotta : T.ink3, margin: "4px 0 10px", lineHeight: 1.5 }}>{g.sentence}</div>
+          <div data-testid="restricted-grant-sentence" style={{ fontSize: 13, color: g.overspent ? T.terraText : T.ink3, margin: "4px 0 10px", lineHeight: 1.5 }}>{g.sentence}</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 }}>
             {KEYS.map(k => <Figure key={k} k={k} value={g[k]} def={defs[k]} />)}
           </div>

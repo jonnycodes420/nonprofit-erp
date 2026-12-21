@@ -29,7 +29,7 @@ export function HomeWeekView(p) {
   return Now ? <Now {...q}/> : <HomeWeekLater {...q}/>;
 }
 // MOPUP-2: on a phone the stand-in is as tall as the deck it becomes (lib/movesGate.js).
-export const MovesWait = () => <section aria-label="Your moves" data-testid="home-moves" style={{background:T.white,border:"1px solid "+T.bg2,borderRadius:14,padding:"16px 18px",marginBottom:12,color:T.ink3,fontSize:14,boxSizing:"border-box",minHeight:reservedDeckHeight()||undefined}}>Reading your donors…</section>;
+export const MovesWait = () => <section aria-label="Your moves" data-testid="home-moves" style={{background:T.white,border:"1px solid "+T.hair,borderRadius:14,padding:"16px 18px",marginBottom:12,color:T.ink3,fontSize:14,boxSizing:"border-box",minHeight:reservedDeckHeight()||undefined}}>Reading your donors…</section>;
 export const MOVES_WAIT = <MovesWait/>;
 export const LogConversationModal = lazy(() => retryImport(() => import("../LogConversation")).then(m => ({ default: m.LogConversationModal })));   // PERF-2
 export const Breakdown = p => p.open ? <Suspense fallback={null}><MetricBreakdownPanel {...p}/></Suspense> : null;
@@ -74,7 +74,7 @@ export function OneLineEmpty({line,detail,testId,flush=false}){
         {detail&&(
           <button data-testid={testId?testId+"-why":undefined} onClick={()=>setOpen(o=>!o)}
             aria-expanded={open}
-            style={{background:"none",border:"none",padding:0,fontSize:12,fontWeight:700,color:T.greenDk,cursor:"pointer"}}>
+            style={{background:"none",border:"none",padding:0,fontSize:12,fontWeight:700,color:T.greenText,cursor:"pointer"}}>
             {open?"less":"why"}
           </button>
         )}
@@ -139,7 +139,7 @@ export function ImpactLine({ impact }) {
 
   const head = watching > 0
       ? <>Steward is watching <strong style={{ color: T.ink }}>{watching}</strong> recurring {plural(watching, "donor")} for failed cards, no platform fee, no donor tip, gifts settle in your own Stripe.</>
-      : <>No platform fee, no donor tip. <strong style={{ color: T.green600 }}>$0</strong> to Steward on every gift, settled in your own Stripe.</>;
+      : <>No platform fee, no donor tip. <strong style={{ color: T.greenText }}>$0</strong> to Steward on every gift, settled in your own Stripe.</>;
 
   const row = (label, value, note) => (
     <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, padding: "7px 0", borderTop: "1px solid " + T.bg3 }}>
@@ -157,10 +157,10 @@ export function ImpactLine({ impact }) {
         style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 18px" }}>
         <span aria-hidden style={{ color: T.gold500, fontSize: 14, lineHeight: 1 }}>◈</span>
         <span style={{ flex: 1, fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>{head}</span>
-        <span style={{ fontSize: 11, fontWeight: 700, color: T.green600, whiteSpace: "nowrap" }}>{open ? "Hide" : "Details"}</span>
+        <span style={{ fontSize: 11, fontWeight: 700, color: T.greenText, whiteSpace: "nowrap" }}>{open ? "Hide" : "Details"}</span>
       </div>
       {open && (
-        <div style={{ padding: "2px 18px 14px", background: T.green100 }}>
+        <div style={{ padding: "2px 18px 14px", background: T.wash }}>
           {hasRetried && row(
             "Failed cards, retried automatically",
             fmt(retried),
@@ -177,7 +177,7 @@ export function ImpactLine({ impact }) {
             "You process donations on your own Stripe, no platform fee, no donor tip. (Stripe's standard card fee still applies, and goes to Stripe, not to us.)"
           )}
           {online > 0 && row(
-            <>What you'd likely have paid elsewhere <span style={{ fontSize: 10, fontWeight: 700, color: T.gold600 }}>· estimate</span></>,
+            <>What you'd likely have paid elsewhere <span style={{ fontSize: 10, fontWeight: 700, color: T.brassText }}>· estimate</span></>,
             "~" + fmt(impact.estimatedFeesElsewhere),
             `Estimate, assumes ~${impact.feeAssumptionPct}% in platform/processing fees a typical platform charges, on the ${fmt(online)} in online giving you processed through Steward.`
           )}

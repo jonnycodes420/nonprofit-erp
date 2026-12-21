@@ -126,7 +126,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
   const unkeep = () => { writeKept(null); onKept && onKept(null); };
   const tab = (key, label) => (
     <button key={key} type="button" role="tab" aria-selected={mode === key} data-testid={`ask-rail-tab-${key}`} onClick={() => setMode(key)}
-      style={{ background: mode === key ? T.ink : "transparent", color: mode === key ? T.white : T.ink, border: "1px solid " + (mode === key ? T.ink : T.bg3),
+      style={{ background: mode === key ? T.inkFill : "transparent", color: mode === key ? T.onFill : T.ink, border: "1px solid " + (mode === key ? T.ink : T.bg3),
         borderRadius: 999, padding: "5px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{label}</button>
   );
   const questions = lists && (mode === "why" || mode === "what") ? lists[mode] : null;
@@ -134,7 +134,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
   // On document.body, so no stacking context on the page can sit above it.
   return createPortal(
     <aside className="ask-rail" role="dialog" aria-label={scope && scope.donor && scope.donor.name ? `Ask about ${scope.donor.name}` : "Why and What"} data-testid="ask-rail">
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 18px", borderBottom: "1px solid " + T.bg2 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 18px", borderBottom: "1px solid " + T.hair }}>
         <div role="tablist" style={{ display: "flex", gap: 6, flex: 1, minWidth: 0, flexWrap: "wrap" }}>
           {tab("why", "Why")}{tab("what", "What")}{turns.length > 0 && tab("thread", `Thread · ${turns.length}`)}
         </div>
@@ -148,7 +148,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
             <div style={{ ...LABEL, marginBottom: 8 }}>{scope && scope.donor ? `${MODES[mode]} · ${scope.donor.name}` : `${MODES[mode]} · ${BLURB[mode]}`}</div>
             {(questions || []).map(q => (
               <button key={q.text} type="button" className="ask-q" data-ask-q={q.text} disabled={busy} onClick={() => ask(q)}>
-                <span>{q.text}</span><span aria-hidden="true" style={{ color: T.greenDk, fontWeight: 700 }}>›</span>
+                <span>{q.text}</span><span aria-hidden="true" style={{ color: T.greenText, fontWeight: 700 }}>›</span>
               </button>
             ))}
             {questions && !questions.length && <div style={{ fontSize: 14, color: T.ink2 }}>Nothing to ask here yet. Once there are gifts on file, the questions appear.</div>}
@@ -167,7 +167,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
                 <div key={i} data-testid="ask-rail-turn" ref={isLast ? lastTurnRef : null} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
                   <div data-testid="ask-rail-question" style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{t.text}</div>
                   {/* POLISH-4: a refusal is labelled as one, never "Answer ready" */}
-                  {isLast && (a || t.err) && !busy && <div role="status" data-testid="ask-ready" style={{ ...LABEL, color: a && a.refused || t.err ? T.ink3 : T.greenDk }}>{a && a.refused || t.err ? "No answer" : "Answer ready"}</div>}
+                  {isLast && (a || t.err) && !busy && <div role="status" data-testid="ask-ready" style={{ ...LABEL, color: a && a.refused || t.err ? T.ink3 : T.greenText }}>{a && a.refused || t.err ? "No answer" : "Answer ready"}</div>}
                   {/* ATLAS-9 item 5: with reading off, the Thread's answer says so first, as the Atlas dialog does (GET /ask/guided carries shared/atlasReading.js's line, kept off Home's first-look bundle) */}
                   {lists && lists.readingOff && a && !t.err && <div data-testid="ask-reading-off" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.45 }}>{lists.readingOff}</div>}
                   {said && <div data-testid="ask-rail-read-as" style={{ fontSize: 12.5, color: T.ink3 }}>{said}</div>}
@@ -187,7 +187,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
                             </button>))}
                         </div>
                     : a.answered === false
-                      ? <div data-testid="ask-refused" style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{a.sentence}{a.page&&<> <a href={a.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {a.page.label}</a></>}</div>
+                      ? <div data-testid="ask-refused" style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{a.sentence}{a.page&&<> <a href={a.page.href} data-testid="ask-open-page" style={{color:T.greenText,fontWeight:700}}>Open {a.page.label}</a></>}</div>
                       : <Suspense fallback={null}><WhyAnswerBody answer={a} isReadOnly={isReadOnly} onStepTaken={onStepTaken} /></Suspense>)}
                   {isLast && a && (a.followUps || []).length > 0 && (
                     <div data-testid="ask-followups" style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 4 }}>
@@ -206,7 +206,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
       </div>
 
       {(mode !== "thread" ? !!lists && !busy : lastDone) && (
-        <div style={{ borderTop: "1px solid " + T.bg2, padding: "12px 18px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ borderTop: "1px solid " + T.hair, padding: "12px 18px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
           {ai ? (
             <form data-testid="ask-chat" onSubmit={e => { e.preventDefault(); const v = text.trim(); if (v && !busy) { setText(""); ask({ text: v, go: { via: "ask", text: v, thread: true } }); } }}
               style={{ display: "flex", gap: 8 }}>
@@ -218,7 +218,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
           {!scope && turns.length > 0 && mode === "thread" && <div style={{ display: "flex", gap: 12 }}>
             {kept && kept.turns[0].text === (turns[0] && turns[0].text)
               ? <button type="button" data-testid="ask-unkeep" onClick={unkeep} style={{ background: "none", border: "none", padding: 0, color: T.ink3, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Stop keeping this thread on Home</button>
-              : <button type="button" data-testid="ask-keep" onClick={keep} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Keep this thread on Home</button>}
+              : <button type="button" data-testid="ask-keep" onClick={keep} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Keep this thread on Home</button>}
           </div>}
         </div>
       )}

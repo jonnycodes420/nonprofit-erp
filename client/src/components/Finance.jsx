@@ -72,11 +72,11 @@ const OUT = T.terracotta;
 
 // Where a ledger row came from — badged in the unified Transactions ledger.
 const SOURCE_META = {
-  online: { label:"Online · Stripe", color:T.greenDk, bg:T.gold+"26" },
+  online: { label:"Online · Stripe", color:T.greenText, bg:T.wash },
   gift:   { label:"Gift",            color:T.ink, bg:T.bg2 },
   import:  { label:"Import",         color:T.ink3,    bg:T.bg2 },
   manual: { label:"Manual",          color:T.ink3,    bg:T.bg2 },
-  grant:  { label:"Grant · Award",   color:T.greenDk, bg:T.gold+"26" },
+  grant:  { label:"Grant · Award",   color:T.greenText, bg:T.wash },
 };
 // A row carrying grant_id IS a grant award's single ledger booking — badge it
 // as such even when it entered as a manual row later adopted by the award.
@@ -281,7 +281,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
               </>
             )}
           </div>
-          {err && <div style={{ fontSize:12, color:T.terracotta }}>{err}</div>}
+          {err && <div style={{ fontSize:12, color:T.terraText }}>{err}</div>}
           <div style={{ display:"flex", gap:8, justifyContent:"flex-end", flexWrap:"wrap" }}>
             <button style={ghostBtn} disabled={busy} onClick={decline}>
               {isGrant ? "No, different money, log as typed" : "No, keep as a ledger entry"}
@@ -330,7 +330,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
             onBlur={() => setTimeout(() => setSugsOpen(false), 150)}
             style={inp}/>
           {linked && (
-            <div style={{ display:"flex", alignItems:"center", gap:6, marginTop:5, fontSize:12, color:T.greenDk, fontWeight:600 }}>
+            <div style={{ display:"flex", alignItems:"center", gap:6, marginTop:5, fontSize:12, color:T.greenText, fontWeight:600 }}>
               {linked.kind === "donor" ? "Linked donor" : "Open grant"} · {linked.kind === "donor" ? linked.entity.name : linked.entity.funder}
               <button onClick={clearLink} aria-label="Unlink" style={{ background:"none", border:"none", color:T.ink3, cursor:"pointer", fontSize:12, padding:0 }}>✕</button>
             </div>
@@ -430,11 +430,11 @@ function PayoutRow({ p, first, onOpen }) {
   return (
     <div {...interactive(() => onOpen(p.id), { label: `Open the payout of ${fmtFull(p.amount)}` })} data-testid="payout-row"
       style={{ display:"flex", alignItems:"center", gap:12, padding:"10px 8px", margin:"0 -8px", borderRadius:8, borderTop: first ? "" : "1px solid "+T.bg3, minHeight:44 }}>
-      <span style={{ width:8, height:8, borderRadius:"50%", background:PAYOUT_STATUS[p.status]||T.ink3, flexShrink:0 }}/>
+      <span style={{ width:8, height:8, borderRadius:"50%", background:PAYOUT_STATUS[p.status]||T.greyFill, flexShrink:0 }}/>
       <span style={{ fontSize:13, fontWeight:700, color:T.ink, minWidth:90 }}>{fmtFull(p.amount)}</span>
       <span style={{ flex:1, fontSize:12, color:T.ink3 }}>{fmtDate(p.arrival_date, true)}</span>
       <span style={{ fontSize:11, fontWeight:600, color:PAYOUT_STATUS[p.status]||T.ink3, textTransform:"capitalize" }}>{(p.status||"").replace(/_/g," ")}</span>
-      <span style={{ fontSize:12, color:T.greenMid, fontWeight:700 }}>Open →</span>
+      <span style={{ fontSize:12, color:T.greenText, fontWeight:700 }}>Open →</span>
     </div>
   );
 }
@@ -513,7 +513,7 @@ function PayoutsView({ onNavigate, openId, onOpen }) {
   return (
     <div data-testid="payout-detail"><Card>
       <button onClick={() => onOpen(null)} style={{ ...ghostBtn, marginBottom:12 }}>← All payouts</button>
-      {err && <div role="alert" style={{ fontSize:13, color:T.terra700 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize:13, color:T.terraText }}>{err}</div>}
       {!d && !err && <div style={{ fontSize:12, color:T.ink3 }}>Opening the payout…</div>}
       {d && <>
         <div style={{ display:"flex", alignItems:"baseline", gap:12, flexWrap:"wrap" }}>
@@ -640,11 +640,11 @@ function MonthlyClose() {
       <div style={{ fontSize:12, color:T.ink3, marginBottom:12, lineHeight:1.6 }}>
         {`Two files for ${monthName}: one row per deposit, for reconciling the bank, and one row per gift, for the record. Steward checks that the rows, the fund totals and its own sum agree to the cent before it will write either.`}
       </div>
-      {err && <div role="alert" style={{ fontSize:13, color:T.terra700, marginBottom:10 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize:13, color:T.terraText, marginBottom:10 }}>{err}</div>}
       {!d && !err && <div style={{ fontSize:12, color:T.ink3 }}>{`Adding up ${monthName}…`}</div>}
       {d && d.storedAnswer && d.storedAnswer.stale && <div data-testid="close-refreshing" style={{ fontSize:13, color:T.ink3, marginBottom:12 }}>Updating: something changed since these figures were worked out. The new ones appear here in a moment.</div>}
       {d && <>
-        <div data-testid="close-sentence" style={{ fontSize:14, color:d.balanced ? T.ink : T.terra700, marginBottom:12, lineHeight:1.55 }}>
+        <div data-testid="close-sentence" style={{ fontSize:14, color:d.balanced ? T.ink : T.terraText, marginBottom:12, lineHeight:1.55 }}>
           {d.giftCount === 0
             ? `No gifts were received in ${monthName}, so there is nothing to send the bookkeeper.`
             : d.balanced
@@ -666,7 +666,7 @@ function MonthlyClose() {
                   {k > 0 && ", "}
                   <button onClick={() => setOpenIssue(openIssue === i.key ? null : i.key)}
                     data-testid={"close-issue-" + i.key}
-                    style={{ background:"none", border:"none", padding:0, font:"inherit", color:T.greenDk,
+                    style={{ background:"none", border:"none", padding:0, font:"inherit", color:T.greenText,
                              fontWeight:700, textDecoration:"underline dotted", cursor:"pointer" }}>
                     {countLabel(i.count, i.noun || "gift")}
                   </button>
@@ -766,15 +766,15 @@ function MonthCloseChecklist({ month }) {
       <div style={{ display:"flex", alignItems:"baseline", gap:12, flexWrap:"wrap", marginBottom:6 }}>
         <SectionLabel>Before you close {d.monthLabel}</SectionLabel>
         <span data-testid="close-open-count"
-          style={{ fontSize:12.5, fontWeight:700, color: d.openCount ? T.gold700 : T.greenDk }}>{d.sentence}</span>
+          style={{ fontSize:12.5, fontWeight:700, color: d.openCount ? T.brassText : T.greenText }}>{d.sentence}</span>
       </div>
       {d.items.map(i => (
         <div key={i.key} data-testid={"close-item-" + i.key}
-          style={{ display:"flex", gap:10, alignItems:"flex-start", padding:"9px 0", borderTop:"1px solid "+T.bg2 }}>
+          style={{ display:"flex", gap:10, alignItems:"flex-start", padding:"9px 0", borderTop:"1px solid "+T.hair }}>
           <span aria-hidden="true" style={{ width:16, height:16, borderRadius:"50%", flexShrink:0, marginTop:2,
-            background: i.done ? T.green100 : T.gold100, border:"1.5px solid "+(i.done ? T.greenDk : T.gold500),
+            background: i.done ? T.wash : T.gold100, border:"1.5px solid "+(i.done ? T.greenLine : T.gold500),
             display:"inline-flex", alignItems:"center", justifyContent:"center",
-            fontSize:10, fontWeight:900, color: i.done ? T.greenDk : T.gold700 }}>{i.done ? "✓" : ""}</span>
+            fontSize:10, fontWeight:900, color: i.done ? T.greenText : T.brassText }}>{i.done ? "✓" : ""}</span>
           <div style={{ minWidth:0 }}>
             <div style={{ fontSize:13.5, fontWeight:700, color: i.done ? T.ink3 : T.ink }}>{i.label}</div>
             <div style={{ fontSize:12.5, color:T.ink3, marginTop:2, lineHeight:1.5 }}>{i.sentence}</div>
@@ -800,7 +800,7 @@ function BookkeeperFlavours({ value, onChange }) {
   }, []);
   if (!d) return null;
   return (
-    <div data-testid="bookkeeper-flavours" style={{ marginTop:16, paddingTop:14, borderTop:"1px solid "+T.bg2 }}>
+    <div data-testid="bookkeeper-flavours" style={{ marginTop:16, paddingTop:14, borderTop:"1px solid "+T.hair }}>
       <div style={{ fontSize:12.5, color:T.ink2, lineHeight:1.6, maxWidth:640 }}>{d.sentence}</div>
       <div role="radiogroup" aria-label="Bookkeeping format" style={{ display:"flex", gap:8, flexWrap:"wrap", marginTop:10 }}>
         {d.flavours.map(f => {
@@ -811,8 +811,8 @@ function BookkeeperFlavours({ value, onChange }) {
               onClick={() => onChange && onChange(f.key)}
               style={{ fontSize:12, fontWeight:700, borderRadius:8, padding:"6px 12px", cursor:"pointer",
                        background: on ? T.greenDk : T.white,
-                       border:"1px solid " + (on ? T.greenDk : T.bg3),
-                       color: on ? T.white : T.ink, fontFamily:"inherit" }}>
+                       border:"1px solid " + (on ? T.greenLine : T.bg3),
+                       color: on ? T.onFill : T.ink, fontFamily:"inherit" }}>
               {f.label}
               {f.confidence !== "walked" && <span style={{ color: on ? "rgba(255,255,255,0.75)" : T.ink3, fontWeight:500 }}> · check the first file</span>}
             </button>
@@ -1147,7 +1147,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             </div>
             {sec.parts.length > 1 && (
               <div data-fin-parts="" role="navigation" aria-label={sec.label}
-                style={{ display:"flex", flexWrap:"wrap", gap:2, marginBottom:14, borderBottom:"1px solid "+T.bg2 }}>
+                style={{ display:"flex", flexWrap:"wrap", gap:2, marginBottom:14, borderBottom:"1px solid "+T.hair }}>
                 {sec.parts.map(pt => {
                   const on = subtab === pt.id;
                   return (
@@ -1217,7 +1217,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               </div>
               <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginTop:12 }}>
                 {!isReadOnly && <button type="button" data-testid="fin-ledger-log" onClick={() => setShowTxnModal(true)}
-                  style={{ background:T.greenDk, color:T.white, border:"none", borderRadius:8, padding:"9px 14px", fontSize:12.5, fontWeight:700, cursor:"pointer" }}>Log a transaction</button>}
+                  style={{ background:T.greenDk, color:T.onFill, border:"none", borderRadius:8, padding:"9px 14px", fontSize:12.5, fontWeight:700, cursor:"pointer" }}>Log a transaction</button>}
                 {summary.giftHistoryTotal > 0 && <button type="button" onClick={() => onNavigate("reports")}
                   style={{ background:T.white, color:T.ink, border:"1.5px solid "+T.bg3, borderRadius:8, padding:"9px 14px", fontSize:12.5, fontWeight:700, cursor:"pointer" }}>See giving in Reports</button>}
               </div>
@@ -1335,7 +1335,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               <div style={{ fontSize:10, color:T.ink3, marginTop:2 }}>Cumulative, all money in minus out, since inception</div>
             </div>
             {onNavigate && funds.length > 0 && (
-              <button onClick={() => onNavigate("reports", { report: "std:by-fund" })} style={{ background:"none", border:"none", color:T.greenMid, fontSize:12, fontWeight:700, cursor:"pointer", padding:0 }}>Gifts by fund →</button>
+              <button onClick={() => onNavigate("reports", { report: "std:by-fund" })} style={{ background:"none", border:"none", color:T.greenText, fontSize:12, fontWeight:700, cursor:"pointer", padding:0 }}>Gifts by fund →</button>
             )}
           </div>
           {finFundBalances.length === 0
@@ -1343,10 +1343,10 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             : finFundBalances.map((f, i) => (
               <div key={f.name} {...interactive(() => f.id ? gotoTxns({ fund: f.id }) : setSubtab("funds"), { label: `View ${f.name} fund` })}
                 style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 12px", margin:"0 -12px", borderRadius:8, borderBottom: i < finFundBalances.length - 1 ? "1px solid "+T.bg3 : "" }}>
-                <div style={{ width:10, height:10, borderRadius:"50%", background:f.restricted?T.gold:T.ink3, flexShrink:0 }}/>
+                <div style={{ width:10, height:10, borderRadius:"50%", background:f.restricted?T.gold:T.greyFill, flexShrink:0 }}/>
                 <div style={{ flex:1 }}>
                   <div style={{ fontSize:13, fontWeight:600, color:T.ink }}>{fundById[f.id] ? fundDisplayName(fundById[f.id]) : f.name}</div>
-                  <div style={{ fontSize:10, color:f.restricted?T.gold700:T.ink3, fontWeight:600, marginTop:1 }}>{f.restricted ? "Restricted" : "Unrestricted"}</div>
+                  <div style={{ fontSize:10, color:f.restricted?T.brassText:T.ink3, fontWeight:600, marginTop:1 }}>{f.restricted ? "Restricted" : "Unrestricted"}</div>
                 </div>
                 <div style={{ fontSize:18, fontWeight:800, color:f.balance>=0?T.ink:OUT, fontFamily:"var(--font-serif)" }}>{fmt(f.balance)}</div>
               </div>
@@ -1422,20 +1422,20 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                           </div>
                           {t.vendor_donor && <div style={{ fontSize:11, color:T.ink3, marginTop:2 }}>
                             {linkedDonor && onNavigate
-                              ? <DonorLink id={t.donor_id} onOpen={() => onNavigate("donors", { selectDonorId:t.donor_id })} style={{ background:"none", border:"none", padding:0, color:T.greenMid, fontWeight:600, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{t.vendor_donor}</DonorLink>
+                              ? <DonorLink id={t.donor_id} onOpen={() => onNavigate("donors", { selectDonorId:t.donor_id })} style={{ background:"none", border:"none", padding:0, color:T.greenText, fontWeight:600, cursor:"pointer", fontSize:11, textDecoration:"underline" }}>{t.vendor_donor}</DonorLink>
                               : t.vendor_donor}
                           </div>}
                         </td>
                         <td style={{ padding:"10px 14px" }}>
                           {t.account_name && (
-                            <span style={{ background:(TYPE_COLOR[t.account_type]||T.ink3)+"1e", color:TYPE_COLOR[t.account_type]||T.ink3, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
+                            <span style={{ background:(TYPE_COLOR[t.account_type]||T.greyFill)+"1e", color:TYPE_COLOR[t.account_type]||T.ink3, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
                               {t.account_code} {t.account_name}
                             </span>
                           )}
                         </td>
                         <td style={{ padding:"10px 14px" }}>
                           {(t.fund_name || t.fund_words) && (/* HONEST-9 item 2: a gift row names the gift's own fund, or "No fund" */
-                            <span data-testid="txn-fund" title={t.fund_sentence || undefined} style={{ background:t.fund_restricted?T.gold+"22":T.bg2, color:t.fund_restricted?T.gold700:T.ink, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
+                            <span data-testid="txn-fund" title={t.fund_sentence || undefined} style={{ background:t.fund_restricted?T.wash:T.bg2, color:t.fund_restricted?T.brassText:T.ink, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
                               {(t.gift_fund_id || t.fund_id) && fundById[t.gift_fund_id || t.fund_id] ? fundDisplayName(fundById[t.gift_fund_id || t.fund_id]) : (t.fund_name || t.fund_words)}
                             </span>
                           )}
@@ -1491,11 +1491,11 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             : funds.map((f, i) => {
             return (
               <div key={f.id} style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 0", borderTop: i > 0 ? "1px solid "+T.bg3 : "" }}>
-                <div style={{ width:10, height:10, borderRadius:"50%", background:f.restricted?T.gold:T.ink3, flexShrink:0 }}/>
+                <div style={{ width:10, height:10, borderRadius:"50%", background:f.restricted?T.gold:T.greyFill, flexShrink:0 }}/>
                 <div style={{ flex:1 }}>
                   <div style={{ display:"flex", alignItems:"center", gap:8 }}>
                     <span data-testid="manage-fund-name" style={{ fontSize:13, fontWeight:700, color:T.ink }}>{fundDisplayName(f)}</span>
-                    <span style={{ fontSize:10, fontWeight:600, color:f.restricted?T.gold700:T.ink3 }}>{f.restricted ? "Restricted" : "Unrestricted"}</span>
+                    <span style={{ fontSize:10, fontWeight:600, color:f.restricted?T.brassText:T.ink3 }}>{f.restricted ? "Restricted" : "Unrestricted"}</span>
                   </div>
                   {f.description && <div style={{ fontSize:12, color:T.ink3, marginTop:2 }}>{f.description}</div>}
                 </div>
@@ -1523,7 +1523,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
           </select>
           {!isReadOnly && <span style={{ fontSize:12, color:T.ink3, marginLeft:4 }}>Click any budget cell to edit inline. A budget can name a fund; leave it on "Whole account" for the whole column.</span>}
         </div>
-        {budgetErr && <div role="alert" style={{ fontSize:12.5, color:T.terra700 }}>{budgetErr}</div>}
+        {budgetErr && <div role="alert" style={{ fontSize:12.5, color:T.terraText }}>{budgetErr}</div>}
         {/* FIX-60: lines set on the other kind of year are not lost, and the
             page says where they are. A budget set before budgets followed the
             fiscal year was a calendar budget, and stays one until set again. */}
@@ -1643,7 +1643,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
         </div>
         <RecordLink to={tabHref("settings", { section:"audit" })} onOpen={onNavigate ? () => onNavigate("settings", { section:"audit" }) : undefined}
           data-testid="finance-audit-link"
-          style={{ display:"inline-block", background:T.greenDk, color:T.white, borderRadius:8, padding:"8px 14px", fontSize:12, fontWeight:700 }}>
+          style={{ display:"inline-block", background:T.greenDk, color:T.onFill, borderRadius:8, padding:"8px 14px", fontSize:12, fontWeight:700 }}>
           Open the audit log
         </RecordLink>
       </Card>}
@@ -1688,7 +1688,7 @@ function BudgetInput({ value, onSave }) {
 function FinFigure({ f, onOpen }) {
   return (
     <button data-testid={"fin-figure-" + f.key} onClick={() => onOpen(f)} title={f.definition}
-      style={{ background:T.white, border:"1px solid "+T.bg2, borderRadius:12, padding:"15px 16px",
+      style={{ background:T.white, border:"1px solid "+T.hair, borderRadius:12, padding:"15px 16px",
                textAlign:"left", cursor:"pointer", fontFamily:"inherit", minWidth:0 }}>
       <div style={{ fontSize:12, color:T.ink3, fontWeight:600, marginBottom:5 }}>{f.label}</div>
       <div style={{ fontSize:26, fontWeight:800, color:T.ink, fontFamily:"var(--font-serif)", lineHeight:1.1 }}>{fmtFull(f.amount)}</div>
@@ -1735,7 +1735,7 @@ function SetFundModal({ item, onClose, onDone }) {
             {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
           </select>}
       {prog && <div data-testid="set-fund-progress" style={{ fontSize:12.5, color:T.ink3, marginTop:10 }}>{prog.done} of {prog.total} done</div>}
-      {err && <div role="alert" style={{ fontSize:13, color:T.terra700, marginTop:10 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize:13, color:T.terraText, marginTop:10 }}>{err}</div>}
       <div style={{ display:"flex", gap:10, marginTop:14 }}>
         <button type="button" onClick={apply} disabled={!fundId || !!prog}
           style={{ ...btn(), ...((!fundId || prog) ? { opacity:0.5, cursor:"not-allowed" } : {}) }}>Set this fund</button>
@@ -1797,7 +1797,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
     catch (e) { setOpen({ label: m.month, error: errorMessage(e, "Those gifts did not open.") }); }
   }
 
-  if (err) return <Card><div role="alert" style={{ fontSize:13, color:T.terra700 }}>{err}</div></Card>;
+  if (err) return <Card><div role="alert" style={{ fontSize:13, color:T.terraText }}>{err}</div></Card>;
   if (!d) return <Card><div style={{ fontSize:12, color:T.ink3 }}>Adding up this month…</div></Card>;
 
   const maxBar = Math.max(...d.byMonth.map(m => m.cents), 1);
@@ -1852,10 +1852,10 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
           <button data-testid={"fin-needs-" + n.key}
             onClick={() => openFigure({ rows: n.rows, label: n.label, definition: n.sentence })}
             style={{ display:"block", width:"100%", textAlign:"left", background:"none", border:"none",
-                     borderTop:"1px solid "+T.bg2, padding:"11px 2px", cursor:"pointer", fontFamily:"inherit" }}>
+                     borderTop:"1px solid "+T.hair, padding:"11px 2px", cursor:"pointer", fontFamily:"inherit" }}>
             <div style={{ display:"flex", justifyContent:"space-between", gap:12, alignItems:"baseline", flexWrap:"wrap" }}>
               <span style={{ fontSize:13.5, fontWeight:700, color:T.ink }}>{n.label}</span>
-              <span style={{ fontSize:13, fontWeight:700, color:T.gold700 }}>
+              <span style={{ fontSize:13, fontWeight:700, color:T.brassText }}>
                 {n.count}{n.amount != null ? ` · ${fmtFull(n.amount)}` : ""}
               </span>
             </div>
@@ -1864,7 +1864,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
           {n.action === "alreadyDeposited" && (
             <div data-testid="fin-needs-deposited" style={{ fontSize:12.5, color:T.ink2, lineHeight:1.5, padding:"0 2px 11px", display:"flex", gap:12, flexWrap:"wrap", alignItems:"baseline" }}>
               <button type="button" data-testid="fin-mark-deposited" onClick={() => markDeposited(null)}
-                style={{ background:"none", border:"none", padding:0, color:T.greenDk, fontWeight:700, fontSize:12.5, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>
+                style={{ background:"none", border:"none", padding:0, color:T.greenText, fontWeight:700, fontSize:12.5, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>
                 {n.actionLabel}
               </button>
               {(n.runs || []).length > 1 && n.runs.map(r => (
@@ -1881,7 +1881,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
               <span>{n.why}</span>
               {n.action === "setFund" && (
                 <button type="button" data-testid="fin-set-fund" onClick={() => setSetFund(n)}
-                  style={{ background:"none", border:"none", padding:0, color:T.greenDk, fontWeight:700, fontSize:12.5, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>
+                  style={{ background:"none", border:"none", padding:0, color:T.greenText, fontWeight:700, fontSize:12.5, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>
                   Set a fund for these
                 </button>
               )}
@@ -1895,7 +1895,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
           <span>{markErr || marked.sentence}</span>
           {marked && marked.batchId && (
             <button type="button" data-testid="fin-mark-undo" onClick={undoMarked}
-              style={{ background:"none", border:"none", padding:0, color:T.greenDk, fontWeight:700, fontSize:13, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>Undo</button>
+              style={{ background:"none", border:"none", padding:0, color:T.greenText, fontWeight:700, fontSize:13, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>Undo</button>
           )}
         </div>
       )}
@@ -1914,11 +1914,11 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
 
       {open && (
         <Modal onClose={() => setOpen(null)} title={open.label + (open.total != null ? ` · ${fmtFull(open.total)}` : "")}>
-          {open.error && <div role="alert" style={{ fontSize:13, color:T.terra700 }}>{open.error}</div>}
+          {open.error && <div role="alert" style={{ fontSize:13, color:T.terraText }}>{open.error}</div>}
           {open.loading && <div style={{ fontSize:13, color:T.ink3 }}>Opening the rows…</div>}
           {open.sentence && (
             <div data-testid="fin-rows-sentence"
-              style={{ fontSize:13, color: open.foots === false ? T.gold700 : T.ink2, lineHeight:1.6, marginBottom:12 }}>
+              style={{ fontSize:13, color: open.foots === false ? T.brassText : T.ink2, lineHeight:1.6, marginBottom:12 }}>
               {open.sentence}
             </div>
           )}
@@ -1928,7 +1928,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
               {!open.rows.length && <div style={{ fontSize:13, color:T.ink3 }}>No rows.</div>}
               {open.rows.map((r, i) => (
                 <div key={r.id || i} style={{ display:"flex", justifyContent:"space-between", gap:12, alignItems:"baseline",
-                                              padding:"8px 0", borderBottom:"1px solid "+T.bg2, fontSize:13 }}>
+                                              padding:"8px 0", borderBottom:"1px solid "+T.hair, fontSize:13 }}>
                   <span style={{ color:T.ink, minWidth:0 }}>
                     {r.date || r.report_due || r.name || ""}
                     {r.who ? ` · ${r.who}` : ""}{r.funder ? ` · ${r.funder}` : ""}{r.program ? ` · ${r.program}` : ""}

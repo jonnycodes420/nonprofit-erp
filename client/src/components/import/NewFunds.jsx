@@ -5,7 +5,7 @@
 // one click. Answers ride the commit as answers.newFunds (server/imports/fundsAsked.js).
 import { T } from "../shared";
 
-const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenDk : "1px solid " + T.bg3,
+const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenLine : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
 
 export function NewFunds({ q, answers = {}, setAnswers, disabled }) {
@@ -25,7 +25,7 @@ export function NewFunds({ q, answers = {}, setAnswers, disabled }) {
         const cur = picks[f.key];
         const into = cur && cur !== "create" ? cur : "";
         return (
-          <div key={f.key} data-testid="sheet-new-fund" style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", marginTop: 8, fontSize: 13 }}>
+          <div key={f.key} data-testid="sheet-new-fund" style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", marginTop: 8, fontSize: 13 }}>
             <div><b>{f.name}</b> <span style={{ color: T.ink3, fontSize: 12 }}>· {f.sentence}</span></div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
               <button type="button" data-testid="sheet-new-fund-create" aria-pressed={cur === "create"} disabled={disabled} style={btn(cur === "create")}

@@ -99,7 +99,7 @@ export function HelpPanel({ screen, onClose }) {
             : help === false ? <div role="alert" style={{ fontSize: 14, color: T.ink3 }}>The help articles didn't load. Ask above, or open the help center.</div>
             : <div style={{ fontSize: 14, color: T.ink3 }}>There is no article for this screen yet. Ask above, or talk to Steward.</div>}
         </div>
-        <a href={current ? `/help/${current.slug}` : "/help"} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: T.greenDk }}>Open the help center</a>
+        <a href={current ? `/help/${current.slug}` : "/help"} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: T.greenText }}>Open the help center</a>
       </div>
     </div>
   );

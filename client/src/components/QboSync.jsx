@@ -33,12 +33,12 @@ import { countLabel } from "../../../shared/countWords.js";   // POLISH-15 item 
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.white : T.ink,
+  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const field = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "5px 8px",
   fontSize: 12.5, minWidth: 0, maxWidth: "100%", fontFamily: "inherit", color: T.ink };
 const row = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "7px 0",
-  borderTop: "1px solid " + T.bg2, fontSize: 13 };
+  borderTop: "1px solid " + T.hair, fontSize: 13 };
 const said = e => e?.body?.sentence || e?.sentence || errorMessage(e, "That did not work.");
 
 // One account or class chooser: a list when QuickBooks could be asked, typed
@@ -168,7 +168,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ fontSize: 15, color: T.ink }}>QuickBooks Online sync</strong>
         {d.environment === "sandbox" && <span data-testid="qbo-sandbox" style={{ fontSize: 11, fontWeight: 800, 
-          color: T.gold700 }}>Intuit sandbox</span>}
+          color: T.brassText }}>Intuit sandbox</span>}
         {can && <button type="button" id="qbo-auto" data-testid="qbo-auto" disabled={busy === "auto" || d.demo || (!d.autoSync && d.mappingReady === false)}
           title={!d.autoSync && d.mappingReady === false ? "Map every fund first" : ""} onClick={toggleAuto}
           style={{ ...btn(false), marginLeft: "auto", ...(!d.autoSync && d.mappingReady === false ? { opacity: 0.5, cursor: "not-allowed" } : {}) }}>{d.autoSync ? "Turn auto-sync off" : "Turn auto-sync on"}</button>}
@@ -181,17 +181,17 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
         {d.sent && d.sent.gifts > 0 && <> {d.sent.gifts} {d.sent.gifts === 1 ? "gift has" : "gifts have"} been sent to QuickBooks.</>}
       </div>
       {/* HONEST-4 item 2: three failed tries pause the hourly sync; only a person's Try again resumes it. */}
-      {d.paused && <div data-testid="qbo-paused" style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 6 }}>
+      {d.paused && <div data-testid="qbo-paused" style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 6 }}>
         <span style={{ flex: "1 1 240px", minWidth: 0 }}>{d.paused.sentence}</span>
         {can && <button type="button" id="qbo-try-again" data-testid="qbo-try-again" disabled={!!busy} onClick={() => sync({ all: true })} style={btn(false)}>
           Try again</button>}
       </div>}
-      {d.mappingGaps && <div data-testid="qbo-map-gaps" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.mappingGaps.sentence}</div>}
+      {d.mappingGaps && <div data-testid="qbo-map-gaps" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.mappingGaps.sentence}</div>}
       <QboChecklist d={d} m={m} can={can} lists={lists} loadLists={loadLists} Pick={Pick} setMap={setMap} setPart={setPart} save={save} busy={busy} waiting={!!p && (p.rows.some(r => r.problem) || !!(p.sales && p.sales.sentence))} />
       {d.companySentence && <div data-testid="qbo-new-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>{d.companySentence}</div>}
-      {d.mappingOtherCompany && <div data-testid="qbo-map-other-company" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>
+      {d.mappingOtherCompany && <div data-testid="qbo-map-other-company" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>
         The mapping below was chosen in a different QuickBooks company, so nothing is sent until this company's accounts are chosen.</div>}
-      {d.demoSentence && <div data-testid="qbo-demo" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.demoSentence}</div>}
+      {d.demoSentence && <div data-testid="qbo-demo" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.demoSentence}</div>}
       {ask && <SyncPreview ask={ask} onClose={() => setAsk(null)} onDone={x => { setAsk(null); setMsg(x); load(); }} />}
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{msg}</div>}
 
@@ -205,7 +205,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
           </div>
           {!seen && <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
             Reads the company's name and its latest customers and payments, to show this is the right company. It sends nothing.</div>}
-          {seen && <div data-testid="qbo-preview-sentence" style={{ fontSize: 12.5, color: seen.ok === false ? T.gold700 : T.ink, lineHeight: 1.5, marginTop: 4 }}>{seen.sentence}</div>}
+          {seen && <div data-testid="qbo-preview-sentence" style={{ fontSize: 12.5, color: seen.ok === false ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}>{seen.sentence}</div>}
           {seen && seen.ok && !seen.demo && (
             <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 6 }}>
               <div style={{ flex: "1 1 220px", minWidth: 0 }}>
@@ -307,9 +307,9 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
         </div>
         <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 2 }}>{p.total.definition}</div>
         {p.notSent && <div data-testid="qbo-not-sent" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 2 }}>{p.notSent}</div>}
-        {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
+        {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
         {can && p.count > 0 && d.canSync === false && d.mappingGaps && <div data-testid="qbo-sync-needs-mapping"
-          style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>Sync waits for the mapping. {d.mappingGaps.sentence}</div>}
+          style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>Sync waits for the mapping. {d.mappingGaps.sentence}</div>}
         {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting to send. Every gift since {displayDate(p.since)} is in QuickBooks or skipped.</div>}
         {p.rows.map(r => (
           <div key={r.giftId} data-testid="qbo-pending-row" style={{ ...row, alignItems: "flex-start" }}>
@@ -321,7 +321,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
                 <span style={{ color: T.ink3, fontSize: 12 }}>{r.date}</span>
               </div>
               {r.lands && !r.problem && <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>Lands on {r.lands}.</div>}
-              {r.problem && <div data-testid="qbo-problem" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 2 }}>{r.problem}</div>}
+              {r.problem && <div data-testid="qbo-problem" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 2 }}>{r.problem}</div>}
             </div>
             {can && <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
               {d.canSync !== false && <button type="button" data-testid="qbo-sync-one" disabled={!!busy || d.demo} style={btn(false)}

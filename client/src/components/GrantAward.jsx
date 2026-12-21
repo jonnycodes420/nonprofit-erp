@@ -23,7 +23,7 @@ import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one mone
 import { amountsOk } from "../lib/amountInput";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const lbl = { fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
@@ -58,11 +58,11 @@ export function FunderPicker({ grantId, typedName, onLinked, onClose, embedded =
           <button key={o.id} type="button" disabled={busy} data-testid="funder-pick" onClick={() => link({ donorId: o.id })}
             style={{ ...btn(false), textAlign: "left", fontWeight: 600, display: "flex", justifyContent: "space-between", gap: 8 }}>
             <span>{o.name}{o.city || o.state ? <span style={{ color: T.ink3, fontWeight: 400 }}> · {[o.city, o.state].filter(Boolean).join(", ")}</span> : null}{o.ein ? <span style={{ color: T.ink3, fontWeight: 400 }}> · EIN {o.ein}</span> : null}</span>
-            {o.exact && <span style={{ color: T.greenDk, fontSize: 12 }}>Same name</span>}
+            {o.exact && <span style={{ color: T.greenText, fontSize: 12 }}>Same name</span>}
           </button>))}
         {r && !r.results.length && <div style={{ fontSize: 12.5, color: T.ink3 }}>No organization on file matches “{q}”.</div>}
         {r && r.canCreate && (
-          <button type="button" disabled={busy} data-testid="funder-create" onClick={() => link({ createName: r.createName })} style={{ ...btn(false), textAlign: "left", color: T.greenDk }}>
+          <button type="button" disabled={busy} data-testid="funder-create" onClick={() => link({ createName: r.createName })} style={{ ...btn(false), textAlign: "left", color: T.greenText }}>
             Add “{r.createName}” as a new funder
           </button>)}
       </div>

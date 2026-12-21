@@ -9,7 +9,7 @@ import { useState } from "react";
 import { T, Modal } from "../shared";
 
 const btn = primary => ({ font: "inherit", fontSize: 13, fontWeight: primary ? 700 : 600, padding: "8px 16px", borderRadius: 8, cursor: "pointer",
-  border: primary ? "none" : "1px solid " + T.bg3, background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink });
+  border: primary ? "none" : "1px solid " + T.bg3, background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink });
 
 const STEPS = [
   "Continue opens Square's own sign-in page. Sign in there, not here: Steward never sees your Square password. You can stop on that page and nothing is connected.",

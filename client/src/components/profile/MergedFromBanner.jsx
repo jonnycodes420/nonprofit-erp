@@ -34,7 +34,7 @@ export function MergedFromBanner({ donor, isReadOnly, onDone }) {
       <span style={{ flex: "1 1 320px" }}>{msg || m.sentence}</span>
       {m && m.canSplit && !isReadOnly && (
         <button type="button" data-testid="dp-split-household" onClick={split} disabled={busy}
-          style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
+          style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
           {busy ? "Splitting…" : "Split them back into a household"}
         </button>
       )}

@@ -27,7 +27,7 @@ const LOGO_ACCEPT = ["image/png", "image/jpeg", "image/webp"];
 function Wordmark({ name, dark }) {
   return (
     <div style={{ height: 72, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 12px",
-      background: dark ? T.ink : T.bg, color: dark ? T.white : T.ink, fontFamily: "'Lora', Georgia, serif", fontSize: 20, fontWeight: 600, textAlign: "center" }}>{name || "Your name"}</div>
+      background: dark ? T.inkFill : T.bg, color: dark ? T.onFill : T.ink, fontFamily: "'Lora', Georgia, serif", fontSize: 20, fontWeight: 600, textAlign: "center" }}>{name || "Your name"}</div>
   );
 }
 
@@ -44,7 +44,7 @@ function LogoSlot({ title, says, value, dark, orgName, isAdmin, onSave }) {
     <div style={{ flex: "1 1 240px", minWidth: 0 }}>
       <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{title}</div>
       <div style={{ fontSize: 12.5, color: T.ink3, margin: "2px 0 8px", lineHeight: 1.45 }}>{says}</div>
-      <div style={{ background: dark ? T.ink : T.bg, borderRadius: 10, padding: 10, marginBottom: 8 }}>
+      <div style={{ background: dark ? T.inkFill : T.bg, borderRadius: 10, padding: 10, marginBottom: 8 }}>
         <SafeImg src={value} alt={`${orgName} ${title.toLowerCase()}`} style={{ display: "block", height: 52, maxWidth: "100%", objectFit: "contain", margin: "0 auto" }}
           fallback={<Wordmark name={orgName} dark={dark}/>}/>
       </div>
@@ -62,7 +62,7 @@ function LogoSlot({ title, says, value, dark, orgName, isAdmin, onSave }) {
 // The mark her pages wear: her logo, else her initial on her main color.
 function Mark({ data, orgName }) {
   const initial = (String(orgName || "").match(/[A-Za-z0-9]/) || ["?"])[0].toUpperCase();
-  const letter = <div aria-hidden="true" style={{ width: 72, height: 72, borderRadius: 99, background: T.ink, color: T.gold300, display: "grid", placeItems: "center", fontFamily: DISPLAY, fontSize: 32, flexShrink: 0 }}>{initial}</div>;
+  const letter = <div aria-hidden="true" style={{ width: 72, height: 72, borderRadius: 99, background: T.inkFill, color: T.gold300, display: "grid", placeItems: "center", fontFamily: DISPLAY, fontSize: 32, flexShrink: 0 }}>{initial}</div>;
   return data.logo ? <SafeImg src={data.logo} alt={`${orgName} logo`} style={{ height: 72, maxWidth: 150, objectFit: "contain", flexShrink: 0 }} fallback={letter}/> : letter;
 }
 
@@ -103,7 +103,7 @@ function YourLook({ data, orgName, canEdit, save }) {
           const on = data.look === k;
           return (
             <button key={k} type="button" data-look={k} aria-pressed={on} aria-label={`${LOOKS[k].label}. ${LOOKS[k].blurb}`} title={canEdit ? LOOKS[k].blurb : "An admin picks the look"} disabled={!canEdit || !!busy} onClick={() => pick(k)}
-              style={{ padding: 2, background: "none", border: "2px solid " + (on ? T.greenDk : "transparent"), borderRadius: 11, cursor: canEdit ? "pointer" : "default", fontFamily: "inherit", textAlign: "center" }}>
+              style={{ padding: 2, background: "none", border: "2px solid " + (on ? T.greenLine : "transparent"), borderRadius: 11, cursor: canEdit ? "pointer" : "default", fontFamily: "inherit", textAlign: "center" }}>
               <PagePicture picture={{ look: k, headline: `Give to ${orgName}`, lede: "", cta: "Give now", photo: photo && { url: photo.url, alt: photo.alt } }} brand={{ ...data, name: orgName, town: data.town }} ratio="1 / 1" label={`${LOOKS[k].label} look`}/>
               <span style={{ display: "block", fontSize: 12.5, fontWeight: on ? 700 : 600, color: T.ink, padding: "5px 0 2px" }}>{LOOKS[k].label}</span>
             </button>

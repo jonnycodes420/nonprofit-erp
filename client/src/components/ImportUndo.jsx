@@ -11,7 +11,7 @@ import { errorMessage } from "../lib/domainError";
 
 const btn = kind => ({
   background: kind === "danger" ? T.terra700 : kind === "primary" ? T.greenDk : T.white,
-  color: kind === "danger" || kind === "primary" ? T.white : T.ink,
+  color: kind === "danger" || kind === "primary" ? T.onFill : T.ink,
   border: kind ? "none" : "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontWeight: 800, fontSize: 13,
   cursor: "pointer", fontFamily: "inherit",
 });
@@ -142,7 +142,7 @@ export default function ImportUndo({ importId, onUndone, disabled }) {
         </div>
       )}
       {/removed too/.test(removing) && <div data-testid="import-undo-stayed-removed" style={{ fontSize: 13, color: T.ink }}>{removing}</div>}
-      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terra700 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText }}>{err}</div>}
     </div>
   );
   if (step === "following") {
@@ -187,7 +187,7 @@ export default function ImportUndo({ importId, onUndone, disabled }) {
           )}
         </div>
       )}
-      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terra700 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText }}>{err}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {step !== "confirm" && step !== "undoing" && (
           <button type="button" data-testid="import-undo-open" style={btn(null)} disabled={disabled || step === "asking"} onClick={ask}>

@@ -18,7 +18,7 @@ export function WealthScoresTeamSetting({ isAdmin }) {
   };
   return (
     <label data-testid="settings-wealth-team" style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, color: T.ink, padding: "12px 0 4px", cursor: "pointer" }}>
-      <input type="checkbox" checked={team} onChange={e => flip(e.target.checked)} style={{ accentColor: T.greenDk, marginTop: 2 }} />
+      <input type="checkbox" checked={team} onChange={e => flip(e.target.checked)} style={{ accentColor: T.greenLine, marginTop: 2 }} />
       <span><b>Everyone on the team can see Wealth Scores</b>
         <span style={{ display: "block", fontSize: 11.5, color: T.ink3 }}>{msg || "Off: only admins and staff with the major gifts permission see them. Wealth Scores never appear on anything a donor sees."}</span></span>
     </label>

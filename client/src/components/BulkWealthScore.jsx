@@ -40,7 +40,7 @@ export function BulkWealthScore({ ids, disabled, onDone }) {
   return (
     <span style={{ display: "inline-flex", gap: 5, alignItems: "center" }} role="group" aria-label={`Set the Wealth Score for ${ids.length}`}>
       {SCORES.map(n => <button key={n} type="button" data-testid={`bulk-wealth-${n}`} disabled={busy} onClick={() => go(n)}
-        style={{ ...btn, minWidth: 30, padding: "7px 9px", background: T.greenDk, borderColor: T.greenDk, color: T.white }}>{n}</button>)}
+        style={{ ...btn, minWidth: 30, padding: "7px 9px", background: T.greenDk, borderColor: T.greenDk, color: T.onFill }}>{n}</button>)}
       <button type="button" data-testid="bulk-wealth-clear" disabled={busy} onClick={() => go(null)} style={btn}>Clear</button>
       <button type="button" onClick={() => setOpen(false)} style={{ background: "none", border: "none", color: T.inkInverse, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>Cancel</button>
     </span>

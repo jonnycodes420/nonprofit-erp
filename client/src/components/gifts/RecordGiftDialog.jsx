@@ -40,7 +40,7 @@ import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
 const lbl = { fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 import { methodChoices, methodValue, NOT_SET } from "../../../../shared/giftMethods.js";   // GIFTS-3: one list of methods
 import { giftAmountProblem } from "../../lib/amountCheck";   // INPUT-1
 import { sendAsking } from "../../lib/farOutside";   // IMPORT-11; SAFE-5: far outside the pattern, or already on file, asks first
@@ -148,7 +148,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     <Modal onClose={onClose} width={520} ariaLabel={title}>
       <div data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{title}</div>
-        {saved && <div role="status" data-testid={testid + "-saved"} style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 700 }}>{saved}</div>}
+        {saved && <div role="status" data-testid={testid + "-saved"} style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700 }}>{saved}</div>}
         {np ? <NewPersonFields value={np} onChange={v => { setNp(v); setDup(null); }} testid={testid + "-np"} onCancel={() => { setNp(null); setDup(null); }} />
           : <div><span style={lbl}>From</span>
             {fixedPerson ? <div data-testid={testid + "-who"} style={{ fontSize: 14, color: T.ink, fontWeight: 700 }}>{who}</div>
@@ -189,9 +189,9 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
           ? <div data-testid={testid + "-tribute"} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <TributeFields form={f} set={setF} pickPerson={pickAs} typed={typedAs} inp={inp} testid={testid + "-trib"} /></div>
           : <button type="button" onClick={() => setTribOpen(true)} data-testid={testid + "-tribute-toggle"}
-              style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>In honor or in memory of someone</button>}
+              style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 12.5, textAlign: "left", cursor: "pointer", fontFamily: "inherit" }}>In honor or in memory of someone</button>}
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: T.ink }}>
-          <input type="checkbox" checked={!!f.anonymous} onChange={e => setF({ anonymous: e.target.checked })} data-testid={testid + "-anonymous"} style={{ accentColor: T.greenDk }} />
+          <input type="checkbox" checked={!!f.anonymous} onChange={e => setF({ anonymous: e.target.checked })} data-testid={testid + "-anonymous"} style={{ accentColor: T.greenLine }} />
           Anonymous
         </label>
         {f.anonymous && <div data-testid={testid + "-anonymous-says"} style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{ANON_PROMISE /* SAFE-3 item 3 */}</div>}

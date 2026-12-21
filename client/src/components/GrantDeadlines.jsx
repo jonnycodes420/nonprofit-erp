@@ -27,7 +27,7 @@ const monthLabel = ym => { const c = civil(ym + "-01"); return c ? `${MONTHS[c.m
 const BAND_COLOR = { overdue: T.gold500, soon: T.greenDk, later: T.bg3 };
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 36 };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 36 };
 
 function MilestoneRow({ m, onDone, onOpenGrant, isReadOnly, showGrant = true }) {
   return (

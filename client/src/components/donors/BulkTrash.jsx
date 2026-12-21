@@ -103,7 +103,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
                 Cancel
               </button>
               <button type="button" data-commit data-testid="bulk-trash-go" onClick={go} disabled={busy || !check || !!check.error || moving < 1}
-                style={{ flex: 1, background: T.terracotta, border: "none", borderRadius: 10, padding: "11px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy || !check || moving < 1 ? 0.7 : 1, minWidth: 100 }}>
+                style={{ flex: 1, background: T.terracotta, border: "none", borderRadius: 10, padding: "11px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy || !check || moving < 1 ? 0.7 : 1, minWidth: 100 }}>
                 {busy ? "Moving…" : moving < 1 ? "Nobody to move" : `Move ${people(moving)} to trash`}
               </button>
             </div>

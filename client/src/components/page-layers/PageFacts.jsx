@@ -32,7 +32,7 @@ export function pageAddress(surface, orgSlug, pageSlug) {
 
 function Row({ label, value, testid }) {
   return (
-    <div data-testid={testid} style={{ display: "flex", gap: 10, padding: "6px 0", borderTop: "1px solid " + T.bg2, fontSize: 13, lineHeight: 1.45 }}>
+    <div data-testid={testid} style={{ display: "flex", gap: 10, padding: "6px 0", borderTop: "1px solid " + T.hair, fontSize: 13, lineHeight: 1.45 }}>
       <span style={{ flex: "0 0 104px", color: T.ink3 }}>{label}</span>
       <span style={{ flex: 1, minWidth: 0, color: T.ink, overflowWrap: "anywhere" }}>{value}</span>
     </div>

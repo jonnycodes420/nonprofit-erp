@@ -33,7 +33,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                   Next (thank first, shared/numbers/nextMove.js); the rail's open step comes after it and says so. */}
               <h4 style={RAIL_LABEL} data-testid="dp-next-label">{afterMove&&afterMove.thank&&dpItems.length>0?(dpItems.every(thankStep)?"The thank-you":"After the thank-you"):"Next step"}</h4>
               {dpItems.length>0?(
-                <div data-testid="dp-open-items" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+(dpItems.some(x=>x.overdue)?T.gold500:T.greenDk),borderRadius:10,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
+                <div data-testid="dp-open-items" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+(dpItems.some(x=>x.overdue)?T.gold500:T.greenLine),borderRadius:10,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
                   {dpThread?.snoozedUntil&&<div style={{fontSize:11,color:T.ink3}}>Set aside until {displayDateShort(dpThread.snoozedUntil,new Date())}</div>}
                   {dpItems.map(it=>(
                     <div key={it.id} data-open-item={it.kind} style={{display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
@@ -55,7 +55,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                           {it.lastTouch?.source?<> · {it.lastTouch.source}</>:it.lastTouch?.actor?<> · {firstNameOf(it.lastTouch.actor)}</>:null}{/* MONEY-2 item 8: a gift says its own source */}
                           {it.overdue?null:<>{" · "}{it.daysOpen>=1?`day ${it.daysOpen}`:"opened today"}</>}
                           {" "}
-                          <span style={{fontWeight:700,color:it.overdue?T.gold700:T.greenDk}}>
+                          <span style={{fontWeight:700,color:it.overdue?T.brassText:T.greenText}}>
                             {it.overdue?lateWords(it.nextStep.due):<>Due {displayDateShort(it.nextStep.due,new Date())}</>}
                           </span>
                         </div>
@@ -78,7 +78,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                           <div data-testid="dp-step-edit" style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>
                             <input aria-label="Next step" value={stepEdit.label} onChange={e=>setStepEdit({...stepEdit,label:e.target.value})} style={{flex:"1 1 160px",border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 9px",fontSize:13,fontFamily:"inherit"}}/>
                             <DateInput aria-label="Due" value={stepEdit.due} onChange={e=>setStepEdit({...stepEdit,due:e.target.value})} style={{border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 8px",fontSize:13,fontFamily:"inherit"}}/>
-                            <button onClick={saveStep} disabled={stepBusy||!stepEdit.label.trim()} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{stepBusy?"Saving…":"Save"}</button>
+                            <button onClick={saveStep} disabled={stepBusy||!stepEdit.label.trim()} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{stepBusy?"Saving…":"Save"}</button>
                             <button onClick={()=>setStepEdit(null)} style={{background:"none",border:"none",color:T.ink3,fontSize:12.5,cursor:"pointer"}}>Cancel</button>
                           </div>
                         )}
@@ -118,10 +118,10 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                       )}
                     </div>
                   ))}
-                  {snoozeErr&&<div style={{fontSize:12,color:T.terra700}}>{snoozeErr}</div>}
+                  {snoozeErr&&<div style={{fontSize:12,color:T.terraText}}>{snoozeErr}</div>}
                   {/* FLOWS-6 (W-1109-Donors-41): Plan a follow-up is here while a step is open
                       too; it offers to replace the step or add another (PlanFollowUp.jsx). */}
-                  {!isReadOnly&&<button type="button" data-testid="dp-next-plan" onClick={()=>setPlanOpen(true)} style={{alignSelf:"flex-start",background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",fontFamily:"inherit"}}>Plan a follow-up</button>}
+                  {!isReadOnly&&<button type="button" data-testid="dp-next-plan" onClick={()=>setPlanOpen(true)} style={{alignSelf:"flex-start",background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",fontFamily:"inherit"}}>Plan a follow-up</button>}
                 </div>
               ):openProposals.length>0?(
                 /* HOTFIX-1's RULE, AND THE REASON IT IS A RULE. A donor can
@@ -131,18 +131,18 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                    four inches below it. An open proposal IS the next step, so
                    it is named here, with what it asks for and when an answer
                    is expected. (tests/profile1-screen §6 is the guard.) */
-                <div data-testid="dp-open-items" data-open-item="proposal" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+T.greenDk,borderRadius:10,padding:"16px 18px",display:"flex",gap:16,alignItems:"center",flexWrap:"wrap"}}>
+                <div data-testid="dp-open-items" data-open-item="proposal" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+T.greenLine,borderRadius:10,padding:"16px 18px",display:"flex",gap:16,alignItems:"center",flexWrap:"wrap"}}>
                   <div style={{flex:"1 1 240px",minWidth:0}}>
                     <div style={{fontSize:16,fontWeight:700,color:T.ink,marginBottom:4}}>{openProposals[0].purpose||"An open ask"}</div>
                     <div style={{fontSize:13,color:T.ink3,lineHeight:1.5}}>
                       {openProposals[0].askAmount!=null?<>{fmtFull(openProposals[0].askAmount)} · </>:null}
                       {PROPOSAL_STAGE_LABEL[openProposals[0].stage]||openProposals[0].stage}
-                      {openProposals[0].expectedClose?<> · <span style={{fontWeight:700,color:T.greenDk}}>An answer is expected {displayDateShort(openProposals[0].expectedClose,new Date())}</span></>:null}
+                      {openProposals[0].expectedClose?<> · <span style={{fontWeight:700,color:T.greenText}}>An answer is expected {displayDateShort(openProposals[0].expectedClose,new Date())}</span></>:null}
                       {openProposals.length>1?<> · and {openProposals.length-1} more open {openProposals.length-1===1?"ask":"asks"}</>:null}
                     </div>
                   </div>
                   {/* FLOWS-6 (W-1109-Donors-41): Plan a follow-up is on Next step whatever it holds. */}
-                  {!isReadOnly&&<button type="button" data-testid="dp-next-plan" onClick={()=>setPlanOpen(true)} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",fontFamily:"inherit"}}>Plan a follow-up</button>}
+                  {!isReadOnly&&<button type="button" data-testid="dp-next-plan" onClick={()=>setPlanOpen(true)} style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",fontFamily:"inherit"}}>Plan a follow-up</button>}
                 </div>
               ):(
                 <div data-testid="dp-next-empty" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"16px 18px",display:"flex",gap:14,alignItems:"center",flexWrap:"wrap"}}>
@@ -151,7 +151,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                     {String(donor.name||"").trim()?`Nothing is open for ${endOnName(callName)}`
                       :<span data-testid="dp-name-wait" aria-label="Loading" style={{display:"inline-block",width:"min(320px,80%)",height:12,borderRadius:6,background:T.bg2,verticalAlign:"middle"}}/>}
                   </div>
-                  {!isReadOnly&&<button type="button" data-testid="dp-next-plan" onClick={()=>setPlanOpen(true)} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:9,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",minHeight:40}}>Plan a follow-up</button>}
+                  {!isReadOnly&&<button type="button" data-testid="dp-next-plan" onClick={()=>setPlanOpen(true)} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:9,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",minHeight:40}}>Plan a follow-up</button>}
                 </div>
               )}
             </div>;

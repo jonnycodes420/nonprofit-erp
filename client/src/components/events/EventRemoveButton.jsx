@@ -19,7 +19,7 @@ export function AttendeeLabel({ a }) {
   const l = a && a.donor_label;
   if (l && l.key === "not_yet") return <span style={{ fontSize: 11, color: quiet }}>{l.label}</span>;
   if (l && l.key === "stage") return <Pill label={stageName(l.stage)} color={SC[l.stage] || T.ink3} />;
-  if (l && l.key === "donor") return <Pill label="Donor" color={T.greenMid} />;
+  if (l && l.key === "donor") return <Pill label="Donor" color={T.greenText} />;
   // a row from before the label rode the answer: say nothing rather than guess
   return a && a.stage ? <Pill label={stageName(a.stage)} color={SC[a.stage] || T.ink3} /> : <span style={{ fontSize: 11, color: quiet }}>No record</span>;
 }

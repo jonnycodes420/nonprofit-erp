@@ -67,7 +67,7 @@ export function FigureWhy({ definition, label, source, tile = false }) {
                  fontSize: 10, fontWeight: 800, lineHeight: "14px", padding: 0, cursor: "pointer", fontFamily: "inherit" }}>?</button>
       {on && <span role="tooltip" data-testid="figure-why-text"
         style={{ position: "absolute", zIndex: 60, top: 20, right: tile ? 0 : "auto", left: tile ? "auto" : -8, width: 240, maxWidth: "70vw",
-                 background: T.ink, color: T.white, fontSize: 12, fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8,
+                 background: T.inkFill, color: T.onFill, fontSize: 12, fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8,
                  textTransform: "none", letterSpacing: 0, whiteSpace: "normal", textAlign: "left", boxShadow: "0 6px 18px rgba(15,26,18,0.25)" }}>{text || "Reading how it is counted…"}</span>}
     </span>
   );
@@ -103,7 +103,7 @@ export function Figure({ value, kind = "count", label, definition, source, blank
   if (variant === "point") {
     return (
       <g>
-        <circle cx={cx} cy={cy} r={r} fill={color || T.greenDk} stroke={T.bgCard} strokeWidth={2}
+        <circle cx={cx} cy={cy} r={r} fill={color || T.greenText} stroke={T.bgCard} strokeWidth={2}
           role="button" tabIndex={0} aria-label={aria} onClick={act} onKeyDown={onKey}
           style={{ cursor: openable ? "pointer" : "default" }} {...data}>
           <title>{label}</title>
@@ -153,7 +153,7 @@ export function Figure({ value, kind = "count", label, definition, source, blank
   // tile — the card, the figure as its button, and any line under it (a
   // retention cohort) outside the button, so a figure never nests in another.
   return (
-    <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12, minWidth: 0,
+    <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12, minWidth: 0,
                                        display: "flex", flexDirection: "column", containerType: "inline-size", position: "relative" }}>
       <FigureWhy definition={definition} label={label} source={source} tile />
       <button type="button" onClick={act} onKeyDown={onKey} title={definition} aria-label={aria} {...data}

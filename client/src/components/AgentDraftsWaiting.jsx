@@ -25,7 +25,7 @@ export function AgentDraftsWaiting({ highlightDraftId = null, selection = null, 
     <div data-testid="agent-drafts-waiting" style={{ marginTop: 12, background: T.bg2, borderRadius: 10, padding: "10px 14px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <span style={{ fontSize: 13.5, color: T.ink }}>{n === 1 ? `One note ${atlasName()} drafted is` : `${n} notes ${atlasName()} drafted are`} waiting for you.</span>
-        <button onClick={() => setOpen(true)} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", color: T.white, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Review all {n}</button>
+        <button onClick={() => setOpen(true)} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", color: T.onFill, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Review all {n}</button>
       </div>
       <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
         {items.map(it => (

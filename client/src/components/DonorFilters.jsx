@@ -17,7 +17,7 @@ import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one mone
 export const EMPTY_WHERE = { join: "and", conditions: [] };
 const ctl = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 12.5, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
 const btn = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", color: T.ink, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
-const primary = { ...btn, background: T.greenDk, border: "none", color: T.white, fontWeight: 700 };
+const primary = { ...btn, background: T.greenDk, border: "none", color: T.onFill, fontWeight: 700 };
 const groupHead = { fontSize: 10.5, fontWeight: 800, color: T.ink3, margin: "10px 0 3px" };
 
 // The where param for a request, or "" when there is nothing to filter by.
@@ -163,7 +163,7 @@ export function FilterBuilder({ setup, where, setWhere, error, total, onClearAll
         {conds.length > 0 && <span data-testid="filter-count" style={{ fontSize: 12, color: T.ink3 }}>{Number(total || 0).toLocaleString("en-US")} {total === 1 ? "person matches" : "people match"}</span>}
         {(conds.length > 0 || anyFilter) && <>
           <button type="button" data-testid="dir-clear-filters" onClick={() => { reset(); if (onClearAll) onClearAll(); else setWhere({ join: "and", conditions: [] }); }}   /* TRUST-3 item 6: the panel closes with the filters */
-            style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>Clear filters</button>
+            style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>Clear filters</button>
         </>}
         {open && (
           <div data-testid="filter-panel" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 600, background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 10px 30px rgba(15,26,18,0.16)", padding: 14, width: "min(440px, calc(100vw - 32px))" }}>

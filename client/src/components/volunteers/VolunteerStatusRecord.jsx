@@ -16,7 +16,7 @@ import { askConfirm } from "../ConfirmDialog";
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 
 export function VolunteerStatusRecord({ donor, record, isReadOnly, onChanged }) {
@@ -59,7 +59,7 @@ export function VolunteerStatusRecord({ donor, record, isReadOnly, onChanged }) 
     <div data-testid="volunteer-status-record" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
         <span style={eyebrow}>Status</span>
-        <span data-testid="volunteer-status" data-status={rec.status} style={{ fontSize: 13, fontWeight: 700, color: rec.status === "active" ? T.ink : T.gold700 }}>{rec.statusWord}</span>
+        <span data-testid="volunteer-status" data-status={rec.status} style={{ fontSize: 13, fontWeight: 700, color: rec.status === "active" ? T.ink : T.brassText }}>{rec.statusWord}</span>
         <span data-testid="volunteer-status-since" style={{ fontSize: 12.5, color: T.ink3 }}>
           {rec.statusOn ? `since ${displayDate(rec.statusOn)}${rec.statusBy ? `, set by ${rec.statusBy}` : ""}` : "Nobody has changed it, so they count as active."}
         </span>

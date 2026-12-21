@@ -20,7 +20,7 @@ export default function ConfirmAmount({ giftId, isReadOnly, onDone }) {
       <span data-testid="dp-gift-not-counted" style={{ display: "block", fontWeight: 700 }}>Not confirmed · not in any total</span>
       No total and no ask uses it until someone confirms the amount.{" "}
       {!isReadOnly && <button type="button" data-testid="dp-gift-confirm-amount" onClick={go} disabled={busy}
-        style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: busy ? "default" : "pointer", fontFamily: "inherit" }}>
+        style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: busy ? "default" : "pointer", fontFamily: "inherit" }}>
         {busy ? "Saving…" : "The amount is right"}</button>}
       {err && <span role="alert" style={{ display: "block" }}>{err}</span>}
     </div>

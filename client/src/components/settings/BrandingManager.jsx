@@ -93,9 +93,9 @@ export function BrandingManager({orgId,isAdmin,isReadOnly,onSaved}){
             </div>
           </div>
           {isAdmin&&<div style={{display:"flex",alignItems:"center",gap:12}}>
-            <button onClick={save} disabled={disabled||saving} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:disabled?T.bg3:T.greenMid,border:"none",borderRadius:9,padding:"10px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:disabled?"not-allowed":"pointer"}}>{saving?"Saving…":"Save branding"}</button>
-            {msg&&<span style={{fontSize:12,color:T.greenMid}}>{msg}</span>}
-            {err&&<span style={{fontSize:12,color:T.terracotta}}>{err}</span>}
+            <button onClick={save} disabled={disabled||saving} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:disabled?T.bg3:T.greenMid,border:"none",borderRadius:9,padding:"10px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:disabled?"not-allowed":"pointer"}}>{saving?"Saving…":"Save branding"}</button>
+            {msg&&<span style={{fontSize:12,color:T.greenText}}>{msg}</span>}
+            {err&&<span style={{fontSize:12,color:T.terraText}}>{err}</span>}
           </div>}
         </div>
         {/* Live preview */}
@@ -104,12 +104,12 @@ export function BrandingManager({orgId,isAdmin,isReadOnly,onSaved}){
           <div style={{border:"1px solid "+T.bg3,borderRadius:12,overflow:"hidden",background:T.bg}}>
             <div style={{background:effAccent,padding:"14px 18px",display:"flex",alignItems:"center",gap:10}}>
               {logo&&<img data-testid="brand-preview-logo" src={logo} alt="" style={{height:32,maxWidth:150,objectFit:"contain"}}/>}
-              <span data-testid="brand-preview-name" style={{color:T.white,fontWeight:800,fontSize:15}}>{orgName||"Your organization"}</span>
+              <span data-testid="brand-preview-name" style={{color:T.onFill,fontWeight:800,fontSize:15}}>{orgName||"Your organization"}</span>
             </div>
             <div style={{padding:"16px 18px",display:"flex",flexDirection:"column",gap:12}}>
               <div style={{fontSize:13,color:T.ink3}}>Dear Sample Donor, thank you for your generous gift…</div>
               {/* GUARD-1: a picture of a button in the preview, not a control: it did nothing when pressed */}
-              <span data-swatch="" aria-hidden="true" style={{alignSelf:"flex-start",background:effAccent,border:"none",borderRadius:8,padding:"8px 16px",color:T.white,fontSize:12,fontWeight:700}}>Primary action</span>
+              <span data-swatch="" aria-hidden="true" style={{alignSelf:"flex-start",background:effAccent,border:"none",borderRadius:8,padding:"8px 16px",color:T.onFill,fontSize:12,fontWeight:700}}>Primary action</span>
               <div style={{fontSize:11,color:T.ink3}}>The dashboard welcome, receipts, and donor emails use this header.</div>
             </div>
           </div>

@@ -37,11 +37,11 @@ export function threadRowCompact({ finishRow, isReadOnly, onNavigate, openRailDo
   const step = String(line || "").trim().replace(/\.$/, "");
   return (
     <li key={t.id} className="home-thread-row" data-testid="panel-thread-row" data-late={w.late ? "1" : undefined}
-      style={{ display: "flex", gap: 12, alignItems: "center", borderBottom: "1px solid " + T.bg2, fontSize: 14, minHeight: 48 }}>
+      style={{ display: "flex", gap: 12, alignItems: "center", borderBottom: "1px solid " + T.hair, fontSize: 14, minHeight: 48 }}>
       {/* A plain click on the line opens the person in the rail beside the list (BUILD-89); the name opens the profile (HOME-6). */}
       <div className="attn-row-main home-thread-line" onClick={rowClick(`/donors/${t.donorId}`, () => openRailDonor(t.donorId, t.id))}
         style={{ flex: 1, minWidth: 0, display: "flex", gap: 12, alignItems: "baseline", padding: "12px 0", cursor: "pointer" }}>
-        <span data-testid="panel-thread-day" style={{ flex: "0 0 76px", fontSize: 13, fontWeight: 600, color: w.late ? T.gold700 : T.ink2 }}>{w.words}</span>
+        <span data-testid="panel-thread-day" style={{ flex: "0 0 76px", fontSize: 13, fontWeight: 600, color: w.late ? T.brassText : T.ink2 }}>{w.words}</span>
         <span style={{ flex: 1, minWidth: 0, color: T.ink2, lineHeight: 1.45 }}>
           <DonorLink id={t.donorId} data-testid="thread-name" className="attn-donor-name" onOpen={() => onNavigate("donors", { selectDonorId: t.donorId })}
             style={{ fontWeight: 700, color: T.ink, textDecoration: "none" }}>{displayName(t.donorName)}</DonorLink>

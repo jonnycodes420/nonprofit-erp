@@ -12,9 +12,9 @@ import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";
 import LeaveGuarded from "../inputs/LeaveGuarded";
 
-const field = { border: "1px solid " + T.bg2, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
+const field = { border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
 const primary = { background: T.greenDk, color: "#fff", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
-const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
+const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
 
 export default function RenameGroup({ group, onCancel, onSaved }) {
   const [name, setName] = useState(group.name || "");

@@ -5,7 +5,7 @@ import { apiFetch } from "../api";
 import { sayOnScreen } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { SkeletonBar } from "./Skeleton";
 import { usePeoplePicker } from "../lib/people";
-import { T, interactive, fmtFull, fmtTotal, SC, Pill, Card, Modal, stageName } from "./shared";
+import { T, alpha, interactive, fmtFull, fmtTotal, SC, Pill, Card, Modal, stageName } from "./shared";
 import EventsTitle from "./events/EventsTitle";
 import { errorMessage } from "../lib/domainError";
 import { displayDate } from "../../../shared/displayDate";
@@ -44,11 +44,11 @@ const CHAIR = 44;
 
 const EVENT_TYPES = {
   gala:          { label: "Gala",           icon: "•", color: T.ink },
-  cultivation:   { label: "Cultivation",    icon: "•", color: T.greenDk },
-  site_visit:    { label: "Site Visit",     icon: "•", color: T.greenDk },
-  board_meeting: { label: "Board Meeting",  icon: "•", color: T.greenDk },
+  cultivation:   { label: "Cultivation",    icon: "•", color: T.greenText },
+  site_visit:    { label: "Site Visit",     icon: "•", color: T.greenText },
+  board_meeting: { label: "Board Meeting",  icon: "•", color: T.greenText },
   volunteer:     { label: "Volunteer Day",  icon: "•", color: T.gold500 },
-  webinar:       { label: "Webinar",        icon: "•", color: T.gold700 },
+  webinar:       { label: "Webinar",        icon: "•", color: T.brassText },
   other:         { label: "Other",          icon: "•", color: T.ink3 },
 };
 
@@ -145,7 +145,7 @@ function NewEventPanel({ onSave, onClose }) {
 
   return (
     <div className="fullscreen-takeover" data-form-guard="" style={{ position: "fixed", top: 52, left: 0, right: 0, bottom: 0, zIndex: 200, display: "flex", justifyContent: "flex-end" }}>
-      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: T.ink+"aa" }} />
+      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: alpha(T.onBrass, "aa") }} />
       <div style={{ position: "relative", width: 420, background: T.white, height: "100%", overflowY: "auto", padding: "28px 28px 40px", boxShadow: "-8px 0 40px rgba(0,0,0,0.15)", display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
           <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>New Event</div>
@@ -175,7 +175,7 @@ function NewEventPanel({ onSave, onClose }) {
         {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
         {form.name.trim() && !form.date && <div style={{ fontSize: 12.5, color: T.ink3 }}>Give it a date, then it can be made.</div>}
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button onClick={save} disabled={saving || !form.name.trim() || !form.date} style={{ flex: 1, background: form.name.trim() && form.date ? T.greenDk : T.bg3, border: "none", borderRadius: 10, padding: "12px", color: T.white, fontSize: 14, fontWeight: 700, cursor: form.name.trim() && form.date ? "pointer" : "not-allowed" }}>
+          <button onClick={save} disabled={saving || !form.name.trim() || !form.date} style={{ flex: 1, background: form.name.trim() && form.date ? T.greenDk : T.bg3, border: "none", borderRadius: 10, padding: "12px", color: T.onFill, fontSize: 14, fontWeight: 700, cursor: form.name.trim() && form.date ? "pointer" : "not-allowed" }}>
             {saving ? "Saving…" : "Create the event"}
           </button>
           <button onClick={onClose} style={{ background: T.bg, border: "none", borderRadius: 10, padding: "12px 16px", color: T.ink3, fontSize: 13, cursor: "pointer" }}>Cancel</button>
@@ -261,8 +261,8 @@ function EventCard({ event, onManage, onAddAttendees, onOpenRows }) {
         )}
       </div>
 
-      <div style={{ borderTop: "1px solid " + T.bg2, padding: "10px 14px", display: "flex", gap: 6 }}>
-        <button onClick={() => onManage(event)} style={{ flex: 2, background: T.greenDk, border: "none", borderRadius: 7, padding: "7px 0", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+      <div style={{ borderTop: "1px solid " + T.hair, padding: "10px 14px", display: "flex", gap: 6 }}>
+        <button onClick={() => onManage(event)} style={{ flex: 2, background: T.greenDk, border: "none", borderRadius: 7, padding: "7px 0", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
           Manage →
         </button>
         <button onClick={() => onAddAttendees(event)} style={{ flex: 1, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 7, padding: "7px 0", color: T.ink3, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
@@ -326,7 +326,7 @@ function FollowUpModal({ eventId, onDone, onClose }) {
           <div style={{ padding: "4px 0" }}>
             <div role="status" data-testid="ev-followup-result" style={{ fontSize: 14, color: T.ink, lineHeight: 1.55, marginBottom: 16 }}>{result.sentence}</div>
             <div style={{ display: "flex", gap: 8 }}>
-              <button onClick={onDone} style={{ flex: 1, background: T.greenDk, border: "none", borderRadius: 10, padding: "10px 24px", color: T.white, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Done</button>
+              <button onClick={onDone} style={{ flex: 1, background: T.greenDk, border: "none", borderRadius: 10, padding: "10px 24px", color: T.onFill, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Done</button>
               {result.count > 0 && result.batch && (
                 <button data-testid="ev-followup-undo" onClick={undo} disabled={saving} style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "10px 16px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
                   {saving ? "Undoing…" : "Undo"}
@@ -358,7 +358,7 @@ function FollowUpModal({ eventId, onDone, onClose }) {
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" data-testid="ev-followup-make" onClick={create} disabled={saving || !plan || n === 0}
-                style={{ flex: 1, background: T.greenDk, border: "none", borderRadius: 10, padding: "12px", color: T.white, fontSize: 14, fontWeight: 700,
+                style={{ flex: 1, background: T.greenDk, border: "none", borderRadius: 10, padding: "12px", color: T.onFill, fontSize: 14, fontWeight: 700,
                          cursor: saving || !plan || n === 0 ? "not-allowed" : "pointer", opacity: !plan || n === 0 ? 0.45 : 1 }}>
                 {saving ? "Making them…" : !plan ? "Counting…" : n === 0 ? "Nothing to make" : `Make ${countLabel(n, "task")}`}
               </button>
@@ -426,7 +426,7 @@ function EventReport({ eventId, onOpenRows }) {
                   {list.slice(0, 8).map(p => <div key={p.id} style={{ fontSize: 13, color: T.ink, lineHeight: 1.5 }}>{p.name}</div>)}
                   {list.length > 0 && (
                     <button type="button" data-testid={"ev-guests-all-" + k} onClick={() => onOpenRows(k, label, fig.sentence)}
-                      style={{ background: "none", border: "none", padding: 0, marginTop: 4, color: T.greenDk, textDecoration: "underline", cursor: "pointer", fontSize: 12.5, fontFamily: "inherit" }}>
+                      style={{ background: "none", border: "none", padding: 0, marginTop: 4, color: T.greenText, textDecoration: "underline", cursor: "pointer", fontSize: 12.5, fontFamily: "inherit" }}>
                       See all {list.length.toLocaleString("en-US")}</button>
                   )}
                 </div>
@@ -441,7 +441,7 @@ function EventReport({ eventId, onOpenRows }) {
       </>}
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
         <button onClick={thanks} disabled={busy} data-testid="ev-sponsor-thanks"
-          style={{ background: T.greenDk, border: "none", borderRadius: 9, padding: "9px 15px", color: T.white, fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
+          style={{ background: T.greenDk, border: "none", borderRadius: 9, padding: "9px 15px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
           {busy ? "Writing…" : "Draft a thank-you per sponsor"}
         </button>
         {msg && <span role="status" data-testid="ev-thanks-result" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{msg}</span>}
@@ -604,7 +604,7 @@ function EventSeating({ eventId }) {
   const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
   const label = { fontSize: 10, fontWeight: 800, color: T.ink3 };
   const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" };
-  const go = { ...btn, background: T.greenDk, border: "none", color: T.white };
+  const go = { ...btn, background: T.greenDk, border: "none", color: T.onFill };
   const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 12.5, outline: "none", fontFamily: "inherit" };
 
   const print = (title, rows) => {
@@ -770,12 +770,12 @@ function EventSeating({ eventId }) {
       {/* THE PLAN, BEFORE IT TOUCHES ANYTHING. A chart somebody has worked on
           for an hour is not a thing to rearrange without asking. */}
       {plan && (
-        <div data-testid="ev-plan" style={{ background: T.bg, border: "1px solid " + T.greenDk + "40", borderRadius: 11, padding: "12px 14px", marginBottom: 12 }}>
+        <div data-testid="ev-plan" style={{ background: T.bg, border: "1px solid " + alpha(T.greenDk, "40"), borderRadius: 11, padding: "12px 14px", marginBottom: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{plan.sentence}</div>
           <div style={{ maxHeight: 160, overflowY: "auto", fontSize: 12.5, color: T.ink, lineHeight: 1.7, marginBottom: 8 }}>
             {plan.moves.map(m => <div key={m.attendeeId}>{m.name} to {m.table}</div>)}
             {plan.refused.map((r, i) => (
-              <div key={"r" + i} style={{ color: T.gold700 }}>{r.name} ({r.size}): {r.reason}</div>
+              <div key={"r" + i} style={{ color: T.brassText }}>{r.name} ({r.size}): {r.reason}</div>
             ))}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
@@ -805,7 +805,7 @@ function EventSeating({ eventId }) {
           {seatMenu && (
             <div data-testid="ev-seat-menu" role="menu" style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
               {openTables.length === 0
-                ? <span style={{ fontSize: 12.5, color: T.gold700 }}>
+                ? <span style={{ fontSize: 12.5, color: T.brassText }}>
                     No table has {movingParty.length} {movingParty.length === 1 ? "seat" : "seats"} open together. Add a table or make one bigger.
                   </span>
                 : openTables.map(t => (
@@ -860,20 +860,20 @@ function EventSeating({ eventId }) {
                     <button onClick={saveTable} disabled={busy} style={{ ...go, padding: "5px 10px" }}>Save</button>
                     <button onClick={() => setEditing(null)} style={{ ...btn, padding: "5px 10px" }}>Cancel</button>
                     <button data-testid="ev-table-delete" onClick={() => { setEditing(null); removeTable(t); }}
-                      style={{ ...btn, padding: "5px 10px", color: T.terra700, marginLeft: "auto" }}>Remove</button>
+                      style={{ ...btn, padding: "5px 10px", color: T.terraText, marginLeft: "auto" }}>Remove</button>
                   </div>
                 </div>
               ) : (
                 <>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, marginBottom: 6 }}>
-                    <div data-testid="ev-table-head" style={{ fontSize: 11.5, fontWeight: 800, color: t.full ? T.gold700 : T.ink }}>
+                    <div data-testid="ev-table-head" style={{ fontSize: 11.5, fontWeight: 800, color: t.full ? T.brassText : T.ink }}>
                       {t.sentence}{t.shape === "long" ? " · long" : ""}
                     </div>
                     {t.id && <button onClick={() => setEditing({ id: t.id, label: t.label, seats: t.capacity, sponsorName: t.sponsorName || "", shape: t.shape })}
                       aria-label={`Edit ${t.label}`}
                       style={{ background: "none", border: "none", color: T.ink3, fontSize: 11, cursor: "pointer", padding: 0 }}>Edit</button>}
                   </div>
-                  {t.sponsorName && <div style={{ fontSize: 11, color: T.gold700, marginBottom: 4 }}>Held for {t.sponsorName}</div>}
+                  {t.sponsorName && <div style={{ fontSize: 11, color: T.brassText, marginBottom: 4 }}>Held for {t.sponsorName}</div>}
                   <TableDrawing t={t} picked={picked} busy={busy}
                     onChair={(chair, g) => tapChair(t, chair, g)}
                     onCentre={() => { if (picked.length) seatPicked(t.label); }}
@@ -886,7 +886,7 @@ function EventSeating({ eventId }) {
                       onDragStart={() => setDrag(g.id)} onDragEnd={() => setDrag(null)} />
                   ))}
                   {!t.declared && (
-                    <div style={{ fontSize: 10.5, color: T.gold700, marginTop: 4 }}>From an older chart. Edit to give it seats.</div>
+                    <div style={{ fontSize: 10.5, color: T.brassText, marginTop: 4 }}>From an older chart. Edit to give it seats.</div>
                   )}
                 </>
               )}
@@ -944,7 +944,7 @@ function TableDrawing({ t, picked, busy, onChair, onCentre, onDropChair, onDragG
                    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
                    font: "inherit", color: T.ink, cursor: picked.length ? "pointer" : "default", padding: 4 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, lineHeight: 1.2, textAlign: "center" }}>{t.label}</span>
-          <span style={{ fontSize: 11, color: t.full ? T.gold700 : T.ink3 }}>{t.fill}</span>
+          <span style={{ fontSize: 11, color: t.full ? T.brassText : T.ink3 }}>{t.fill}</span>
         </button>
         {spots.map((p, i) => {
           const g = t.places[i] || null;
@@ -963,9 +963,9 @@ function TableDrawing({ t, picked, busy, onChair, onCentre, onDropChair, onDragG
                        boxSizing: "border-box", padding: 0, font: "inherit", cursor: "pointer",
                        fontSize: g ? 12 : 10.5, fontWeight: g ? 800 : 600,
                        background: g ? (inside ? T.greenDk : T.bg2) : T.white,
-                       color: g ? (inside ? T.white : T.ink) : T.ink3,
+                       color: g ? (inside ? T.onFill : T.ink) : T.ink3,
                        border: g ? (g.vip ? "3px solid " + T.gold500 : "1.5px solid " + T.bg3) : "1.5px dashed " + T.bg3,
-                       boxShadow: isPicked ? "0 0 0 3px " + T.greenDk : "none" }}>
+                       boxShadow: isPicked ? "0 0 0 3px " + T.greenLine : "none" }}>
               {g ? chairInitials(g.name) : i + 1}
             </button>
           );
@@ -1254,8 +1254,8 @@ export function EventKiosk({ eventId }) {
   const submitCheck = () => (code.trim() ? scanTyped() : picked ? tap(picked).then(() => setTerm("")) : null);
   const offList = walkins.filter(d => !onList.has(d.id));
   const tones = {
-    in: { background: T.greenDk, color: T.white, border: T.greenDk },
-    again: { background: T.gold500, color: T.ink, border: T.gold500 },
+    in: { background: T.greenDk, color: T.onFill, border: T.greenDk },
+    again: { background: T.gold500, color: T.onBrass, border: T.gold500 },
     no: { background: T.bg, color: T.ink, border: T.bg3 },
   };
   const big = { border: "none", borderRadius: 10, padding: "12px 16px", fontSize: 15, fontWeight: 800, fontFamily: "inherit", cursor: "pointer", minHeight: 48 };
@@ -1267,10 +1267,10 @@ export function EventKiosk({ eventId }) {
         {/* THE LIVE COUNT, and it opens: tap it for the people behind it. */}
         <button type="button" data-testid="ev-kiosk-count" onClick={() => setView(v => (v === "in" ? "all" : "in"))}
           aria-pressed={view === "in"} title="Checked in of everybody expected. Tap for the list."
-          style={{ background: view === "in" ? T.green100 : T.white, border: "1.5px solid " + T.greenDk, borderRadius: 999,
+          style={{ background: view === "in" ? T.wash : T.white, border: "1.5px solid " + T.greenLine, borderRadius: 999,
                    padding: "8px 14px", fontFamily: "inherit", cursor: "pointer", color: T.ink, minHeight: 44 }}>
           {reading ? <span data-testid="ev-kiosk-updating" style={{ fontSize: 13 }}>Updating…</span> : <>
-          <span style={{ fontSize: 18, fontWeight: 800, color: T.greenDk, fontVariantNumeric: "tabular-nums" }}>{inCount}</span>
+          <span style={{ fontSize: 18, fontWeight: 800, color: T.greenText, fontVariantNumeric: "tabular-nums" }}>{inCount}</span>
           <span style={{ fontSize: 13 }}> of {expected} checked in{data.early ? ` · ${data.early} marked in early` : ""}</span></>}
         </button>
       </div>
@@ -1283,18 +1283,18 @@ export function EventKiosk({ eventId }) {
       <input data-testid="ev-kiosk-search" value={term} onChange={e => setTerm(e.target.value)} placeholder="Find a guest or a walk-in by name"
         onKeyDown={e => { if (e.key === "Enter" && picked) { e.preventDefault(); submitCheck(); } }}
         aria-label="Find a guest or a walk-in by name"
-        style={{ width: "100%", boxSizing: "border-box", border: "2px solid " + T.greenDk, borderRadius: 12, padding: "14px 16px", fontSize: 18, fontFamily: "inherit", color: T.ink, marginBottom: 10 }} />
+        style={{ width: "100%", boxSizing: "border-box", border: "2px solid " + T.greenLine, borderRadius: 12, padding: "14px 16px", fontSize: 18, fontFamily: "inherit", color: T.ink, marginBottom: 10 }} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
         {!camOn
-          ? <button type="button" data-testid="ev-kiosk-camera" onClick={startCamera} style={{ ...big, flex: "1 1 160px", background: T.greenDk, color: T.white }}>Scan</button>
+          ? <button type="button" data-testid="ev-kiosk-camera" onClick={startCamera} style={{ ...big, flex: "1 1 160px", background: T.greenDk, color: T.onFill }}>Scan</button>
           : <button type="button" data-testid="ev-kiosk-camera-stop" onClick={stopCamera} style={{ ...big, flex: "1 1 160px", background: T.white, color: T.ink, border: "1.5px solid " + T.bg3 }}>Stop the camera</button>}
       </div>
       {camOn && (
-        <div style={{ position: "relative", borderRadius: 12, overflow: "hidden", background: T.ink, marginBottom: 10, aspectRatio: "4 / 3", maxHeight: 360 }}>
+        <div style={{ position: "relative", borderRadius: 12, overflow: "hidden", background: T.inkFill, marginBottom: 10, aspectRatio: "4 / 3", maxHeight: 360 }}>
           <video ref={videoRef} data-testid="ev-kiosk-video" playsInline muted autoPlay
             style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
           <div aria-hidden="true" style={{ position: "absolute", inset: "18%", border: "3px solid " + T.white, borderRadius: 14, opacity: 0.85 }} />
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: 8, textAlign: "center", color: T.white, fontSize: 13, fontWeight: 700 }}>
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 8, textAlign: "center", color: T.onFill, fontSize: 13, fontWeight: 700 }}>
             Hold the ticket's code in the square
           </div>
         </div>
@@ -1317,7 +1317,7 @@ export function EventKiosk({ eventId }) {
           style={{ flex: 1, minWidth: 0, boxSizing: "border-box", border: "1.5px solid " + T.bg3, borderRadius: 10, padding: "12px 14px", fontSize: 16, fontFamily: "inherit", color: T.ink }} />
         <button type="submit" disabled={!canCheck} data-testid="ev-kiosk-scan-go"
           aria-label={picked && !code.trim() ? `Check in ${picked.name}` : "Check the code"}
-          style={{ ...big, background: picked && !code.trim() ? T.greenDk : T.white, color: picked && !code.trim() ? T.white : T.ink, border: "1.5px solid " + (picked && !code.trim() ? T.greenDk : T.bg3), cursor: canCheck ? "pointer" : "not-allowed", opacity: canCheck ? 1 : 0.5 }}>
+          style={{ ...big, background: picked && !code.trim() ? T.greenDk : T.white, color: picked && !code.trim() ? T.onFill : T.ink, border: "1.5px solid " + (picked && !code.trim() ? T.greenLine : T.bg3), cursor: canCheck ? "pointer" : "not-allowed", opacity: canCheck ? 1 : 0.5 }}>
           {picked && !code.trim() ? "Check in" : "Check"}</button>
       </form>
 
@@ -1325,12 +1325,12 @@ export function EventKiosk({ eventId }) {
       {view === "in" && (
         <div data-testid="ev-kiosk-in-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, color: T.ink }}>Checked in · {base.length} {base.length === 1 ? "guest" : "guests"}</span>
-          <button type="button" onClick={() => setView("all")} style={{ background: "none", border: "none", color: T.greenDk, fontWeight: 700, fontSize: 12.5, cursor: "pointer", minHeight: 44 }}>Show everyone</button>
+          <button type="button" onClick={() => setView("all")} style={{ background: "none", border: "none", color: T.greenText, fontWeight: 700, fontSize: 12.5, cursor: "pointer", minHeight: 44 }}>Show everyone</button>
         </div>
       )}
       {!q && view !== "in" && !listOpen ? (
         <button type="button" data-testid="ev-kiosk-show-all" onClick={() => setListOpen(true)}
-          style={{ background: "none", border: "none", padding: "6px 0", minHeight: 44, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
+          style={{ background: "none", border: "none", padding: "6px 0", minHeight: 44, color: T.greenText, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
           {/* the list is one row per person; when a household makes the
               parties above fewer, say people, as the sentence does */}
           Show all {guests.length.toLocaleString("en-US")} {guests.length === expected ? (guests.length === 1 ? "guest" : "guests") : (guests.length === 1 ? "person" : "people")}</button>
@@ -1338,22 +1338,22 @@ export function EventKiosk({ eventId }) {
       <div data-own-scroll="pick-list" style={{ maxHeight: 360, overflowY: "auto" }}>
         {!q && view !== "in" && (
           <button type="button" data-testid="ev-kiosk-hide-all" onClick={() => setListOpen(false)}
-            style={{ background: "none", border: "none", padding: "0 0 6px", color: T.greenDk, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Fold the list</button>
+            style={{ background: "none", border: "none", padding: "0 0 6px", color: T.greenText, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Fold the list</button>
         )}
         {shown.slice(0, 200).map(g => (
           <div key={g.id} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
             <div role="button" tabIndex={0} data-testid="ev-kiosk-row" data-selected={picked && picked.id === g.id ? "1" : undefined}
               onClick={() => tap(g)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(g); } }}
-              style={{ flex: 1, minWidth: 0, textAlign: "left", background: isIn(g) ? T.green100 : T.white,
-                       border: (picked && picked.id === g.id ? "2px solid " + T.greenDk : "1px solid " + T.bg3), borderRadius: 10, padding: "11px 13px", minHeight: 48,
+              style={{ flex: 1, minWidth: 0, textAlign: "left", background: isIn(g) ? T.wash : T.white,
+                       border: (picked && picked.id === g.id ? "2px solid " + T.greenLine : "1px solid " + T.bg3), borderRadius: 10, padding: "11px 13px", minHeight: 48,
                        cursor: "pointer", fontFamily: "inherit", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14.5, color: T.ink, fontWeight: 600, overflowWrap: "anywhere" }}>
                 {/* FIX-27 Part 6: the name opens their person; the rest of the row checks them in. */}
                 {g.donor_id
                   ? <RecordLink to={donorHref(g.donor_id)} data-testid="ev-kiosk-name" style={{ textDecoration: "underline dotted", textUnderlineOffset: 3 }}>{g.name}</RecordLink>
-                  : g.name}{g.vip ? <span style={{ color: T.gold700, fontWeight: 800 }}> · VIP</span> : null}
+                  : g.name}{g.vip ? <span style={{ color: T.brassText, fontWeight: 800 }}> · VIP</span> : null}
               </span>
-              <span style={{ fontSize: 12, color: isIn(g) ? T.greenDk : T.ink3 }}>
+              <span style={{ fontSize: 12, color: isIn(g) ? T.greenText : T.ink3 }}>
                 {g.onList && !isIn(g) ? <span data-testid="ev-kiosk-invited">{g.onList === "declined" ? "Said no" : "Invited, not registered"} · </span> : null}
                 {isIn(g) ? "In" : g.table_label || "No seat"}{isIn(g) && g.table_label ? ` · ${g.table_label}` : ""}{g.dietary ? ` · ${g.dietary}` : ""}
               </span>
@@ -1484,7 +1484,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   // FLOWS-8 (W-1112-Volunteers-20): everyone on file, by the Donors list's own person search.
   const [pickedPeople, pickPending, pickFailed] = usePeoplePicker(donorSearch, { match: "person", limit: 40 + attendeeCount, emptyToo: true });   // FLOWS-10 items 2, 3
   if (loading || !event) return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 300, background: T.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 300, background: T.inkFill, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div style={{ color: "rgba(240,237,230,0.7)", fontSize: 13 }}>Loading…</div>
     </div>
   );
@@ -1500,18 +1500,18 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   const existingDonorIds = new Set((event.attendees || []).filter(a => a.donor_id).map(a => a.donor_id));
   const filteredDonors = pickedPeople.filter(d => !existingDonorIds.has(d.id));
 
-  const INP_DARK = { background: T.ink, border: "1px solid "+T.green650, borderRadius: 8, padding: "8px 10px", color: T.inkInverse, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
+  const INP_DARK = { background: T.inkFill, border: "1px solid "+T.green650, borderRadius: 8, padding: "8px 10px", color: T.inkInverse, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
 
   return (
     // PROFILE-2 Part 1: the event page is the page, in the content area, and
     // the window scrolls it. It was a fixed panel over the whole screen whose
     // two columns each scrolled on their own.
-    <div className="page-takeover" data-testid="event-detail" data-event-id={event.id} style={{ position: "relative", background: T.ink, display: "flex", flexDirection: "column" }}>
+    <div className="page-takeover" data-testid="event-detail" data-event-id={event.id} style={{ position: "relative", background: T.inkFill, display: "flex", flexDirection: "column" }}>
       {actErr && <div role="alert" data-testid="ev-action-error" onClick={() => setActErr("")}
         style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", zIndex: 400, background: T.white, color: T.ink, border: "1px solid " + T.bg3,
                  borderRadius: 10, padding: "10px 16px", boxShadow: T.shadow, fontSize: 13, maxWidth: "90vw", cursor: "pointer" }}>{actErr}</div>}
       {/* Header */}
-      <div style={{ background: T.ink, borderBottom: "1px solid "+T.bgElevated, padding: "14px 24px", display: "flex", alignItems: "center", gap: 14, flexShrink: 0, flexWrap: "wrap" }}>
+      <div style={{ background: T.inkFill, borderBottom: "1px solid "+T.bgElevated, padding: "14px 24px", display: "flex", alignItems: "center", gap: 14, flexShrink: 0, flexWrap: "wrap" }}>
         <button onClick={onClose} style={{ background: "transparent", border: "1px solid "+T.green650, borderRadius: 8, padding: "6px 12px", color: "rgba(240,237,230,0.7)", fontSize: 12, cursor: "pointer", flexShrink: 0 }}>
           ← Back
         </button>
@@ -1532,7 +1532,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
           <button data-testid="ev-open-checkin" onClick={() => {
             const k = document.getElementById(`ev-kiosk-${eventId}`);
             if (k) k.scrollIntoView({ behavior: "smooth", block: "start" });
-          }} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer", minHeight: 36 }}>
+          }} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer", minHeight: 36 }}>
             Check-in
           </button>
           <button data-testid="ev-record-gift" onClick={() => setGiftFor({ person: null })}
@@ -1590,7 +1590,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                   {[["Received", totalRev, T.greenDk], ["Cost", cost, T.gold500]].map(([lbl, val, col]) => (
                     <div key={lbl} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <div style={{ width: 60, fontSize: 11, color: "rgba(240,237,230,0.7)", textAlign: "right", flexShrink: 0 }}>{lbl}</div>
-                      <div style={{ flex: 1, height: 16, background: T.ink, borderRadius: 4, overflow: "hidden" }}>
+                      <div style={{ flex: 1, height: 16, background: T.inkFill, borderRadius: 4, overflow: "hidden" }}>
                         <div style={{ height: "100%", width: `${val > 0 ? Math.max((val / maxVal) * 100, 4) : 0}%`, background: col, borderRadius: 4, transition: "width 0.4s" }} />
                       </div>
                       <div style={{ width: 72, fontSize: 11, fontWeight: 700, color: T.inkInverse, textAlign: "right", flexShrink: 0 }}>{fmtFull(val)}</div>
@@ -1609,7 +1609,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
           {/* Notes */}
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(240,237,230,0.7)", marginBottom: 8 }}>
-              Notes {notesSaved && <span style={{ color: T.greenDk, fontSize: 10, fontWeight: 600, marginLeft: 6 }}>Saved ✓</span>}
+              Notes {notesSaved && <span style={{ color: T.greenText, fontSize: 10, fontWeight: 600, marginLeft: 6 }}>Saved ✓</span>}
             </div>
             <textarea
               value={notes}
@@ -1642,7 +1642,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
               <button onClick={async () => {
                 const confirmed = event.attendees.filter(a => a.status === "confirmed");
                 for (const a of confirmed) await patchAttendee(a.id, { status: "attended" });
-              }} style={{ background: T.greenDk+"22", border: "1px solid "+T.greenDk+"44", borderRadius: 8, padding: "6px 12px", color: T.greenDk, fontSize: 11, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
+              }} style={{ background: T.wash, border: "1px solid "+alpha(T.greenDk, "44"), borderRadius: 8, padding: "6px 12px", color: T.greenText, fontSize: 11, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
                 ✓ Mark all confirmed as attended
               </button>
             )}
@@ -1652,7 +1652,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
                 {/* Table header */}
-                <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1fr) 80px 90px 80px 32px", gap: 6, padding: "6px 10px", borderRadius: 8, background: T.ink }}>
+                <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1fr) 80px 90px 80px 32px", gap: 6, padding: "6px 10px", borderRadius: 8, background: T.inkFill }}>
                   {["Name", "Email", "Stage", "Status", "Gift", ""].map(h => (
                     <div key={h} style={{ fontSize: 10, fontWeight: 700, color: "rgba(240,237,230,0.7)" }}>{h}</div>
                   ))}
@@ -1674,7 +1674,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                           }}
                           onBlur={() => setEditingStatus(null)}
                           autoFocus
-                          style={{ background: T.ink, border: "1px solid "+T.green650, borderRadius: 6, padding: "3px 6px", color: T.inkInverse, fontSize: 11, outline: "none", cursor: "pointer" }}
+                          style={{ background: T.inkFill, border: "1px solid "+T.green650, borderRadius: 6, padding: "3px 6px", color: T.inkInverse, fontSize: 11, outline: "none", cursor: "pointer" }}
                         >
                           {Object.keys(ATT_LABELS).map(s => <option key={s} value={s}>{ATT_LABELS[s]}</option>)}
                         </select>
@@ -1689,7 +1689,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                           (event-gave, per person), not an amount typed on the row. */}
                       {/* GIFTS-1: a guest who came says whether they gave ("Came, gave $250"). */}
                       <span data-testid="ev-att-given" title={event.givenSentence}
-                        style={{ fontSize: 11, color: a.event_given ? T.greenDk : "rgba(240,237,230,0.7)", fontWeight: a.event_given ? 700 : 400 }}>
+                        style={{ fontSize: 11, color: a.event_given ? T.greenText : "rgba(240,237,230,0.7)", fontWeight: a.event_given ? 700 : 400 }}>
                         {!dayAhead && isIn(a) ? (a.event_given ? `Came, gave ${fmtFull(a.event_given)}` : "Came, didn't give") : a.event_given ? fmtFull(a.event_given) : "None"}
                       </span>
                     </div>
@@ -1703,7 +1703,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
         </div>
 
         {/* RIGHT */}
-        <div style={{ minWidth: 0, padding: "20px 24px 32px 20px", display: "flex", flexDirection: "column", gap: 20, background: T.ink }}>
+        <div style={{ minWidth: 0, padding: "20px 24px 32px 20px", display: "flex", flexDirection: "column", gap: 20, background: T.inkFill }}>
 
           {/* FUNDRAISING-2: the "Event Stats" box is gone. It read amounts typed
               onto guest rows, so it said "Avg Gift: Not set" beside $45,340
@@ -1716,7 +1716,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
             {/* Toggle */}
             <div style={{ display: "flex", gap: 4, marginBottom: 12, background: T.bgElevated, borderRadius: 8, padding: 3 }}>
               {[["directory", "From Directory"], ["guest", "Add Guest"]].map(([mode, label]) => (
-                <button key={mode} onClick={() => setAddMode(mode)} style={{ flex: 1, background: addMode === mode ? T.ink : "transparent", border: addMode === mode ? "1px solid "+T.green650 : "none", borderRadius: 6, padding: "5px 0", color: addMode === mode ? T.inkInverse : "rgba(240,237,230,0.7)", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
+                <button key={mode} onClick={() => setAddMode(mode)} style={{ flex: 1, background: addMode === mode ? T.inkFill : "transparent", border: addMode === mode ? "1px solid "+T.green650 : "none", borderRadius: 6, padding: "5px 0", color: addMode === mode ? T.inkInverse : "rgba(240,237,230,0.7)", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>
                   {label}
                 </button>
               ))}
@@ -1735,9 +1735,9 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                       const n = new Set(s);
                       n.has(d.id) ? n.delete(d.id) : n.add(d.id);
                       return n;
-                    })} style={{ display: "flex", alignItems: "center", gap: 8, background: selectedIds.has(d.id) ? T.greenDk+"22" : T.bgElevated, border: `1px solid ${selectedIds.has(d.id) ? T.greenDk : T.green650}`, borderRadius: 8, padding: "8px 10px", cursor: "pointer", textAlign: "left" }}>
-                      <div style={{ width: 18, height: 18, borderRadius: 4, border: `2px solid ${selectedIds.has(d.id) ? T.greenDk : T.green650}`, background: selectedIds.has(d.id) ? T.greenDk : "transparent", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        {selectedIds.has(d.id) && <span style={{ color: T.white, fontSize: 10, lineHeight: 1 }}>✓</span>}
+                    })} style={{ display: "flex", alignItems: "center", gap: 8, background: selectedIds.has(d.id) ? T.wash : T.bgElevated, border: `1px solid ${selectedIds.has(d.id) ? T.greenLine : T.green650}`, borderRadius: 8, padding: "8px 10px", cursor: "pointer", textAlign: "left" }}>
+                      <div style={{ width: 18, height: 18, borderRadius: 4, border: `2px solid ${selectedIds.has(d.id) ? T.greenLine : T.green650}`, background: selectedIds.has(d.id) ? T.greenDk : "transparent", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                        {selectedIds.has(d.id) && <span style={{ color: T.onFill, fontSize: 10, lineHeight: 1 }}>✓</span>}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 12, fontWeight: 600, color: T.inkInverse, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.name}</div>
@@ -1749,7 +1749,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                   {filteredDonors.length === 0 && <GuestPickerStatus pending={pickPending} failed={pickFailed} search={donorSearch} />}
                 </div>
                 {selectedIds.size > 0 && (
-                  <button onClick={addFromDirectory} disabled={addingDonors} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                  <button onClick={addFromDirectory} disabled={addingDonors} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
                     {addingDonors ? "Adding…" : `Add ${selectedIds.size} ${selectedIds.size > 1 ? "people" : "person"} →`}
                   </button>
                 )}
@@ -1759,7 +1759,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                 <input value={guestForm.name} onChange={e => setGuestForm(f => ({ ...f, name: e.target.value }))} placeholder="Guest name *" style={INP_DARK} />
                 <input value={guestForm.email} onChange={e => setGuestForm(f => ({ ...f, email: e.target.value }))} placeholder="Email (optional)" style={INP_DARK} />
                 <GuestOfPicker guests={event.attendees || []} value={guestForm.guestOfDonorId} onChange={v => setGuestForm(f => ({ ...f, guestOfDonorId: v }))} style={INP_DARK} />
-                <button onClick={addGuest} disabled={addingGuest || !guestForm.name.trim()} style={{ background: guestForm.name.trim() ? T.greenDk : T.bgElevated, border: "none", borderRadius: 8, padding: "9px", color: T.white, fontSize: 12, fontWeight: 700, cursor: guestForm.name.trim() ? "pointer" : "not-allowed" }}>
+                <button onClick={addGuest} disabled={addingGuest || !guestForm.name.trim()} style={{ background: guestForm.name.trim() ? T.greenDk : T.bgElevated, border: "none", borderRadius: 8, padding: "9px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: guestForm.name.trim() ? "pointer" : "not-allowed" }}>
                   {addingGuest ? "Adding…" : "Add Guest →"}
                 </button>
               </div>
@@ -1768,10 +1768,10 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
 
           {/* Follow-up tasks call-to-action */}
           {attendedCount > 0 && (
-            <div style={{ background: T.bgElevated, border: "1px solid "+T.gold500+"44", borderRadius: 14, padding: "14px 16px" }}>
+            <div style={{ background: T.bgElevated, border: "1px solid "+alpha(T.gold500, "44"), borderRadius: 14, padding: "14px 16px" }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: T.gold500, marginBottom: 8 }}>Follow-up tasks</div>
               <div style={{ fontSize: 12, color: "rgba(240,237,230,0.7)", marginBottom: 10 }}>{countLabel(attendedCount, "person", "people")} came. Make a task to thank each one; you'll see how many before anything is made.</div>
-              <button onClick={() => setShowFollowUp(true)} style={{ background: T.gold500+"22", border: "1px solid "+T.gold500+"44", borderRadius: 8, padding: "8px 14px", color: T.gold500, fontSize: 12, fontWeight: 700, cursor: "pointer", width: "100%" }}>
+              <button onClick={() => setShowFollowUp(true)} style={{ background: T.wash, border: "1px solid "+alpha(T.gold500, "44"), borderRadius: 8, padding: "8px 14px", color: T.gold500, fontSize: 12, fontWeight: 700, cursor: "pointer", width: "100%" }}>
                 Plan follow-up tasks
               </button>
             </div>
@@ -1820,7 +1820,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
               </select>
             </div>
             <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-              <button onClick={saveEdit} disabled={editSaving} style={{ flex: 1, background: T.greenDk, border: "none", borderRadius: 10, padding: "12px", color: T.white, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
+              <button onClick={saveEdit} disabled={editSaving} style={{ flex: 1, background: T.greenDk, border: "none", borderRadius: 10, padding: "12px", color: T.onFill, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                 {editSaving ? "Saving…" : "Save Changes"}
               </button>
               <button onClick={() => setEditing(false)} style={{ background: T.bg, border: "none", borderRadius: 10, padding: "12px 16px", color: T.ink3, fontSize: 13, cursor: "pointer" }}>Cancel</button>
@@ -1956,7 +1956,7 @@ export function Events({ data, isReadOnly }) {
         {yearLoaded ? <>
         <Figure kind="count" value={yv("events")} label="Events this year" figureKey="events.thisYear" source={yearSrc.events}
           sub={archivedThisYear > 0 ? <button type="button" data-testid="events-archived-link" onClick={() => setFilter("archived")}
-            style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, textDecoration: "underline", cursor: "pointer" }}>{archivedThisYear} archived</button> : undefined}
+            style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenText, textDecoration: "underline", cursor: "pointer" }}>{archivedThisYear} archived</button> : undefined}
           definition={`Every event dated in ${currentYear}, upcoming and past. An archived event is not counted; it is on the Archived tab.`} />
         {/* EVENTS-3: parties, as the guest list counts them, with the people under */}
         <Figure kind="count" value={yv("came")} label="Came, this year" figureKey="events.came" source={yearSrc.came}
@@ -1968,7 +1968,7 @@ export function Events({ data, isReadOnly }) {
           blank="No event this year has anybody registered yet." blankShort="No guest lists yet"
           definition={`Of every party registered for an event dated in ${currentYear}, the share that came, counted once per event.`} />
         </> : [0, 1, 2, 3].map(i => (
-          <div key={i} aria-hidden="true" style={{ background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
+          <div key={i} aria-hidden="true" style={{ background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
             <SkeletonBar width="55%" /><SkeletonBar width="40%" height={26} />
           </div>
         ))}
@@ -1983,7 +1983,7 @@ export function Events({ data, isReadOnly }) {
             </button>
           ))}
         </div>
-        <button onClick={() => setShowNew(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 20px", color: T.white, fontSize: 13, fontWeight: 700, cursor: isReadOnly?"not-allowed":"pointer", opacity: isReadOnly?0.45:1 }}>
+        <button onClick={() => setShowNew(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 20px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: isReadOnly?"not-allowed":"pointer", opacity: isReadOnly?0.45:1 }}>
           New event
         </button>
       </div>
@@ -1995,7 +1995,7 @@ export function Events({ data, isReadOnly }) {
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "48px 24px", textAlign: "center" }}>
           <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{filter === "past" ? "No past events yet" : filter === "upcoming" ? "Nothing coming up" : "No events yet"}</div>
           <div style={{ fontSize: 13, color: T.ink3, marginBottom: 20 }}>Track galas, cultivation dinners, site visits, and more.</div>
-          <button onClick={() => setShowNew(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "10px 24px", color: T.white, fontSize: 13, fontWeight: 700, cursor: isReadOnly?"not-allowed":"pointer", opacity: isReadOnly?0.45:1 }}>Create an event</button>
+          <button onClick={() => setShowNew(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "10px 24px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: isReadOnly?"not-allowed":"pointer", opacity: isReadOnly?0.45:1 }}>Create an event</button>
         </div>
       ) : (
         <div className="events-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 14 }}>
@@ -2019,7 +2019,7 @@ export function Events({ data, isReadOnly }) {
       )}
 
       {addTarget && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 200, background: T.ink+"aa" }} onClick={() => setAddTarget(null)} />
+        <div style={{ position: "fixed", inset: 0, zIndex: 200, background: alpha(T.onBrass, "aa") }} onClick={() => setAddTarget(null)} />
       )}
 
       {/* EVERY NUMBER OPENS ITS ROWS. The same SQL the figure was built from,

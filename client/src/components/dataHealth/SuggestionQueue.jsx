@@ -20,11 +20,11 @@ const KIND = {
 };
 const KINDS = Object.keys(KIND);
 const btn = (primary, disabled) => ({
-  background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink2,
+  background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink2,
   border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 13,
   fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1, whiteSpace: "nowrap", fontFamily: "inherit",
 });
-const chip = on => ({ background: on ? T.ink : T.white, color: on ? T.white : T.ink2, border: "1px solid " + (on ? T.ink : T.bg3),
+const chip = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink2, border: "1px solid " + (on ? T.ink : T.bg3),
   borderRadius: 99, padding: "5px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const input = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, fontFamily: "inherit", color: T.ink, background: T.white, minWidth: 0 };
 const PAGE = 100;
@@ -126,7 +126,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
         {err && <div role="alert" style={{ fontSize: 13, color: T.ink }}>{err}</div>}
         <div data-testid="dhq-rows">
           {rows.map(r => (
-            <div key={r.kind + "|" + r.key} data-testid="dhq-row" data-kind={r.kind} style={{ padding: "12px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={r.kind + "|" + r.key} data-testid="dhq-row" data-kind={r.kind} style={{ padding: "12px 0", borderTop: "1px solid " + T.hair }}>
               <div style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
                   <button type="button" onClick={() => onOpenDonor && onOpenDonor(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 800, color: T.ink, cursor: "pointer", textAlign: "left", textDecoration: "underline dotted" }}>{r.name}</button>

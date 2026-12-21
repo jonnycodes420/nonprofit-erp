@@ -8,9 +8,9 @@ import { T } from "../shared";
 
 const num = n => Number(n || 0).toLocaleString("en-US");
 const signed = n => (n < 0 ? `-${num(-n)}` : `+${num(n)}`);
-const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.bg2, fontSize: 12.5 };
+const row = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.hair, fontSize: 12.5 };
 const n = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
-const link = { font: "inherit", fontSize: 12.5, background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer" };
+const link = { font: "inherit", fontSize: 12.5, background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, textDecoration: "underline", cursor: "pointer" };
 const small = { fontSize: 12.5, color: T.ink2, lineHeight: 1.55 };
 
 export function StatementLedger({ ledger: L }) {

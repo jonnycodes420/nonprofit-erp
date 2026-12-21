@@ -32,7 +32,7 @@ export function PagedReportHead({ out, onRange, onPage }) {
         <label>From <DateInput value={from} onChange={e => setFrom(e.target.value)} style={inp} aria-label="From" data-testid="paged-from" /></label>
         <label>To <DateInput value={to} onChange={e => setTo(e.target.value)} style={inp} aria-label="To" data-testid="paged-to" /></label>
         <button type="button" style={btn} onClick={() => onRange(from, to)} disabled={!from || !to} data-testid="paged-apply">Show</button>
-        {(p.from !== p.homeFrom || p.to !== p.today) && <button type="button" style={{ ...btn, border: "none", color: T.greenDk }} onClick={() => onRange(p.homeFrom, p.today)} data-testid="paged-home">Home's window</button>}
+        {(p.from !== p.homeFrom || p.to !== p.today) && <button type="button" style={{ ...btn, border: "none", color: T.greenText }} onClick={() => onRange(p.homeFrom, p.today)} data-testid="paged-home">Home's window</button>}
       </div>
       {p.pages > 1 && (
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8, fontSize: 12, color: T.ink3 }} data-testid="paged-pager">

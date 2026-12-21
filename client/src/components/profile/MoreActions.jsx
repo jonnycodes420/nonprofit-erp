@@ -18,7 +18,7 @@ import { errorMessage } from "../../lib/domainError";
 
 const H = { fontSize: 11, fontWeight: 800, color: T.ink3, letterSpacing: ".04em", textTransform: "uppercase", margin: "14px 0 4px" };
 const P = { fontSize: 14, color: T.ink, lineHeight: 1.6, margin: 0 };
-const btn = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
 function useRead(path, method = "GET") {
   const [out, setOut] = useState(null);

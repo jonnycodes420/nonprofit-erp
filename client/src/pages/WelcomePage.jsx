@@ -60,7 +60,7 @@ function Spin() {
       <style>{`@keyframes ws{to{transform:rotate(360deg)}}@media (max-width:620px){.wp-start-doors{grid-template-columns:1fr!important}}`}</style>
       <span style={{
         display: "inline-block", width: 15, height: 15,
-        border: "2px solid "+T.bg2, borderTopColor: T.greenDk,
+        border: "2px solid "+T.hair, borderTopColor: T.greenLine,
         borderRadius: "50%", animation: "ws 0.8s linear infinite", flexShrink: 0,
       }} />
     </>
@@ -418,7 +418,7 @@ export default function WelcomePage() {
     cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", transition: "all 0.15s",
   });
   // Errors ride terracotta (the locked attention color) — never red/pink.
-  const errBox = { background: T.terracotta + "14", border: `1px solid ${T.terracotta}44`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.terracotta, marginBottom: 16 };
+  const errBox = { background: T.wash, border: `1px solid ${T.terracotta}44`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.terraText, marginBottom: 16 };
 
   return (
     <div style={{
@@ -440,7 +440,7 @@ export default function WelcomePage() {
           <div style={{ textAlign: "center", marginBottom: 16 }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: ink3, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>
               Step {stepIdx + 1} of {flow.length} · {STEP_META[stepKey].label}
-              <span style={{ color: T.gold600, marginLeft: 8, letterSpacing: "0.04em" }}>{STEP_META[stepKey].time}</span>
+              <span style={{ color: T.brassText, marginLeft: 8, letterSpacing: "0.04em" }}>{STEP_META[stepKey].time}</span>
             </div>
             <div style={{ maxWidth: 220, margin: "0 auto", background: T.bg2, borderRadius: 99, height: 5, overflow: "hidden" }}>
               <div style={{ height: "100%", width: `${Math.round(((stepIdx + 1) / flow.length) * 100)}%`, background: greenDk, borderRadius: 99, transition: "width 0.35s ease" }} />
@@ -550,10 +550,10 @@ export default function WelcomePage() {
               <>
                 <div style={{ marginBottom: 20 }}>
                   {invited.map((r, i) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i < invited.length - 1 ? `1px solid ${T.bg2}` : "none" }}>
-                      <span style={{ color: r.ok ? green : T.terracotta, fontWeight: 800, fontSize: 14 }}>{r.ok ? "✓" : "✕"}</span>
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i < invited.length - 1 ? `1px solid ${T.hair}` : "none" }}>
+                      <span style={{ color: r.ok ? green : T.terraText, fontWeight: 800, fontSize: 14 }}>{r.ok ? "✓" : "✕"}</span>
                       <span style={{ fontSize: 14, color: ink, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.email}</span>
-                      <span style={{ fontSize: 12, color: r.ok ? ink3 : T.terracotta }}>{r.ok ? "invite sent" : r.error}</span>
+                      <span style={{ fontSize: 12, color: r.ok ? ink3 : T.terraText }}>{r.ok ? "invite sent" : r.error}</span>
                     </div>
                   ))}
                 </div>
@@ -739,7 +739,7 @@ export default function WelcomePage() {
 
             {/* SEEN ON ONE OF THEIR OWN DONORS, with real dates. */}
             {jPreview && (
-              <div style={{ background: T.ink, borderRadius: 12, padding: "15px 16px", marginBottom: 16 }}>
+              <div style={{ background: T.inkFill, borderRadius: 12, padding: "15px 16px", marginBottom: 16 }}>
                 <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: T.sage400, marginBottom: 9 }}>
                   On one of your donors
                 </div>
@@ -899,7 +899,7 @@ export default function WelcomePage() {
             <p style={{ fontSize: 13, color: ink3, margin: "0 0 28px", textAlign: "center" }}>Just a moment.</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
               {setupItems.map((item, i) => (
-                <div key={i} style={{ display: "flex", gap: 12, alignItems: "center", padding: "11px 0", borderBottom: i < setupItems.length - 1 ? "1px solid "+T.bg2 : "none" }}>
+                <div key={i} style={{ display: "flex", gap: 12, alignItems: "center", padding: "11px 0", borderBottom: i < setupItems.length - 1 ? "1px solid "+T.hair : "none" }}>
                   <span style={{ color: green, fontWeight: 800, fontSize: 14, flexShrink: 0 }}>✓</span>
                   <span style={{ fontSize: 14, color: ink }}>{item}</span>
                 </div>
@@ -917,9 +917,9 @@ export default function WelcomePage() {
         {stepKey === "launch" && phase === "ready" && (
           <div style={card}>
             <div style={{ textAlign: "center", marginBottom: 30 }}>
-              <div style={{ width: 56, height: 56, background: T.green100, border: `2px solid ${green}`, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 18px", fontSize: 22, color: green }}>✓</div>
+              <div style={{ width: 56, height: 56, background: T.wash, border: `2px solid ${green}`, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 18px", fontSize: 22, color: green }}>✓</div>
               <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 30, fontWeight: 400, color: ink, margin: "0 0 8px", letterSpacing: "-0.01em" }}>You're ready.</h1>
-              <p style={{ fontSize: 14, fontStyle: "italic", color: T.gold600, margin: 0 }}>Every great organization starts here.</p>
+              <p style={{ fontSize: 14, fontStyle: "italic", color: T.brassText, margin: 0 }}>Every great organization starts here.</p>
               <div style={{ fontSize: 13, color: ink3, marginTop: 14, lineHeight: 1.7 }}>
                 {realDonorCount > 0
                   ? <>{countLabel(realDonorCount, "donor")} imported · 1 goal set · {showMetric2 ? "2 impact metrics" : "1 impact metric"} configured</>

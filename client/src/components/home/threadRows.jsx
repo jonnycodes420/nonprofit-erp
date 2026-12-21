@@ -22,7 +22,7 @@ const openReadout = (...a) => retryImport(() => import("./ReadoutPanel")).then(m
 export function threadReadoutRow({ ro }) {
   return (
       <li key={"readout-"+ro.id} className="attn-row" data-testid="home-readout-row"
-        style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid "+T.bg2,borderLeft:"3px solid "+T.greenDk}}>
+        style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid "+T.hair,borderLeft:"3px solid "+T.greenLine}}>
         <a href={"/dashboard#readout-"+encodeURIComponent(ro.id)} className="attn-row-main"
           style={{flex:1,minWidth:0,display:"flex",alignItems:"flex-start",gap:14,padding:"14px 16px 14px 13px",textDecoration:"none",color:"inherit"}}
           onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();openReadout(ro.id,ro.title);}}>
@@ -51,7 +51,7 @@ export function threadReadoutRow({ ro }) {
 export function threadStoppedRow({ age, f, failedOn, onNavigate, openRailDonor }) {
   return (
         <li key={"stopped-"+f.subId} className="attn-row"
-          style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid "+T.bg2,
+          style={{display:"flex",alignItems:"stretch",borderBottom:"1px solid "+T.hair,
                   borderLeft:"3px solid "+T.gold500}}>
           {/* THREAD-2: the name and the monthly gift are links (the row's own
               <a> could hold neither), and the row still opens the rail. */}
@@ -67,11 +67,11 @@ export function threadStoppedRow({ age, f, failedOn, onNavigate, openRailDonor }
               <div className="attn-clause" style={{marginTop:3,fontSize:13.5,lineHeight:1.5,color:T.ink2}}>
                 <RefLink refItem={{kind:"plan",id:f.subId,donorId:f.donorId}}>{f.amount?`Their $${f.amount.toLocaleString()} ${f.interval==="year"?"yearly":"monthly"} gift`:"Their recurring gift"}</RefLink>{" stopped"}
                 {`${failedOn?` ${agoPhrase(age)}`:""} when the card was declined. `}
-                <span style={{color:T.gold700,fontWeight:600}}>Next: send them a link to update it.</span>
+                <span style={{color:T.brassText,fontWeight:600}}>Next: send them a link to update it.</span>
               </div>
             </div>
             <div className="attn-row-next" style={{textAlign:"right",whiteSpace:"nowrap",paddingTop:2,flexShrink:0,minWidth:78}}>
-              <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:T.gold700}}>
+              <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:T.brassText}}>
                 {age>=1?`${countLabel(age, "day")}`:age===0?"Today":""}
               </div>
               <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginTop:1}}>
@@ -93,8 +93,8 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
   return (
     <li key={t.id} className="attn-row"
       data-railsel={railView.kind==="donor"&&railView.donorId===t.donorId?"1":undefined}
-      style={{display:"flex",alignItems:"stretch",borderBottom:i<rowSource.length-1?"1px solid "+T.bg2:"none",
-              borderLeft:"3px solid "+(t.overdue?T.gold500:T.greenDk)}}>
+      style={{display:"flex",alignItems:"stretch",borderBottom:i<rowSource.length-1?"1px solid "+T.hair:"none",
+              borderLeft:"3px solid "+(t.overdue?T.gold500:T.greenLine)}}>
       {/* BUILD-89 — a plain click opens the donor in the RAIL, beside the list,
           instead of throwing the whole screen away and landing on a profile. It
           is still a real anchor to /donors/:id, so cmd-click and middle-click
@@ -119,7 +119,7 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
           <div className="attn-donor-name" style={{fontSize:15,fontWeight:700,color:T.ink}}>
             {/* HOME-6: the name opens the profile (the rest of the row still opens the rail beside the list). */}
             {/* TOP100-1: a due Top 100 touch leads the list and carries her rank. */}
-            {t.top100Lead&&t.top100Rank?<span data-testid="thread-top100-rank" title={t.top100Touch&&t.top100Touch.line} style={{marginRight:6,color:T.gold700,fontWeight:800}}>#{t.top100Rank}</span>:null}
+            {t.top100Lead&&t.top100Rank?<span data-testid="thread-top100-rank" title={t.top100Touch&&t.top100Touch.line} style={{marginRight:6,color:T.brassText,fontWeight:800}}>#{t.top100Rank}</span>:null}
             <DonorLink id={t.donorId} data-testid="thread-name" onOpen={()=>onNavigate("donors",{selectDonorId:t.donorId})}>{displayName(t.donorName)}</DonorLink>
           </div>
           {/* ONE SENTENCE, AND IT WRAPS. The clause and the step were two
@@ -127,14 +127,14 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
               breath, so the row does too. */}
           <div className="attn-clause" style={{marginTop:3,fontSize:13.5,lineHeight:1.5,color:T.ink2}}>
             {t.lastTouch?.ref?<RefLink refItem={t.lastTouch.ref}>{threadClause(t).replace(/\.$/,"")}</RefLink>:<Linked text={threadClause(t).replace(/\.$/,"")} refs={t.refs}/>}{". "}
-            <span style={{color:t.overdue?T.gold700:T.ink,fontWeight:600}}>Next: {t.stepRef
+            <span style={{color:t.overdue?T.brassText:T.ink,fontWeight:600}}>Next: {t.stepRef
               ?<RefLink refItem={t.stepRef} data-testid="thread-step-link">{stepInSentence(t.nextStep.label,[t.donorName])}</RefLink>
               :<Linked text={stepInSentence(t.nextStep.label,[t.donorName])} refs={t.refs}/>}{/[.?!]$/.test(String(t.nextStep.label||"").trim())?"":"."}</span>
             {t.journey&&<span style={{color:T.ink3,fontSize:12.5}}>{" "}From the <RefLink refItem={t.journey}/> journey.</span>}
             {t.moreSteps?.length>0&&<>{" "}<span role="button" tabIndex={0} data-testid="thread-steps-more" aria-expanded={moreOpen===t.donorId}
               onClick={e=>{e.preventDefault();e.stopPropagation();setMoreOpen(o=>o===t.donorId?null:t.donorId);}}
               onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();setMoreOpen(o=>o===t.donorId?null:t.donorId);}}}
-              style={{color:T.greenDk,fontWeight:700,textDecoration:"underline",cursor:"pointer"}}>{t.moreSteps.length} more for {ORG_NAME_RE.test(String(t.donorName||""))?t.donorName:(firstNameOf(t.donorName)||t.donorName)}</span></>}
+              style={{color:T.greenText,fontWeight:700,textDecoration:"underline",cursor:"pointer"}}>{t.moreSteps.length} more for {ORG_NAME_RE.test(String(t.donorName||""))?t.donorName:(firstNameOf(t.donorName)||t.donorName)}</span></>}
           </div>
           {moreOpen===t.donorId&&t.moreSteps?.length>0&&(
             <ul data-testid="thread-steps-more-list" style={{listStyle:"none",margin:"4px 0 0",padding:0,fontSize:12.5,color:T.ink2,lineHeight:1.6}}>
@@ -150,7 +150,7 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
               underneath is the same duplication this row was rebuilt to end —
               the same class as BUILD-85's own `supersedes` rule. */}
           {t.rank?.why&&!/^(Overdue |\d+ days? late)/i.test(t.rank.why)&&(
-            <div style={{fontSize:12,color:t.overdue?T.gold700:T.ink3,marginTop:3,fontWeight:500}}>{t.rank.why}</div>
+            <div style={{fontSize:12,color:t.overdue?T.brassText:T.ink3,marginTop:3,fontWeight:500}}>{t.rank.why}</div>
           )}
           <div className="attn-meta" style={{marginTop:3,fontSize:11,color:T.ink3}}>
             {TOUCH_WORD[t.lastTouch?.type]||(t.lastTouch?.kind==="none"?"Planned":"Logged")}
@@ -170,7 +170,7 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
             money there; a queue's fact is how late it is. It is not repeated
             in the sentence any more. */}
         <div className="attn-row-next" style={{textAlign:"right",whiteSpace:"nowrap",paddingTop:2,flexShrink:0,minWidth:78}}>
-          <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:t.overdue?T.gold700:T.ink}}>
+          <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:t.overdue?T.brassText:T.ink}}>
             {/* FIX-1 §9 — the badge, the header's "oldest" and the Home
                 sentence read ONE figure (shared/threadFigures.js). When the
                 row has been open longer than it has been late, the figure is

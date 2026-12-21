@@ -24,7 +24,7 @@
 // `children` still render below the tile for extra chrome (multi-photo
 // thumbnail strips at gallery/impact sites).
 import { useRef, useState } from "react";
-import { T } from "./shared";
+import { T, alpha } from "./shared";
 import { svgToPng } from "../lib/imageResize";
 
 const EXT_RE = /\.([A-Za-z0-9]+)$/;
@@ -199,7 +199,7 @@ export default function Uploader({
           <div style={{ fontSize: 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap", overflow: "hidden" }}>
             {truncateMiddle(fileMeta.name)}
           </div>
-          <div style={{ fontSize: 11, color: error ? T.terra700 : T.ink3, marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: error ? T.terraText : T.ink3, marginTop: 2 }}>
             {error || [humanFileSize(fileMeta.size), fileMeta.detail].filter(Boolean).join(" · ")}
           </div>
         </div>
@@ -228,13 +228,13 @@ export default function Uploader({
           {removeBtn}
         </div>
         {working && (
-          <div style={{ position: "absolute", inset: 0, background: T.ink + "66", display: "flex", alignItems: "center", justifyContent: "center", color: T.bg, fontSize: 12, fontWeight: 700 }}>
+          <div style={{ position: "absolute", inset: 0, background: alpha(T.onBrass, "66"), display: "flex", alignItems: "center", justifyContent: "center", color: T.inkInverse, fontSize: 12, fontWeight: 700 }}>
             Working…
           </div>
         )}
         {/* Inline error strip — replaces the hint, inside the tile */}
         {error && (
-          <div style={{ fontSize: 12, color: T.terra700, background: T.bg, padding: "6px 10px", lineHeight: 1.45 }}>{error}</div>
+          <div style={{ fontSize: 12, color: T.terraText, background: T.bg, padding: "6px 10px", lineHeight: 1.45 }}>{error}</div>
         )}
       </div>
     );
@@ -248,7 +248,7 @@ export default function Uploader({
           {working ? "Working…" : label}
         </div>
         {(error || hintText) && (
-          <div style={{ fontSize: compact ? 11 : 12, color: error ? T.terra700 : T.ink3, marginTop: 4, lineHeight: 1.5 }}>
+          <div style={{ fontSize: compact ? 11 : 12, color: error ? T.terraText : T.ink3, marginTop: 4, lineHeight: 1.5 }}>
             {error || hintText}
           </div>
         )}
@@ -312,8 +312,8 @@ export default function Uploader({
 // Quiet control-bar buttons on the filled tile (ink scrim + cream text —
 // legible over any image; T tokens only).
 const actBtnStyle = {
-  background: T.ink + "cc",
-  color: T.bg,
+  background: alpha(T.onBrass, "cc"),
+  color: T.inkInverse,
   border: "none",
   borderRadius: 7,
   padding: "4px 10px",

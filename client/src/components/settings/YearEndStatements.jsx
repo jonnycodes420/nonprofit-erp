@@ -25,12 +25,12 @@ const num = n => Number(n || 0).toLocaleString("en-US");
 const when = t => (t ? new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const civil = d => new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });   // a gift's own day, no time zone
 const btn = (kind = "plain", off = false) => ({ font: "inherit", fontSize: 12.5, fontWeight: 700, borderRadius: 8, padding: "8px 14px", cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.6 : 1,
-  background: kind === "go" ? T.green : T.white, color: kind === "go" ? T.white : T.ink, border: "1px solid " + (kind === "go" ? T.green : T.ink) });
+  background: kind === "go" ? T.green : T.white, color: kind === "go" ? T.onFill : T.ink, border: "1px solid " + (kind === "go" ? T.greenLine : T.ink) });
 const field = { font: "inherit", fontSize: 13, color: T.ink, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", boxSizing: "border-box", maxWidth: "100%" };
-const line = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.bg2, fontSize: 12.5, flexWrap: "wrap" };
+const line = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.hair, fontSize: 12.5, flexWrap: "wrap" };
 const small = { fontSize: 12.5, color: T.ink2, lineHeight: 1.55 };
 const panel = { background: T.bg, borderRadius: 10, padding: "12px 16px", fontSize: 13, color: T.ink };
-const link = { font: "inherit", background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer", textAlign: "left" };
+const link = { font: "inherit", background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, textDecoration: "underline", cursor: "pointer", textAlign: "left" };
 const H = ({ children }) => <h4 style={{ margin: "0 0 6px", fontSize: 13.5, fontWeight: 700, color: T.ink }}>{children}</h4>;
 const Say = ({ text, testid }) => (text ? <div role="alert" data-testid={testid} style={{ fontSize: 12.5, color: T.ink, background: T.white, borderLeft: "3px solid " + T.gold, padding: "8px 12px", lineHeight: 1.55 }}>{text}</div> : null);
 const said = (e, fallback) => (e && (e.sentence || e.message)) || errorMessage(e, fallback);

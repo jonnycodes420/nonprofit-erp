@@ -11,10 +11,10 @@ export const SERIF = "var(--font-serif)";
 export const h1 = { fontFamily: SERIF, fontSize: 30, fontWeight: 600, color: T.ink, margin: "0 0 4px", letterSpacing: "-0.01em" };
 export const lede = { fontSize: 14, color: T.ink3, margin: "0 0 18px", lineHeight: 1.5, maxWidth: 720 };
 export const eyebrow = { fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: T.ink3 };
-export const card = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: 16 };
-export const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
+export const card = { background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: 16 };
+export const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
 export const quietBtn = { background: T.white, border: "1px solid " + T.ink, borderRadius: 8, padding: "7px 14px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
-export const linkBtn = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
+export const linkBtn = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
 export const inp = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit" };
 
 export const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
@@ -40,12 +40,12 @@ export function useRead(path, topics) {
 // The switch at the top and the tabs under Your pages: one segmented row.
 export function Segments({ items, value, onChange, label, testid }) {
   return (
-    <div role="tablist" aria-label={label} data-testid={testid} style={{ display: "flex", gap: 4, flexWrap: "wrap", borderBottom: "1px solid " + T.bg2, marginBottom: 16 }}>
+    <div role="tablist" aria-label={label} data-testid={testid} style={{ display: "flex", gap: 4, flexWrap: "wrap", borderBottom: "1px solid " + T.hair, marginBottom: 16 }}>
       {items.map(it => {
         const on = it.key === value;
         return (
           <button key={it.key} type="button" role="tab" aria-selected={on} data-seg={it.key} onClick={() => onChange(it.key)}
-            style={{ background: on ? T.bg2 : "transparent", border: "none", borderBottom: "3px solid " + (on ? T.greenDk : "transparent"),
+            style={{ background: on ? T.bg2 : "transparent", border: "none", borderBottom: "3px solid " + (on ? T.greenLine : "transparent"),
               padding: "9px 14px", fontSize: 14, fontWeight: on ? 700 : 600, color: T.ink, cursor: "pointer", fontFamily: "inherit", minHeight: 40 }}>
             {it.label}{it.count != null && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 700, color: T.ink3 }}>{it.count}</span>}
           </button>
@@ -59,14 +59,14 @@ export function Segments({ items, value, onChange, label, testid }) {
 // Core's, so Money's templates and Outreach's cards, rows and banners look one way.
 export const DISPLAY = "var(--font-serif)";
 export const h2 = { fontFamily: DISPLAY, fontSize: 23, fontWeight: 400, color: T.ink, margin: 0, lineHeight: 1.2 };
-export const softCard = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14 };
-export const textBtn = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit", textDecoration: "none", minHeight: 24, display: "inline-flex", alignItems: "center", gap: 4 };
+export const softCard = { background: T.white, border: "1px solid " + T.hair, borderRadius: 14 };
+export const textBtn = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit", textDecoration: "none", minHeight: 24, display: "inline-flex", alignItems: "center", gap: 4 };
 
 // The state, in one colour each: Live emerald, Draft brass, Scheduled espresso, Sent white in ink, Not open yet white in brass.
 const PILL = {
-  live: { background: T.greenDk, color: T.white, border: T.greenDk },
-  draft: { background: T.gold, color: T.ink, border: T.gold },
-  scheduled: { background: T.espresso, color: T.white, border: T.espresso },
+  live: { background: T.greenDk, color: T.onFill, border: T.greenDk },
+  draft: { background: T.gold, color: T.onBrass, border: T.gold },
+  scheduled: { background: T.espresso, color: T.onFill, border: T.espresso },
   sent: { background: T.white, color: T.ink, border: T.ink },
   waiting: { background: T.white, color: T.ink, border: T.gold },
 };
@@ -79,18 +79,18 @@ export function StatePill({ state, children }) {
 
 // PAGE or EMAIL, over a picture's top left corner.
 export function MediumTag({ medium, children }) {
-  return <span className="eyebrow" data-medium={medium} style={{ position: "absolute", top: 10, left: 10, zIndex: 1, background: T.white, color: medium === "page" ? T.greenDk : T.gold700, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 800, letterSpacing: "0.07em", margin: 0 }}>{children || (medium === "page" ? "PAGE" : medium === "email" ? "EMAIL" : "LETTER")}</span>;
+  return <span className="eyebrow" data-medium={medium} style={{ position: "absolute", top: 10, left: 10, zIndex: 1, background: T.white, color: medium === "page" ? T.greenText : T.brassText, borderRadius: 6, padding: "3px 8px", fontSize: 11, fontWeight: 800, letterSpacing: "0.07em", margin: 0 }}>{children || (medium === "page" ? "PAGE" : medium === "email" ? "EMAIL" : "LETTER")}</span>;
 }
 
 export function Pill({ on, onClick, children, ...rest }) {
-  return <button type="button" aria-pressed={on} onClick={onClick} {...rest} style={{ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 99, padding: "6px 14px", fontSize: 13, fontWeight: on ? 700 : 600, cursor: "pointer", fontFamily: "inherit", minHeight: 34, whiteSpace: "nowrap", flexShrink: 0 }}>{children}</button>;
+  return <button type="button" aria-pressed={on} onClick={onClick} {...rest} style={{ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 99, padding: "6px 14px", fontSize: 13, fontWeight: on ? 700 : 600, cursor: "pointer", fontFamily: "inherit", minHeight: 34, whiteSpace: "nowrap", flexShrink: 0 }}>{children}</button>;
 }
 export const pillSelect = { border: "1px solid " + T.bg3, borderRadius: 99, padding: "6px 12px", minHeight: 34, fontSize: 13, fontWeight: 600, color: T.ink, background: T.white, fontFamily: "inherit", cursor: "pointer" };
 
 // The decision (WHY-1): what is true, from the org's own rows, and the one step.
 export function InkBanner({ children, action, onAction, testid = "comms-banner" }) {
   return (
-    <div data-testid={testid} style={{ background: T.ink, color: T.white, borderRadius: 12, padding: "14px 20px", display: "flex", alignItems: "center", gap: "8px 14px", flexWrap: "wrap", marginBottom: 16, fontSize: 14.5, lineHeight: 1.5 }}>
+    <div data-testid={testid} style={{ background: T.inkFill, color: T.onFill, borderRadius: 12, padding: "14px 20px", display: "flex", alignItems: "center", gap: "8px 14px", flexWrap: "wrap", marginBottom: 16, fontSize: 14.5, lineHeight: 1.5 }}>
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={T.gold} strokeWidth="1.8" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z" /></svg>
       <span style={{ flex: "1 1 260px", minWidth: 0 }}>{children}</span>
       {action && <button type="button" data-testid={testid + "-action"} onClick={onAction} style={{ ...textBtn, color: T.gold300, fontSize: 14 }}>{action} &rarr;</button>}

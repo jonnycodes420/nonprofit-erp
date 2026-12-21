@@ -16,7 +16,7 @@ import { pictureSrc, focusOf } from "../../components/Picture";
 import { T } from "../../components/shared";
 
 const StockPhotoPicker = lazy(() => import("../../components/StockPhotoPicker"));
-const row = on => ({ display: "flex", gap: 8, alignItems: "flex-start", border: "1px solid " + (on ? T.green : T.bg3), borderRadius: 8,
+const row = on => ({ display: "flex", gap: 8, alignItems: "flex-start", border: "1px solid " + (on ? T.greenLine : T.bg3), borderRadius: 8,
   padding: "7px 10px", background: on ? T.white : "transparent", cursor: "pointer", fontSize: 13 });
 
 export default function LookRail({ design, setDesign, keeps = "words, fund, amounts and photos", who = "Donors" }) {

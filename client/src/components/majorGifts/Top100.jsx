@@ -39,7 +39,7 @@ const STAGES = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapse
 // FIX-66 item 4: what holds the ask, in two words (shared/numbers/nextMove.js).
 const heldWord = m => (m && m.move === "check" ? "Confirm first" : m && m.move === "wait" ? "Note first" : "Thank first");
 const sel = { padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 9, fontSize: 12, background: T.white, color: T.ink };
-const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.white, cursor: "pointer" };
+const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const quiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12, color: T.ink2, cursor: "pointer" };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -180,7 +180,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
         </select>
         {!canDrag && !isReadOnly && <span style={{ fontSize: 11.5, color: T.ink3 }}>Drag works when the list is in rank order with no filter; typing a rank always works.</span>}
       </div>
-      {msg && <div style={{ fontSize: 12.5, color: T.greenDk, marginBottom: 8 }}>{msg}</div>}
+      {msg && <div style={{ fontSize: 12.5, color: T.greenText, marginBottom: 8 }}>{msg}</div>}
       {offer && !isReadOnly && (
         <div data-testid="top100-household-offer" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: T.bg2, border: "1px solid " + T.bg3, borderRadius: 10, padding: "8px 12px", marginBottom: 8, fontSize: 12.5, color: T.ink }}>
           <span>{offer.sentence}</span>
@@ -188,7 +188,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
           <button onClick={() => setOffer(null)} style={quiet}>Keep just them</button>
         </div>
       )}
-      {err && <div role="alert" style={{ fontSize: 12.5, color: T.gold700, marginBottom: 8 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 12.5, color: T.brassText, marginBottom: 8 }}>{err}</div>}
 
       {d.count === 0 ? (
         <StartFromTopDonors listName={d.list.name} isReadOnly={isReadOnly} onAdded={async s => { setMsg(s); await load(); }} />
@@ -254,15 +254,15 @@ export function Top100View({ isReadOnly, onNavigate }) {
                     display={r.next ? r.next.label : <span style={{ color: T.ink3 }}>No next step</span>} />
                   {r.next && (r.next.kind === "touch"
                     ? <InlineCell kind="date" label={`${r.name}'s next step day`} testid="top100-next-due" disabled={isReadOnly} value={r.next.due} onSave={saveNextDue(r)}
-                        display={<span style={{ fontSize: 11, color: r.next.due && r.next.due < d.today ? T.gold700 : T.ink3, fontWeight: r.next.due && r.next.due < d.today ? 700 : 400 }}>{r.next.due && r.next.due < d.today ? "Overdue · " : ""}{dayLabel(r.next.due)}</span>} />
-                    : <div style={{ fontSize: 11, color: r.next.due && r.next.due < d.today ? T.gold700 : T.ink3, fontWeight: r.next.due && r.next.due < d.today ? 700 : 400 }}>{r.next.due && r.next.due < d.today ? "Overdue · " : ""}{dayLabel(r.next.due)}</div>)}
+                        display={<span style={{ fontSize: 11, color: r.next.due && r.next.due < d.today ? T.brassText : T.ink3, fontWeight: r.next.due && r.next.due < d.today ? 700 : 400 }}>{r.next.due && r.next.due < d.today ? "Overdue · " : ""}{dayLabel(r.next.due)}</span>} />
+                    : <div style={{ fontSize: 11, color: r.next.due && r.next.due < d.today ? T.brassText : T.ink3, fontWeight: r.next.due && r.next.due < d.today ? 700 : 400 }}>{r.next.due && r.next.due < d.today ? "Overdue · " : ""}{dayLabel(r.next.due)}</div>)}
                 </div>
-                <div style={{ color: !r.lastContact || r.lastContact.days > 60 ? T.gold700 : T.ink2 }}>{contactWords(r.lastContact)}</div>
+                <div style={{ color: !r.lastContact || r.lastContact.days > 60 ? T.brassText : T.ink2 }}>{contactWords(r.lastContact)}</div>
                 <div><button data-testid="top100-open-plan" onClick={() => setOpen(r)} title={r.health.sentence}
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}><HealthChip health={r.health} /></button></div>
                 <div style={{ display: "flex", alignItems: "center", gap: 2 }}>{!isReadOnly && <>
                   <button data-testid="top100-log" aria-label={`Log a touch with ${r.name}`} title="Log a touch" onClick={() => setLogFor(r)}
-                    style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 7, color: T.greenDk, cursor: "pointer", fontSize: 11, fontWeight: 700, padding: "3px 6px", whiteSpace: "nowrap" }}>Log</button>
+                    style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 7, color: T.greenText, cursor: "pointer", fontSize: 11, fontWeight: 700, padding: "3px 6px", whiteSpace: "nowrap" }}>Log</button>
                   <button aria-label={`Take ${r.name} off the list`} title="Take off the list" onClick={() => remove(r)}
                     style={{ background: "none", border: "none", color: T.ink3, cursor: "pointer", fontSize: 15 }}>×</button></>}</div>
               </div>
@@ -281,7 +281,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
               <div style={{ fontWeight: 700, marginBottom: 4 }}>{sheet.preview.sentence}</div>
               {sheet.preview.matched.slice(0, 12).map(m => <div key={m.donorId}>#{m.rank} {m.name}</div>)}
               {sheet.preview.matched.length > 12 && <div style={{ color: T.ink3 }}>and {sheet.preview.matched.length - 12} more</div>}
-              {sheet.preview.unmatched.map(u => <div key={u.line} style={{ color: T.gold700 }}>Line {u.line}: {u.said || "(blank)"}, {u.why}</div>)}
+              {sheet.preview.unmatched.map(u => <div key={u.line} style={{ color: T.brassText }}>Line {u.line}: {u.said || "(blank)"}, {u.why}</div>)}
             </div>
           )}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
@@ -290,7 +290,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
               : <button data-testid="top100-sheet-apply" onClick={() => sheetGo(true)} disabled={!sheet.preview.matched.length} style={btn}>Apply {sheet.preview.matched.length} {sheet.preview.matched.length === 1 ? "rank" : "ranks"}</button>}
             <button onClick={() => setSheet(null)} style={quiet}>Cancel</button>
           </div>
-          {err && <div role="alert" style={{ fontSize: 12.5, color: T.gold700, marginTop: 8 }}>{err}</div>}
+          {err && <div role="alert" style={{ fontSize: 12.5, color: T.brassText, marginTop: 8 }}>{err}</div>}
         </Modal>
       )}
 

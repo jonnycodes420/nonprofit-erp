@@ -35,7 +35,7 @@ import { morningEmailSentence } from "../../../shared/morningEmailState.js";
 const inp = { background: T.bg, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "9px 11px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "var(--font-sans)", width: "100%", boxSizing: "border-box" };
 const lbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: T.ink3 };
 const outlineBtn = { background: T.white, border: `1px solid ${T.ink}`, borderRadius: 8, padding: "5px 12px", minHeight: 44, fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
-const textBtn = { background: "none", border: "none", padding: "5px 8px", minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" };
+const textBtn = { background: "none", border: "none", padding: "5px 8px", minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" };
 // FIX-34 · every tap target on a row is at least 44 by 44 CSS px (a phone thumb).
 const TAP = 44;
 const tapBox = { minWidth: TAP, minHeight: TAP, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, cursor: "pointer", boxSizing: "border-box" };
@@ -211,12 +211,12 @@ export function Tasks({ data, setData, isReadOnly, onNavigate, initialScope, ini
           {/* FLOWS-18 (W-1117-Volunteers-19): the morning email as it really is: her switch and the org's staff mail. */}
           {mail && <div data-testid="tasks-morning-email" data-state={mail.state} style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>
             {morningEmailSentence(mail, "tasks") + (mail.on ? "" : " ")}
-            {!mail.on && <><a data-testid="tasks-morning-turn-on" href="/app/settings?section=myemail&daily=1" style={{ color: T.greenDk, fontWeight: 700 }}>{mail.state === "staff_mail_off" ? "See Your email" : "Turn it on"}</a></>}
+            {!mail.on && <><a data-testid="tasks-morning-turn-on" href="/app/settings?section=myemail&daily=1" style={{ color: T.greenText, fontWeight: 700 }}>{mail.state === "staff_mail_off" ? "See Your email" : "Turn it on"}</a></>}
           </div>}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {/* ONBOARD-3: one printable page of this week's thank-yous and notes (stores and sends nothing). */}
-          <a href="/print/notes?print=1" target="_blank" rel="noopener" data-testid="tasks-print-notes" style={{ color: T.greenDk, fontSize: 12.5, fontWeight: 700, textDecoration: "none", padding: "4px 6px" }}>Print this week's notes</a>
+          <a href="/print/notes?print=1" target="_blank" rel="noopener" data-testid="tasks-print-notes" style={{ color: T.greenText, fontSize: 12.5, fontWeight: 700, textDecoration: "none", padding: "4px 6px" }}>Print this week's notes</a>
           <div role="group" aria-label="Whose tasks" style={{ display: "flex", background: T.bg2, borderRadius: 8, padding: 3 }}>
             {[["mine", "Mine"], ["all", "Everyone"]].map(([v, l]) => (
               <button key={v} aria-pressed={!staff && scope === v} onClick={() => { setStaff(""); setScope(v); }}
@@ -237,16 +237,16 @@ export function Tasks({ data, setData, isReadOnly, onNavigate, initialScope, ini
 
       {/* COUNTS-1: the rail badge's number, said here with what it counts. */}
       {counts && scope === "mine" && !staff && <div data-testid="tasks-due-now" style={{ fontSize: 13, color: T.ink3 }}>{dueNowWords(counts)}</div>}
-      <div role="tablist" aria-label="Task views" style={{ display: "flex", gap: 4, flexWrap: "wrap", borderBottom: `1px solid ${T.bg2}` }}>
+      <div role="tablist" aria-label="Task views" style={{ display: "flex", gap: 4, flexWrap: "wrap", borderBottom: `1px solid ${T.hair}` }}>
         {VIEW_ORDER.map(k => {
           const v = TASK_VIEWS.find(x => x.key === k);
           const n = counts ? counts[k] : null;
           const on = view === k;
           return (
             <button key={k} role="tab" aria-selected={on} data-testid={`tasks-view-${k}`} title={v.definition} onClick={() => setView(k)}
-              style={{ background: "none", border: "none", borderBottom: `2px solid ${on ? T.greenDk : "transparent"}`, padding: "8px 10px", marginBottom: -1,
+              style={{ background: "none", border: "none", borderBottom: `2px solid ${on ? T.greenLine : "transparent"}`, padding: "8px 10px", marginBottom: -1,
                 fontSize: 13, fontWeight: on ? 800 : 600, color: on ? T.ink : T.ink3, cursor: "pointer", fontFamily: "inherit" }}>
-              {v.label} <span style={{ fontWeight: 700, color: k === "overdue" && n ? T.gold700 : T.ink3 }}>{n == null ? "" : n}</span>
+              {v.label} <span style={{ fontWeight: 700, color: k === "overdue" && n ? T.brassText : T.ink3 }}>{n == null ? "" : n}</span>
             </button>
           );
         })}
@@ -315,8 +315,8 @@ function TaskRow({ t, today, picked, onPick, onTick, onOpen, onAbout, action, on
   const endPress = () => { if (press.current) { clearTimeout(press.current); press.current = null; } };
   const dayLine = t.due ? (t.due.slice(0, 10) === today ? "Today" : `${late ? "Was due " : ""}${fmtDayShort(t.due)}`) : "";
   return (
-    <div data-testid="task-row" data-task-id={t.id} {...interactive(rowAct, { row: true, label: undefined })} style={{ display: "flex", alignItems: "flex-start", gap: 10, background: T.white, border: `1px solid ${T.bg2}`,
-      borderLeft: `3px solid ${late ? T.gold500 : t.done ? T.bg3 : T.greenDk}`, borderRadius: 10, padding: "4px 8px", opacity: t.done ? 0.6 : 1 }}
+    <div data-testid="task-row" data-task-id={t.id} {...interactive(rowAct, { row: true, label: undefined })} style={{ display: "flex", alignItems: "flex-start", gap: 10, background: T.white, border: `1px solid ${T.hair}`,
+      borderLeft: `3px solid ${late ? T.gold500 : t.done ? T.bg3 : T.greenLine}`, borderRadius: 10, padding: "4px 8px", opacity: t.done ? 0.6 : 1 }}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={endPress} onTouchCancel={endPress}>
       {selecting && !t.done && !isReadOnly && (
         <label data-testid="task-select" style={tapBox} aria-label={`Select ${t.title}`}>
@@ -325,16 +325,16 @@ function TaskRow({ t, today, picked, onPick, onTick, onOpen, onAbout, action, on
       <button onClick={onTick} disabled={isReadOnly} aria-label={t.done ? "Reopen task" : "Complete task"} data-testid="task-tick"
         title={isReadOnly ? "Reactivate your subscription to make changes." : t.done ? "Reopen" : "Mark complete"}
         style={{ ...tapBox, background: "none", border: "none", padding: 0, cursor: isReadOnly ? "not-allowed" : "pointer" }}>
-        <span style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${late ? T.gold500 : T.greenDk}`, background: t.done ? T.greenDk : "transparent", boxSizing: "border-box",
-          color: T.white, fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{t.done ? "✓" : ""}</span></button>
+        <span style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${late ? T.gold500 : T.greenLine}`, background: t.done ? T.greenDk : "transparent", boxSizing: "border-box",
+          color: T.onFill, fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{t.done ? "✓" : ""}</span></button>
       <div style={{ flex: 1, minWidth: 0, paddingTop: 4, paddingBottom: 4 }}>
         <button onClick={onOpen} data-testid="task-open" style={{ background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", fontFamily: "inherit", minHeight: 44, minWidth: 44,
           fontSize: 14, color: T.ink, fontWeight: 600, lineHeight: 1.35, textDecoration: t.done ? "line-through" : "none" }}>{t.title}</button>
         <div style={{ display: "flex", gap: 8, marginTop: 4, flexWrap: "wrap", alignItems: "center", fontSize: 12, color: T.ink3 }}>
           <span style={{ fontWeight: 700, color: T.ink2 }}>{KIND_LABEL[t.kind] || "Other"}</span>
-          {dayLine && <span style={{ color: late ? T.gold700 : T.ink3, fontWeight: late ? 700 : 400 }}>{dayLine}{t.due_time ? ` · ${fmtTime(t.due_time)}` : ""}</span>}
+          {dayLine && <span style={{ color: late ? T.brassText : T.ink3, fontWeight: late ? 700 : 400 }}>{dayLine}{t.due_time ? ` · ${fmtTime(t.due_time)}` : ""}</span>}
           {t.about && (onAbout
-            ? <DonorLink id={t.about.id} onOpen={onAbout} data-testid="task-about" style={{ fontSize: 12, color: T.greenDk, fontWeight: 700, minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", boxSizing: "border-box" }}><span style={{ background: T.bg, borderRadius: 99, padding: "1px 8px", border: `1px solid ${T.bg3}` }}>{t.about.name}</span></DonorLink>
+            ? <DonorLink id={t.about.id} onOpen={onAbout} data-testid="task-about" style={{ fontSize: 12, color: T.greenText, fontWeight: 700, minHeight: 44, minWidth: 44, display: "inline-flex", alignItems: "center", boxSizing: "border-box" }}><span style={{ background: T.bg, borderRadius: 99, padding: "1px 8px", border: `1px solid ${T.bg3}` }}>{t.about.name}</span></DonorLink>
             : <span style={{ fontSize: 12, background: T.bg, borderRadius: 99, padding: "1px 8px" }}>{t.about.name}</span>)}
           {t.assigned_to_name && <span>{t.assigned_to_name}</span>}
           {t.recur && <span>{recurPhrase(t.recur)}</span>}
@@ -344,7 +344,7 @@ function TaskRow({ t, today, picked, onPick, onTick, onOpen, onAbout, action, on
           {Array.isArray(t.checklist) && t.checklist.length > 0 && <span>{t.checklist.filter(i => i.done).length} of {t.checklist.length} done</span>}
         </div>
       </div>
-      {t.priority === "high" && <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.05em", color: T.gold700, border: `1px solid ${T.gold500}`, borderRadius: 99, padding: "2px 8px", flexShrink: 0 }}>HIGH</span>}
+      {t.priority === "high" && <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.05em", color: T.brassText, border: `1px solid ${T.gold500}`, borderRadius: 99, padding: "2px 8px", flexShrink: 0 }}>HIGH</span>}
       {!t.done && !isReadOnly && (
         <div style={{ display: "flex", gap: 6, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", paddingTop: 2 }}>
           {action && <button onClick={action.run} data-testid="task-kind-action" style={outlineBtn}>{action.label}</button>}
@@ -395,7 +395,7 @@ function QuickAdd({ onSaved, today }) {
         <input value={text} onChange={e => { setText(e.target.value); setP(null); }} onKeyDown={e => { if (e.key === "Enter") (p ? save() : read()); }}
           data-testid="quick-add" aria-label="Add a task in plain words" placeholder="Add a task: Call Bill Harmon Friday 2pm about the gala" style={{ ...inp, flex: 1 }} />
         <button onClick={p ? save : read} disabled={!text.trim() || busy} data-testid="quick-add-go"
-          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "0 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: !text.trim() || busy ? 0.5 : 1 }}>
+          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "0 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: !text.trim() || busy ? 0.5 : 1 }}>
           {p ? "Save task" : "Add"}
         </button>
       </div>
@@ -443,7 +443,7 @@ function SnoozeSheet({ t, today, onClose, onSnooze }) {
       footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button onClick={onClose} style={textBtn}>Cancel</button>
         <button onClick={() => onSnooze(t, day, reason.trim())} data-testid="snooze-save" disabled={!day || day <= today}
-          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Snooze to {fmtDayShort(day)}</button>
+          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Snooze to {fmtDayShort(day)}</button>
       </div>}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -464,7 +464,7 @@ function BulkBar({ n, team, today, allPicked, onAll, onClear, onBulk }) {
   const needsOne = n ? {} : { disabled: true, title: "Tick a task first" };   // LANES-1: with nothing ticked these did nothing when pressed
   return (
     <div data-testid="tasks-bulk" style={{ position: "sticky", top: 0, zIndex: 20,
-      display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", background: T.ink, color: T.white, borderRadius: 10, padding: "10px 12px", boxShadow: T.shadow }}>
+      display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", background: T.inkFill, color: T.onFill, borderRadius: 10, padding: "10px 12px", boxShadow: T.shadow }}>
       <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
         <input type="checkbox" checked={allPicked} onChange={onAll} aria-label="Select all" /> {n} selected
       </label>
@@ -478,7 +478,7 @@ function BulkBar({ n, team, today, allPicked, onAll, onClear, onBulk }) {
       <button onClick={() => onBulk("move", { due: day })} data-testid="bulk-move" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Move</button>
       <button onClick={() => onBulk("done")} data-testid="bulk-done" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Mark done</button>
       <button onClick={() => onBulk("delete")} data-testid="bulk-delete" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Delete</button>
-      <button onClick={onClear} data-testid="bulk-cancel" style={{ ...barBtn, background: "transparent", border: "none", color: T.white, textDecoration: "underline" }}>Cancel</button>
+      <button onClick={onClear} data-testid="bulk-cancel" style={{ ...barBtn, background: "transparent", border: "none", color: T.onFill, textDecoration: "underline" }}>Cancel</button>
     </div>
   );
 }
@@ -534,7 +534,7 @@ function DraftSheet({ t, mode, onClose, onThanked, onEmailed }) {
     setBusy(false);
   };
   const ready = subject.trim() && body.trim();
-  const primary = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", minHeight: 44, color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" };
+  const primary = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", minHeight: 44, color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" };
   return (
     <Modal onClose={onClose} title={thank ? `Thank ${t.donor_name || "them"}` : `Email ${t.donor_name || "them"}`} width={560}
       footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>

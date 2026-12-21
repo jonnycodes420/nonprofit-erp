@@ -41,7 +41,7 @@ export function TaskTick({ task, done, canWrite, icon, onNeedsOutcome = null, on
       title={isDone ? "Reopen" : "Mark done"} data-testid="tl-task-tick" data-task-tick={task.id} disabled={busy}
       onClick={click} onKeyDown={e => e.stopPropagation()}
       style={{ ...BOX, background: T.white, border: "1px solid " + T.bg3, cursor: busy ? "wait" : "pointer" }}>
-      <span style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${T.greenDk}`, background: isDone ? T.greenDk : "transparent", boxSizing: "border-box",
-        color: T.white, fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{isDone ? "✓" : ""}</span>
+      <span style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${T.greenLine}`, background: isDone ? T.greenDk : "transparent", boxSizing: "border-box",
+        color: T.onFill, fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{isDone ? "✓" : ""}</span>
     </button>;
 }

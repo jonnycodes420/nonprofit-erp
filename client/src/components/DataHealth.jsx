@@ -26,18 +26,18 @@ const fmtMoney = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { min
 const plural = countLabel;
 const CONF_WORD = { high: "High", medium: "Medium", low: "Low" };
 const btn = (primary, disabled) => ({
-  background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink2,
+  background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink2,
   border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13,
   fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1, whiteSpace: "nowrap",
 });
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13, cursor: "pointer", textDecoration: "underline" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13, cursor: "pointer", textDecoration: "underline" };
 const chip = conf => ({
   display: "inline-block", borderRadius: 99, padding: "1px 9px", fontSize: 11, fontWeight: 800, letterSpacing: "0.03em",
   background: conf === "high" ? T.greenDk : conf === "medium" ? T.gold100 : T.bg2,
-  color: conf === "high" ? T.white : conf === "medium" ? T.gold700 : T.ink2,
+  color: conf === "high" ? T.onFill : conf === "medium" ? T.brassText : T.ink2,
   border: conf === "medium" ? "1px solid " + T.gold300 : "1px solid transparent",
 });
-const rowStyle = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.bg2 };
+const rowStyle = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.hair };
 const show = v => (v === null || v === undefined || v === "" ? null : String(v));
 // What a merge moves, in the words staff use. Scores are recomputed from
 // gifts and touches, so they are not worth a word here.
@@ -174,7 +174,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
           What looks messy in your file, with a reason for each. Each count is the records that one check finds, whether Steward can propose a fix or not; one record can be in more than one check, and only the fixable ones are Suggestions above. Nothing changes until you approve it.
           {health.lastRun && checkedWords(health.lastRun) && <span data-testid="dh-checked"> {checkedWords(health.lastRun)}</span>}
         </div>
-        {flash && <div role="status" data-testid="dh-flash" style={{ background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, margin: "6px 0" }}>{flash}</div>}
+        {flash && <div role="status" data-testid="dh-flash" style={{ background: T.wash, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, margin: "6px 0" }}>{flash}</div>}
         {clean && <div data-testid="dh-clean" style={{ fontSize: 14, color: T.ink, padding: "10px 0 4px" }}>
           {c.people ? "Nothing to tidy: no likely duplicates, every address is written the standard way, no email to look at, and everyone has a way to reach them."
             : "Nothing to check yet. Once people are on file, Steward looks here for duplicates, addresses to tidy, emails that bounce and people you can't reach. Bring in a file from Import & tools."}
@@ -358,7 +358,7 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", ste
     const on = (choices[f.key] || "kept") === side;
     return (
       <button key={side} onClick={() => pick(f.key, side)} aria-pressed={on}
-        style={{ flex: "1 1 200px", minWidth: 0, textAlign: "left", background: on ? T.green100 : T.white, border: "1px solid " + (on ? T.greenDk : T.bg3),
+        style={{ flex: "1 1 200px", minWidth: 0, textAlign: "left", background: on ? T.wash : T.white, border: "1px solid " + (on ? T.greenLine : T.bg3),
           borderRadius: 8, padding: "7px 10px", fontSize: 13, color: v ? T.ink : T.ink3, cursor: "pointer", overflowWrap: "anywhere" }}>
         {on ? "✓ " : ""}{v || "(empty)"}
       </button>
@@ -383,7 +383,7 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", ste
       <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}><span data-testid="merge-lifetime">Lifetime giving after the merge: {fmtMoney(lifetimeAfter(d.lifetimeCents[keptId] + d.lifetimeCents[otherId], d.sameGifts, two))}.</span> {moving} Both emails and phones are kept. You can undo the merge for {d.undoDays || 30} days.</div>
       {differing.length === 0 && <div style={{ fontSize: 13, color: T.ink3 }}>Every field already agrees.</div>}
       {differing.map(f => (
-        <div key={f.key} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+        <div key={f.key} style={{ padding: "8px 0", borderTop: "1px solid " + T.hair }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: T.ink2, marginBottom: 5 }}>{f.label}
             {/* FLOWS-2: the one case the screen starts on the merged-in side, said */}
             {choices[f.key] === "other" && !fieldVal(K, f.key) && <span data-testid="merge-fill" style={{ fontWeight: 400, color: T.ink3 }}> · the kept record has none, so the merged-in record's starts picked</span>}</div>

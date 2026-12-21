@@ -96,7 +96,7 @@ export default function PlanPicker({ open, onClose }) {
                     background: tier.featured ? T.greenMid : "transparent",
                     border: tier.featured ? "none" : `1px solid ${T.bg3}`,
                     borderRadius: 10, padding: "12px 16px",
-                    color: tier.featured ? T.white : T.ink2,
+                    color: tier.featured ? T.onFill : T.ink2,
                     fontSize: 13, fontWeight: 700,
                     cursor: loading === planId ? "not-allowed" : "pointer",
                     opacity: loading === planId ? 0.7 : 1,

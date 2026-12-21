@@ -13,7 +13,7 @@ import { tabHref, urlParam, safeBack } from "../lib/appUrls";
 import { apiFetch } from "../api";
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { useAuth } from "../main";
-import { T, Spin, fmtFull, interactive, PersonMark, Modal } from "./shared";
+import { T, alpha, Spin, fmtFull, interactive, PersonMark, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { askSendPlan } from "./SendPlanDialog";   // SENDS-2: more than one person, the list first
 import { offerUndo } from "./EditHistory";
@@ -66,12 +66,12 @@ const S = {
   label: { fontSize: 11, color: T.ink3, display: "block", marginBottom: 4 },
   btn: (variant = "ghost") => ({
     ghost:   { background: "transparent", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", color: T.ink2, fontSize: 13, cursor: "pointer" },
-    primary: { background: T.gold500, border: "none", borderRadius: 8, padding: "9px 18px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" },
-    danger:  { background: "transparent", border: "1px solid " + T.terracotta, borderRadius: 8, padding: "8px 14px", color: T.terracotta, fontSize: 13, cursor: "pointer" },
-    amber:   { background: T.gold600, border: "none", borderRadius: 8, padding: "9px 18px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" },
+    primary: { background: T.gold500, border: "none", borderRadius: 8, padding: "9px 18px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer" },
+    danger:  { background: "transparent", border: "1px solid " + T.terracotta, borderRadius: 8, padding: "8px 14px", color: T.terraText, fontSize: 13, cursor: "pointer" },
+    amber:   { background: T.brassDeep, border: "none", borderRadius: 8, padding: "9px 18px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" },
     subtle:  { background: T.bg2, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", color: T.ink, fontSize: 13, cursor: "pointer" },
     // BUILD-88c C.2 — the one emerald action. A screen gets one of these.
-    send:    { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 18px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" },
+    send:    { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 18px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" },
   })[variant],
 };
 
@@ -94,7 +94,7 @@ function NotReviewedPill() {
   return (
     <span data-testid="starter-not-reviewed"
       title="This is Steward's starter copy. It counts as reviewed once someone here saves it with their own changes."
-      style={{ alignSelf: "flex-start", fontSize: 11, fontWeight: 700, color: T.gold700, background: T.gold100,
+      style={{ alignSelf: "flex-start", fontSize: 11, fontWeight: 700, color: T.brassText, background: T.gold100,
                border: "1px solid " + T.gold300, borderRadius: 99, padding: "2px 9px", whiteSpace: "nowrap" }}>
       Not yet reviewed
     </span>
@@ -125,16 +125,16 @@ function SeqStep({ step, index, total, onChange, onRemove, onAI, aiLoading, aiNo
         <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>Step {index + 1}</div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" data-testid={"seq-step-ai-" + index} onClick={onAI} disabled={aiLoading}
-            style={{ background: aiLoading ? T.bg3 : T.gold100, border: "1px solid " + T.gold300, borderRadius: 7, padding: "4px 10px", color: aiLoading ? T.ink3 : T.gold700, fontSize: 11, fontWeight: 700, cursor: aiLoading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 5 }}>
+            style={{ background: aiLoading ? T.bg3 : T.gold100, border: "1px solid " + T.gold300, borderRadius: 7, padding: "4px 10px", color: aiLoading ? T.ink3 : T.brassText, fontSize: 11, fontWeight: 700, cursor: aiLoading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 5 }}>
             {aiLoading ? <><Spin/> Writing…</> : "✦ Write with AI"}
           </button>
-          {total > 1 && <button onClick={onRemove} style={{ background: "transparent", border: "1px solid " + T.terracotta + "66", borderRadius: 7, padding: "4px 9px", color: T.terracotta, fontSize: 11, cursor: "pointer" }}>Remove</button>}
+          {total > 1 && <button onClick={onRemove} style={{ background: "transparent", border: "1px solid " + alpha(T.terracotta, "66"), borderRadius: 7, padding: "4px 9px", color: T.terraText, fontSize: 11, cursor: "pointer" }}>Remove</button>}
         </div>
       </div>
       {/* CAMPAIGN-2 item 5: the button drafted, or this says why not and what to do. */}
       {aiNote && <div role="status" data-testid={"seq-step-ai-note-" + index} data-why={aiNote.why || ""} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "8px 10px" }}>
         {aiNote.tries > 1 ? `Tried again (${aiNote.tries} times). ` : ""}{aiNote.sentence}{aiNote.what ? " " + aiNote.what : ""}
-        {aiNote.link && <> <a href={aiNote.link.href} style={{ color: T.greenDk, fontWeight: 700 }}>{aiNote.link.label}</a></>}
+        {aiNote.link && <> <a href={aiNote.link.href} style={{ color: T.greenText, fontWeight: 700 }}>{aiNote.link.label}</a></>}
         {aiNote.starting && <div style={{ marginTop: 6 }}><button type="button" data-testid={"seq-step-use-starting-" + index} onClick={onUseStarting}
           style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 7, padding: "4px 10px", color: T.ink, fontSize: 11.5, cursor: "pointer" }}>Use Steward&rsquo;s starting words</button></div>}
       </div>}
@@ -205,7 +205,7 @@ function TimezoneGateBanner({ onChosen }) {
       A sequence sends on weekday mornings where you are, so Steward has to know where that is. Nothing is lost while it waits.
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
         {zone && orgId && <button type="button" data-testid="seq-use-browser-zone" disabled={busy} onClick={choose} style={{ ...S.btn("send"), fontSize: 12.5 }}>{busy ? "Saving…" : `Use ${zoneLabel(zone)}`}</button>}
-        <RecordLink to={tabHref("settings", { section: "giving", focus: "timezone" })} style={{ color: T.greenDk, fontWeight: 700, fontSize: 12.5 }}>Choose another in Settings</RecordLink>
+        <RecordLink to={tabHref("settings", { section: "giving", focus: "timezone" })} style={{ color: T.greenText, fontWeight: 700, fontSize: 12.5 }}>Choose another in Settings</RecordLink>
       </div>
       {err && <div style={{ fontSize: 12.5, marginTop: 6 }}>{err}</div>}
     </div>
@@ -366,7 +366,7 @@ function TrackedSequences() {
                 placeholder="Your words. Steward will not write them." style={{ ...S.input, resize: "vertical", fontFamily: "inherit" }} />
               <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: T.ink2, cursor: "pointer" }}>
                 <input type="checkbox" checked={!!s.sendEvenAfterGift} onChange={e => updStep(i, { sendEvenAfterGift: e.target.checked })}
-                  style={{ accentColor: T.greenDk }} />
+                  style={{ accentColor: T.greenLine }} />
                 Send this one even if they give again
               </label>
             </div>
@@ -440,12 +440,12 @@ function TrackedSequences() {
           {!preview.person
             ? <div style={{ fontSize: 13, color: T.ink3 }}>{preview.note}</div>
             : preview.steps.map(st => (
-              <div key={st.trackKey + "-" + st.stepOrder} style={{ borderBottom: `1px solid ${T.bg2}`, paddingBottom: 12, marginBottom: 12 }}>
+              <div key={st.trackKey + "-" + st.stepOrder} style={{ borderBottom: `1px solid ${T.hair}`, paddingBottom: 12, marginBottom: 12 }}>
                 <div style={{ fontSize: 11, color: T.ink3, marginBottom: 4 }}>{st.trackKey} · day {st.dayOffset}</div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{subjectPreview(st.subject)}</div>
                 <div style={{ fontSize: 13, color: T.ink2, lineHeight: 1.65, whiteSpace: "pre-wrap" }}>{st.body}</div>
                 {st.missing.length > 0 && (
-                  <div style={{ fontSize: 11.5, color: T.gold700, marginTop: 6 }}>
+                  <div style={{ fontSize: 11.5, color: T.brassText, marginTop: 6 }}>
                     Blank for {preview.person.name}: {st.missing.map(m => "{{" + m + "}}").join(", ")}
                   </div>
                 )}
@@ -657,10 +657,10 @@ function SequencesPanel({ data }) {
                     <div style={{ flex: 1 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{seq.name}</div>
-                        <span data-testid="legacy-seq-status" style={{ fontSize: 10, fontWeight: 700, borderRadius: 99, padding: "3px 9px", background: isActive && !tzPaused && !mailOff ? T.green100 : T.bg2, color: isActive && !tzPaused && !mailOff ? T.greenDk : T.ink3 }}>{sequenceStatusWord({ active: isActive, tzPaused, mailOff, legacy: true, tzWord: PAUSED_FOR_TZ })}</span>
+                        <span data-testid="legacy-seq-status" style={{ fontSize: 10, fontWeight: 700, borderRadius: 99, padding: "3px 9px", background: isActive && !tzPaused && !mailOff ? T.wash : T.bg2, color: isActive && !tzPaused && !mailOff ? T.greenText : T.ink3 }}>{sequenceStatusWord({ active: isActive, tzPaused, mailOff, legacy: true, tzWord: PAUSED_FOR_TZ })}</span>
                       </div>
                       <div style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>
-                        {trigLabel(seq.trigger)} · <span style={{ color: T.gold700, fontWeight: 700 }}>{seq.step_count} step{seq.step_count != 1 ? "s" : ""}</span> · {seq.active_enrollments} active
+                        {trigLabel(seq.trigger)} · <span style={{ color: T.brassText, fontWeight: 700 }}>{seq.step_count} step{seq.step_count != 1 ? "s" : ""}</span> · {seq.active_enrollments} active
                       </div>
                       {/* FLOWS-8 (W-1112-Fundraising-21): a step with no words is not a finished step */}
                       {seq.not_ready && <div data-testid="seq-not-ready" style={{ fontSize: 12.5, color: T.ink, marginTop: 6, lineHeight: 1.5 }}>
@@ -690,14 +690,14 @@ function SequencesPanel({ data }) {
                           <span>Donor</span><span>Email</span><span>Step</span><span>Next Send</span><span>Status</span><span></span>
                         </div>
                         {enrList.map(e => (
-                          <div key={e.id} style={{ display: "grid", gridTemplateColumns: "1fr 160px 80px 100px 100px 80px", gap: 8, padding: "7px 0", borderBottom: "1px solid " + T.bg2, alignItems: "center" }}>
+                          <div key={e.id} style={{ display: "grid", gridTemplateColumns: "1fr 160px 80px 100px 100px 80px", gap: 8, padding: "7px 0", borderBottom: "1px solid " + T.hair, alignItems: "center" }}>
                             <span style={{ fontSize: 13, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.donor_name}</span>
                             <span style={{ fontSize: 11, color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.donor_email}</span>
-                            <span style={{ fontSize: 12, color: T.gold700, fontWeight: 700 }}>{e.current_step}/{e.total_steps}</span>
+                            <span style={{ fontSize: 12, color: T.brassText, fontWeight: 700 }}>{e.current_step}/{e.total_steps}</span>
                             <span style={{ fontSize: 11, color: T.ink3 }}>{e.next_send_at ? new Date(e.next_send_at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "not scheduled"}</span>
-                            <span style={{ fontSize: 10, fontWeight: 700, borderRadius: 99, padding: "2px 7px", background: e.status === "active" ? T.green100 : T.bg2, color: e.status === "active" ? T.greenDk : T.ink3, display: "inline-block" }}>{e.status}</span>
+                            <span style={{ fontSize: 10, fontWeight: 700, borderRadius: 99, padding: "2px 7px", background: e.status === "active" ? T.wash : T.bg2, color: e.status === "active" ? T.greenText : T.ink3, display: "inline-block" }}>{e.status}</span>
                             {e.status === "active" && (
-                              <button onClick={() => unenroll(seq.id, e.donor_id)} style={{ fontSize: 10, background: "transparent", border: "1px solid " + T.terracotta + "66", borderRadius: 6, padding: "2px 7px", color: T.terracotta, cursor: "pointer" }}>Unenroll</button>
+                              <button onClick={() => unenroll(seq.id, e.donor_id)} style={{ fontSize: 10, background: "transparent", border: "1px solid " + alpha(T.terracotta, "66"), borderRadius: 6, padding: "2px 7px", color: T.terraText, cursor: "pointer" }}>Unenroll</button>
                             )}
                           </div>
                         ))}
@@ -848,7 +848,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
           intro="Each one is for a gift. The words are a draft: change anything in your own email before you send it." /></div>
         {reviewedCount > 0 && (
           <button type="button" data-commit data-testid="drafts-send-reviewed" onClick={sendAllReviewed} disabled={busyId === "all"}
-            style={{ marginTop: 12, background: T.green, border: "none", borderRadius: 8, padding: "8px 14px", color: T.white, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
+            style={{ marginTop: 12, background: T.green, border: "none", borderRadius: 8, padding: "8px 14px", color: T.onFill, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
             {busyId === "all" ? "Sending…" : `Send all reviewed (${reviewedCount})`}
           </button>
         )}
@@ -861,7 +861,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
       )}
 
       {drafts.map(d => (
-        <div key={d.id} ref={el => { rowRefs.current[d.id] = el; }} style={{ background: T.white, border: (highlightDraftId === d.id ? "2px solid " + T.gold : "1px solid " + T.bg3), boxShadow: highlightDraftId === d.id ? "0 0 0 3px " + T.gold + "22" : "none", borderRadius: 12, padding: 18, transition: "box-shadow 0.3s" }}>
+        <div key={d.id} ref={el => { rowRefs.current[d.id] = el; }} style={{ background: T.white, border: (highlightDraftId === d.id ? "2px solid " + T.gold : "1px solid " + T.bg3), boxShadow: highlightDraftId === d.id ? "0 0 0 3px " + alpha(T.gold, "22") : "none", borderRadius: 12, padding: 18, transition: "box-shadow 0.3s" }}>
           <div data-testid="milestone-draft-row" data-draft={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10, gap: 10 }}>
             {sel.selecting && <SelectBox checked={sel.has("milestone", d.id)} onChange={on => sel.toggle("milestone", d.id, on)} label={`Select the draft to ${d.donor_name}`} />}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -873,7 +873,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
                 : fmtFull(d.donor_total_giving || 0)} lifetime giving{Number(d.donor_before_steward) > 0 ? `, including ${fmtFull(d.donor_before_steward)} before Steward` : ""}</div>
               <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>
                 {d.source && d.source.startsWith("workflow:") ? "Drafted by an automatic step" : d.source === "journey" ? "From a journey step" : "Milestone draft"}
-                {d.reviewed_at ? <strong style={{ color: T.greenMid }}> · Reviewed</strong> : null}
+                {d.reviewed_at ? <strong style={{ color: T.greenText }}> · Reviewed</strong> : null}
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -884,7 +884,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
 
           {/* FLOWS-7: a link that does not open, or a video nobody recorded, said in brass at the top. */}
           {d.linkCheck && !d.linkCheck.ok && (
-            <div data-testid="draft-link-warning" role="note" style={{ background: T.gold50, border: "1px solid " + T.gold300, color: T.gold700, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 600, marginBottom: 10, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+            <div data-testid="draft-link-warning" role="note" style={{ background: T.gold50, border: "1px solid " + T.gold300, color: T.brassText, borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 600, marginBottom: 10, lineHeight: 1.5, overflowWrap: "anywhere" }}>
               {d.linkCheck.sentence}
             </div>
           )}
@@ -893,7 +893,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
               <input style={inp} value={editForm.subject} onChange={e => setEditForm(f => ({ ...f, subject: e.target.value }))} placeholder="Subject" />
               <textarea style={{ ...inp, minHeight: 140, resize: "vertical" }} value={editForm.body} onChange={e => setEditForm(f => ({ ...f, body: e.target.value }))} placeholder="Body" />
               <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={() => saveEdit(d.id)} disabled={busyId === d.id} style={{ background: T.green, border: "none", borderRadius: 8, padding: "8px 14px", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Save</button>
+                <button onClick={() => saveEdit(d.id)} disabled={busyId === d.id} style={{ background: T.green, border: "none", borderRadius: 8, padding: "8px 14px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Save</button>
                 <button onClick={cancelEdit} style={{ background: "transparent", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", color: T.ink3, fontSize: 12, cursor: "pointer" }}>Cancel</button>
               </div>
             </div>
@@ -904,7 +904,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
                 <div style={{ fontSize: 13, color: T.ink2 || T.ink, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{d.body}</div>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={() => send(d.id)} disabled={busyId === d.id} style={{ background: T.green, border: "none", borderRadius: 8, padding: "8px 14px", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                <button onClick={() => send(d.id)} disabled={busyId === d.id} style={{ background: T.green, border: "none", borderRadius: 8, padding: "8px 14px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
                   {busyId === d.id ? "Sending…" : "Send"}
                 </button>
                 {!d.reviewed_at && <button onClick={() => markReviewed(d.id)} disabled={busyId === d.id} style={{ background: "transparent", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", color: T.ink, fontSize: 12, cursor: "pointer" }}>Mark reviewed</button>}
@@ -965,7 +965,7 @@ function EmailToolPanel({ onNavigate }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div>
         <div style={{ fontSize: 20, fontWeight: 700, color: T.ink }}>Your email tool</div>
-        <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 6, maxWidth: 680, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 13, color: T.ink3, marginTop: 6, maxWidth: 680, lineHeight: 1.5 }}>
           The campaigns your organization sent from Mailchimp or Constant Contact. Steward did not send
           these and cannot resend one. It reads who opened, who clicked and who asked to stop, and puts
           that on the person's own record.
@@ -973,9 +973,9 @@ function EmailToolPanel({ onNavigate }) {
       </div>
 
       {!rows.length && (
-        <div style={{ background: T.cream, border: `1px solid ${T.line}`, borderRadius: 10, padding: 20 }}>
+        <div style={{ background: T.bg, border: `1px solid ${T.bg3}`, borderRadius: 10, padding: 20 }}>
           <div style={{ fontWeight: 600, color: T.ink }}>Nothing read back yet.</div>
-          <div style={{ fontSize: 13, color: T.inkSoft, marginTop: 6 }}>
+          <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>
             Connect Mailchimp on the Connections screen, choose which audience to keep
             in step, and the campaigns you have already sent will appear here.
           </div>
@@ -990,10 +990,10 @@ function EmailToolPanel({ onNavigate }) {
       )}
 
       {!!rows.length && (
-        <div style={{ border: `1px solid ${T.line}`, borderRadius: 10, overflowX: "auto", background: "#fff" }}>
+        <div style={{ border: `1px solid ${T.bg3}`, borderRadius: 10, overflowX: "auto", background: "#fff" }}>
           <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
-              <tr style={{ background: T.cream, textAlign: "left" }}>
+              <tr style={{ background: T.bg, textAlign: "left" }}>
                 <th style={{ padding: "10px 12px", color: T.ink }}>Campaign</th>
                 <th style={{ padding: "10px 12px", color: T.ink }}>Sent</th>
                 <th style={{ padding: "10px 12px", color: T.ink }}>Delivered</th>
@@ -1004,30 +1004,30 @@ function EmailToolPanel({ onNavigate }) {
             </thead>
             <tbody>
               {rows.map(c => (
-                <tr key={c.id} style={{ borderTop: `1px solid ${T.line}` }}>
+                <tr key={c.id} style={{ borderTop: `1px solid ${T.bg3}` }}>
                   <td style={{ padding: "10px 12px" }}>
                     <button {...interactive(() => openRows(c, "delivered", true), { label: `Open ${c.name}` })} data-testid="emailtool-name"
                       style={{ background: "none", border: "none", padding: 0, color: T.ink, fontWeight: 600, cursor: "pointer", textDecoration: "underline", textAlign: "left", font: "inherit" }}>
                       {c.name}
                     </button>
                   </td>
-                  <td style={{ padding: "10px 12px", color: T.inkSoft }}>{sentDay(c.sentAt)}</td>
+                  <td style={{ padding: "10px 12px", color: T.ink3 }}>{sentDay(c.sentAt)}</td>
                   <td style={{ padding: "10px 12px" }}>
                     <button {...interactive(() => openRows(c, "delivered"), { label: `Who ${c.name} went to` })} data-testid="emailtool-delivered"
-                      style={{ background: "none", border: "none", padding: 0, color: T.green, fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
+                      style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
                       {c.sends.toLocaleString()}
                     </button>
                   </td>
                   <td style={{ padding: "10px 12px" }}>
                     <button {...interactive(() => openRows(c, "opens"), { label: `Who opened ${c.name}` })}
-                      style={{ background: "none", border: "none", padding: 0, color: T.green,
+                      style={{ background: "none", border: "none", padding: 0, color: T.greenText,
                                fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
                       {c.opens.toLocaleString()}{pct(c.openRate) ? ` (${pct(c.openRate)})` : ""}
                     </button>
                   </td>
                   <td style={{ padding: "10px 12px" }}>
                     <button {...interactive(() => openRows(c, "clicks"), { label: `Who clicked ${c.name}` })}
-                      style={{ background: "none", border: "none", padding: 0, color: T.green,
+                      style={{ background: "none", border: "none", padding: 0, color: T.greenText,
                                fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}>
                       {c.clicks.toLocaleString()}{pct(c.clickRate) ? ` (${pct(c.clickRate)})` : ""}
                     </button>
@@ -1041,8 +1041,8 @@ function EmailToolPanel({ onNavigate }) {
               ))}
             </tbody>
           </table>
-          <div style={{ padding: "10px 12px", borderTop: `1px solid ${T.line}`, background: T.cream,
-                        fontSize: 12, color: T.inkSoft, lineHeight: 1.5 }}>
+          <div style={{ padding: "10px 12px", borderTop: `1px solid ${T.bg3}`, background: T.bg,
+                        fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>
             {d.giftWindowSentence}
           </div>
         </div>
@@ -1052,31 +1052,31 @@ function EmailToolPanel({ onNavigate }) {
         <Modal onClose={() => setOpen(null)} title={open.page ? open.campaign.name : `${open.campaign.name}: ${open.which === "delivered" ? "who it went to" : open.which}`}>
           {open.page && (
             <div data-testid="emailtool-campaign-page" style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", fontSize: 13, marginBottom: 14 }}>
-              <span style={{ color: T.inkSoft }}>Subject</span><span style={{ color: T.ink }}>{open.campaign.subject || "Not reported by the email tool"}</span>
-              <span style={{ color: T.inkSoft }}>Sent</span><span style={{ color: T.ink }}>{sentDay(open.campaign.sentAt)} from {open.campaign.provider}</span>
-              <span style={{ color: T.inkSoft }}>Delivered</span><span style={{ color: T.ink }}>{Number(open.campaign.sends || 0).toLocaleString()}</span>
-              <span style={{ color: T.inkSoft }}>Body</span><span style={{ color: T.inkSoft }}>Steward does not read the email's body or the list name from {open.campaign.provider}. Open it there to see the words.</span>
+              <span style={{ color: T.ink3 }}>Subject</span><span style={{ color: T.ink }}>{open.campaign.subject || "Not reported by the email tool"}</span>
+              <span style={{ color: T.ink3 }}>Sent</span><span style={{ color: T.ink }}>{sentDay(open.campaign.sentAt)} from {open.campaign.provider}</span>
+              <span style={{ color: T.ink3 }}>Delivered</span><span style={{ color: T.ink }}>{Number(open.campaign.sends || 0).toLocaleString()}</span>
+              <span style={{ color: T.ink3 }}>Body</span><span style={{ color: T.ink3 }}>Steward does not read the email's body or the list name from {open.campaign.provider}. Open it there to see the words.</span>
             </div>
           )}
           {/* The tool's count and the people Steward can name are two numbers,
               and the sentence says so rather than letting 188 open onto three
               rows as though that footed. */}
-          <div style={{ fontSize: 13, color: T.inkSoft, marginBottom: 10, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13, color: T.ink3, marginBottom: 10, lineHeight: 1.5 }}>
             {open.sentence}
           </div>
           <div style={{ maxHeight: 360, overflowY: "auto" }}>
             {open.people.map((p, i) => (
               <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 12,
-                                    padding: "7px 0", borderTop: i ? `1px solid ${T.line}` : "none" }}>
+                                    padding: "7px 0", borderTop: i ? `1px solid ${T.bg3}` : "none" }}>
                 {p.donorId
                   ? <DonorLink id={p.donorId} data-testid="emailtool-person" style={{ color: T.ink, fontWeight: 600 }}>{p.name}</DonorLink>
                   : <span style={{ color: T.ink }} title="An address on the list that is not a person on file here">{p.name}</span>}
-                <span style={{ color: T.inkSoft, fontSize: 12 }}>
+                <span style={{ color: T.ink3, fontSize: 12 }}>
                   {p.clicked ? (p.clickedLabel ? `clicked ${p.clickedLabel}` : "clicked") : p.opened ? "opened" : ""}
                 </span>
               </div>
             ))}
-            {!open.people.length && <div style={{ color: T.inkSoft }}>Nobody yet.</div>}
+            {!open.people.length && <div style={{ color: T.ink3 }}>Nobody yet.</div>}
           </div>
         </Modal>
       )}
@@ -1538,7 +1538,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                 style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: 32,
                   display: "flex", flexDirection: "column", gap: 12 }}>
                 {/* The org's band and logo, because this is THEIR email. */}
-                <div style={{ background: brand?.band || T.greenDk, color: brand?.bandFg || T.white, borderRadius: 10, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, minHeight: 20 }}>
+                <div style={{ background: brand?.band || T.greenDk, color: brand?.bandFg || T.onFill, borderRadius: 10, padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, minHeight: 20 }}>
                   {brand?.logo
                     ? <img src={brand.logo} alt="" style={{ height: 32, maxWidth: 170, objectFit: "contain" }} />
                     : <span style={{ fontFamily: "'DM Serif Display',serif", fontSize: 15 }}>{brand?.displayName || previewOrgName}</span>}
@@ -1552,7 +1552,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                     {stripTags(renderPreview(tpl.body))}
                   </div>
                 </div>
-                <span style={{ fontSize: 13, fontWeight: 700, color: T.greenDk }}>Use this &rarr;</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: T.greenText }}>Use this &rarr;</span>
               </div>
             ))}
           </div>
@@ -1638,7 +1638,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     <div className="comm-layout no-caps" style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
       {/* COMMS-4: the tabs are Communications' four (communications/CommsHome.jsx). A part opened from Sending says the way back. */}
       {!sendingOpen && !tplOpen && nav !== "templates" && <button type="button" data-testid="back-to-sending" onClick={() => onNavigate("communications", { subtab: "sending" })}
-        style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, marginBottom: 14, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" }}>&larr; Back to Sending</button>}
+        style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, marginBottom: 14, fontSize: 13, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" }}>&larr; Back to Sending</button>}
       {nav === "sequences" && <MailTypeSwitches keys={["journey_steps"]} from="sequences" />}
 
       {/* Main content */}
@@ -1756,7 +1756,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                       return (
                         <li key={c.id} data-testid="hub-recent" {...interactive(() => c.status === "sent" ? setAsSent(`/campaigns/${c.id}/as-sent`) : setNav("campaigns"), { label: `Open ${c.name}` })}
                           style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", cursor: "pointer",
-                                                borderBottom: i < hub.campaigns.length - 1 ? "1px solid " + T.bg2 : "none" }}>
+                                                borderBottom: i < hub.campaigns.length - 1 ? "1px solid " + T.hair : "none" }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</div>
                             <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>
@@ -1790,7 +1790,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                 {!hub ? <div style={{ padding: 18 }}><Spin /></div> : (
                   <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
                     {hub.audiences.map((a, i) => (
-                      <li key={a.id} style={{ padding: "12px 16px", borderBottom: i < hub.audiences.length - 1 ? "1px solid " + T.bg2 : "none" }}>
+                      <li key={a.id} style={{ padding: "12px 16px", borderBottom: i < hub.audiences.length - 1 ? "1px solid " + T.hair : "none" }}>
                         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
                           <span aria-hidden style={{ width: 7, height: 7, borderRadius: 99, flexShrink: 0,
                             background: T[a.tone] || T.greenMid, transform: "translateY(-1px)" }} />
@@ -1818,7 +1818,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                         {onNavigate && (
                           <button onClick={() => onNavigate(a.livesOn.tab, a.livesOn.filter ? { personType: a.livesOn.filter } : {})}
                             style={{ marginTop: 6, marginLeft: 15, background: "transparent", border: "none", padding: 0,
-                                     fontSize: 11.5, fontWeight: 700, color: (a.inSegment ?? a.count) > 0 ? T.greenMid : T.ink3,
+                                     fontSize: 11.5, fontWeight: 700, color: (a.inSegment ?? a.count) > 0 ? T.greenText : T.ink3,
                                      cursor: "pointer", textAlign: "left" }}>
                             {(a.inSegment ?? a.count) > 0 ? `${a.livesOn.label} →` : `None yet. They are kept in ${a.livesOn.label} →`}
                           </button>
@@ -1845,9 +1845,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                   <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
                     {hub.sequences.map((q, i) => (
                       <li key={q.id} style={{ padding: "11px 16px", display: "flex", alignItems: "center", gap: 10,
-                                              borderBottom: i < hub.sequences.length - 1 ? "1px solid " + T.bg2 : "none" }}>
+                                              borderBottom: i < hub.sequences.length - 1 ? "1px solid " + T.hair : "none" }}>
                         <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 700, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.name}</span>
-                        <span style={{ fontSize: 11, color: q.status === "active" ? T.greenMid : T.ink3, fontWeight: 700, flexShrink: 0 }}>
+                        <span style={{ fontSize: 11, color: q.status === "active" ? T.greenText : T.ink3, fontWeight: 700, flexShrink: 0 }}>
                           {q.status === "active" ? (hubSeqGate && !hubSeqGate.canRun ? PAUSED_FOR_TZ : `${q.active} enrolled`) : "Off"}
                         </span>
                       </li>
@@ -1901,7 +1901,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             <div className="comm-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <Figure label="Total emails sent" value={allTimeSent} figureKey="comms-total-sent"
                 source={{ key: "emails-sent", params: {} }} />
-              <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12 }}>
+              <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12 }}>
                 <button type="button" data-testid="analytics-open-rate" onClick={() => { setCampFilter("sent"); setNav("campaigns"); }}
                   aria-label="Overall open rate. Opens the sent campaigns, each with its own rate."
                   style={{ textAlign: "left", background: "transparent", border: "none", width: "100%", padding: "16px 18px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6, font: "inherit", color: T.ink }}>
@@ -1909,7 +1909,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                   <span style={{ fontFamily: "var(--font-serif)", fontSize: 30, lineHeight: 1.1 }}>{allTimeSent > 0 ? overallRate + "%" : "Not sent yet"}</span>
                 </button>
               </div>
-              <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12 }}>
+              <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12 }}>
                 <button type="button" data-testid="analytics-campaigns-sent" onClick={() => { setCampFilter("sent"); setNav("campaigns"); }}
                   aria-label="Campaigns sent. Opens those campaigns."
                   style={{ textAlign: "left", background: "transparent", border: "none", width: "100%", padding: "16px 18px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6, font: "inherit", color: T.ink }}>

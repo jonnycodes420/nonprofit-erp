@@ -19,8 +19,8 @@ import { errorMessage } from "../lib/domainError";
 import { SamePerson } from "./merge/SamePerson";   // FIX-73
 
 const BTN = { border: "none", borderRadius: 10, padding: "10px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer" };
-const YES = { ...BTN, background: T.greenDk, color: T.white };
-const QUIET = { ...BTN, background: T.white, color: T.ink, border: "1px solid " + T.bg2 };
+const YES = { ...BTN, background: T.greenDk, color: T.onFill };
+const QUIET = { ...BTN, background: T.white, color: T.ink, border: "1px solid " + T.hair };
 
 export function agentDraftsIn(waiting, instructionId = null) {
   return ((waiting && waiting.items) || []).filter(it => it.kind === "agent_draft" && (!instructionId || it.instructionId === instructionId));

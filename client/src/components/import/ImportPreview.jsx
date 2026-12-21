@@ -33,7 +33,7 @@ export function StagedNotice({ staged }) {
   return (
     <div data-testid="import-staged" style={{ background: T.white, border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "12px 14px", margin: "0 0 12px", fontSize: 13.5, color: T.ink }}>
       <div>{staged.sentence}</div>
-      {staged.staged && staged.verifyUrl ? <a href={staged.verifyUrl} data-testid="import-verify-link" style={{ color: T.green600, fontWeight: 600 }}>Check the file and make it live →</a> : null}
+      {staged.staged && staged.verifyUrl ? <a href={staged.verifyUrl} data-testid="import-verify-link" style={{ color: T.greenText, fontWeight: 600 }}>Check the file and make it live →</a> : null}
     </div>
   );
 }

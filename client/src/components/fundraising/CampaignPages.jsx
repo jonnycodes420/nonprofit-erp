@@ -16,7 +16,7 @@ import { PagePicture } from "../publicPages/PagePicture";
 import { errorMessage } from "../../lib/domainError";
 
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
-const link = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" };
+const link = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" };
 const stop = e => e.stopPropagation();
 
 // Copy a public link; when the clipboard is refused, the link is shown to copy by hand.
@@ -37,10 +37,10 @@ export function CampaignPageTile({ page, isReadOnly, brand }) {
   const live = page.status === "live";
   return (
     <div data-testid="campaign-page-tile" data-page-status={page.status} onClick={stop}
-      style={{ display: "flex", gap: 12, alignItems: "center", border: "1px solid " + T.bg2, borderRadius: 12, padding: 8, background: T.white, minWidth: 0 }}>
+      style={{ display: "flex", gap: 12, alignItems: "center", border: "1px solid " + T.hair, borderRadius: 12, padding: 8, background: T.white, minWidth: 0 }}>
       <div style={{ width: 116, flexShrink: 0 }}><PagePicture picture={page.picture} brand={brand || {}} ratio="4 / 3" label={`${page.title}, as donors see it`} /></div>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 12.5, fontWeight: 700, color: live ? T.greenDk : T.gold700, display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ fontSize: 12.5, fontWeight: 700, color: live ? T.greenText : T.brassText, display: "flex", alignItems: "center", gap: 6 }}>
           <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: live ? T.greenDk : T.gold }} />{page.statusWords}
         </div>
         <div style={{ fontSize: 12, color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{page.title}</div>
@@ -91,7 +91,7 @@ export function PagesDecision({ d, isReadOnly, onNavigate, onNew, onOpenCampaign
   };
   const writes = ["start", "new"].includes(s.kind);
   return (
-    <div data-testid="fr-pages-decision" style={{ background: T.ink, color: T.white, borderRadius: 16, padding: "16px 20px", marginBottom: 18, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+    <div data-testid="fr-pages-decision" style={{ background: T.inkFill, color: T.onFill, borderRadius: 16, padding: "16px 20px", marginBottom: 18, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 320px", fontSize: 14.5, lineHeight: 1.55, minWidth: 0 }}>
         {d.parts.map((p, i) => p.figure
           ? <span key={i} style={{ fontWeight: 700 }}><Figure variant="inline" kind={p.figure.measure === "money" ? "money" : "count"} whole value={p.figure.value} label={p.figure.label}
@@ -100,10 +100,10 @@ export function PagesDecision({ d, isReadOnly, onNavigate, onNew, onOpenCampaign
         {err && <div role="alert" style={{ marginTop: 6, fontSize: 13 }}>{err}</div>}
       </div>
       {s.kind === "copy" ? <CopyLinkButton href={s.link} label={s.label} testid="fr-decision-step"
-          style={{ ...btn, background: T.greenDk, color: T.white, border: "none" }} />
+          style={{ ...btn, background: T.greenDk, color: T.onFill, border: "none" }} />
         : (!writes || !isReadOnly) && s.label && (
           <button type="button" data-testid="fr-decision-step" disabled={busy} onClick={run}
-            style={{ ...btn, background: T.greenDk, color: T.white, border: "none", opacity: busy ? 0.7 : 1 }}>{busy ? "Opening…" : s.label}</button>
+            style={{ ...btn, background: T.greenDk, color: T.onFill, border: "none", opacity: busy ? 0.7 : 1 }}>{busy ? "Opening…" : s.label}</button>
         )}
     </div>
   );

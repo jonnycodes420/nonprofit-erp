@@ -173,18 +173,18 @@ function MeetingCard({ meeting, donor, onReload, before = null, ask = null, take
         <div style={{ display: "flex", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
           <button type="button" onClick={() => setOpen(o => !o)} style={btnPrimary} aria-expanded={open}>{open ? "Close the brief" : "Open the brief"}</button>
           <button type="button" onClick={() => setMoving(m => !m)} style={btnOutline}>{moving ? "Keep it" : "Move it"}</button>
-          <button type="button" data-testid="dp-meeting-cancel" onClick={cancel} disabled={busy} style={{ ...btnOutline, border: "1px solid " + T.bg2 }}>Cancel it</button>
+          <button type="button" data-testid="dp-meeting-cancel" onClick={cancel} disabled={busy} style={{ ...btnOutline, border: "1px solid " + T.hair }}>Cancel it</button>
         </div>
         {moving && <div style={{ marginTop: 8 }}><TimeForm initialStart={meeting.startsAt}
           initialMinutes={Math.max(15, Math.round((new Date(meeting.endsAt) - new Date(meeting.startsAt)) / 60000))}
           onSubmit={move} submitLabel="Move it" busy={busy}/></div>}
         {msg && <div style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
       </div>
-      <div style={{ gridColumn: "span 2", borderLeft: "1px solid " + T.bg2, paddingLeft: 32 }}>
+      <div style={{ gridColumn: "span 2", borderLeft: "1px solid " + T.hair, paddingLeft: 32 }}>
         {/* VOICE-3: today or tomorrow, the brief is the "Before your meeting" card. */}
         {before ? <BeforeYourMeeting data={before} showTitle={false}/> : <BriefLines brief={meeting.brief} first={first}/>}
         {open && (
-          <div data-testid="dp-brief-full" style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid " + T.bg2, fontSize: 15, fontWeight: 300, lineHeight: 1.6 }}>
+          <div data-testid="dp-brief-full" style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid " + T.hair, fontSize: 15, fontWeight: 300, lineHeight: 1.6 }}>
             {meeting.brief?.giving && <div><span style={{ color: T.ink3 }}>Gave</span> {meeting.brief.giving.text}</div>}
             {meeting.location && <div><span style={{ color: T.ink3 }}>Where</span> {meeting.location}</div>}
             <div><span style={{ color: T.ink3 }}>When</span> {whenLabel(meeting.startsAt)}, {durationOf(meeting.startsAt, meeting.endsAt)}</div>
@@ -382,7 +382,7 @@ export function timelineCounts(built) {
 // SIGNALS-1: the row a line came from. One on this same page is brought into view here; any other opens its own screen.
 function SignalLink({ refItem, donorId }) {
   const here = refItem.donorId && refItem.donorId === donorId;
-  return <RefLink refItem={refItem} data-testid="tl-signal-open" style={{ alignSelf: "flex-start", fontSize: 13, fontWeight: 600, color: T.greenDk }}
+  return <RefLink refItem={refItem} data-testid="tl-signal-open" style={{ alignSelf: "flex-start", fontSize: 13, fontWeight: 600, color: T.greenText }}
     onOpen={here ? (_r, to) => { window.history.replaceState(window.history.state, "", to); window.dispatchEvent(new Event(PROFILE_ANCHOR)); } : undefined}>Open {refLabel({ ...refItem, name: null })}</RefLink>;
 }
 
@@ -419,7 +419,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
   const chip = (key, label) => (
     <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key} data-filter={key}
       style={{ padding: "8px 14px", borderRadius: 999, border: filter === key ? 0 : "1px solid " + CHIP_EDGE,
-        background: filter === key ? T.ink : "transparent", color: filter === key ? T.inkInverse : T.ink,
+        background: filter === key ? T.inkFill : "transparent", color: filter === key ? T.inkInverse : T.ink,
         font: "500 14px var(--font-sans)", cursor: "pointer" }}>{label}</button>
   );
   const seg = (key, label) => (
@@ -557,11 +557,11 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
         {TIMELINE_FILTERS.filter(([k]) => (k !== "service" || (service || []).length > 0) && ((k !== "stage" && k !== "activity") || items.some(i => i.bucket === k))).map(([k, l]) => chip(k, l))}
       </div>}
       {!lately && (filter === "all" || filter === "email") && massCount > 0 && <label data-testid="dp-hide-mass" style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: T.ink, cursor: "pointer", alignSelf: "flex-start" }}>
-        <input type="checkbox" checked={hideMass} onChange={e => setPref({ hideMass: e.target.checked })} style={{ accentColor: T.greenDk }}/>
+        <input type="checkbox" checked={hideMass} onChange={e => setPref({ hideMass: e.target.checked })} style={{ accentColor: T.greenLine }}/>
         Hide mass emails <span style={{ color: T.ink3 }}>(campaigns, appeals and sequence steps sent to many people)</span>
       </label>}
       {quietInbox && !lately && <div data-testid="dp-connect-inbox" style={{ fontSize: 13, color: T.ink3 }}>
-        {onConnect ? <button type="button" onClick={onConnect} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Connect your inbox</button> : "Connect your inbox"} to see emails and meetings.
+        {onConnect ? <button type="button" onClick={onConnect} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Connect your inbox</button> : "Connect your inbox"} to see emails and meetings.
       </div>}
       {!shownQ.length && <div style={{ fontSize: 14, color: T.ink3 }}>{q ? `Nothing matches "${search.trim()}".` : filter === "file" ? "No files attached to conversations or notes yet." : filter === "task" ? `No tasks for ${first}.` : "Nothing here yet."}</div>}
       {view === "list" && shownQ.length > 0 && <TimelineListView
@@ -578,7 +578,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
           const t = it.t;
           if (isOpen) extra = <>{extra}{(t.ids || []).map(id => byId[id]).filter(Boolean).map(x => {
             let mm = {}; try { mm = typeof x.metadata === "string" ? JSON.parse(x.metadata || "{}") : (x.metadata || {}); } catch {}
-            return <div key={x.id} style={{ borderTop: "1px solid " + T.bg2, paddingTop: 10, marginTop: 10, fontSize: 14, lineHeight: 1.55 }}>
+            return <div key={x.id} style={{ borderTop: "1px solid " + T.hair, paddingTop: 10, marginTop: 10, fontSize: 14, lineHeight: 1.55 }}>
               <div style={{ fontSize: 12, color: T.ink3 }}>{relDay(x.date)} · {mm.direction === "inbound" ? `From ${first}` : mm.direction === "outbound" ? `To ${first}` : "Email"}</div>
               <div style={{ whiteSpace: "pre-wrap" }}>{String(x.note || "").split("\n").slice(1).join("\n").trim() || String(x.note || "")}</div>
               {mm.provider && mm.message_id && <button type="button" onClick={async e => { e.stopPropagation();
@@ -622,7 +622,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
             <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
               <div style={{ fontSize: 16, fontWeight: 600 }}>{it.kind === "task" ? <TaskTitleButton task={it.task} onOpen={taskSheet.open} testid="tl-task-open">{title}</TaskTitleButton> : title}{it.mass && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: T.ink3 }}>Mass email</span>}</div>
               {body && <div style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.5, color: T.ink3, whiteSpace: typeof body === "string" ? "pre-wrap" : undefined }}>{body}</div>}
-              {meta && <div style={{ fontSize: 13, color: it.kind === "meeting" && meta.startsWith("Next") ? T.greenDk : T.ink3, fontWeight: it.kind === "meeting" && meta.startsWith("Next") ? 600 : 400 }}>{meta}</div>}
+              {meta && <div style={{ fontSize: 13, color: it.kind === "meeting" && meta.startsWith("Next") ? T.greenText : T.ink3, fontWeight: it.kind === "meeting" && meta.startsWith("Next") ? 600 : 400 }}>{meta}</div>}
               {extra}
               {it.sig && it.sig.ref && <SignalLink refItem={it.sig.ref} donorId={donor && donor.id}/>}
               {it.kind === "task" && tickSaid[it.task.id] && <div role="status" data-testid="tl-task-said" style={{ fontSize: 13, color: T.ink3 }}>{tickSaid[it.task.id]}</div>}
@@ -646,7 +646,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       {!lately && shownQ.length > limit && <button type="button" onClick={() => setLimit(l => l + 20)} style={{ ...btnOutline, alignSelf: "flex-start" }}>Show {Math.min(20, shownQ.length - limit)} more</button>}
       {taskSheet.ui}
       {lately > 0 && onSeeAll && <button type="button" data-testid="dp-lately-see-all" onClick={onSeeAll}
-        style={{ background: "none", border: "none", padding: 0, alignSelf: "flex-start", color: T.greenDk, fontWeight: 700, fontSize: 14, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>See everything with {first}</button>}
+        style={{ background: "none", border: "none", padding: 0, alignSelf: "flex-start", color: T.greenText, fontWeight: 700, fontSize: 14, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>See everything with {first}</button>}
     </section>
   );
 }
@@ -660,7 +660,7 @@ function MailFileLinks({ files }) {
   return <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
     {list.map(f => f.demo ? <span key={f.interactionId} data-testid="mail-file-demo" style={{ fontSize: 14, color: T.ink3 }}>
       Demo email: on a real account this opens the message in Gmail or Outlook</span> : <a key={f.interactionId} href={f.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-      data-testid="mail-file-link" style={{ fontSize: 14, color: T.greenDk, fontWeight: 600 }}>
+      data-testid="mail-file-link" style={{ fontSize: 14, color: T.greenText, fontWeight: 600 }}>
       Open {f.count === 1 ? "the attachment" : `the ${f.count} attachments`} in {f.owner ? `${f.owner}'s ` : ""}{f.app}</a>)}
   </div>;
 }
@@ -947,7 +947,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
       <form onSubmit={save} style={{ background: T.white, borderRadius: 20, padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
         <label htmlFor={`note-${meeting.id}`} style={{ fontSize: 13, color: T.ink3 }}>What happened</label>
         <textarea id={`note-${meeting.id}`} rows={5} value={note} onChange={e => setNote(e.target.value)}
-          style={{ font: "16px/1.5 var(--font-sans)", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12, resize: "none" }}/>
+          style={{ font: "16px/1.5 var(--font-sans)", color: T.ink, border: "1px solid " + T.hair, borderRadius: 12, padding: 12, resize: "none" }}/>
         {live.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <span style={{ fontSize: 13, color: T.ink3 }}>Steward heard</span>
@@ -955,7 +955,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {live.map(c => { const i = chips.indexOf(c); const on = !!confirmed[i]; return (
                 <span key={i} data-chip={c.kind} data-confirmed={on ? "1" : "0"} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 999,
-                  background: on ? T.bg2 : T.white, border: on ? "1px solid " + T.bg2 : "1px dashed " + CHIP_EDGE, fontSize: 14 }}>
+                  background: on ? T.bg2 : T.white, border: on ? "1px solid " + T.hair : "1px dashed " + CHIP_EDGE, fontSize: 14 }}>
                   <button type="button" onClick={() => setConfirmed(x => ({ ...x, [i]: !on }))} aria-pressed={on}
                     style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, cursor: "pointer" }}>{on ? "✓ " : "Confirm "}{c.label}</button>
                   <button type="button" onClick={() => setRemoved(x => ({ ...x, [i]: true }))} aria-label={`Remove ${c.label}`}
@@ -986,9 +986,9 @@ export function AfterMeetingForm({ meeting, onDone }) {
           <DateInput value={due} onChange={e => setDue(e.target.value)} style={{ ...input, width: 170, padding: 8 }}/></label>}
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: T.ink3 }}>
           <input type="checkbox" checked={noNext} onChange={e => setNoNext(e.target.checked)}/> No next step for now</label>
-        {!next.trim() && !noNext && (note.trim() || takeaways.trim()) && <div data-testid="after-needs-next" style={{ fontSize: 13, color: T.gold700 }}>What happens next? Add a next step with a date, or tick "No next step for now".</div>}
+        {!next.trim() && !noNext && (note.trim() || takeaways.trim()) && <div data-testid="after-needs-next" style={{ fontSize: 13, color: T.brassText }}>What happens next? Add a next step with a date, or tick "No next step for now".</div>}
         <button type="submit" disabled={busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext)}
-          style={{ padding: 15, minHeight: 52, border: 0, borderRadius: 12, background: T.greenDk, color: T.white, font: "600 16px var(--font-sans)",
+          style={{ padding: 15, minHeight: 52, border: 0, borderRadius: 12, background: T.greenDk, color: T.onFill, font: "600 16px var(--font-sans)",
             cursor: "pointer", opacity: busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext) ? 0.6 : 1 }}>{busy ? "Saving…" : saveLabel}</button>
         {msg && <div style={{ fontSize: 14, color: T.ink }}>{msg}</div>}
       </form>

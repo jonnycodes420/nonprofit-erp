@@ -12,7 +12,7 @@ import { amountReads } from "../../lib/amountInput";
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
 const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" };
 const small = { fontSize: 12, color: T.ink3, lineHeight: 1.5 };
-const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : "1px solid " + T.bg3,
+const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" });
 
 export function AuctionValues({ u, answers, setAnswers, disabled }) {
@@ -32,7 +32,7 @@ export function AuctionValues({ u, answers, setAnswers, disabled }) {
       <div style={h3}>{sold.length === 1 ? "1 auction purchase" : `${sold.length.toLocaleString("en-US")} auction purchases`}</div>
       <div style={small}>Each is a gift of what was paid. Only the part over the item's value is deductible, and each receipt says so.</div>
       {q && (
-        <div style={{ borderTop: "1px solid " + T.bg2, marginTop: 8, paddingTop: 8 }} data-testid="sheet-auction-question">
+        <div style={{ borderTop: "1px solid " + T.hair, marginTop: 8, paddingTop: 8 }} data-testid="sheet-auction-question">
           <div style={{ fontSize: 13, fontWeight: 700 }}>{q.text}</div>
           <div style={small}>{q.hint}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>

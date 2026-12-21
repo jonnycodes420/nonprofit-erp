@@ -55,8 +55,8 @@ export function TimezoneCard({orgId,isAdmin,isReadOnly,focused}){
   const today=(()=>{ try{ return tz? new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"long",month:"long",day:"numeric"}).format(new Date()):""; }catch{ return ""; } })();
   return(
     <div ref={cardRef} id="settings-timezone"
-      style={{background:T.white,border:"1px solid "+(ring?T.green600:T.bg3),borderRadius:16,padding:"24px 28px",marginBottom:20,
-              boxShadow:ring?`0 0 0 3px ${T.green600}33`:"none",transition:"box-shadow 0.4s, border-color 0.4s"}}>
+      style={{background:T.white,border:"1px solid "+(ring?T.greenLine:T.bg3),borderRadius:16,padding:"24px 28px",marginBottom:20,
+              boxShadow:ring?`0 0 0 3px ${T.greenLine}33`:"none",transition:"box-shadow 0.4s, border-color 0.4s"}}>
       <SectionLabel>Time Zone</SectionLabel>
       <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginTop:6,marginBottom:14}}>
         Every date in Steward is calculated in your organization&rsquo;s time zone, what counts as
@@ -77,10 +77,10 @@ export function TimezoneCard({orgId,isAdmin,isReadOnly,focused}){
         </select>
         {today&&<span style={{fontSize:12,color:T.ink3}}>Today here is <strong style={{color:T.ink}}>{today}</strong></span>}
         {!confirmed&&isAdmin&&!isReadOnly&&tz&&<button type="button" data-testid="tz-confirm" disabled={saving} onClick={()=>save(tz)}
-          style={{background:T.greenDk,color:T.white,border:"none",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>This is right</button>}
-        {savedAt>0&&<span style={{fontSize:12,color:T.green||T.greenDk}}>Saved</span>}
+          style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>This is right</button>}
+        {savedAt>0&&<span style={{fontSize:12,color:T.greenText||T.greenText}}>Saved</span>}
       </div>
-      {err&&<div style={{fontSize:12,color:T.terracotta,marginTop:8}}>{err}</div>}
+      {err&&<div style={{fontSize:12,color:T.terraText,marginTop:8}}>{err}</div>}
       {/* POLISH-15 item 4 (W-1127-Settings-02): a locked list always says why, beside it. */}
       {lockedReason&&<div data-testid="tz-locked-reason" style={{fontSize:12,color:T.ink3,marginTop:8}}>{lockedReason}</div>}
       {!confirmed&&<div data-testid="tz-unconfirmed" style={{fontSize:12,color:T.ink3,marginTop:8}}>Nobody has chosen this yet; it is Steward&rsquo;s default. Sequences and timed reminders wait until somebody here does.</div>}

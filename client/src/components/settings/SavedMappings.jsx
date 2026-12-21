@@ -47,7 +47,7 @@ export function SavedMappings({isReadOnly}){
             </div>
           ))}
           {!isReadOnly&&<button type="button" data-testid="saved-mapping-delete" onClick={()=>remove(m)}
-            style={{background:"none",border:"none",padding:0,marginTop:8,font:"inherit",fontSize:12,color:T.greenDk,textDecoration:"underline",cursor:"pointer"}}>Delete this mapping</button>}
+            style={{background:"none",border:"none",padding:0,marginTop:8,font:"inherit",fontSize:12,color:T.greenText,textDecoration:"underline",cursor:"pointer"}}>Delete this mapping</button>}
         </div>
       ))}
     </div>

@@ -78,7 +78,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
     : allRows.every(r => r.firstTime) ? "First gifts to thank" : allRows.some(r => r.firstTime) ? "Calls to make" : "Gifts to thank by phone";
   return (
     <FigureContext.Provider value={{ openPerson: onOpenPerson || null }}>
-      <div data-testid="home-calls" style={limit ? {} : { marginTop: 22, paddingTop: 18, borderTop: "1px solid " + T.bg2 }}>
+      <div data-testid="home-calls" style={limit ? {} : { marginTop: 22, paddingTop: 18, borderTop: "1px solid " + T.hair }}>
         {showList && (
           <>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
@@ -93,7 +93,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
             {rows.length === 0
               ? <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>Nobody is waiting on a thank-you call.</div>
               : rows.map((r, i) => (
-                <div key={r.giftId} data-testid="home-call-row" style={{ padding: "10px 0", borderTop: i === 0 ? "none" : "1px solid " + T.bg2 }}>
+                <div key={r.giftId} data-testid="home-call-row" style={{ padding: "10px 0", borderTop: i === 0 ? "none" : "1px solid " + T.hair }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
                     <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                       <DonorLink id={r.donorId} onOpen={onOpenPerson ? () => onOpenPerson(r.donorId) : undefined}
@@ -111,7 +111,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
                     <span style={{ fontSize: 12, color: T.ink3 }}>{limit ? `${r.firstTime ? "First gift" : "Big gift"} · ` : ""}{r.date ? displayDateShort(String(r.date).slice(0, 10), (data && data.today) || orgTodayCivil()) : r.dateLabel}</span>
                     {!isReadOnly && <span style={{ display: "flex", gap: 6 }}>
                       <button data-testid="home-call-called" disabled={!!busy} onClick={() => act(r, "called")}
-                        style={limit ? { ...smallBtn, color: T.greenDk, borderColor: T.greenDk } : { ...smallBtn, background: T.greenDk, borderColor: T.greenDk, color: T.white }}>{limit ? "Called" : "Mark called"}</button>
+                        style={limit ? { ...smallBtn, color: T.greenText, borderColor: T.greenLine } : { ...smallBtn, background: T.greenDk, borderColor: T.greenDk, color: T.onFill }}>{limit ? "Called" : "Mark called"}</button>
                       <button data-testid="home-call-snooze" disabled={!!busy} onClick={() => act(r, "snooze")}
                         title={`Hide this for ${data.snoozeDays} days`} style={limit ? { ...smallBtn, border: "none", color: T.ink3 } : smallBtn}>Snooze</button>
                     </span>}
@@ -120,7 +120,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
               ))}
             {limit > 0 && allRows.length > limit && (
               <button data-testid="calls-see-all" onClick={() => setAll(v => !v)}
-                style={{ background: "none", border: "none", padding: 0, marginTop: 6, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                style={{ background: "none", border: "none", padding: 0, marginTop: 6, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                 {all ? "Show three" : `See all ${(data.count && data.count.value) || allRows.length}`}</button>
             )}
             {data.more > 0 && (!limit || all) && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>and {data.more} more, in the count above.</div>}
@@ -130,12 +130,12 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
                   <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                     Gifts of $<AmountInput aria-label="Gift size for a thank-you call" value={floorIn} onChange={e => setFloorIn(e.target.value)}
                       style={{ width: 80, border: "1px solid " + T.bg3, borderRadius: 6, padding: "3px 6px", fontSize: 12, fontFamily: "inherit" }} /> or more
-                    <button onClick={saveFloor} style={{ ...smallBtn, color: T.greenDk, borderColor: T.greenDk }}>Save</button>
+                    <button onClick={saveFloor} style={{ ...smallBtn, color: T.greenText, borderColor: T.greenLine }}>Save</button>
                     <button onClick={() => setEditFloor(false)} style={smallBtn}>Cancel</button>
                   </span>
                 ) : (
                   <button onClick={() => { setFloorIn(String(Math.round(data.floorCents) / 100)); setEditFloor(true); }}
-                    style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11.5, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>
+                    style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11.5, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>
                     Change the gift size ({dollars(data.floorCents)})
                   </button>
                 )}

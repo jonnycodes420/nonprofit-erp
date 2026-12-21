@@ -49,7 +49,7 @@ function MediaCard({ item, onSaved, onRemoved }) {
     } catch (e) { setErr(mediaError(e, "That could not be removed.")); }
   };
   return (
-    <div data-testid="media-card" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: 10, minWidth: 0, display: "flex", flexDirection: "column" }}>
+    <div data-testid="media-card" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: 10, minWidth: 0, display: "flex", flexDirection: "column" }}>
       <MediaThumb item={item} height={140} />
       {!editing ? (
         <>
@@ -68,7 +68,7 @@ function MediaCard({ item, onSaved, onRemoved }) {
           {isPhoto && <textarea style={{ ...mediaInp, marginTop: 6, resize: "vertical" }} rows={2} value={alt} maxLength={300}
             onChange={e => setAlt(e.target.value)} aria-label="Describe the photo" placeholder="Describe the photo (required)" />}
           <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-            <button type="button" style={{ ...mediaQuietBtn, minHeight: 34, padding: "5px 12px", fontSize: 12, background: T.ink, color: T.white }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+            <button type="button" style={{ ...mediaQuietBtn, minHeight: 34, padding: "5px 12px", fontSize: 12, background: T.inkFill, color: T.onFill }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
             <button type="button" style={{ ...mediaQuietBtn, minHeight: 34, padding: "5px 12px", fontSize: 12, borderColor: T.bg3 }} onClick={() => { setEditing(false); setErr(""); }}>Cancel</button>
           </div>
         </div>
@@ -106,7 +106,7 @@ export default function MediaLibrary() {
         </div>
         {!adding && <button type="button" style={mediaPrimaryBtn} onClick={() => setAdding(true)}>{isVideo ? "Add a video" : "Add a photo"}</button>}
       </div>
-      <div role="tablist" aria-label="Kind" style={{ display: "flex", gap: 4, borderBottom: "1px solid " + T.bg2, width: "fit-content", maxWidth: "100%", margin: "12px 0 14px" }}>
+      <div role="tablist" aria-label="Kind" style={{ display: "flex", gap: 4, borderBottom: "1px solid " + T.hair, width: "fit-content", maxWidth: "100%", margin: "12px 0 14px" }}>
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={kind === k}
             onClick={() => { setKind(k); setAdding(false); setNote(""); }}

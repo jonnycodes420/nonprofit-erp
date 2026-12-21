@@ -115,7 +115,7 @@ export function AddPhotos({isReadOnly}){
         or pick the files
       </label>
 
-      {err&&<div style={{fontSize:12.5,color:T.terra700,marginTop:12}}>{err}</div>}
+      {err&&<div style={{fontSize:12.5,color:T.terraText,marginTop:12}}>{err}</div>}
 
       {result&&(
         <div style={{marginTop:16}}>
@@ -128,7 +128,7 @@ export function AddPhotos({isReadOnly}){
                   <span style={{fontWeight:700,color:T.ink}}>{n.fileName}</span>
                   <span style={{color:T.ink3}}>{n.message}</span>
                   {n.reason!=="not_a_photo"&&(
-                    placing[n.fileName]==="done"?<span style={{color:T.greenDk,fontWeight:700}}>attached ✓</span>:
+                    placing[n.fileName]==="done"?<span style={{color:T.greenText,fontWeight:700}}>attached ✓</span>:
                     <select data-testid="add-photos-picker" disabled={isReadOnly||placing[n.fileName]==="saving"}
                       value={""} onChange={e=>place(n.fileName,e.target.value)}
                       style={{font:"inherit",fontSize:12.5,padding:"4px 6px",border:"1px solid "+T.bg3,

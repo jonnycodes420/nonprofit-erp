@@ -14,7 +14,7 @@ function Row({ u }) {
   return (
     <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.7 }}>
       {displayDate(u.date)} · {u.name || u.opportunity}
-      {NOTE[u.status] && <span style={{ color: u.status === "waitlisted" ? T.gold700 : T.ink3 }}>{NOTE[u.status](u)}</span>}
+      {NOTE[u.status] && <span style={{ color: u.status === "waitlisted" ? T.brassText : T.ink3 }}>{NOTE[u.status](u)}</span>}
       {u.location && <span style={{ color: T.ink3 }}> · {u.location}</span>}
     </div>
   );

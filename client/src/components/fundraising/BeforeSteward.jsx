@@ -52,9 +52,9 @@ export function BeforeSteward({ before, rows, children, startOpen = false, onCha
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginBottom: 6 }}>
           {`${rows.length === 1 ? "This draft is" : "These drafts are"} for gifts dated before ${before.sinceWords}, the day you started with Steward: `}<Figure variant="inline" kind="money" value={SUMS.draftsCents(rows) / 100} label={before.label} source={{ key: "thanks-before", params: donorId ? { donor: donorId } : {} }} />{" in all. They aren't in the count above. Clear sets them aside; Steward sends nothing."}
         </div>
-        <div style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12 }}>
+        <div style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12 }}>
           {children || rows.slice(0, SHOWN).map((d, i) => (
-            <div key={d.id} data-testid="ty-before-row" style={{ padding: "10px 14px", borderTop: i ? "1px solid " + T.bg2 : "none", fontSize: 13, color: T.ink2 }}>
+            <div key={d.id} data-testid="ty-before-row" style={{ padding: "10px 14px", borderTop: i ? "1px solid " + T.hair : "none", fontSize: 13, color: T.ink2 }}>
               <DonorLink id={d.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: d.donorId }) : undefined}
                 style={{ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, color: T.ink, cursor: "pointer" }}>{displayName(d.donorName)}</DonorLink>
               {` · ${inDollars([d])} on ${displayDate(String(d.giftDate || "").slice(0, 10))}`}

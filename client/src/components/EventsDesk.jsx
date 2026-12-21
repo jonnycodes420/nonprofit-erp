@@ -28,7 +28,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 // SWEEP-4: emerald is the one action colour; the primary here was brass
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
-  padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink, cursor: "pointer" });
+  padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink, cursor: "pointer" });
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 
 function EventDetail({ event, orgSlug, donors, isReadOnly, onBack }) {
@@ -125,7 +125,7 @@ function EventDetail({ event, orgSlug, donors, isReadOnly, onBack }) {
           <select value={reg.levelId} onChange={e => setReg({ ...reg, levelId: e.target.value })} style={inp}>{levels.filter(l => !l.retired).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
           <input type="number" min={1} max={50} value={reg.quantity} onChange={e => setReg({ ...reg, quantity: e.target.value })} style={{ ...inp, width: 60 }} />
           {levels.find(l => l.id === reg.levelId)?.kind === "sponsor" &&
-            <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={reg.paid} onChange={e => setReg({ ...reg, paid: e.target.checked })} style={{ accentColor: T.greenDk }} />Paid now</label>}
+            <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={reg.paid} onChange={e => setReg({ ...reg, paid: e.target.checked })} style={{ accentColor: T.greenLine }} />Paid now</label>}
           <button onClick={register} disabled={!reg.who.trim() || !reg.levelId} style={btn(true)} data-testid="event-register">Register</button>
         </div>
         <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>A paid ticket is recorded as a gift with its value received noted for the receipt. An unpaid sponsorship is a pledge until the money arrives.</div>
@@ -148,7 +148,7 @@ function EventDetail({ event, orgSlug, donors, isReadOnly, onBack }) {
           ? <div style={{ color: T.ink3, fontSize: 13 }}>Nobody has registered yet.</div>
           : guests.guests.map(g => (
             <div key={g.id} data-testid="event-guest-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, color: T.ink, padding: "6px 0", borderBottom: "1px solid " + T.bg3, flexWrap: "wrap" }}>
-              {!isReadOnly && <input type="checkbox" aria-label={`Select ${g.name}`} data-testid="event-guest-pick" checked={picked.has(g.id)} style={{ accentColor: T.greenDk }}
+              {!isReadOnly && <input type="checkbox" aria-label={`Select ${g.name}`} data-testid="event-guest-pick" checked={picked.has(g.id)} style={{ accentColor: T.greenLine }}
                 onChange={e => setPicked(x => { const n = new Set(x); if (e.target.checked) n.add(g.id); else n.delete(g.id); return n; })} />}
               {/* FIX-27 Part 6: a guest's name opens their person. */}
               <strong style={{ minWidth: 170 }}>{g.donor_id
@@ -201,7 +201,7 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
           <RecordLink to={hrefOf(e)} onOpen={() => setOpen(e)} data-record-link="event" style={{ display: "block", textAlign: "left", cursor: "pointer", color: T.ink, textDecoration: "none" }}>
             <div style={{ fontWeight: 800, fontSize: 14 }}>{e.name}</div>
             <div style={{ fontSize: 12, color: T.ink3 }}>{displayDate(e.date)}{e.location ? ` · ${e.location}` : ""}</div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: T.greenDk, marginTop: 4 }}>Tickets, guests and sponsors</div>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: T.greenText, marginTop: 4 }}>Tickets, guests and sponsors</div>
           </RecordLink>);
   if (open) return <EventDetail event={open} orgSlug={orgSlug} donors={donors} isReadOnly={isReadOnly} onBack={() => { setOpen(null); load(); }} />;
   return (
@@ -215,7 +215,7 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
         <input placeholder="Where" value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} style={{ ...inp, width: 180 }} />
         <button onClick={create} disabled={!form.name.trim() || !form.date} style={btn(true)} data-testid="event-create">Create event</button>
       </div>}
-      {msg && <div role="alert" style={{ fontSize: 13, color: T.terracotta }}>{msg}</div>}
+      {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
       {!events ? <div style={{ color: T.ink3, fontSize: 13 }}>Loading…</div> : events.length === 0
         ? <div style={{ color: T.ink3, fontSize: 13 }}>No events yet. Create one above and add its tickets.</div>
         : events.map(e => (

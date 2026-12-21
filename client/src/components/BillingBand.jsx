@@ -15,7 +15,7 @@ const usd = n => "$" + Number(n).toLocaleString("en-US");
 const day = d => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4 };
 const VALUE = { fontSize: 14, fontWeight: 600, color: T.ink };
-const NOTE = { fontSize: 13, color: T.ink, lineHeight: 1.55, background: T.bg, border: `1px solid ${T.bg2}`, borderRadius: 10, padding: "12px 14px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" };
+const NOTE = { fontSize: 13, color: T.ink, lineHeight: 1.55, background: T.bg, border: `1px solid ${T.hair}`, borderRadius: 10, padding: "12px 14px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" };
 
 export function BillingBand({ billing, isAdmin }) {
   // FLOWS-10 item 14: the line under Records, from GET /billing/records-gap (shared/numbers/recordsGap.js).

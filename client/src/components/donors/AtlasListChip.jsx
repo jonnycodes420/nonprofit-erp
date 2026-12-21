@@ -12,7 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { tabHref } from "../../lib/appUrls";
 import { useAtlasName } from "../../lib/atlas";
 
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 13, fontWeight: 700, cursor: "pointer", textDecoration: "underline" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 13, fontWeight: 700, cursor: "pointer", textDecoration: "underline" };
 
 export default function AtlasListChip({ actionId, onClear }) {
   const navigate = useNavigate();

@@ -51,7 +51,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
                   Map columns <span style={{fontSize:11,color:T.ink3,fontWeight:400}}>({donorHeaders.length} donor columns{effectiveShape==="wide"?` · ${yearCols.length} year columns`:""} · {parsed.rows.length.toLocaleString()} rows)</span>
                 </div>
                 <button onClick={doAiMap} disabled={aiLoading}
-                  style={{background:aiLoading?T.green800:(headersUnrecognized?T.bg2:T.green600),border:headersUnrecognized?`1px solid ${T.gold500}`:"none",borderRadius:8,padding:"6px 14px",color:headersUnrecognized?T.gold700:T.white,fontSize:12,fontWeight:700,cursor:aiLoading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:aiLoading?0.7:1}}>
+                  style={{background:aiLoading?T.green800:(headersUnrecognized?T.bg2:T.green600),border:headersUnrecognized?`1px solid ${T.gold500}`:"none",borderRadius:8,padding:"6px 14px",color:headersUnrecognized?T.brassText:T.onFill,fontSize:12,fontWeight:700,cursor:aiLoading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:aiLoading?0.7:1}}>
                   {aiLoading?<><Spin/>Mapping…</>:headersUnrecognized?<>✦ Guess from contents</>:<>✦ Auto-map</>}
                 </button>
               </div>
@@ -66,7 +66,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
                 if (!mk) return null;
                 const pz = MEMBERSHIP_PRESETS[mk];
                 return (
-                  <div data-testid="membership-preset" style={{background:T.green100,border:`1px solid ${T.green200||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
+                  <div data-testid="membership-preset" style={{background:T.wash,border:`1px solid ${T.bg3||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
                     <div style={{fontWeight:800,marginBottom:5}}>This file carries memberships{mk==="plain"?"":` (${pz.label})`}.</div>
                     <div style={{color:T.ink2}}>
                       Each level is matched to your own levels; a level you do not have is held and listed by line, never created.
@@ -78,7 +78,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
               })()}
               {/* BUILD-98 (switch) Part 7 — another CRM's gift export. */}
               {mig && (
-                <div data-testid="migration-preset" style={{background:T.green100,border:`1px solid ${T.green200||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
+                <div data-testid="migration-preset" style={{background:T.wash,border:`1px solid ${T.bg3||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
                   <div style={{fontWeight:800,marginBottom:5}}>This looks like a {mig.label} gift export.</div>
                   <div style={{color:T.ink2,marginBottom:6}}>
                     The columns are mapped from {mig.label}'s documented export; check them below before you import.
@@ -100,7 +100,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
               )}
               {/* BUILD-97 Part 1 — this file looks like a Salesforce NPSP export. */}
               {npspIs && (
-                <div data-testid="npsp-preset" style={{background:T.green100,border:`1px solid ${T.green200||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
+                <div data-testid="npsp-preset" style={{background:T.wash,border:`1px solid ${T.bg3||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
                   <div style={{fontWeight:800,marginBottom:5}}>
                     This looks like a Salesforce export{npsp.object===NPSP_OBJECT_OPPORTUNITY?" the gift report":" the contact report"}.
                   </div>
@@ -136,7 +136,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
               )}
               {/* BUILD-94 Part 2 — this file looks like a Mailchimp audience. */}
               {mcDetect.isMailchimp && (
-                <div data-testid="mailchimp-preset" style={{background:T.green100,border:`1px solid ${T.green200||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
+                <div data-testid="mailchimp-preset" style={{background:T.wash,border:`1px solid ${T.bg3||T.bg3}`,borderRadius:10,padding:"10px 13px",marginBottom:8,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
                   <div style={{fontWeight:800,marginBottom:5}}>This looks like a Mailchimp audience export.</div>
                   <div style={{marginBottom:8,color:T.ink2}}>
                     The columns are mapped. Everyone on it comes in as <strong>Other</strong> a Mailchimp
@@ -146,7 +146,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
                     <input type="checkbox" data-testid="mc-unsub-file"
                       checked={mcFileStatus==="unsubscribed"}
                       onChange={e=>setMcFileStatus(e.target.checked?"unsubscribed":"subscribed")}
-                      style={{accentColor:T.greenDk,marginTop:2}}/>
+                      style={{accentColor:T.greenLine,marginTop:2}}/>
                     <span>
                       <strong>This is the unsubscribed file.</strong> Mailchimp exports one file per status, everyone in this one comes in unreachable, and no campaign or sequence will ever mail them.
                     </span>
@@ -155,7 +155,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
                     <label style={{display:"flex",alignItems:"flex-start",gap:8,cursor:"pointer"}}>
                       <input type="checkbox" data-testid="mc-tag-types" checked={mcApplyTagTypes}
                         onChange={e=>setMcApplyTagTypes(e.target.checked)}
-                        style={{accentColor:T.greenDk,marginTop:2}}/>
+                        style={{accentColor:T.greenLine,marginTop:2}}/>
                       <span>
                         <strong>Use the Tags column to set volunteers and board.</strong> A tag that is exactly
                         “Volunteer” or “Board” types that person; every other tag is left as a tag.
@@ -165,7 +165,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
                 </div>
               )}
               {mapRefusal && (
-                <div style={{background:T.terra100,border:`1px solid ${T.terra200}`,borderRadius:8,padding:"8px 12px",marginBottom:8,fontSize:12,color:T.terra700,lineHeight:1.5}}>
+                <div style={{background:T.terra100,border:`1px solid ${T.terra200}`,borderRadius:8,padding:"8px 12px",marginBottom:8,fontSize:12,color:T.terraText,lineHeight:1.5}}>
                   <strong>“{mapRefusal.header}” can't map to {plainFieldLabel(mapRefusal.field)}:</strong> {mapRefusal.summary}
                 </div>
               )}

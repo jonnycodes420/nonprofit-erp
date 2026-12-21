@@ -120,11 +120,11 @@ export function YourWords({ mode = "settings", onDone, onClose }) {
         </div>
       </div>
 
-      {err && <div style={{ fontSize: 12.5, color: T.terra700, background: T.terra100, border: "1px solid " + T.terra200, borderRadius: 8, padding: "9px 11px" }}>{err}</div>}
+      {err && <div style={{ fontSize: 12.5, color: T.terraText, background: T.terra100, border: "1px solid " + T.terra200, borderRadius: 8, padding: "9px 11px" }}>{err}</div>}
 
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <button onClick={() => save(false)} disabled={busy}
-          style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "10px 20px", fontSize: 13.5, fontWeight: 700, color: T.ink, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1 }}>
+          style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "10px 20px", fontSize: 13.5, fontWeight: 700, color: T.onBrass, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1 }}>
           {busy ? "Saving…" : firstRun ? "Use these words" : "Save"}
         </button>
         {firstRun && (
@@ -133,7 +133,7 @@ export function YourWords({ mode = "settings", onDone, onClose }) {
             Keep Steward’s words
           </button>
         )}
-        {saved && !firstRun && <span style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 600 }}>Saved.</span>}
+        {saved && !firstRun && <span style={{ fontSize: 12.5, color: T.greenText, fontWeight: 600 }}>Saved.</span>}
       </div>
     </div>
   );

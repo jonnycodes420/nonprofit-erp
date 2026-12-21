@@ -24,7 +24,7 @@ function Track({ stages }) {
     {stages.map(s => <li key={s.id} data-onb-stage={s.id} data-done={s.done ? "1" : "0"}
       style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, color: s.done ? T.ink3 : T.ink,
         padding: "4px 10px", borderRadius: 999, background: s.done ? T.bg2 : T.white, border: "1px solid " + T.bg3 }}>
-      <span aria-hidden style={{ width: 9, height: 9, borderRadius: "50%", background: s.done ? T.greenDk : "transparent", border: "1.5px solid " + T.greenDk }} />
+      <span aria-hidden style={{ width: 9, height: 9, borderRadius: "50%", background: s.done ? T.greenDk : "transparent", border: "1.5px solid " + T.greenLine }} />
       {s.title}</li>)}
   </ol>;
 }
@@ -42,7 +42,7 @@ export function KickoffView({ onNavigate, onLogged }) {
   return <section data-testid="onb-kickoff" aria-label="Who to call tomorrow" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
     <h3 style={{ margin: "4px 0 2px", fontFamily: SERIF, fontWeight: 400, fontSize: 21, color: T.ink }}>Who to call tomorrow</h3>
     <p style={{ margin: "0 0 6px", fontSize: 12.5, color: T.ink3 }}>{d.sentence}</p>
-    {d.people.map(p => <div key={p.id} data-testid="onb-kickoff-person" style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+    {d.people.map(p => <div key={p.id} data-testid="onb-kickoff-person" style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 260px", minWidth: 0 }}>
         <button type="button" onClick={() => onNavigate && onNavigate("donors", { selectDonorId: p.id })}
           style={{ background: "none", border: 0, padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 15, fontWeight: 700, color: T.ink, textAlign: "left" }}>{p.name}</button>
@@ -50,9 +50,9 @@ export function KickoffView({ onNavigate, onLogged }) {
           {p.lastGift ? `Last gift ${usd(p.lastGift.cents)} on ${dayWords(p.lastGift.date)}` : "No gift on file"}{p.label ? ` · ${p.label}` : ""}</div>
         {p.why && <div style={{ fontSize: 13, color: T.ink, marginTop: 4, lineHeight: 1.45 }}><b>Why:</b> {p.why}</div>}
       </div>
-      {logged[p.id] ? <span style={{ fontSize: 13, fontWeight: 700, color: T.greenDk, padding: "8px 0" }}>Logged ✓</span>
+      {logged[p.id] ? <span style={{ fontSize: 13, fontWeight: 700, color: T.greenText, padding: "8px 0" }}>Logged ✓</span>
         : <button type="button" data-testid="onb-log-call" onClick={() => setLogFor(p)}
-          style={{ background: T.greenDk, color: T.white, border: 0, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", minHeight: 36 }}>Log a touch</button>}
+          style={{ background: T.greenDk, color: T.onFill, border: 0, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", minHeight: 36 }}>Log a touch</button>}
     </div>)}
     {logFor && <Suspense fallback={null}><LogConversationModal donor={{ id: logFor.id, name: logFor.name }} fromMove onNavigate={onNavigate}
       onSaved={() => { setLogged(l => ({ ...l, [logFor.id]: true })); onLogged && onLogged(); }} onClose={() => setLogFor(null)} /></Suspense>}
@@ -80,12 +80,12 @@ export default function GettingSetUp({ data, onNavigate, onHome = false, always 
     <Track stages={data.stages} />
     <div>
       {data.steps.map(s => <div key={s.id} data-testid="onb-step" data-step={s.id} data-done={s.done ? "1" : "0"}
-        style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+        style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
         <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11,
-          background: s.done ? T.green600 : "transparent", color: T.white, border: s.done ? 0 : "1.5px solid " + T.bg3 }}>{s.done ? "✓" : ""}</span>
+          background: s.done ? T.green600 : "transparent", color: T.onFill, border: s.done ? 0 : "1.5px solid " + T.bg3 }}>{s.done ? "✓" : ""}</span>
         <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: s === next ? 700 : 600, color: s.done ? T.ink3 : T.ink }}>{withDates(s.words)}</span>
         {(!s.done || s.id === "kickoff") && <button type="button" data-testid={`onb-go-${s.id}`} onClick={() => go(s)}
-          style={{ background: s === next ? T.greenDk : "none", color: s === next ? T.white : T.greenDk, border: s === next ? 0 : "1px solid " + T.bg3,
+          style={{ background: s === next ? T.greenDk : "none", color: s === next ? T.onFill : T.greenText, border: s === next ? 0 : "1px solid " + T.bg3,
             borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", minHeight: 32 }}>
           {s.id === "kickoff" && kick ? "Hide the list" : s.button}{s.go[0] === "kickoff" ? "" : " →"}</button>}
       </div>)}

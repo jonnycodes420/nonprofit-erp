@@ -40,7 +40,7 @@ export default function PayoutLineWho({ r, onNavigate }) {
   }, [q, open, found]);
 
   if (r.donorId) return <DonorLink id={r.donorId} onOpen={onNavigate ? () => onNavigate("donors", { selectDonorId: r.donorId }) : undefined}
-    data-testid="payout-donor" style={{ color: T.greenMid, fontWeight: 700 }}>{r.donorName}</DonorLink>;
+    data-testid="payout-donor" style={{ color: T.greenText, fontWeight: 700 }}>{r.donorName}</DonorLink>;
   if (r.kind === "fee") return <span style={{ color: T.ink3 }}>Stripe</span>;
   if (said) return <span data-testid="payout-record-said" style={{ color: T.ink }}>{said}</span>;
   if (!recordable(r)) return <span style={{ color: T.ink3 }} data-testid="payout-nogift"
@@ -65,7 +65,7 @@ export default function PayoutLineWho({ r, onNavigate }) {
             <button key={d.id} type="button" data-testid="payout-record-pick" disabled={busy} onClick={() => record(d)}
               style={{ ...btn, marginLeft: 0, textAlign: "left", fontWeight: 600, border: "1px solid " + T.bg3 }}>{d.name}</button>))}
           <button type="button" style={{ ...btn, marginLeft: 0, border: "none", color: T.ink3, textAlign: "left" }} onClick={() => { setOpen(false); setQ(""); setErr(""); }}>Cancel</button>
-          {err && <span role="alert" data-testid="payout-record-err" style={{ fontSize: 12, color: T.gold700 }}>{err}</span>}
+          {err && <span role="alert" data-testid="payout-record-err" style={{ fontSize: 12, color: T.brassText }}>{err}</span>}
         </div>)}
     </span>
   );

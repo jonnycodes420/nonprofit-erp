@@ -122,7 +122,7 @@ export function DonorMap({ donors, userId, onSelectDonor, apiFetch }) {
           ))}
           <div style={{ borderTop: "1px solid " + T.bg3, marginTop: 8, paddingTop: 8 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer", fontSize: 12, color: T.ink }}>
-              <input type="checkbox" checked={myOnly} onChange={e => setMyOnly(e.target.checked)} style={{ accentColor: T.green500 }} />
+              <input type="checkbox" checked={myOnly} onChange={e => setMyOnly(e.target.checked)} style={{ accentColor: T.greenLine }} />
               My portfolio only
             </label>
           </div>
@@ -133,7 +133,7 @@ export function DonorMap({ donors, userId, onSelectDonor, apiFetch }) {
           <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: 12, overflowY: "auto", flex: 1 }}>
             <div style={{ fontSize: 10, fontWeight: 700, color: T.ink3, marginBottom: 8 }}>No address on file</div>
             {buckets.no_address.slice(0, 200).map(d => (
-              <div key={d.id} onClick={() => onSelectDonor(d)} style={{ padding: "6px 0", borderBottom: "1px solid " + T.bg3, cursor: "pointer", fontSize: 12, color: T.greenDk, fontWeight: 500 }}>{d.name}</div>
+              <div key={d.id} onClick={() => onSelectDonor(d)} style={{ padding: "6px 0", borderBottom: "1px solid " + T.bg3, cursor: "pointer", fontSize: 12, color: T.greenText, fontWeight: 500 }}>{d.name}</div>
             ))}
             {buckets.no_address.length > 200 && (
               <div style={{ paddingTop: 6, fontSize: 11, color: T.ink3 }}>…and {(buckets.no_address.length - 200).toLocaleString()} more</div>
@@ -170,7 +170,7 @@ export function DonorMap({ donors, userId, onSelectDonor, apiFetch }) {
                   {d.city && <div style={{ fontSize: 11, color: T.ink3 }}>{[d.city, d.state].filter(Boolean).join(", ")}</div>}
                   <div style={{ fontSize: 11, color: T.ink3, marginTop: 2 }}>Total: {fmt(d.total ?? d.total_giving)}</div>
                   <div style={{ fontSize: 11, color: STAGE_COLOR[d.stage] || T.ink3, marginTop: 2, fontWeight: 600 }}>{stageName(d.stage)}</div>
-                  <button onClick={() => onSelectDonor(d)} style={{ marginTop: 8, background: T.greenDk, border: "none", borderRadius: 6, padding: "5px 10px", color: T.white, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>
+                  <button onClick={() => onSelectDonor(d)} style={{ marginTop: 8, background: T.greenDk, border: "none", borderRadius: 6, padding: "5px 10px", color: T.onFill, fontSize: 11, cursor: "pointer", fontWeight: 600 }}>
                     Open profile →
                   </button>
                 </div>

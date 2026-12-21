@@ -20,7 +20,7 @@ import { useMediaList, MediaThumb, mediaInp, mediaQuietBtn, mediaPrimaryBtn, med
 const PICKER_FONT = "var(--font-sans)";
 const TABS = [["stock", "Steward's photos"], ["library", "Your library"], ["upload", "Upload"]];
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 150px), 1fr))", gap: 10 };
-const tile = on => ({ textAlign: "left", background: T.white, border: "1px solid " + (on ? T.greenDk : T.bg2), borderRadius: 12, padding: 6,
+const tile = on => ({ textAlign: "left", background: T.white, border: "1px solid " + (on ? T.greenLine : T.hair), borderRadius: 12, padding: 6,
   cursor: "pointer", fontFamily: "inherit", minWidth: 0, position: "relative" });
 const groupHead = { fontSize: 12, fontWeight: 700, color: T.ink3, margin: "16px 0 8px" };
 
@@ -114,7 +114,7 @@ export default function StockPhotoPicker({ onPick, onClose, title = "Choose a ph
       )}
 
       {tab === "upload" && (
-        <div data-testid="stock-upload" style={{ border: "1px solid " + T.bg2, borderRadius: 12, padding: 14, background: T.white }}>
+        <div data-testid="stock-upload" style={{ border: "1px solid " + T.hair, borderRadius: 12, padding: 14, background: T.white }}>
           <Uploader accept={PHOTO_ACCEPT} acceptLabel="JPEG, PNG, WebP or GIF" maxBytes={PHOTO_MAX_BYTES} compact shape="wide"
             hint="JPEG, PNG, WebP or GIF, up to 15 MB." preview={file || null} label="Drag a photo here, or browse"
             onFile={({ dataUrl }) => setFile(dataUrl)} onRemove={() => setFile(null)} />

@@ -19,7 +19,7 @@ export function MajorGiftsCheckbox({ m, isAdmin, setTeam }) {
           try { const r = await apiFetch(`/org/users/${m.id}/major-gifts`, { method: "PUT", body: JSON.stringify({ on }) });
             setTeam(t => t.map(x => x.id === m.id ? { ...x, can_major_gifts: !!r.canMajorGifts } : x)); }
           catch (err) { setTeam(t => t.map(x => x.id === m.id ? { ...x, can_major_gifts: !on } : x)); alert(errorMessage(err, "That permission did not change.")); }
-        }} style={{ accentColor: T.greenDk }} />
+        }} style={{ accentColor: T.greenLine }} />
       Major gifts{m.role === "admin" ? " (admins always have it)" : ""}
     </label>
   );

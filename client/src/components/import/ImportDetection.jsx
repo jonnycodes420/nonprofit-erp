@@ -76,11 +76,11 @@ export function ImportDetection({ aggregateCollapse, effectiveShape, parseReport
 
           {/* BUILD-79 Part 2.2 — totals mode REFUSES a per-gift file. */}
           {aggregateCollapse?.refuse && (
-            <div style={{background:T.terra100,border:`1px solid ${T.terra200}`,borderRadius:10,padding:"11px 14px",marginBottom:14,fontSize:12.5,color:T.terra700,lineHeight:1.6}}>
+            <div style={{background:T.terra100,border:`1px solid ${T.terra200}`,borderRadius:10,padding:"11px 14px",marginBottom:14,fontSize:12.5,color:T.terraText,lineHeight:1.6}}>
               <strong>{aggregateCollapse.collapsed.toLocaleString()} of {aggregateCollapse.keyedRows.toLocaleString()} rows collapse onto a donor already in this file.</strong>{" "}
               One row per donor would silently merge them, this file looks like one row per <em>gift</em>. Import as totals is disabled.
               <button onClick={()=>setShapeOverride("transaction")}
-                style={{display:"block",marginTop:8,background:T.green600,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
+                style={{display:"block",marginTop:8,background:T.green600,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
                 Treat as individual gifts →
               </button>
             </div>

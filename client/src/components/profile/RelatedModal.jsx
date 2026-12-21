@@ -1,5 +1,5 @@
 // components/profile/RelatedModal.jsx (PROFILE-3): part of the donor profile, cut from DonorProfile.jsx.
-import { Modal, PersonMark, Pill, Spin, T, activeMark, fmtFull } from "../shared";
+import { Modal, PersonMark, Pill, Spin, T, alpha, activeMark, fmtFull } from "../shared";
 import { RecordLink } from "../RecordLink";
 import { householdHref } from "../../lib/appUrls";
 import { EditedMarker } from "../RecordHistory";
@@ -72,24 +72,24 @@ function RelatedModal({donor,household,isReadOnly,linkDonor,onSelectRelatedDonor
                   style={{background:"none",border:"none",padding:0,color:T.ink3,fontSize:11,fontWeight:600,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>Rename</button>}
                 {household
                   ?!isReadOnly&&<button key="hh-delete" type="button" data-testid="dp-household-delete" onClick={()=>deleteHousehold(household,refreshSoftCredit).catch(e=>alert(errorMessage(e,"The household could not be deleted.")))} style={{marginLeft:"auto",background:"transparent",border:"1px solid "+T.bg3,borderRadius:7,padding:"3px 9px",color:T.ink,fontSize:11,fontWeight:700,cursor:"pointer"}}>Delete household</button>
-                  :!isReadOnly&&<button key="hh-group" type="button" data-testid="dp-household-group" onClick={()=>setHhModalOpen(true)} style={{marginLeft:"auto",background:"transparent",border:"1px solid "+T.bg3,borderRadius:7,padding:"3px 9px",color:T.greenMid,fontSize:11,fontWeight:700,cursor:"pointer"}}>+ Group into household</button>}
+                  :!isReadOnly&&<button key="hh-group" type="button" data-testid="dp-household-group" onClick={()=>setHhModalOpen(true)} style={{marginLeft:"auto",background:"transparent",border:"1px solid "+T.bg3,borderRadius:7,padding:"3px 9px",color:T.greenText,fontSize:11,fontWeight:700,cursor:"pointer"}}>+ Group into household</button>}
               </div>
               {household&&(
                 <>
                   <div style={{display:"flex",gap:18,flexWrap:"wrap"}}>
                     <div><div style={{fontSize:10,color:T.ink3}}>Hard credit</div><div style={{fontSize:16,fontWeight:800,color:T.ink}}>{softCredit?.householdSources?<Figure variant="inline" kind="money" value={softCredit.hardCredit||0} label="Hard credit" definition="This person's own lifetime giving: the gifts credited to them." source={softCredit.householdSources.hardCredit}/>:fmtFull(softCredit?.hardCredit||0)}</div></div>
-                    <div><div style={{fontSize:10,color:T.ink3}}>Soft credit</div><div style={{fontSize:16,fontWeight:800,color:T.gold600}}>{softCredit?.householdSources?<Figure variant="inline" kind="money" value={softCredit.softCredit||0} label="Soft credit" definition="The lifetime giving of everyone else in this household, credited to this person through the household." source={softCredit.householdSources.softCredit}/>:fmtFull(softCredit?.softCredit||0)}</div></div>
+                    <div><div style={{fontSize:10,color:T.ink3}}>Soft credit</div><div style={{fontSize:16,fontWeight:800,color:T.brassText}}>{softCredit?.householdSources?<Figure variant="inline" kind="money" value={softCredit.softCredit||0} label="Soft credit" definition="The lifetime giving of everyone else in this household, credited to this person through the household." source={softCredit.householdSources.softCredit}/>:fmtFull(softCredit?.softCredit||0)}</div></div>
                     <div style={{borderLeft:"1px solid "+T.bg3,paddingLeft:18}}><div style={{fontSize:10,color:T.ink3}}>Household combined</div><div style={{fontSize:16,fontWeight:800,color:T.ink}}>{household.combined_source?<Figure variant="inline" kind="money" value={household.combined_giving} label="Household combined" definition="Each person in this household, with their lifetime giving. Someone who was deleted is not counted." source={household.combined_source}/>:fmtFull(household.combined_giving)}</div></div>
                   </div>
                   <div style={{display:"flex",flexDirection:"column",gap:5}}>
                     {household.members.map(m=>(
-                      <div key={m.id} data-testid="dp-hh-member" tabIndex={0} aria-label={m.name} onKeyDown={e=>{if(e.key==="Enter"&&e.target===e.currentTarget&&m.id!==donor.id&&onSelectRelatedDonor)onSelectRelatedDonor(m.id);}} onClick={()=>m.id!==donor.id&&onSelectRelatedDonor&&onSelectRelatedDonor(m.id)} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,padding:"6px 8px",borderRadius:8,background:m.id===donor.id?T.greenDk+"10":"transparent",cursor:m.id!==donor.id?"pointer":"default"}}>
+                      <div key={m.id} data-testid="dp-hh-member" tabIndex={0} aria-label={m.name} onKeyDown={e=>{if(e.key==="Enter"&&e.target===e.currentTarget&&m.id!==donor.id&&onSelectRelatedDonor)onSelectRelatedDonor(m.id);}} onClick={()=>m.id!==donor.id&&onSelectRelatedDonor&&onSelectRelatedDonor(m.id)} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,padding:"6px 8px",borderRadius:8,background:m.id===donor.id?T.wash:"transparent",cursor:m.id!==donor.id?"pointer":"default"}}>
                         {/* BUILD-94 Part 1 — a household is the one place a
                             row names several people at once; faces are what
                             tell them apart at a glance. */}
                         <PersonMark id={m.id} name={m.name} size={22}/>
                         <span style={{fontWeight:m.id===donor.id?800:600,color:T.ink}}>{m.name}</span>
-                        {m.is_primary&&<span style={{background:T.gold500,color:T.ink,borderRadius:99,padding:"1px 7px",fontSize:9,fontWeight:800}}>Primary</span>}
+                        {m.is_primary&&<span style={{background:T.gold500,color:T.onBrass,borderRadius:99,padding:"1px 7px",fontSize:9,fontWeight:800}}>Primary</span>}
                         <span style={{marginLeft:"auto",color:T.ink3}} onClick={e=>e.stopPropagation()}>{m.source?<Figure variant="cell" kind="money" value={m.total_giving} label={`${m.name}: lifetime giving`} source={m.source}/>:fmtFull(m.total_giving)}</span>
                         {!isReadOnly&&<button type="button" data-testid="dp-hh-remove-member" onClick={e=>{e.stopPropagation();removeMember(household,m,refreshSoftCredit).catch(x=>alert(errorMessage(x,"They could not be removed from the household.")));}}
                           style={{background:"none",border:"none",padding:"0 2px",color:T.ink3,fontSize:11,fontWeight:600,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",whiteSpace:"nowrap"}}>Remove {m.name} from household</button>}
@@ -106,7 +106,7 @@ function RelatedModal({donor,household,isReadOnly,linkDonor,onSelectRelatedDonor
 
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <div style={{fontSize:14,fontWeight:800,color:T.ink}}>Linked people</div>
-              {!isReadOnly&&<button data-testid="dp-rel-link" onClick={()=>{setRelPickerOpen(true);setRelErr("");setTimeout(()=>{const el=document.querySelector('[data-testid="dp-rel-search"]');if(el){el.focus();el.scrollIntoView&&el.scrollIntoView({block:"nearest"});}},0);}} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Link someone</button>}
+              {!isReadOnly&&<button data-testid="dp-rel-link" onClick={()=>{setRelPickerOpen(true);setRelErr("");setTimeout(()=>{const el=document.querySelector('[data-testid="dp-rel-search"]');if(el){el.focus();el.scrollIntoView&&el.scrollIntoView({block:"nearest"});}},0);}} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Link someone</button>}
             </div>
             {/* POLISH-4 — "Link someone" opens here. POLISH-8 (W-1109-Donors-49X): the picker sits under
                 the button that opens it, and the button only opens it (it used to toggle, so with the
@@ -132,7 +132,7 @@ function RelatedModal({donor,household,isReadOnly,linkDonor,onSelectRelatedDonor
                       ))}
                   </div>
                 )}
-                {relErr&&<div style={{color:T.terracotta,fontSize:12}}>{relErr}</div>}
+                {relErr&&<div style={{color:T.terraText,fontSize:12}}>{relErr}</div>}
               </div>
             )}
 
@@ -165,7 +165,7 @@ function RelatedModal({donor,household,isReadOnly,linkDonor,onSelectRelatedDonor
                           :<select aria-label="Relationship" value={r.relationshipType} onChange={e=>retypeRelationship(r.id,e.target.value)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:7,padding:"4px 8px",fontSize:11,color:T.ink}}>
                             {relationshipOptions(DONOR_RELATIONSHIP_LABELS,r.relationshipType).map(([v,l])=><option key={v} value={v}>{l}</option>)}
                           </select>}
-                        {!isReadOnly&&<button onClick={()=>unlinkDonor(r.id)} style={{background:"transparent",border:"1px solid "+T.terracotta+"55",borderRadius:7,padding:"4px 9px",color:T.terracotta,fontSize:11,cursor:"pointer"}}>Remove</button>}
+                        {!isReadOnly&&<button onClick={()=>unlinkDonor(r.id)} style={{background:"transparent",border:"1px solid "+alpha(T.terracotta, "55"),borderRadius:7,padding:"4px 9px",color:T.terraText,fontSize:11,cursor:"pointer"}}>Remove</button>}
                       </div>
                     </div>
                   ))}

@@ -24,9 +24,9 @@ export function MaterialName({ m, onView }) {
   };
   return <>
     <button type="button" data-testid="dp-file-open" title={`Open ${m.file_name}`} disabled={busy} onClick={open}
-      style={{ ...nameStyle, display: "block", maxWidth: "100%", background: "none", border: 0, padding: 0, color: T.greenDk, textDecoration: "underline", cursor: busy ? "wait" : "pointer", textAlign: "left", fontFamily: "inherit" }}>
+      style={{ ...nameStyle, display: "block", maxWidth: "100%", background: "none", border: 0, padding: 0, color: T.greenText, textDecoration: "underline", cursor: busy ? "wait" : "pointer", textAlign: "left", fontFamily: "inherit" }}>
       {busy ? `Opening ${m.file_name}…` : m.file_name}</button>
     {said && <div role={said.ok ? "status" : "alert"} data-testid="dp-file-said" style={{ fontSize: 11, color: T.ink, marginTop: 2, lineHeight: 1.45 }}>
-      {said.sentence}{said.ok && said.url && <> <a href={said.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a></>}</div>}
+      {said.sentence}{said.ok && said.url && <> <a href={said.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenText, fontWeight: 700 }}>Open it</a></>}</div>}
   </>;
 }

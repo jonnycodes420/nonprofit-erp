@@ -3,7 +3,7 @@ import { AtlasSettings } from "./AtlasSettings";   // AGENT-5
 import { BrandKitManager } from "./BrandKit";
 import { useUrlWriter } from "./RecordLink";
 import { tabHref } from "../lib/appUrls";
-import { T, activeMark, Pill, SectionLabel, PageTitle, SectionTabs, fmt, quietPhrase, Modal } from "./shared";
+import { T, alpha, activeMark, Pill, SectionLabel, PageTitle, SectionTabs, fmt, quietPhrase, Modal } from "./shared";
 import { MoveCard } from "./MoveIn";
 import { YourWords } from "./YourWords";
 import { apiFetch, billingErrorMessage } from "../api";
@@ -579,7 +579,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           <div style={{fontSize:14.5,fontWeight:700,color:T.ink}}>Set up Steward for me</div>
           <div style={{fontSize:12.5,color:T.ink3,marginTop:3,lineHeight:1.5}}>Hand Steward your donor files and your website. It shows its plan first, and every step can be undone.</div>
         </div>
-        <a href="/setup" style={{background:T.green600,color:T.white,borderRadius:10,padding:"9px 15px",fontSize:13,fontWeight:700,textDecoration:"none"}}>Open setup</a>
+        <a href="/setup" style={{background:T.green600,color:T.onFill,borderRadius:10,padding:"9px 15px",fontSize:13,fontWeight:700,textDecoration:"none"}}>Open setup</a>
       </div>}
 
       {/* REPORTS-3 — who gets the board pack, directly under the staff and
@@ -599,12 +599,12 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       {section==="team"&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
           <SectionLabel>Team Members</SectionLabel>
-          {isAdmin&&<ViewerExports/>}{isAdmin&&<button onClick={()=>setShowInvite(true)} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Invite Staff</button>}
+          {isAdmin&&<ViewerExports/>}{isAdmin&&<button onClick={()=>setShowInvite(true)} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Invite Staff</button>}
         </div>
         {billing&&!billing.isTrial&&billing.limits?.seats!==999999999&&billing.usage?.seats>=billing.limits?.seats&&(
           <div style={{background:T.ground,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:12,color:T.ink3,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
             <span>You're using all {countLabel(billing.limits.seats, "seat")}.</span>
-            <button type="button" data-testid="team-plan-link" onClick={()=>setSection("billing")} style={{background:"none",border:"none",padding:0,fontFamily:"inherit",fontSize:12,color:T.greenDk,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>See your plan →</button>
+            <button type="button" data-testid="team-plan-link" onClick={()=>setSection("billing")} style={{background:"none",border:"none",padding:0,fontFamily:"inherit",fontSize:12,color:T.greenText,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>See your plan →</button>
           </div>
         )}
         {team.map((m,i)=>(
@@ -630,7 +630,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   await apiFetch(`/users/${m.id}`,{method:"DELETE"});
                   setTeam(t=>t.filter(x=>x.id!==m.id));
                 }catch(e){ alert(errorMessage(e, "Couldn't remove this person")); }
-              }} style={{fontSize:12,padding:"5px 12px",borderRadius:8,border:"1px solid "+T.terra200,background:"transparent",color:T.terra700,cursor:"pointer",flexShrink:0}}>
+              }} style={{fontSize:12,padding:"5px 12px",borderRadius:8,border:"1px solid "+T.terra200,background:"transparent",color:T.terraText,cursor:"pointer",flexShrink:0}}>
                 Remove
               </button>
             )}
@@ -655,10 +655,10 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         <SectionLabel>Payments</SectionLabel>
         {stripe?.connected?(
           <div style={{display:"flex",alignItems:"center",gap:14,flexWrap:"wrap"}}>
-            <div style={{display:"flex",alignItems:"center",gap:8,background:T.green100,border:"1px solid "+T.green200,borderRadius:10,padding:"10px 16px"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,background:T.wash,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 16px"}}>
               <div>
-                <div style={{fontSize:13,fontWeight:700,color:T.greenDk}}>Stripe: <FlowWord kind="own_stripe" testid="settings-stripe-flow" fallback="connected"/></div>
-                <div style={{fontSize:11,color:T.greenDk,marginTop:1}}>Account: {stripe.accountId}</div>
+                <div style={{fontSize:13,fontWeight:700,color:T.greenText}}>Stripe: <FlowWord kind="own_stripe" testid="settings-stripe-flow" fallback="connected"/></div>
+                <div style={{fontSize:11,color:T.greenText,marginTop:1}}>Account: {stripe.accountId}</div>
               </div>
             </div>
             <div style={{fontSize:12,color:T.ink3}}>{stripe.connectedAt?`Linked ${displayOrgDate(stripe.connectedAt)}`:""}</div>
@@ -672,7 +672,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                 :"Your Stripe account was set up on "+(stripe.connectedAt?displayOrgDate(stripe.connectedAt):"an earlier day")+". Reload this page to check again whether it can take donations."}</div>
             </div>
             {isAdmin&&stripe.checked&&<button onClick={connectStripe} disabled={stripeLoading}
-              style={{background:T.green,border:"none",borderRadius:10,padding:"10px 20px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",opacity:stripeLoading?0.7:1,flexShrink:0}}>
+              style={{background:T.green,border:"none",borderRadius:10,padding:"10px 20px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",opacity:stripeLoading?0.7:1,flexShrink:0}}>
               {stripeLoading?"Opening…":"Finish setting up Stripe →"}
             </button>}
           </div>
@@ -683,7 +683,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               <div style={{fontSize:11,color:T.ink3,marginTop:4}}>Steward never touches your money. Donors pay directly to your Stripe account.</div>
             </div>
             {isAdmin&&<button onClick={connectStripe} disabled={stripeLoading}
-              style={{background:T.green,border:"none",borderRadius:10,padding:"10px 20px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",opacity:stripeLoading?0.7:1,flexShrink:0}}>
+              style={{background:T.green,border:"none",borderRadius:10,padding:"10px 20px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",opacity:stripeLoading?0.7:1,flexShrink:0}}>
               {stripeLoading?"Setting up…":"Set up Stripe →"}
             </button>}
           </div>
@@ -715,7 +715,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             engagement all live under <strong style={{color:T.ink2}}>Donor Portal</strong> in the left navigation.
           </div>
           <button onClick={()=>onNavigate&&onNavigate("portal")}
-            style={{background:T.gold500,border:"none",borderRadius:9,padding:"10px 18px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+            style={{background:T.gold500,border:"none",borderRadius:9,padding:"10px 18px",color:T.onBrass,fontSize:13,fontWeight:700,cursor:"pointer"}}>
             Open Donor Portal →
           </button>
         </div>
@@ -747,23 +747,23 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       {/* BUILD-80 Part 10 — kept-raw values: what the migration stored that
           doesn't type, each fixable in place through the validated seam. */}
       {isAdmin&&keptRaw&&keptRaw.length>0&&(
-        <div style={{background:T.white,border:"1px solid "+T.gold500+"55",borderRadius:16,padding:"24px 28px",marginBottom:16}}>
+        <div style={{background:T.white,border:"1px solid "+alpha(T.gold500, "55"),borderRadius:16,padding:"24px 28px",marginBottom:16}}>
           <SectionLabel>Values that don't match their field's type</SectionLabel>
           <div style={{fontSize:12.5,color:T.ink3,margin:"10px 0 12px",lineHeight:1.6}}>
             These came in through the one-time migration and were kept as written. Fix each in place, the corrected value is validated against the field's type before it's stored.
           </div>
           {keptRaw.slice(0,30).map(row=>(
-            <div key={row.donorId+row.key} style={{display:"flex",gap:8,alignItems:"center",padding:"6px 0",borderBottom:"1px solid "+T.bg2,fontSize:12.5}}>
+            <div key={row.donorId+row.key} style={{display:"flex",gap:8,alignItems:"center",padding:"6px 0",borderBottom:"1px solid "+T.hair,fontSize:12.5}}>
               <span style={{minWidth:0,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
                 <strong style={{color:T.ink}}>{row.donorName}</strong>
                 <span style={{color:T.ink3}}> · {row.label}{row.type?` (${row.type})`:""} · </span>
-                <span style={{color:T.terracotta}}>"{String(row.value).slice(0,40)}"</span>
+                <span style={{color:T.terraText}}>"{String(row.value).slice(0,40)}"</span>
                 <span style={{color:T.ink3}}>: {row.problem}</span>
               </span>
               <input defaultValue={String(row.value)} onChange={e=>setKeptRawEdits(p=>({...p,[`${row.donorId}|${row.key}`]:e.target.value}))}
                 style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"4px 8px",fontSize:12,color:T.ink,width:140}}/>
               <button onClick={()=>fixKeptRaw(row)} disabled={isReadOnly}
-                style={{background:T.green,border:"none",borderRadius:6,padding:"4px 10px",color:T.white,fontSize:11.5,fontWeight:700,cursor:"pointer"}}>Fix</button>
+                style={{background:T.green,border:"none",borderRadius:6,padding:"4px 10px",color:T.onFill,fontSize:11.5,fontWeight:700,cursor:"pointer"}}>Fix</button>
             </div>
           ))}
           {keptRaw.length>30&&<div style={{fontSize:12,color:T.ink3,marginTop:6}}>+{keptRaw.length-30} more.</div>}
@@ -772,7 +772,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
           <SectionLabel>Custom Fields</SectionLabel>
-          {isAdmin&&<button onClick={openAddField} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add Field</button>}
+          {isAdmin&&<button onClick={openAddField} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add Field</button>}
         </div>
         {/* Purpose + example + payoff (BUILD-31 Part 3): make the value obvious. */}
         <div style={{fontSize:12.5,color:T.ink3,marginBottom:14,lineHeight:1.6,background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px"}}>
@@ -852,7 +852,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             </div>
             {isAdmin&&<div style={{display:"flex",gap:6,flexShrink:0}}>
               <button onClick={()=>openEditMetric(m)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"}}>Edit</button>
-              <button onClick={()=>deleteImMetric(m.id)} style={{background:T.terra100,border:"1px solid "+T.terra200,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.terra700,cursor:"pointer"}}>Delete</button>
+              <button onClick={()=>deleteImMetric(m.id)} style={{background:T.terra100,border:"1px solid "+T.terra200,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.terraText,cursor:"pointer"}}>Delete</button>
             </div>}
           </div>
         ))}
@@ -894,7 +894,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         <div style={{fontSize:12,color:T.ink3,marginBottom:18}}>{isAdmin?"CSV opens anywhere; JSON is the machine-readable copy of the same data.":"Exporting all of your organization's data is something your admins do. Ask one of them for a copy."}</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
           {isAdmin&&<button onClick={exportCsv} disabled={exportingCsv}
-            style={{background:T.gold500,color:T.white,border:"none",borderRadius:8,padding:"10px 22px",fontSize:13,fontWeight:700,cursor:exportingCsv?"not-allowed":"pointer",opacity:exportingCsv?0.7:1}}>
+            style={{background:T.gold500,color:T.onFill,border:"none",borderRadius:8,padding:"10px 22px",fontSize:13,fontWeight:700,cursor:exportingCsv?"not-allowed":"pointer",opacity:exportingCsv?0.7:1}}>
             {exportingCsv?"Building export…":"Export all data (CSV)"}
           </button>}
           {isAdmin&&<button onClick={exportData} disabled={exporting}
@@ -904,7 +904,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         </div>
 
         {csvErr&&<div role="alert" data-testid="csv-export-error"
-          style={{marginTop:14,fontSize:13,color:T.terra700,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:9,padding:"10px 13px",lineHeight:1.6}}>
+          style={{marginTop:14,fontSize:13,color:T.terraText,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:9,padding:"10px 13px",lineHeight:1.6}}>
           {csvErr}
         </div>}
 
@@ -916,7 +916,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             It should be in your downloads. If your browser blocked it, take it here.
           </div>
           <button type="button" onClick={()=>saveFile(csvExport.blob,csvExport.name)} data-testid="csv-export-link"
-            style={{border:"none",cursor:"pointer",fontFamily:"inherit",display:"inline-block",background:T.greenDk,color:T.white,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:700}}>
+            style={{border:"none",cursor:"pointer",fontFamily:"inherit",display:"inline-block",background:T.greenDk,color:T.onFill,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:700}}>
             Download it again
           </button>
           <ExportManifest manifest={csvExport.manifest}/>
@@ -947,7 +947,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
             <button data-testid="settings-ai-toggle"
               onClick={()=>toggleAi(!aiStatus.enabled)} disabled={!isAdmin||aiSaving}
-              style={{background:aiStatus.enabled?T.gold500:"transparent",color:aiStatus.enabled?T.white:T.ink,
+              style={{background:aiStatus.enabled?T.gold500:"transparent",color:aiStatus.enabled?T.onFill:T.ink,
                       border:aiStatus.enabled?"none":"1px solid "+T.bg3,borderRadius:8,padding:"8px 18px",
                       fontSize:13,fontWeight:700,cursor:(!isAdmin||aiSaving)?"not-allowed":"pointer",
                       opacity:(!isAdmin||aiSaving)?0.6:1}}>
@@ -975,13 +975,13 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             <div style={{display:"flex",alignItems:"center",gap:14,flexWrap:"wrap"}}>
               <span style={{fontSize:13,color:T.ink3,background:T.bg,borderRadius:8,padding:"6px 12px"}}>{sampleStatus.sampleDonorCount} sample donors loaded</span>
               <button onClick={clearSampleData} disabled={sampleClearing}
-                style={{background:T.terra100,color:T.terra700,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:600,cursor:sampleClearing?"not-allowed":"pointer",opacity:sampleClearing?0.7:1}}>
+                style={{background:T.terra100,color:T.terraText,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 16px",fontSize:13,fontWeight:600,cursor:sampleClearing?"not-allowed":"pointer",opacity:sampleClearing?0.7:1}}>
                 {sampleClearing?"Clearing…":"Clear sample data"}
               </button>
             </div>
           ):(
             <button onClick={loadSampleData} disabled={sampleLoading}
-              style={{background:T.gold500,color:T.white,border:"none",borderRadius:8,padding:"10px 20px",fontSize:13,fontWeight:700,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1}}>
+              style={{background:T.gold500,color:T.onFill,border:"none",borderRadius:8,padding:"10px 20px",fontSize:13,fontWeight:700,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1}}>
               {sampleLoading?"Loading sample data…":"Load sample data"}
             </button>
           )}
@@ -1044,7 +1044,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               {billing.subscriptionStatus==="trialing"&&billing.trialEndsAt&&(
                 <div>
                   <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>First Charge</div>
-                  <div style={{fontSize:14,fontWeight:600,color:billing.trialDaysLeft<=7?T.gold600:T.ink}}>
+                  <div style={{fontSize:14,fontWeight:600,color:billing.trialDaysLeft<=7?T.brassText:T.ink}}>
                     {billing.trialEndsDay||new Date(billing.trialEndsAt).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}
                     {billing.trialDaysLeft!=null&&<span style={{fontSize:12,color:T.ink3,fontWeight:400,marginLeft:6}}>({billing.trialDaysLeft} days left)</span>}
                   </div>
@@ -1061,13 +1061,13 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                 charge, setup fee; the band note waits here for the owner's yes. */}
             <BillingBand billing={billing} isAdmin={isAdmin} onChanged={()=>apiFetch("/billing/status").then(setBilling).catch(()=>{})}/>
             {billing.trialCanceled&&(
-              <div data-testid="settings-trial-canceled" style={{fontSize:13,color:T.ink,lineHeight:1.55,background:T.bg,border:`1px solid ${T.bg2}`,borderRadius:10,padding:"12px 14px",display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+              <div data-testid="settings-trial-canceled" style={{fontSize:13,color:T.ink,lineHeight:1.55,background:T.bg,border:`1px solid ${T.hair}`,borderRadius:10,padding:"12px 14px",display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
                 <span style={{flex:1,minWidth:200}}><strong>{billing.trialCanceledSentence}</strong> Everything stays open until then.</span>
-                {isAdmin&&<button data-testid="settings-keep-steward" onClick={keepSteward} disabled={keepBusy} style={{background:T.greenMid,border:"none",borderRadius:8,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:keepBusy?"wait":"pointer",opacity:keepBusy?0.7:1}}>{keepBusy?"Opening checkout...":"Keep Steward"}</button>}
+                {isAdmin&&<button data-testid="settings-keep-steward" onClick={keepSteward} disabled={keepBusy} style={{background:T.greenMid,border:"none",borderRadius:8,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:keepBusy?"wait":"pointer",opacity:keepBusy?0.7:1}}>{keepBusy?"Opening checkout...":"Keep Steward"}</button>}
               </div>
             )}
             {billing.firstChargeSentence&&(
-              <div style={{fontSize:13,color:T.ink,lineHeight:1.55,background:T.bg,border:`1px solid ${T.bg2}`,borderRadius:10,padding:"12px 14px"}}>
+              <div style={{fontSize:13,color:T.ink,lineHeight:1.55,background:T.bg,border:`1px solid ${T.hair}`,borderRadius:10,padding:"12px 14px"}}>
                 <strong>{billing.firstChargeSentence}</strong> Cancel any time before then and you pay nothing{billing.setupFee?.paid?" more":""}.
               </div>
             )}
@@ -1083,7 +1083,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                 ? <><strong style={{color:T.ink}}>{fmt(atRisk)}</strong> at risk across <strong style={{color:T.ink}}>{quiet.toLocaleString()}</strong> quiet {plural(quiet, "donor")}{cost!=null&&<> · your plan is <strong style={{color:T.ink}}>${cost}/mo</strong></>}. No platform fee, no donor tip.</>
                 : watching>0
                   ? <>Steward is watching <strong style={{color:T.ink}}>{watching}</strong> recurring {plural(watching, "gift")} for failed cards, money most orgs lose silently{cost!=null&&<>, on a <strong style={{color:T.ink}}>${cost}/mo</strong> plan</>}. No platform fee, no donor tip.</>
-                  : <>No platform fee, no donor tip, <strong style={{color:T.green600}}>$0</strong> to Steward on every gift{cost!=null&&<>, on a <strong style={{color:T.ink}}>${cost}/mo</strong> plan</>}.</>;
+                  : <>No platform fee, no donor tip, <strong style={{color:T.greenText}}>$0</strong> to Steward on every gift{cost!=null&&<>, on a <strong style={{color:T.ink}}>${cost}/mo</strong> plan</>}.</>;
               const brow=(label,value,note)=>(
                 <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",gap:12,padding:"7px 0",borderTop:"1px solid "+T.bg3}}>
                   <div style={{flex:1}}>
@@ -1099,10 +1099,10 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                     style={{display:"flex",alignItems:"center",gap:10,padding:"11px 16px",cursor:"pointer"}}>
                     <span aria-hidden style={{color:T.gold500,fontSize:14,lineHeight:1}}>◈</span>
                     <span style={{flex:1,fontSize:13,color:T.ink2,lineHeight:1.5}}>{head}</span>
-                    <span style={{fontSize:11,fontWeight:700,color:T.green600,whiteSpace:"nowrap"}}>{impactOpen?"Hide":"Details"}</span>
+                    <span style={{fontSize:11,fontWeight:700,color:T.greenText,whiteSpace:"nowrap"}}>{impactOpen?"Hide":"Details"}</span>
                   </div>
                   {impactOpen&&(
-                    <div style={{padding:"2px 16px 12px",background:T.green100}}>
+                    <div style={{padding:"2px 16px 12px",background:T.wash}}>
                       {atRisk>0&&brow("At risk right now",fmt(atRisk),
                         `Lifetime giving of ${countLabel(quiet, "donor")} with no gift in over ${quietPhrase(impact.quietSinceDays)}: lapsing or lapsed. Your file's own history: the size of the problem, measured, not anything Steward did.`)}
                       {retried>0&&brow("Failed cards, retried automatically",fmt(retried),
@@ -1112,7 +1112,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                       {brow("Platform fees you paid Steward","$0",
                         "Donations run on your own Stripe, no platform fee, no donor tip. (Stripe's standard card fee still applies, and goes to Stripe, not to us.)")}
                       {online>0&&brow(
-                        <>What you'd likely have paid elsewhere <span style={{fontSize:10,fontWeight:700,color:T.gold600}}>· estimate</span></>,
+                        <>What you'd likely have paid elsewhere <span style={{fontSize:10,fontWeight:700,color:T.brassText}}>· estimate</span></>,
                         "~"+fmt(impact.estimatedFeesElsewhere),
                         `Estimate, assumes ~${impact.feeAssumptionPct}% in platform/processing fees a typical platform charges, on the ${fmt(online)} in online giving you processed through Steward.`)}
                     </div>
@@ -1145,7 +1145,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                 </div>
                 <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
                   {isSubscriber&&hasSub&&(
-                    <button onClick={openBillingPortal} disabled={portalLoading} style={{background:T.greenMid,border:"none",borderRadius:8,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:portalLoading?"wait":"pointer",opacity:portalLoading?0.7:1}}>
+                    <button onClick={openBillingPortal} disabled={portalLoading} style={{background:T.greenMid,border:"none",borderRadius:8,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:portalLoading?"wait":"pointer",opacity:portalLoading?0.7:1}}>
                       {portalLoading?"Opening…":"Manage billing →"}
                     </button>
                   )}
@@ -1166,11 +1166,11 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   <div role="status" style={{fontSize:12.5,color:T.ink,lineHeight:1.5}}>{cancelNote}</div>
                 )}
                 {portalError&&(
-                  <div role="alert" style={{fontSize:12.5,color:T.terracotta,lineHeight:1.5}}>
+                  <div role="alert" style={{fontSize:12.5,color:T.terraText,lineHeight:1.5}}>
                     {portalError}{" "}
                     {portalUrl
-                      ? <a href={portalUrl} target="_blank" rel="noopener noreferrer" style={{color:T.greenDk,fontWeight:700,textDecoration:"underline"}}>Open billing portal →</a>
-                      : <button onClick={openBillingPortal} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",textDecoration:"underline",fontSize:12.5}}>Try again</button>}
+                      ? <a href={portalUrl} target="_blank" rel="noopener noreferrer" style={{color:T.greenText,fontWeight:700,textDecoration:"underline"}}>Open billing portal →</a>
+                      : <button onClick={openBillingPortal} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,cursor:"pointer",textDecoration:"underline",fontSize:12.5}}>Try again</button>}
                   </div>
                 )}
               </div>
@@ -1196,7 +1196,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             complaints drag down everybody else's. Publish three DNS records and
             donors see your address instead. Nothing is blocked while you wait. */}
         {isAdmin&&sd!==null&&(
-          <div style={{padding:"10px 0 0",borderTop:"1px solid "+T.bg2}} data-testid="sending-domain">
+          <div style={{padding:"10px 0 0",borderTop:"1px solid "+T.hair}} data-testid="sending-domain">
             <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Send from your own address</div>
             <div style={{fontSize:12,color:T.ink3,marginTop:2,maxWidth:600,lineHeight:1.55}}>{sd.sentence}</div>
             {!sd.domain&&(
@@ -1205,7 +1205,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   aria-label="The address donors should see" placeholder="ada@yourcharity.org"
                   style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,outline:"none",width:260}}/>
                 <button onClick={claimDomain} disabled={sdBusy} data-testid="sd-claim"
-                  style={{background:T.ink,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12.5,fontWeight:700,cursor:sdBusy?"not-allowed":"pointer"}}>
+                  style={{background:T.inkFill,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:sdBusy?"not-allowed":"pointer"}}>
                   {sdBusy?"Setting up…":"Use this address"}</button>
               </div>
             )}
@@ -1216,11 +1216,11 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   {sd.verified
                     ?<span data-testid="sd-verified" style={{fontSize:11,fontWeight:800,background:T.bg2,color:T.ink3,border:"1px solid "+T.bg3,borderRadius:99,padding:"2px 9px"}}>
                        Verified {displayOrgDate(sd.verifiedAt)}</span>
-                    :<span style={{fontSize:11,fontWeight:800,background:T.gold100,color:T.gold700,border:"1px solid "+T.gold300,borderRadius:99,padding:"2px 9px"}}>
+                    :<span style={{fontSize:11,fontWeight:800,background:T.gold100,color:T.brassText,border:"1px solid "+T.gold300,borderRadius:99,padding:"2px 9px"}}>
                        Waiting for DNS</span>}
                   {!sd.verified&&(
                     <button onClick={checkDomain} disabled={sdBusy} data-testid="sd-check"
-                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 13px",color:T.white,fontSize:12.5,fontWeight:700,cursor:sdBusy?"not-allowed":"pointer"}}>
+                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 13px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:sdBusy?"not-allowed":"pointer"}}>
                       {sdBusy?"Checking…":"Check"}</button>
                   )}
                   <button onClick={releaseDomain} disabled={sdBusy}
@@ -1250,7 +1250,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                 )}
               </div>
             )}
-            {sdErr&&<div role="alert" style={{fontSize:12.5,color:T.terra700,marginTop:8}}>{sdErr}</div>}
+            {sdErr&&<div role="alert" style={{fontSize:12.5,color:T.terraText,marginTop:8}}>{sdErr}</div>}
           </div>
         )}
         {/* ── BUILD-88b B.3 — YOUR VOICE ────────────────────────────────────
@@ -1262,7 +1262,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             lifted: copying somebody's habits is defensible, copying their
             sentences into a letter they did not write is not. */}
         {isAdmin&&voice!==null&&(
-          <div ref={voiceRef} id="settings-voice" data-testid="settings-voice" style={{padding:"10px 0 0",borderTop:"1px solid "+T.bg2}}>
+          <div ref={voiceRef} id="settings-voice" data-testid="settings-voice" style={{padding:"10px 0 0",borderTop:"1px solid "+T.hair}}>
             <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Your voice, for the thank-yous Steward drafts</div>
             <div style={{fontSize:12,color:T.ink3,marginTop:2,maxWidth:560,lineHeight:1.55}}>
               Paste three thank-yous you have already sent. Steward takes your greeting and your sign-off and
@@ -1279,7 +1279,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
               ))}
               <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
                 <button onClick={saveVoice} data-testid="voice-save"
-                  style={{background:T.ink,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Save my voice</button>
+                  style={{background:T.inkFill,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Save my voice</button>
                 {voiceSaved&&<span style={{fontSize:12,color:T.ink3}}>{voiceSaved}</span>}
               </div>
             </div>
@@ -1289,10 +1289,10 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             income keeps that figure somewhere else; this is where it says so,
             on its own line under giving on the board, never added to it. */}
         {isAdmin&&otherIncomeOn!==null&&(
-          <div style={{padding:"10px 0 0",borderTop:"1px solid "+T.bg2}}>
+          <div style={{padding:"10px 0 0",borderTop:"1px solid "+T.hair}}>
             <label style={{display:"flex",alignItems:"flex-start",gap:12,cursor:"pointer"}}>
               <input type="checkbox" checked={otherIncomeOn} onChange={toggleOtherIncome} data-testid="other-income-toggle"
-                style={{width:16,height:16,marginTop:2,cursor:"pointer",accentColor:T.greenMid}}/>
+                style={{width:16,height:16,marginTop:2,cursor:"pointer",accentColor:T.greenLine}}/>
               <div>
                 <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Show other income on the board dashboard</div>
                 <div style={{fontSize:12,color:T.ink3,marginTop:1}}>Steward counts gifts. Earned income, a store, tickets, program fees, is not tracked here, so this is one figure you type. It appears on its own line under giving and is never added to it.</div>
@@ -1304,7 +1304,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   aria-label="Other income this year" data-testid="other-income-amount" placeholder="e.g. 41,250"
                   style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,outline:"none",width:160}}/>
                 <button onClick={saveOtherIncome}
-                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Save</button>
                 {otherIncomeSaved&&<span style={{fontSize:12,color:T.ink3}}>{otherIncomeSaved}</span>}
               </div>
             )}
@@ -1318,7 +1318,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           error state. Terms/Privacy are ordinary links. */}
       <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <SectionLabel>Account</SectionLabel>
-        <button onClick={logout} style={{background:"none",border:"1px solid "+T.terracotta,borderRadius:8,padding:"9px 18px",color:T.terracotta,fontSize:13,fontWeight:600,cursor:"pointer"}}>
+        <button onClick={logout} style={{background:"none",border:"1px solid "+T.terracotta,borderRadius:8,padding:"9px 18px",color:T.terraText,fontSize:13,fontWeight:600,cursor:"pointer"}}>
           Sign out
         </button>
         <div style={{marginTop:20,display:"flex",gap:20}}>
@@ -1364,7 +1364,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                     onKeyDown={e=>e.key==="Enter"&&(e.preventDefault(),addCfOption())}
                     style={{flex:1,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 12px",fontSize:13,color:T.ink,background:T.bg,outline:"none"}}
                   />
-                  <button onClick={addCfOption} style={{background:T.green,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Add</button>
+                  <button onClick={addCfOption} style={{background:T.green,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Add</button>
                 </div>
                 <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
                   {cfForm.options.map((o,i)=>(
@@ -1378,7 +1378,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             )}
             <div style={{display:"flex",gap:10,marginTop:6}}>
               <button onClick={closeCfModal} style={{flex:1,background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px",color:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer"}}>Cancel</button>
-              <button onClick={saveCfField} disabled={cfSaving||!cfForm.label.trim()} style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",opacity:(cfSaving||!cfForm.label.trim())?0.7:1}}>
+              <button onClick={saveCfField} disabled={cfSaving||!cfForm.label.trim()} style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",opacity:(cfSaving||!cfForm.label.trim())?0.7:1}}>
                 {cfSaving?"Saving…":editingField?"Save changes":"Add field"}
               </button>
             </div>
@@ -1416,7 +1416,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             </div>
             <div style={{display:"flex",gap:10}}>
               <button onClick={closeImModal} style={{flex:1,background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px",color:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer"}}>Cancel</button>
-              <button onClick={saveImMetric} disabled={imSaving||!imForm.name.trim()||!imForm.dollarThreshold||!imForm.outcomeTemplate.trim()} style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",opacity:(imSaving||!imForm.name.trim()||!imForm.dollarThreshold||!imForm.outcomeTemplate.trim())?0.7:1}}>
+              <button onClick={saveImMetric} disabled={imSaving||!imForm.name.trim()||!imForm.dollarThreshold||!imForm.outcomeTemplate.trim()} style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",opacity:(imSaving||!imForm.name.trim()||!imForm.dollarThreshold||!imForm.outcomeTemplate.trim())?0.7:1}}>
                 {imSaving?"Saving…":editingMetric?"Save changes":"Add metric"}
               </button>
             </div>
@@ -1448,30 +1448,30 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   {ROLES.map(r=><option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                 </select>
                 <InviteSees role={invRole} value={invAccess} onChange={setInvAccess}/>
-                {invErr&&<div style={{marginBottom:12,fontSize:13,color:T.terra700,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 12px"}}>{invErr}</div>}
+                {invErr&&<div style={{marginBottom:12,fontSize:13,color:T.terraText,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 12px"}}>{invErr}</div>}
                 <div style={{display:"flex",gap:10}}>
                   <button onClick={closeInvite} style={{flex:1,background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px",color:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer"}}>Cancel</button>
-                  <button onClick={sendInvite} disabled={inviting} style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",opacity:inviting?0.7:1}}>
+                  <button onClick={sendInvite} disabled={inviting} style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",opacity:inviting?0.7:1}}>
                     {inviting?"Generating invite…":"Generate invite link"}
                   </button>
                 </div>
               </>
             ):(
               <>
-                <div style={{background:T.green100,border:"1px solid "+T.green200,borderRadius:12,padding:"14px 16px",marginBottom:16}}>
-                  <div style={{fontSize:13,fontWeight:700,color:T.greenDk,marginBottom:4}}>
+                <div style={{background:T.wash,border:"1px solid "+T.bg3,borderRadius:12,padding:"14px 16px",marginBottom:16}}>
+                  <div style={{fontSize:13,fontWeight:700,color:T.greenText,marginBottom:4}}>
                     {inviteResult.emailSent?"Invite sent! You can also share the link below:":"Share this invite link:"}
                   </div>
-                  <div style={{fontSize:12,color:T.greenDk,wordBreak:"break-all",lineHeight:1.5}}>{inviteResult.link}</div>
+                  <div style={{fontSize:12,color:T.greenText,wordBreak:"break-all",lineHeight:1.5}}>{inviteResult.link}</div>
                 </div>
                 {!inviteResult.emailSent&&<div style={{fontSize:12,color:T.ink3,marginBottom:14,lineHeight:1.5}}>
                   {inviteResult.emailMessage||"The invite was not emailed."} The link expires in 7 days.
                 </div>}
                 <div style={{display:"flex",gap:10}}>
-                  <button onClick={copyLink} style={{flex:1,background:copied?T.green:T.bg,border:"1px solid "+(copied?T.green:T.bg3),borderRadius:10,padding:"10px",color:copied?T.white:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer",transition:"all 0.15s"}}>
+                  <button onClick={copyLink} style={{flex:1,background:copied?T.green:T.bg,border:"1px solid "+(copied?T.greenLine:T.bg3),borderRadius:10,padding:"10px",color:copied?T.onFill:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer",transition:"all 0.15s"}}>
                     {copied?"Copied!":"Copy link"}
                   </button>
-                  <button onClick={closeInvite} style={{flex:1,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>Done</button>
+                  <button onClick={closeInvite} style={{flex:1,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>Done</button>
                 </div>
               </>
             )}

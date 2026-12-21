@@ -120,7 +120,7 @@ export function moveKey(list, from, to) {
 }
 
 const btn = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", color: T.ink, fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
-const primary = { ...btn, background: T.greenDk, border: "none", color: T.white, fontWeight: 700 };
+const primary = { ...btn, background: T.greenDk, border: "none", color: T.onFill, fontWeight: 700 };
 const groupHead = { fontSize: 10.5, fontWeight: 800, color: T.ink3, margin: "12px 0 4px" };
 
 // ── THE EDITOR ──────────────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ export function ColumnEditor({ setup, layout, onSave, onReset, onSaveOrg, onClos
                     <label key={f.key} data-testid={`col-editor-field-${f.key}`} title={f.sentence || ""}
                       style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 2px", fontSize: 13, color: T.ink, cursor: f.key === NAME_KEY ? "default" : "pointer" }}>
                       <input type="checkbox" checked={chosen.includes(f.key)} disabled={f.key === NAME_KEY} onChange={() => toggle(f.key)}
-                        style={{ width: 15, height: 15, accentColor: T.greenDk }} />
+                        style={{ width: 15, height: 15, accentColor: T.greenLine }} />
                       {f.label}
                     </label>
                   ))}

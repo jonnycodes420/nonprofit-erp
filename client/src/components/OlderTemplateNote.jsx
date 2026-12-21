@@ -12,7 +12,7 @@ export function OlderTemplateNote({ note, draft, onUse, editable }) {
     <span data-testid="jb-older-template" style={{ display: "block", marginTop: 6, color: T.ink2 }}>
       Made from an older version of "{note.name}". The template is now {note.touches.replace(/ Nothing is sent without you\.$/, "").replace(/\.$/, "")}.
       {editable && onUse ? <> <button type="button" data-testid="jb-use-template-timing" onClick={() => onUse(note.steps)}
-        style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", font: "inherit" }}>Use its timing</button></> : null}
+        style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", font: "inherit" }}>Use its timing</button></> : null}
     </span>
   );
 }

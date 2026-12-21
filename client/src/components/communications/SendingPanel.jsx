@@ -14,7 +14,7 @@ import { displayOrgDate } from "../../lib/orgDay";
 import { displayDateTime } from "../../../../shared/displayDate.js";
 import { sentCount, sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns } from "../../../../shared/campaignKind.js";
 import { countLabel } from "../../../../shared/countWords.js";
-import { T, Spin, fmtFull, StartHere, interactive, Modal } from "../shared";
+import { T, alpha, Spin, fmtFull, StartHere, interactive, Modal } from "../shared";
 import { RecordLink, DonorLink } from "../RecordLink";
 import { OpenRows } from "../CommsOpens";
 import { Figure } from "../Figure";
@@ -79,8 +79,8 @@ function CampaignBriefing({ campaign }) {
             </div>
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8 }}>
-            {saved && <span style={{ fontSize: 11, color: T.green500 }}>✓ Saved</span>}
-            <button onClick={save} disabled={saving} style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", color: T.ink, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+            {saved && <span style={{ fontSize: 11, color: T.greenText }}>✓ Saved</span>}
+            <button onClick={save} disabled={saving} style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", color: T.onBrass, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
               {saving ? "Saving…" : "Save"}
             </button>
           </div>
@@ -94,7 +94,7 @@ function CampaignBriefing({ campaign }) {
           {goalAmt > 0 && (
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: T.greenDk }}>{fmtFull(raisedAmt)} raised</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: T.greenText }}>{fmtFull(raisedAmt)} raised</span>
                 <span style={{ fontSize: 12, color: T.ink3 }}>of {fmtFull(goalAmt)} goal · {pct}%</span>
               </div>
               <div style={{ height: 8, background: T.bg3, borderRadius: 99, overflow: "hidden" }}>
@@ -102,7 +102,7 @@ function CampaignBriefing({ campaign }) {
               </div>
               {progress?.donorCount > 0 && <div style={{ fontSize: 11, color: T.ink3, marginTop: 6 }}>{countLabel(progress.donorCount, "donor")} contributed</div>}
               {progress?.daysRemaining !== null && progress?.daysRemaining !== undefined && (
-                <div style={{ fontSize: 11, color: progress.daysRemaining < 0 ? T.gold700 : T.ink3, marginTop: 4, fontWeight: progress.daysRemaining < 7 ? 700 : 400 }}>
+                <div style={{ fontSize: 11, color: progress.daysRemaining < 0 ? T.brassText : T.ink3, marginTop: 4, fontWeight: progress.daysRemaining < 7 ? 700 : 400 }}>
                   {progress.daysRemaining < 0 ? `Ended ${agoWords(-progress.daysRemaining)}` : progress.daysRemaining === 0 ? "Ends today" : `${countLabel(progress.daysRemaining, "day")} remaining`}
                 </div>
               )}
@@ -164,7 +164,7 @@ function CampaignLinkBtn({ campaignId, campaignName }) {
   };
   return (
     <button onClick={generate} disabled={loading}
-      style={{ background: copied ? T.greenDk : T.greenDk + "14", border: "1px solid " + T.greenDk + "30", borderRadius: 8, padding: "8px 14px", color: copied ? T.white : T.greenDk, fontSize: 12, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+      style={{ background: copied ? T.greenDk : T.wash, border: "1px solid " + alpha(T.greenDk, "30"), borderRadius: 8, padding: "8px 14px", color: copied ? T.onFill : T.greenText, fontSize: 12, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 6 }}>
       {loading ? <><Spin /> Generating…</> : copied ? "✓ Link copied!" : "Copy Donation Link"}
     </button>
   );
@@ -208,13 +208,13 @@ export default function SendingPanel({ x, results }) {
 
             {/* Send result toast */}
             {sendResult && (
-              <div style={{ background: T.green100, border: "1px solid " + T.green200, borderRadius: 10, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ background: T.wash, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <span style={{ color: T.ink, fontWeight: 700, fontSize: 14 }}>
                   {sendResult.queued
                     ? `✓ Queued, sending to ${countLabel(sendResult.recipientCount, "recipient")}`
                     : `✓ Sent to ${sendResult.sent} donors`}
                 </span>
-                <button onClick={() => setSendResult(null)} style={{ background: "transparent", border: "none", color: T.greenDk, cursor: "pointer", fontSize: 20 }}>×</button>
+                <button onClick={() => setSendResult(null)} style={{ background: "transparent", border: "none", color: T.greenText, cursor: "pointer", fontSize: 20 }}>×</button>
               </div>
             )}
 
@@ -253,7 +253,7 @@ export default function SendingPanel({ x, results }) {
                     .fx39-cell[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 700; color: ${T.ink3}; margin-bottom: 2px; }
                   }
                 `}</style>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "10px 16px", borderBottom: "1px solid " + T.bg2 }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "10px 16px", borderBottom: "1px solid " + T.hair }}>
                   <div role="tablist" aria-label="Show campaigns" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {CAMPAIGN_FILTERS.map(f => {
                     const n = filterCampaigns(emailCampaigns, f.id).length;
@@ -262,7 +262,7 @@ export default function SendingPanel({ x, results }) {
                       <button key={f.id} type="button" role="tab" aria-selected={on} data-testid={"camp-filter-" + f.id}
                         onClick={() => setCampFilter(f.id)}
                         style={{ fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: "pointer", borderRadius: 99, padding: "5px 12px",
-                                 border: "1px solid " + (on ? T.ink : T.bg3), background: on ? T.ink : T.white, color: on ? T.white : T.ink2 }}>
+                                 border: "1px solid " + (on ? T.ink : T.bg3), background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink2 }}>
                         {f.label} {n}
                       </button>
                     );
@@ -280,7 +280,7 @@ export default function SendingPanel({ x, results }) {
                       {label} <b style={{ color: T.ink }}>{value}</b>
                     </button>
                   ))}
-                  {!isReadOnly && <button type="button" data-testid="comms-write" onClick={x.writeThankYou} style={{ background: "none", border: "none", padding: "4px 0", fontSize: 12.5, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" }}>Write a thank-you</button>}
+                  {!isReadOnly && <button type="button" data-testid="comms-write" onClick={x.writeThankYou} style={{ background: "none", border: "none", padding: "4px 0", fontSize: 12.5, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" }}>Write a thank-you</button>}
                   <button type="button" onClick={() => openBuilder()} disabled={isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : undefined}
                     style={{ ...S.btn("ghost"), padding: "6px 12px", fontSize: 12.5, fontWeight: 700, color: T.ink, opacity: isReadOnly ? 0.45 : 1 }}>New campaign</button>
                   </div>
@@ -289,7 +289,7 @@ export default function SendingPanel({ x, results }) {
                   <span></span><span>Email</span><span>Who gets it</span><span>People</span><span>When</span><span>What happened</span><span></span>
                 </div>
                 {shownCampaigns.length === 0 && (
-                  <div data-testid="camp-filter-empty" style={{ padding: "14px 16px", fontSize: 13, color: T.ink3, borderTop: "1px solid " + T.bg2 }}>
+                  <div data-testid="camp-filter-empty" style={{ padding: "14px 16px", fontSize: 13, color: T.ink3, borderTop: "1px solid " + T.hair }}>
                     No campaign here yet.
                   </div>
                 )}
@@ -303,7 +303,7 @@ export default function SendingPanel({ x, results }) {
                   const gone = ["sent", "sending", "failed"].includes(c.status) || !!c.sent_at;
                   const isOpen = expandedId === c.id, res = results[c.id] || {};
                   return (
-                    <div key={c.id} data-testid="camp-row" data-status={c.status} style={{ borderTop: "1px solid " + T.bg2 }}>
+                    <div key={c.id} data-testid="camp-row" data-status={c.status} style={{ borderTop: "1px solid " + T.hair }}>
                       <div {...interactive(() => setExpandedId(isOpen ? null : c.id), { row: true, className: "fx39-row", href: tabHref("communications", { subtab: "campaigns", campaignId: c.id }) })} aria-expanded={isOpen}>
                         <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
                         <div className="fx39-cell fx39-name">
@@ -328,7 +328,7 @@ export default function SendingPanel({ x, results }) {
                           {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "No date yet"}
                         </div>
                         <div className="fx39-cell fx39-what" data-label="What happened" data-testid="camp-row-rate" style={{ lineHeight: 1.45 }}>
-                          {gone && sentCt > 0 ? <span style={{ color: T.greenDk, fontWeight: 700 }}>
+                          {gone && sentCt > 0 ? <span style={{ color: T.greenText, fontWeight: 700 }}>
                               <button type="button" data-testid="camp-rate-open" onClick={() => setAsSent(`/campaigns/${c.id}/as-sent`)} className="figure-inline" aria-label={`${c.name}: ${openRate}% opened. Opens the campaign.`}
                                 style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}>{`${openRate}% opened`}</button>
                               {res.gave && res.gave.value > 0 && <> &middot; <Figure variant="inline" whole value={res.gave.value} label={`Who gave to ${c.name}`} source={res.gave.source} figureKey="camp.gave" why={false} /> gave</>}
@@ -392,7 +392,7 @@ export default function SendingPanel({ x, results }) {
                           {recs.some(r => r.failure_reason) && (
                             <div style={{ fontSize: 12, marginBottom: 8 }}>
                               <button type="button" data-testid="camp-failed-toggle" onClick={() => setFailedOnly(failedOnly === c.id ? null : c.id)}
-                                style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit", fontSize: 12 }}>
+                                style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit", fontSize: 12 }}>
                                 {failedOnly === c.id ? "Show everyone" : `Show the ${recs.filter(r => r.failure_reason).length} that did not go`}
                               </button>
                             </div>
@@ -403,11 +403,11 @@ export default function SendingPanel({ x, results }) {
                                 <span>Recipient</span><span>Status</span><span>Time</span>
                               </div>
                               {(failedOnly === c.id ? recs.filter(r => r.failure_reason) : recs.slice(0, 30)).map(r => (
-                                <div key={r.id} style={{ display: "grid", gridTemplateColumns: "1fr 80px 80px", padding: "8px 12px", borderTop: "1px solid " + T.bg2, fontSize: 12, gap: 8, alignItems: "center" }}>
+                                <div key={r.id} style={{ display: "grid", gridTemplateColumns: "1fr 80px 80px", padding: "8px 12px", borderTop: "1px solid " + T.hair, fontSize: 12, gap: 8, alignItems: "center" }}>
                                   {r.donor_id
                                     ? <DonorLink id={r.donor_id} style={{ color: T.ink, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.donor_name || r.email}</DonorLink>
                                     : <span style={{ color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.donor_name || r.email}</span>}
-                                  <span style={{ color: r.opened_at ? T.greenMid : r.failure_reason ? T.gold700 : r.sent_at ? T.ink3 : T.gold600 }}
+                                  <span style={{ color: r.opened_at ? T.greenText : r.failure_reason ? T.brassText : r.sent_at ? T.ink3 : T.brassText }}
                                     title={r.failure_reason || undefined}>
                                     {r.opened_at ? "Opened" : r.failure_reason ? "Failed" : r.sent_at ? "Delivered" : "Pending"}
                                   </span>
@@ -417,7 +417,7 @@ export default function SendingPanel({ x, results }) {
                                   </span>
                                 </div>
                               ))}
-                              {failedOnly !== c.id && recs.length > 30 && <div style={{ padding: "8px 12px", fontSize: 11, color: T.ink3, borderTop: "1px solid " + T.bg2 }}>+{recs.length - 30} more</div>}
+                              {failedOnly !== c.id && recs.length > 30 && <div style={{ padding: "8px 12px", fontSize: 11, color: T.ink3, borderTop: "1px solid " + T.hair }}>+{recs.length - 30} more</div>}
                             </div>
                           )}
                         </div>
@@ -426,7 +426,7 @@ export default function SendingPanel({ x, results }) {
                     </div>
                   );
                 })}
-                <div style={{ padding: "8px 16px", borderTop: "1px solid " + T.bg2, fontSize: 11.5, color: T.ink3, lineHeight: 1.5 }}>
+                <div style={{ padding: "8px 16px", borderTop: "1px solid " + T.hair, fontSize: 11.5, color: T.ink3, lineHeight: 1.5 }}>
                   Opens are counted per campaign. Steward never shows who opened what.
                 </div>
               </div>

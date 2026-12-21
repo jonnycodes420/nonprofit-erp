@@ -79,7 +79,7 @@ export function BulkLogTouch({ ids, onClose, onDone, zIndex = 320 }) {
 
   const inp = { width: "100%", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 11px", color: T.ink, fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" };
   const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 5, display: "block" };
-  const chip = on => ({ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 7, padding: "5px 11px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
+  const chip = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 7, padding: "5px 11px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
 
   return (
     <Modal onClose={onClose} width={480} zIndex={zIndex} padding={24} ariaLabel="Log a touch to many people">
@@ -116,7 +116,7 @@ export function BulkLogTouch({ ids, onClose, onDone, zIndex = 320 }) {
         <label>
           <span style={lbl}>Note (optional)</span>
           <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} data-testid="bulk-touch-note" aria-invalid={over ? "true" : undefined} style={{ ...inp, resize: "vertical" }} />
-          {over > 0 && <span role="alert" data-testid="note-too-long" style={{ display: "block", fontSize: 12, color: T.gold700, marginTop: 4 }}>{cutSentence(over)}</span>}
+          {over > 0 && <span role="alert" data-testid="note-too-long" style={{ display: "block", fontSize: 12, color: T.brassText, marginTop: 4 }}>{cutSentence(over)}</span>}
         </label>
         <label>
           <span style={lbl}>Day</span>
@@ -133,7 +133,7 @@ export function BulkLogTouch({ ids, onClose, onDone, zIndex = 320 }) {
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button type="button" onClick={onClose} style={{ background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
           <button type="button" data-testid="bulk-touch-save" onClick={save} disabled={busy || tooMany || over > 0 || !title.trim() || writing < 1}
-            style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: "inherit", opacity: busy || tooMany || over > 0 || !title.trim() || writing < 1 ? 0.5 : 1 }}>
+            style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: "inherit", opacity: busy || tooMany || over > 0 || !title.trim() || writing < 1 ? 0.5 : 1 }}>
             {busy ? "Logging…" : `Log to ${people(writing)}`}
           </button>
         </div>

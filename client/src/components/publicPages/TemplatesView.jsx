@@ -66,7 +66,7 @@ function TemplateCard({ entry, picture, sample, brand, busy, refused = "", onUse
   return (
     <div data-template={entry.id} data-medium={email ? "email" : "page"} style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <button type="button" data-testid="template-picture" aria-label={`Use ${entry.name}`} disabled={off} title={why} onClick={use}
-        style={{ position: "relative", display: "block", width: "100%", border: "1px solid " + T.bg2, borderRadius: 14, overflow: "hidden", background: T.bgDeep, padding: 0, cursor: off ? "default" : "pointer", font: "inherit", textAlign: "left" }}>
+        style={{ position: "relative", display: "block", width: "100%", border: "1px solid " + T.hair, borderRadius: 14, overflow: "hidden", background: T.bgDeep, padding: 0, cursor: off ? "default" : "pointer", font: "inherit", textAlign: "left" }}>
         <MediumTag medium={email ? "email" : "page"}/>
         {email ? <EmailPicture starterKey={entry.starterKey} ratio="43 / 50" label={label} style={{ borderRadius: 0, border: "none" }} /> : <PagePicture picture={picture} sample={sample} brand={brand} ratio="43 / 50" label={label} style={{ borderRadius: 0, border: "none" }} />}
       </button>
@@ -217,7 +217,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
     const on = !folder && !q && section === key;
     return (
       <button key={key} type="button" data-section={key} aria-pressed={on} onClick={() => pick1(key)}
-        style={{ display: "flex", justifyContent: "space-between", width: "100%", background: on ? T.bg2 : "none", border: "none", borderLeft: "3px solid " + (on ? T.greenDk : "transparent"), borderRadius: 8,
+        style={{ display: "flex", justifyContent: "space-between", width: "100%", background: on ? T.bg2 : "none", border: "none", borderLeft: "3px solid " + (on ? T.greenLine : "transparent"), borderRadius: 8,
           padding: "9px 10px", fontSize: 14, fontWeight: on ? 700 : 500, color: T.ink, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
         <span>{label}</span><span data-count style={{ color: T.ink3, fontWeight: 500, fontSize: 13 }}>{n}</span>
       </button>

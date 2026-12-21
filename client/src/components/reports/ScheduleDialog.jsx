@@ -12,8 +12,8 @@ import { T, Modal } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";
 
-const BTN = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
-const GHOST = { background: T.white, color: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" };
+const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
+const GHOST = { background: T.white, color: T.greenText, border: "1px solid " + T.greenLine, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" };
 const FIELD = { padding: "8px 10px", borderRadius: 8, border: "1px solid " + T.bg3, background: T.white, color: T.ink, fontSize: 13, boxSizing: "border-box" };
 const LBL = { fontSize: 11, fontWeight: 700, color: T.ink3, display: "block", marginBottom: 4 };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);

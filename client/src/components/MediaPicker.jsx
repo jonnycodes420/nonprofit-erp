@@ -18,7 +18,7 @@ export const PHOTO_ACCEPT = ["image/jpeg", "image/png", "image/webp", "image/gif
 export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 export const mediaInp = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit" };
 export const mediaQuietBtn = { background: T.white, border: "1px solid " + T.ink, borderRadius: 8, padding: "7px 14px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
-export const mediaPrimaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
+export const mediaPrimaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
 // The picker also opens inside the page editor, which sits outside the app
 // shell and its global type, so it names its own.
 const PICKER_FONT = "var(--font-sans)";
@@ -71,7 +71,7 @@ export function AddPhotoForm({ onAdded, onCancel, start = null }) {
     setBusy(false);
   };
   return (
-    <div data-testid="media-add-photo" style={{ border: "1px solid " + T.bg2, borderRadius: 12, padding: 14, background: T.white, marginBottom: 14 }}>
+    <div data-testid="media-add-photo" style={{ border: "1px solid " + T.hair, borderRadius: 12, padding: 14, background: T.white, marginBottom: 14 }}>
       <Uploader accept={PHOTO_ACCEPT} acceptLabel="JPEG, PNG, WebP or GIF" maxBytes={PHOTO_MAX_BYTES} compact shape="wide"
         hint="JPEG, PNG, WebP or GIF, up to 15 MB. Steward keeps it as a JPEG so every inbox can show it."
         preview={file ? file.dataUrl : null} label="Drag a photo here, or browse"
@@ -107,7 +107,7 @@ export function AddVideoForm({ onAdded, onCancel }) {
     setBusy(false);
   };
   return (
-    <div data-testid="media-add-video" style={{ border: "1px solid " + T.bg2, borderRadius: 12, padding: 14, background: T.white, marginBottom: 14 }}>
+    <div data-testid="media-add-video" style={{ border: "1px solid " + T.hair, borderRadius: 12, padding: 14, background: T.white, marginBottom: 14 }}>
       <div style={{ ...lbl, marginTop: 0 }}>YouTube or Vimeo link</div>
       <input style={mediaInp} value={url} onChange={e => setUrl(e.target.value)} placeholder="https://youtu.be/…" aria-label="YouTube or Vimeo link" />
       <div style={lbl}>Title</div>
@@ -170,7 +170,7 @@ export default function MediaPicker({ kind = "photo", onPick, onClose }) {
         {shown.map(item => (
           <button key={item.id} type="button" data-testid="media-tile" onClick={() => onPick && onPick(item)}
             aria-label={(isVideo ? "Use the video " : "Use the photo ") + (item.title || item.alt)}
-            style={{ textAlign: "left", background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: 8, cursor: "pointer", fontFamily: "inherit", minWidth: 0 }}>
+            style={{ textAlign: "left", background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: 8, cursor: "pointer", fontFamily: "inherit", minWidth: 0 }}>
             <MediaThumb item={item} />
             <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginTop: 6, overflowWrap: "anywhere" }}>{item.title || "Untitled"}</div>
             {item.alt && <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2, lineHeight: 1.4, overflowWrap: "anywhere" }}>{item.alt}</div>}

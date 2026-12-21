@@ -151,7 +151,7 @@ export async function uploadAttachment(interactionId, file) {
   return row;
 }
 
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13,
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13,
   textDecoration: "underline", cursor: "pointer", font: "inherit" };
 
 // FIX-20 Part 0: the file is fetched with the session and saved from the
@@ -246,7 +246,7 @@ export function AttachFileField({ file, setFile, labelStyle }) {
 
 const TH = { textAlign: "left", fontSize: 12, color: T.ink3,
   fontWeight: 600, padding: "10px 12px", borderBottom: "1px solid " + T.bg3, whiteSpace: "nowrap" };
-const TD = { fontSize: 14, padding: "10px 12px", borderBottom: "1px solid " + T.bg2, verticalAlign: "top" };
+const TD = { fontSize: 14, padding: "10px 12px", borderBottom: "1px solid " + T.hair, verticalAlign: "top" };
 
 // The compact view: one row per item, newest first. `rows` are
 // { id, date, dateLabel, type, summary, by, files }.

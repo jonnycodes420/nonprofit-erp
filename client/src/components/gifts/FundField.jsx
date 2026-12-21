@@ -60,7 +60,7 @@ export default function FundField({ value, onChange, amount, style, testid = "gi
       {funds.length > 1 && (
         <button type="button" data-testid={testid + "-split"}
           onClick={() => set({ split: true, lines: [{ fundId: v.fund_id || (def && def.id) || "", amount: amount ? String(amount) : "" }, { fundId: "", amount: "" }] })}
-          style={{ background: "none", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>
+          style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>
           Split across funds
         </button>
       )}
@@ -89,11 +89,11 @@ export default function FundField({ value, onChange, amount, style, testid = "gi
       ))}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" onClick={() => set({ lines: [...v.lines, { fundId: "", amount: "" }] })}
-          style={{ background: "none", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}>+ Add a line</button>
+          style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}>+ Add a line</button>
         <button type="button" data-testid={testid + "-unsplit"} onClick={() => set({ split: false, lines: [], fund_id: (v.lines[0] && v.lines[0].fundId) || v.fund_id || "" })}
           style={{ background: "none", border: "none", color: T.ink3, fontSize: 12, cursor: "pointer", padding: 0 }}>One fund instead</button>
       </div>
-      <div data-testid={testid + "-sum"} style={{ fontSize: 11, marginTop: 6, lineHeight: 1.4, color: problem ? T.gold700 : T.ink3 }}>
+      <div data-testid={testid + "-sum"} style={{ fontSize: 11, marginTop: 6, lineHeight: 1.4, color: problem ? T.brassText : T.ink3 }}>
         {problem || `The lines add up to ${fmtFull(sum / 100)}, the whole gift. One gift, one receipt, counted in each fund by its line.`}
       </div>
     </div>

@@ -101,7 +101,7 @@ const SIDEBAR_W = 240, SIDEBAR_W_COLLAPSED = 64;
 
 // FIX-58: tasks due are attention, not danger, so brass (red is only for a
 // destructive confirm).
-const DUE_BADGE={background:T.gold,color:T.ink,fontSize:9,fontWeight:800,borderRadius:99,padding:"1px 6px",lineHeight:"14px"};
+const DUE_BADGE={background:T.gold,color:T.onBrass,fontSize:9,fontWeight:800,borderRadius:99,padding:"1px 6px",lineHeight:"14px"};
 // CAPTURE-1: cards waiting in To confirm, on the Fundraising rail item. Brass,
 // the attention colour: something is waiting for her, nothing is wrong.
 const CONFIRM_BADGE=DUE_BADGE;
@@ -641,7 +641,7 @@ function AppShell() {
     <div style={{width:40,height:40,background:T.greenDk,borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
       <span style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.inkInverse,lineHeight:1}}>S</span>
     </div>
-    <div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.greenDk,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading your workspace…</div>
+    <div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.greenLine,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading your workspace…</div>
   </div>;
 
   // AN OUTAGE IS NOT THE SAME THING AS A SIGN-OUT, and this branch comes
@@ -661,9 +661,9 @@ function AppShell() {
     <GlobalStyles/>
     <AppFonts/>
     <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
-    <div style={{fontSize:15,fontWeight:700,color:T.terracotta}}>{loadLimited?"One moment":"Failed to connect"}</div>
+    <div style={{fontSize:15,fontWeight:700,color:T.terraText}}>{loadLimited?"One moment":"Failed to connect"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:300,textAlign:"center"}}>{loadErr||"Could not load your workspace. Check your connection and try again."}</div>
-    <button onClick={()=>window.location.reload()} style={{marginTop:4,background:T.green,border:"none",borderRadius:10,padding:"9px 20px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>Retry</button>
+    <button onClick={()=>window.location.reload()} style={{marginTop:4,background:T.green,border:"none",borderRadius:10,padding:"9px 20px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>Retry</button>
   </div>;
 
   // COUNTS-1: her open tasks due today or overdue, as GET /tasks/counts says (lib/taskBadge.js).
@@ -862,7 +862,7 @@ function AppShell() {
         drawer). Starts BENEATH the 52px bar (top:52); pure nav now — wordmark
         moved into the bar's left edge, user chip/sign-out live in the bar. */}
     <div className="app-sidebar" data-collapsed={sidebarCollapsed?"1":"0"}
-      style={{position:"fixed",left:0,top:"calc(52px + var(--steward-strip-h, 0px))",bottom:0,width:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,background:T.ink,borderRight:"1px solid "+T.bgElevated,display:"flex",flexDirection:"column",zIndex:120,boxSizing:"border-box",transition:"width 0.16s ease"}}>
+      style={{position:"fixed",left:0,top:"calc(52px + var(--steward-strip-h, 0px))",bottom:0,width:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,background:T.inkFill,borderRight:"1px solid "+T.bgElevated,display:"flex",flexDirection:"column",zIndex:120,boxSizing:"border-box",transition:"width 0.16s ease"}}>
       <div id="app-sidebar-nav" style={{flex:1,overflowY:"auto",padding:"12px 10px 14px 0",display:"flex",flexDirection:"column",gap:2}}>
         {(()=>{
           // NAV-1 §1 — GROUPS, NOT A FOLD. Five short lists with a small
@@ -943,7 +943,7 @@ function AppShell() {
     {auth?.user?.support&&<SupportBanner support={auth.user.support} orgName={auth?.org?.name}/>}
 
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
-    <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.ink,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
+    <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.inkFill,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
       <div style={{display:"flex",alignItems:"center",gap:12}}>
         <span style={{fontSize:20,fontWeight:400,color:T.inkInverse,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
       </div>
@@ -969,20 +969,20 @@ function AppShell() {
     {/* The demo/sample banner sits ABOVE the billing states deliberately: a
         billing problem is about this organisation's account, and "none of this
         is real" is about every number underneath it. It is NOT dismissible. */}
-    {incident&&<div data-testid="incident-line" role="status" style={{background:T.ink,color:T.inkInverse,borderBottom:"1px solid "+T.bgElevated,padding:"6px 24px",fontSize:12.5,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+    {incident&&<div data-testid="incident-line" role="status" style={{background:T.inkFill,color:T.inkInverse,borderBottom:"1px solid "+T.bgElevated,padding:"6px 24px",fontSize:12.5,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
       <span aria-hidden style={{width:7,height:7,borderRadius:99,background:T.gold}}/>
       <span>We are working on something: {incident.title}.</span>
       <a href="/status" target="_blank" rel="noreferrer" style={{color:T.inkInverse,textDecoration:"underline"}}>See status</a>
     </div>}
     {(data.org?.isDemoOrg||sampleStatus?.hasSampleData)&&(
-      <div data-testid="demo-data-banner" role="status" style={{background:T.gold700,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
+      <div data-testid="demo-data-banner" role="status" style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
         <span style={{flex:1,minWidth:240}}>
           {data.org?.isDemoOrg?(
-            <><strong style={{color:T.gold50}}>This is a demonstration organization.</strong>{" "}
+            <><strong style={{color:T.inkInverse}}>This is a demonstration organization.</strong>{" "}
               Everything in it is invented, and Steward will not send email to anyone here: not a
               receipt, not a reminder, not a campaign.</>
           ):(
-            <><strong style={{color:T.gold50}}>
+            <><strong style={{color:T.inkInverse}}>
               {sampleStatus.sampleDonorCount} sample {sampleStatus.sampleDonorCount===1?"donor is":"donors are"} loaded.</strong>{" "}
               They are invented, they are counted in nothing you report, and Steward will not email
               them. Everyone else in this organization still receives mail as normal.</>
@@ -990,7 +990,7 @@ function AppShell() {
         </span>
         {sampleStatus?.hasSampleData&&(
           <button data-testid="demo-banner-clear" onClick={clearSampleFromBanner} disabled={clearingSample}
-            style={{background:T.gold500,border:"none",borderRadius:8,color:T.ink,fontSize:12,fontWeight:700,cursor:clearingSample?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:clearingSample?0.7:1}}>
+            style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:clearingSample?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:clearingSample?0.7:1}}>
             {clearingSample?"Clearing…":"Clear the sample data"}
           </button>
         )}
@@ -1014,7 +1014,7 @@ function AppShell() {
           Pick one of five, adjust it, and Steward reminds you step by step. Ten minutes, and nothing is ever sent without you.
         </span>
         <button onClick={()=>navigateTo("settings",{section:"journeys"})}
-          style={{background:T.greenDk,border:"none",borderRadius:8,color:T.white,fontSize:12,fontWeight:700,cursor:"pointer",padding:"5px 13px",whiteSpace:"nowrap"}}>
+          style={{background:T.greenDk,border:"none",borderRadius:8,color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",padding:"5px 13px",whiteSpace:"nowrap"}}>
           Set up a journey →
         </button>
         <button data-testid="journey-nudge-dismiss"
@@ -1031,19 +1031,19 @@ function AppShell() {
         sentence on it, because the natural reading of a billing banner is
         that you have already been charged. */}
     {donorBand?.notice&&!donorBand.notice.dismissedAt&&(
-      <div data-testid="band-notice" style={{background:T.gold700,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
+      <div data-testid="band-notice" style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
         <span style={{flex:1,minWidth:240}}>
           {/* PRICING-2: records crossed into another band; the price changes at the next renewal, never mid-cycle. */}
-          <strong style={{color:T.gold50}}>You have {Number(donorBand.notice.count||0).toLocaleString()} records</strong>
+          <strong style={{color:T.inkInverse}}>You have {Number(donorBand.notice.count||0).toLocaleString()} records</strong>
           {`, which puts you in the ${String(donorBand.notice.nextBandLabel||"next").toLowerCase()} band. `}
           {donorBand.notice.nextMonthlyUsd
             ? <>That band is ${donorBand.notice.nextMonthlyUsd.toLocaleString("en-US")} a month, from your next renewal{donorBand.notice.effectiveAt
                 ? <> on {new Date(donorBand.notice.effectiveAt).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</> : null}. </>
             : <>Above 10,000 records your plan is set with Steward. </>}
-          <strong style={{color:T.gold50}}>Nothing changes before then.</strong>
+          <strong style={{color:T.inkInverse}}>Nothing changes before then.</strong>
         </span>
         <button onClick={()=>navigateTo("settings",{section:"billing"})}
-          style={{background:T.gold500,border:"none",borderRadius:8,color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>
+          style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>
           See the numbers →
         </button>
         <button data-testid="band-notice-dismiss" onClick={dismissBandNotice}
@@ -1055,26 +1055,26 @@ function AppShell() {
     {showReadOnlyBanner&&<div style={{background:T.terra700,borderBottom:"1px solid "+T.terracotta,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.terra200,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}><strong style={{color:T.terra100}}>Your account is read-only.</strong> {subStatus==="trial_expired"?"Your free trial has ended.":"Your subscription has ended."} Export your data or reactivate to continue.</span>
       {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.terra200,borderRadius:8,color:T.terra200,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data →"}</button>}
-      <button onClick={()=>setShowPlanPicker(true)} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terra700,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
+      <button onClick={()=>setShowPlanPicker(true)} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
     </div>}
-    {!showReadOnlyBanner&&showWarningBanner&&subStatus==="past_due"&&<div style={{background:T.gold700,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
-      <span style={{flex:1,minWidth:200}}><strong style={{color:T.gold50}}>Your last payment didn't go through.</strong> Update your payment method to keep Steward active.</span>
-      <button onClick={openPortal} style={{background:T.gold500,border:"none",borderRadius:8,color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Update payment →</button>
+    {!showReadOnlyBanner&&showWarningBanner&&subStatus==="past_due"&&<div style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
+      <span style={{flex:1,minWidth:200}}><strong style={{color:T.inkInverse}}>Your last payment didn't go through.</strong> Update your payment method to keep Steward active.</span>
+      <button onClick={openPortal} style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Update payment →</button>
     </div>}
-    {!showReadOnlyBanner&&showWarningBanner&&(subStatus==="canceled"||subStatus==="cancelled")&&<div style={{background:T.gold700,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
-      <span style={{flex:1,minWidth:200}}><strong style={{color:T.gold50}}>Your subscription is canceled.</strong> You have until {billing?.graceUntil?new Date(billing.graceUntil).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"soon"} to export your data or reactivate.</span>
+    {!showReadOnlyBanner&&showWarningBanner&&(subStatus==="canceled"||subStatus==="cancelled")&&<div style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
+      <span style={{flex:1,minWidth:200}}><strong style={{color:T.inkInverse}}>Your subscription is canceled.</strong> You have until {billing?.graceUntil?new Date(billing.graceUntil).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"soon"} to export your data or reactivate.</span>
       {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.gold100,borderRadius:8,color:T.gold100,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data"}</button>}
-      <button onClick={()=>setShowPlanPicker(true)} style={{background:T.gold500,border:"none",borderRadius:8,color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
+      <button onClick={()=>setShowPlanPicker(true)} style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
     </div>}
     {/* FIX-32: cancelled inside the free thirty days. Nothing was charged and
         nothing is taken away before the trial's own end date, so this is not a
         "Reactivate" and there is no plan to choose: the one offer is to keep
         the plan already chosen, on the same date. */}
-    {billing?.trialCanceled&&<div data-testid="trial-canceled-banner" style={{background:T.bgElevated,borderBottom:"1px solid "+T.greenDk,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.sage400,flexWrap:"wrap"}}>
+    {billing?.trialCanceled&&<div data-testid="trial-canceled-banner" style={{background:T.bgElevated,borderBottom:"1px solid "+T.greenLine,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.sage400,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}><strong style={{color:T.inkInverse}}>{billing.trialCanceledSentence}</strong> Everything stays open until then.</span>
-      {auth?.user?.role==="admin"&&<button data-testid="keep-steward" onClick={keepSteward} disabled={keeping} style={{background:T.gold500,border:"none",borderRadius:8,color:T.ink,fontSize:12,fontWeight:700,cursor:keeping?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:keeping?0.7:1}}>{keeping?"Opening checkout...":"Keep Steward"}</button>}
+      {auth?.user?.role==="admin"&&<button data-testid="keep-steward" onClick={keepSteward} disabled={keeping} style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:keeping?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:keeping?0.7:1}}>{keeping?"Opening checkout...":"Keep Steward"}</button>}
     </div>}
-    {showTrialBanner&&<div style={{background:billing.trialDaysLeft<=3?T.gold700:T.bgElevated,borderBottom:`1px solid ${billing.trialDaysLeft<=3?T.gold600:T.greenDk}`,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:billing.trialDaysLeft<=3?T.gold100:T.sage400}}>
+    {showTrialBanner&&<div style={{background:billing.trialDaysLeft<=3?T.brassDeep:T.bgElevated,borderBottom:`1px solid ${billing.trialDaysLeft<=3?T.gold600:T.greenLine}`,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:billing.trialDaysLeft<=3?T.gold100:T.sage400}}>
       <span>⏳</span>
       {/* BUILD-90 — AN ORG IN TRIAL HAS USUALLY ALREADY DECIDED. It signed
           through a close link, a plan was chosen in the room and a card is on
@@ -1086,11 +1086,11 @@ function AppShell() {
       {billing.firstChargeAt
         ? <>
             <span><strong style={{color:T.inkInverse}}>{billing.trialDaysLeft} days</strong> until your first charge{billing.monthlyUsd?` of $${billing.monthlyUsd}`:""}.</span>
-            <button onClick={()=>navigateTo("settings",{section:"billing"})} style={{background:"none",border:"none",color:billing.trialDaysLeft<=3?T.gold50:T.gold500,fontSize:13,fontWeight:700,cursor:"pointer",padding:0,textDecoration:"underline"}}>See billing →</button>
+            <button onClick={()=>navigateTo("settings",{section:"billing"})} style={{background:"none",border:"none",color:billing.trialDaysLeft<=3?T.inkInverse:T.gold500,fontSize:13,fontWeight:700,cursor:"pointer",padding:0,textDecoration:"underline"}}>See billing →</button>
           </>
         : <>
             <span><strong style={{color:T.inkInverse}}>{billing.trialDaysLeft} days</strong> left in your trial,</span>
-            <button onClick={()=>navigateTo("settings",{section:"billing"})} style={{background:"none",border:"none",color:billing.trialDaysLeft<=3?T.gold50:T.gold500,fontSize:13,fontWeight:700,cursor:"pointer",padding:0,textDecoration:"underline"}}>See billing →</button>
+            <button onClick={()=>navigateTo("settings",{section:"billing"})} style={{background:"none",border:"none",color:billing.trialDaysLeft<=3?T.inkInverse:T.gold500,fontSize:13,fontWeight:700,cursor:"pointer",padding:0,textDecoration:"underline"}}>See billing →</button>
           </>}
       <button onClick={()=>setBannerDismissed(true)} style={{marginLeft:"auto",background:"transparent",border:"none",color:T.sage600,cursor:"pointer",fontSize:16,padding:"0 4px",lineHeight:1}}>✕</button>
     </div>}
@@ -1098,7 +1098,7 @@ function AppShell() {
     {/* BUILD-58 W-2 — portal-tier application status: a quiet, honest line,
         never an error screen. Approved renders nothing. */}
     {isPortalTier&&networkApp&&networkApp.status!=="approved"&&<div style={{background:T.gold100,borderBottom:"1px solid "+T.gold300,padding:"10px 24px",display:"flex",alignItems:"center",gap:10,fontSize:13,color:T.ink}}>
-      <span style={{fontWeight:800,color:T.gold700,fontSize:11}}>
+      <span style={{fontWeight:800,color:T.brassText,fontSize:11}}>
         {networkApp.status==="pending"?"Application under review":networkApp.status==="held"?"Application on hold":networkApp.status==="dispute"?"EIN under review":"Application not approved"}
       </span>
       <span style={{color:T.ink2}}>
@@ -1194,23 +1194,23 @@ function AppShell() {
         Code intact, re-enable by uncommenting.
     {showVoiceMemo&&<VoiceMemoModal donors onClose={()=>setShowVoiceMemo(false)} onSaved={()=>loadData()}/>}
     */}
-    {navRefused&&<div key={navRefused.n} role="status" data-testid="nav-refused" style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.ink,color:T.white,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:10,maxWidth:380}}>
+    {navRefused&&<div key={navRefused.n} role="status" data-testid="nav-refused" style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.inkFill,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,display:"flex",alignItems:"center",gap:10,maxWidth:380}}>
       <span>{navRefused.text}</span>
-      <button onClick={()=>setNavRefused(null)} aria-label="Close" style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.white,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
+      <button onClick={()=>setNavRefused(null)} aria-label="Close" style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
-    {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.white,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
+    {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
       <div>
         <div style={{fontWeight:700,marginBottom:2}}>Stripe connected!</div>
         <div style={{fontWeight:400,opacity:0.85}}>You can now accept online donations.</div>
       </div>
-      <button onClick={()=>setStripeToast(false)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.white,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
+      <button onClick={()=>setStripeToast(false)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
-    {subscribedToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.white,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
+    {subscribedToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
       <div>
         <div style={{fontWeight:700,marginBottom:2}}>Payment received, thank you!</div>
         <div style={{fontWeight:400,opacity:0.85}}>Finishing up… your new plan will be active in a moment.</div>
       </div>
-      <button onClick={()=>setSubscribedToast(false)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.white,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
+      <button onClick={()=>setSubscribedToast(false)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
 
     {/* More drawer — mobile only */}
@@ -1240,7 +1240,7 @@ function AppShell() {
                 <span className="mob-icon" style={{display:"inline-flex",alignItems:"center",justifyContent:"center"}}><NavIcon id={t.id} size={18}/></span>
                 <span style={{flex:1}}>{t.label}</span>
                 {t.earlyAccess&&<span style={{fontSize:9,fontWeight:700,letterSpacing:"0.04em",background:T.bgElevated,color:"rgba(240,237,230,0.7)",border:"1px solid "+T.green650,borderRadius:99,padding:"2px 7px"}}>Early Access</span>}
-                {t.id==="tasks"&&tasksDue>0&&<span title={taskBadge.title} style={{background:T.terracotta,color:T.white,fontSize:10,fontWeight:800,borderRadius:99,padding:"1px 6px"}}>{tasksDue}</span>}
+                {t.id==="tasks"&&tasksDue>0&&<span title={taskBadge.title} style={{background:T.terracotta,color:T.onFill,fontSize:10,fontWeight:800,borderRadius:99,padding:"1px 6px"}}>{tasksDue}</span>}
                 {t.id==="fundraising"&&toConfirm>0&&<span style={{...CONFIRM_BADGE,fontSize:10}}>{toConfirm}</span>}
               </RecordLink>
             );
@@ -1279,9 +1279,9 @@ function AppShell() {
     <IdleGuard/>
     {tell&&<Suspense fallback={null}><TellSteward donor={tell.donor} initialText={tell.text} autoSend={tell.send} requestId={tell.requestId} onClose={()=>{setTell(null);loadData();window.dispatchEvent(new CustomEvent("steward:told"));}} onNavigate={navigateTo}/></Suspense>}
     {/* Install prompt — mobile browsers only */}
-    {showInstallPrompt&&deferredPrompt&&<div style={{position:"fixed",bottom:"calc(60px + env(safe-area-inset-bottom,0px))",left:0,right:0,zIndex:145,background:T.ink,borderTop:"1px solid "+T.bgElevated,padding:"10px 16px",display:"flex",alignItems:"center",gap:12,boxShadow:"0 -4px 20px rgba(0,0,0,0.3)"}}>
+    {showInstallPrompt&&deferredPrompt&&<div style={{position:"fixed",bottom:"calc(60px + env(safe-area-inset-bottom,0px))",left:0,right:0,zIndex:145,background:T.inkFill,borderTop:"1px solid "+T.bgElevated,padding:"10px 16px",display:"flex",alignItems:"center",gap:12,boxShadow:"0 -4px 20px rgba(0,0,0,0.3)"}}>
       <span style={{flex:1,fontSize:13,color:T.inkInverse,fontWeight:500}}>Add Steward to your home screen</span>
-      <button onClick={async()=>{deferredPrompt.prompt();setShowInstallPrompt(false);}} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"6px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>Add</button>
+      <button onClick={async()=>{deferredPrompt.prompt();setShowInstallPrompt(false);}} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"6px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>Add</button>
       <button onClick={()=>{setShowInstallPrompt(false);localStorage.setItem('installDismissed','true');}} style={{background:"transparent",border:"none",color:"rgba(240,237,230,0.7)",fontSize:18,cursor:"pointer",padding:"0 4px",lineHeight:1,flexShrink:0}}>×</button>
     </div>}
 

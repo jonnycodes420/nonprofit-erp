@@ -28,11 +28,11 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import TimeInput from "./inputs/TimeInput";   // FLOWS-5: a time as she types it
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit", boxSizing: "border-box" };
-const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer" };
+const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 600, color: T.ink, cursor: "pointer" };
 const btnDanger = { ...btnQuiet, color: T.ink, borderColor: T.ink };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.green, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left", fontFamily: "inherit" };
-const card = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14, padding: "16px 18px" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left", fontFamily: "inherit" };
+const card = { background: T.white, border: "1px solid " + T.hair, borderRadius: 14, padding: "16px 18px" };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 const lbl = { display: "block", fontSize: 12, fontWeight: 700, color: T.ink3, margin: "10px 0 4px" };
 const COLOUR_NAMES = { "#0d5c3a": "Emerald", "#c9a84c": "Brass", "#0f1a12": "Ink" };
@@ -105,8 +105,8 @@ export function ShiftFooter({ footer, defs, compact }) {
     <div data-testid="shift-footer" style={{ display: "flex", flexWrap: "wrap", gap: compact ? 8 : 14, fontSize: compact ? 11.5 : 12.5, color: T.ink3, marginTop: 6 }}>
       {items.map(([k, label, v]) => (
         <span key={k} data-foot={k} tabIndex={0} title={defs && defs[k]} aria-label={`${label}: ${v}. ${defs ? defs[k] : ""}`}
-          style={{ whiteSpace: "nowrap", color: k === "short" && footer.short > 0 ? T.gold700 : T.ink3, fontWeight: k === "short" && footer.short > 0 ? 800 : 500 }}>
-          {label} <strong style={{ color: k === "short" && footer.short > 0 ? T.gold700 : T.ink }}>{v}</strong>
+          style={{ whiteSpace: "nowrap", color: k === "short" && footer.short > 0 ? T.brassText : T.ink3, fontWeight: k === "short" && footer.short > 0 ? 800 : 500 }}>
+          {label} <strong style={{ color: k === "short" && footer.short > 0 ? T.brassText : T.ink }}>{v}</strong>
         </span>
       ))}
     </div>
@@ -117,7 +117,7 @@ function ShiftChip({ s, onOpen, selected, onSelect, compact, isReadOnly }) {
   const bar = s.color || T.green;
   return (
     <div data-testid="shift-chip" data-shift={s.id} data-short={s.footer.short > 0 ? "1" : "0"}
-      style={{ display: "flex", gap: 8, alignItems: "flex-start", background: T.white, border: "1px solid " + (s.footer.short > 0 ? T.gold : T.bg2),
+      style={{ display: "flex", gap: 8, alignItems: "flex-start", background: T.white, border: "1px solid " + (s.footer.short > 0 ? T.gold : T.hair),
                borderLeft: `4px solid ${bar}`, borderRadius: 10, padding: compact ? "6px 8px" : "9px 11px", minWidth: 0 }}>
       {!isReadOnly && onSelect && <input type="checkbox" aria-label={`Select ${s.name}, ${s.when}`} checked={!!selected} onChange={e => onSelect(s.id, e.target.checked)} style={{ marginTop: 3 }} />}
       <button onClick={() => onOpen(s)} style={{ ...btnLink, color: T.ink, fontWeight: 600, flex: 1, minWidth: 0, fontSize: compact ? 12 : 13 }}>
@@ -125,7 +125,7 @@ function ShiftChip({ s, onOpen, selected, onSelect, compact, isReadOnly }) {
         <div style={{ fontSize: 11.5, color: T.ink3, fontWeight: 500 }}>{t12(s.startTime)} to {t12(s.endTime)}{s.venue && !compact ? ` · ${s.venue}` : ""}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 3 }}>
           {!s.published && <span style={{ fontSize: 10.5, fontWeight: 800, color: T.ink3, border: "1px solid " + T.bg3, borderRadius: 999, padding: "0 6px" }}>Draft</span>}
-          {s.footer.short > 0 && <span data-testid="shift-short" style={{ fontSize: 10.5, fontWeight: 800, color: T.gold700, background: T.gold100, borderRadius: 999, padding: "0 6px" }}>{s.footer.short} short</span>}
+          {s.footer.short > 0 && <span data-testid="shift-short" style={{ fontSize: 10.5, fontWeight: 800, color: T.brassText, background: T.gold100, borderRadius: 999, padding: "0 6px" }}>{s.footer.short} short</span>}
           {s.conflicts > 0 && <span data-testid="shift-conflict" style={{ fontSize: 10.5, fontWeight: 800, color: T.ink, background: T.bg2, borderRadius: 999, padding: "0 6px" }}>{s.conflicts} {s.conflicts === 1 ? "conflict" : "conflicts"}</span>}
           {compact && <span style={{ fontSize: 10.5, color: T.ink3 }}>{s.footer.scheduled}{s.footer.needed != null ? ` of ${s.footer.needed}` : ""}</span>}
         </div>
@@ -199,7 +199,7 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
           <button key={k} data-testid={`sched-${k}`} onClick={() => openProblems(k)} title={def} aria-label={`${label}: ${v}. ${def}`}
             style={{ ...card, padding: "10px 14px", textAlign: "left", cursor: "pointer", fontFamily: "inherit", minWidth: 170 }}>
             <div style={eyebrow}>{label}</div>
-            <div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 800, color: v > 0 ? T.gold700 : T.ink }}>{v}</div>
+            <div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 800, color: v > 0 ? T.brassText : T.ink }}>{v}</div>
           </button>
         ))}
       </div>
@@ -208,7 +208,7 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
         <div role="tablist" aria-label="Calendar view" style={{ display: "flex", border: "1px solid " + T.bg3, borderRadius: 9, overflow: "hidden" }}>
           {VIEWS.map(v => (
             <button key={v.id} role="tab" aria-selected={view === v.id} data-testid={`sched-view-${v.id}`} onClick={() => { setView(v.id); if (v.id === "month") setAnchor(a => a.slice(0, 8) + "01"); }}
-              style={{ background: view === v.id ? T.ink : T.white, color: view === v.id ? T.white : T.ink, border: "none", padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{v.label}</button>
+              style={{ background: view === v.id ? T.inkFill : T.white, color: view === v.id ? T.onFill : T.ink, border: "none", padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{v.label}</button>
           ))}
         </div>
         <button style={btnQuiet} aria-label="Earlier" onClick={() => setAnchor(step(view, anchor, -1))}>‹</button>
@@ -235,8 +235,8 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
       {view === "week" && !narrow && (
         <div data-testid="sched-week" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: 8 }}>
           {Array.from({ length: 7 }, (_, i) => addDaysCivil(range.from, i)).map(d => (
-            <div key={d} style={{ background: d === data.today ? T.green100 : T.bg, borderRadius: 12, padding: 8, minHeight: 160, display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ fontSize: 11.5, fontWeight: 800, color: d === data.today ? T.green : T.ink3 }}>{shortDay(d)}</div>
+            <div key={d} style={{ background: d === data.today ? T.wash : T.bg, borderRadius: 12, padding: 8, minHeight: 160, display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: d === data.today ? T.greenText : T.ink3 }}>{shortDay(d)}</div>
               {(byDay.get(d) || []).map(s => chip(s, true))}
             </div>
           ))}
@@ -268,15 +268,15 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
               const short = list.some(s => s.footer.short > 0);
               return (
                 <button key={d} onClick={() => { setAnchor(d); setView("day"); }} aria-label={`${displayDate(d)}: ${list.length} ${list.length === 1 ? "shift" : "shifts"}${short ? ", short of people" : ""}`}
-                  style={{ minHeight: narrow ? 44 : 84, background: d === data.today ? T.green100 : inMonth ? T.white : T.bg, border: "1px solid " + (short ? T.gold : T.bg2), borderRadius: 8, padding: 4, textAlign: "left", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 2, overflow: "hidden" }}>
+                  style={{ minHeight: narrow ? 44 : 84, background: d === data.today ? T.wash : inMonth ? T.white : T.bg, border: "1px solid " + (short ? T.gold : T.hair), borderRadius: 8, padding: 4, textAlign: "left", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 2, overflow: "hidden" }}>
                   <span style={{ fontSize: 11, fontWeight: 700, color: inMonth ? T.ink : T.ink3 }}>{+d.slice(8, 10)}</span>
                   {!narrow && list.slice(0, 3).map(s => (
-                    <span key={s.id} style={{ fontSize: 10.5, color: T.ink, borderLeft: `3px solid ${s.color || T.green}`, paddingLeft: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <span key={s.id} style={{ fontSize: 10.5, color: T.ink, borderLeft: `3px solid ${s.color || T.greenLine}`, paddingLeft: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {t12(s.startTime)} {s.name}{s.footer.short > 0 ? ` · ${s.footer.short} short` : ""}
                     </span>
                   ))}
                   {!narrow && list.length > 3 && <span style={{ fontSize: 10.5, color: T.ink3 }}>and {list.length - 3} more</span>}
-                  {narrow && list.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: short ? T.gold700 : T.green }}>{list.length}</span>}
+                  {narrow && list.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: short ? T.brassText : T.greenText }}>{list.length}</span>}
                 </button>
               );
             })}
@@ -289,7 +289,7 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
           {shifts.length > 0 && (narrow ? (
             <div style={{ display: "flex", flexDirection: "column" }}>
               {shifts.map(s => (
-                <div key={s.id} style={{ padding: 12, borderTop: "1px solid " + T.bg2 }}>
+                <div key={s.id} style={{ padding: 12, borderTop: "1px solid " + T.hair }}>
                   {chip(s, false)}
                   <ShiftFooter footer={s.footer} defs={data.definitions} compact />
                 </div>
@@ -304,9 +304,9 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
               </tr></thead>
               <tbody>
                 {shifts.map(s => (
-                  <tr key={s.id} data-shift={s.id} style={{ borderTop: "1px solid " + T.bg2, background: s.footer.short > 0 ? T.gold50 : undefined }}>
+                  <tr key={s.id} data-shift={s.id} style={{ borderTop: "1px solid " + T.hair, background: s.footer.short > 0 ? T.gold50 : undefined }}>
                     {!isReadOnly && <td style={{ padding: "8px 12px" }}><input type="checkbox" aria-label={`Select ${s.name}`} checked={selected.has(s.id)} onChange={e => toggle(s.id, e.target.checked)} /></td>}
-                    <td style={{ padding: "8px", borderLeft: `3px solid ${s.color || T.green}` }}>
+                    <td style={{ padding: "8px", borderLeft: `3px solid ${s.color || T.greenLine}` }}>
                       <button style={{ ...btnLink, color: T.ink }} onClick={() => setOpen(s)}>{s.name}</button>
                       {!s.published && <span style={{ fontSize: 11, color: T.ink3 }}> · Draft</span>}
                       {s.conflicts > 0 && <span style={{ fontSize: 11, color: T.ink, fontWeight: 700 }}> · {s.conflicts} {s.conflicts === 1 ? "conflict" : "conflicts"}</span>}
@@ -315,7 +315,7 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
                     <td>{[s.venue, s.locationDetail].filter(Boolean).join(", ")}</td>
                     <td style={{ textAlign: "right", padding: "0 10px" }}>{s.footer.needed == null ? "No limit" : s.footer.needed}</td>
                     <td style={{ textAlign: "right", padding: "0 10px" }}>{s.footer.scheduled}</td>
-                    <td style={{ textAlign: "right", padding: "0 10px", color: s.footer.short > 0 ? T.gold700 : T.ink, fontWeight: s.footer.short > 0 ? 800 : 400 }}>{s.footer.short}</td>
+                    <td style={{ textAlign: "right", padding: "0 10px", color: s.footer.short > 0 ? T.brassText : T.ink, fontWeight: s.footer.short > 0 ? 800 : 400 }}>{s.footer.short}</td>
                     <td style={{ textAlign: "right", padding: "0 10px" }}>{s.footer.waitlisted}</td>
                     <td style={{ textAlign: "right", padding: "0 10px" }}>{s.footer.hours}</td>
                   </tr>
@@ -335,11 +335,11 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
           <div style={{ fontSize: 17, fontWeight: 800, color: T.ink }}>{problems.which === "short" ? "Shifts short this week" : conflictLabel}</div>
           <div style={{ fontSize: 12.5, color: T.ink3, margin: "4px 0 12px" }}>{problems.definitions[problems.which]}</div>
           {problems.which === "short" && (problems.short.length ? problems.short.map(s => (
-            <div key={s.id} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2, fontSize: 13 }}>
-              <strong>{s.name}</strong> · {s.when} · <span style={{ color: T.gold700, fontWeight: 800 }}>{s.short} short</span> ({s.scheduled} of {s.needed})
+            <div key={s.id} style={{ padding: "8px 0", borderTop: "1px solid " + T.hair, fontSize: 13 }}>
+              <strong>{s.name}</strong> · {s.when} · <span style={{ color: T.brassText, fontWeight: 800 }}>{s.short} short</span> ({s.scheduled} of {s.needed})
             </div>)) : <div style={{ fontSize: 13, color: T.ink3 }}>Every published shift this week has the people it needs.</div>)}
           {problems.which === "conflicts" && (problems.conflicts.length ? problems.conflicts.map((c, i) => (
-            <div key={i} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2, fontSize: 13 }}>
+            <div key={i} style={{ padding: "8px 0", borderTop: "1px solid " + T.hair, fontSize: 13 }}>
               <button style={btnLink} onClick={() => { setProblems(null); onOpenPerson && onOpenPerson({ id: c.personId, name: c.name }); }}>{c.name}</button> is on {c.a.name || "a shift"} ({c.a.when}) and {c.b.name || "another shift"} ({c.b.when}).
             </div>)) : <div style={{ fontSize: 13, color: T.ink3 }}>Nobody is on two shifts at once {thisWeek ? "this week" : "in these dates"}.</div>)}
         </Modal>
@@ -569,7 +569,7 @@ function ShiftDrawer({ shift, defs, isReadOnly, onClose, onChanged, onOpenPerson
   return (
     <Modal onClose={onClose} width={620} align="right" ariaLabel={`${shift.name}, ${shift.when}`}>
       <div data-testid="shift-drawer" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ borderLeft: `5px solid ${shift.color || T.green}`, paddingLeft: 10 }}>
+        <div style={{ borderLeft: `5px solid ${shift.color || T.greenLine}`, paddingLeft: 10 }}>
           <div style={{ fontSize: 18, fontWeight: 800, color: T.ink }}>{shift.name}</div>
           <div style={{ fontSize: 13, color: T.ink3 }}>{shift.when}{shift.venue ? ` · ${shift.venue}` : ""}{shift.locationDetail ? `, ${shift.locationDetail}` : ""}</div>
           <div style={{ fontSize: 12, color: T.ink3 }}>{shift.opportunityName} · {shift.published ? "Published" : "Draft: volunteers cannot see it"}</div>
@@ -592,16 +592,16 @@ function ShiftDrawer({ shift, defs, isReadOnly, onClose, onChanged, onOpenPerson
           <div key={g.id || "all"} data-role={g.name} style={{ ...card, padding: "12px 14px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{g.name}</div>
-              <div style={{ fontSize: 12, color: g.short > 0 ? T.gold700 : T.ink3, fontWeight: g.short > 0 ? 800 : 500 }}>
+              <div style={{ fontSize: 12, color: g.short > 0 ? T.brassText : T.ink3, fontWeight: g.short > 0 ? 800 : 500 }}>
                 {g.scheduled}{g.needed != null ? ` of ${g.needed}` : ""} scheduled{g.short > 0 ? ` · ${g.short} short` : ""}{g.waitlisted ? ` · ${g.waitlisted} on the waiting list` : ""}
               </div>
             </div>
             {!g.people.length && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>Nobody yet.</div>}
             {g.people.map(p => (
-              <div key={p.signupId} data-person={p.personId} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+              <div key={p.signupId} data-person={p.personId} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
                 <button style={{ ...btnLink, color: T.ink, fontWeight: 600 }} onClick={() => onOpenPerson && onOpenPerson({ id: p.personId, name: p.name })}>{p.name}</button>
                 {/* WHY-1 Part 8, kept by FLOWS-5's one dialog: the reminder says what happened to it. */}
-                {reminders && reminders[p.signupId] && reminders[p.signupId].state === "failed" && <span data-testid="vol-reminder-failed" style={{ fontSize: 12, color: T.gold700 }} title={reminders[p.signupId].reason}>Reminder not sent: {reminders[p.signupId].reason}</span>}
+                {reminders && reminders[p.signupId] && reminders[p.signupId].state === "failed" && <span data-testid="vol-reminder-failed" style={{ fontSize: 12, color: T.brassText }} title={reminders[p.signupId].reason}>Reminder not sent: {reminders[p.signupId].reason}</span>}
                 {reminders && reminders[p.signupId] && reminders[p.signupId].state === "sent" && <span style={{ fontSize: 12, color: T.ink3 }}>Reminder sent</span>}
                 <span style={{ fontSize: 12, color: T.ink3 }}>
                   {p.status === "waitlisted" ? `Waiting, number ${p.position}` : p.checkedInAt ? "Checked in" : p.status === "completed" ? "Done" : p.status === "no_show" ? "Did not come" : "Confirmed"}
@@ -681,23 +681,23 @@ export function RosterModeView({ isReadOnly, narrow }) {
       {picked && <div style={{ fontSize: 13, color: T.ink }}>Placing <strong>{picked.name}</strong>. Pick a role. <button style={btnLink} onClick={() => setPicked(null)}>Cancel</button></div>}
       {!data.shifts.length && <div style={{ ...card, fontSize: 13, color: T.ink3 }}>No shifts this week.</div>}
       {data.shifts.length > 0 && (
-        <div style={{ overflowX: "auto", border: "1px solid " + T.bg2, borderRadius: 12, background: T.white }}>
+        <div style={{ overflowX: "auto", border: "1px solid " + T.hair, borderRadius: 12, background: T.white }}>
           <table style={{ borderCollapse: "collapse", fontSize: 12.5, minWidth: Math.max(600, 180 + data.shifts.length * 150) }}>
             <thead>
               <tr>
                 <th style={{ position: "sticky", left: 0, background: T.white, textAlign: "left", padding: 8, minWidth: 160, zIndex: 1 }}>Volunteer</th>
                 {data.shifts.map(s => (
-                  <th key={s.id} style={{ padding: 8, verticalAlign: "top", borderLeft: "1px solid " + T.bg2, minWidth: 140, textAlign: "left" }}>
-                    <div style={{ borderLeft: `3px solid ${s.color || T.green}`, paddingLeft: 6 }}>
+                  <th key={s.id} style={{ padding: 8, verticalAlign: "top", borderLeft: "1px solid " + T.hair, minWidth: 140, textAlign: "left" }}>
+                    <div style={{ borderLeft: `3px solid ${s.color || T.greenLine}`, paddingLeft: 6 }}>
                       <div style={{ fontWeight: 800, color: T.ink }}>{s.name}</div>
                       <div style={{ fontWeight: 500, color: T.ink3 }}>{shortDay(s.date)} {t12(s.startTime)}</div>
-                      <div style={{ fontWeight: 700, color: s.footer.short > 0 ? T.gold700 : T.ink3 }}>{s.footer.scheduled}{s.footer.needed != null ? ` of ${s.footer.needed}` : ""}{s.footer.short > 0 ? ` · ${s.footer.short} short` : ""}</div>
+                      <div style={{ fontWeight: 700, color: s.footer.short > 0 ? T.brassText : T.ink3 }}>{s.footer.scheduled}{s.footer.needed != null ? ` of ${s.footer.needed}` : ""}{s.footer.short > 0 ? ` · ${s.footer.short} short` : ""}</div>
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
                       {(s.roles.length ? s.roles : [{ id: "", name: "Add here", short: s.footer.short, needed: s.footer.needed, scheduled: s.footer.scheduled }]).map(r => (
                         <button key={r.id || "x"} data-drop-role={r.name} onDragOver={e => e.preventDefault()} onDrop={drop(s, r.id)}
                           onClick={() => picked && place(picked, s, r.id)} disabled={isReadOnly}
-                          style={{ border: `1.5px dashed ${r.short > 0 ? T.gold : T.bg3}`, background: picked ? T.green100 : T.bg, borderRadius: 8, padding: "5px 6px", fontSize: 11.5, fontWeight: 700, color: T.ink, cursor: picked ? "pointer" : "default", textAlign: "left", fontFamily: "inherit" }}>
+                          style={{ border: `1.5px dashed ${r.short > 0 ? T.gold : T.bg3}`, background: picked ? T.wash : T.bg, borderRadius: 8, padding: "5px 6px", fontSize: 11.5, fontWeight: 700, color: T.ink, cursor: picked ? "pointer" : "default", textAlign: "left", fontFamily: "inherit" }}>
                           {r.name}{r.needed != null ? ` ${r.scheduled}/${r.needed}` : ""}
                         </button>))}
                     </div>
@@ -707,14 +707,14 @@ export function RosterModeView({ isReadOnly, narrow }) {
             </thead>
             <tbody>
               {people.slice(0, 200).map(p => (
-                <tr key={p.id} style={{ borderTop: "1px solid " + T.bg2 }}>
-                  <td style={{ position: "sticky", left: 0, background: picked && picked.id === p.id ? T.green100 : T.white, padding: "6px 8px" }}>
+                <tr key={p.id} style={{ borderTop: "1px solid " + T.hair }}>
+                  <td style={{ position: "sticky", left: 0, background: picked && picked.id === p.id ? T.wash : T.white, padding: "6px 8px" }}>
                     <button draggable={!isReadOnly} onDragStart={e => e.dataTransfer.setData("text/plain", p.id)} onClick={() => setPicked(p)}
                       aria-pressed={!!(picked && picked.id === p.id)} style={{ ...btnLink, color: T.ink, fontWeight: 600, cursor: isReadOnly ? "default" : "grab" }}>{p.name}</button>
                   </td>
                   {data.shifts.map(s => {
                     const at = placeOf.get(`${p.id}|${s.id}`);
-                    return <td key={s.id} style={{ padding: "6px 8px", borderLeft: "1px solid " + T.bg2, color: at ? T.ink : T.bg3, fontWeight: at ? 700 : 400 }}>{at || "·"}</td>;
+                    return <td key={s.id} style={{ padding: "6px 8px", borderLeft: "1px solid " + T.hair, color: at ? T.ink : T.bg3, fontWeight: at ? 700 : 400 }}>{at || "·"}</td>;
                   })}
                 </tr>
               ))}
@@ -770,7 +770,7 @@ export function ToSendView({ isReadOnly }) {
   const kinds = [...new Set(current.map(d => d.kindLabel))];
   const allPicked = current.length > 0 && current.every(d => sel.has(d.id));
   const draftRow = d => (
-    <div key={d.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 14px", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+    <div key={d.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 14px", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
       {!isReadOnly && <input type="checkbox" aria-label={`Send to ${d.name}`} checked={sel.has(d.id)} onChange={e => setSel(p => { const n = new Set(p); e.target.checked ? n.add(d.id) : n.delete(d.id); return n; })} />}
       <div style={{ flex: 1, minWidth: 180 }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{d.name}</div>

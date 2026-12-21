@@ -26,7 +26,7 @@ export function PortalWebsiteSnippet({ps}){
   const givingUrl=`${base}/giving#from=${ps.org_slug}`;
   const orgName=ps.display_name||"our organization";
   const linkHtml=`<a href="${givingUrl}">See your giving with ${orgName} receipts, recurring gifts, and history</a>`;
-  const buttonHtml=`<a href="${givingUrl}" style="display:inline-block;background:${T.ink};color:${T.inkInverse};padding:10px 22px;border-radius:8px;font-family:sans-serif;font-size:14px;font-weight:600;text-decoration:none;">Your giving account</a>`;
+  const buttonHtml=`<a href="${givingUrl}" style="display:inline-block;background:${T.inkFill};color:${T.inkInverse};padding:10px 22px;border-radius:8px;font-family:sans-serif;font-size:14px;font-weight:600;text-decoration:none;">Your giving account</a>`;
   const copy=async(label,text)=>{
     try{await navigator.clipboard.writeText(text);setCopied(label);setTimeout(()=>setCopied(""),2000);}
     catch{/* clipboard blocked — the text is selectable below */}
@@ -54,9 +54,9 @@ export function PortalWebsiteSnippet({ps}){
       <div style={{...lblCopy,marginTop:14}}>Preview</div>
       <div style={{background:T.white,border:"1px dashed "+T.bg3,borderRadius:8,padding:"14px 16px",margin:"6px 0 2px"}}>
         <div style={{marginBottom:10}}>
-          <a href={givingUrl} target="_blank" rel="noreferrer" style={{color:T.greenDk,fontSize:13}}>See your giving with {orgName} receipts, recurring gifts, and history</a>
+          <a href={givingUrl} target="_blank" rel="noreferrer" style={{color:T.greenText,fontSize:13}}>See your giving with {orgName} receipts, recurring gifts, and history</a>
         </div>
-        <a href={givingUrl} target="_blank" rel="noreferrer" style={{display:"inline-block",background:T.ink,color:T.bg,padding:"10px 22px",borderRadius:8,fontSize:14,fontWeight:600,textDecoration:"none"}}>Your giving account</a>
+        <a href={givingUrl} target="_blank" rel="noreferrer" style={{display:"inline-block",background:T.inkFill,color:T.inkInverse,padding:"10px 22px",borderRadius:8,fontSize:14,fontWeight:600,textDecoration:"none"}}>Your giving account</a>
       </div>
       <div style={{fontSize:12,color:T.ink3,marginTop:10,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
         <span>Your donor portal (this organization only):</span>

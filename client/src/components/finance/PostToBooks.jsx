@@ -12,7 +12,7 @@ import { RecordLink } from "../RecordLink";
 import { giftHref } from "../../lib/appUrls";
 import { displayDate } from "../../../../shared/displayDate";
 
-const btn = (primary, off) => ({ background: primary ? T.green : "transparent", color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
+const btn = (primary, off) => ({ background: primary ? T.green : "transparent", color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
   borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.5 : 1 });
 const SHOW = 12;
 const cell = { fontSize: 12.5, color: "inherit", padding: "5px 8px 5px 0", textAlign: "left", verticalAlign: "top" };
@@ -28,7 +28,7 @@ function DepositGifts({ got }) {
           <thead><tr style={{ color: T.ink3 }}>{["Donor", "Date", "Method", "Fund", "Amount"].map(h => <th key={h} style={{ ...cell, fontWeight: 700, fontSize: 11.5, textAlign: h === "Amount" ? "right" : "left" }}>{h}</th>)}</tr></thead>
           <tbody>
             {got.rows.map(r => (
-              <tr key={r.id} data-testid="post-group-gift" style={{ borderTop: "1px solid " + T.bg2 }}>
+              <tr key={r.id} data-testid="post-group-gift" style={{ borderTop: "1px solid " + T.hair }}>
                 <td style={cell}>{r.donorId ? <RecordLink to={giftHref(r.donorId, r.id)} data-record-link="gift" title="Open the gift">{r.donorName}</RecordLink> : r.donorName}</td>
                 <td style={cell}>{displayDate(r.date)}</td>
                 <td style={cell}>{r.method}</td>
@@ -97,13 +97,13 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
         {d.undatedSentence && <div style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>{d.undatedSentence}</div>}
         {d.groups.length > 0 && (
           <div style={{ marginTop: 12 }}>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, fontWeight: 700, color: T.ink, padding: "6px 0", borderBottom: "1px solid " + T.bg2 }}>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, fontWeight: 700, color: T.ink, padding: "6px 0", borderBottom: "1px solid " + T.hair }}>
               <input type="checkbox" data-testid="post-all" disabled={isReadOnly} checked={d.groups.length > 0 && chosen.length === d.groups.length} onChange={e => toggleAll(e.target.checked)} />
               Every deposit ({d.groups.length})
             </label>
             <div>{/* no inner scrollbar (smoke-walk §scroll): 12 deposits, then Show all */}
               {shown.map(g => (
-                <div key={g.key} data-testid="post-group" style={{ borderBottom: "1px solid " + T.bg2 }}>
+                <div key={g.key} data-testid="post-group" style={{ borderBottom: "1px solid " + T.hair }}>
                   {/* FIX-76 item 1: the row opens the deposit to its gifts; the checkbox is its own target */}
                   <div role="button" tabIndex={0} data-testid="post-group-open" aria-expanded={!!open[g.key]}
                     onClick={() => toggleOpen(g)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(g); } }}
@@ -141,7 +141,7 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
           <div style={{ marginTop: 14 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>Recent postings</div>
             {d.recent.map(b => (
-              <div key={b.id} data-testid="post-batch" style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 12.5, padding: "6px 0", borderBottom: "1px solid " + T.bg2 }}>
+              <div key={b.id} data-testid="post-batch" style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", fontSize: 12.5, padding: "6px 0", borderBottom: "1px solid " + T.hair }}>
                 <span style={{ color: b.undone ? T.ink3 : T.ink }}>{b.words || `${b.n.toLocaleString("en-US")} ${b.n === 1 ? "gift" : "gifts"}, ${fmtFull(b.amount)}`}{b.by ? `, by ${b.by}` : ""}</span>
                 {/* MONEY-2 item 1: one undo state (server/finance/postingState.js): an undone posting says so, with no button */}
                 {b.undone ? <span data-testid="post-undone" style={{ fontSize: 12, color: T.ink3 }}>{b.undoneWords}</span>

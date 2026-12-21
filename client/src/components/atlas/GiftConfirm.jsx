@@ -18,7 +18,7 @@ import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one mon
 import { amountsOk } from "../../lib/amountInput";
 
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 8, padding: "8px 14px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", minHeight: 36, fontFamily: "inherit" });
 const said = e => (e && (e.sentence || (e.body && e.body.sentence) || e.message)) || "That didn't go through.";
 

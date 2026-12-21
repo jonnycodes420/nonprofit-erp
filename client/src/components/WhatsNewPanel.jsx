@@ -23,7 +23,7 @@ export default function WhatsNewPanel({ hidden, onClose, onSeen }) {
         <div style={{fontSize:15,fontWeight:700,color:T.ink,margin:"4px 0"}}>{e.title}</div>
         <div style={{fontSize:13.5,color:T.ink2,lineHeight:1.55}}>{e.body}</div>
       </div>)}
-      <a href="/whats-new" target="_blank" rel="noreferrer" style={{fontSize:13,color:T.greenDk}}>The full list</a>
+      <a href="/whats-new" target="_blank" rel="noreferrer" style={{fontSize:13,color:T.greenText}}>The full list</a>
     </div>
   </div>;
 }

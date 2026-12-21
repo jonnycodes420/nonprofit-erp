@@ -23,12 +23,12 @@ import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.white : T.ink,
+  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const field = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "5px 8px",
   fontSize: 12.5, minWidth: 0, maxWidth: "100%", width: 230, fontFamily: "inherit", color: T.ink };
 const row = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "7px 0",
-  borderTop: "1px solid " + T.bg2, fontSize: 13 };
+  borderTop: "1px solid " + T.hair, fontSize: 13 };
 const said = e => e?.body?.sentence || e?.sentence || errorMessage(e, "That did not work.");
 const money = cents => "$" + (Math.round(Number(cents) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = at => { if (!at) return null; const d = new Date(at); return isNaN(d) ? null : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
@@ -98,7 +98,7 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
   const autoBlocked = !d.autoSync && d.mappingReady === false;
 
   return (
-    <div data-testid="xero-sync" style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid " + T.bg2 }}>
+    <div data-testid="xero-sync" style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid " + T.hair }}>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13.5, color: T.ink }}>{d.tenantName ? `The books: ${d.tenantName}` : "The books"}</strong>
         {can && <button type="button" id="xero-auto" data-testid="xero-auto" disabled={busy === "auto" || autoBlocked} onClick={toggleAuto}
@@ -112,9 +112,9 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
         {d.sent && d.sent.gifts > 0 ? ` ${d.sent.gifts} ${d.sent.gifts === 1 ? "gift has" : "gifts have"} been sent to Xero, ${money(d.sent.cents)} in all.` : " Nothing has been sent to Xero yet."}
         {d.lastSentAt ? ` Last sent ${when(d.lastSentAt)}.` : ""}
       </div>
-      {!d.tenantChosen && <div style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>
+      {!d.tenantChosen && <div style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>
         Steward does not know which Xero organization to use yet. Connect Xero again and choose it.</div>}
-      {d.lastError && <div data-testid="xero-last-error" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.lastError}</div>}
+      {d.lastError && <div data-testid="xero-last-error" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.lastError}</div>}
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{msg}</div>}
 
       {can && d.tenantChosen && <div style={{ marginTop: 12 }}>
@@ -123,7 +123,7 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
           <button type="button" data-testid="xero-read" disabled={busy === "read"} onClick={read} style={{ ...btn(false), marginLeft: "auto" }}>
             {busy === "read" ? "Reading" : seen ? "Read again" : "Read from Xero"}</button>
         </div>
-        <div data-testid="xero-read-sentence" style={{ fontSize: 12.5, color: seen && seen.ok === false ? T.gold700 : seen ? T.ink : T.ink3, lineHeight: 1.5, marginTop: 4 }}>
+        <div data-testid="xero-read-sentence" style={{ fontSize: 12.5, color: seen && seen.ok === false ? T.brassText : seen ? T.ink : T.ink3, lineHeight: 1.5, marginTop: 4 }}>
           {seen ? seen.sentence : "Reads the organization's name and its accounts, to show these are the right books and to fill the lists below. It sends nothing."}</div>
       </div>}
 
@@ -162,12 +162,12 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
         <div data-testid="xero-pending" title={d.pending && d.pending.definition} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>
           {d.pending && d.pending.count ? `${d.pending.count} ${d.pending.count === 1 ? "gift" : "gifts"}, ${money(d.pending.cents)}.` : "Nothing is waiting to send."}
         </div>
-        {d.pending && d.pending.undated && d.pending.undated.sentence && <div data-testid="xero-pending-undated" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.pending.undated.sentence}</div>}
+        {d.pending && d.pending.undated && d.pending.undated.sentence && <div data-testid="xero-pending-undated" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.pending.undated.sentence}</div>}
         {(d.pending && d.pending.rows || []).slice(0, 10).map(r => (
           <div key={r.giftId} style={row}>
             <span style={{ flex: "1 1 160px", minWidth: 0 }}>{r.donorName || "A donor"}</span>
             <span style={{ color: T.ink3 }}>{r.date}</span><span>{money(r.cents)}</span>
-            {r.problem && <span style={{ flex: "1 1 100%", fontSize: 12, color: T.gold700 }}>{r.problem}</span>}
+            {r.problem && <span style={{ flex: "1 1 100%", fontSize: 12, color: T.brassText }}>{r.problem}</span>}
           </div>))}
       </div>
       <LastChecks card={card} />

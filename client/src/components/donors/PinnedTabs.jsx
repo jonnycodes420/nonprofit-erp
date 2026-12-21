@@ -17,10 +17,10 @@ import { shownTags } from "../../lib/internalLabels";
 import { useLiveRev } from "../../lib/liveRead";
 
 const BUILT_IN = { all: "All", mine: "Mine", no_owner: "No owner" };
-const tab = on => ({ background: "none", border: "none", borderBottom: "2px solid " + (on ? T.greenDk : "transparent"), padding: "8px 2px", marginRight: 14,
+const tab = on => ({ background: "none", border: "none", borderBottom: "2px solid " + (on ? T.greenLine : "transparent"), padding: "8px 2px", marginRight: 14,
   fontSize: 13.5, fontWeight: on ? 800 : 600, color: on ? T.ink : T.ink2, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
 const small = { background: "none", border: "1px solid " + T.bg3, borderRadius: 6, padding: "0 5px", fontSize: 11, color: T.ink3, cursor: "pointer", fontFamily: "inherit", lineHeight: 1.6 };
-const chipSel = on => ({ appearance: "none", WebkitAppearance: "none", background: on ? T.ink : T.white, color: on ? T.white : T.ink2,
+const chipSel = on => ({ appearance: "none", WebkitAppearance: "none", background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink2,
   border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 99, padding: "5px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", maxWidth: 220 });
 
 const sameFilters = (a, b) => FILTER_KEYS.filter(k => k !== "savedView").every(k => String(a[k] || "") === String(b[k] || ""));
@@ -97,7 +97,7 @@ export function PinnedTabs({ userId, LF, setLF, views, activeViewId, viewEdited,
 
   return (
     <div data-testid="donor-pinned" style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
-      <div role="tablist" aria-label="Pinned views" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid " + T.bg2 }}>
+      <div role="tablist" aria-label="Pinned views" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", borderBottom: "1px solid " + T.hair }}>
         {tabs.map((t, i) => (
           <span key={t.key} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
             <button type="button" role="tab" aria-selected={activeKey === t.key} data-testid={`donor-tab-${t.view ? "view" : t.key}`} data-tab={t.key} onClick={() => open(t)} style={tab(activeKey === t.key)}>

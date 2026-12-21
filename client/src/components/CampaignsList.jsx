@@ -32,9 +32,9 @@ const listHref = () => tabHref("fundraising", { frSection: "campaigns" });
 // FIX-7 Part 5 — three states, and each one shows the two shares it compared.
 export const PACE_META = {
   met:      { label: "Goal reached",  color: T.gold,       bg: T.gold50 },
-  ahead:    { label: "Ahead",         color: T.greenDk,    bg: T.bg2 },
+  ahead:    { label: "Ahead",         color: T.greenText,    bg: T.bg2 },
   on_track: { label: "On pace",       color: T.ink,        bg: T.bg2 },
-  behind:   { label: "Behind pace",   color: T.gold700,    bg: T.gold100 },   // FIX-2 C: behind is brass, never red
+  behind:   { label: "Behind pace",   color: T.brassText,    bg: T.gold100 },   // FIX-2 C: behind is brass, never red
   // DEFINE-1: an ended goal short of its target shows its result, never a pace (shared/numbers/pace.js).
   ended:    { label: "Ended",         color: T.ink2,       bg: T.bg2 },
 };
@@ -56,9 +56,9 @@ export function daysLeftText(dl, words = null) {
 }
 
 export const CATEGORY_META = {
-  annual: { label: "Annual", color: T.greenMid },
-  project: { label: "Project", color: T.gold600 },
-  capital: { label: "Capital", color: T.greenDk },
+  annual: { label: "Annual", color: T.greenText },
+  project: { label: "Project", color: T.brassText },
+  capital: { label: "Capital", color: T.greenText },
 };
 
 // An overarching (umbrella) goal is a STRUCTURE, not a category.
@@ -106,7 +106,7 @@ function CampaignThermometer({ g, big }) {
         </span>
       </div>
       <div style={{ height: big ? 14 : 9, background: T.bg3, borderRadius: 99, overflow: "hidden" }}>
-        <div style={{ width: barWidth, height: "100%", borderRadius: 99, background: met ? T.gold500 : T.gold600 }} />
+        <div style={{ width: barWidth, height: "100%", borderRadius: 99, background: met ? T.gold500 : T.brassDeep }} />
       </div>
       {paceState && PACE_META[paceState] && (
         <div data-testid="pace-badge" style={{ marginTop: big ? 10 : 8, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: PACE_META[paceState].color, background: PACE_META[paceState].bg, borderRadius: 99, padding: "3px 11px", flexWrap: "wrap" }}>
@@ -171,7 +171,7 @@ export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roT
       <PagesDecision d={decision} isReadOnly={isReadOnly} onNavigate={onNavigate} onNew={onNew} onOpenCampaign={onOpenCampaign} />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", marginBottom: 16, gap: 12, flexWrap: "wrap" }}>
         <button onClick={onNew} disabled={isReadOnly} title={roTip}
-          style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", opacity: isReadOnly ? 0.5 : 1, whiteSpace: "nowrap" }}>+ New campaign</button>
+          style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", opacity: isReadOnly ? 0.5 : 1, whiteSpace: "nowrap" }}>+ New campaign</button>
       </div>
 
       {templates ? templates(tpl, loadTpl) : null}
@@ -196,7 +196,7 @@ export function CampaignsView({ goals, campaigns = [], decision, isReadOnly, roT
       {goals.length === 0 && started.length === 0 && campaigns.length > 0 && (
         <div data-testid="campaign-list-unread" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "18px 22px", fontSize: 13, color: T.ink2, lineHeight: 1.6 }}>
           <div style={{ fontWeight: 700, color: T.ink }}>{`Campaigns with a goal · ${campaigns.length}`}</div>
-          {campaigns.map(c => <div key={c.id}><button type="button" onClick={() => onOpenCampaign && onOpenCampaign(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{c.name}</button></div>)}
+          {campaigns.map(c => <div key={c.id}><button type="button" onClick={() => onOpenCampaign && onOpenCampaign(c.id)} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{c.name}</button></div>)}
           <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>Their totals did not load this time. Reload to see each thermometer.</div>
         </div>
       )}
@@ -249,7 +249,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly, pageBr
       </div>
       <CampaignThermometer g={g} />
       {over ? (
-        <div style={{ borderTop: "1px solid " + T.bg2, paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
           {children.map(c => {
             const cat = CATEGORY_META[c.goalCategory] || CATEGORY_META.project;
             const cs = c.sources || {};
@@ -273,7 +273,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly, pageBr
           })}
         </div>
       ) : (
-        <div style={{ fontSize: 12, color: T.ink3, borderTop: "1px solid " + T.bg2, paddingTop: 12 }}>
+        <div style={{ fontSize: 12, color: T.ink3, borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
           <CampaignFacts g={g} />
         </div>
       )}
@@ -286,7 +286,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly, pageBr
 // one a year earlier (Ask why), and its plan. Edit opens the same form.
 function CampaignPage({ g, id, allGoals, editBtn, isReadOnly, onBack, onOpenCampaign, planPanel, commitPanel }) {
   const back = (
-    <RecordLink to={listHref()} onOpen={onBack} data-testid="campaign-back" style={{ fontSize: 13, color: T.greenDk, fontWeight: 600 }}>← All campaigns</RecordLink>
+    <RecordLink to={listHref()} onOpen={onBack} data-testid="campaign-back" style={{ fontSize: 13, color: T.greenText, fontWeight: 600 }}>← All campaigns</RecordLink>
   );
   if (!g) {
     return (
@@ -316,7 +316,7 @@ function CampaignPage({ g, id, allGoals, editBtn, isReadOnly, onBack, onOpenCamp
             {g.lifecycle === "upcoming" ? "Upcoming" : g.lifecycle === "ended" ? "Ended" : "Active"}
             {g.startDate ? ` · ${displayDate(g.startDate)}` : ""}{g.endDate ? ` to ${displayDate(g.endDate)}` : ""}
             {g.lifecycle === "active" && daysLeftText(g.daysLeft, g.endsWords) ? ` · ${daysLeftText(g.daysLeft, g.endsWords)}` : ""}
-            {parent ? <> · part of <RecordLink to={campaignHref(parent.id)} onOpen={() => onOpenCampaign(parent.id)} style={{ color: T.greenDk }}>{parent.name}</RecordLink></> : null}
+            {parent ? <> · part of <RecordLink to={campaignHref(parent.id)} onOpen={() => onOpenCampaign(parent.id)} style={{ color: T.greenText }}>{parent.name}</RecordLink></> : null}
           </div>
         </div>
         {editBtn(g)}
@@ -353,7 +353,7 @@ function CampaignPage({ g, id, allGoals, editBtn, isReadOnly, onBack, onOpenCamp
         <div style={card}>
           <div style={h}>The goals it rolls up</div>
           {children.map(c => (
-            <div key={c.id} {...interactive(() => onOpenCampaign(c.id), { row: true, href: campaignHref(c.id), role: "link" })} style={{ padding: "10px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={c.id} {...interactive(() => onOpenCampaign(c.id), { row: true, href: campaignHref(c.id), role: "link" })} style={{ padding: "10px 0", borderTop: "1px solid " + T.hair }}>
               <RecordLink to={campaignHref(c.id)} onOpen={() => onOpenCampaign(c.id)} style={{ fontWeight: 600, color: T.ink }}>{c.name}</RecordLink>
               <div style={{ marginTop: 6 }}><CampaignThermometer g={c} /></div>
             </div>

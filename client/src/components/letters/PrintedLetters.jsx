@@ -19,11 +19,11 @@ import UploadWordLetter from "./UploadWordLetter";
 import SignatureField from "./SignatureField";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 
-const card = { background: T.white, border: `1px solid ${T.bg2}`, borderRadius: 12, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 };
+const card = { background: T.white, border: `1px solid ${T.hair}`, borderRadius: 12, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 };
 const h2 = { fontFamily: "var(--font-serif)", fontSize: 20, fontWeight: 700, color: T.ink, margin: 0 };
 const sub = { fontSize: 13, color: T.ink3, lineHeight: 1.5, margin: 0 };
 const input = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
-const primary = { background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
+const primary = { background: T.green, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
 const quiet = { background: "transparent", color: T.ink, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
 const money = v => "$" + (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PICK_KEY = "steward.letters.pick";
@@ -102,9 +102,9 @@ function GivingLetters({ isReadOnly, templates }) {
           {preview.letters.length > 0 && <div style={{ fontSize: 13, color: T.ink2 }} data-testid="letters-deductible">{preview.deductibleSentence}</div>}
           {preview.signer && <div style={{ fontSize: 12, color: T.ink3 }}>Signed by {preview.signer.name || "nobody yet"}{preview.signer.hasImage ? ", with a signature" : ", with no signature picture (add one below)"}.</div>}
           {preview.letters.length > 0 && (
-            <div style={{ border: `1px solid ${T.bg2}`, borderRadius: 8, maxHeight: 320, overflowY: "auto" }}>
+            <div style={{ border: `1px solid ${T.hair}`, borderRadius: 8, maxHeight: 320, overflowY: "auto" }}>
               {preview.letters.map(l => (
-                <div key={l.donorId} style={{ borderBottom: `1px solid ${T.bg2}`, padding: "8px 12px" }}>
+                <div key={l.donorId} style={{ borderBottom: `1px solid ${T.hair}`, padding: "8px 12px" }}>
                   <button type="button" onClick={() => setOpen(open === l.donorId ? null : l.donorId)} aria-expanded={open === l.donorId}
                     style={{ background: "none", border: "none", padding: 0, width: "100%", display: "flex", justifyContent: "space-between", gap: 12, cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: T.ink }}>
                     <span style={{ fontWeight: 600 }}>{l.name}</span>
@@ -124,14 +124,14 @@ function GivingLetters({ isReadOnly, templates }) {
               <span style={{ fontSize: 12, color: T.ink3 }}>Downloading sends nothing and marks nothing.</span>
             </div>)}
           {preview.letters.length > 0 && !isReadOnly && (
-            <div style={{ borderTop: `1px solid ${T.bg2}`, paddingTop: 10, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <div style={{ borderTop: `1px solid ${T.hair}`, paddingTop: 10, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
               <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 6, alignItems: "center" }}>
                 <input type="checkbox" checked={thankYou} onChange={e => setThankYou(e.target.checked)} data-testid="letters-thankyou" /> This letter was their thank-you
               </label>
               <button type="button" style={quiet} disabled={!!busy} onClick={mark} data-testid="letters-mark">{busy === "mark" ? "Marking…" : "Mark these as sent"}</button>
               <span style={{ fontSize: 12, color: T.ink3 }}>Records that a letter went to each person here, on each of their gifts. A tax letter is not a thank-you unless you tick the box.</span>
             </div>)}
-          {marked && <div role="status" style={{ fontSize: 13, color: T.greenDk || T.green, fontWeight: 600 }} data-testid="letters-marked">{marked.sentence}</div>}
+          {marked && <div role="status" style={{ fontSize: 13, color: T.greenText || T.greenText, fontWeight: 600 }} data-testid="letters-marked">{marked.sentence}</div>}
         </div>)}
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
     </section>
@@ -156,7 +156,7 @@ function Templates({ isReadOnly, templates, reload }) {
       {uploading && <UploadWordLetter onClose={() => setUploading(false)} onSaved={() => { setUploading(false); reload(); setMsg("Saved. Pick it above to print with it."); }} />}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {templates.map(t => (
-          <div key={t.id || "builtin"} style={{ display: "flex", gap: 12, justifyContent: "space-between", alignItems: "flex-start", padding: "10px 0", borderTop: `1px solid ${T.bg2}` }}>
+          <div key={t.id || "builtin"} style={{ display: "flex", gap: 12, justifyContent: "space-between", alignItems: "flex-start", padding: "10px 0", borderTop: `1px solid ${T.hair}` }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{t.name}{t.is_default ? <span style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}> · DEFAULT</span> : null}</div>
               <div style={{ fontSize: 12, color: T.ink3 }}>{t.from_word ? `From Word${t.source_name ? ` (${t.source_name})` : ""}` : t.builtIn ? "Steward's letter" : "Words only"}</div>

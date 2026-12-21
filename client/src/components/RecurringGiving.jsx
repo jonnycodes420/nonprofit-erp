@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { apiFetch } from "../api";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FRESH-3
-import { T, fmtFull, interactive, EmptyState, Modal } from "./shared";
+import { T, alpha, fmtFull, interactive, EmptyState, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { askSendPlan } from "./SendPlanDialog";   // SENDS-2: more than one person, the list first
 import { censusById } from "../../../shared/numberCensus.js";
@@ -34,16 +34,16 @@ const notified = (r, name) => (r && r.donorNotified === false
 // never blocked by read-only state — a donor asking to stop is honored.
 
 const STATUS_META = {
-  past_due: { label: "Past due", color: T.terra700, bg: T.terra100, border: T.terra200 },
-  pending: { label: "Pending donor action", color: T.gold700, bg: T.gold100, border: T.gold300 },
+  past_due: { label: "Past due", color: T.terraText, bg: T.terra100, border: T.terra200 },
+  pending: { label: "Pending donor action", color: T.brassText, bg: T.gold100, border: T.gold300 },
   paused: { label: "Paused", color: T.ink3, bg: T.bg2, border: T.bg3 },
-  active: { label: "Active", color: T.greenDk, bg: T.green100, border: T.green200 },
+  active: { label: "Active", color: T.greenText, bg: T.wash, border: T.bg3 },
   // NUMBERS-13 item 2: an offline plan 7+ days late is Past due (the same word and filter as a failed card); inside
   // the 7 days it is Waiting, and its sentence (the pill's title) says a person has that long to record the gift.
-  waiting: { label: "Waiting on a gift", color: T.gold700, bg: T.gold100, border: T.gold300 },
+  waiting: { label: "Waiting on a gift", color: T.brassText, bg: T.gold100, border: T.gold300 },
   canceled: { label: "Canceled", color: T.ink3, bg: T.bg2, border: T.bg3 },
   // MONEY-3 item 1: the first card payment was declined, so the plan never started and nothing is in Stripe.
-  declined: { label: "Card declined, never started", color: T.gold700, bg: T.gold100, border: T.gold300 },
+  declined: { label: "Card declined, never started", color: T.brassText, bg: T.gold100, border: T.gold300 },
 };
 
 // FIX-2 finding 10 — the one formatter, never a Date in some timezone.
@@ -105,13 +105,13 @@ function MovementSummary({ movement, listSentence }) {
         {listSentence && <div data-testid="rec-list-words" style={{ fontSize: 12, color: T.ink2, marginBottom: 2 }}>{listSentence}</div>}
         <div style={{ fontSize: 12, color: T.ink3 }}>
           {countLabel(movement.healthyCount + movement.atRiskCount + (movement.offlineCount || 0), "sustainer")}
-          {movement.atRiskCount ? <span style={{ color: T.terra700, fontWeight: 700 }}> · {movement.atRiskCount} at risk</span> : null}
+          {movement.atRiskCount ? <span style={{ color: T.terraText, fontWeight: 700 }}> · {movement.atRiskCount} at risk</span> : null}
           {/* (2026-09-11) The card that has not failed yet. Its own colour and
               its own clause, because it is the half still worth acting on —
               folding it into "at risk" would bury the preventable money in the
               lost money. */}
           {movement.expiringCount
-            ? <span style={{ color: T.gold600, fontWeight: 700 }}> · {countLabel(movement.expiringCount, "card")} expiring</span>
+            ? <span style={{ color: T.brassText, fontWeight: 700 }}> · {countLabel(movement.expiringCount, "card")} expiring</span>
             : null}
         </div>
       </div>
@@ -132,7 +132,7 @@ function MovementSummary({ movement, listSentence }) {
         {row("Canceled by donor", w.voluntaryChurn, "−", T.ink2)}
         <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${T.bg3}`, marginTop: 6, paddingTop: 6 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, color: T.ink }}>Net</span>
-          <span style={{ fontSize: 13, fontWeight: 800, color: net >= 0 ? T.greenDk : T.terracotta, fontVariantNumeric: "tabular-nums" }}>
+          <span style={{ fontSize: 13, fontWeight: 800, color: net >= 0 ? T.greenText : T.terraText, fontVariantNumeric: "tabular-nums" }}>
             {net >= 0 ? "+" : "−"}{fmtFull(Math.abs(net))}
           </span>
         </div>
@@ -198,7 +198,7 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
               <button key={it.key} role="menuitem" disabled={disabled}
                 title={disabled ? "Reactivate your subscription to make changes." : undefined}
                 onClick={() => { setOpen(false); onAction(it.key, sub); }}
-                style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderRadius: 7, padding: "8px 10px", fontSize: 12.5, fontWeight: 600, color: disabled ? T.ink3 : it.danger ? T.terra700 : T.ink2, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1 }}
+                style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderRadius: 7, padding: "8px 10px", fontSize: 12.5, fontWeight: 600, color: disabled ? T.ink3 : it.danger ? T.terraText : T.ink2, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1 }}
                 onMouseEnter={e => { if (!disabled) e.currentTarget.style.background = it.danger ? T.terra100 : T.green100; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}>
                 {it.label}
@@ -219,7 +219,7 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
 
 const inputStyle = { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: `1px solid ${T.bg3}`, fontSize: 13.5, color: T.ink, background: T.white };
 const labelStyle = { display: "block", fontSize: 11.5, fontWeight: 700, color: T.ink3, margin: "12px 0 5px" };
-const primaryBtnStyle = { background: T.gold500, border: "none", borderRadius: 10, padding: "11px 20px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" };
+const primaryBtnStyle = { background: T.gold500, border: "none", borderRadius: 10, padding: "11px 20px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer" };
 const quietBtnStyle = { background: "transparent", border: "none", padding: "11px 8px", color: T.ink3, fontSize: 13, fontWeight: 600, cursor: "pointer" };
 
 // ── The invitation modal: propose a change on an existing subscription, or a
@@ -290,7 +290,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
                 <div style={{ border: `1px solid ${T.bg3}`, borderRadius: 8, marginTop: 4, overflow: "hidden" }}>
                   {results.map(d => (
                     <button key={d.id} onClick={() => setDonor(d)}
-                      style={{ display: "block", width: "100%", textAlign: "left", background: T.bgCard, border: "none", borderBottom: `1px solid ${T.bg2}`, padding: "8px 12px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>
+                      style={{ display: "block", width: "100%", textAlign: "left", background: T.bgCard, border: "none", borderBottom: `1px solid ${T.hair}`, padding: "8px 12px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>
                       {d.name} <span style={{ color: T.ink3, fontSize: 12 }}>{d.email || "no email"}</span>
                     </button>
                   ))}
@@ -339,7 +339,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
           The donor updates their card securely on Stripe. Card details never touch Steward, or you.
         </p>
       )}
-      {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terra700, background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "8px 12px" }}>{err}</p>}
+      {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText, background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "8px 12px" }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
         <button onClick={onClose} style={quietBtnStyle}>Cancel</button>
         <button onClick={submit} disabled={busy} style={{ ...primaryBtnStyle, opacity: busy ? 0.6 : 1 }}>{busy ? "Sending…" : "Send to donor"}</button>
@@ -363,7 +363,7 @@ function PauseModal({ sub, onClose, onConfirm }) {
       </p>
       <label style={labelStyle}>Auto-resume date (optional)</label>
       <DateInput style={inputStyle} value={resumeAt} onChange={e => setResumeAt(e.target.value)} />
-      {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terra700 }}>{err}</p>}
+      {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
         <button onClick={onClose} style={quietBtnStyle}>Cancel</button>
         <button onClick={go} disabled={busy} style={{ ...primaryBtnStyle, opacity: busy ? 0.6 : 1 }}>{busy ? "Pausing…" : "Pause"}</button>
@@ -390,7 +390,7 @@ function FundModal({ sub, funds, onClose, onConfirm }) {
         <option value="">General, no designation</option>
         {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
-      {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terra700 }}>{err}</p>}
+      {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
         <button onClick={onClose} style={quietBtnStyle}>Cancel</button>
         <button onClick={go} disabled={busy} style={{ ...primaryBtnStyle, opacity: busy ? 0.6 : 1 }}>{busy ? "Saving…" : "Save designation"}</button>
@@ -407,8 +407,8 @@ function AtRiskQueue({ subs, isReadOnly, onAction }) {
   return (
     <div style={{ background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 12, padding: "16px 18px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
-        <span style={{ fontSize: 12, fontWeight: 800, color: T.terra700 }}>Needs recovery</span>
-        <span style={{ fontSize: 12, color: T.terra700 }}>{countLabel(subs.length, "failing card")} · {fmtFull(subs.reduce((s, x) => s + (x.interval === "year" ? (x.amount || 0) / 12 : (x.amount || 0)), 0))}/mo at risk</span>
+        <span style={{ fontSize: 12, fontWeight: 800, color: T.terraText }}>Needs recovery</span>
+        <span style={{ fontSize: 12, color: T.terraText }}>{countLabel(subs.length, "failing card")} · {fmtFull(subs.reduce((s, x) => s + (x.interval === "year" ? (x.amount || 0) / 12 : (x.amount || 0)), 0))}/mo at risk</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {subs.map(s => (
@@ -418,12 +418,12 @@ function AtRiskQueue({ subs, isReadOnly, onAction }) {
               {s.donorName}
             </button>
             <span style={{ fontSize: 12.5, color: T.ink3 }}>{money(s.amount)}{per(s.interval)}</span>
-            <span style={{ fontSize: 12, color: T.terra700 }}>
+            <span style={{ fontSize: 12, color: T.terraText }}>
               failed {s.lastFailedAt ? fmtDate(s.lastFailedAt) : "recently"}{s.failureCount > 1 ? ` · ${s.failureCount} attempts` : ""} · recovery step {Math.min((s.dunningStep ?? 0) + 1, 4)} of 4
             </span>
             <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
               <button onClick={() => onAction("cardlink", s)}
-                style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" }}>
+                style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>
                 Send card-update link
               </button>
               <ActionsMenu sub={s} isReadOnly={isReadOnly} onAction={onAction} />
@@ -475,7 +475,7 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
     setBusy(false);
   };
   const row = (u) => (
-    <div key={u.donorId} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderTop: `1px solid ${T.bg2}` }}>
+    <div key={u.donorId} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderTop: `1px solid ${T.hair}` }}>
       {!isReadOnly && !providerDunning && u.email && !u.reconnectedAt && (
         <input type="checkbox" checked={sel.has(u.donorId)} onChange={() => toggle(u.donorId)} style={{ width: 15, height: 15, cursor: "pointer" }} />
       )}
@@ -484,13 +484,13 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
         <span style={{ fontSize: 12, color: T.ink3, marginLeft: 8 }}>{u.reason}</span>
       </div>
       {u.sentAt && !u.reconnectedAt && <span style={{ fontSize: 11, color: T.ink3, whiteSpace: "nowrap" }}>link sent</span>}
-      {u.reconnectedAt && <span style={{ fontSize: 11, fontWeight: 700, color: T.greenDk, whiteSpace: "nowrap" }}>reconnected ✓</span>}
-      {!u.email && <span style={{ fontSize: 11, color: T.terra700, whiteSpace: "nowrap" }}>no email on file</span>}
+      {u.reconnectedAt && <span style={{ fontSize: 11, fontWeight: 700, color: T.greenText, whiteSpace: "nowrap" }}>reconnected ✓</span>}
+      {!u.email && <span style={{ fontSize: 11, color: T.terraText, whiteSpace: "nowrap" }}>no email on file</span>}
     </div>
   );
   return (
-    <div style={{ background: T.bgCard, border: `1px solid ${counts.stopped ? T.gold500 + "66" : T.bg3}`, borderRadius: 12, padding: "14px 14px 6px" }}>
-      {toast && <div style={{ fontSize: 12, color: T.greenDk, padding: "0 10px 8px" }}>{toast}</div>}
+    <div style={{ background: T.bgCard, border: `1px solid ${counts.stopped ? alpha(T.gold500, "66") : T.bg3}`, borderRadius: 12, padding: "14px 14px 6px" }}>
+      {toast && <div style={{ fontSize: 12, color: T.greenText, padding: "0 10px 8px" }}>{toast}</div>}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "0 10px 8px", flexWrap: "wrap" }}>
         <div>
           {/* BUILD-83 Part 5.1 — THREE FACTS, NOT THREE BUCKETS. Giving and
@@ -499,7 +499,7 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
               own sheet says 440 are giving and which Steward had detected. */}
           <div style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>Sustainers from your file</div>
           <div style={{ fontSize: 13, color: T.ink2, marginTop: 3 }}>
-            <strong style={{ color: T.ink }}>{(counts.fromFile != null ? counts.fromFile : counts.unlinked)}</strong> {plural(counts.fromFile != null ? counts.fromFile : counts.unlinked, "sustainer")} from your file · <strong style={{ color: T.ink }}>{counts.givingFromFile != null ? counts.givingFromFile : counts.activeLinked}</strong> giving · <strong style={{ color: counts.stopped ? (T.terra700) : T.ink }}>{counts.stopped}</strong> stopped · <strong style={{ color: T.ink }}>{counts.connectedFromFile || "none"}</strong>{counts.connectedFromFile ? " connected to a payment method here" : " connected to a payment method here yet"}
+            <strong style={{ color: T.ink }}>{(counts.fromFile != null ? counts.fromFile : counts.unlinked)}</strong> {plural(counts.fromFile != null ? counts.fromFile : counts.unlinked, "sustainer")} from your file · <strong style={{ color: T.ink }}>{counts.givingFromFile != null ? counts.givingFromFile : counts.activeLinked}</strong> giving · <strong style={{ color: counts.stopped ? (T.terraText) : T.ink }}>{counts.stopped}</strong> stopped · <strong style={{ color: T.ink }}>{counts.connectedFromFile || "none"}</strong>{counts.connectedFromFile ? " connected to a payment method here" : " connected to a payment method here yet"}
           </div>
           {stats.sent > 0 && (
             <div style={{ fontSize: 12, color: T.ink3, marginTop: 3 }}>
@@ -530,7 +530,7 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
         )}
       </div>
       {stopped.map(row)}
-      {giving.length > 0 && <div style={{ fontSize: 11, color: T.ink3, padding: "8px 10px 6px", borderTop: `1px solid ${T.bg2}` }}>{countLabel(giving.length, "more imported sustainer")} still gave recently, reconnect them before their card would have renewed.</div>}
+      {giving.length > 0 && <div style={{ fontSize: 11, color: T.ink3, padding: "8px 10px 6px", borderTop: `1px solid ${T.hair}` }}>{countLabel(giving.length, "more imported sustainer")} still gave recently, reconnect them before their card would have renewed.</div>}
       {giving.map(row)}
     </div>
   );
@@ -578,7 +578,7 @@ function RecoveryPanel({ onNavigate }) {
 
   const row = (children, k) => (
     <div key={k} style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap",
-                          padding: "6px 0", borderTop: `1px solid ${T.bg2}`, fontSize: 13 }}>
+                          padding: "6px 0", borderTop: `1px solid ${T.hair}`, fontSize: 13 }}>
       {children}
     </div>
   );
@@ -766,7 +766,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       <MailTypeSwitches keys={["card_failed", "card_expiring", "recurring_change", "recovered_thankyou"]} from="monthly_giving" />
       <UnlinkedSustainers isReadOnly={isReadOnly} onNavigate={onNavigate} />
       {toast && (
-        <div role="status" style={{ position: "fixed", bottom: 24, right: 24, zIndex: 400, background: T.ink, color: T.inkInverse, borderRadius: 10, padding: "12px 18px", fontSize: 13, boxShadow: T.shadowLg }}>{toast}</div>
+        <div role="status" style={{ position: "fixed", bottom: 24, right: 24, zIndex: 400, background: T.inkFill, color: T.inkInverse, borderRadius: 10, padding: "12px 18px", fontSize: 13, boxShadow: T.shadowLg }}>{toast}</div>
       )}
 
       <MovementSummary movement={movement} listSentence={roster?.listSentence} />
@@ -778,7 +778,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
 
       {invitations.length > 0 && (
         <div style={{ background: T.gold50, border: `1px solid ${T.gold300}`, borderRadius: 12, padding: "14px 18px" }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: T.gold700, marginBottom: 8 }}>Invitations awaiting the donor</div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: T.brassText, marginBottom: 8 }}>Invitations awaiting the donor</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
             {invitations.map(inv => (
               <div key={inv.id} style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13, flexWrap: "wrap" }}>
@@ -838,7 +838,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
             </thead>
             <tbody>
               {filtered.map(s => (
-                <tr key={s.id} style={{ borderBottom: `1px solid ${T.bg2}`, background: s.displayStatus === "past_due" ? T.terra100 : "transparent" }}>
+                <tr key={s.id} style={{ borderBottom: `1px solid ${T.hair}`, background: s.displayStatus === "past_due" ? T.terra100 : "transparent" }}>
                   <td style={{ padding: "10px 10px" }}>
                     <button onClick={() => doAction("donor", s)}
                       style={{ background: "transparent", border: "none", padding: 0, fontSize: 13.5, fontWeight: 700, color: T.ink, cursor: "pointer", textAlign: "left" }}>
@@ -920,7 +920,7 @@ export function DashboardRecurring({ onNavigate }) {
     <div key={(item.subId || item.id) + (item.date || "")} {...interactive(() => onNavigate("donors", { selectDonorId: item.donorId }), { label: `Open ${item.donorName}` })}
       style={{ display: "flex", alignItems: "baseline", gap: 10, padding: "7px 10px", borderRadius: 8 }}>
       <DonorLink id={item.donorId} onOpen={() => onNavigate("donors", { selectDonorId: item.donorId })} style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{item.donorName}</DonorLink>
-      <span style={{ fontSize: 12, color: danger ? T.terra700 : T.ink3 }}>{detail}</span>
+      <span style={{ fontSize: 12, color: danger ? T.terraText : T.ink3 }}>{detail}</span>
     </div>
   );
 
@@ -945,7 +945,7 @@ export function DashboardRecurring({ onNavigate }) {
         <div data-testid="rec-stopped-banner" style={{ background: T.gold100, border: `1px solid ${T.gold300}`, borderRadius: 12, padding: "14px 18px", fontSize: 13.5, color: T.ink, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <span><strong>{stoppedFromFile}</strong> monthly donors stopped. Send reconnect links.</span>
           <button onClick={() => onNavigate("fundraising", { frSection: "recurring" })}
-            style={{ background: T.gold500, border: "none", borderRadius: 9, padding: "8px 14px", color: T.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Open Recurring Giving →</button>
+            style={{ background: T.gold500, border: "none", borderRadius: 9, padding: "8px 14px", color: T.onBrass, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Open Recurring Giving →</button>
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 12 }} className="dash-rec-grid">
@@ -964,7 +964,7 @@ export function DashboardRecurring({ onNavigate }) {
       </div>
       <div>
         <button onClick={() => onNavigate("fundraising", { frSection: "recurring" })}
-          style={{ background: T.gold500, border: "none", borderRadius: 10, padding: "11px 20px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+          style={{ background: T.gold500, border: "none", borderRadius: 10, padding: "11px 20px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
           Open Recurring Giving
         </button>
       </div>

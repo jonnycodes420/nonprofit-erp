@@ -30,7 +30,7 @@ export function NavAddList({ groups, labelOf, onAdd, testId = "nav-add-list", em
                 {NAV_PURPOSE[it.id] && <span style={{ display: "block", fontSize: 12, color: T.ink3, lineHeight: 1.45 }}>{NAV_PURPOSE[it.id]}</span>}
               </span>
               <button type="button" data-nav-add={it.id} aria-label={`Add ${name} to the sidebar`} onClick={() => onAdd(it.id)}
-                style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "6px 14px", color: T.white,
+                style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "6px 14px", color: T.onFill,
                          fontSize: 12.5, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>
                 Add
               </button>

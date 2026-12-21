@@ -37,7 +37,7 @@ function spotsLine(s) {
 
 function Switch({ on, onChange, label, testid, disabled }) {
   return (
-    <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 13, color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg2, cursor: disabled ? "default" : "pointer" }}>
+    <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontSize: 13, color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.hair, cursor: disabled ? "default" : "pointer" }}>
       <span>{label}</span>
       <button type="button" role="switch" aria-checked={on ? "true" : "false"} data-testid={testid} disabled={disabled} title={disabled ? "Saving the last change" : undefined} onClick={() => onChange(!on)}
         style={{ width: 38, height: 22, borderRadius: 99, border: "none", padding: 2, background: on ? T.green : T.bg3, cursor: "inherit", flex: "none", display: "flex", justifyContent: on ? "flex-end" : "flex-start" }}>
@@ -81,7 +81,7 @@ function Settings({ s, onSaved }) {
       {s.repeats && <div style={{ fontSize: 12, color: T.ink3, marginTop: 8, lineHeight: 1.5 }}>This changes this {s.weekday} only. The shift repeats {s.repeats.toLowerCase()}; each week is its own shift in Volunteers.</div>}
       {dirty && (
         <button type="button" disabled={busy} data-testid="shift-save" onClick={() => save({ date: f.date, startTime: f.startTime, endTime: f.endTime, capacity: f.capacity === "" ? null : Number(f.capacity), minAge: f.minAge === "" ? null : Number(f.minAge) })}
-          style={{ marginTop: 10, background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
+          style={{ marginTop: 10, background: T.green, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
           {busy ? "Saving…" : "Save shift"}
         </button>)}
       <div style={{ marginTop: 10 }}>
@@ -128,7 +128,7 @@ function AddShift({ opportunities, onSaved, onClose }) {
       {say && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8 }}>{say}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button type="button" disabled={busy || !f.date} title={f.date ? undefined : "Pick the day first"} onClick={add} data-testid="shift-add-save"
-          style={{ background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", opacity: f.date ? 1 : 0.6 }}>{busy ? "Adding…" : "Add shift"}</button>
+          style={{ background: T.green, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", opacity: f.date ? 1 : 0.6 }}>{busy ? "Adding…" : "Add shift"}</button>
         <button type="button" onClick={onClose} style={{ background: "transparent", color: T.ink2, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, cursor: "pointer" }}>Cancel</button>
       </div>
     </div>
@@ -144,17 +144,17 @@ export default function ShiftsPane({ pageId, shifts = [], opportunities = [], on
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
         <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: T.ink3 }}>Shifts on this page</div>
         <button type="button" data-testid="shift-add" onClick={() => { setAdding(a => !a); setPick(null); }}
-          style={{ background: "transparent", border: "none", color: T.green, fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 0 }}>+ Add shift</button>
+          style={{ background: "transparent", border: "none", color: T.greenText, fontWeight: 700, fontSize: 13, cursor: "pointer", padding: 0 }}>+ Add shift</button>
       </div>
       {adding && <AddShift opportunities={opportunities} onSaved={onChanged} onClose={() => setAdding(false)} />}
       {!shifts.length && !adding && <div style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>No upcoming shifts. Add one and it shows on the page.</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {shifts.map(s => (
           <button type="button" key={s.slotId} data-testid="shift-card" data-slot={s.slotId} onClick={() => { setPick(p => (p === s.slotId ? null : s.slotId)); setAdding(false); }}
-            style={{ ...box, textAlign: "left", padding: "10px 12px", cursor: "pointer", borderColor: pick === s.slotId ? T.green : T.bg3, boxShadow: pick === s.slotId ? "0 0 0 1px " + T.green + " inset" : "none" }}>
+            style={{ ...box, textAlign: "left", padding: "10px 12px", cursor: "pointer", borderColor: pick === s.slotId ? T.greenLine : T.bg3, boxShadow: pick === s.slotId ? "0 0 0 1px " + T.greenLine + " inset" : "none" }}>
             <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{s.oppName}</div>
             <div style={{ fontSize: 12.5, color: T.ink2, marginTop: 2 }}>{s.label}{s.repeats ? " · repeats weekly" : ""}</div>
-            <div style={{ fontSize: 12.5, marginTop: 2, color: s.full ? T.gold700 : T.ink3, fontWeight: s.full ? 700 : 400 }} data-testid="shift-card-spots">{s.full ? "Full" : spotsLine(s)}</div>
+            <div style={{ fontSize: 12.5, marginTop: 2, color: s.full ? T.brassText : T.ink3, fontWeight: s.full ? 700 : 400 }} data-testid="shift-card-spots">{s.full ? "Full" : spotsLine(s)}</div>
           </button>
         ))}
       </div>

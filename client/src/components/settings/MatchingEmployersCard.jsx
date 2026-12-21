@@ -62,13 +62,13 @@ export function MatchingEmployersCard({isAdmin,isReadOnly}){
       ):(
         <ul className="me-list" style={{margin:"0 0 14px",padding:0,listStyle:"none"}}>
           {rows.map(r=>(
-            <li key={r.id} style={{display:"flex",gap:10,alignItems:"baseline",padding:"8px 0",borderTop:"1px solid "+T.bg2}}>
+            <li key={r.id} style={{display:"flex",gap:10,alignItems:"baseline",padding:"8px 0",borderTop:"1px solid "+T.hair}}>
               <span style={{flex:1}}>
                 <span style={{fontSize:13,fontWeight:600,color:T.ink}}>{r.name}</span>
                 {r.ratio&&<span style={{fontSize:12,color:T.ink3}}> &middot; matches {r.ratio}</span>}
                 {r.form_url
                   ?<a href={r.form_url} target="_blank" rel="noopener noreferrer"
-                      style={{display:"block",fontSize:12,color:T.greenDk,wordBreak:"break-all"}}>{r.form_url}</a>
+                      style={{display:"block",fontSize:12,color:T.greenText,wordBreak:"break-all"}}>{r.form_url}</a>
                   :<span style={{display:"block",fontSize:12,color:T.gold}}>No form link, so a donor gets the name only.</span>}
               </span>
               {isAdmin&&!isReadOnly&&(
@@ -81,7 +81,7 @@ export function MatchingEmployersCard({isAdmin,isReadOnly}){
         </ul>
       )}
       {isAdmin&&!isReadOnly&&(
-        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",borderTop:"1px solid "+T.bg2,paddingTop:14}}>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",borderTop:"1px solid "+T.hair,paddingTop:14}}>
           <input className="me-name" placeholder="Employer" value={form.name}
             onChange={e=>setForm({...form,name:e.target.value})} style={{...inp,minWidth:180}}/>
           <input className="me-url" placeholder="https://their-matching-form" value={form.formUrl}
@@ -89,7 +89,7 @@ export function MatchingEmployersCard({isAdmin,isReadOnly}){
           <input className="me-ratio" placeholder="1:1" value={form.ratio}
             onChange={e=>setForm({...form,ratio:e.target.value})} style={{...inp,width:70}}/>
           <button onClick={add} disabled={busy||!form.name.trim()}
-            style={{background:T.greenDk||T.ink,color:T.white,border:"none",borderRadius:8,
+            style={{background:T.greenDk||T.inkFill,color:T.onFill,border:"none",borderRadius:8,
                     padding:"9px 16px",fontSize:13,fontWeight:700,
                     cursor:(busy||!form.name.trim())?"default":"pointer",opacity:form.name.trim()?1:0.5}}>
             Add

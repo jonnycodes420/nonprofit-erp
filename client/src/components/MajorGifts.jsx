@@ -30,11 +30,11 @@ import { amountsOk } from "../lib/amountInput";
 
 const STAGE_TINT = {
   identified:  { bg: T.bg2, fg: T.ink2 },
-  cultivating: { bg: T.gold100, fg: T.gold700 },
-  asked:       { bg: T.gold100, fg: T.gold700 },
-  committed:   { bg: T.green100, fg: T.greenDk },
-  declined:    { bg: T.terra100, fg: T.terra700 },
-  stewarding:  { bg: T.green100, fg: T.greenDk },
+  cultivating: { bg: T.gold100, fg: T.brassText },
+  asked:       { bg: T.gold100, fg: T.brassText },
+  committed:   { bg: T.wash, fg: T.greenText },
+  declined:    { bg: T.terra100, fg: T.terraText },
+  stewarding:  { bg: T.wash, fg: T.greenText },
 };
 
 function StageChip({ stage, label }) {
@@ -115,11 +115,11 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
     <Modal onClose={onClose} title={existing ? "Edit this proposal" : `New proposal${donorName ? ": " + donorName : ""}`} width={560}
       footer={
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <span style={{ fontSize: 11, color: T.terra700 }}>{err}</span>
+          <span style={{ fontSize: 11, color: T.terraText }}>{err}</span>
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={onClose} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "9px 16px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>Cancel</button>
             <button onClick={save} disabled={saving}
-              style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 18px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: saving ? "wait" : "pointer" }}>
+              style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 18px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: saving ? "wait" : "pointer" }}>
               {saving ? "Saving…" : existing ? "Save" : "Create proposal"}
             </button>
           </div>
@@ -203,11 +203,11 @@ function MoveModal({ open, onClose, onSaved, meta, proposal, initialStage = null
     <Modal onClose={onClose} title={`Move: ${proposal.purpose || "proposal"}`} width={500}
       footer={
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <span style={{ fontSize: 11, color: T.terra700 }}>{err}</span>
+          <span style={{ fontSize: 11, color: T.terraText }}>{err}</span>
           <div style={{ display: "flex", gap: 8 }}>
             <button onClick={onClose} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "9px 16px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>Cancel</button>
             <button onClick={save} disabled={saving || (declining && !reason)}
-              style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 18px", fontSize: 13, fontWeight: 700, color: T.ink,
+              style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 18px", fontSize: 13, fontWeight: 700, color: T.onBrass,
                        cursor: (saving || (declining && !reason)) ? "not-allowed" : "pointer", opacity: (declining && !reason) ? 0.5 : 1 }}>
               {saving ? "Saving…" : "Save the move"}
             </button>
@@ -276,7 +276,7 @@ function ProposalRow({ p, onMove, onEdit, isReadOnly, showDonor, onDelete = null
         {!isReadOnly && (
           <>
             <button onClick={() => onMove(p)} title="Move this proposal"
-              style={{ background: T.gold, border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, color: T.ink, cursor: "pointer" }}>Move</button>
+              style={{ background: T.gold, border: "none", borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>Move</button>
             <button onClick={() => onEdit(p)} title="Edit this proposal"
               style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 8, padding: "5px 8px", fontSize: 11, color: T.ink2, cursor: "pointer" }}>Edit</button>
             {/* FIX-14 Part 3 — on the profile's "The ask": Delete (with Undo) and Edited. */}
@@ -455,7 +455,7 @@ export function ProposalsPanel({ donorId, donorName, isReadOnly, canWrite, onOpe
         <div style={{ fontSize: 10, fontWeight: 700, color: T.ink3 }}>{title}</div>
         {canWrite && !isReadOnly && (
           <button onClick={() => setAdding(true)}
-            style={{ background: T.gold, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" }}>{addLabel}</button>
+            style={{ background: T.gold, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>{addLabel}</button>
         )}
       </div>
       {children}
@@ -560,7 +560,7 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
         )}
         <span style={{ fontSize: 13, color: T.ink2 }}>{d.officer.name} · {d.fiscalLabel}</span>
         {d.downgraded && <span style={{ fontSize: 11, color: T.ink3 }}>Showing your own portfolio.</span>}
-        {err && <span style={{ fontSize: 11, color: T.terra700 }}>{err}</span>}
+        {err && <span style={{ fontSize: 11, color: T.terraText }}>{err}</span>}
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12, marginBottom: 18 }}>
@@ -580,7 +580,7 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
                 <input style={{ ...inp, marginLeft: 8 }} value={tVal} onChange={e => setTVal(e.target.value)} placeholder="e.g. 150,000" /></label>
               <label style={{ fontSize: 12, color: T.ink2 }}>Count cap
                 <input style={{ ...inp, marginLeft: 8, width: 90 }} value={cVal} onChange={e => setCVal(e.target.value)} placeholder="e.g. 120" /></label>
-              <button onClick={saveTarget} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer" }}>Save</button>
+              <button onClick={saveTarget} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>Save</button>
               <button onClick={() => setEditing(false)} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>Cancel</button>
               <span style={{ fontSize: 11, color: T.ink3 }}>Leave either blank to say you have not decided.</span>
             </div>
@@ -615,12 +615,12 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
                 {p.openAskCents ? fmtFull(p.openAskAmount) : "Not set"}
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 12, color: p.quiet ? T.gold700 : T.ink2, fontWeight: p.quiet ? 700 : 400 }}>{p.contactPhrase}</div>
+                <div style={{ fontSize: 12, color: p.quiet ? T.brassText : T.ink2, fontWeight: p.quiet ? 700 : 400 }}>{p.contactPhrase}</div>
                 {p.lastConversation && <div style={{ fontSize: 11, color: T.ink3, overflowWrap: "anywhere" }}>{p.lastConversation.note}</div>}
               </div>
               <div style={{ fontSize: 12, color: T.ink2, minWidth: 0, overflowWrap: "anywhere" }}>
                 {p.nextStep ? <>{p.nextStep.label}{p.nextStep.due ? (p.nextStep.overdue
-                  ? <span data-testid="mg-next-overdue" style={{ color: T.gold700, fontWeight: 700 }}> · overdue, due {niceDate(p.nextStep.due)}</span>
+                  ? <span data-testid="mg-next-overdue" style={{ color: T.brassText, fontWeight: 700 }}> · overdue, due {niceDate(p.nextStep.due)}</span>
                   : ` · due ${niceDate(p.nextStep.due)}`) : ""}</> : <span style={{ color: T.ink3 }}>No open step</span>}
               </div>
             </div>
@@ -643,7 +643,7 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
                   <div style={{ textAlign: "right" }}>
                     {!isReadOnly && isAdmin && (
                       <button onClick={() => assignTo(p.donorId)}
-                        style={{ background: T.gold, border: "none", borderRadius: 8, padding: "5px 12px", fontSize: 11, fontWeight: 700, color: T.ink, cursor: "pointer" }}>
+                        style={{ background: T.gold, border: "none", borderRadius: 8, padding: "5px 12px", fontSize: 11, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>
                         {`Assign to ${d.officer.name.split(" ")[0]}`}
                       </button>
                     )}
@@ -665,8 +665,8 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
 // difference between a plan and a sequence.
 const PLAN_STEP_TINT = {
   pending: { bg: T.bg2, fg: T.ink3, word: "Waiting for the step before" },   // FIX-76 item 6: which waiting
-  open:    { bg: T.gold100, fg: T.gold700, word: "Open" },
-  done:    { bg: T.green100, fg: T.greenDk, word: "Done" },
+  open:    { bg: T.gold100, fg: T.brassText, word: "Open" },
+  done:    { bg: T.wash, fg: T.greenText, word: "Done" },
   skipped: { bg: T.bg2, fg: T.ink3, word: "Skipped" },
 };
 
@@ -738,7 +738,7 @@ export function PlanPanel({ donorId, isReadOnly, canWrite }) {
           <button onClick={stop} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 8, padding: "5px 10px", fontSize: 11, color: T.ink2, cursor: "pointer" }}>Stop this plan</button>
         )}
       </div>
-      {err && <div style={{ fontSize: 11, color: T.terra700, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ fontSize: 11, color: T.terraText, marginBottom: 8 }}>{err}</div>}
       {d ? (
         <>
           <div style={{ fontSize: 13, color: T.ink2, marginBottom: 8 }}>{d.sentence}</div>
@@ -759,7 +759,7 @@ export function PlanPanel({ donorId, isReadOnly, canWrite }) {
             {tpls.map(t => <option key={t.id} value={t.id}>{t.name} ({t.steps.length} {t.steps.length === 1 ? "step" : "steps"})</option>)}
           </select>
           <button onClick={apply} disabled={!pick}
-            style={{ background: T.gold, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink,
+            style={{ background: T.gold, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.onBrass,
                      cursor: pick ? "pointer" : "not-allowed", opacity: pick ? 1 : 0.5 }}>Apply</button>
         </div>
       )}
@@ -803,7 +803,7 @@ export function PlansView({ isReadOnly }) {
 
   return (
     <div data-testid="plans-view">
-      {err && <div style={{ fontSize: 12, color: T.terra700, marginBottom: 10 }}>{err}</div>}
+      {err && <div style={{ fontSize: 12, color: T.terraText, marginBottom: 10 }}>{err}</div>}
       {!editing && (
         <>
           <div style={{ fontSize: 13, color: T.ink3, marginBottom: 14, maxWidth: 620, lineHeight: 1.6 }}>
@@ -812,7 +812,7 @@ export function PlansView({ isReadOnly }) {
           </div>
           {!isReadOnly && (
             <button onClick={() => setEditing({ id: null, name: "", steps: [{ type: "follow_up", label: "", offsetDays: 7 }] })}
-              style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", marginBottom: 16 }}>
+              style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: "pointer", marginBottom: 16 }}>
               + Write a plan
             </button>
           )}
@@ -830,7 +830,7 @@ export function PlansView({ isReadOnly }) {
                         <button onClick={() => setEditing({ id: t.id, name: t.name, steps: t.steps.map(s => ({ ...s })) })}
                           style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 8, padding: "4px 10px", fontSize: 11, color: T.ink2, cursor: "pointer" }}>Edit</button>
                         <button onClick={() => archive(t.id)}
-                          style={{ background: "none", border: "1px solid " + T.terra200, borderRadius: 8, padding: "4px 10px", fontSize: 11, color: T.terra700, cursor: "pointer" }}>Archive</button>
+                          style={{ background: "none", border: "1px solid " + T.terra200, borderRadius: 8, padding: "4px 10px", fontSize: 11, color: T.terraText, cursor: "pointer" }}>Archive</button>
                       </div>
                     )}
                   </div>
@@ -868,7 +868,7 @@ export function PlansView({ isReadOnly }) {
             <button onClick={() => setEditing(p => ({ ...p, steps: [...p.steps, { type: "follow_up", label: "", offsetDays: (p.steps.at(-1)?.offsetDays || 0) + 14 }] }))}
               disabled={editing.steps.length >= (d.maxSteps || 12)}
               style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 12, color: T.ink2, cursor: "pointer" }}>+ Add a step</button>
-            <button onClick={save} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer" }}>Save</button>
+            <button onClick={save} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>Save</button>
             <button onClick={() => setEditing(null)} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>Cancel</button>
           </div>
         </div>
@@ -910,12 +910,12 @@ export function BriefPanel({ donorId, donorName, isReadOnly, canWrite }) {
       {canWrite && !isReadOnly && (
         <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
           <button onClick={() => write(!!brief)} disabled={busy}
-            style={{ background: T.gold, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: busy ? "wait" : "pointer" }}>
+            style={{ background: T.gold, border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.onBrass, cursor: busy ? "wait" : "pointer" }}>
             {busy ? "Reading the file…" : brief ? "Write it again" : "Brief me"}
           </button>
         </div>
       )}
-      {err && <div style={{ fontSize: 12, color: T.terra700, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ fontSize: 12, color: T.terraText, marginBottom: 8 }}>{err}</div>}
       {!brief && opening && opening.length > 0 && (
         <div data-testid="brief-opening" style={{ fontSize: 13, color: T.ink, lineHeight: 1.65, marginBottom: 6 }}>
           {opening.map((o, i) => <div key={i}>{o}</div>)}
@@ -940,7 +940,7 @@ export function BriefPanel({ donorId, donorName, isReadOnly, canWrite }) {
           )}
           {brief.sections.map(sec => (
             <div key={sec.key} style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 10, fontWeight: 800, color: T.gold700, marginBottom: 4 }}>{sec.title}</div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: T.brassText, marginBottom: 4 }}>{sec.title}</div>
               {sec.sentences.map((s, i) => (
                 <div key={i} style={{ fontSize: 13, color: T.ink, lineHeight: 1.65, marginBottom: 3 }}>
                   {s.text} {citeWords(s.cites) && <span data-testid="brief-cite" style={{ fontSize: 11, color: T.ink3 }}>({citeWords(s.cites)})</span>}
@@ -952,7 +952,7 @@ export function BriefPanel({ donorId, donorName, isReadOnly, canWrite }) {
             <div style={{ fontSize: 11, color: T.ink3, marginTop: 4 }}>
               {brief.droppedSentence}{" "}
               <button onClick={() => setShowDropped(v => !v)}
-                style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11, textDecoration: "underline", cursor: "pointer" }}>
+                style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11, textDecoration: "underline", cursor: "pointer" }}>
                 {showDropped ? "hide them" : "show them"}
               </button>
             </div>
@@ -964,7 +964,7 @@ export function BriefPanel({ donorId, donorName, isReadOnly, canWrite }) {
           )}
           <div style={{ fontSize: 11, color: T.ink3, marginTop: 10, lineHeight: 1.55 }}>{brief.footer}</div>
           <a href={`/briefs/${brief.runId}/pdf`} onClick={e => { e.preventDefault(); downloadBriefPdf(brief.runId, donorName); }}
-            style={{ display: "inline-block", marginTop: 8, fontSize: 12, color: T.greenDk, textDecoration: "underline", cursor: "pointer" }}>
+            style={{ display: "inline-block", marginTop: 8, fontSize: 12, color: T.greenText, textDecoration: "underline", cursor: "pointer" }}>
             Print it for the car
           </a>
         </div>
@@ -1055,7 +1055,7 @@ export function MajorGiftsDashboard({ onNavigate }) {
                 <div key={r.officerName} style={row}>
                   <div style={{ color: T.ink }}>{r.officerName}</div>
                   <div style={{ fontWeight: 700, color: T.ink, textAlign: "right" }}>{r.open}</div>
-                  <div style={{ fontWeight: 700, color: r.overdue ? T.gold700 : T.ink3, textAlign: "right" }}>{r.overdue}</div>
+                  <div style={{ fontWeight: 700, color: r.overdue ? T.brassText : T.ink3, textAlign: "right" }}>{r.overdue}</div>
                 </div>
               ))}
             </div>

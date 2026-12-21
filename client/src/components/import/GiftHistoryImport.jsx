@@ -483,7 +483,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
               Nothing was silently dropped. If these are genuinely separate gifts (e.g. two identical checks the same day), import them.
               <div style={{marginTop:10}}>
                 <button disabled={loading} onClick={importHeld}
-                  style={{background:T.gold500,border:"none",borderRadius:8,padding:"8px 16px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+                  style={{background:T.gold500,border:"none",borderRadius:8,padding:"8px 16px",color:T.onBrass,fontSize:13,fontWeight:700,cursor:"pointer"}}>
                   {loading?"Importing…":`Import ${countLabel(result.heldForReview.length, "held row")}`}
                 </button>
               </div>
@@ -496,7 +496,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
             </div>
           )}
           <div style={{fontSize:12,color:T.ink3,marginBottom:28}}>Donor giving totals have been recalculated from the gifts table.</div>
-          <button onClick={onImported} style={{background:T.greenDk,border:"none",borderRadius:10,padding:"12px 28px",color:T.white,fontSize:14,fontWeight:700,cursor:"pointer"}}>Done</button>
+          <button onClick={onImported} style={{background:T.greenDk,border:"none",borderRadius:10,padding:"12px 28px",color:T.onFill,fontSize:14,fontWeight:700,cursor:"pointer"}}>Done</button>
         </div>
       </Modal>
     );
@@ -565,7 +565,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
           <textarea value={csvText} onChange={e=>setCsvText(e.target.value)} rows={5}
             placeholder={"Donor,Email,2021 Gift,2022 Gift,2023 Gift\nJane Smith,jane@example.com,500,750,1000"}
             style={{...inp,resize:"vertical",lineHeight:1.5,marginBottom:12}}/>
-          {err&&<div style={{color:T.terracotta,fontSize:12,marginBottom:10}}>{err}</div>}
+          {err&&<div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
           <button onClick={doPaste} disabled={!csvText.trim()}
             style={{background:csvText.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"11px 20px",color:csvText.trim()?T.ink:T.ink3,fontSize:14,fontWeight:700,cursor:csvText.trim()?"pointer":"not-allowed",opacity:csvText.trim()?1:0.5}}>
             Parse →
@@ -584,7 +584,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
                   <div style={{fontSize:12,color:T.ink3,marginTop:2}}>{s.rowCount.toLocaleString()} rows · {s.headers.filter(Boolean).length} columns</div>
                 </div>
                 <button onClick={()=>applyParsed(s.headers,s.rows,s.physical,s.report)}
-                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>
                   {i===0?"Use this ←":"Select"}
                 </button>
               </div>
@@ -600,7 +600,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
           <div style={{background:T.bg,borderRadius:10,padding:"12px 14px",marginBottom:16,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
             <div>
               <div style={{fontSize:12,fontWeight:700,color:T.ink}}>
-                Detected: <span style={{color:effectiveFormat==="wide"?T.gold600:T.green600}}>
+                Detected: <span style={{color:effectiveFormat==="wide"?T.brassText:T.greenText}}>
                   {effectiveFormat==="wide"?"Wide format (one row/donor, year columns)":"Transactional format (one row/gift)"}
                 </span>
               </div>
@@ -609,7 +609,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
             <div style={{display:"flex",gap:6}}>
               {["wide","transactional"].map(f=>(
                 <button key={f} onClick={()=>setFormatOverride(effectiveFormat===f?null:f)}
-                  style={{background:effectiveFormat===f?T.bg2:"transparent",border:`1px solid ${effectiveFormat===f?T.greenDk:T.bg3}`,borderRadius:7,padding:"5px 12px",color:effectiveFormat===f?T.greenDk:T.ink3,fontSize:11,fontWeight:600,cursor:"pointer"}}>
+                  style={{background:effectiveFormat===f?T.bg2:"transparent",border:`1px solid ${effectiveFormat===f?T.greenLine:T.bg3}`,borderRadius:7,padding:"5px 12px",color:effectiveFormat===f?T.greenText:T.ink3,fontSize:11,fontWeight:600,cursor:"pointer"}}>
                   {f==="wide"?"Wide":"Transactional"}
                   {f===detectedFormat&&<span style={{fontSize:10,color:T.ink3,marginLeft:4,fontWeight:400}}>(auto)</span>}
                 </button>
@@ -624,7 +624,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
               <div style={{display:"flex",gap:8}}>
                 {[["dec31","Dec 31 (end of year)"],["first","Jan 1 (start of year)"]].map(([v,l])=>(
                   <button key={v} onClick={()=>onConventionChange(v)}
-                    style={{flex:1,background:yearConvention===v?T.bg2:"transparent",border:`1px solid ${yearConvention===v?T.greenDk:T.bg3}`,borderRadius:8,padding:"8px 12px",color:yearConvention===v?T.greenDk:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textAlign:"left"}}>
+                    style={{flex:1,background:yearConvention===v?T.bg2:"transparent",border:`1px solid ${yearConvention===v?T.greenLine:T.bg3}`,borderRadius:8,padding:"8px 12px",color:yearConvention===v?T.greenText:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textAlign:"left"}}>
                     {l}
                     {v==="dec31"&&<span style={{fontSize:10,color:T.ink3,display:"block",fontWeight:400,marginTop:1}}>Default, treats each gift as end-of-year</span>}
                   </button>
@@ -647,7 +647,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
                 Gift Year Columns, {yearCols.filter(yc=>yc.enabled).length}/{yearCols.length} enabled
               </div>
               {yearCols.length===0&&(
-                <div style={{color:T.gold600,fontSize:13,background:T.gold100,borderRadius:8,padding:"10px 12px"}}>
+                <div style={{color:T.brassText,fontSize:13,background:T.gold100,borderRadius:8,padding:"10px 12px"}}>
                   No year-like columns detected. Switch to Transactional format.
                 </div>
               )}
@@ -695,12 +695,12 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
             </div>
           )}
 
-          {err&&<div style={{color:T.terracotta,fontSize:12,marginBottom:10}}>{err}</div>}
+          {err&&<div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
           <div style={{display:"flex",gap:10}}>
             <button onClick={()=>{setParsed(null);setStep("upload");setErr("");}}
               style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:10,padding:"11px 18px",color:T.ink3,fontSize:13,cursor:"pointer"}}>← Back</button>
             <button onClick={buildPreview}
-              style={{flex:1,background:T.gold500,border:"none",borderRadius:10,padding:"11px 20px",color:T.ink,fontSize:14,fontWeight:700,cursor:"pointer"}}>
+              style={{flex:1,background:T.gold500,border:"none",borderRadius:10,padding:"11px 20px",color:T.onBrass,fontSize:14,fontWeight:700,cursor:"pointer"}}>
               Match Donors & Preview →
             </button>
           </div>
@@ -711,7 +711,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
 
           {/* BUILD-79 Part 4 — refused dates are named, never today-stamped */}
           {dateRefused.length > 0 && (
-            <div style={{background:T.terra100,border:`1px solid ${T.terra200}`,borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12.5,color:T.terra700,lineHeight:1.6}}>
+            <div style={{background:T.terra100,border:`1px solid ${T.terra200}`,borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12.5,color:T.terraText,lineHeight:1.6}}>
               <strong>{countLabel(dateRefused.length, "gift row")} refused, because the gift date could not be read.</strong>{" "}
               Nothing is ever stamped with today's date. Examples{": "}
               {dateRefused.slice(0,3).map(r=>`row ${r.row} (“${r.rawDate||"blank"}”)`).join(" · ")}{dateRefused.length>3?" · …":""}
@@ -722,15 +722,15 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
           {stats.high+stats.medium+stats.low===0 && srcFile && (
             <div data-testid="gi-no-matches" style={{background:T.gold100,border:"1px solid "+T.gold300,borderRadius:12,padding:"12px 14px",marginBottom:14,fontSize:13,color:T.ink,lineHeight:1.5}}>
               <strong>None of the names in this file match anyone in Steward yet.</strong> Giving history attaches to people already here. Read it as a new import instead, and Steward will create the people together with their gifts.
-              <div style={{marginTop:8}}><button data-testid="gi-read-as-new" onClick={()=>setAdaptiveFile(srcFile)} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:9,padding:"8px 14px",fontWeight:800,fontSize:13,cursor:"pointer"}}>Read it as a new import</button></div>
+              <div style={{marginTop:8}}><button data-testid="gi-read-as-new" onClick={()=>setAdaptiveFile(srcFile)} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:9,padding:"8px 14px",fontWeight:800,fontSize:13,cursor:"pointer"}}>Read it as a new import</button></div>
             </div>
           )}
           {/* Summary card */}
           <div style={{background:T.bg,borderRadius:12,padding:"14px 16px",marginBottom:16}}>
             <div style={{fontSize:15,fontWeight:700,color:T.ink,marginBottom:8}}>
-              <span style={{color:T.greenDk}}>{stats.toImportCount}</span> gifts ready to import, attaching to{" "}
+              <span style={{color:T.greenText}}>{stats.toImportCount}</span> gifts ready to import, attaching to{" "}
               <span style={{color:T.ink}}>{stats.donorCount}</span> donors
-              {stats.lowPending>0&&<> · <span style={{color:T.gold600}}>{stats.lowPending} need review</span></>}
+              {stats.lowPending>0&&<> · <span style={{color:T.brassText}}>{stats.lowPending} need review</span></>}
               {stats.unmatched>0&&<> · <span style={{color:T.ink}}>{stats.unmatched} for {wouldCreate.donors.length} {wouldCreate.donors.length===1?"person":"people"} not on file yet</span></>}
             </div>
             <div style={{display:"flex",gap:16,flexWrap:"wrap"}}>
@@ -744,7 +744,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
           {stats.low > 0 && (
             <div style={{marginBottom:14}}>
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
-                <div style={{fontSize:12,fontWeight:700,color:T.gold700}}>
+                <div style={{fontSize:12,fontWeight:700,color:T.brassText}}>
                   {stats.lowPending} waiting for you to confirm
                 </div>
                 {stats.lowPending>0&&(
@@ -767,7 +767,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
                       </div>
                       {!ov&&g.ambiguousDonors&&(
                         <div style={{marginBottom:6}}>
-                          <div style={{fontSize:11,color:T.gold700,marginBottom:4}}>More than one donor has this name. Choose one:</div>
+                          <div style={{fontSize:11,color:T.brassText,marginBottom:4}}>More than one donor has this name. Choose one:</div>
                           <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
                             {g.ambiguousDonors.map(d=>(
                               <button key={d.id} onClick={()=>setOverrides(p=>({...p,[i]:{action:"pick",donorId:d.id,donorName:d.name}}))}
@@ -782,11 +782,11 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
                         <div style={{fontSize:12,color:T.ink3,marginBottom:5}}>
                           Suggested: <strong style={{color:T.ink}}>{g.suggestedDonor.name}</strong>
                           {g.suggestedDonor.email&&<span> ({g.suggestedDonor.email})</span>}
-                          <span style={{color:T.gold600,marginLeft:4}}>partial match</span>
+                          <span style={{color:T.brassText,marginLeft:4}}>partial match</span>
                         </div>
                       )}
                       {(ov?.action==="confirm"||ov?.action==="pick")&&(
-                        <div style={{fontSize:12,color:T.greenDk,marginBottom:5}}>✓ Will attach to: <strong>{ov.donorName}</strong></div>
+                        <div style={{fontSize:12,color:T.greenText,marginBottom:5}}>✓ Will attach to: <strong>{ov.donorName}</strong></div>
                       )}
                       {ov?.action==="skip"&&(
                         <div style={{fontSize:12,color:T.ink3,marginBottom:5}}>✗ Skipped</div>
@@ -803,7 +803,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
                                 const hits = (donorsReady || []).filter(d=>d.name.toLowerCase().includes(q)||(d.email||"").toLowerCase().includes(q)).slice(0,8);
                                 return hits.length ? hits.map(d=>(
                                   <div key={d.id} onClick={()=>{setOverrides(p=>({...p,[i]:{action:"pick",donorId:d.id,donorName:d.name}}));setPickingIdx(null);setPickSearch("");}}
-                                    style={{padding:"7px 12px",cursor:"pointer",fontSize:12,color:T.ink,borderBottom:"1px solid "+T.bg2}}>
+                                    style={{padding:"7px 12px",cursor:"pointer",fontSize:12,color:T.ink,borderBottom:"1px solid "+T.hair}}>
                                     <strong>{d.name}</strong>{d.email?` · ${d.email}`:""}
                                   </div>
                                 )) : <div style={{padding:"10px 12px",fontSize:12,color:T.ink3}}>No donors found</div>;
@@ -815,7 +815,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
                       <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                         {!ov&&g.suggestedDonor&&(
                           <button onClick={()=>setOverrides(p=>({...p,[i]:{action:"confirm",donorId:g.suggestedDonor.id,donorName:g.suggestedDonor.name}}))}
-                            style={{background:T.greenDk,border:"none",borderRadius:7,padding:"5px 12px",color:T.white,fontSize:12,fontWeight:600,cursor:"pointer"}}>
+                            style={{background:T.greenDk,border:"none",borderRadius:7,padding:"5px 12px",color:T.onFill,fontSize:12,fontWeight:600,cursor:"pointer"}}>
                             ✓ Confirm
                           </button>
                         )}
@@ -876,7 +876,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
           )}
 
           <ThankYouPreview dates={matchedGifts.map(g => g.date)} headers={parsed?.headers} answer={ghThanks} onAnswer={setGhThanks} onPreview={setGhPreview}/>
-          {err&&<div style={{color:T.terracotta,fontSize:12,marginBottom:10}}>{err}</div>}
+          {err&&<div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
           {/* FIX-11 Part 4 — TWO WAYS FORWARD, on the same screen. Creating the
               people is the emerald one, because it is what somebody arriving
               with a gift file came to do; importing only the matches is beside
@@ -888,7 +888,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
               style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:10,padding:"11px 18px",color:T.ink3,fontSize:13,cursor:"pointer"}}>← Back</button>
             {wouldCreate.donors.length>0&&(
               <button type="button" data-commit data-testid="gi-create-and-import" onClick={createAndImport} disabled={loading}
-                style={{flex:"2 1 240px",background:loading?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px 20px",color:loading?T.ink3:T.white,fontSize:14,fontWeight:700,cursor:loading?"not-allowed":"pointer",opacity:loading?0.6:1}}>
+                style={{flex:"2 1 240px",background:loading?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px 20px",color:loading?T.ink3:T.onFill,fontSize:14,fontWeight:700,cursor:loading?"not-allowed":"pointer",opacity:loading?0.6:1}}>
                 {loading?"Importing…":`Create ${wouldCreate.donors.length} new ${wouldCreate.donors.length===1?"donor":"donors"} and import their ${stats.unmatched===1?"gift":"gifts"}`}
               </button>
             )}

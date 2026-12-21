@@ -17,7 +17,7 @@ const inp = { padding: "8px 10px", border: `1px solid ${T.bg3}`, borderRadius: 8
 const lab = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: T.ink2, marginBottom: 10 };
 const two = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0 10px" };
 const head = { fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: ".06em", margin: "8px 0 8px" };
-const primary = { background: T.green600, color: T.white, border: 0, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" };
+const primary = { background: T.green600, color: T.onFill, border: 0, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: "transparent", border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" };
 const small = { ...quiet, padding: "2px 8px", fontSize: 12 };
 

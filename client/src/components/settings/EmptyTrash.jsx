@@ -34,7 +34,7 @@ export function EmptyTrash({isAdmin,isReadOnly}){
     catch(e){ setErr(e?.body?.sentence||errorMessage(e,"The trash was not emptied.")); }
     setBusy(false);
   };
-  const btnS=(danger)=>({background:danger?T.terra700:T.white,color:danger?T.white:T.ink,border:danger?"none":"1px solid "+T.bg3,borderRadius:8,padding:"8px 14px",fontSize:13,fontWeight:700,cursor:"pointer"});
+  const btnS=(danger)=>({background:danger?T.terra700:T.white,color:danger?T.onFill:T.ink,border:danger?"none":"1px solid "+T.bg3,borderRadius:8,padding:"8px 14px",fontSize:13,fontWeight:700,cursor:"pointer"});
   return (
     <div data-testid="empty-trash" style={{background:T.bgCard,border:"1px solid "+T.bg3,borderRadius:16,padding:"20px 28px"}}>
       <SectionLabel>Trash</SectionLabel>

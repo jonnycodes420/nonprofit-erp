@@ -1,6 +1,6 @@
 // components/profile/GivingTab.jsx (PROFILE-3): part of the donor profile, cut from DonorProfile.jsx.
 import { useState } from "react";
-import { STAGES, STAGE_ACTION, Spin, T, activeMark, firstNameOf, fmtFull } from "../shared";
+import { STAGES, STAGE_ACTION, Spin, T, alpha, activeMark, firstNameOf, fmtFull } from "../shared";
 import { Figure } from "../Figure";
 import { PROPOSAL_STAGE_LABEL, UndatedGiftDate, cap } from "./profileShared";
 import { displayDate, displayDateShort } from "../../../../shared/displayDate";
@@ -99,14 +99,14 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               return <section data-testid="dp-ask-card" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:14,padding:"16px 18px",display:"flex",flexDirection:"column",gap:12}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:12}}>
                   <div style={{fontSize:10,fontWeight:800,color:T.ink3}}>The ask</div>
-                  <button type="button" data-testid="dp-ask-open-tab" onClick={()=>setDpTab("giving")} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>Open Asks &amp; pipeline</button>
+                  <button type="button" data-testid="dp-ask-open-tab" onClick={()=>setDpTab("giving")} style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>Open Asks &amp; pipeline</button>
                 </div>
                 <div role="radiogroup" aria-label="Stage" data-testid="dp-stage-bar" style={{display:"grid",gridTemplateColumns:`repeat(${STAGES.length},minmax(0,1fr))`,gap:3}}>
                   {STAGES.map(st=>{
                     const on=curStage===st.id;
                     return <button key={st.id} type="button" role="radio" aria-checked={on} data-stage={st.id} disabled={isReadOnly||!isTeam}
                       onClick={()=>{ if(!on) onStageChange(donor.id,st.id); }}
-                      style={{background:on?T.greenDk:T.bg,color:on?T.white:T.ink3,border:"1px solid "+(on?T.greenDk:T.bg3),borderRadius:6,padding:"7px 4px",fontSize:11.5,fontWeight:on?700:500,cursor:isReadOnly?"not-allowed":"pointer",fontFamily:"inherit",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{st.label}</button>;
+                      style={{background:on?T.greenDk:T.bg,color:on?T.onFill:T.ink3,border:"1px solid "+(on?T.greenLine:T.bg3),borderRadius:6,padding:"7px 4px",fontSize:11.5,fontWeight:on?700:500,cursor:isReadOnly?"not-allowed":"pointer",fontFamily:"inherit",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{st.label}</button>;
                   })}
                 </div>
                 {cur?<div data-testid="dp-ask-open" style={{fontSize:13.5,color:T.ink,lineHeight:1.5}}>
@@ -129,7 +129,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             {(()=>{
               const cell={minWidth:0,display:"flex",flexDirection:"column",gap:6,padding:"12px 14px"};
               const head={fontSize:10,fontWeight:800,color:T.ink3};
-              const link={background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",alignSelf:"flex-start"};
+              const link={background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",alignSelf:"flex-start"};
               // MONEY-5 item 3: what is on file is the planned gifts themselves, then the marks (plannedOnFile.js's rule).
               const pgLines=[...(plannedGifts||[]).map(pg=>pg.words).filter(Boolean),...DESIGNATION_OPTS.filter(([k])=>hasDesignation(k)).map(([,l])=>l)];
               const anyPg=pgLines.length>0, anyMark=DESIGNATION_OPTS.some(([k])=>hasDesignation(k));
@@ -181,7 +181,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                           setSeqOpen(false);setSeqId("");
                         }catch(e){alert(errorMessage(e, "Could not enroll"));}
                         setSeqLoading(false);
-                      }} style={{background:seqId?T.greenDk:T.bg3,border:"none",borderRadius:8,padding:"6px 12px",color:seqId?T.white:T.ink3,fontSize:12,fontWeight:700,cursor:seqId?"pointer":"not-allowed"}}>
+                      }} style={{background:seqId?T.greenDk:T.bg3,border:"none",borderRadius:8,padding:"6px 12px",color:seqId?T.onFill:T.ink3,fontSize:12,fontWeight:700,cursor:seqId?"pointer":"not-allowed"}}>
                         {seqLoading?"…":"Enroll"}
                       </button>
                       <button onClick={()=>{setSeqOpen(false);setSeqId("");}} aria-label="Cancel" style={{background:"transparent",border:"none",padding:"6px 8px",color:T.ink3,fontSize:12,cursor:"pointer"}}>✕</button>
@@ -197,7 +197,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 is surfaced on hover so this reads as informed, not magic. */}
             {donor.matchingGift&&(
               <div title={`${donor.matchingGift.sourceNote} List curated ${donor.matchingGift.lastVerified}.`}
-                style={{background:T.greenDk+"12",border:"1px solid "+T.greenDk+"40",borderRadius:12,padding:"10px 14px",fontSize:12,color:T.ink,display:"flex",alignItems:"flex-start",gap:8}}>
+                style={{background:T.wash,border:"1px solid "+alpha(T.greenDk, "40"),borderRadius:12,padding:"10px 14px",fontSize:12,color:T.ink,display:"flex",alignItems:"flex-start",gap:8}}>
                 <div>
                   <div><strong>{donor.matchingGift.companyName}</strong> matches employee gifts {donor.matchingGift.ratio}. Ask {donor.name.split(" ")[0]} to submit a match request.</div>
                   <div style={{fontSize:10,color:T.ink3,marginTop:2}}>Curated list, not a live feed. Verify current terms before outreach.</div>
@@ -228,7 +228,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             <span style={{fontSize:10,fontWeight:800,color:T.ink3}}>Giving by year</span>
             <span style={{fontSize:12,color:T.ink3,fontStyle:"italic"}}>No gifts yet</span>
             {!isReadOnly&&<button data-testid="dp-giving-by-year-add" onClick={()=>setAddGiftOpen(true)}
-              style={{marginLeft:"auto",background:"transparent",border:"1px solid "+T.bg3,borderRadius:7,padding:"3px 9px",color:T.greenDk,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ Add a gift</button>}
+              style={{marginLeft:"auto",background:"transparent",border:"1px solid "+T.bg3,borderRadius:7,padding:"3px 9px",color:T.greenText,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ Add a gift</button>}
           </div>
           :<div data-testid="dp-giving-by-year" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:14,padding:"16px 18px"}}>
             {/* HISTORY-1 — By year: one row per fiscal year, the chart above it. */}
@@ -290,7 +290,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 <div style={{fontSize:14,fontWeight:800,color:T.ink}}>Gift History</div>
                 <div style={{fontSize:12,color:T.ink3,marginTop:2}}>
                   {/* NUMBERS-10 item 4 (W-1127-Finance-01): the count and the total are the rows listed below, by each row's server flag (shared/numbers/giftHistoryHead.js) */}
-                  Total: <strong data-testid="dp-gifts-total" style={{color:T.greenDk}}>{fmtFull(giftsFull.filter(g=>g.in_total).reduce((s,g)=>s+Math.round(g.amount*100),0)/100)}</strong> · <span data-testid="dp-gifts-count">{giftCountReal} {giftCountReal===1?"gift":"gifts"}</span> all time{/* NUMBERS-11 item 4: the period beside the count, as "gave 51 times this fiscal year" says its own */}
+                  Total: <strong data-testid="dp-gifts-total" style={{color:T.greenText}}>{fmtFull(giftsFull.filter(g=>g.in_total).reduce((s,g)=>s+Math.round(g.amount*100),0)/100)}</strong> · <span data-testid="dp-gifts-count">{giftCountReal} {giftCountReal===1?"gift":"gifts"}</span> all time{/* NUMBERS-11 item 4: the period beside the count, as "gave 51 times this fiscal year" says its own */}
                   {giftsFull.length!==giftCountReal&&<span data-testid="dp-gifts-not-counted"> · {giftsFull.length} rows listed: {notCountedWords(giftsFull)}, not in the count</span>}
                   {/* TRUTH-6: a scheduled gift (dated after today) is listed, and in no total until its date. */}
                   {giftsFull.some(g=>g.scheduled)&&<span data-testid="dp-gifts-scheduled-note"> · {giftsFull.filter(g=>g.scheduled).length} scheduled, not counted until {giftsFull.filter(g=>g.scheduled).length===1?"its":"their"} date</span>}
@@ -310,12 +310,12 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   </button>
                 )}
                 {!isReadOnly&&<button type="button" data-testid="dp-snap-check" onClick={()=>openCheckSnap({donor:{id:donor.id,name:donor.name},camera:true})} style={{background:T.white,border:"1px solid "+T.ink,borderRadius:8,padding:"6px 12px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer"}}>Snap a check</button>}
-                <button onClick={()=>setAddGiftOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add Gift</button>
+                <button onClick={()=>setAddGiftOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add Gift</button>
               </div>
             </div>
 
             {!receiptsEnabled&&isAdmin&&(
-              <div style={{background:T.gold100,border:"1px solid "+T.gold300,borderRadius:10,padding:"10px 14px",fontSize:12,color:T.gold700}}>
+              <div style={{background:T.gold100,border:"1px solid "+T.gold300,borderRadius:10,padding:"10px 14px",fontSize:12,color:T.brassText}}>
                 Tax receipts aren't set up yet. Add your organization's legal info in Settings to send IRS-compliant receipts for gifts of $250+.
               </div>
             )}
@@ -327,10 +327,10 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             {/* Recurring gift health — failed-payment recovery status */}
             {recurringSub&&(()=>{
               const RS_META={
-                active:      {label:"Active",         color:T.greenDk},
-                past_due:    {label:"Payment failed",  color:T.terracotta},
+                active:      {label:"Active",         color:T.greenText},
+                past_due:    {label:"Payment failed",  color:T.terraText},
                 recovering:  {label:"Recovering",      color:T.gold500},
-                recovered:   {label:"Card fixed",      color:T.greenDk},
+                recovered:   {label:"Card fixed",      color:T.greenText},
                 canceled:    {label:"Canceled",        color:T.ink3},
                 incomplete:  {label:"Card declined, never started", color:T.gold500},   // MONEY-3 item 1
                 incomplete_expired:{label:"Declined, then gave", color:T.ink3},
@@ -347,12 +347,12 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     </span>
                     {/* GIFTS-2: the plan links to every plan, so Recurring giving is found from a person too. */}
                     <RecordLink to={tabHref("fundraising",{frSection:"recurring"})} data-testid="dp-plan-recurring-link"
-                      style={{fontSize:12,color:T.greenDk,fontWeight:700}}>All recurring giving</RecordLink>
+                      style={{fontSize:12,color:T.greenText,fontWeight:700}}>All recurring giving</RecordLink>
                   </div>
                   {atRisk&&(
                     <button onClick={resendRecurringLink} disabled={isReadOnly||recurResendBusy||recurResendSent}
                       title={isReadOnly?"Reactivate your subscription to make changes.":undefined}
-                      style={{background:meta.color,border:"none",borderRadius:8,padding:"6px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:(isReadOnly||recurResendBusy||recurResendSent)?"not-allowed":"pointer",opacity:(isReadOnly||recurResendBusy||recurResendSent)?0.5:1,whiteSpace:"nowrap"}}>
+                      style={{background:meta.color,border:"none",borderRadius:8,padding:"6px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:(isReadOnly||recurResendBusy||recurResendSent)?"not-allowed":"pointer",opacity:(isReadOnly||recurResendBusy||recurResendSent)?0.5:1,whiteSpace:"nowrap"}}>
                       {recurResendSent?"Sent ✓":recurResendBusy?"Sending…":"Send card-update link"}
                     </button>
                   )}
@@ -369,11 +369,11 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               {giftLoading?<div style={{padding:24,textAlign:"center",color:T.ink3,fontSize:12}}><Spin/></div>:giftReadErr?(
                 <div data-testid="dp-gifts-error" style={{padding:"28px 24px",textAlign:"center",fontSize:13,color:T.ink2,lineHeight:1.6}}>
                   Steward could not load the gifts on this record{". "}
-                  <button type="button" onClick={()=>{setGiftLoading(true);loadGiftsFull();}} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:600,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",fontSize:13}}>Try again</button>
+                  <button type="button" onClick={()=>{setGiftLoading(true);loadGiftsFull();}} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:600,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",fontSize:13}}>Try again</button>
                 </div>
               ):giftsFull.length===0?(
                 <div style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"40px 24px",textAlign:"center",gap:0}}>
-                  <div style={{marginBottom:16,color:T.greenDk,opacity:0.7}}>
+                  <div style={{marginBottom:16,color:T.greenText,opacity:0.7}}>
                     <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                     </svg>
@@ -381,7 +381,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   <div style={{fontFamily:"var(--font-serif)",fontSize:20,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:8}}>No gifts recorded yet.</div>
                   <div style={{fontSize:13,color:T.ink3,maxWidth:260,lineHeight:1.65,marginBottom:20}}>Log your first gift to start tracking acknowledgments and giving history.</div>
                   <button onClick={()=>setAddGiftOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined}
-                    style={{background:T.greenDk,color:T.white,border:"none",borderRadius:10,padding:"10px 22px",fontSize:13,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1,fontFamily:"var(--font-sans)"}}>
+                    style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:10,padding:"10px 22px",fontSize:13,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1,fontFamily:"var(--font-sans)"}}>
                     Record a gift →
                   </button>
                 </div>
@@ -403,7 +403,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                         ):(
                           <>
                             <td style={{padding:"9px 12px",color:T.ink3,whiteSpace:"nowrap"}}>{g.date?displayDate(g.date):<UndatedGiftDate giftId={g.id} readOnly={isReadOnly} onSaved={loadGiftsFull}/>}</td>
-                            <td style={{padding:"9px 12px",fontWeight:700,color:T.greenDk,whiteSpace:"nowrap"}}>{Number(g.amount)===0?<span data-testid="gift-zero-label" style={{fontWeight:600,color:T.ink3}}>{ZERO_GIFT_LABEL}</span>:fmtFull(g.amount)}
+                            <td style={{padding:"9px 12px",fontWeight:700,color:T.greenText,whiteSpace:"nowrap"}}>{Number(g.amount)===0?<span data-testid="gift-zero-label" style={{fontWeight:600,color:T.ink3}}>{ZERO_GIFT_LABEL}</span>:fmtFull(g.amount)}
                               {/* TRUTH-6: dated after today, so not in Lifetime, Last gift or any total until then. */}
                               {g.scheduled&&<div data-testid="dp-gift-scheduled" title="Dated after today: it counts in Lifetime, Last gift and the year's totals on its date, not before." style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.scheduled_label||"Scheduled"}, not counted yet</div>}
                               {g.unconfirmed&&<ConfirmAmount giftId={g.id} isReadOnly={isReadOnly} onDone={()=>loadGiftsFull({money:true})}/>}
@@ -422,7 +422,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             <td data-testid="dp-gift-kind" style={{padding:"9px 12px",color:T.ink3}}>{giftKindLabel(g.type)}</td>
                             <td data-testid="dp-gift-frequency" style={{padding:"9px 12px",color:T.ink3}}>{giftFrequencyLabel(g)}</td>
                             <td data-testid="dp-gift-method" style={{padding:"9px 12px",color:T.ink3}}>{methodLabel(g.payment_method)}</td>
-                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenDk,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
+                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenText,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               <ReceiptCell g={g} rc={rc} isReadOnly={isReadOnly}/>
                             </td>
@@ -432,9 +432,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               {/* MONEY-4: a refund row is kept as written (append-only, like the ledger); a mistaken one is refunded back by its gift's own edit. */}
                               {!g.refund_of&&<button onClick={()=>openGiftEdit(g)} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Edit</button>}
-                              {!g.refund_of&&<button onClick={()=>deleteGift(g.id)} style={{background:"none",border:"none",color:T.terracotta,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Delete</button>}
+                              {!g.refund_of&&<button onClick={()=>deleteGift(g.id)} style={{background:"none",border:"none",color:T.terraText,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Delete</button>}
                               {g.refund_of&&g.undo_refund&&!g.undo_refund.open&&g.undo_refund.reason==="stripe_refund"&&<span data-testid="dp-gift-refund-stripe" style={{display:"block",maxWidth:260,whiteSpace:"normal",color:T.ink3,fontSize:12,lineHeight:1.4}}>{g.undo_refund.words}</span>}
-                              {!isReadOnly&&g.refund_of&&undoRefundOpen(g)&&<button data-testid="dp-gift-undo-refund" onClick={()=>setUnrefunding(g)} style={{background:"none",border:"none",color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",padding:"2px 6px"}}>Undo refund</button>}
+                              {!isReadOnly&&g.refund_of&&undoRefundOpen(g)&&<button data-testid="dp-gift-undo-refund" onClick={()=>setUnrefunding(g)} style={{background:"none",border:"none",color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"2px 6px"}}>Undo refund</button>}
                               {/* IMPORT-11: a scheduled gift has not come in, so no Refund until its day */}{!isReadOnly&&g.amount>0&&!g.refund_of&&!g.refunded_in_full&&!g.scheduled&&<button data-testid="dp-gift-refund" onClick={()=>setRefunding({gift:g,leftCents:Math.round(g.amount*100)+giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0)})} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Refund</button>}
                             </td>
                           </>
@@ -482,27 +482,27 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 )}
                 <input value={pledgeForm.notes} onChange={e=>setPledgeForm(p=>({...p,notes:e.target.value}))} placeholder="Notes (optional)" style={{width:"100%",background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",boxSizing:"border-box",marginBottom:8}}/>
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={()=>{if(amountsOk(pledgeForm.amount)&&pledgeReq.check([["amount",Number(pledgeForm.amount)>0,"Type the amount pledged."],["due",!!pledgeForm.dueDate,"Pick when it is due."]]))addPledge();}} disabled={pledgeSaving} data-testid="dp-pledge-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  <button onClick={()=>{if(amountsOk(pledgeForm.amount)&&pledgeReq.check([["amount",Number(pledgeForm.amount)>0,"Type the amount pledged."],["due",!!pledgeForm.dueDate,"Pick when it is due."]]))addPledge();}} disabled={pledgeSaving} data-testid="dp-pledge-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
                   <button onClick={leavePledge} data-testid="dp-add-pledge-cancel" style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                 </div>
               </>}</LeaveGuarded>}
               {pledges.length===0?<div style={{fontSize:12,color:T.ink3,fontStyle:"italic"}}>No pledges on file</div>:(
                 <div style={{display:"flex",flexDirection:"column",gap:6}}>
                   {pledges.map(pl=>{
-                    const PL_META={open:{label:"Open",color:T.green500},fulfilled:{label:"Fulfilled",color:T.greenMid},written_off:{label:"Written off",color:T.ink3}};
+                    const PL_META={open:{label:"Open",color:T.greenText},fulfilled:{label:"Fulfilled",color:T.greenText},written_off:{label:"Written off",color:T.ink3}};
                     const meta=PL_META[pl.status]||PL_META.open;
                     // DEFINE-1: overdue is the schedule's (shared/numbers/pledgeSchedule.js overdueOf, from the server), never the reminder mark.
                     const isOverdue=pl.status==="open"&&!!(pl.overdueNow&&pl.overdueNow.overdue);
                     const daysOver=isOverdue?pl.overdueNow.days:null;
                     return(
-                      <div key={pl.id} id={`pledge-${pl.id}`} style={{background:T.white,border:`1px solid ${isOverdue?T.terracotta+"40":T.bg3}`,borderLeft:`3px solid ${isOverdue?T.terracotta:meta.color}`,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+                      <div key={pl.id} id={`pledge-${pl.id}`} style={{background:T.white,border:`1px solid ${isOverdue?alpha(T.terracotta, "40"):T.bg3}`,borderLeft:`3px solid ${isOverdue?T.terracotta:meta.color}`,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
                         <div>
                           <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
                             <span style={{fontSize:14,fontWeight:800,color:T.ink}}>{fmtFull(pl.amount)}</span>
                             {/* FIX-55: a pledge over years says this year's installments and what is open in all */}
                             {pl.status==="open"&&pl.years>1&&<span data-testid="pledge-money" style={{fontSize:12,color:T.ink2,fontWeight:600}}>{pledgeMoneyWords({dueThisYearCents:Math.round((pl.dueThisYear||0)*100),openCents:Math.round((pl.balance||0)*100),years:pl.years,yearLabel:pl.dueYearLabel},c=>fmtFull(c/100))}</span>}
                             <span style={{background:meta.color+"15",color:meta.color,border:"1px solid "+meta.color+"40",borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:800}}>{meta.label}</span>
-                            {isOverdue&&<span data-testid="dp-pledge-overdue" style={{fontSize:10,fontWeight:800,color:T.gold700}}>{daysOver}d overdue{pl.reminderWords?` · ${pl.reminderWords}`:""}</span>}{/* HONEST-11: what really went (server/pledges/reminderWords.js) */}
+                            {isOverdue&&<span data-testid="dp-pledge-overdue" style={{fontSize:10,fontWeight:800,color:T.brassText}}>{daysOver}d overdue{pl.reminderWords?` · ${pl.reminderWords}`:""}</span>}{/* HONEST-11: what really went (server/pledges/reminderWords.js) */}
                           </div>
                           <div style={{fontSize:11,color:T.ink3,marginTop:2}}>{(()=>{const ins=pl.installments||[],nx=ins.length>1&&pl.status==="open"?ins.find(i=>!i.paid):null;   /* GIFTS-1: the next installment, not the first */
                             /* PLEDGES-3: an open pledge says the summary's five values, the banner's own words */
@@ -514,7 +514,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             <div style={{flexBasis:"100%"}}><PledgeSchedule testid="pledge-edit-schedule" value={pledgeEdit.sched} amount={pledgeEdit.amount}
                               onChange={sc=>setPledgeEdit({...pledgeEdit,sched:sc,dueDate:sc.firstDue})}/></div>
                             <input aria-label="Note" value={pledgeEdit.notes} onChange={e=>setPledgeEdit({...pledgeEdit,notes:e.target.value})} placeholder="Note" style={{flex:"1 1 140px",border:"1px solid "+T.bg3,borderRadius:7,padding:"6px 8px",fontSize:12}}/>
-                            <button onClick={savePledgeEdit} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
+                            <button onClick={savePledgeEdit} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
                             <button onClick={leaveEdit} data-testid="pledge-edit-cancel" style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                           </>}</LeaveGuarded>}
                         </div>
@@ -524,12 +524,12 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 9px",color:T.ink2,fontSize:11,fontWeight:600,cursor:(isReadOnly||pledgeResendBusyId===pl.id||pledgeResentIds.has(pl.id))?"not-allowed":"pointer",opacity:(isReadOnly||pledgeResendBusyId===pl.id||pledgeResentIds.has(pl.id))?0.5:1}}>
                               {pledgeResentIds.has(pl.id)?"Sent ✓":pledgeResendBusyId===pl.id?"Sending…":"Resend reminder"}
                             </button>}
-                            <button onClick={()=>setPledgeStatus(pl.id,"fulfilled")} disabled={isReadOnly} style={{background:T.green100,border:"1px solid "+T.greenDk,borderRadius:6,padding:"5px 9px",color:T.greenDk,fontSize:11,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer"}}>Mark Fulfilled</button>
+                            <button onClick={()=>setPledgeStatus(pl.id,"fulfilled")} disabled={isReadOnly} style={{background:T.wash,border:"1px solid "+T.greenDk,borderRadius:6,padding:"5px 9px",color:T.greenText,fontSize:11,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer"}}>Mark Fulfilled</button>
                             <button onClick={()=>setPledgeStatus(pl.id,"written_off",pl)} disabled={isReadOnly} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 9px",color:T.ink3,fontSize:11,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer"}}>Write Off</button>
                           </>}
                           <EditedMarker item={pl}/>
                           {!isReadOnly&&<button onClick={()=>setPledgeEdit({id:pl.id,amount:String(pl.amount),dueDate:String(pl.due_date||"").slice(0,10),notes:pl.notes||"",sched:pledgeSched(pl)})} style={{background:"none",border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 9px",color:T.ink2,fontSize:11,fontWeight:600,cursor:"pointer"}}>Edit</button>}
-                          <button onClick={()=>deletePledge(pl.id,pl)} aria-label="Delete this pledge" style={{background:"none",border:"none",color:T.terracotta,fontSize:14,cursor:"pointer",flexShrink:0,padding:"2px 4px"}}>×</button>
+                          <button onClick={()=>deletePledge(pl.id,pl)} aria-label="Delete this pledge" style={{background:"none",border:"none",color:T.terraText,fontSize:14,cursor:"pointer",flexShrink:0,padding:"2px 4px"}}>×</button>
                         </div>
                       </div>
                     );
@@ -543,7 +543,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
                 <div style={{fontSize:12,fontWeight:700,color:T.ink,display:"flex",alignItems:"center",gap:7}}>
                   Planned Giving
-                  {plannedGifts.length>0&&<span style={{background:T.green100,color:T.greenDk,border:"1px solid "+T.green200,borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:700}}>On file</span>}
+                  {plannedGifts.length>0&&<span style={{background:T.wash,color:T.greenText,border:"1px solid "+T.bg3,borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:700}}>On file</span>}
                 </div>
                 <button onClick={()=>setAddPgOpen(v=>!v)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",color:T.ink3,fontSize:11,cursor:"pointer"}}>+ Add</button>
               </div>
@@ -557,7 +557,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   <input value={pgForm.notes} onChange={e=>setPgForm(p=>({...p,notes:e.target.value}))} placeholder="Notes" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}}/>
                 </div>
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={addPlannedGift} disabled={pgSaving} style={{background:T.gold500,border:"none",borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  <button onClick={addPlannedGift} disabled={pgSaving} style={{background:T.gold500,border:"none",borderRadius:8,padding:"7px 14px",color:T.onBrass,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
                   <button onClick={()=>setAddPgOpen(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                 </div>
               </div>}
@@ -566,13 +566,13 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   {plannedGifts.map(pg=>(
                     <div key={pg.id} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10}}>
                       <div>
-                        <div style={{fontSize:13,fontWeight:700,color:T.greenDk}}>{pg.typeWords||(pg.type||"").replace(/_/g," ")}</div>
+                        <div style={{fontSize:13,fontWeight:700,color:T.greenText}}>{pg.typeWords||(pg.type||"").replace(/_/g," ")}</div>
                         {pg.estimatedValue>0&&<div style={{fontSize:12,color:T.ink3,marginTop:2}}>Est. {fmtFull(pg.estimatedValue)}</div>}
                         {/* MONEY-5 item 3: a civil day in words, never the column as the driver hands it */}
                         {pg.dateWords&&<div data-testid="dp-planned-date" style={{fontSize:11,color:T.ink3,marginTop:1}}>Indicated {pg.dateWords}</div>}
                         {pg.notes&&<div style={{fontSize:12,color:T.ink3,marginTop:3,lineHeight:1.4}}>{pg.notes}</div>}
                       </div>
-                      <button onClick={()=>deletePlannedGift(pg.id)} style={{background:"none",border:"none",color:T.terracotta,fontSize:12,cursor:"pointer",flexShrink:0,padding:"2px 4px"}}>×</button>
+                      <button onClick={()=>deletePlannedGift(pg.id)} style={{background:"none",border:"none",color:T.terraText,fontSize:12,cursor:"pointer",flexShrink:0,padding:"2px 4px"}}>×</button>
                     </div>
                   ))}
                 </div>
@@ -637,7 +637,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 {/* FLOWS-14 (W-1115-Finance-34X): a suggestion reads money given, never a refund: a fund
                     whose gifts net to $0 or less (a refund left alone, a gift refunded in full) is no suggestion. */}
                 {affinity.some(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0)&&(
-                  <div style={{background:T.gold500+"10",border:"1px solid "+T.gold500+"40",borderRadius:12,padding:"14px 16px"}}>
+                  <div style={{background:T.wash,border:"1px solid "+alpha(T.gold500, "40"),borderRadius:12,padding:"14px 16px"}}>
                     <div style={{fontSize:12,fontWeight:700,color:T.gold500,marginBottom:8}}>Suggested Asks</div>
                     {affinity.filter(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0).slice(0,2).map(f=>(
                       <div key={f.fundId} style={{fontSize:12,color:T.ink,marginBottom:4}}>
@@ -670,27 +670,27 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     <div style={{fontSize:10,fontWeight:800,color:T.ink3}}>Moves and pipeline asks</div>
                     <div style={{display:"flex",gap:6}}>
                       {isTeam&&!isReadOnly&&<button onClick={addToPipeline} disabled={pipelineAdded} style={{background:pipelineAdded?"transparent":T.gold500,border:pipelineAdded?"1px solid "+T.bg3:"none",borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:700,color:pipelineAdded?T.ink3:T.ink,cursor:pipelineAdded?"default":"pointer"}}>{pipelineAdded?"✓ In pipeline":"+ Add to pipeline"}</button>}
-                      {isTeam&&!isReadOnly&&<button onClick={()=>setAskOpen(v=>!v)} style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:700,color:T.gold600,cursor:"pointer"}}>{askOpen?"Cancel":"+ Pipeline ask"}</button>}
+                      {isTeam&&!isReadOnly&&<button onClick={()=>setAskOpen(v=>!v)} style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:700,color:T.brassText,cursor:"pointer"}}>{askOpen?"Cancel":"+ Pipeline ask"}</button>}
                     </div>
                   </div>
                   {askOpen&&(
                     <div style={{display:"flex",gap:6,marginBottom:8,flexWrap:"wrap"}}>
                       <input value={askName} onChange={e=>setAskName(e.target.value)} placeholder="What's the ask? (optional)" style={{flex:"1 1 140px",border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 9px",fontSize:12}}/>
                       <AmountInput value={askAmt} onChange={e=>setAskAmt(e.target.value)} placeholder="$ target" style={{width:100,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 9px",fontSize:12}}/>
-                      <button onClick={addAsk} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"6px 14px",fontSize:12,fontWeight:700,color:T.white,cursor:"pointer"}}>Save</button>
+                      <button onClick={addAsk} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"6px 14px",fontSize:12,fontWeight:700,color:T.onFill,cursor:"pointer"}}>Save</button>
                     </div>
                   )}
                   {opps.length>0&&(
                     <div style={{display:"flex",flexDirection:"column",gap:5,marginBottom:moves.length?10:0}}>
                       {opps.map(o=>(
-                        <div key={o.id} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,padding:"6px 8px",borderRadius:8,background:o.status==="open"?T.gold500+"14":T.bg2}}>
+                        <div key={o.id} style={{display:"flex",alignItems:"center",gap:8,fontSize:12,padding:"6px 8px",borderRadius:8,background:o.status==="open"?T.wash:T.bg2}}>
                           <span style={{fontWeight:700,color:T.ink}}>{o.name}</span>
-                          <span style={{color:T.gold600,fontWeight:800}}>{fmtFull(o.target_amount)} ask</span>
-                          {o.status==="won"&&<span style={{color:T.greenDk,fontWeight:700}}>→ {fmtFull(o.gift_amount||0)} gift</span>}
-                          {o.status==="lost"&&<span style={{color:T.terracotta,fontWeight:700}}>lost</span>}
+                          <span style={{color:T.brassText,fontWeight:800}}>{fmtFull(o.target_amount)} ask</span>
+                          {o.status==="won"&&<span style={{color:T.greenText,fontWeight:700}}>→ {fmtFull(o.gift_amount||0)} gift</span>}
+                          {o.status==="lost"&&<span style={{color:T.terraText,fontWeight:700}}>lost</span>}
                           <span style={{marginLeft:"auto",display:"flex",gap:6}}>
                             {o.status==="open"&&isTeam&&!isReadOnly&&<>
-                              <button onClick={()=>closeAsk(o,"won")} style={{background:T.greenDk,border:"none",borderRadius:6,padding:"2px 9px",fontSize:11,fontWeight:700,color:T.white,cursor:"pointer"}}>Won</button>
+                              <button onClick={()=>closeAsk(o,"won")} style={{background:T.greenDk,border:"none",borderRadius:6,padding:"2px 9px",fontSize:11,fontWeight:700,color:T.onFill,cursor:"pointer"}}>Won</button>
                               <button onClick={()=>closeAsk(o,"lost")} style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:6,padding:"2px 9px",fontSize:11,fontWeight:700,color:T.ink3,cursor:"pointer"}}>Lost</button>
                             </>}
                             {o.status!=="open"&&<span style={{fontSize:10,color:T.ink3}}>{o.status}</span>}
@@ -737,7 +737,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     <div style={{fontSize:12,color:T.ink,lineHeight:1.5,marginBottom:8}}>{s.reason}</div>
                     <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                       {s.toStage&&!isReadOnly&&(
-                        <button onClick={()=>acceptSuggestion(s)} style={{background:T.gold500,border:"none",borderRadius:7,padding:"5px 12px",color:T.ink,fontSize:11,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+                        <button onClick={()=>acceptSuggestion(s)} style={{background:T.gold500,border:"none",borderRadius:7,padding:"5px 12px",color:T.onBrass,fontSize:11,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
                           Accept → {STAGES.find(st=>st.id===s.toStage)?.label||s.toStage}
                         </button>
                       )}

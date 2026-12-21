@@ -4,7 +4,7 @@
 // opens the reader only when a file comes: 113 KB off its first look).
 // SpreadsheetImport.jsx re-exports all of it, so every other import is as it was.
 import { useRef, useState } from "react";
-import { T } from "./shared";
+import { T, alpha } from "./shared";
 
 const SHEET_FILE_RE = /\.(csv|tsv|txt|xlsx|xlsm|xls|ods)$/i;
 
@@ -45,8 +45,8 @@ export function SheetDropTarget({ onFile, disabled, children, style, testId = "s
       onDrop={e => { if (!isFileDrag(e) || inDialog(e)) return; e.preventDefault(); depth.current = 0; setOver(false); const f = droppedSpreadsheet(e); if (f) onFile(f); }}>
       {children}
       {over && (
-        <div aria-hidden style={{ position: "absolute", inset: 0, zIndex: 50, borderRadius: 16, border: "2px dashed " + T.greenDk, background: T.white + "e6",
-          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 800, color: T.greenDk, pointerEvents: "none" }}>
+        <div aria-hidden style={{ position: "absolute", inset: 0, zIndex: 50, borderRadius: 16, border: "2px dashed " + T.greenLine, background: alpha(T.white, "e6"),
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 800, color: T.greenText, pointerEvents: "none" }}>
           Drop the spreadsheet to read it. Nothing is saved until you press Import.
         </div>
       )}

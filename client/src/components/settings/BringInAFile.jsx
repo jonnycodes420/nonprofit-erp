@@ -10,7 +10,7 @@ export function BringInAFile({onNavigate,isReadOnly}){
       </div>
       <button data-testid="imports-bring-file" disabled={isReadOnly||!onNavigate}
         onClick={()=>onNavigate&&onNavigate("donors",{openImport:true})}
-        style={{background:T.green,border:"none",borderRadius:8,padding:"10px 18px",color:T.white,fontSize:13,fontWeight:700,
+        style={{background:T.green,border:"none",borderRadius:8,padding:"10px 18px",color:T.onFill,fontSize:13,fontWeight:700,
                 cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>
         Bring in a file
       </button>

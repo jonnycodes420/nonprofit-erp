@@ -32,11 +32,11 @@ export function ThanksQuestion({ preview, answer, onChange }) {
   const pick = (mode) => onChange({ mode, ...(mode === "min" ? { min: a.min || 250 } : {}) });
   const opt = (mode, label, extra) => (
     <label key={mode} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",padding:"3px 0",cursor:"pointer"}}>
-      <input type="radio" name="import-thanks" data-testid={`import-thanks-${mode}`} checked={a.mode===mode} onChange={()=>pick(mode)} style={{accentColor:T.greenDk}}/>
+      <input type="radio" name="import-thanks" data-testid={`import-thanks-${mode}`} checked={a.mode===mode} onChange={()=>pick(mode)} style={{accentColor:T.greenLine}}/>
       <span>{label}</span>{extra}
     </label>);
   return (
-    <div data-testid="import-thanks-question" style={{border:"1px solid "+T.bg2,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
+    <div data-testid="import-thanks-question" style={{border:"1px solid "+T.hair,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12.5,color:T.ink,lineHeight:1.55}}>
       <div style={{fontWeight:700,marginBottom:2}}>Have the gifts from the last 30 days already been thanked?</div>
       <div style={{color:T.ink3,marginBottom:6}}>
         {preview.thankYous.toLocaleString("en-US")} {preview.thankYous===1?"gift is":"gifts are"} from the last 30 days.

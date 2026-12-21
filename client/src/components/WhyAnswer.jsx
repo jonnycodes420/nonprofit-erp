@@ -22,8 +22,8 @@ import { LogConversationModal } from "./LogConversation";
 import { errorMessage } from "../lib/domainError";
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
-const BTN = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
-const CHIP = { background: T.white, color: T.greenDk, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
+const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const CHIP = { background: T.white, color: T.greenText, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const spell = n => (n >= 0 && n < 10 ? WORDS[n] : String(n));
 
@@ -82,7 +82,7 @@ function MoreSteps({ w, isReadOnly, onStepTaken }) {
     return one;
   };
   const SMALL = { ...CHIP, padding: "4px 10px", fontSize: 12 };
-  if (done) return <div data-testid="why-more-done" style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 600, marginTop: 4 }}>{done}</div>;
+  if (done) return <div data-testid="why-more-done" style={{ fontSize: 12.5, color: T.greenText, fontWeight: 600, marginTop: 4 }}>{done}</div>;
   return (
     <div style={{ marginTop: 6 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -129,7 +129,7 @@ function AskCell({ r, step, isReadOnly }) {
       </div>
       {r.ask && <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{r.ask.sentence}</div>}
       {!isReadOnly && step && !r.askHold && (done
-        ? <div data-testid="show-me-ask-done" style={{ fontSize: 12, color: T.greenDk, fontWeight: 600 }}>{done}</div>
+        ? <div data-testid="show-me-ask-done" style={{ fontSize: 12, color: T.greenText, fontWeight: 600 }}>{done}</div>
         : <button type="button" data-testid="show-me-plan-ask" disabled={busy} onClick={plan}
             style={{ ...CHIP, padding: "3px 10px", fontSize: 12, marginTop: 4 }}>{busy ? "Planning…" : step.label}</button>)}
       {err && <div style={{ fontSize: 12, color: T.ink2 }}>{err}</div>}
@@ -175,7 +175,7 @@ function ShowMeAnswer({ answer, isReadOnly }) {
       </div>
       {rows.length > 0 && <div>
         {rows.map(r => (
-          <div key={r.donorId} data-show-me-row={r.donorId} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.bg2 }}>
+          <div key={r.donorId} data-show-me-row={r.donorId} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.hair }}>
             <div style={{ minWidth: 0 }}>
               <DonorLink id={r.donorId} style={{ fontWeight: 700, color: T.ink, textDecoration: "underline dotted" }}>{r.name}</DonorLink>
               {r.city && <div style={{ fontSize: 12, color: T.ink3 }}>{r.city}</div>}
@@ -198,7 +198,7 @@ function ShowMeAnswer({ answer, isReadOnly }) {
           <button type="button" style={CHIP} onClick={() => setNaming(false)}>Cancel</button>
         </form>}
         {naming && answer.groupSentence && <div style={{ fontSize: 12, color: T.ink3 }}>{answer.groupSentence}</div>}
-        {done && <div data-testid="show-me-done" style={{ fontSize: 13, color: T.greenDk, fontWeight: 600 }}>{done}</div>}
+        {done && <div data-testid="show-me-done" style={{ fontSize: 13, color: T.greenText, fontWeight: 600 }}>{done}</div>}
         {err && <div style={{ fontSize: 13, color: T.ink2 }}>{err}</div>}
       </div>}
     </div>
@@ -236,9 +236,9 @@ export function WhyAnswerBody({ answer, isReadOnly, onStepTaken }) {
         <div style={LABEL}>What was said, each opens its line on the record</div>
         {answer.quotes.map((x, i) => (
           <RecordLink key={x.id} to={tabHref("donors", x.open)} data-testid="ask-quote" data-interaction={x.id}
-            style={{ display: "block", padding: "9px 2px", borderTop: i ? "1px solid " + T.bg2 : "none", color: T.ink }}>
+            style={{ display: "block", padding: "9px 2px", borderTop: i ? "1px solid " + T.hair : "none", color: T.ink }}>
             <span style={{ fontSize: 12, color: T.ink3 }}>{x.kind.charAt(0).toUpperCase() + x.kind.slice(1)} on {x.date}{x.who ? ` · ${x.who}` : ""}</span>
-            <span style={{ display: "block", fontSize: 14, lineHeight: 1.5, color: T.greenDk, textDecoration: "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3 }}>“{x.text}”</span>
+            <span style={{ display: "block", fontSize: 14, lineHeight: 1.5, color: T.greenText, textDecoration: "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3 }}>“{x.text}”</span>
           </RecordLink>
         ))}
         {answer.rule && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>{answer.rule}</div>}
@@ -247,7 +247,7 @@ export function WhyAnswerBody({ answer, isReadOnly, onStepTaken }) {
       {answer.reasons.length > 0 && <div>
         <div style={LABEL}>{answer.person && answer.person.intent === "done" ? "What they have done, each opens its rows" : money ? "Why, largest first" : "Why, most people first"}</div>
         {answer.reasons.map((r, i) => (
-          <div key={r.key} data-why-reason={r.key} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 10, alignItems: "baseline", padding: "9px 2px", borderTop: i ? "1px solid " + T.bg2 : "none" }}>
+          <div key={r.key} data-why-reason={r.key} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 10, alignItems: "baseline", padding: "9px 2px", borderTop: i ? "1px solid " + T.hair : "none" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{r.label}</div>
               <div style={{ fontSize: 12, color: T.ink3 }}>
@@ -266,7 +266,7 @@ export function WhyAnswerBody({ answer, isReadOnly, onStepTaken }) {
       {answer.who.length > 0 && <div>
         <div style={LABEL}>Who</div>
         {answer.who.slice(0, 10).map(w => (
-          <div key={w.donorId} data-why-who={w.donorId} style={{ padding: "8px 2px", borderTop: "1px solid " + T.bg2 }}>
+          <div key={w.donorId} data-why-who={w.donorId} style={{ padding: "8px 2px", borderTop: "1px solid " + T.hair }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
               <DonorLink id={w.donorId} style={{ fontWeight: 700, color: T.ink, textDecoration: "underline dotted" }}>{w.name}</DonorLink>
               {w.cents != null && <span style={{ fontSize: 13, color: T.ink2, whiteSpace: "nowrap" }}>{fmtFull(w.cents / 100)}</span>}
@@ -287,7 +287,7 @@ export function WhyAnswerBody({ answer, isReadOnly, onStepTaken }) {
           <button type="button" data-testid="why-step" disabled={busy} onClick={() => take()} style={{ ...BTN, alignSelf: "flex-start", opacity: busy ? 0.6 : 1 }}>{busy ? "Planning…" : step.label}</button>
           {(answer.alsoSteps || []).map((st, i) => <button key={i} type="button" data-testid={"why-also-step-" + st.kind} disabled={busy} onClick={() => take(st)} style={{ ...CHIP, opacity: busy ? 0.6 : 1 }}>{st.label}</button>)}
         </div>}
-        {done && <div data-testid="why-step-done" style={{ fontSize: 13, color: T.greenDk, fontWeight: 600 }}>{done}</div>}
+        {done && <div data-testid="why-step-done" style={{ fontSize: 13, color: T.greenText, fontWeight: 600 }}>{done}</div>}
         {err && <div style={{ fontSize: 13, color: T.ink2 }}>{err}</div>}
         {!done && <div style={{ fontSize: 12, color: T.ink3 }}>{step.kind === "log" ? "Opens Log a touch. Nothing is sent." : "Adds steps to the Thread for a person to take. Nothing is sent."}</div>}
       </div>}
@@ -336,7 +336,7 @@ export function WhyLink({ payload, label = "Why?" }) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" data-testid="why-link" data-why-q={payload.key} onClick={() => setOpen(true)}
-      style={{ background: "none", border: "none", padding: 0, marginLeft: 6, color: T.greenDk, fontWeight: 700, fontSize: "inherit", cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>{label}</button>
+      style={{ background: "none", border: "none", padding: 0, marginLeft: 6, color: T.greenText, fontWeight: 700, fontSize: "inherit", cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>{label}</button>
     {open && <WhyPanel payload={payload} onClose={() => setOpen(false)} />}
   </>;
 }

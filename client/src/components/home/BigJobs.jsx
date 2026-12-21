@@ -14,7 +14,7 @@ import { T } from "../shared";
 
 const EVERY_MS = 4000, KEY = "steward:big-jobs-dismissed";
 const gone = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
-const LNK = { font: "inherit", fontSize: 13.5, fontWeight: 700, background: "none", border: "none", padding: 0, color: T.greenDk, cursor: "pointer" };
+const LNK = { font: "inherit", fontSize: 13.5, fontWeight: 700, background: "none", border: "none", padding: 0, color: T.greenText, cursor: "pointer" };
 
 export default function BigJobs({ first, onNavigate }) {
   const { data, reload } = useLiveRead("home.big-jobs", ["import"], () => apiFetch("/import-jobs/big"));

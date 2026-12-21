@@ -17,7 +17,7 @@ import { amountsOk } from "../../lib/amountInput";
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box", width: "100%" };
 const lbl = { fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4, display: "block" };
-const btn = (primary, danger) => ({ background: danger ? T.terracotta : primary ? T.greenDk : T.white, color: primary || danger ? T.white : T.ink, border: primary || danger ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = (primary, danger) => ({ background: danger ? T.terracotta : primary ? T.greenDk : T.white, color: primary || danger ? T.onFill : T.ink, border: primary || danger ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 
 // gift: { id, amount, date }; leftCents: what is still refundable.

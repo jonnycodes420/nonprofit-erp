@@ -248,7 +248,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
               <> {countLabel(done.chequePhotos, "check")} photographed.</>
             )}
             {Array.isArray(done.chequeFailures) && done.chequeFailures.length > 0 && (
-              <div data-testid="deposit-cheque-failures" style={{ marginTop: 8, color: T.gold700, fontWeight: 600 }}>
+              <div data-testid="deposit-cheque-failures" style={{ marginTop: 8, color: T.brassText, fontWeight: 600 }}>
                 {countLabel(done.chequeFailures.length, "photo")} could not be saved
                 ({plural(done.chequeFailures.length, "line")} {done.chequeFailures.map(f => f.line).join(", ")}).
                 The money is recorded. Photograph {done.chequeFailures.length === 1 ? "it" : "them"} again from the gift
@@ -260,7 +260,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             Nothing was sent. The thank-yous this earns are waiting on Home.
             This deposit can be undone as a whole for the next 24 hours, from Settings → Imports.
           </div>
-          <button onClick={onClose} style={{ background: T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.white, fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>Done</button>
+          <button onClick={onClose} style={{ background: T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>Done</button>
         </div>
       </Modal>
     );
@@ -313,7 +313,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                     against each other. Where they did not settle it says what
                     it saw and leaves the line — it never picks one. */}
                 {readNote.lines.length > 0 && (
-                  <ul style={{ margin: "6px 0 0", paddingLeft: 18, color: T.gold700 }}>
+                  <ul style={{ margin: "6px 0 0", paddingLeft: 18, color: T.brassText }}>
                     {readNote.lines.map(l => <li key={l.line} style={{ marginBottom: 2 }}>Line {l.line}: {l.why}</li>)}
                   </ul>
                 )}
@@ -325,13 +325,13 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
               style={{ ...inp, width: "100%", minHeight: 170, resize: "vertical", fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", fontSize: 12.5 }} />
             <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 5 }}>
               Tabs, two spaces or commas between the columns. Or{" "}
-              <button onClick={() => fileRef.current?.click()} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>open a CSV</button>.
+              <button onClick={() => fileRef.current?.click()} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>open a CSV</button>.
               <input ref={fileRef} type="file" accept=".csv,.txt,.tsv" onChange={e => readFile(e.target.files?.[0])} style={{ display: "none" }} />
             </div>
           </div>
-          {err && <div role="alert" style={{ fontSize: 12.5, color: T.terra700, marginBottom: 10 }}>{err}</div>}
+          {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText, marginBottom: 10 }}>{err}</div>}
           <button onClick={() => askPlan()} disabled={busy || !paste.trim()} data-testid="deposit-read"
-            style={{ background: busy || !paste.trim() ? T.bg2 : T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.white, fontSize: 13.5, fontWeight: 700, cursor: busy || !paste.trim() ? "not-allowed" : "pointer", opacity: busy || !paste.trim() ? 0.6 : 1 }}>
+            style={{ background: busy || !paste.trim() ? T.bg2 : T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: busy || !paste.trim() ? "not-allowed" : "pointer", opacity: busy || !paste.trim() ? 0.6 : 1 }}>
             {busy ? "Reading…" : "Read the slip"}
           </button>
         </>)}
@@ -368,7 +368,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                         <label data-testid={`deposit-check-${l.line}`}
                           style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 5,
                                    fontSize: 11.5, fontWeight: 700, cursor: "pointer",
-                                   color: cheques[l.line] ? T.greenDk : T.ink3 }}>
+                                   color: cheques[l.line] ? T.greenText : T.ink3 }}>
                           <input type="file" accept="image/*" capture="environment" style={{ display: "none" }}
                             onChange={e => { readCheque(l.line, e.target.files && e.target.files[0]); e.target.value = ""; }} />
                           {cheques[l.line] ? "◫ photographed" : "◫ photograph the check"}
@@ -383,7 +383,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                         {/* QUICKADD-1: the name matched somebody on file (or two), and this is somebody new. */}
                         {((l.state === "placed" && l.donorId) || (l.state === "needs_you" && Array.isArray(l.candidates) && l.candidates.length > 0)) && (
                           <button type="button" data-testid={`deposit-new-person-${l.line}`} onClick={() => resolve(l.line, { donorId: undefined, newDonor: true })}
-                            style={{ display: "block", background: "none", border: "none", padding: 0, marginTop: 5, color: T.greenDk, fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>
+                            style={{ display: "block", background: "none", border: "none", padding: 0, marginTop: 5, color: T.greenText, fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>
                             + New person: '{l.name || l.donorName}'</button>)}
                         {l.state === "needs_you" && (
                           <div style={{ marginTop: 6 }}>
@@ -406,7 +406,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                               ))}
                               {l.nearInstallmentId && (<>
                                 <button onClick={() => resolve(l.line, { installmentId: l.nearInstallmentId })}
-                                  style={{ background: T.greenDk, border: "none", borderRadius: 7, padding: "5px 10px", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>It is that installment</button>
+                                  style={{ background: T.greenDk, border: "none", borderRadius: 7, padding: "5px 10px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>It is that installment</button>
                                 <button onClick={() => resolve(l.line, { installmentId: null })}
                                   style={{ background: "transparent", border: "1px solid " + T.bg3, borderRadius: 7, padding: "5px 10px", color: T.ink3, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>A separate gift</button>
                               </>)}
@@ -430,7 +430,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                         {m.note && l.state !== "needs_you" && <div style={{ color: T.ink3, marginTop: 3, fontSize: 11.5 }}>{m.note}</div>}
                         {l.state === "not_a_gift" && (
                           <button onClick={() => resolve(l.line, { isGift: true, notAGift: false })}
-                            style={{ background: "none", border: "none", padding: 0, marginTop: 4, color: T.greenDk, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>It is a gift</button>
+                            style={{ background: "none", border: "none", padding: 0, marginTop: 4, color: T.greenText, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>It is a gift</button>
                         )}
                       </td>
                       <td style={{ padding: "9px 12px", textAlign: "right", width: 110, color: T.ink, fontWeight: 700, whiteSpace: "nowrap", verticalAlign: "top" }}>
@@ -444,7 +444,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
           </div>
 
           {/* THE ARITHMETIC, SHOWN. Not a reassurance that it worked. */}
-          <div data-testid="deposit-balance" style={{ fontSize: 12.5, color: plan.balanced === false ? T.terra700 : T.ink3, marginBottom: 12, lineHeight: 1.6 }}>
+          <div data-testid="deposit-balance" style={{ fontSize: 12.5, color: plan.balanced === false ? T.terraText : T.ink3, marginBottom: 12, lineHeight: 1.6 }}>
             {cents(plan.totals.giftCents)} in gifts
             {plan.totals.notGiftCents ? ` + ${cents(plan.totals.notGiftCents)} not gifts` : ""}
             {plan.totals.onFileCents ? ` + ${cents(plan.totals.onFileCents)} already on file` : ""}
@@ -452,15 +452,15 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             {plan.totals.slipCents == null
               ? " · type the slip total so Steward can check its own arithmetic"
               : ` = ${cents(plan.totals.giftCents + plan.totals.notGiftCents + (plan.totals.onFileCents || 0) + plan.totals.needsCents)} against a slip of ${cents(plan.totals.slipCents)}`}
-            {plan.balanced === true && <span style={{ color: T.greenDk, fontWeight: 700 }}> · it checks out</span>}
+            {plan.balanced === true && <span style={{ color: T.greenText, fontWeight: 700 }}> · it checks out</span>}
             {plan.balanced === false && <span style={{ fontWeight: 700 }}> · it does not add up</span>}
           </div>
 
-          {err && <div role="alert" style={{ fontSize: 12.5, color: T.terra700, marginBottom: 10 }}>{err}</div>}
+          {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText, marginBottom: 10 }}>{err}</div>}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button onClick={commit} disabled={busy || !plan.canCommit} data-testid="deposit-commit"
               title={needsYou.length ? `${countLabel(needsYou.length, "line")} still need you` : undefined}
-              style={{ background: busy || !plan.canCommit ? T.bg2 : T.greenDk, border: "none", borderRadius: 9, padding: "11px 20px", color: T.white, fontSize: 13.5, fontWeight: 700, cursor: busy || !plan.canCommit ? "not-allowed" : "pointer", opacity: busy || !plan.canCommit ? 0.6 : 1 }}>
+              style={{ background: busy || !plan.canCommit ? T.bg2 : T.greenDk, border: "none", borderRadius: 9, padding: "11px 20px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: busy || !plan.canCommit ? "not-allowed" : "pointer", opacity: busy || !plan.canCommit ? 0.6 : 1 }}>
               {busy ? "Recording…" : plan.commitLabel}
             </button>
             <button onClick={() => { setPlan(null); setResolutions({}); }} disabled={busy}

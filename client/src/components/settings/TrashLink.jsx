@@ -44,7 +44,7 @@ export function TrashLink({ isAdmin, onNavigate, lead = null, style }) {
     <div style={{ fontSize: 13, color: T.ink3, ...(style || {}) }}>
       {lead}
       <RecordLink to={to} data-testid="trash-link" onOpen={onNavigate ? () => onNavigate("settings", { section: "trash" }) : undefined}
-        style={{ color: T.greenDk, fontWeight: 700, textDecoration: "underline" }}>{trashLabel(n)}</RecordLink>
+        style={{ color: T.greenText, fontWeight: 700, textDecoration: "underline" }}>{trashLabel(n)}</RecordLink>
     </div>
   );
 }

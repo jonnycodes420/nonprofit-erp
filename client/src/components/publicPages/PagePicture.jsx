@@ -49,7 +49,7 @@ function Frame({ stage, ratio, label, testid, style, children, ...data }) {
   }, []);
   return (
     <div ref={ref} role="img" aria-label={label} data-testid={testid} {...data}
-      style={{ position: "relative", width: "100%", aspectRatio: ratio, overflow: "hidden", borderRadius: 10, border: "1px solid " + T.bg2, background: T.bg, ...style }}>
+      style={{ position: "relative", width: "100%", aspectRatio: ratio, overflow: "hidden", borderRadius: 10, border: "1px solid " + T.hair, background: T.bg, ...style }}>
       {near && w > 0 && (
         <div aria-hidden="true" inert="" style={{ position: "absolute", top: 0, left: 0, width: stage, height: `${(100 * stage) / w}%`, overflow: "hidden", transform: `scale(${w / stage})`, transformOrigin: "0 0", pointerEvents: "none", userSelect: "none" }}>
           {children}

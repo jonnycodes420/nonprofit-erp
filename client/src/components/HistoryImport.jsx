@@ -33,7 +33,7 @@ const KIND_LABEL = { note: "Notes", call: "Calls", meeting: "Meetings", visit: "
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
 const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" };
 const small = { fontSize: 12, color: T.ink3, lineHeight: 1.5 };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink,
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink,
   border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9, padding: "9px 14px", fontWeight: 800, fontSize: 13,
   cursor: "pointer", fontFamily: "inherit" });
 
@@ -158,7 +158,7 @@ export default function HistoryImport({ onClose, onDone }) {
             <input data-testid="history-file" type="file" accept=".csv,.txt,.xlsx,.xls,.zip" style={{ marginTop: 8, maxWidth: "100%" }}
               onChange={e => choose(e.target.files && e.target.files[0])} />
             {busy === "read" || busy === "preview" ? <div style={{ ...small, marginTop: 6 }}>Reading…</div> : null}
-            {file?.skipped?.length ? <div style={{ ...small, marginTop: 6, color: T.gold700 }}>Left out: {file.skipped.join("; ")}.</div> : null}
+            {file?.skipped?.length ? <div style={{ ...small, marginTop: 6, color: T.brassText }}>Left out: {file.skipped.join("; ")}.</div> : null}
           </div>
         )}
 
@@ -183,7 +183,7 @@ export default function HistoryImport({ onClose, onDone }) {
             <div style={box} data-testid="history-sample">
               <div style={h3}>Ten rows as they will read</div>
               {(preview.sample || []).map(s => (
-                <div key={s.line} style={{ borderTop: "1px solid " + T.bg2, padding: "7px 0", fontSize: 12.5 }}>
+                <div key={s.line} style={{ borderTop: "1px solid " + T.hair, padding: "7px 0", fontSize: 12.5 }}>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", color: T.ink3 }}>
                     <span>{s.date}</span><strong style={{ color: T.ink }}>{s.donorName}</strong><span>{s.kindLabel}{s.taskOpen ? `, due ${s.due}` : ""}</span>{s.author ? <span>by {s.author}</span> : null}
                   </div>
@@ -203,7 +203,7 @@ export default function HistoryImport({ onClose, onDone }) {
                 </div>
                 <div style={{ maxHeight: 220, overflow: "auto", marginTop: 6 }}>
                   {preview.prefs.map(p => (
-                    <label key={p.donorId + p.flag} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, padding: "4px 0", borderTop: "1px solid " + T.bg2 }}>
+                    <label key={p.donorId + p.flag} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, padding: "4px 0", borderTop: "1px solid " + T.hair }}>
                       <input type="checkbox" data-pref={p.flag} disabled={p.already} checked={p.already || !!flags[`${p.donorId}|${p.flag}`]}
                         onChange={e => setFlags(f => ({ ...f, [`${p.donorId}|${p.flag}`]: e.target.checked }))} />
                       <span><strong>{p.name}</strong>: {p.label}{p.already ? " (already set)" : ""}. <span style={{ color: T.ink3 }}>"{p.phrase}", line {p.lines.slice(0, 4).join(", ")}{p.lines.length > 4 ? "…" : ""}</span></span>
@@ -218,7 +218,7 @@ export default function HistoryImport({ onClose, onDone }) {
                 <div style={h3}>Rows that could be more than one person ({preview.ambiguous.length})</div>
                 <div style={small}>Choose who each one is about. A row you leave is not brought in.</div>
                 {preview.ambiguous.map(a => (
-                  <div key={a.line} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, padding: "5px 0", borderTop: "1px solid " + T.bg2 }}>
+                  <div key={a.line} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, padding: "5px 0", borderTop: "1px solid " + T.hair }}>
                     <span style={{ flex: "1 1 200px" }}>Line {a.line}: {a.who}</span>
                     <select value={picks[a.index] || ""} onChange={e => setPicks(p => ({ ...p, [a.index]: e.target.value }))}
                       style={{ flex: "1 1 220px", maxWidth: "100%", padding: "6px 8px", border: "1px solid " + T.bg3, borderRadius: 7, fontFamily: "inherit" }}>
@@ -235,7 +235,7 @@ export default function HistoryImport({ onClose, onDone }) {
                 <div style={h3}>Rows that match nobody in Steward ({preview.unmatched.reduce((s, g) => s + g.lines.length, 0)} rows, {preview.unmatched.length} people)</div>
                 <div style={small}>Tick "Create this person" to add them with these rows on their timeline. Anything left unticked is not brought in.</div>
                 {preview.unmatched.map(g => (
-                  <label key={g.key} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, padding: "5px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+                  <label key={g.key} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5, padding: "5px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
                     <input type="checkbox" disabled={!g.canCreate} checked={!!create[g.key]} onChange={e => setCreate(cr => ({ ...cr, [g.key]: e.target.checked }))} />
                     <span style={{ flex: 1, minWidth: 0 }}>{g.who} <span style={{ color: T.ink3 }}>· line {g.lines.join(", ")}</span>{g.canCreate ? " · Create this person" : " · no name or email to create a person from"}</span>
                   </label>

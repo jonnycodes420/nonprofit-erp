@@ -54,10 +54,10 @@ export function ErasedRecords({ isAdmin }) {
       </div>
       {rows.length > 0 && <div style={{ marginTop: 10 }}>
         {rows.map(r => (
-          <div key={r.id} data-testid="erasure-row" style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap", padding: "10px 0", borderTop: "1px solid " + T.bg2, fontSize: 13, color: T.ink }}>
+          <div key={r.id} data-testid="erasure-row" style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap", padding: "10px 0", borderTop: "1px solid " + T.hair, fontSize: 13, color: T.ink }}>
             <div style={{ flex: "1 1 320px", minWidth: 0, lineHeight: 1.55 }}>
               <div><strong>{r.number}</strong> · {r.dayWords} · erased by {r.erasedBy}{r.erasedByRole ? ` (${r.erasedByRole})` : ""} · asked by: {r.askedWords}
-                {r.afterTheFact && <span style={{ color: T.gold700 }}> · {r.afterTheFactWords}</span>}</div>
+                {r.afterTheFact && <span style={{ color: T.brassText }}> · {r.afterTheFactWords}</span>}</div>
               <div style={{ color: T.ink3 }}>{r.kept} {r.removed}{r.takenOut ? ` ${r.takenOut}` : ""}</div>
             </div>
             {isAdmin && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

@@ -39,7 +39,7 @@ export function OrgNameCard({ org, isAdmin, isReadOnly, onSaved }) {
   // FORMS-1 item 1: Cancel and Escape ask first when she has typed; Back, a section and a refresh ask too.
   const stopEditing = () => { setEditing(false); setName(shown); setMsg(""); };
   const field = { width: "100%", maxWidth: 420, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, color: T.ink, fontFamily: "inherit" };
-  const btn = primary => ({ background: primary ? T.greenDk : "transparent", color: primary ? T.white : T.ink2, border: primary ? "none" : "1px solid " + T.bg3,
+  const btn = primary => ({ background: primary ? T.greenDk : "transparent", color: primary ? T.onFill : T.ink2, border: primary ? "none" : "1px solid " + T.bg3,
     borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 });
   return (
     <div data-testid="settings-org-name">
@@ -60,7 +60,7 @@ export function OrgNameCard({ org, isAdmin, isReadOnly, onSaved }) {
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <div data-testid="settings-org-name-text" style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{shown}</div>
           {isAdmin && !isReadOnly && <button type="button" data-testid="settings-org-name-edit" onClick={() => { setEditing(true); setMsg(""); }}
-            style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Edit name</button>}
+            style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Edit name</button>}
         </div>
       )}
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>{msg}</div>}

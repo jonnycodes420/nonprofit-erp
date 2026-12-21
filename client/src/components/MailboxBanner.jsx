@@ -19,7 +19,7 @@ export function MailboxBanner({ onNavigate }) {
   return (
     <div data-testid="mailbox-banner" role="status" style={{ background: T.white, border: "1px solid " + T.gold, borderLeft: "4px solid " + T.gold, borderRadius: 10, padding: "10px 14px", fontSize: 14, color: T.ink, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
       <span>{d.banner.replace(/\. Reconnect$/, ".")}</span>
-      {onNavigate && <button type="button" onClick={go} style={{ ...quiet, color: T.greenDk, fontSize: 14, fontWeight: 700 }}>Reconnect</button>}
+      {onNavigate && <button type="button" onClick={go} style={{ ...quiet, color: T.greenText, fontSize: 14, fontWeight: 700 }}>Reconnect</button>}
     </div>
   );
 }

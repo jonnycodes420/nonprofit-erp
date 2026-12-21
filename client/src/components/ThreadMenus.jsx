@@ -74,7 +74,7 @@ export function ThreadDismissMenu({ thread, onDone, label, extra, footer }) {
                 {x.label}
               </button>
             ))}
-            <div style={{ borderTop: "1px solid " + T.bg2, margin: "4px 6px" }} />
+            <div style={{ borderTop: "1px solid " + T.hair, margin: "4px 6px" }} />
           </>}
           {DISMISS_REASONS.map(r => r.key === "revisit" ? (
             <div key={r.key} style={{ padding: "4px 6px" }}>
@@ -87,7 +87,7 @@ export function ThreadDismissMenu({ thread, onDone, label, extra, footer }) {
                   <DateInput value={revisitOn} onChange={e => setRevisitOn(e.target.value)}
                     style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 7, padding: "6px 8px", color: T.ink, fontSize: 12 }} />
                   <button onClick={() => dismiss("revisit", revisitOn)} disabled={busy}
-                    style={{ background: T.greenDk, border: "none", borderRadius: 7, padding: "7px 10px", color: T.white, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Snooze</button>
+                    style={{ background: T.greenDk, border: "none", borderRadius: 7, padding: "7px 10px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Snooze</button>
                 </div>
               )}
             </div>
@@ -97,7 +97,7 @@ export function ThreadDismissMenu({ thread, onDone, label, extra, footer }) {
               {r.label}
             </button>
           ))}
-          {footer && <div style={{ borderTop: "1px solid " + T.bg2, margin: "4px 6px 0", padding: "6px 6px 2px" }}>{footer}</div>}
+          {footer && <div style={{ borderTop: "1px solid " + T.hair, margin: "4px 6px 0", padding: "6px 6px 2px" }}>{footer}</div>}
         </div>
       )}
     </span>
@@ -158,7 +158,7 @@ export function PutItOnMyCalendar({ threadId, compact = false }) {
           background: T.white, border: `1px solid ${T.bg3}`, borderRadius: 12, boxShadow: T.shadowMd,
           padding: "6px 0", overflow: "hidden",
         }}>
-          {err && <div role="alert" style={{ padding: "9px 14px", fontSize: 12, color: T.gold700 }}>{err}</div>}
+          {err && <div role="alert" style={{ padding: "9px 14px", fontSize: 12, color: T.brassText }}>{err}</div>}
           {!data && !err && <div style={{ padding: "9px 14px", fontSize: 12.5, color: T.ink3 }}>Building it…</div>}
           {data && (
             <>
@@ -175,7 +175,7 @@ export function PutItOnMyCalendar({ threadId, compact = false }) {
               <button type="button" onClick={downloadIcs} style={item} data-testid="calendar-ics">Download a .ics file</button>
               {/* THE SENTENCE. It is not fine print — it is the difference
                   between a useful shortcut and a broken promise of sync. */}
-              <div style={{ padding: "8px 14px 6px", marginTop: 4, borderTop: `1px solid ${T.bg2}`,
+              <div style={{ padding: "8px 14px 6px", marginTop: 4, borderTop: `1px solid ${T.hair}`,
                             fontSize: 11, color: T.ink3, lineHeight: 1.5, whiteSpace: "normal", maxWidth: 260 }}>
                 {data.note}
               </div>

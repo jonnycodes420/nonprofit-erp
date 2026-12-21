@@ -22,7 +22,7 @@ import { retryImport } from "../lib/lazyRetry";
 const GiftConfirm = lazy(() => retryImport(() => import("./atlas/GiftConfirm")).then(m => ({ default: m.GiftConfirm })));   // ATLAS-5: Answer opens the question still asking
 
 const TAP = { gift: "Record", pledge: "Record", receipt: "Send both", held_back: "Keep as a note" };
-const small = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const small = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 8, padding: "4px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", minHeight: 30, fontFamily: "inherit" });
 
 // "Marked Undine..." reads "Atlas marked Undine..."; anything else ("Harbor
@@ -97,7 +97,7 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
   };
   const draftLines = (shown.length ? shown : notes).slice(0, 6).filter(draftOf);
   return (
-    <div data-testid="atlas-notes" data-place={place} style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.greenDk, borderRadius: 10,
+    <div data-testid="atlas-notes" data-place={place} style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.greenLine, borderRadius: 10,
       padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8, transition: "opacity 1.2s", opacity: fading && !shown.length ? 0 : 1, margin: "0 0 14px", ...style }}>
       {(shown.length ? shown : notes).slice(0, 6).map(n => <NoteLine key={n.id} n={n} busy={busy} onAct={act} onOpen={open} onDismiss={dismiss} onGift={setGift} />)}
       {gift && <Suspense fallback={null}><GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} /></Suspense>}
@@ -164,7 +164,7 @@ export function AtlasBell({ onNavigate }) {
           </div>
           {!data.items.length && <div style={{ fontSize: 13.5, color: T.ink3 }}>Nothing yet. Tell {name} what happened and it shows here.</div>}
           {data.items.map(it => (
-            <div key={it.id} data-testid="atlas-bell-item" data-kind={it.kind} data-waits={it.waits ? "1" : "0"} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={it.id} data-testid="atlas-bell-item" data-kind={it.kind} data-waits={it.waits ? "1" : "0"} style={{ padding: "8px 0", borderTop: "1px solid " + T.hair }}>
               <NoteLine n={it} busy={busy} onAct={act} onOpen={go} onAnswer={answer} onGift={setGift} />
               <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>{new Date(it.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{it.state === "undone" || it.allUndone ? " · undone" : it.state === "discarded" ? " · discarded" : ""}{(it.undoable || it.undoAll) && it.undoUntil ? <span data-testid="atlas-bell-undo-until">{` · Undo available until ${new Date(it.undoUntil).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}</span> : null}</div>
             </div>))}

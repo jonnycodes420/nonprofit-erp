@@ -65,7 +65,7 @@ export function SelectBar({ selecting, setSelecting, selected, onDismiss, total,
         ? <button type="button" data-testid={testid + "-on"} style={btn} onClick={() => setSelecting(true)}>Select several</button>
         : <>
             <button type="button" data-testid={testid + "-dismiss"} disabled={!n} onClick={onDismiss}
-              style={{ ...btn, background: n ? T.greenDk : T.white, color: n ? T.white : T.ink3, border: "1px solid " + (n ? T.greenDk : T.bg3) }}>
+              style={{ ...btn, background: n ? T.greenDk : T.white, color: n ? T.onFill : T.ink3, border: "1px solid " + (n ? T.greenLine : T.bg3) }}>
               Dismiss selected{n ? ` (${n})` : ""}
             </button>
             <button type="button" style={btn} onClick={() => setSelecting(false)}>Done</button>
@@ -76,7 +76,7 @@ export function SelectBar({ selecting, setSelecting, selected, onDismiss, total,
 
 export function SelectBox({ checked, onChange, label }) {
   return <input type="checkbox" data-testid="draft-select" aria-label={label} checked={!!checked} onChange={e => onChange(e.target.checked)}
-    style={{ width: 18, height: 18, flexShrink: 0, accentColor: T.greenDk, cursor: "pointer" }} />;
+    style={{ width: 18, height: 18, flexShrink: 0, accentColor: T.greenLine, cursor: "pointer" }} />;
 }
 
 // A selection kept as a Set of "kind:id" keys.
@@ -109,13 +109,13 @@ export function DismissedDrafts() {
   return (
     <div data-testid="drafts-dismissed" style={{ marginTop: 8 }}>
       <button type="button" data-testid="drafts-dismissed-open" aria-expanded={open} onClick={() => setOpen(v => !v)}
-        style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 2 }}>
+        style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 2 }}>
         Dismissed ({data.count})
       </button>
       {open && (
         <div style={{ marginTop: 8, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10 }}>
           {data.drafts.map((d, i) => (
-            <div key={d.kind + d.id} data-testid="drafts-dismissed-row" style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 14px", borderTop: i ? "1px solid " + T.bg2 : "none", flexWrap: "wrap" }}>
+            <div key={d.kind + d.id} data-testid="drafts-dismissed-row" style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 14px", borderTop: i ? "1px solid " + T.hair : "none", flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 220px", minWidth: 0, fontSize: 13, color: T.ink }}>
                 <b>{d.who}</b>{d.subject ? ` · ${d.subject}` : ""}
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>{KIND_WORD[d.kind]} · dismissed {new Date(d.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}{d.by ? ` by ${d.by}` : ""}</div>

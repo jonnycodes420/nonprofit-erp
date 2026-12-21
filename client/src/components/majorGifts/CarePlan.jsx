@@ -30,7 +30,7 @@ const kindForCare = type => (TOUCH_KINDS.find(k => k.care.includes(type)) || {})
 
 const NEEDS_OUTCOME = new Set(["call", "meeting"]);
 const HEALTH_TINT = {
-  behind: { bg: T.gold100, fg: T.gold700 }, on_track: { bg: T.green100, fg: T.greenDk },
+  behind: { bg: T.gold100, fg: T.brassText }, on_track: { bg: T.wash, fg: T.greenText },
   no_plan: { bg: T.bg2, fg: T.ink3 }, no_next: { bg: T.bg2, fg: T.ink2 },
 };
 export function HealthChip({ health }) {
@@ -50,7 +50,7 @@ const readProposal = donorId => {
 };
 const dropProposal = () => { try { sessionStorage.removeItem("steward.careProposal"); } catch { /* nothing kept */ } };
 
-const btn = { background: T.green, border: "none", borderRadius: 9, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer" };
+const btn = { background: T.green, border: "none", borderRadius: 9, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const quiet = { background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "6px 12px", fontSize: 12, color: T.ink2, cursor: "pointer" };
 const inp = { padding: "7px 9px", border: "1px solid " + T.bg3, borderRadius: 8, fontSize: 12.5, background: T.white, color: T.ink, boxSizing: "border-box" };
 const lbl = { fontSize: 10.5, fontWeight: 800, color: T.ink3, display: "block", marginBottom: 3 };
@@ -190,7 +190,7 @@ export function CarePlanPanel({ donorId, isReadOnly, onChanged, onNavigate, comp
             <span style={{ flex: 1, fontSize: 12.5, textDecoration: t.done ? "line-through" : "none", color: t.done ? T.ink3 : T.ink, display: "flex", gap: 4, alignItems: "baseline", flexWrap: "wrap" }}>
               {t.label} ·{t.done ? <span>{dayLabel(t.due)}</span> : <InlineCell kind="date" label={`the day for ${t.label}`} testid="care-touch-due" disabled={isReadOnly} value={t.due} onSave={saveDue(t)} display={dayLabel(t.due)} />}{t.owner ? ` · ${t.owner.name}` : ""}
             </span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: t.status === "overdue" ? T.gold700 : T.ink3 }}>{t.status === "overdue" ? "Overdue" : t.status === "done" ? "Done" : "Planned"}</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: t.status === "overdue" ? T.brassText : T.ink3 }}>{t.status === "overdue" ? "Overdue" : t.status === "done" ? "Done" : "Planned"}</span>
           </div>
         ))}
       </div>
@@ -235,8 +235,8 @@ export function CarePlanPanel({ donorId, isReadOnly, onChanged, onNavigate, comp
       {logging && <LogConversationModal donor={{ id: donorId, name: d.name }} initialKind={logging.kind || null} completesTaskId={logging.taskId || null}
         onNavigate={onNavigate} onClose={() => setLogging(null)}
         onSaved={r => { setMsg(r && r.completed ? `Logged, and the planned ${r.completed.label.toLowerCase()} is done.` : "Logged."); load(); onChanged && onChanged(); }} />}
-      {msg && <div style={{ fontSize: 12, color: T.greenDk }}>{msg}</div>}
-      {err && <div role="alert" style={{ fontSize: 12, color: T.gold700 }}>{err}</div>}
+      {msg && <div style={{ fontSize: 12, color: T.greenText }}>{msg}</div>}
+      {err && <div role="alert" style={{ fontSize: 12, color: T.brassText }}>{err}</div>}
     </div>
   );
 }

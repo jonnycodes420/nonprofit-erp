@@ -20,8 +20,8 @@ import { LOOKS, LOOK_LABEL, LOOK_SENTENCE, lookPalette, lookHeadline } from "../
 const SIZE = [{ id: "S", label: "S" }, { id: "M", label: "M" }, { id: "L", label: "L" }];
 const ALIGN = [{ id: "left", label: "Left" }, { id: "center", label: "Center" }];
 const STATE = {
-  ok: { mark: "✓", color: T.green, label: "True" },
-  warn: { mark: "!", color: T.gold700 || T.gold, label: "To know" },
+  ok: { mark: "✓", color: T.greenText, label: "True" },
+  warn: { mark: "!", color: T.brassText || T.gold, label: "To know" },
   block: { mark: "✕", color: T.ink, label: "Holds Send" },
   none: { mark: "–", color: T.ink3, label: "Not in this email" },
 };
@@ -112,7 +112,7 @@ export function ThisEmail({ look, lookFrom, onLook, pages, button, onButtonPage,
         <div role="radiogroup" aria-label="The email's look" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {LOOKS.map(id => (
             <button key={id} type="button" role="radio" aria-checked={look === id} title={LOOK_SENTENCE[id]} disabled={readOnly} data-testid={"email-look-" + id} onClick={() => onLook(id)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 5, border: "1px solid " + (look === id ? T.green : T.bg3), boxShadow: look === id ? `0 0 0 1px ${T.green}` : "none",
+              style={{ display: "inline-flex", alignItems: "center", gap: 5, border: "1px solid " + (look === id ? T.greenLine : T.bg3), boxShadow: look === id ? `0 0 0 1px ${T.greenLine}` : "none",
                 background: T.white, color: T.ink, borderRadius: 8, padding: "4px 8px", fontSize: 12, fontWeight: 600, cursor: readOnly ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
               <span aria-hidden="true" style={{ width: 14, height: 14, borderRadius: 4, background: SWATCH[id][0], border: "1px solid " + T.bg3, position: "relative", overflow: "hidden" }}>
                 <span style={{ position: "absolute", inset: "3px 3px 0", background: SWATCH[id][1], borderRadius: "2px 2px 0 0" }} /></span>

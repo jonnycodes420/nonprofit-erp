@@ -20,7 +20,7 @@ let show = null;
 let mounted = false;
 const waiting = [];
 const btn = { font: "inherit", borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
-const row = { display: "flex", gap: 10, alignItems: "baseline", padding: "7px 2px", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" };
+const row = { display: "flex", gap: 10, alignItems: "baseline", padding: "7px 2px", borderTop: "1px solid " + T.hair, flexWrap: "wrap" };
 
 function SendPlanHost() {
   const [q, setQ] = useState(null);
@@ -58,12 +58,12 @@ function SendPlanHost() {
         <button type="button" data-testid="send-plan-cancel" disabled={busy} onClick={() => done(null)}
           style={{ ...btn, background: T.white, color: T.ink, border: "1px solid " + T.ink }}>{n ? "Cancel" : "Close"}</button>
         {n > 0 && <button type="button" data-testid="send-plan-send" disabled={busy} onClick={send}
-          style={{ ...btn, background: T.green, color: T.white, border: "none", opacity: busy ? 0.7 : 1 }}>{busy ? "Sending…" : `Send ${n} ${noun}`}</button>}
+          style={{ ...btn, background: T.green, color: T.onFill, border: "none", opacity: busy ? 0.7 : 1 }}>{busy ? "Sending…" : `Send ${n} ${noun}`}</button>}
       </>}>
       <div data-testid="send-plan" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {plan && <div data-testid="send-plan-to" style={{ fontSize: 14, lineHeight: 1.6, color: T.ink }}>{plan.toLine}</div>}
         {plan && n > 0 && (
-          <div data-testid="send-plan-list" style={{ maxHeight: 280, overflowY: "auto", borderBottom: "1px solid " + T.bg2 }}>
+          <div data-testid="send-plan-list" style={{ maxHeight: 280, overflowY: "auto", borderBottom: "1px solid " + T.hair }}>
             {plan.recipients.map(r => (
               <div key={r.ref} style={row}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{r.name || r.email}</span>

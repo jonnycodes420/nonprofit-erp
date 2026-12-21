@@ -76,7 +76,7 @@ export function EditedMarker({ item }) {
           {rows === null && <div style={{ fontSize: 12, color: T.ink3 }}>Loading…</div>}
           {rows && rows.length === 0 && <div style={{ fontSize: 12, color: T.ink3 }}>No earlier versions are on record.</div>}
           {rows && rows.filter(r => r.action === "updated" && r.before).map(r => (
-            <div key={r.id} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", fontSize: 12, lineHeight: 1.5, color: T.ink }}>
+            <div key={r.id} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", fontSize: 12, lineHeight: 1.5, color: T.ink }}>
               <div style={{ color: T.ink3 }}>{fmtInZone(r.created_at, tz)} · {r.user_name || "System"}</div>
               {Object.keys(r.before).map(k => (
                 <div key={k}><span style={{ color: T.ink3 }}>{k.replace(/_/g, " ")} was </span><span style={{ whiteSpace: "pre-wrap" }}>{show(r.before[k])}</span></div>
@@ -120,7 +120,7 @@ export function HistoryList({ donorId }) {
               <span style={{ fontSize: 13, color: T.ink, flex: "1 1 240px" }}>{r.description}</span>
               <span style={{ fontSize: 11.5, color: T.ink3 }}>{r.user_name || "System"} · {fmtInZone(r.created_at, state.tz)}</span>
               {moved && <button type="button" onClick={() => setOpen(open === r.id ? null : r.id)}
-                style={{ ...linkBtn, fontSize: 11.5, color: T.greenDk, fontWeight: 700 }}>{open === r.id ? "Hide" : "What changed"}</button>}
+                style={{ ...linkBtn, fontSize: 11.5, color: T.greenText, fontWeight: 700 }}>{open === r.id ? "Hide" : "What changed"}</button>}
             </div>
             {open === r.id && moved && (
               <div style={{ marginTop: 6, fontSize: 12, lineHeight: 1.5 }}>

@@ -46,7 +46,7 @@ export function yoyView(d) {
             <td style={td}>{M(y.total, `Given in ${y.label}`, y.sources.total)}</td>
             <td style={td}>{C(y.giftCount, `Gifts in ${y.label}`, y.sources.giftCount)}</td>
             <td style={td}>{y.largestCents ? M(y.largest, `Largest gift in ${y.label}`, y.sources.largest) : "—"}</td>
-            <td style={{ ...td, textAlign: "left", color: /^down/.test(y.change) ? T.gold600 : T.ink3 }} data-testid="yoy-change">{y.change}</td>
+            <td style={{ ...td, textAlign: "left", color: /^down/.test(y.change) ? T.brassText : T.ink3 }} data-testid="yoy-change">{y.change}</td>
             <td style={td}>{C(y.donors, `Donors in ${y.label}`, y.sources.donors)}</td>
             <td style={td}>{C(y.newDonors, `New donors in ${y.label}`, y.sources.newDonors)}</td>
             <td style={td}>{C(y.retained, `Retained donors in ${y.label}`, y.sources.retained)}</td>

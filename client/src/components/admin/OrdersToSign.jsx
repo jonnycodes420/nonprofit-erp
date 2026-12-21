@@ -29,7 +29,7 @@ export default function OrdersToSign({ orgs, onMake }) {
             <td style={cell}>{o.adminEmail || "No active admin"}</td>
             <td style={cell}>{o.openOrder ? `Order ${o.openOrder.number} ${o.openOrder.status === "signed" ? "signed, card not saved" : o.openOrder.sentAt ? "sent, not signed" : "made, not sent"}` : "No order yet"}</td>
             <td style={{ ...cell, textAlign: "right" }}>
-              <button type="button" onClick={() => onMake(byId.get(o.id) || { id: o.id, name: o.name })} style={{ background: T.green600, color: T.white, border: 0, borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>
+              <button type="button" onClick={() => onMake(byId.get(o.id) || { id: o.id, name: o.name })} style={{ background: T.green600, color: T.onFill, border: 0, borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 12 }}>
                 {o.openOrder ? "Open order" : "Make order"}</button>
             </td>
           </tr>

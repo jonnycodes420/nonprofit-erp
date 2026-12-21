@@ -52,7 +52,7 @@ export default function PledgeSchedule({ value, onChange, amount, testid = "pled
   const rows = schedulePlan(s, amount);
   const radio = (k, l) => (
     <label style={{ display: "inline-flex", gap: 5, alignItems: "center", fontSize: 12.5, color: T.ink, cursor: "pointer" }}>
-      <input type="radio" name={testid} checked={s.plan === k} onChange={() => set({ plan: k })} data-testid={`${testid}-${k}`} style={{ accentColor: T.greenDk }} />{l}
+      <input type="radio" name={testid} checked={s.plan === k} onChange={() => set({ plan: k })} data-testid={`${testid}-${k}`} style={{ accentColor: T.greenLine }} />{l}
     </label>);
   return (
     <div data-testid={testid} style={{ marginBottom: 8 }}>

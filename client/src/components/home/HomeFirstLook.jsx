@@ -20,10 +20,10 @@ export function homeHead({ scoped, onMovesSettled, onWeekData, agentDaily, cance
               <>
                 <button onClick={resetLayout} style={{background:"transparent",border:"none",padding:0,color:T.ink3,fontSize:12,fontWeight:700,cursor:"pointer"}}>Reset to default</button>
                 <button onClick={cancelEdit} style={{background:"transparent",border:"none",padding:0,color:T.ink3,fontSize:12,fontWeight:700,cursor:"pointer"}}>Cancel</button>
-                <button onClick={saveEdit} style={{background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:800,cursor:"pointer"}}>Done</button>
+                <button onClick={saveEdit} style={{background:"transparent",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:800,cursor:"pointer"}}>Done</button>
               </>
             ):<button onClick={enterEdit} aria-label="Edit Home layout, reorder or hide sections" disabled={layout===undefined}
-                style={{background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer"}}>Edit</button>}
+                style={{background:"transparent",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer"}}>Edit</button>}
           </div>
         </div>
       )}

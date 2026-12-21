@@ -75,7 +75,7 @@ export default function SignatureField({ scope = "mine", isReadOnly = false, sig
       </p>
       {data && data.rule && <p style={{ fontSize: 13, color: T.ink3, margin: 0, lineHeight: 1.5 }} data-testid={`signature-${scope}-rule`}>{data.rule}</p>}
       {/* A corner of a letter, the way it prints. */}
-      <div style={{ background: T.white, border: `1px solid ${T.bg2}`, borderRadius: 6, padding: "14px 18px", maxWidth: 360, fontFamily: "Georgia, serif", fontSize: 13, color: T.ink }}>
+      <div style={{ background: T.white, border: `1px solid ${T.hair}`, borderRadius: 6, padding: "14px 18px", maxWidth: 360, fontFamily: "Georgia, serif", fontSize: 13, color: T.ink }}>
         <div>With gratitude,</div>
         <div style={{ height: 54, display: "flex", alignItems: "flex-end" }}>
           {current ? <img src={current} alt="Signature" style={{ maxHeight: 50, maxWidth: 170 }} data-testid={`signature-${scope}-image`} /> : <span style={{ fontSize: 12, color: T.ink3, fontFamily: "inherit" }}>No signature picture yet</span>}

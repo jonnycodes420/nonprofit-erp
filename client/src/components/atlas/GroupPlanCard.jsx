@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { T } from "../shared";
 
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 10, padding: "6px 14px", minHeight: 36, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const link = { background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, textAlign: "left", cursor: "pointer",
   textDecoration: "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3 };
@@ -26,7 +26,7 @@ export default function GroupPlanCard({ request, busy, onDo, onDiscard, onGo }) 
   const dropped = !done && line && line.state === "discarded";
   const jr = p.journey;
   return (
-    <section data-testid="atlas-group-plan" data-done={done ? "1" : "0"} style={{ border: "1px solid " + T.greenDk, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 12 }}>
+    <section data-testid="atlas-group-plan" data-done={done ? "1" : "0"} style={{ border: "1px solid " + T.greenLine, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{done ? "You pressed Do it. Here's the plan it ran." : dropped ? "Discarded. Nothing was changed." : "Do all of this?"}</div>
       <div data-testid="atlas-group-who">
         <div style={label}>Who</div>

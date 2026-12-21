@@ -19,14 +19,14 @@ import { T } from "../shared";
 
 export const DRAG_TYPE = "application/x-steward-email-block";
 export const DND_CSS = `
-.st-drop{position:absolute;z-index:30;height:0;border-top:3px solid ${T.green};pointer-events:none;display:none;border-radius:2px}
+.st-drop{position:absolute;z-index:30;height:0;border-top:3px solid ${T.greenLine};pointer-events:none;display:none;border-radius:2px}
 .st-drop:before,.st-drop:after{content:"";position:absolute;top:-6px;width:9px;height:9px;border-radius:50%;background:${T.green}}
 .st-drop:before{left:-5px}.st-drop:after{right:-5px}
-.st-plus{position:absolute;z-index:31;display:none;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:0;background:${T.green};color:${T.white};
+.st-plus{position:absolute;z-index:31;display:none;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:0;background:${T.green};color:${T.onFill};
   font:700 17px/24px 'DM Sans',Helvetica,Arial,sans-serif;text-align:center;cursor:pointer;padding:0;box-shadow:0 2px 8px rgba(15,26,18,.25)}
-.st-plus:hover{background:${T.ink}}
-.st-bar .st-grip{display:inline-block;background:${T.green};color:${T.white};border-radius:5px;height:20px;min-width:22px;font-size:11px;font-weight:700;line-height:20px;text-align:center;padding:0 6px;cursor:grab;user-select:none}
-.st-bar .st-grip:hover{background:${T.ink}}
+.st-plus:hover{background:${T.inkFill}}
+.st-bar .st-grip{display:inline-block;background:${T.green};color:${T.onFill};border-radius:5px;height:20px;min-width:22px;font-size:11px;font-weight:700;line-height:20px;text-align:center;padding:0 6px;cursor:grab;user-select:none}
+.st-bar .st-grip:hover{background:${T.inkFill}}
 `;
 
 // The top-level blocks' boxes, in order: [{ index, top, bottom, left, right, type }].

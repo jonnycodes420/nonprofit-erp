@@ -19,9 +19,9 @@ import { AwardStep, FunderPicker } from "./GrantAward";   // GRANTS-FIX: Awarded
 const money = c => "$" + Math.round((Number(c) || 0) / 100).toLocaleString("en-US");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]}` : ""; };
-const chip = on => ({ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + T.bg3, borderRadius: 999, padding: "5px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
+const chip = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + T.bg3, borderRadius: 999, padding: "5px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit" };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const AWD = ["awarded", "reporting", "closed"];   // GRANTS-FIX: the stages that hold an award
 const askCents = g => (["awarded", "reporting", "closed"].includes(g.status) && g.amountAwardedCents ? g.amountAwardedCents : g.amountRequestedCents) || 0;
 
@@ -93,7 +93,7 @@ export default function GrantBoard({ onOpenGrant, onAdd, isReadOnly, refreshKey 
           <RecordLink to={tabHref("grants", { grantId: g.id })} onOpen={() => onOpenGrant(g.id)} draggable={false} data-record-link="grant">{g.funderName}</RecordLink>
         </div>
         {g.program && <div style={{ fontSize: 12, color: T.ink3, marginTop: 1 }}>{g.program}</div>}
-        <div style={{ fontSize: 14, fontWeight: 800, color: T.greenDk, marginTop: 6 }}>{money(askCents(g))}</div>
+        <div style={{ fontSize: 14, fontWeight: 800, color: T.greenText, marginTop: 6 }}>{money(askCents(g))}</div>
         {g.nextDeadline && !["closed", "declined"].includes(g.status) && <div style={{ fontSize: 11.5, color: T.ink2, marginTop: 2 }}>{g.nextDeadlineLabel || "Due"} {day(g.nextDeadline)}</div>}
       </div>
       {!isReadOnly && narrow && (
@@ -144,7 +144,7 @@ export default function GrantBoard({ onOpenGrant, onAdd, isReadOnly, refreshKey 
                 onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(""); }}
                 onDrop={() => { const g = drag; setDrag(null); setOver(""); if (g) tryMove(g, s.key); }}
                 style={{ minWidth: 132, flex: "1 1 132px", background: over === s.key ? "rgba(13,92,58,0.08)" : T.bg2, borderRadius: 12, padding: 10,
-                  outline: over === s.key ? `2px dashed ${T.greenDk}` : "2px dashed transparent", outlineOffset: -2 }}>
+                  outline: over === s.key ? `2px dashed ${T.greenLine}` : "2px dashed transparent", outlineOffset: -2 }}>
                 <div style={{ marginBottom: 8, padding: "0 2px" }} title={t ? t.sentence : ""}>
                   <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.label}</div>
                   <div style={{ fontSize: 11.5, color: T.ink3 }}>{items.length}{t && t.cents ? ` · ${money(t.cents)}` : ""}</div>

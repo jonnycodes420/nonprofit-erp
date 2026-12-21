@@ -8,9 +8,9 @@ import { Figure } from "../Figure";
 import { displayDate } from "../../../../shared/displayDate.js";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginTop: 14 };
-const row = { display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap", padding: "7px 0", borderTop: "1px solid " + T.bg2, fontSize: 13, color: T.ink };
+const row = { display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap", padding: "7px 0", borderTop: "1px solid " + T.hair, fontSize: 13, color: T.ink };
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const note = { fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 2 };
+const note = { fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 2 };
 
 export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, onDone }) {
   const refunds = p.refunds || [], sales = p.sales || { rows: [] }, voided = p.voided || [];

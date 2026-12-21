@@ -28,7 +28,7 @@ import { ReportFiles } from "./reports/ReportFiles";   // HONEST-11 item 4: CSV 
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = (primary) => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
-  padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink, cursor: "pointer" });
+  padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink, cursor: "pointer" });
 const SUMMED = new Set(["money", "count"]);
 
 // ── THE ONE RESULTS TABLE ──────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
   const open = r => { const id = personOf && personOf(r); if (id && onOpen) onOpen(id); };
   const align = c => c.align || (["money", "count", "number", "pct", "price"].includes(c.type) ? "right" : "left");
   const th = { padding: "8px 10px", borderBottom: `2px solid ${T.bg3}`, fontSize: 10, fontWeight: 800, color: T.ink3, whiteSpace: "nowrap" };
-  const td = { padding: "9px 10px", borderBottom: `1px solid ${T.bg2}`, whiteSpace: "nowrap", color: T.ink2 };
+  const td = { padding: "9px 10px", borderBottom: `1px solid ${T.hair}`, whiteSpace: "nowrap", color: T.ink2 };
   // A figure or a date stays on one line; words (a name, an email, a note) may
   // wrap, so a six-column report fits its card at 1440 instead of hiding its
   // last column behind a scrollbar the Mac does not draw (the FIX-2 walk).
@@ -251,7 +251,7 @@ function Builder({ catalogue, initial, onSaved, onCancel, onOpen }) {
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           {E.fields.filter(f => !f.groupOnly).map(f => (
             <label key={f.key} style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5, alignItems: "center" }}>
-              <input type="checkbox" checked={columns.includes(f.key)} onChange={() => toggleCol(f.key)} style={{ accentColor: T.greenDk }} />{f.label}
+              <input type="checkbox" checked={columns.includes(f.key)} onChange={() => toggleCol(f.key)} style={{ accentColor: T.greenLine }} />{f.label}
             </label>))}
         </div>
       </div>}
@@ -267,13 +267,13 @@ function Builder({ catalogue, initial, onSaved, onCancel, onOpen }) {
         </select>
         <button onClick={runIt} style={btn(false)} data-testid="rb-run">Run it</button>
       </div>
-      {msg && <div role="alert" style={{ fontSize: 13, color: T.terracotta }}>{msg}</div>}
+      {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
       {out && ranDef && out.rows && out.rows.length > 0 && <ReportActions spec={{ kind: "builder", def: ranDef, label: name.trim() || "This report" }} />}
       <ResultTable out={out} onOpen={onOpen} />
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.bg3, paddingTop: 12 }}>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this report" style={{ ...inp, width: 240, maxWidth: "100%" }} data-testid="rb-name" />
-        <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} style={{ accentColor: T.greenDk }} />Share with everyone here</label>
-        <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={weekly} onChange={e => setWeekly(e.target.checked)} style={{ accentColor: T.greenDk }} />Email it to me every Monday</label>
+        <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} style={{ accentColor: T.greenLine }} />Share with everyone here</label>
+        <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={weekly} onChange={e => setWeekly(e.target.checked)} style={{ accentColor: T.greenLine }} />Email it to me every Monday</label>
         <button onClick={save} disabled={!name.trim()} style={{ ...btn(true), opacity: name.trim() ? 1 : 0.5 }} data-testid="rb-save">Save report</button>
         <button onClick={onCancel} style={btn(false)}>Cancel</button>
       </div>
@@ -344,7 +344,7 @@ export function ReportRunView({ id, meta, onOpen, onListChanged }) {
             }}>Delete</button>}
           </div>
         </div>
-        {msg && <div role="alert" style={{ fontSize: 13, color: T.terracotta }}>{msg}</div>}
+        {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
         {out && out.paging && <PagedReportHead out={out} onRange={(from, to) => setAsk({ from, to, page: 1 })} onPage={page => setAsk(a => ({ ...a, from: out.paging.from, to: out.paging.to, page }))} />}
         {out && out.rows.length > 0 && <ReportActions spec={{ kind: "saved", id, label: name }} />}
         {out ? (out.rows.length ? <ResultTable out={out} onOpen={onOpen} listId={id} /> : <div style={{ color: T.ink3, fontSize: 13 }}>Nothing matches this report yet.</div>)

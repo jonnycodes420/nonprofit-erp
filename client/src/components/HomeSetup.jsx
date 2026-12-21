@@ -90,8 +90,8 @@ export function SetupChecklist({ status, onNavigate, isAdmin, onSetCardState, ba
         if (!meta) return null;
         if (item.done) {
           return (
-            <div key={item.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.bg2 }}>
-              <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", background: T.green600, color: T.white, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, flexShrink: 0 }}>✓</span>
+            <div key={item.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.hair }}>
+              <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", background: T.green600, color: T.onFill, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, flexShrink: 0 }}>✓</span>
               <span style={{ fontSize: 13, fontWeight: 600, color: T.ink3 }}>{meta.label}</span>
             </div>
           );
@@ -103,7 +103,7 @@ export function SetupChecklist({ status, onNavigate, isAdmin, onSetCardState, ba
         return (
           <div key={item.key}>
             <div {...interactive(() => onNavigate(meta.nav[0], meta.nav[1]), { label: `${meta.label}: ${meta.why}`, className: "fab-clear" })}
-              style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.bg2, borderRadius: 8 }}>
+              style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.hair, borderRadius: 8 }}>
               <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", border: "1.5px solid " + T.bg3, flexShrink: 0 }} />
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{meta.label}</span>
@@ -111,7 +111,7 @@ export function SetupChecklist({ status, onNavigate, isAdmin, onSetCardState, ba
                   {giftGap ? `${(item.count||0).toLocaleString()} donors are on file with $0 of giving: an import that dropped every dollar isn't done. Re-import with the gift columns mapped.` : (detailLine ? `${detailLine}. ${meta.why}` : (item.sentence || meta.why))}
                 </span>
               </span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: T.green600, whiteSpace: "nowrap" }}>{giftGap ? "Re-import" : meta.cta} →</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: T.greenText, whiteSpace: "nowrap" }}>{giftGap ? "Re-import" : meta.cta} →</span>
             </div>
             {giftGap && isAdmin && (
               <button onClick={() => { apiFetch("/org/setup-confirm-no-gifts", { method: "POST", body: "{}" }).then(() => window.location.reload()).catch(() => {}); }}
@@ -181,10 +181,10 @@ export function SetupFirstCard({ status, onNavigate, isAdmin, onSetCardState }) 
       </div>
       {bar(status.doneCount, status.totalCount)}
       {next && <button type="button" data-testid="setup-next" onClick={() => go(onNavigate, next)}
-        style={{ alignSelf: "flex-start", background: T.greenDk, color: T.white, border: "none", borderRadius: 10, padding: "10px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+        style={{ alignSelf: "flex-start", background: T.greenDk, color: T.onFill, border: "none", borderRadius: 10, padding: "10px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
         Next: {nextLabel(next)}</button>}
       <button type="button" data-testid="setup-first-all" aria-expanded={open} onClick={() => setOpen(o => !o)}
-        style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13, color: T.greenDk, fontWeight: 700, cursor: "pointer" }}>
+        style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13, color: T.greenText, fontWeight: 700, cursor: "pointer" }}>
         {open ? "Hide the steps" : "Show the steps"}</button>
       {open && <SetupChecklist status={{ ...status, cardState: null }} onNavigate={onNavigate} isAdmin={false} onSetCardState={onSetCardState} bare />}
     </section>
@@ -199,7 +199,7 @@ export function SetupFirstCard({ status, onNavigate, isAdmin, onSetCardState }) 
 // the steps" until she opens them, and that is remembered for her (per person,
 // in her browser). Open, each step is one line and its action; the done ones
 // fold into a single line.
-const RAIL_LINK = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13, color: T.greenDk, fontWeight: 700, cursor: "pointer", textAlign: "left", whiteSpace: "nowrap" };
+const RAIL_LINK = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13, color: T.greenText, fontWeight: 700, cursor: "pointer", textAlign: "left", whiteSpace: "nowrap" };
 export function SetupRailCard({ status, onNavigate, isAdmin, onSetCardState }) {
   const [open, setOpen] = useStepsOpen(false);
   const next = nextStep(status);
@@ -224,14 +224,14 @@ export function SetupRailCard({ status, onNavigate, isAdmin, onSetCardState }) {
         {open ? "Hide the steps" : "Show the steps"}</button>
       {open && <div data-testid="setup-steps" style={{ display: "flex", flexDirection: "column" }}>
         {done.length > 0 && <div data-testid="setup-rail-done" title={done.map(i => SETUP_ITEM_META[i.key].label).join(", ")}
-          style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid " + T.bg2, fontSize: 12.5, color: T.ink3 }}>
-          <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", background: T.green600, color: T.white, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9, flexShrink: 0 }}>✓</span>
+          style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid " + T.hair, fontSize: 12.5, color: T.ink3 }}>
+          <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", background: T.green600, color: T.onFill, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9, flexShrink: 0 }}>✓</span>
           {done.length} done</div>}
         {todo.map(item => {
           const meta = SETUP_ITEM_META[item.key];
           return (<div key={item.key}>
             <div data-testid="setup-rail-step" title={item.sentence || meta.why}
-              style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid " + T.bg2, minWidth: 0 }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid " + T.hair, minWidth: 0 }}>
               <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", border: "1.5px solid " + T.bg3, flexShrink: 0 }} />
               <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{meta.label}</span>
               <button type="button" onClick={() => go(onNavigate, item)} aria-label={`${meta.label}: ${meta.why}`} style={{ ...RAIL_LINK, fontSize: 12.5 }}>

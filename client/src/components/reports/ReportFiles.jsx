@@ -21,6 +21,6 @@ export function ReportFiles({ id, name, fileQs, btnStyle }) {
     <button type="button" data-testid="rb-file-csv" style={btnStyle} disabled={!!busy} title={busy ? "Waiting for the file being made" : undefined} onClick={() => get("csv")}>{label("csv")}</button>
     <button type="button" data-testid="rb-file-pdf" style={btnStyle} disabled={!!busy} title={busy ? "Waiting for the file being made" : undefined} onClick={() => get("pdf")}>{label("pdf")}</button>
     {said && <div role={said.ok ? "status" : "alert"} data-testid="rb-file-said" style={{ flexBasis: "100%", fontSize: 12.5, color: T.ink, lineHeight: 1.5 }}>
-      {said.sentence}{said.ok && said.url && <> <a href={said.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a></>}</div>}
+      {said.sentence}{said.ok && said.url && <> <a href={said.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenText, fontWeight: 700 }}>Open it</a></>}</div>}
   </>;
 }

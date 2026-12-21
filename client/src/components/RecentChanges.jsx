@@ -91,7 +91,7 @@ export function RecentChangesPanel({ onClose }) {
         )}
         {rows && rows.map((r, i) => (
           <div key={r.id} data-testid="recent-change" data-kind={r.kind || "tab"}
-            style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 0", borderTop: i ? "1px solid " + T.bg2 : "none", flexWrap: "wrap" }}>
+            style={{ display: "flex", gap: 12, alignItems: "center", padding: "10px 0", borderTop: i ? "1px solid " + T.hair : "none", flexWrap: "wrap" }}>
             <div style={{ flex: "1 1 260px", minWidth: 0 }}>
               <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.45, overflowWrap: "anywhere" }}>{r.sentence}</div>
               <div style={{ fontSize: 11.5, color: T.ink3 }}>{ago(r.at)}{r.until && !done[r.id] && !r.undoneWords ? ` · ${until(r.until)}` : ""}</div>
@@ -106,15 +106,15 @@ export function RecentChangesPanel({ onClose }) {
                     onKeyDown={e => { if (e.key === "Enter") undo(r); }} placeholder="Why? For example: entered on the wrong gift"
                     style={{ flex: 1, minWidth: 0, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" }} />
                   <button type="button" data-testid="recent-change-confirm" disabled={!!busy} onClick={() => undo(r)}
-                    style={{ ...linkBtn, color: T.greenDk, fontWeight: 800, fontSize: 13 }}>{busy === r.id ? "Putting back…" : (r.undoLabel || "Undo")}</button>
+                    style={{ ...linkBtn, color: T.greenText, fontWeight: 800, fontSize: 13 }}>{busy === r.id ? "Putting back…" : (r.undoLabel || "Undo")}</button>
                   <button type="button" onClick={() => setAsking(null)} style={{ ...linkBtn, color: T.ink3, fontSize: 12.5 }}>Cancel</button>
                 </div>
               : <button type="button" data-testid="recent-change-undo" disabled={!!busy} onClick={() => undo(r)}
-                  style={{ ...linkBtn, color: T.greenDk, fontWeight: 800, fontSize: 13 }}>{busy === r.id ? "Putting back…" : (r.undoLabel || "Undo")}</button>}
+                  style={{ ...linkBtn, color: T.greenText, fontWeight: 800, fontSize: 13 }}>{busy === r.id ? "Putting back…" : (r.undoLabel || "Undo")}</button>}
           </div>
         ))}
         <div style={{ borderTop: "1px solid " + T.bg3, marginTop: 10, paddingTop: 10 }}>
-          <button type="button" data-testid="recent-what-changed" onClick={() => setShowChanged(v => !v)} style={{ ...linkBtn, color: T.greenDk, fontWeight: 800, fontSize: 13 }}>
+          <button type="button" data-testid="recent-what-changed" onClick={() => setShowChanged(v => !v)} style={{ ...linkBtn, color: T.greenText, fontWeight: 800, fontSize: 13 }}>
             {showChanged ? "Hide" : "Show"} what your imports changed</button>
           {showChanged && <div style={{ marginTop: 10 }}><Suspense fallback={null}><WhatChanged isReadOnly={false} wide={false}
             onNavigate={(t, o) => { onClose(); window.dispatchEvent(new CustomEvent("steward:go", { detail: { tab: t, opts: o } })); }} /></Suspense></div>}

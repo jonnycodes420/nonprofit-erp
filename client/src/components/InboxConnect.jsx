@@ -26,8 +26,8 @@ import { useMailbox } from "./MailboxBanner";
 export { MailboxBanner, useMailbox } from "./MailboxBanner";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, border: "1px solid " + (primary ? T.greenDk : T.ink),
-  borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink,
+const btn = primary => ({ background: primary ? T.greenDk : T.white, border: "1px solid " + (primary ? T.greenLine : T.ink),
+  borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px" };
 const quiet = { background: "transparent", border: "none", fontSize: 12, color: T.ink3, cursor: "pointer",
@@ -74,7 +74,7 @@ export function SyncHealth({ h, calendar, onRetry, busy }) {
       <span style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{value}</span>
     </div>);
   return (
-    <div data-testid="sync-health" title={h.definition} style={{ border: "1px solid " + T.bg2, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10, background: T.white }}>
+    <div data-testid="sync-health" title={h.definition} style={{ border: "1px solid " + T.hair, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10, background: T.white }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 }}>
         {cell("Mail read", ago(h.lastMailReadAt), "health-mail-read")}
         {calendar && cell("Calendar read", ago(h.lastCalendarReadAt), "health-cal-read")}
@@ -84,10 +84,10 @@ export function SyncHealth({ h, calendar, onRetry, busy }) {
         {calendar && cell("Dates on your calendar", h.eventsPushed, "health-pushed")}
       </div>
       {h.reading && <div data-testid="health-reading" role="status" style={{ fontSize: 13, color: T.ink }}>Reading your mailbox: {h.reading.pct}%</div>}
-      {h.instant && <div data-testid="health-instant" style={{ fontSize: 13, color: h.instant.on ? T.ink : T.gold700 }}>
+      {h.instant && <div data-testid="health-instant" style={{ fontSize: 13, color: h.instant.on ? T.ink : T.brassText }}>
         {h.instant.sentence}{h.instant.on ? (h.instant.lastNoticeAt ? ` · last notice ${ago(h.instant.lastNoticeAt)}` : " · no changes since it started") : ""}
       </div>}
-      {h.lastError && <div data-testid="health-error" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: T.gold700 }}>
+      {h.lastError && <div data-testid="health-error" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13, color: T.brassText }}>
         <span>{h.lastError}</span>
         <button type="button" onClick={onRetry} disabled={busy} style={quiet}>Check again</button>
       </div>}
@@ -104,7 +104,7 @@ export function InboxNudge({ firstName, onNavigate }) {
   const go = () => onNavigate && onNavigate("settings", { section: "connections", focus: "inbox" });
   return (
     <div data-testid="inbox-nudge" style={{ fontSize: 12.5, color: T.ink3, padding: "8px 2px", lineHeight: 1.5 }}>
-      <button onClick={go} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700,
+      <button onClick={go} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700,
         cursor: "pointer", fontSize: 12.5, fontFamily: "inherit", textDecoration: "underline" }}>Connect your inbox</button>
       {` and emails with ${firstName || "this person"} show up here.`}
     </div>
@@ -202,13 +202,13 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
                 <div key={p.key} data-testid={`inbox-provider-${p.key}`} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {(!p.connected || p.lastError || needsCalendar) ? (
                     <button type="button" data-testid={`inbox-connect-${p.key}`} onClick={() => connect(p.key)} disabled={isReadOnly || !!busy}
-                      style={{ ...MAIN.big, border: primary ? 0 : "1.5px solid " + T.ink, background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, opacity: isReadOnly || busy ? 0.7 : 1 }}>
+                      style={{ ...MAIN.big, border: primary ? 0 : "1.5px solid " + T.ink, background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, opacity: isReadOnly || busy ? 0.7 : 1 }}>
                       {primary ? ICON_MAIL : ICON_CAL}
                       <span style={{ flexGrow: 1 }}>{busy === "connect:" + p.key ? "Opening…" : needsCalendar ? `Add your ${p.key === "google" ? "Google Calendar" : "Outlook calendar"}` : p.lastError ? `Reconnect ${p.label}` : PROVIDER_BUTTON[p.key] || `Connect ${p.label}`}</span>
                       <span style={{ fontWeight: 400, fontSize: 14, opacity: primary ? 0.8 : 1, color: primary ? undefined : T.ink3 }}>About a minute</span>
                     </button>
                   ) : (
-                    <div style={{ ...MAIN.big, cursor: "default", border: "1px solid " + T.bg2, background: T.bg, color: T.ink, flexWrap: "wrap" }}>
+                    <div style={{ ...MAIN.big, cursor: "default", border: "1px solid " + T.hair, background: T.bg, color: T.ink, flexWrap: "wrap" }}>
                       {primary ? ICON_MAIL : ICON_CAL}
                       <span style={{ flexGrow: 1, fontWeight: 600 }}>{p.label}{p.calendarGranted ? " and calendar" : ""}<span style={{ display: "block", fontWeight: 400, fontSize: 13, color: T.ink3 }}>{p.badge ? <span data-testid="inbox-badge" data-state={p.badge.state}>{p.badge.words}</span> : p.paused ? "Paused" : "Connected"} · {p.address} · {syncedPhrase(p.health ? p.health.lastMailReadAt : p.lastSyncedAt)}</span></span>
                       {!p.example && <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
@@ -220,7 +220,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
                     </div>
                   )}
                   {needsCalendar && <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>Your mail is logging. Add your calendar and meetings with people in Steward show up too. {p.key === "google" ? "Google will ask you to approve the calendar." : "Microsoft will ask you to approve the calendar."}</div>}
-                  {p.lastError && !p.health && <div style={{ fontSize: 13, color: T.gold700 }}>{p.lastError}</div>}
+                  {p.lastError && !p.health && <div style={{ fontSize: 13, color: T.brassText }}>{p.lastError}</div>}
                   {p.connected && p.health && <SyncHealth h={p.health} calendar={p.calendarGranted} onRetry={() => act(p.key, `/mailbox/${p.key}/sync`, {}, "sync")} busy={!!busy}/>}
                   {!p.connected && p.unverifiedNote && !d.demo && <div data-testid="inbox-unverified-note" style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>{p.unverifiedNote}</div>}
                 </div>
@@ -232,7 +232,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))", gap: 20, alignContent: "start" }}>
           <div style={{ background: T.bg, borderRadius: 16, padding: 26, display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ ...MAIN.label, color: T.greenDk, fontWeight: 600 }}>What Steward reads</div>
+            <div style={{ ...MAIN.label, color: T.greenText, fontWeight: 600 }}>What Steward reads</div>
             <div style={{ fontSize: 15, lineHeight: 1.5 }}>Emails with people already in your Steward</div>
             <div style={{ fontSize: 15, lineHeight: 1.5 }}>Meetings where one of them is invited, or named in the title</div>
             <div style={{ fontSize: 15, lineHeight: 1.5 }}>Who, when, the subject and what was said</div>
@@ -243,7 +243,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
             <div style={{ fontSize: 15, lineHeight: 1.5 }}>Attachments. It notes that there were two.</div>
             <div style={{ fontSize: 15, lineHeight: 1.5 }}>Sending, deleting or moving any email. It adds to your calendar only when you book a visit.</div>
           </div>
-          <div style={{ gridColumn: "1 / -1", border: "1px solid " + T.bg2, borderRadius: 16, padding: "22px 26px", display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ gridColumn: "1 / -1", border: "1px solid " + T.hair, borderRadius: 16, padding: "22px 26px", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>You stay in charge</div>
             <div style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.55, color: T.ink3 }}>Keep a never-log list for family, your doctor, your own church. Hide any one email with a click. Pause whenever you like. Disconnect and everything already logged stays, or remove it all.</div>
           </div>
@@ -252,7 +252,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
 
       <section style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
         {connected && first && (
-          <div data-testid="inbox-first-sync" style={{ flex: "2 1 520px", minWidth: 0, background: T.ink, color: T.inkInverse, borderRadius: 20, padding: "36px 40px", display: "flex", flexDirection: "column", gap: 24 }} className="inbox-first-sync">
+          <div data-testid="inbox-first-sync" style={{ flex: "2 1 520px", minWidth: 0, background: T.inkFill, color: T.inkInverse, borderRadius: 20, padding: "36px 40px", display: "flex", flexDirection: "column", gap: 24 }} className="inbox-first-sync">
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
               <h3 style={{ margin: 0, fontFamily: MAIN.serif, fontWeight: 400, fontSize: 32 }}>You're connected{me?.name ? `, ${String(me.name).split(" ")[0]}` : ""}.</h3>
               <span style={{ fontSize: 13, color: T.gold }}>{syncedPhrase(mine[0]?.lastSyncedAt)}</span>
@@ -290,7 +290,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
                 ? t.connections.map(c => `${c.label}${c.paused ? ", paused" : c.broken ? ", needs reconnecting" : ""} · ${syncedPhrase(c.lastSyncedAt).replace(/^read /, "synced ")}`).join("; ")
                 : "Not connected yet"}</span>
               {!t.connections.length && !t.you && <button type="button" onClick={() => teamLink(String(t.name).split(" ")[0])}
-                style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 600, fontSize: 14, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}>Copy a one-click link for {String(t.name).split(" ")[0]}</button>}
+                style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 600, fontSize: 14, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}>Copy a one-click link for {String(t.name).split(" ")[0]}</button>}
             </div>
           ))}
           {copied && <div style={{ fontSize: 12.5, color: T.ink3, overflowWrap: "anywhere" }}>{copied}</div>}

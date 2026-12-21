@@ -67,7 +67,7 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
           }}
           style={{ display: "flex", alignItems: "center", gap: n.from === "law" ? "4px 6px" : 6, flexWrap: n.from === "law" ? "wrap" : "nowrap", padding: `6px 10px 6px ${10 + depth * 16}px`, cursor: draggable ? "grab" : "pointer", whiteSpace: "nowrap",
             background: on ? "rgba(13,92,58,0.09)" : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative",
-            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.green}` : on ? `inset 2px 0 0 ${T.green}` : "none" }}>
+            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.greenLine}` : on ? `inset 2px 0 0 ${T.greenLine}` : "none" }}>
           {kids.length ? (
             <button type="button" aria-label={open ? `Close ${n.name}` : `Open ${n.name}`} data-testid={"layer-toggle-" + n.key}
               onClick={e => { e.stopPropagation(); setClosed(s => { const x = new Set(s); if (x.has(n.key)) x.delete(n.key); else x.add(n.key); return x; }); }}
@@ -75,7 +75,7 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
               <LayerIcon name="caret" size={12} />
             </button>
           ) : <span style={{ width: 12, flexShrink: 0 }} />}
-          <span style={{ color: on ? T.green : T.ink3, lineHeight: 0 }}><LayerIcon name={n.icon} /></span>
+          <span style={{ color: on ? T.greenText : T.ink3, lineHeight: 0 }}><LayerIcon name={n.icon} /></span>
           <span style={{ fontWeight: n.kind === "section" || (n.kind === "block" && depth === 0) ? 600 : 500, textDecoration: dim ? "line-through" : "none", flexShrink: 0 }}>{n.name}</span>
           {n.detail && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.detail}</span>}   {/* the name never truncates; the detail gives way */}
           <span style={{ flex: 1 }} />
@@ -103,7 +103,7 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
         {shown.map(n => row(n, 0, false))}
         {!shown.length && <div style={{ ...paneNote, padding: "8px 14px" }}>No layer is called “{q.trim()}”.</div>}
       </div>
-      <div data-testid="layers-note" style={{ ...paneNote, padding: "12px 14px 4px", borderTop: "1px solid " + T.bg2, marginTop: 10 }}>
+      <div data-testid="layers-note" style={{ ...paneNote, padding: "12px 14px 4px", borderTop: "1px solid " + T.hair, marginTop: 10 }}>
         Drag to reorder. The header stays first and the footer last. A layer <b>from Brand</b> changes in every email at once.
       </div>
     </div>

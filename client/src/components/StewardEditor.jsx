@@ -211,7 +211,7 @@ export function DeviceFrame({ device, narrow, children, label, testid = "editor-
     return (
       <div data-testid="editor-frame-scroll" style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", display: "flex", containerType: "size" }}>
         <div style={{ margin: "auto", padding: 24 }}>
-          <div style={{ background: T.ink, borderRadius: 40, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,0.45)" }}>
+          <div style={{ background: T.inkFill, borderRadius: 40, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,0.45)" }}>
             <div data-testid={testid} data-device="phone" style={{ width: 390, maxWidth: "calc(100cqw - 68px)", height: "clamp(360px, calc(100cqh - 94px), 844px)",
               background: T.white, borderRadius: 30, overflow: "hidden", display: "flex", flexDirection: "column" }}>
               <div style={{ flex: 1, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, display: "flex", flexDirection: "column" }}>{whole}</div>
@@ -302,7 +302,7 @@ function RailsLayout({
       <div ref={bar.ref} data-testid="editor-topbar" data-type-app="" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "10px 16px", background: ED.bar, color: ED.barFg, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
         <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "var(--font-serif)", fontSize: 16, minWidth: 0, maxWidth: narrow ? "52vw" : "max(340px, 28vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-        {badge && <span data-testid="editor-badge" style={{ fontSize: 11, fontWeight: 700, background: T.gold, color: T.ink, borderRadius: 20, padding: "3px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
+        {badge && <span data-testid="editor-badge" style={{ fontSize: 11, fontWeight: 700, background: T.gold, color: T.onBrass, borderRadius: 20, padding: "3px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         {!narrow && <div style={{ marginLeft: 8 }}>{deviceBtns}</div>}
         <span data-testid="editor-status" style={{ marginLeft: "auto", fontSize: 12, color: T.green200, whiteSpace: "nowrap" }}>{status}</span>
         {!narrow && quietActions}
@@ -344,9 +344,9 @@ function RailsLayout({
 // one action and the selection, brass only for the type badge.
 const BL = { pane: T.white, line: T.bg2, canvas: T.bg, dim: T.ink3 };
 const PANE_L = 260, PANE_R = 300;
-const bQuiet = on => ({ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9,
+const bQuiet = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9,
   padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-const bPrimary = disabled => ({ background: T.green, color: T.white, border: "1.5px solid " + T.green, borderRadius: 9, padding: "7px 16px", fontSize: 13, fontWeight: 700,
+const bPrimary = disabled => ({ background: T.green, color: T.onFill, border: "1.5px solid " + T.green, borderRadius: 9, padding: "7px 16px", fontSize: 13, fontWeight: 700,
   cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.5 : 1 });
 export const builderQuiet = bQuiet;
 
@@ -431,13 +431,13 @@ function BuilderLayout({
     <div role="group" aria-label="Preview width" style={{ display: "inline-flex", border: "1px solid " + T.bg3, borderRadius: 9, overflow: "hidden", background: T.white }}>
       {!narrow && devices.map(d => (
         <button key={d} type="button" data-testid={"editor-device-" + d} aria-pressed={device === d} onClick={() => onDevice && onDevice(d)}
-          style={{ border: 0, background: device === d ? T.ink : T.white, color: device === d ? T.white : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+          style={{ border: 0, background: device === d ? T.inkFill : T.white, color: device === d ? T.onFill : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
           {d === "phone" ? "Phone" : d === "desktop" ? "Desktop" : d}
         </button>
       ))}
       {allToggles.map(t => (
         <button key={t.id} type="button" data-testid={"editor-toggle-" + t.id} aria-pressed={!!t.on} onClick={t.onClick}
-          style={{ border: 0, borderLeft: "1px solid " + T.bg3, background: t.on ? T.ink : T.white, color: t.on ? T.white : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
+          style={{ border: 0, borderLeft: "1px solid " + T.bg3, background: t.on ? T.inkFill : T.white, color: t.on ? T.onFill : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
       ))}
     </div>
   );
@@ -558,7 +558,7 @@ export function PhotoTools({ has, focus, onFocus, onReplace, onRemove, testid = 
     const r = e.currentTarget.getBoundingClientRect();
     onFocus(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000);
   };
-  const chip = { background: T.ink, color: T.inkInverse, border: "none", borderRadius: 7, padding: "5px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-sans)" };
+  const chip = { background: T.inkFill, color: T.inkInverse, border: "none", borderRadius: 7, padding: "5px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-sans)" };
   return (
     <div data-editor-tools="photo" data-editor-only="" data-testid={testid} className="se-photo-tools" onClick={has ? pick : undefined} title={has ? "Click the part of the photo that must always show" : undefined}
       style={{ position: "absolute", inset: 0, cursor: has ? "crosshair" : "default", borderRadius: "inherit" }}>

@@ -15,7 +15,7 @@ import { usePeoplePicker } from "../lib/people";
 const usd = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 10px", fontSize: 12, color: T.ink, background: T.white };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" };
-const primaryBtn = { background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" };
+const primaryBtn = { background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onBrass, cursor: "pointer" };
 export const PAYMENT_METHODS = ["check", "cash", "card", "bank transfer", "other"];
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : String(Date.now()) + Math.random());
 
@@ -60,7 +60,7 @@ export function AddMemberForm({ levels, onDone, onCancel }) {
       ) : (
         <div style={{ fontSize: 13, color: T.ink }}>
           <span data-testid="add-member-who" style={{ fontWeight: 700 }}>{who.name}</span>{" "}
-          <button type="button" style={{ background: "none", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}
+          <button type="button" style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}
             onClick={() => setWho(null)}>Change</button>
         </div>)}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

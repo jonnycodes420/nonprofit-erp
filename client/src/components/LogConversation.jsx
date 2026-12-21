@@ -191,7 +191,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
   const inp = { width: "100%", background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "10px 12px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };
   const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 5, display: "block" };
   const chip = on => ({ background: T.white, border: "1px solid " + T.bg3, borderRadius: 7, padding: "5px 11px", color: on ? T.ink : T.ink3, fontSize: 12, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, ...activeMark(on, "bottom") });
-  const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11, fontWeight: 700, cursor: "pointer", textDecoration: "underline" };
+  const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11, fontWeight: 700, cursor: "pointer", textDecoration: "underline" };
   const title = editing ? (noteMode ? "Edit this note" : "Edit this touch") : noteMode ? "Add a note" : "Log a touch";
   const dueWords = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -228,7 +228,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
             onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(); }}
             placeholder={kind === "letter" ? "Sent a handwritten thank-you card with a photo of Rocket." : kind === "gift_sent" ? "Mailed a mug and a thank-you note." : "Exactly what you did, for example: Left a voicemail about the spring tour."}
             data-testid="conv-line" aria-invalid={over ? "true" : undefined} style={{ ...inp, resize: "vertical", lineHeight: 1.5 }} />
-          {over > 0 && <div role="alert" data-testid="note-too-long" style={{ fontSize: 12, color: T.gold700, marginTop: 4 }}>{cutSentence(over)}</div>}
+          {over > 0 && <div role="alert" data-testid="note-too-long" style={{ fontSize: 12, color: T.brassText, marginTop: 4 }}>{cutSentence(over)}</div>}
         </div>
 
         {!editing && !noteMode && ((kind === "call" && callResult !== "voicemail" && callResult !== "no_answer") || isMeet) && (
@@ -333,10 +333,10 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
         </div>}
 
         {!editing && <AttachFileField file={file} setFile={setFile} labelStyle={lbl}/>}
-        {err && <div role="alert" style={{ fontSize: 12, color: T.gold700, marginBottom: 10 }}>{err}</div>}
+        {err && <div role="alert" style={{ fontSize: 12, color: T.brassText, marginBottom: 10 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button onClick={save} disabled={busy || over > 0} title={over ? cutSentence(over) : undefined} data-testid="touch-save"
-            style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "10px 18px", color: T.white, fontSize: 13, fontWeight: 800, cursor: busy ? "wait" : over ? "not-allowed" : "pointer", opacity: over ? 0.55 : 1 }}>
+            style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "10px 18px", color: T.onFill, fontSize: 13, fontWeight: 800, cursor: busy ? "wait" : over ? "not-allowed" : "pointer", opacity: over ? 0.55 : 1 }}>
             {busy ? "Saving…" : editing ? "Save" : noteMode ? "Save the note" : `Log the ${kindLabel.toLowerCase()}`}
           </button>
           <span style={{ flexGrow: 1 }} />

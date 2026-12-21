@@ -39,7 +39,7 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
   const label = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 10 };
   return (
     <div data-testid="settings-atlas">
-      <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", borderLeft: "4px solid " + (paused ? "#C9A84C" : T.greenDk) }}>
+      <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", borderLeft: "4px solid " + (paused ? "#C9A84C" : T.greenLine) }}>
         <div style={{ flex: "1 1 260px" }}>
           <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 4 }}>{paused ? `${name} is paused.` : `${name} is on.`}</div>
           <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.55 }}>
@@ -50,18 +50,18 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
             {/* HONEST-2 item 4 (W-1126-Atlas-03): the switch is in Your Data only when this Steward has AI to switch
                 (Settings shows it only when a key is configured). With no key there is no switch anywhere, so say that. */}
             {status.reason === "ai_disabled"
-              ? onNavigate && <button type="button" data-testid="settings-atlas-ai-switch" onClick={() => onNavigate("settings", { section: "data" })} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>Turn reading on in Your Data.</button>
+              ? onNavigate && <button type="button" data-testid="settings-atlas-ai-switch" onClick={() => onNavigate("settings", { section: "data" })} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontSize: 13 }}>Turn reading on in Your Data.</button>
               : status.reason === "agent_unavailable" && <span data-testid="settings-atlas-no-switch">AI isn&rsquo;t set up on this Steward, so there is no switch to turn it on.</span>}</div>}
         </div>
         {isAdmin && paused !== null && <button type="button" data-testid="settings-atlas-pause" disabled={isReadOnly || busy} onClick={toggle}
-          style={{ background: paused ? T.greenDk : T.white, color: paused ? T.white : T.ink, border: "1px solid " + (paused ? T.greenDk : T.ink), borderRadius: 9, padding: "10px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
+          style={{ background: paused ? T.greenDk : T.white, color: paused ? T.onFill : T.ink, border: "1px solid " + (paused ? T.greenLine : T.ink), borderRadius: 9, padding: "10px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
           {paused ? `Turn ${name} back on` : `Pause ${name}`}</button>}
       </div>
       {err && <div role="alert" style={{ ...card, fontSize: 13.5 }}>{err}</div>}
       <div style={card}>
         <div style={label}>What {name} will never do</div>
         {((status && status.rules) || []).map(r => (
-          <div key={r.key} data-testid="settings-atlas-rule" style={{ fontSize: 14, color: T.ink, lineHeight: 1.5, padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>{r.line}</div>))}
+          <div key={r.key} data-testid="settings-atlas-rule" style={{ fontSize: 14, color: T.ink, lineHeight: 1.5, padding: "8px 0", borderTop: "1px solid " + T.hair }}>{r.line}</div>))}
       </div>
       {words && (words.agent.on || words.agent.mayChange) && <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }} data-testid="settings-atlas-looks">
         <div style={{ flex: "1 1 260px" }}>
@@ -77,7 +77,7 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
         <div style={label}>What {name} means by each word</div>
         <dl style={{ margin: 0 }}>
           {words.terms.map(t => (
-            <div key={t.key} data-testid="settings-atlas-term" style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={t.key} data-testid="settings-atlas-term" style={{ padding: "8px 0", borderTop: "1px solid " + T.hair }}>
               <dt style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{t.term}</dt>
               <dd style={{ margin: "2px 0 0", fontSize: 13.5, color: T.ink2, lineHeight: 1.5 }}>{t.means}</dd>
             </div>))}

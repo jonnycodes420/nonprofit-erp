@@ -33,7 +33,7 @@ export function BillingInvoices({ isAdmin }) {
             <span style={{ width: 110, color: T.ink }}>{i.date ? displayDate(i.date) : ""}</span>
             <span style={{ flex: 1, minWidth: 120, color: T.ink3 }}>{i.number || "Invoice"}{STATUS_WORD[i.status] ? ` · ${STATUS_WORD[i.status]}` : ""}</span>
             <span style={{ fontWeight: 700, color: T.ink }}>{money(i.amountCents, i.currency)}</span>
-            {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenDk, fontWeight: 700, textDecoration: "none" }}>Open</a>}
+            {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenText, fontWeight: 700, textDecoration: "none" }}>Open</a>}
           </div>))
         : <div data-testid="billing-invoices-none" style={{ fontSize: 13, color: T.ink3, lineHeight: 1.55 }}>{data.sentence}</div>}
     </div>);

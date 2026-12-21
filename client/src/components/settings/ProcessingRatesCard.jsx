@@ -87,8 +87,8 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
       {data&&data.asked?(
         <ul className="pm-list" style={{margin:"0 0 14px",padding:0,listStyle:"none"}}>
           {data.methods.map(m=>(
-            <li key={m.key} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"7px 0",borderTop:"1px solid "+T.bg2}}>
-              <span style={{fontSize:12,fontWeight:700,color:m.active?(T.greenDk||T.ink):T.gold,
+            <li key={m.key} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"7px 0",borderTop:"1px solid "+T.hair}}>
+              <span style={{fontSize:12,fontWeight:700,color:m.active?(T.greenText||T.ink):T.gold,
                             minWidth:66,paddingTop:1}}>
                 {m.active?"On":"Not on"}
               </span>
@@ -99,7 +99,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
             </li>
           ))}
           {(data.notOffered||[]).map(m=>(
-            <li key={m.key} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"7px 0",borderTop:"1px solid "+T.bg2}}>
+            <li key={m.key} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"7px 0",borderTop:"1px solid "+T.hair}}>
               <span style={{fontSize:12,fontWeight:700,color:T.ink3,minWidth:66,paddingTop:1}}>Never</span>
               <span style={{flex:1}}>
                 <span style={{fontSize:13,fontWeight:600,color:T.ink}}>{m.label}</span>
@@ -118,7 +118,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
       )}
 
       {/* THE RATE. Typed as a percentage, because that is how Stripe prints it. */}
-      <div style={{borderTop:"1px solid "+T.bg2,paddingTop:16}}>
+      <div style={{borderTop:"1px solid "+T.hair,paddingTop:16}}>
         <div style={{fontSize:13,fontWeight:700,color:T.ink,marginBottom:4}}>Your processing rate</div>
         <div style={{fontSize:12,color:T.ink3,lineHeight:1.6,marginBottom:12}}>
           {data?.coverFeeDefinition||""} Leave these alone unless Stripe has approved you for a different rate.
@@ -153,7 +153,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
         {isAdmin&&!isReadOnly&&(
           <div style={{display:"flex",gap:10,alignItems:"center",marginTop:12,flexWrap:"wrap"}}>
             <button onClick={save} disabled={saving}
-              style={{background:T.greenDk||T.ink,color:T.white,border:"none",borderRadius:8,
+              style={{background:T.greenDk||T.inkFill,color:T.onFill,border:"none",borderRadius:8,
                       padding:"9px 16px",fontSize:13,fontWeight:700,cursor:saving?"default":"pointer"}}>
               {saving?"Saving…":"Save the rate"}
             </button>
@@ -162,7 +162,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
                       textDecoration:"underline",cursor:saving?"default":"pointer"}}>
               Use Stripe&rsquo;s published rate
             </button>
-            {savedAt>0&&<span style={{fontSize:12,color:T.greenDk||T.green}}>Saved</span>}
+            {savedAt>0&&<span style={{fontSize:12,color:T.greenText||T.greenText}}>Saved</span>}
           </div>
         )}
         {err&&<div style={{fontSize:12,color:T.gold,marginTop:8}}>{err}</div>}

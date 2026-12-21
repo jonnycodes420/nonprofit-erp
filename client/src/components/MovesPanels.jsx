@@ -70,7 +70,7 @@ export function NoRecentMeetingPanel({ officers = [], onSelectDonor, onClose, in
       <div style={{ display: "flex", flexDirection: "column" }}>
         {(d?.rows || []).slice(0, 60).map(r => (
           <DonorLink key={r.id} id={r.donorId || r.donor_id || r.id} onOpen={() => onSelectDonor && onSelectDonor(r.donorId || r.donor_id || r.id)}
-            style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto", gap: 14, padding: "9px 2px", border: "none", borderTop: "1px solid " + T.bg2,
+            style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto", gap: 14, padding: "9px 2px", border: "none", borderTop: "1px solid " + T.hair,
               background: "none", textAlign: "left", cursor: "pointer", fontFamily: "inherit", fontSize: 14, color: T.ink }}>
             <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}<span style={{ fontWeight: 400, color: T.ink3 }}> · {r.detail}</span></span>
             <span style={{ color: T.ink3 }}>{r.date ? `Last met ${r.date}` : "Never met"}</span>
@@ -106,7 +106,7 @@ export function MeetingsByStaffCard() {
           <th style={{ textAlign: "right", padding: "6px 0 6px 8px", ...LABEL }}>Total</th>
         </tr></thead>
         <tbody>{d.staff.map(s => (
-          <tr key={s.id} style={{ borderTop: "1px solid " + T.bg2 }}>
+          <tr key={s.id} style={{ borderTop: "1px solid " + T.hair }}>
             <td style={{ padding: "8px 10px 8px 0", fontWeight: 600, color: T.ink, whiteSpace: "nowrap" }}>{s.name}</td>
             {s.cells.map(c => <td key={c.month} style={{ textAlign: "right", padding: "8px" }}>
               <Figure value={c.value} kind="count" label={`${s.name}, ${monthLabel(c.month)}`} definition={d.sentence} source={c.source} variant="cell"/></td>)}
@@ -150,7 +150,7 @@ export function WarmNotAskedPanel({ officers = [], onSelectDonor, onClose }) {
       <div style={{ display: "flex", flexDirection: "column" }}>
         {(d?.rows || []).slice(0, 60).map(r => (
           <DonorLink key={r.id} id={r.donorId || r.id} onOpen={() => onSelectDonor && onSelectDonor(r.donorId || r.id)}
-            style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 14, padding: "9px 2px", borderTop: "1px solid " + T.bg2,
+            style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 14, padding: "9px 2px", borderTop: "1px solid " + T.hair,
               textAlign: "left", cursor: "pointer", fontFamily: "inherit", fontSize: 14, color: T.ink }}>
             <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}<span style={{ fontWeight: 400, color: T.ink3 }}> · {r.detail}</span></span>
             <span style={{ color: T.ink3 }}>{r.dateLabel ? `Last touch ${r.dateLabel}` : ""}</span>

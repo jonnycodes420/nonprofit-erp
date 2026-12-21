@@ -21,7 +21,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 20;
 const OK_EXT = /\.(csv|xlsx|xls|pdf)$/i;
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
   borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const sel = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, background: T.white, color: T.ink, fontFamily: "inherit", maxWidth: "100%" };
 const typeOf = name => (/\.([a-z]+)$/i.exec(name) || [])[1]?.toUpperCase() || "FILE";

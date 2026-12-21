@@ -97,7 +97,7 @@ export default function BrandPanel({ onChanged, socialNetworks: SOCIAL_NETWORKS 
   const primary = val("primary_color") || T.greenDk;
 
   return (
-    <div data-testid="brand-panel" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", maxWidth: 560 }}>
+    <div data-testid="brand-panel" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px", maxWidth: 560 }}>
       <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Your brand</div>
       <div style={{ fontSize: 13, color: T.ink, marginTop: 4, lineHeight: 1.5 }}>Your giving pages and your emails use this brand.</div>
 
@@ -149,7 +149,7 @@ export default function BrandPanel({ onChanged, socialNetworks: SOCIAL_NETWORKS 
       {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink, marginTop: 10, lineHeight: 1.5 }}>{err}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
         <button type="button" disabled={busy || !changed.length || badColor || badLink} onClick={save}
-          style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", minHeight: 38, fontFamily: "inherit", opacity: busy || !changed.length || badColor || badLink ? 0.55 : 1 }}>
+          style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", minHeight: 38, fontFamily: "inherit", opacity: busy || !changed.length || badColor || badLink ? 0.55 : 1 }}>
           {busy ? "Saving…" : "Save brand"}
         </button>
         {changed.length > 0 && !busy && (

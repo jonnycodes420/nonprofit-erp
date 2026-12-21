@@ -10,9 +10,9 @@ import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always s
 import { T } from "../../components/shared";
 
 const SERIF = "var(--font-serif)";
-const BTN = off => ({ background: T.green, color: T.white, border: 0, borderRadius: 10, padding: "13px 20px", fontSize: 15.5, fontWeight: 700,
+const BTN = off => ({ background: T.green, color: T.onFill, border: 0, borderRadius: 10, padding: "13px 20px", fontSize: 15.5, fontWeight: 700,
   cursor: off ? "default" : "pointer", opacity: off ? 0.5 : 1, fontFamily: "inherit" });
-const LINK = { background: "none", border: 0, padding: 0, color: T.green, fontWeight: 700, cursor: "pointer", fontSize: 14, fontFamily: "inherit" };
+const LINK = { background: "none", border: 0, padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontSize: 14, fontFamily: "inherit" };
 
 // { state: "loading" | "welcome" | "line" | "none", data, reload }
 export function useFirstPassword() {
@@ -61,7 +61,7 @@ export function Welcome({ data, onDone }) {
   const row = (k, v) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderTop: "1px solid rgba(15,26,18,.1)", fontSize: 14, flexWrap: "wrap" }}><span style={{ color: T.ink3 }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span></div>;
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }} data-testid="first-password-welcome">
-      <div style={{ background: T.ink, color: T.white, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
+      <div style={{ background: T.inkFill, color: T.onFill, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
       <main style={{ maxWidth: 560, margin: "0 auto", padding: "32px 16px 64px" }}>
         <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 32, margin: "0 0 8px", lineHeight: 1.15 }}>Welcome to Steward{w.firstName ? `, ${w.firstName}` : ""}.</h1>
         <p style={{ color: T.ink3, margin: "0 0 22px" }}>{w.orgName || "Your organization"}'s account is ready.{o && o.firstChargeOn ? ` Your plan starts ${o.firstChargeOn}, and until then everything is free to use.` : ""}</p>

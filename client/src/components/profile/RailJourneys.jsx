@@ -55,7 +55,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                   <div style={{display:"flex",gap:7,marginTop:12}}>
                     <button data-testid="dp-journey-done" disabled={journeyBusy}
                       onClick={()=>{setDoneFor(cur.id);setDoneNote("");}}
-                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 13px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
+                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 13px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
                       Mark done
                     </button>
                     <button data-testid="dp-journey-skip" disabled={journeyBusy}
@@ -102,7 +102,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                           offerUndo({message:r.sentence||"Stopped.",undoAction:async()=>{const u=await apiFetch(`/plans/${stopped.id}/stop/undo`,{method:"POST",body:JSON.stringify({})});setJourney(stopped);return u;}},stopped.templateName||"journey");}
                         catch(e){setAddErr(errorMessage(e,"The journey could not be stopped."));}
                         setJourneyBusy(false);}}
-                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 13px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
+                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 13px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
                       {stopAsk==="change"?"Stop it and choose another":"Stop it"}
                     </button>
                     <button type="button" onClick={()=>setStopAsk(null)} style={{background:"none",border:"none",color:RAIL.dim,fontSize:12.5,cursor:"pointer"}}>Keep it</button>
@@ -134,7 +134,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                         setJourneyBusy(false);
                       }}
                       style={{background:doneNote.trim()?T.greenDk:RAIL.line,border:"none",borderRadius:8,padding:"7px 13px",
-                              color:doneNote.trim()?T.white:RAIL.dim,fontSize:12.5,fontWeight:700,cursor:doneNote.trim()?"pointer":"not-allowed"}}>
+                              color:doneNote.trim()?T.onFill:RAIL.dim,fontSize:12.5,fontWeight:700,cursor:doneNote.trim()?"pointer":"not-allowed"}}>
                       Save and open the next
                     </button>
                     <button onClick={()=>setDoneFor(null)} style={{background:"none",border:"none",color:RAIL.dim,fontSize:12.5,cursor:"pointer"}}>Cancel</button>
@@ -177,7 +177,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                         setJourneyBusy(false);
                       }}
                       style={{background:skipWhy.trim()?T.greenDk:RAIL.line,border:"none",borderRadius:8,padding:"7px 13px",
-                              color:skipWhy.trim()?T.white:RAIL.dim,fontSize:12.5,fontWeight:700,cursor:skipWhy.trim()?"pointer":"not-allowed"}}>Skip it</button>
+                              color:skipWhy.trim()?T.onFill:RAIL.dim,fontSize:12.5,fontWeight:700,cursor:skipWhy.trim()?"pointer":"not-allowed"}}>Skip it</button>
                     <button onClick={()=>setSkipFor(null)} style={{background:"none",border:"none",color:RAIL.dim,fontSize:12.5,cursor:"pointer"}}>Cancel</button>
                   </div>
                 </div>
@@ -254,7 +254,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                       }catch(e){ setAddErr(errorMessage(e,"Steward could not start that journey.")); }
                       setJourneyBusy(false);
                     }}
-                    style={{marginTop:10,background:T.greenDk,border:"none",borderRadius:8,padding:"8px 13px",color:T.white,fontSize:12.5,fontWeight:700,cursor:journeyBusy?"wait":"pointer"}}>
+                    style={{marginTop:10,background:T.greenDk,border:"none",borderRadius:8,padding:"8px 13px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:journeyBusy?"wait":"pointer"}}>
                     {journeyBusy?"Starting…":"Start this journey"}
                   </button>
                 </div>
@@ -272,7 +272,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                 <>
                   <select data-testid="dp-journey-pick" aria-label="Start a journey" value={addPick} onChange={e=>pickJourney(e.target.value)}
                     style={{width:"100%",background:T.greenDk,border:"none",borderRadius:8,appearance:"none",WebkitAppearance:"none",
-                            padding:"9px 30px 9px 12px",color:T.white,fontSize:13,fontWeight:700,outline:"none",fontFamily:"inherit",cursor:"pointer",
+                            padding:"9px 30px 9px 12px",color:T.onFill,fontSize:13,fontWeight:700,outline:"none",fontFamily:"inherit",cursor:"pointer",
                             backgroundImage:"linear-gradient(45deg, transparent 50%, #FFFFFF 50%), linear-gradient(135deg, #FFFFFF 50%, transparent 50%)",
                             backgroundPosition:"calc(100% - 16px) 55%, calc(100% - 11px) 55%",backgroundSize:"5px 5px, 5px 5px",backgroundRepeat:"no-repeat"}}>
                     <option value="">Start a journey</option>
@@ -307,7 +307,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                         onClick={confirmAddToJourney}
                         style={{marginTop:10,background:(addPreview.firstStep&&!addPreview.alreadyIn&&addPreview.canStart!==false)?T.greenDk:RAIL.line,
                           border:"none",borderRadius:8,padding:"8px 13px",
-                          color:(addPreview.firstStep&&!addPreview.alreadyIn)?T.white:RAIL.dim,
+                          color:(addPreview.firstStep&&!addPreview.alreadyIn)?T.onFill:RAIL.dim,
                           fontSize:12.5,fontWeight:700,
                           cursor:(addPreview.firstStep&&!addPreview.alreadyIn&&!journeyBusy)?"pointer":"not-allowed"}}>
                         {journeyBusy?"Adding…":`Put ${firstNameOf(donor.name)} in it`}

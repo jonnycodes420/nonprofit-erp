@@ -21,13 +21,13 @@ import { plural } from "../../../shared/countWords.js";
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 
-const card = { background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px" };
+const card = { background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px" };
 const h2 = { fontSize: 15, fontWeight: 700, color: T.ink, margin: "0 0 4px" };
 const note = { fontSize: 13, color: T.ink3, lineHeight: 1.5, margin: 0 };
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 12 };
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box", width: 140 };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 36 };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 36 };
 const putGoal = goalCents => apiFetch("/org/grant-goal", { method: "PUT", body: JSON.stringify({ goalCents }) });
 // "12,500" or "$12,500.50" → cents; anything else is null (refused, never guessed).
 const dollarsToCents = s => {
@@ -133,7 +133,7 @@ export default function GrantOverview({ onOpenGrant, onGoPipeline }) {
         <div role="table" aria-label="Win rate by funder type">
           {winRates.map(w => (
             <div role="row" key={w.funderType} data-testid="grant-win-row"
-              style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "10px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+              style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "10px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
               <span role="cell" style={{ flex: "1 1 180px", fontSize: 14, color: T.ink, fontWeight: 600 }}>{w.label}</span>
               <span role="cell" style={{ fontSize: 13, color: T.ink3 }}>
                 <Figure variant="inline" kind="count" value={w.won.value} label={`Awarded, ${w.label}`} definition={w.won.sentence} source={w.won.source} />

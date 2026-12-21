@@ -85,13 +85,13 @@ export function SendsPerMonth({ campaigns }) {
 
 // "1 gift, $55,000" for Your email tool's Gifts within 30 days, opening the gifts.
 export function EmailToolGifts({ campaign }) {
-  if (!campaign.giftsWithin) return <span style={{ color: T.inkSoft }}>none</span>;
+  if (!campaign.giftsWithin) return <span style={{ color: T.ink3 }}>none</span>;
   const n = campaign.giftsWithin;
   const amount = (Number(campaign.giftCentsWithin) || 0) / 100;
   return (
     <OpenRows testid="emailtool-gifts" source={{ key: "email-tool-gifts", params: { campaign: campaign.id } }}
       title={`Gifts within 30 days of ${campaign.name}`} value={amount} kind="money"
-      style={{ color: T.green, fontWeight: 600, textDecoration: "underline" }}>
+      style={{ color: T.greenText, fontWeight: 600, textDecoration: "underline" }}>
       {`${n} ${n === 1 ? "gift" : "gifts"}, ${dollars(amount)}`}
     </OpenRows>
   );

@@ -58,11 +58,11 @@ function DoneForYou({ items, isReadOnly, onChanged }) {
     <section data-testid="capture-done-for-you" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Done for you</div>
       <div style={{ fontSize: 12.5, color: T.ink3 }}>Small changes Steward made right away. Each can be undone for 30 days.</div>
-      <div style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12 }}>
+      <div style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12 }}>
         {items.map((it, i) => {
           const open = it.status === "applied" && it.undoUntil && new Date(it.undoUntil).getTime() > now;
           return (
-            <div key={it.id} data-card-id={it.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", borderTop: i ? "1px solid " + T.bg2 : "none" }}>
+            <div key={it.id} data-card-id={it.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "10px 14px", borderTop: i ? "1px solid " + T.hair : "none" }}>
               <span style={{ flex: "1 1 220px", fontSize: 13.5, color: T.ink, lineHeight: 1.45 }}>
                 {it.appliedSummary || it.headline}
                 {it.status === "undone" && <span style={{ color: T.ink3 }}> · undone</span>}
@@ -113,13 +113,13 @@ function SkippedList({ rows, isReadOnly, onBack }) {
       {!rows.length && <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>Nothing was skipped in the last 30 days.</div>}
       {rows.map(c => (
         <div key={c.id} data-testid="capture-skipped-row" data-card-id={c.id}
-          style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "12px 14px" }}>
+          style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "12px 14px" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0 }}>
             <div style={{ fontSize: 13.5, color: T.ink, overflowWrap: "anywhere" }}>{skippedLine(c)}</div>
             <div style={{ fontSize: 12, color: T.ink3 }}>Skipped{c.decidedByName ? ` by ${c.decidedByName}` : ""}{c.decidedAt ? `, ${when(c.decidedAt)}` : ""}{c.skipReason ? `: ${String(c.skipReason).replace(/_/g, " ")}` : ""}</div>
           </div>
           <button type="button" data-commit data-testid="capture-bring-back" disabled={isReadOnly || busy === c.id} onClick={() => bringBack(c)}
-            style={{ background: T.white, color: T.greenDk, border: "1px solid " + T.green, borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+            style={{ background: T.white, color: T.greenText, border: "1px solid " + T.greenLine, borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
             {busy === c.id ? "Bringing back…" : "Bring back"}
           </button>
         </div>
@@ -215,7 +215,7 @@ export function CaptureInbox({ isReadOnly, onOpenThanks }) {
         <label data-testid="capture-joint-rule" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>
           A check from two people goes to
           <select value={data.jointGiftCredit || "first_named"} disabled={isReadOnly}
-            style={{ fontSize: 12.5, padding: "4px 6px", borderRadius: 6, border: "1px solid " + T.bg2, background: T.bgCard, color: T.ink }}
+            style={{ fontSize: 12.5, padding: "4px 6px", borderRadius: 6, border: "1px solid " + T.hair, background: T.bgCard, color: T.ink }}
             onChange={e => {
               const v = e.target.value;
               setData({ ...data, jointGiftCredit: v });
@@ -247,7 +247,7 @@ export function CaptureInbox({ isReadOnly, onOpenThanks }) {
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
               <span style={{ fontSize: 13, color: T.ink }}>{dropped.length === 1 ? "1 file ready" : `${dropped.length} files ready`}: {dropped.map(d => d.name).join(", ")}</span>
               <button type="button" data-testid="capture-drop-send" disabled={isReadOnly || sending} onClick={sendDropped}
-                style={{ background: T.green, color: T.white, border: "none", borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                style={{ background: T.green, color: T.onFill, border: "none", borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                 {sending ? "Reading…" : dropped.length === 1 ? "Read it" : `Read these ${dropped.length}`}
               </button>
               <button type="button" onClick={() => setDropped([])} disabled={sending}
@@ -261,7 +261,7 @@ export function CaptureInbox({ isReadOnly, onOpenThanks }) {
       {shownBatches.map(batch => batch && batch.sentence && (
         <div key={batch.id || "new"} data-testid="capture-batch" data-matches={batch.matches === true ? "yes" : batch.matches === false ? "no" : ""}
           style={{ fontSize: 13.5, color: T.ink, background: batch.matches === false ? T.gold50 : T.white,
-                   border: "1px solid " + (batch.matches === false ? T.gold : T.bg2), borderRadius: 10, padding: "10px 14px", lineHeight: 1.5 }}>
+                   border: "1px solid " + (batch.matches === false ? T.gold : T.hair), borderRadius: 10, padding: "10px 14px", lineHeight: 1.5 }}>
           {batch.sentence}
         </div>
       ))}
@@ -275,7 +275,7 @@ export function CaptureInbox({ isReadOnly, onOpenThanks }) {
       <div role="tablist" aria-label="Show" data-testid="capture-filter" style={{ display: "flex", gap: 6 }}>
         {[["waiting", `Waiting (${n})`], ["skipped", `Skipped (${skipped.length})`]].map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} data-testid={"capture-filter-" + k} onClick={() => setView(k)}
-            style={{ background: view === k ? T.ink : T.white, color: view === k ? T.white : T.ink, border: "1px solid " + (view === k ? T.ink : T.bg2),
+            style={{ background: view === k ? T.inkFill : T.white, color: view === k ? T.onFill : T.ink, border: "1px solid " + (view === k ? T.ink : T.hair),
                      borderRadius: 99, padding: "6px 14px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{label}</button>
         ))}
       </div>

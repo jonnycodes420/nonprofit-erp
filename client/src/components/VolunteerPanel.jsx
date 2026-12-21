@@ -27,7 +27,7 @@ const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, p
 
 export const VOLUNTEER_HOURS_CHANGED = "steward:volunteer-hours-changed";
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 const QUAL_WORD = { skill: "Skill", certification: "Certification", tag: "Tag" };
 const NOTE_KINDS = [["note", "Note"], ["training", "Training"], ["availability", "Availability"], ["background_check", "Background check"]];
@@ -174,15 +174,15 @@ export function VolunteerPanel({ donor, isReadOnly, always = false }) {
             </tr></thead>
             <tbody>
               {(all ? data.shifts : data.shifts.slice(0, 8)).map(s => edit && edit.id === s.id ? (
-                <tr key={s.id} style={{ borderTop: "1px solid " + T.bg2 }}><td colSpan={7} style={{ padding: 6 }}>
+                <tr key={s.id} style={{ borderTop: "1px solid " + T.hair }}><td colSpan={7} style={{ padding: 6 }}>
                   {entryFields(edit, setEdit)}
                   <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
                     <button style={btnQuiet} onClick={saveEdit}>Save</button><button style={btnLink} onClick={() => setEdit(null)}>Cancel</button>
                   </div>
                 </td></tr>
               ) : (
-                <tr key={s.id} data-shift-row={s.id} style={{ borderTop: "1px solid " + T.bg2 }}>
-                  <td style={{ padding: "5px 6px", whiteSpace: "nowrap" }}>{displayDate(s.date)}{s.notYet && <span data-testid="volunteer-not-yet" title={data.notYetSentence} style={{ color: T.gold700, fontSize: 11.5, marginLeft: 6 }}>not counted yet</span>}</td>
+                <tr key={s.id} data-shift-row={s.id} style={{ borderTop: "1px solid " + T.hair }}>
+                  <td style={{ padding: "5px 6px", whiteSpace: "nowrap" }}>{displayDate(s.date)}{s.notYet && <span data-testid="volunteer-not-yet" title={data.notYetSentence} style={{ color: T.brassText, fontSize: 11.5, marginLeft: 6 }}>not counted yet</span>}</td>
                   <td>{s.opportunityName || s.role || ""}</td>
                   <td style={{ textAlign: "right", paddingRight: 10, fontWeight: 700 }}>{s.hours}{s.startTime ? <span style={{ fontWeight: 400, color: T.ink3 }}> ({s.startTime} to {s.endTime})</span> : null}</td>
                   <td style={{ whiteSpace: "nowrap", color: T.ink3 }}>{s.enteredAt ? displayOrgDate(s.enteredAt) : ""}</td>
@@ -217,7 +217,7 @@ export function VolunteerPanel({ donor, isReadOnly, always = false }) {
         <div data-testid="volunteer-quals" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <span style={eyebrow}>Tags and qualifications</span>
           {prof.credentials.map(c => (
-            <div key={c.kind} style={{ fontSize: 12.5, color: c.ok === false ? T.gold700 : T.ink }}>{c.sentence}</div>))}
+            <div key={c.kind} style={{ fontSize: 12.5, color: c.ok === false ? T.brassText : T.ink }}>{c.sentence}</div>))}
           {!prof.credentials.length && <div style={{ fontSize: 12.5, color: T.ink3 }}>No background check or waiver on file.</div>}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {prof.qualifications.map(q => (
@@ -309,9 +309,9 @@ export function HoursImportModal({ onClose, onDone, Modal, Papa, presets }) {
         <input type="file" accept=".csv" onChange={e => e.target.files[0] && read(e.target.files[0])} />
         {plan && <div style={{ fontSize: 13, color: T.ink }}>{plan.label}: {plan.shifts.length} shifts ready{plan.refused.length ? `, ${plan.refused.length} left out (${plan.refused.slice(0, 3).map(r => `line ${r.line}: ${r.why}`).join("; ")}${plan.refused.length > 3 ? "; and more" : ""})` : ""}.</div>}
         {out && <div role="status" style={{ fontSize: 13, color: T.ink }}>{out.imported} shifts imported{out.alreadyThere ? `, ${out.alreadyThere} were already here` : ""}{out.peopleCreated ? `, ${out.peopleCreated} new volunteers added` : ""}.</div>}
-        {msg && <div role="alert" style={{ fontSize: 13, color: T.terracotta }}>{msg}</div>}
+        {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
         <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={go} disabled={!plan || !plan.shifts.length || !!out} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer" }}>Import hours</button>
+          <button onClick={go} disabled={!plan || !plan.shifts.length || !!out} style={{ background: T.gold, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: "pointer" }}>Import hours</button>
           <button onClick={onClose} style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "9px 14px", fontSize: 13, color: T.ink3, cursor: "pointer" }}>{out ? "Done" : "Cancel"}</button>
         </div>
       </div>
@@ -330,7 +330,7 @@ export function HoursImportModal({ onClose, onDone, Modal, Papa, presets }) {
 // the people already on file: picking one links THAT person, never a new one.
 // Both end in makeVolunteer on the server, the function the Agent calls too.
 const addInp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
-const addPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer" };
+const addPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const addQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 600, color: T.ink, cursor: "pointer" };
 const addLabel = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: T.ink3 };
 const blankAdd = { name: "", email: "", phone: "", hoursPerWeek: "", availability: [], roles: "" };
@@ -432,7 +432,7 @@ export function AddVolunteerModal({ person = null, onClose, onDone }) {
               <input data-testid="vol-add-roles" value={form.roles} placeholder="Food drive, Driver" style={addInp}
                 onChange={e => setForm({ ...form, roles: e.target.value })} />
             </label>
-            {msg && <div role="alert" style={{ fontSize: 13, color: T.terra700 }}>{msg}</div>}
+            {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
             <div style={{ display: "flex", gap: 8 }}>
               <button onClick={save} disabled={busy || !can} style={{ ...addPrimary, opacity: busy || !can ? 0.5 : 1 }}
                 data-testid="vol-add-save">{busy ? "Saving…" : person ? "Make them a volunteer" : "Add them"}</button>

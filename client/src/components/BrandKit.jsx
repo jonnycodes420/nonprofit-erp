@@ -14,7 +14,7 @@ import { errorMessage } from "../lib/domainError";
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "16px 18px" };
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 10px", fontSize: 13.5, fontFamily: "inherit", background: T.white, color: T.ink };
-const btn = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 // FIX-56: the merge fields that are the organization's, not the person's.
 const ORG_FIELDS = new Set(["signature", "org_name", "org_address", "tax_language"]);
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
@@ -169,7 +169,7 @@ export function TemplateEditor({ t, fields, donors, isReadOnly, onClose, onSaved
           <strong style={{ fontSize: 15, color: T.ink }}>{t.label}</strong>
           <button style={quiet} onClick={onClose}>Close</button>
         </div>
-        <span style={{ fontSize: 12, fontWeight: 700, color: t.reviewed && !dirty ? T.greenDk : T.gold700 }}>{t.reviewed && !dirty ? "Reviewed" : dirty ? "Changed, not saved" : "Not yet reviewed"}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: t.reviewed && !dirty ? T.greenText : T.brassText }}>{t.reviewed && !dirty ? "Reviewed" : dirty ? "Changed, not saved" : "Not yet reviewed"}</span>
         <input aria-label="Subject" value={subject} disabled={isReadOnly} onChange={e => setSubject(e.target.value)} style={field} />
         <textarea ref={bodyRef} aria-label="Body" value={body} disabled={isReadOnly} onChange={e => setBody(e.target.value)} style={{ ...field, minHeight: 220, lineHeight: 1.5 }} />
         <div style={LABEL}>Merge fields</div>
@@ -190,7 +190,7 @@ export function TemplateEditor({ t, fields, donors, isReadOnly, onClose, onSaved
         <input aria-label="Find a person to preview with" placeholder="Type a name" value={q} onChange={e => setQ(e.target.value)} style={field} />
         {people.length > 0 && <div style={{ border: "1px solid " + T.bg3, borderRadius: 8 }}>
           {people.map(p => <button key={p.id} type="button" onClick={() => { setWho(p.id); setQ(""); }}
-            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg2, padding: "7px 10px", cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>{p.name}</button>)}
+            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.hair, padding: "7px 10px", cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>{p.name}</button>)}
         </div>}
         {pv ? (
           <div data-testid="template-preview" style={{ border: "1px solid " + T.bg3, borderRadius: 8, overflow: "hidden" }}>
@@ -202,11 +202,11 @@ export function TemplateEditor({ t, fields, donors, isReadOnly, onClose, onSaved
               <div style={{ height: 2, background: brand ? brand.secondary : T.gold }} />
               <div style={{ whiteSpace: "pre-wrap", fontSize: 13, color: T.ink, lineHeight: 1.55 }}>{pv.body}</div>
               {/* FIX-56: the signature, address and tax lines are the org's, never looked up on the donor. */}
-              {pv.missing.filter(m => !ORG_FIELDS.has(m)).length > 0 && <div style={{ fontSize: 12, color: T.gold700 }}>{pv.donor.name} has nothing on file for: {pv.missing.filter(m => !ORG_FIELDS.has(m)).map(m => m.replace(/_/g, " ")).join(", ")}.</div>}
+              {pv.missing.filter(m => !ORG_FIELDS.has(m)).length > 0 && <div style={{ fontSize: 12, color: T.brassText }}>{pv.donor.name} has nothing on file for: {pv.missing.filter(m => !ORG_FIELDS.has(m)).map(m => m.replace(/_/g, " ")).join(", ")}.</div>}
               {/* FIX-57: a receipt never prints "[org address]"; the preview says where to add it */}
-              {pv.missing.includes("org_address") && <div data-testid="add-address" style={{ fontSize: 12, color: T.gold700 }}>Add your mailing address in Settings: <a href="/app/settings?section=brandkit" style={{ color: T.greenDk, fontWeight: 700 }}>Brand kit, Address</a>. Until then a receipt is held, not sent.</div>}
-              {pv.signatureFromBrand === false && <div data-testid="add-signature" style={{ fontSize: 12, color: T.ink2 }}>No signer set. <a href="/app/settings?section=brandkit" style={{ color: T.greenDk, fontWeight: 700 }}>Add one in Brand kit</a>. Until then it is signed with your organization's name.</div>}
-              {pv.unknown.length > 0 && <div style={{ fontSize: 12, color: T.gold700 }}>Not merge fields: {pv.unknown.map(u => `{{${u}}}`).join(", ")}.</div>}
+              {pv.missing.includes("org_address") && <div data-testid="add-address" style={{ fontSize: 12, color: T.brassText }}>Add your mailing address in Settings: <a href="/app/settings?section=brandkit" style={{ color: T.greenText, fontWeight: 700 }}>Brand kit, Address</a>. Until then a receipt is held, not sent.</div>}
+              {pv.signatureFromBrand === false && <div data-testid="add-signature" style={{ fontSize: 12, color: T.ink2 }}>No signer set. <a href="/app/settings?section=brandkit" style={{ color: T.greenText, fontWeight: 700 }}>Add one in Brand kit</a>. Until then it is signed with your organization's name.</div>}
+              {pv.unknown.length > 0 && <div style={{ fontSize: 12, color: T.brassText }}>Not merge fields: {pv.unknown.map(u => `{{${u}}}`).join(", ")}.</div>}
             </div>
           </div>
         ) : <div style={{ fontSize: 13, color: T.ink3 }}>{who ? "Loading the preview" : "Choose a person to see it with their details."}</div>}

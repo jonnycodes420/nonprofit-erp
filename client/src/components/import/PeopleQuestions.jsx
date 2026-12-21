@@ -8,7 +8,7 @@ import { useState } from "react";
 import { T } from "../shared";
 
 const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : many || one + "s"}`;
-const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : "1px solid " + T.bg3,
+const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
 const box = { background: T.white, border: "1px solid " + T.gold500, borderRadius: 10, padding: "12px 14px" };
 const PAGE = 50;
@@ -36,7 +36,7 @@ export function PeopleQuestions({ u, answers, setAnswers, disabled }) {
         const chosen = (answers.peopleGroups || {})[g.group];
         const limit = shown[g.group] || 0;
         return (
-          <div key={g.group} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", fontSize: 13 }} data-testid={`sheet-people-group-${g.group}`}>
+          <div key={g.group} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", fontSize: 13 }} data-testid={`sheet-people-group-${g.group}`}>
             <div style={{ fontWeight: 700 }}>{`${g.text}: ${n(g.count, "person", "people")}`}</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
               <button type="button" style={btn(chosen === "new")} disabled={disabled} data-testid={`sheet-people-group-${g.group}-new`}
@@ -48,7 +48,7 @@ export function PeopleQuestions({ u, answers, setAnswers, disabled }) {
               <details style={{ marginTop: 6 }} onToggle={e => { if (e.currentTarget.open && !limit) setShown(s => ({ ...s, [g.group]: PAGE })); }}>
                 <summary style={{ cursor: "pointer", fontSize: 12 }}>One by one</summary>
                 {mine.slice(0, limit).map(q => (
-                  <div key={q.id} style={{ padding: "6px 0", borderTop: "1px dashed " + T.bg2 }}>
+                  <div key={q.id} style={{ padding: "6px 0", borderTop: "1px dashed " + T.hair }}>
                     <div>{q.text}</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
                       {(q.options || []).map(o => <button type="button" key={o.key} style={{ ...btn(picks[q.key] === o.key), padding: "5px 9px", fontSize: 12 }} disabled={disabled}

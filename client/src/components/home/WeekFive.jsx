@@ -13,19 +13,19 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
 import { apiFetch, apiWriteQuiet, takeParked } from "../../api";
 import { orgTodayCivil } from "../../lib/orgToday";
-import { T } from "../shared";
+import { T, alpha } from "../shared";
 import { DonorLink } from "../RecordLink";
 import { offerUndo, dismissUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
 import { useLive } from "../../lib/liveRead";   // FIX-67 item 3: a Reopen or Undo anywhere puts the person back here, no reload
 
 const SERIF = "var(--font-serif)";
-const B1 = { background: T.greenDk, color: T.white, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
+const B1 = { background: T.greenDk, color: T.onFill, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
 const B2 = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "10px 16px", fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
-const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
+const LNK = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
 const NAME = { background: "none", border: "none", padding: 0, fontFamily: "inherit", color: T.ink, fontWeight: 700, cursor: "pointer", textAlign: "left" };
 const PILL = { display: "inline-block", fontSize: 12, fontWeight: 600, color: T.ink2, background: T.bg, borderRadius: 999, padding: "2px 9px", whiteSpace: "nowrap" };
 const RANK = { flex: "0 0 28px", height: 28, borderRadius: 999, border: "1px solid " + T.bg3, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 600, color: T.ink2 };
-const ROW = { display: "flex", gap: 16, alignItems: "flex-start", padding: "16px 20px", borderTop: "1px solid " + T.bg2 };
+const ROW = { display: "flex", gap: 16, alignItems: "flex-start", padding: "16px 20px", borderTop: "1px solid " + T.hair };
 const shortDay = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, importAbove, onSettled, onData, deckProps = {} }) {
@@ -141,7 +141,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
         {open.map((r, i) => {
           const rank = i + 1;
           if (cur && r.id === cur.id) return (
-            <article key={r.donorId} data-testid="five-open" data-donor={r.donorId} style={{ ...ROW, background: T.bg + "66" }}>
+            <article key={r.donorId} data-testid="five-open" data-donor={r.donorId} style={{ ...ROW, background: alpha(T.bg, "66") }}>
               <span style={RANK}>{rank}</span>
               <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
@@ -152,7 +152,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
                   {fig(r)}
                 </div>
                 <p data-testid="five-why" style={{ margin: 0, fontSize: 15, fontWeight: 300, lineHeight: 1.55, color: T.ink }}>{r.what}</p>
-                {r.say && <blockquote data-testid="five-draft" style={{ margin: 0, background: T.white, border: "1px solid " + T.bg2, borderRadius: 8, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.55, fontStyle: "italic", color: T.ink }}>“{r.say}”</blockquote>}
+                {r.say && <blockquote data-testid="five-draft" style={{ margin: 0, background: T.white, border: "1px solid " + T.hair, borderRadius: 8, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.55, fontStyle: "italic", color: T.ink }}>“{r.say}”</blockquote>}
                 {/* TRUST-3 item 3: a draft is never shown without a way to use it, preview or not. Copy puts its words on the
                     clipboard; Write to them opens the person's email with the words copied, and she sends it there. */}
                 {r.say && <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
@@ -187,18 +187,18 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
           );
         })}
         {done.length > 0 && (
-          <div data-testid="five-done-strip" style={{ padding: "14px 20px", borderTop: "1px solid " + T.bg2, background: T.bg + "80" }}>
+          <div data-testid="five-done-strip" style={{ padding: "14px 20px", borderTop: "1px solid " + T.hair, background: alpha(T.bg, "80") }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 6 }}>Done this week</div>
             {done.map(r => (
               <div key={r.donorId} style={{ fontSize: 14, color: T.ink, lineHeight: 1.7 }}>
-                <span aria-hidden style={{ color: T.greenDk }}>✓ </span><DonorLink id={r.donorId} onOpen={() => person(r.donorId)} className="attn-donor-name" style={{ ...NAME, fontWeight: 600, textDecoration: "none" }}>{r.name}</DonorLink> · {r.outcome}
+                <span aria-hidden style={{ color: T.greenText }}>✓ </span><DonorLink id={r.donorId} onOpen={() => person(r.donorId)} className="attn-donor-name" style={{ ...NAME, fontWeight: 600, textDecoration: "none" }}>{r.name}</DonorLink> · {r.outcome}
                 {r.id && r.state === "done" && !isReadOnly && <> <button type="button" data-testid="five-reopen" style={{ ...LNK, fontWeight: 600, fontSize: 13 }} disabled={busy}
                   onClick={() => { setBusy(true); reopen(r.id).catch(e => setMsg({ text: e.message || "That didn't reopen.", err: true })).finally(() => setBusy(false)); }}>Reopen</button></>}
               </div>
             ))}
           </div>
         )}
-        {msg && <div role="status" style={{ padding: "10px 20px", borderTop: "1px solid " + T.bg2, fontSize: 13.5, color: T.ink, ...(msg.err ? { borderLeft: "3px solid " + T.gold } : {}) }}>
+        {msg && <div role="status" style={{ padding: "10px 20px", borderTop: "1px solid " + T.hair, fontSize: 13.5, color: T.ink, ...(msg.err ? { borderLeft: "3px solid " + T.gold } : {}) }}>
           {msg.text}{msg.tasks && onNavigate && <> <button type="button" style={LNK} onClick={() => onNavigate("tasks")}>Open Tasks</button></>}</div>}
       </section>
       {!data.preparing && data.more > 0 && Deck && (

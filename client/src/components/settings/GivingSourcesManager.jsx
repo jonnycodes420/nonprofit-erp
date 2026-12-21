@@ -146,13 +146,13 @@ export function SquareLocations({sourceId,disabled,onSaved}){
   };
   if(!open) return (
     <button data-testid="gs-square-locations" disabled={disabled} onClick={read}
-      style={{font:"inherit",fontSize:11.5,marginTop:8,padding:0,background:"none",border:"none",color:T.green,cursor:"pointer",textDecoration:"underline"}}>
+      style={{font:"inherit",fontSize:11.5,marginTop:8,padding:0,background:"none",border:"none",color:T.greenText,cursor:"pointer",textDecoration:"underline"}}>
       Choose which Square locations take donations
     </button>);
   return (
     <div data-testid="gs-square-panel" style={{fontSize:11.5,color:T.ink,marginTop:8,lineHeight:1.5}}>
       {!state&&<div style={{color:T.ink3}}>Reading your Square locations…</div>}
-      {state&&state.error&&<div style={{color:T.terra700}}>{state.error}</div>}
+      {state&&state.error&&<div style={{color:T.terraText}}>{state.error}</div>}
       {state&&state.locations&&(<>
         <div style={{color:T.ink3,marginBottom:4}}>{state.sentence}</div>
         {state.locations.map(l=>(
@@ -162,7 +162,7 @@ export function SquareLocations({sourceId,disabled,onSaved}){
             {l.name}{l.active?"":" (closed)"}
           </label>))}
         <button data-testid="gs-square-save" disabled={disabled||saving} onClick={save}
-          style={{font:"inherit",fontSize:11.5,fontWeight:700,marginTop:6,padding:"4px 10px",borderRadius:6,border:"none",background:T.green,color:T.white,cursor:"pointer"}}>
+          style={{font:"inherit",fontSize:11.5,fontWeight:700,marginTop:6,padding:"4px 10px",borderRadius:6,border:"none",background:T.green,color:T.onFill,cursor:"pointer"}}>
           {saving?"Saving…":"Save locations"}
         </button>
       </>)}
@@ -191,7 +191,7 @@ export function GivingSourceTile({title,logoKey,state,statusLine,note,error,acti
         {note&&<span style={{fontSize:12.5,color:T.ink3,lineHeight:1.5}}>{note}</span>}
       </button>
       {error&&(
-        <div data-testid="gs-row-error" style={{fontSize:12,color:T.terra700,lineHeight:1.5,padding:"0 18px 12px"}}>{error}</div>
+        <div data-testid="gs-row-error" style={{fontSize:12,color:T.terraText,lineHeight:1.5,padding:"0 18px 12px"}}>{error}</div>
       )}
       {actions&&<div style={{padding:"0 18px 16px"}}>{actions}</div>}
     </div>
@@ -336,7 +336,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
   const quietBtn={font:"inherit",fontSize:12.5,padding:"6px 11px",borderRadius:8,cursor:"pointer",
     background:"none",color:T.ink3,border:"1px solid "+T.bg3};
   const greenBtn={font:"inherit",fontSize:12.5,fontWeight:700,padding:"6px 12px",borderRadius:8,
-    border:"none",background:T.green,color:T.white,cursor:"pointer"};
+    border:"none",background:T.green,color:T.onFill,cursor:"pointer"};
 
   // CONNECT-4: a connection card's Manage panel draws ONE provider's tile, not the whole manager.
   const directKeys=only?DIRECT_ORDER.filter(k=>k===only):DIRECT_ORDER;
@@ -347,10 +347,10 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
       </div>}
 
       {said&&<div role="status" data-testid="gs-said" style={{fontSize:13,color:T.ink,marginBottom:14,lineHeight:1.55}}>{said}</div>}
-      {err&&<div data-testid="gs-error" style={{fontSize:12.5,color:T.terra700,marginBottom:14}}>{err}</div>}
+      {err&&<div data-testid="gs-error" style={{fontSize:12.5,color:T.terraText,marginBottom:14}}>{err}</div>}
 
       {!credState.ready&&(
-        <div data-testid="gs-unavailable" style={{fontSize:12.5,color:T.terra700,marginBottom:14,lineHeight:1.6}}>
+        <div data-testid="gs-unavailable" style={{fontSize:12.5,color:T.terraText,marginBottom:14,lineHeight:1.6}}>
           Steward cannot store a provider key safely on this server yet, so connecting is switched off until an administrator sets one up. Nothing you have is affected.
         </div>
       )}
@@ -503,7 +503,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
             </div>
           }>
           {(connect.provider.waitNote||connect.provider.delay)&&(
-            <div data-testid="gs-delay" style={{fontSize:12.5,color:T.gold700,lineHeight:1.6,marginBottom:14,
+            <div data-testid="gs-delay" style={{fontSize:12.5,color:T.brassText,lineHeight:1.6,marginBottom:14,
               background:T.bg2,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px"}}>
               {connect.provider.waitNote||connect.provider.delay}
             </div>
@@ -529,7 +529,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                   border:"1px solid "+T.bg3,borderRadius:8,background:T.bgCard,color:T.ink}}/>
             </div>
           ))}
-          {connect.error&&<div data-testid="gs-connect-error" style={{fontSize:12.5,color:T.terra700,margin:"8px 0",lineHeight:1.55}}>{connect.error}</div>}
+          {connect.error&&<div data-testid="gs-connect-error" style={{fontSize:12.5,color:T.terraText,margin:"8px 0",lineHeight:1.55}}>{connect.error}</div>}
           {connect.tested&&connect.tested.ok&&(
             // HER OWN NUMBERS, BEFORE ANYTHING IS SAVED. This is the only way
             // to know a key works, and nothing is written on this path.

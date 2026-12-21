@@ -9,7 +9,7 @@ import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 
 const CompareGroup = lazy(() => import("./CompareGroup").then(m => ({ default: m.CompareGroup })));
-const link = { background: "none", border: "none", padding: "4px 0", color: T.greenDk, fontSize: 12.5, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", fontFamily: "inherit" };
+const link = { background: "none", border: "none", padding: "4px 0", color: T.greenText, fontSize: 12.5, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", fontFamily: "inherit" };
 
 export function SamePerson({ donorId, sameAs, onChanged }) {
   const [comparing, setComparing] = useState(false);

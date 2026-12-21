@@ -17,9 +17,9 @@ const TABS = [["thread", "The Thread"], ["thanks", "Thank-yous"], ["gifts", "Rec
 // HONEST-6 item 2 (fleet: "Home tab 'Thank-yous 3' counts drafts only and is never labeled as such next to the rail 117"):
 // the Thank-yous tab counts drafts ready, the rail beside it counts gifts waiting; each count names what it counts.
 const COUNT_NOUN = { thanks: n => (n === 1 ? "draft ready" : "drafts ready") };
-const LI = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderTop: "1px solid " + T.bg2, fontSize: 14 };
+const LI = { display: "flex", gap: 12, alignItems: "center", padding: "12px 0", borderTop: "1px solid " + T.hair, fontSize: 14 };
 const NAME = { fontSize: 14, color: T.ink, fontWeight: 700, textDecoration: "none" };
-const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" };
+const LNK = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" };
 const DEF = { fontSize: 12.5, lineHeight: 1.45, color: T.ink3, margin: "2px 0 6px" };
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dayOf = d => DAY[new Date(String(d).slice(0, 10) + "T12:00:00Z").getUTCDay()];
@@ -62,7 +62,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
         {!rows.length && <div style={{ ...LI, color: T.ink2 }}>Nothing is waiting on you.</div>}
         {rows.map(x => { const w = when(x, today); return (
           <div key={x.id} data-testid="panel-thread-row" style={LI}>
-            <span style={{ flex: "0 0 88px", fontSize: 13, fontWeight: 600, color: w.late ? T.gold700 || T.gold : T.ink2 }}>{w.words}</span>
+            <span style={{ flex: "0 0 88px", fontSize: 13, fontWeight: 600, color: w.late ? T.brassText || T.gold : T.ink2 }}>{w.words}</span>
             <span style={{ flex: 1, minWidth: 0 }}>{who(x.donorId, x.donorName)} <span style={{ color: T.ink2 }}>· {x.nextStep ? x.nextStep.label : ""}</span></span>
             {!isReadOnly && <button type="button" data-testid="panel-thread-done" style={LNK} onClick={() => finishRow(x)}>Done</button>}
           </div>
@@ -99,10 +99,10 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
 
   return (
     <section aria-label="The Thread, thank-yous, recent gifts and Drift" data-testid="home-panel" className="home-card" style={{ paddingTop: 0 }}>
-      <div role="tablist" style={{ display: "flex", gap: 20, borderBottom: "1px solid " + T.bg2, overflowX: "auto" }}>
+      <div role="tablist" style={{ display: "flex", gap: 20, borderBottom: "1px solid " + T.hair, overflowX: "auto" }}>
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} data-testid={"panel-tab-" + k} data-count={counts[k] ?? ""} onClick={() => pick(k)}
-            style={{ font: "600 14px inherit", fontFamily: "inherit", background: "none", border: "none", borderBottom: "2px solid " + (tab === k ? T.greenDk : "transparent"), color: tab === k ? T.ink : T.ink2, padding: "14px 2px", cursor: "pointer", minHeight: 44, whiteSpace: "nowrap" }}>
+            style={{ font: "600 14px inherit", fontFamily: "inherit", background: "none", border: "none", borderBottom: "2px solid " + (tab === k ? T.greenLine : "transparent"), color: tab === k ? T.ink : T.ink2, padding: "14px 2px", cursor: "pointer", minHeight: 44, whiteSpace: "nowrap" }}>
             {label}{counts[k] != null ? ` · ${Number(counts[k]).toLocaleString("en-US")}${COUNT_NOUN[k] ? " " + COUNT_NOUN[k](Number(counts[k])) : ""}` : ""}</button>
         ))}
       </div>
@@ -117,7 +117,7 @@ function GiftRows({ rows, who }) {
       <span style={{ flex: 1, minWidth: 0 }}>{who(g.donorId, g.name)}<div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>{[dayOf(g.date), g.how, g.fund].filter(Boolean).join(" · ")}</div></span>
       {/* HONEST-6 item 5: each amount opens its gift */}
       <span style={{ textAlign: "right" }}><span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}><Figure variant="inline" kind="money" value={g.cents / 100} label={`${g.name}: the gift`} source={{ key: "one-gift", params: { id: g.id } }} figureKey="home-gift-row" why={false} /></span>
-        <div style={{ fontSize: 12.5, color: g.status === "To thank" ? T.gold700 || T.gold : T.ink3, marginTop: 2 }}>{g.status}</div></span>
+        <div style={{ fontSize: 12.5, color: g.status === "To thank" ? T.brassText || T.gold : T.ink3, marginTop: 2 }}>{g.status}</div></span>
     </div>
   ));
 }

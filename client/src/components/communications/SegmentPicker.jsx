@@ -105,7 +105,7 @@ export function SegmentPicker({ seg, onChange, tierSentence }) {
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {STAGE_OPTS.map(s => (
             <button key={s} onClick={() => tog("stages", s)}
-              style={{ background: (seg.stages || []).includes(s) ? T.green100 : T.bg2, border: "1px solid " + ((seg.stages || []).includes(s) ? T.greenDk : T.bg3), borderRadius: 99, padding: "4px 10px", fontSize: 11, color: (seg.stages || []).includes(s) ? T.greenDk : T.ink3, cursor: "pointer" }}>
+              style={{ background: (seg.stages || []).includes(s) ? T.wash : T.bg2, border: "1px solid " + ((seg.stages || []).includes(s) ? T.greenLine : T.bg3), borderRadius: 99, padding: "4px 10px", fontSize: 11, color: (seg.stages || []).includes(s) ? T.greenText : T.ink3, cursor: "pointer" }}>
               {stageName(s)}
             </button>
           ))}
@@ -116,7 +116,7 @@ export function SegmentPicker({ seg, onChange, tierSentence }) {
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {TIER_OPTS.map(t => (
               <button key={t.id} type="button" data-testid={"segment-tier-" + t.id} aria-pressed={(seg.tiers || []).includes(t.id)} onClick={() => tog("tiers", t.id)}
-                style={{ background: (seg.tiers || []).includes(t.id) ? T.green100 : T.bg2, border: "1px solid " + ((seg.tiers || []).includes(t.id) ? T.greenDk : T.bg3), borderRadius: 99, padding: "4px 10px", fontSize: 11, color: (seg.tiers || []).includes(t.id) ? T.greenDk : T.ink3, cursor: "pointer" }}>
+                style={{ background: (seg.tiers || []).includes(t.id) ? T.wash : T.bg2, border: "1px solid " + ((seg.tiers || []).includes(t.id) ? T.greenLine : T.bg3), borderRadius: 99, padding: "4px 10px", fontSize: 11, color: (seg.tiers || []).includes(t.id) ? T.greenText : T.ink3, cursor: "pointer" }}>
                 {t.label}
               </button>
             ))}

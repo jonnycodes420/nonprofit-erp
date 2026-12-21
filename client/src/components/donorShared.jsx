@@ -82,10 +82,10 @@ const DESIGNATION_OPTS=[["planned_confirmed","Planned gift confirmed"],["planned
 // ── Donor Segmentation ─────────────────────────────────────────────────────
 const TIER_META=[
   {id:"micro",    label:"Micro",     color:T.ink3},
-  {id:"small",    label:"Small",     color:T.green500},
-  {id:"mid",      label:"Mid",       color:T.greenMid},
-  {id:"major",    label:"Major",     color:T.gold600},
-  {id:"principal",label:"Principal", color:T.greenDk},
+  {id:"small",    label:"Small",     color:T.greenText},
+  {id:"mid",      label:"Mid",       color:T.greenText},
+  {id:"major",    label:"Major",     color:T.brassText},
+  {id:"principal",label:"Principal", color:T.greenText},
 ];
 const PATTERN_META=[
   {id:"one-time", label:"One-time"},

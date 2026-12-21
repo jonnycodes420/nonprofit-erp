@@ -20,7 +20,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const day = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ""; };
 const money2 = c => "$" + ((Number(c) || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit", boxSizing: "border-box" };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px" };
 const eyebrow = { fontSize: 10, fontWeight: 700, color: T.ink3, marginBottom: 6 };
 
@@ -126,14 +126,14 @@ export function GrantAwardPlan({ grantId, isReadOnly, onChanged, onLink }) {
             <div key={i.id} data-testid="grant-installment" style={{ display: "flex", gap: 10, padding: "6px 0", borderTop: "1px solid " + T.bg3, fontSize: 13, flexWrap: "wrap" }}>
               <span style={{ minWidth: 92, color: T.ink2 }}>{day(i.dueDate)}</span>
               <span style={{ minWidth: 92, fontWeight: 700 }}>{money2(i.amountCents)}</span>
-              <span style={{ color: i.gift || i.leftCents < i.amountCents ? T.greenDk : T.ink3 }}>{i.gift ? `Paid by the gift of ${day(i.gift.date)}, ${money2(i.gift.amountCents)}`
+              <span style={{ color: i.gift || i.leftCents < i.amountCents ? T.greenText : T.ink3 }}>{i.gift ? `Paid by the gift of ${day(i.gift.date)}, ${money2(i.gift.amountCents)}`
                 : i.leftCents <= 0 ? "Paid." : i.leftCents < i.amountCents ? `Part paid: ${money2(i.amountCents - i.leftCents)} in, ${money2(i.leftCents)} still to come.`
                 : "Not paid yet. The gift links itself when it arrives."}</span>
             </div>))}
         </div>)}
       {/* GRANTS-FIX: the sentence that asks for the link carries the action. */}
       {!d.pledge && !d.canRecord && !isReadOnly && onLink && (
-        <button type="button" data-testid="grant-award-link" onClick={onLink} style={{ marginTop: 8, background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Link to funder</button>)}
+        <button type="button" data-testid="grant-award-link" onClick={onLink} style={{ marginTop: 8, background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Link to funder</button>)}
       {!d.pledge && d.canRecord && !(d.awardedCents > 0) && !isReadOnly && (form ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           <AmountInput aria-label="Amount awarded" placeholder="Awarded $" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} style={{ ...inp, width: 130 }} />

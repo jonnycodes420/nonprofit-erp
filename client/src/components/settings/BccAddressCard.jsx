@@ -37,7 +37,7 @@ export function BccAddressCard() {
             {d.address}
           </code>
           <button data-testid="bcc-copy" onClick={copy}
-            style={{ background:T.greenDk, border:"none", borderRadius:8, padding:"9px 16px", color:T.white,
+            style={{ background:T.greenDk, border:"none", borderRadius:8, padding:"9px 16px", color:T.onFill,
                      fontSize:12.5, fontWeight:700, cursor:"pointer" }}>
             {copied ? "Copied" : "Copy"}
           </button>

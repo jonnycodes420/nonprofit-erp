@@ -13,7 +13,7 @@ import { errorMessage } from "../lib/domainError";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
-const cell = { padding: "8px 10px", borderTop: "1px solid " + T.bg2, fontSize: 13.5 };
+const cell = { padding: "8px 10px", borderTop: "1px solid " + T.hair, fontSize: 13.5 };
 
 export function HowDidItDo({ campaignId, isReadOnly }) {
   const [d, setD] = useState(null);

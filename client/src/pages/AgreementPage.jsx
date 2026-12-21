@@ -48,7 +48,7 @@ export default function AgreementPage() {
   }, []);
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15.5, lineHeight: 1.6 }}>
-      <div style={{ background: T.ink, color: T.white, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
+      <div style={{ background: T.inkFill, color: T.onFill, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
       <main style={{ maxWidth: 760, margin: "0 auto", padding: "28px 16px 64px" }}>
         {err ? <p role="alert" data-testid="agreement-error">{err}</p> : !doc ? <p>Opening the Customer Agreement…</p> : (
           <article data-testid="agreement" data-version={doc.version} style={{ background: T.white, borderRadius: 12, padding: "28px 24px" }}>

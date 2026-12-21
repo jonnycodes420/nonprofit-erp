@@ -21,11 +21,11 @@ export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sH
         <div style={{fontSize:13.5,color:T.ink,lineHeight:1.6}}>
           <strong style={{fontSize:22,fontFamily:"var(--font-serif)"}}>{(recurringHealth.fromFile||0).toLocaleString()}</strong> in your file
           {" · "}<strong>{(recurringHealth.givingFromFile||0).toLocaleString()}</strong> giving
-          {(recurringHealth.stoppedFromFile||0)>0&&<> · <strong style={{color:T.terracotta}}>{recurringHealth.stoppedFromFile.toLocaleString()}</strong> stopped</>}
+          {(recurringHealth.stoppedFromFile||0)>0&&<> · <strong style={{color:T.terraText}}>{recurringHealth.stoppedFromFile.toLocaleString()}</strong> stopped</>}
         </div>
         {(recurringHealth.stoppedFromFile||0)>0&&(
           <button onClick={()=>onNavigate("fundraising",{frSection:"recurring"})}
-            style={{background:T.gold500,border:"none",borderRadius:9,padding:"9px 16px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+            style={{background:T.gold500,border:"none",borderRadius:9,padding:"9px 16px",color:T.onBrass,fontSize:13,fontWeight:700,cursor:"pointer"}}>
             Send reconnect links →
           </button>
         )}
@@ -59,7 +59,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
       </div>
       <div style={{display:"flex",flexDirection:"column"}}>
         {thankYous.drafts.slice(0,tyShowAll?thankYous.drafts.length:6).map(d=>(
-          <div key={d.id} data-thank-you={d.id} style={{padding:onPanel?"12px 0":"12px 24px",borderTop:"1px solid "+T.bg2}}>
+          <div key={d.id} data-thank-you={d.id} style={{padding:onPanel?"12px 0":"12px 24px",borderTop:"1px solid "+T.hair}}>
             <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
               <PersonMark id={d.donorId} name={d.donorName} size={30}/>
               <div style={{flex:"1 1 180px",minWidth:0,display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
@@ -80,7 +80,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
                   style={{width:"100%",minHeight:130,background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"10px 12px",color:T.ink,fontSize:13,lineHeight:1.55,fontFamily:"inherit",resize:"vertical",boxSizing:"border-box"}}/>
                 <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
                   <button onClick={()=>tyCopy(d)} data-testid="ty-copy"
-                    style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{tyCopied===d.id?"Copied ✓":"Copy"}</button>
+                    style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{tyCopied===d.id?"Copied ✓":"Copy"}</button>
                   <button onClick={()=>tyAct(d.id,"sent")} data-testid="ty-sent"
                     style={{background:"transparent",border:"1px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Mark sent</button>
                   <button onClick={()=>tyAct(d.id,"skip")} data-testid="ty-skip"
@@ -102,7 +102,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
           <button onClick={tyMarkAll} data-testid="ty-mark-all"
             style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer"}}>Mark all as sent</button>
         )}
-        {tyErr&&<span role="alert" style={{fontSize:12,color:T.terracotta}}>{tyErr}</span>}
+        {tyErr&&<span role="alert" style={{fontSize:12,color:T.terraText}}>{tyErr}</span>}
       </div>
       )}
     </div>
@@ -141,7 +141,7 @@ export function agentSection({ agentAsk, agentDaily, agentEmpty, agentText, card
             style={{flex:"1 1 auto",minWidth:0,boxSizing:"border-box",border:"1px solid "+T.bg3,borderRadius:10,background:T.white,
                     padding:"10px 12px",fontSize:14,fontFamily:"inherit",color:T.ink}}/>
           <button data-testid="agent-ask" type="submit" disabled={agentEmpty} aria-label={`Go. ${atlasName()} does it here.`}
-            style={{flexShrink:0,background:T.greenDk,border:"1px solid "+T.greenDk,borderRadius:10,padding:"10px 20px",color:T.white,
+            style={{flexShrink:0,background:T.greenDk,border:"1px solid "+T.greenDk,borderRadius:10,padding:"10px 20px",color:T.onFill,
                     fontSize:14,fontWeight:700,cursor:agentEmpty?"not-allowed":"pointer"}}>
             Go
           </button>
@@ -163,7 +163,7 @@ export function sequencesSection({ cPad, cardWrap, onNavigate, sHdr, sHdrPad, sL
       <div style={{padding:"10px 20px 14px",display:"flex",flexDirection:"column",gap:8}}>
         {seqLines.map(s=>(
           <div key={s.id} data-testid="home-sequence-line"
-            style={{fontSize:13.5,lineHeight:1.55,color:s.failedCount>0?T.gold700:T.ink}}>
+            style={{fontSize:13.5,lineHeight:1.55,color:s.failedCount>0?T.brassText:T.ink}}>
             {s.line}
             {s.status!=="active"&&<span style={{color:T.ink3}}> · off</span>}
           </div>

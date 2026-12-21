@@ -21,10 +21,10 @@ import { sanitizeRichText, embedFor } from "../../../shared/richText.js";
 import { displayOrgDate } from "../lib/orgDay";
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit", boxSizing: "border-box" };
-const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", fontFamily: "inherit" };
+const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", fontFamily: "inherit" };
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.green, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
-const card = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14, padding: "16px 18px" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const card = { background: T.white, border: "1px solid " + T.hair, borderRadius: 14, padding: "16px 18px" };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 const lbl = { display: "block", fontSize: 12, fontWeight: 700, color: T.ink3, margin: "10px 0 4px" };
 // The editor shows an uploaded image from the API; the stored page keeps the
@@ -86,7 +86,7 @@ export function RecruitmentView({ isReadOnly }) {
     <div data-testid="vol-recruitment" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820 }}>
       <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6 }}>{data.sentence}</div>
       <div style={{ ...card, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: published ? T.green : T.ink3 }}>{published ? "Live" : "Not published"}</span>
+        <span style={{ fontSize: 13, fontWeight: 700, color: published ? T.greenText : T.ink3 }}>{published ? "Live" : "Not published"}</span>
         {data.publicUrl && published && <a href={data.publicUrl} target="_blank" rel="noreferrer" style={{ ...btnLink, overflowWrap: "anywhere" }}>{data.publicUrl}</a>}
         {data.publicUrl && published && <button style={btnQuiet} onClick={() => navigator.clipboard.writeText(data.publicUrl).then(() => setMsg("Link copied."))}>Copy link</button>}
       </div>
@@ -115,7 +115,7 @@ export function RecruitmentView({ isReadOnly }) {
         <div style={eyebrow}>The application's questions</div>
         <div style={{ fontSize: 12.5, color: T.ink3, margin: "4px 0 8px" }}>Name, email and phone are always asked, and when they are free. Add your own below: text, a choice, yes or no, or a file (a signed waiver, say).</div>
         {questions.map((q, i) => (
-          <div key={i} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+          <div key={i} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid " + T.hair }}>
             <input aria-label={`Question ${i + 1}`} value={q.label} onChange={e => setQ(i, "label", e.target.value)} placeholder="Why would you like to help?" style={{ ...inp, flex: "2 1 240px" }} disabled={isReadOnly} />
             <select aria-label={`Question ${i + 1} kind`} value={q.type} onChange={e => setQ(i, "type", e.target.value)} style={inp} disabled={isReadOnly}>
               {data.types.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
@@ -178,7 +178,7 @@ export function ApplicationsView({ isReadOnly, onOpenPerson, onCount }) {
       <div style={{ fontSize: 13, color: T.ink3, maxWidth: 680, lineHeight: 1.6 }}>{data.sentence}</div>
       <div role="tablist" aria-label="Which applications" style={{ display: "flex", gap: 6 }}>
         {[["pending", `Pending (${data.pending})`], ["approved", "Approved"], ["declined", "Declined"]].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={status === k} onClick={() => setStatus(k)} style={{ ...btnQuiet, background: status === k ? T.ink : T.white, color: status === k ? T.white : T.ink }}>{l}</button>))}
+          <button key={k} role="tab" aria-selected={status === k} onClick={() => setStatus(k)} style={{ ...btnQuiet, background: status === k ? T.inkFill : T.white, color: status === k ? T.onFill : T.ink }}>{l}</button>))}
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink2 }}>{msg}</div>}
       {!data.applications.length && <div style={{ ...card, fontSize: 13, color: T.ink3 }}>{status === "pending" ? "Nobody is waiting. Share your volunteer page from Recruitment page." : "None yet."}</div>}
@@ -204,7 +204,7 @@ export function ApplicationsView({ isReadOnly, onOpenPerson, onCount }) {
               {a.personGone && <> · <span data-testid="app-person-gone">Their record is no longer on file.</span>{!isReadOnly && <> <button style={btnLink} data-testid="app-delete" disabled={busy === a.id} onClick={() => remove(a)}>Delete</button></>}</>}</div>}
           </div>
           {a.status === "pending" && a.onFile.length > 0 && (
-            <div style={{ fontSize: 12.5, color: T.ink, background: T.green100, borderRadius: 8, padding: "6px 10px" }}>
+            <div style={{ fontSize: 12.5, color: T.ink, background: T.wash, borderRadius: 8, padding: "6px 10px" }}>
               Already on file: {a.onFile.map(m => `${m.name}${m.gives ? " (gives)" : ""}`).join(", ")}. Approving adds volunteering to {a.onFile.length === 1 ? "that record" : "the one you choose"}; nobody is added twice.
             </div>)}
           {a.answers.map(x => (

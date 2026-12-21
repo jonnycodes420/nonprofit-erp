@@ -56,12 +56,12 @@ function MoveModal({ card, onClose, onMoved }) {
           <option value="">Choose a stage…</option>
           {STAGE_META.filter(s => s.id !== card.stage).map(s => <option key={s.id} value={s.id}>{s.label}: {s.hint}</option>)}
         </select>
-        <label style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>What happened <span style={{ color: T.terracotta }}>*</span></label>
+        <label style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>What happened <span style={{ color: T.terraText }}>*</span></label>
         <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} placeholder="e.g. Coffee with the board chair, ready to talk about a leadership gift." style={{ ...inp, marginTop: 6, resize: "vertical" }} />
-        {err && <div style={{ color: T.terracotta, fontSize: 13, marginTop: 8 }}>{err}</div>}
+        {err && <div style={{ color: T.terraText, fontSize: 13, marginTop: 8 }}>{err}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
           <button onClick={onClose} style={{ background: "none", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", color: T.ink }}>Cancel</button>
-          <button onClick={save} disabled={busy} style={{ background: T.greenMid, border: "none", borderRadius: T.radiusSm, padding: "8px 18px", fontSize: 13, fontWeight: 700, color: T.white, cursor: busy ? "wait" : "pointer" }}>{busy ? "Saving…" : "Log move"}</button>
+          <button onClick={save} disabled={busy} style={{ background: T.greenMid, border: "none", borderRadius: T.radiusSm, padding: "8px 18px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: busy ? "wait" : "pointer" }}>{busy ? "Saving…" : "Log move"}</button>
         </div>
       </div>
     </Modal>
@@ -89,16 +89,16 @@ function DropNotePrompt({ card, fromStage, toStage, onSave, onCancel }) {
       <div>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>{card.name}</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14 }}>
-          <strong style={{ color: T.ink }}>{fromL}</strong> <span style={{ color: T.gold600 }}>→</span> <strong style={{ color: T.ink }}>{toL}</strong> · every move is logged with your note.
+          <strong style={{ color: T.ink }}>{fromL}</strong> <span style={{ color: T.brassText }}>→</span> <strong style={{ color: T.ink }}>{toL}</strong> · every move is logged with your note.
         </div>
         <input autoFocus value={desc} onChange={e => setDesc(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); submit(); } else if (e.key === "Escape") onCancel(); }}
           placeholder={`Why ${card.name} moved to ${toL}…`}
           style={{ width: "100%", padding: "10px 12px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 14, fontFamily: "var(--font-sans)", boxSizing: "border-box" }} />
-        {err && <div style={{ color: T.terracotta, fontSize: 13, marginTop: 8 }}>{err}</div>}
+        {err && <div style={{ color: T.terraText, fontSize: 13, marginTop: 8 }}>{err}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
           <button onClick={onCancel} style={{ background: "none", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", color: T.ink }}>Cancel</button>
-          <button onClick={submit} disabled={busy} style={{ background: T.greenMid, border: "none", borderRadius: T.radiusSm, padding: "8px 18px", fontSize: 13, fontWeight: 700, color: T.white, cursor: busy ? "wait" : "pointer" }}>{busy ? "Saving…" : "Save move ↵"}</button>
+          <button onClick={submit} disabled={busy} style={{ background: T.greenMid, border: "none", borderRadius: T.radiusSm, padding: "8px 18px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: busy ? "wait" : "pointer" }}>{busy ? "Saving…" : "Save move ↵"}</button>
         </div>
       </div>
     </Modal>
@@ -112,11 +112,11 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
       draggable={dndEnabled}
       onDragStart={dndEnabled ? e => onDragStart(e, card) : undefined}
       onDragEnd={dndEnabled ? onDragEnd : undefined}
-      style={{ background: T.bgCard, borderRadius: T.radiusSm, border: `1px solid ${T.bg2}`, borderLeft: `3px solid ${color || T.bg3}`, padding: "10px 12px", boxShadow: T.shadow, cursor: dndEnabled ? "grab" : "default", opacity: dragging ? 0.4 : 1, transition: "opacity .15s, box-shadow .2s, transform .2s" }}>
+      style={{ background: T.bgCard, borderRadius: T.radiusSm, border: `1px solid ${T.hair}`, borderLeft: `3px solid ${color || T.bg3}`, padding: "10px 12px", boxShadow: T.shadow, cursor: dndEnabled ? "grab" : "default", opacity: dragging ? 0.4 : 1, transition: "opacity .15s, box-shadow .2s, transform .2s" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
         <div {...interactive(() => onOpen(card.donorId), { label: `Open ${card.name}` })} style={{ borderRadius: 6, margin: -4, padding: 4, flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div title={card.assignedToName || "Unassigned"} style={{ width: 22, height: 22, borderRadius: "50%", flexShrink: 0, background: color || T.greenDk+"22", color: color ? T.white : T.greenMid, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 800 }}>{initials(card.assignedToName)}</div>
+            <div title={card.assignedToName || "Unassigned"} style={{ width: 22, height: 22, borderRadius: "50%", flexShrink: 0, background: color || T.wash, color: color ? T.onFill : T.greenText, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 800 }}>{initials(card.assignedToName)}</div>
             {/* POLISH-8 (W-1109-Fundraising-03): the full name, wrapping (two lines for most names, more for a very long one, never cut), with a tooltip; never "Owen...". */}
             <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: T.ink, display: "flex", alignItems: "center", gap: 6 }}>
               <DonorLink id={card.donorId} draggable={false} onOpen={() => onOpen(card.donorId)} title={card.name} data-testid="pipeline-card-name"
@@ -131,17 +131,17 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
               <span data-testid="pipeline-card-first" title={card.move.line || undefined} style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{card.move.move === "check" ? "Confirm first" : "Thank first"}</span>}
             {card.askAmount > 0 && (card.move && card.move.askHeld
               ? <span data-testid="pipeline-card-held" title={card.move.line || undefined} style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>{card.move.move === "check" ? "Confirm first" : card.move.move === "wait" ? "Note first" : "Thank first"}<span style={{ fontWeight: 600, color: T.ink3 }}>{` · ${fmt(card.askAmount)} ask waits`}</span></span>
-              : <span title={card.move && card.move.line ? card.move.line : undefined} style={{ fontSize: 12, fontWeight: 800, color: T.gold600 }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>)}
+              : <span title={card.move && card.move.line ? card.move.line : undefined} style={{ fontSize: 12, fontWeight: 800, color: T.brassText }}>{`${fmt(card.askAmount)} ask${card.openOppCount > 1 ? ` ×${card.openOppCount}` : ""}`}</span>)}
             {card.totalGiving > 0 && <span style={{ fontSize: 11, color: T.ink3 }} data-testid="pipeline-card-lifetime">{`Lifetime ${fmt(card.totalGiving)}`}</span>}{/* POLISH-12: one text node, so no reader loses the space (polish5's seam check) */}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, gap: 6 }}>
-            {card.stageAge != null && <span style={{ fontSize: 11, color: card.stageAge > 120 ? T.terracotta : T.ink3 }}>{card.stageAge}d in stage</span>}
+            {card.stageAge != null && <span style={{ fontSize: 11, color: card.stageAge > 120 ? T.terraText : T.ink3 }}>{card.stageAge}d in stage</span>}
             {card.nextTask && <span title={card.nextTask.title} style={{ fontSize: 11, color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>◻ {card.nextTask.title}</span>}
           </div>
         </div>
         {dndEnabled && <span title="Drag to another stage" aria-hidden="true" style={{ color: T.ink3, fontSize: 15, lineHeight: 1, cursor: "grab", flexShrink: 0, userSelect: "none" }}>{"⠿"}</span>}
       </div>
-      {!isReadOnly && <button onClick={() => onMove(card)} style={{ marginTop: 8, width: "100%", background: T.green100, border: `1px solid ${T.bg2}`, borderRadius: 6, padding: "4px 0", fontSize: 12, fontWeight: 700, color: T.greenMid, cursor: "pointer" }}>Move →</button>}
+      {!isReadOnly && <button onClick={() => onMove(card)} style={{ marginTop: 8, width: "100%", background: T.wash, border: `1px solid ${T.hair}`, borderRadius: 6, padding: "4px 0", fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer" }}>Move →</button>}
     </div>
   );
 }
@@ -303,12 +303,12 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
                     somebody decided once and nothing in the file measured. It
                     survives because those percentages CAN be said out loud, and
                     only while they are. */}
-                <Stat label="Open asks" value={fmtFull(f.open)} sub={`${f.openCount} open`} color={T.gold600} empty={noOpen}
+                <Stat label="Open asks" value={fmtFull(f.open)} sub={`${f.openCount} open`} color={T.brassText} empty={noOpen}
                       def={censusById("pipeline.open").sentence} testid="pipe-def-open" />
-                <Stat label="Weighted forecast" value={fmtFull(f.weighted)} sub="by stage" color={T.greenMid} empty={noOpen}
+                <Stat label="Weighted forecast" value={fmtFull(f.weighted)} sub="by stage" color={T.greenText} empty={noOpen}
                       def={censusById("pipeline.weighted").sentence} testid="pipe-def-weighted" />
                 {/* HONEST-6 item 4: a real zero is $0 and the sentence Home's Major gifts card shows, never "Not set" */}
-                <Stat label="Closed this FY" value={fmtFull(f.wonThisPeriod)} sub={f.closedWords || `${f.wonCount} won`} color={T.greenDk}
+                <Stat label="Closed this FY" value={fmtFull(f.wonThisPeriod)} sub={f.closedWords || `${f.wonCount} won`} color={T.greenText}
                       def={f.closedDefinition || censusById("pipeline.closed").sentence} testid="pipe-def-closed" />
               </div>
               {allEmpty && <div style={{ fontSize: 12, color: T.ink3, textAlign: "right", maxWidth: 360 }}>No asks recorded, the board tracks people, asks track money.</div>}
@@ -380,7 +380,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
                 onDragOver={dndEnabled ? e => onColDragOver(e, s.id) : undefined}
                 onDragLeave={dndEnabled ? () => onColDragLeave(s.id) : undefined}
                 onDrop={dndEnabled ? e => onColDrop(e, s.id) : undefined}
-                style={{ flex: "1 1 230px", minWidth: 220, background: isDropTarget ? T.green100 : T.bg2, borderRadius: T.radius, padding: 10, outline: isDropTarget ? `2px dashed ${T.green600 || T.greenMid}` : "2px dashed transparent", outlineOffset: -2, transition: "background .15s, outline-color .15s" }}>
+                style={{ flex: "1 1 230px", minWidth: 220, background: isDropTarget ? T.wash : T.bg2, borderRadius: T.radius, padding: 10, outline: isDropTarget ? `2px dashed ${T.greenLine || T.greenLine}` : "2px dashed transparent", outlineOffset: -2, transition: "background .15s, outline-color .15s" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
                   <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.label}{s.id === "lapsed" && <span style={{ fontWeight: 400, color: T.ink3 }}> · not in the pipeline</span>}</div>
                   <div style={{ fontSize: 12, color: T.ink3 }}>{trueCount}</div>
@@ -391,7 +391,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
                   {cards.length === 0 && <div style={{ fontSize: 12, color: T.ink3, textAlign: "center", padding: "12px 0" }}>{isDropTarget ? "Drop here" : "Not set"}</div>}
                   {cards.length > visible && (
                     <button onClick={() => setShown(p => ({ ...p, [s.id]: visible + COL_PAGE }))}
-                      style={{ background: "none", border: `1px dashed ${T.bg3}`, borderRadius: 6, padding: "6px 0", fontSize: 12, fontWeight: 700, color: T.greenMid, cursor: "pointer" }}>
+                      style={{ background: "none", border: `1px dashed ${T.bg3}`, borderRadius: 6, padding: "6px 0", fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer" }}>
                       Show more ({cards.length - visible} of {trueCount})
                     </button>
                   )}
@@ -406,7 +406,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
       )}
       {moving && <MoveModal card={moving} onClose={() => setMoving(null)} onMoved={() => { setMoving(null); load(); }} />}
       {prompt && <DropNotePrompt card={prompt.card} fromStage={prompt.fromStage} toStage={prompt.toStage} onSave={savePrompt} onCancel={cancelPrompt} />}
-      {dndError && <div role="alert" style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", background: T.terracotta, color: T.white, padding: "10px 16px", borderRadius: T.radiusSm, fontSize: 13, fontWeight: 600, zIndex: 500, boxShadow: T.shadowLg, maxWidth: "90vw" }}>{dndError}</div>}
+      {dndError && <div role="alert" style={{ position: "fixed", bottom: 20, left: "50%", transform: "translateX(-50%)", background: T.terracotta, color: T.onFill, padding: "10px 16px", borderRadius: T.radiusSm, fontSize: 13, fontWeight: 600, zIndex: 500, boxShadow: T.shadowLg, maxWidth: "90vw" }}>{dndError}</div>}
     </div>
   );
 

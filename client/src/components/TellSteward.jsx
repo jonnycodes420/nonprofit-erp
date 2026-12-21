@@ -68,7 +68,7 @@ async function countMicAsk() {
 }
 const isPhone = () => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(max-width: 768px)").matches;
 const HOLD_MS = 350;
-const btn = (primary) => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const btn = (primary) => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 10, padding: "10px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 44 });
 const said = e => (e && (e.sentence || (typeof e.error === "string" && e.error.length > 14 ? e.error : null))) || errorMessage(e, "That didn't go through. I did nothing.");
 
@@ -294,7 +294,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   return (
     <Modal onClose={onClose} title={name} subtitle={limited ? <span data-testid="atlas-limited">{offHeader || LIMITED_HEADER}</span> : sub} width={560} align={phone ? "top" : "center"} ariaLabel={name}>
       <div data-testid="tell-steward-sheet" data-atlas="panel" data-atlas-dialog="1" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {err && <div role="alert" style={{ background: T.cream || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
+        {err && <div role="alert" style={{ background: T.bg || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
         {!pending && <BudgetLine after={request && request.id} />}
         {micTip && !request && <div data-testid="tell-mic-tip" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>{SAFARI_MIC_TIP}</div>}
 
@@ -314,7 +314,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
         {/* ATLAS-3: one line, the step Atlas is on now (GET /atlas/progress), not every guess at once. */}
         {pending && <ul data-testid="atlas-pending" aria-live="polite" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           {[progress || (pending.lines.length > 1 ? "Reading what you asked" : pending.lines[0])].map(l => <li key={l} data-testid="atlas-status" style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14, color: T.ink }}>
-            <span aria-hidden className="atlas-spin" style={{ width: 14, height: 14, borderRadius: "50%", border: "2px solid " + T.bg3, borderTopColor: T.greenDk, animation: "spin 0.8s linear infinite", flexShrink: 0 }} />
+            <span aria-hidden className="atlas-spin" style={{ width: 14, height: 14, borderRadius: "50%", border: "2px solid " + T.bg3, borderTopColor: T.greenLine, animation: "spin 0.8s linear infinite", flexShrink: 0 }} />
             {slow ? `Still working: ${l}` : l}</li>)}
           {/* SPEED-3: the words so far, as Atlas writes them; the finished request replaces them. */}
           {words && <li data-testid="atlas-words" style={{ fontSize: 13.5, color: T.ink2, whiteSpace: "pre-wrap", lineHeight: 1.5, maxHeight: 220, overflowY: "auto" }}>{words}</li>}
@@ -334,7 +334,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
               <span style={{ width: 56 }} aria-hidden="true" />
               <button data-testid="tell-mic" aria-pressed={listening} aria-label={listening ? "Stop listening" : "Start listening"}
                 onPointerDown={onDown} onPointerUp={onUp} onContextMenu={e => e.preventDefault()}
-                style={{ width: 96, height: 96, borderRadius: "50%", border: "none", background: listening ? T.gold500 || "#C9A84C" : T.greenDk, color: T.white,
+                style={{ width: 96, height: 96, borderRadius: "50%", border: "none", background: listening ? T.gold500 || "#C9A84C" : T.greenDk, color: T.onFill,
                   display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", touchAction: "none", boxShadow: listening ? "0 0 0 8px rgba(201,168,76,0.25)" : "none" }}>
                 <MicGlyph size={38} />
               </button>
@@ -375,7 +375,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
             {q.options.map((o, i) => {
               const on = answers[q.id] === o.id;
               return <button key={o.id} type="button" data-testid="atlas-choice" autoFocus={qi === 0 && i === 0} disabled={busy} onClick={() => pick(q, o.id)} aria-pressed={on}
-                style={{ ...btn(false), display: "block", width: "100%", textAlign: "left", marginBottom: 6, borderColor: on ? T.greenDk : T.bg3, boxShadow: on ? "inset 3px 0 0 " + T.greenDk : "none" }}>
+                style={{ ...btn(false), display: "block", width: "100%", textAlign: "left", marginBottom: 6, borderColor: on ? T.greenLine : T.bg3, boxShadow: on ? "inset 3px 0 0 " + T.greenLine : "none" }}>
                 <div>{o.name}</div>{o.detail && <div style={{ fontSize: 12, fontWeight: 400, color: T.ink3, marginTop: 2 }}>{o.detail}</div>}
               </button>;
             })}
@@ -387,7 +387,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
         {request && !asking && <section data-testid="atlas-reply" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {/* ATLAS-11 item 5: AI off is said once, in the header (LIMITED_HEADER), never over an answer. */}
           <div data-testid="atlas-spoke" style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{request.undoneAt ? "Undone." : request.spoke}</div>
-          {taps.length > 1 && <div data-testid="atlas-do-all" style={{ border: "1px solid " + T.greenDk, borderRadius: 10, padding: "10px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+          {taps.length > 1 && <div data-testid="atlas-do-all" style={{ border: "1px solid " + T.greenLine, borderRadius: 10, padding: "10px 12px", display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
             <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.45, flex: "1 1 220px" }}>One tap does the {taps.length} things below that wait for you.</div>
             <button data-testid="atlas-do-all-button" disabled={busy} onClick={() => act(`/atlas/${request.id}/all`, { tokens: Object.fromEntries(taps.filter(l => l.token).map(l => [l.id, l.token])) })} style={btn(true)}>Do all of this</button>
           </div>}
@@ -396,8 +396,8 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
           <ProposalCard key={(request.proposal && request.proposal.id) || "none"} request={request} busy={busy} onSave={save} onDiscard={() => act(`/atlas/${request.id}/discard`)} />
           <ul data-testid="atlas-lines" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" }}>
             {lines.map(l => <li key={l.id} data-testid="atlas-line" data-kind={l.kind} data-state={l.state}
-              style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderBottom: "1px solid " + T.bg2, fontSize: 14, lineHeight: 1.45, color: T.ink }}>
-              <span aria-hidden style={{ width: 16, flexShrink: 0, textAlign: "center", fontWeight: 800, color: l.state === "done" ? T.greenDk : l.state === "waiting" ? "#C9A84C" : T.ink3 }}>{STATE_MARK[l.state] || "·"}</span>
+              style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderBottom: "1px solid " + T.hair, fontSize: 14, lineHeight: 1.45, color: T.ink }}>
+              <span aria-hidden style={{ width: 16, flexShrink: 0, textAlign: "center", fontWeight: 800, color: l.state === "done" ? T.greenText : l.state === "waiting" ? "#C9A84C" : T.ink3 }}>{STATE_MARK[l.state] || "·"}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 {linkTarget(l.link) ? <button type="button" data-testid="atlas-line-link" onClick={() => go(l.link)}
                   style={{ background: "none", border: "none", padding: 0, textAlign: "left", font: "inherit", color: l.state === "undone" ? T.ink3 : T.ink, textDecoration: l.state === "undone" ? "line-through" : "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3, cursor: "pointer" }}>{l.line}</button>

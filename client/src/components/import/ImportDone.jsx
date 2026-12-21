@@ -16,7 +16,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
           {/* BUILD-79 Part 3.3 — the check mark is EARNED: amount + date
               mapped, non-zero dollars, both axes balanced. Anything less is
               amber and names what is missing. */}
-          <div style={{fontSize:36,marginBottom:12,color:hasBatchErrors?T.terracotta:(result.summaryHealth&&!result.summaryHealth.greenEarned)?T.gold600:T.ink}}>
+          <div style={{fontSize:36,marginBottom:12,color:hasBatchErrors?T.terraText:(result.summaryHealth&&!result.summaryHealth.greenEarned)?T.brassText:T.ink}}>
             {hasBatchErrors?"✕":(result.summaryHealth&&!result.summaryHealth.greenEarned)?"◑":"✓"}
           </div>
           <div style={{fontFamily:"var(--font-serif)",fontSize:22,fontWeight:400,color:T.ink,marginBottom:12,letterSpacing:"-0.01em"}}>
@@ -28,7 +28,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
           <ImportReadout readout={result.readout}/>
           {result.summaryHealth && !result.summaryHealth.greenEarned && result.summaryHealth.missing.length > 0 && (
             <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold300}`,borderRadius:10,padding:"10px 14px",marginBottom:12,fontSize:12.5,color:T.ink,lineHeight:1.7}}>
-              <div style={{fontSize:10,fontWeight:800,color:T.gold700,marginBottom:4}}>What's missing before this counts as fully accounted for</div>
+              <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:4}}>What's missing before this counts as fully accounted for</div>
               {result.summaryHealth.missing.map((m,i)=><div key={i}>· {m}</div>)}
             </div>
           )}
@@ -69,7 +69,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
               </div>
             );
             return <div style={{textAlign:"left",background:T.bg2,border:`1px solid ${T.bg3}`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.8}}>
-              <div style={{fontSize:10,fontWeight:800,color:(result.summaryHealth&&!result.summaryHealth.greenEarned)?T.gold700:T.ink3,marginBottom:6}}>
+              <div style={{fontSize:10,fontWeight:800,color:(result.summaryHealth&&!result.summaryHealth.greenEarned)?T.brassText:T.ink3,marginBottom:6}}>
                 {(result.summaryHealth&&!result.summaryHealth.greenEarned) ? "The arithmetic, read the gaps above before trusting it" : "Every row and every dollar accounted for"}
               </div>
               <div style={{display:"flex",justifyContent:"space-between",gap:12,color:T.ink}}>
@@ -107,12 +107,12 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                 </div>)}
               {R.rows.errored > 0 && line("Errored", R.rows.errored, R.dollars.errored, T.terracotta)}
               {Object.entries(R.erroredReasons || {}).map(([reason, v]) =>
-                <div key={reason} style={{paddingLeft:12,color:T.terracotta,fontSize:11}}>
+                <div key={reason} style={{paddingLeft:12,color:T.terraText,fontSize:11}}>
                   {IMPORT_REASON_LABELS[reason] || reason.replace(/_/g," ")}: {v.rows.toLocaleString()} · {money(v.dollars)}
                 </div>)}
               <div style={{height:1,background:T.bg3,margin:"6px 0"}} />
               <div style={{display:"flex",justifyContent:"space-between",gap:12,fontWeight:700,
-                           color: R.balanced ? T.ink : T.terracotta}}>
+                           color: R.balanced ? T.ink : T.terraText}}>
                 <span>{R.balanced ? "Balanced" : "DOES NOT BALANCE"}</span>
                 <span style={{fontVariantNumeric:"tabular-nums"}}>
                   {(R.rows.created + R.rows.skipped + R.rows.errored).toLocaleString()} · {money(R.dollars.created + R.dollars.skipped + R.dollars.errored)}
@@ -129,7 +129,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                     const lines=[["Line","Disposition","Reason",...rawHeaders].map(esc).join(",")];
                     for(const r of result.refusedRows) lines.push([r.line,r.disposition,r.reason||"",...rawHeaders.map(h=>r.raw?.[h]??"")].map(esc).join(","));
                     saveFile(lines.join("\n"),"not-imported-rows.csv");
-                  }} style={{background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                  }} style={{background:"transparent",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer"}}>
                     {(()=>{
                       // BUILD-80 Part 10 — the download keeps EVERYTHING that
                       // isn't a gift row, but the label separates true
@@ -151,7 +151,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                       The line says what it can't explain instead of
                       manufacturing a cause. */}
                   {result.fileTotalRow.difference < 0 && (
-                    <div style={{color:T.terracotta,fontSize:11}}>
+                    <div style={{color:T.terraText,fontSize:11}}>
                       We cannot explain importing more than the report's own total, that usually means an amount was misread
                       (a European decimal, a shifted column) or the report's total excludes rows we counted. Check the largest
                       gifts below before trusting these numbers.
@@ -174,7 +174,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                     const lines=[["Line","Warnings",...rawHeaders].map(esc).join(",")];
                     for(const r of result.warnedRows) lines.push([r.line,(r.reasons||[]).join(" | "),...rawHeaders.map(h=>r.raw?.[h]??"")].map(esc).join(","));
                     saveFile(lines.join("\n"),"imported-with-warnings.csv");
-                  }} style={{background:"transparent",border:"none",padding:0,color:T.gold700,fontSize:12,fontWeight:700,cursor:"pointer"}}>
+                  }} style={{background:"transparent",border:"none",padding:0,color:T.brassText,fontSize:12,fontWeight:700,cursor:"pointer"}}>
                     ↓ Download the {result.warnedRows.length} rows imported with warnings (line numbers + reasons)
                   </button>
                 </div>
@@ -195,7 +195,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                   always 0; if it ever isn't, a rounding path has come back and
                   the user should be told, so the surfacing stays. */}
               {Math.abs(result.roundingAdjustment || 0) >= 0.005 && (
-                <div style={{marginTop:6,color:T.terra700,fontSize:11}}>
+                <div style={{marginTop:6,color:T.terraText,fontSize:11}}>
                   {money(Math.abs(result.roundingAdjustment))} of cents could not be stored, please report this.
                 </div>
               )}
@@ -286,7 +286,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                 </div>
               )}
               {result.semanticsError && (
-                <div style={{marginTop:6,color:T.terracotta,fontSize:11}}>These rows could not be recorded: {result.semanticsError}</div>
+                <div style={{marginTop:6,color:T.terraText,fontSize:11}}>These rows could not be recorded: {result.semanticsError}</div>
               )}
               {result.semantics.reviewTwins?.length > 0 && (
                 <div style={{marginTop:4,color:T.ink3,fontSize:11}}>{result.semantics.reviewTwins.length} rows say "migrated from legacy ID … may duplicate", imported and flagged for a human, never decided by the machine.</div>
@@ -340,7 +340,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
             }
             const shown = byDonor.slice(0, flaggedPage * 50);
             return <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.7}}>
-              <div style={{fontSize:10,fontWeight:800,color:T.gold600,marginBottom:6}}>
+              <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:6}}>
                 We flagged these, {byDonor.length.toLocaleString()} {byDonor.length===1?"person":"people"} from the notes column, please confirm
               </div>
               {shown.map((f,i)=>(
@@ -355,7 +355,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
               ))}
               {byDonor.length > shown.length && (
                 <button onClick={()=>setFlaggedPage(p2=>p2+1)}
-                  style={{background:"none",border:"none",padding:0,marginTop:6,color:T.greenDk,fontSize:12,fontWeight:600,cursor:"pointer",textDecoration:"underline"}}>
+                  style={{background:"none",border:"none",padding:0,marginTop:6,color:T.greenText,fontSize:12,fontWeight:600,cursor:"pointer",textDecoration:"underline"}}>
                   Show {Math.min(50, byDonor.length - shown.length).toLocaleString()} more of {byDonor.length.toLocaleString()} every one is on the donor's record with its flag set
                 </button>
               )}
@@ -366,7 +366,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
               go out on a column's say-so. */}
           {result.exclusionConflicts?.length > 0 && (
             <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.7}}>
-              <div style={{fontSize:10,fontWeight:800,color:T.gold600,marginBottom:6}}>
+              <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:6}}>
                 Columns that disagree, we kept the most restrictive
               </div>
               {result.exclusionConflicts.slice(0,20).map((c,i)=>(
@@ -405,7 +405,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                 </div>
               ))}
               <div style={{height:1,background:T.bg3,margin:"6px 0"}} />
-              <div style={{display:"flex",justifyContent:"space-between",gap:12,fontWeight:700,color:CA.summary.balanced?T.ink:T.terracotta}}>
+              <div style={{display:"flex",justifyContent:"space-between",gap:12,fontWeight:700,color:CA.summary.balanced?T.ink:T.terraText}}>
                 <span>{CA.summary.balanced?"Balanced":"DOES NOT BALANCE"}</span>
                 <span style={{fontVariantNumeric:"tabular-nums"}}>{CA.summary.accounted}</span>
               </div>
@@ -441,13 +441,13 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                 <strong style={{color:T.ink}}>{label}:</strong>{" "}
                 <span style={{color:T.ink2}}>{c.mapped.map(m => `${m.header} → ${anyFieldLabel(m.field)}`).join(" · ") || "no columns mapped"}</span>
                 {c.ignored.length > 0 && <div style={{color:T.ink3}}>Not imported (by design): {c.ignored.join(" · ")}</div>}
-                {c.unrecognized.length > 0 && <div style={{color:T.terracotta,fontWeight:600}}>Not imported, unrecognized: {c.unrecognized.join(" · ")}</div>}
+                {c.unrecognized.length > 0 && <div style={{color:T.terraText,fontWeight:600}}>Not imported, unrecognized: {c.unrecognized.join(" · ")}</div>}
               </div>)}
               {rowNotes.length > 0 && <div style={{borderTop:`1px solid ${T.bg3}`,paddingTop:6,marginTop:6,color:T.ink2}}>{rowNotes.map((n,i) => <div key={i}>{n}</div>)}</div>}
             </div>;
           })()}
           {hasBatchErrors && (
-            <div style={{background:T.terra100,border:"1px solid "+T.terra200,borderRadius:10,padding:"10px 14px",marginBottom:24,textAlign:"left",fontSize:12,color:T.terra700}}>
+            <div style={{background:T.terra100,border:"1px solid "+T.terra200,borderRadius:10,padding:"10px 14px",marginBottom:24,textAlign:"left",fontSize:12,color:T.terraText}}>
               <strong>Batch errors, some rows may not have been inserted:</strong>
               {result.batchErrors.map((e,i) => <div key={i} style={{marginTop:4}}>Rows {e.rows}: {e.error}</div>)}
             </div>
@@ -461,7 +461,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                 style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"12px 18px",color:T.ink,fontSize:14,fontWeight:700,cursor:"pointer",marginRight:8}}>Undo this import</button>)}
           {/* IMPORT-2: the people are in; what was written about them comes next. */}
           <button data-testid="import-bring-notes" onClick={()=>{onImported&&onImported();setTimeout(()=>window.dispatchEvent(new Event("steward:history-import")),0);}} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"12px 18px",color:T.ink,fontSize:14,fontWeight:700,cursor:"pointer",marginRight:8}}>Bring your notes and history</button>
-          <button onClick={onImported} style={{background:T.greenDk,border:"none",borderRadius:10,padding:"12px 28px",color:T.white,fontSize:14,fontWeight:700,cursor:"pointer"}}>Done</button>
+          <button onClick={onImported} style={{background:T.greenDk,border:"none",borderRadius:10,padding:"12px 28px",color:T.onFill,fontSize:14,fontWeight:700,cursor:"pointer"}}>Done</button>
         </div>
       </Modal>
   );

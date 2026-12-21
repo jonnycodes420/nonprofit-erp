@@ -14,7 +14,7 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 
 const copyBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 32 };
-const linkBtn = { background: "none", border: "none", padding: "4px 0", color: T.greenDk, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
+const linkBtn = { background: "none", border: "none", padding: "4px 0", color: T.greenText, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
 
 export default function GrantEmailPath() {
   const [info, setInfo] = useState(null);

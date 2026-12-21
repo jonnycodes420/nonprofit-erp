@@ -26,7 +26,7 @@ export function HouseholdShared({ household, isReadOnly, onLogged }) {
               <div style={{ fontWeight: 800, color: T.ink, fontSize: 13 }}>{p.name}</div>
               <div style={{ overflowWrap: "anywhere" }}>{p.email || <span style={{ color: T.ink3 }}>No email</span>}</div>
               <div>{p.phone || <span style={{ color: T.ink3 }}>No phone</span>}</div>
-              <div style={{ color: p.preferences.length ? T.gold700 : T.ink3, fontWeight: p.preferences.length ? 700 : 400 }}>{p.preferences.length ? p.preferences.join(" · ") : "No contact limits"}</div>
+              <div style={{ color: p.preferences.length ? T.brassText : T.ink3, fontWeight: p.preferences.length ? 700 : 400 }}>{p.preferences.length ? p.preferences.join(" · ") : "No contact limits"}</div>
             </div>
           </div>
         ))}
@@ -58,14 +58,14 @@ export function HouseholdShared({ household, isReadOnly, onLogged }) {
         </div>
         <div>
           <div style={head}>Next step</div>
-          {h.next_step ? <div style={{ fontSize: 12.5, color: h.next_step.overdue ? T.gold700 : T.ink, fontWeight: h.next_step.overdue ? 700 : 400 }}>{h.next_step.label}{h.next_step.due ? ` · ${h.next_step.overdue ? "overdue since " : ""}${dayWords(h.next_step.due)}` : ""} <span style={{ color: T.ink3, fontWeight: 400 }}>({h.next_step.who})</span></div>
+          {h.next_step ? <div style={{ fontSize: 12.5, color: h.next_step.overdue ? T.brassText : T.ink, fontWeight: h.next_step.overdue ? 700 : 400 }}>{h.next_step.label}{h.next_step.due ? ` · ${h.next_step.overdue ? "overdue since " : ""}${dayWords(h.next_step.due)}` : ""} <span style={{ color: T.ink3, fontWeight: 400 }}>({h.next_step.who})</span></div>
             : <div style={{ fontSize: 12, color: T.ink3 }}>No next step planned.</div>}
         </div>
       </div>
       {!isReadOnly && h.people.length > 1 && (
         <div>
           <button type="button" data-testid="dp-household-log" onClick={() => setLogOpen(true)}
-            style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" }}>
+            style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" }}>
             Log a touch with the household
           </button>
           <span style={{ fontSize: 11, color: T.ink3, marginLeft: 8 }}>One touch on each person's timeline, with one Undo.</span>

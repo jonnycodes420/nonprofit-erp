@@ -16,7 +16,7 @@ import DateInput from "../inputs/LazyDateInput";
 const inp = { background: T.bg, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "9px 11px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "var(--font-sans)", width: "100%", boxSizing: "border-box" };
 const lbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: T.ink3 };
 const outlineBtn = { background: T.white, border: `1px solid ${T.ink}`, borderRadius: 8, padding: "5px 12px", minHeight: 44, fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
-const textBtn = { background: "none", border: "none", padding: "5px 8px", minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" };
+const textBtn = { background: "none", border: "none", padding: "5px 8px", minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" };
 
 // The person's open Thread step that is not this task's own, as { id, label, due }, or null.
 export function otherOpenStep(list, t) {
@@ -77,7 +77,7 @@ export function FinishSheet({ t, today, onClose, onDone }) {
       footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button onClick={onClose} style={textBtn}>Cancel</button>
         <button onClick={save} disabled={!ready || busy} data-testid="finish-save"
-          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: !ready || busy ? 0.5 : 1 }}>Save and mark done</button>
+          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: !ready || busy ? 0.5 : 1 }}>Save and mark done</button>
       </div>}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {emailed && <div style={{ fontSize: 13, color: T.ink2 }}>It is on their timeline. Say what comes next, or "No next step", to finish the task.</div>}
@@ -94,7 +94,7 @@ export function FinishSheet({ t, today, onClose, onDone }) {
               <button key={o.key} type="button" aria-pressed={outcome === o.key} data-testid={"finish-outcome-" + o.key}
                 onClick={() => setOutcome(outcome === o.key ? "" : o.key)}
                 style={{ ...outlineBtn, fontSize: 12, padding: "5px 10px", textTransform: "none", letterSpacing: 0,
-                         background: outcome === o.key ? T.bg2 : T.white, borderColor: outcome === o.key ? T.greenDk : T.bg3 }}>{o.label}</button>
+                         background: outcome === o.key ? T.bg2 : T.white, borderColor: outcome === o.key ? T.greenLine : T.bg3 }}>{o.label}</button>
             ))}
           </div>
         </div>}

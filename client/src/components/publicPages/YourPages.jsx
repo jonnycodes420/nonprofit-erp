@@ -62,13 +62,13 @@ function PageRow({ row, brand, orgName, isReadOnly, onNavigate }) {
   const f = row.figure;
   return (
     <div data-public-page={row.id} data-kind={row.kind}
-      style={{ display: "grid", gridTemplateColumns: "148px minmax(0, 1fr)", gap: 14, padding: "14px 0", borderTop: "1px solid " + T.bg2, alignItems: "center" }}>
+      style={{ display: "grid", gridTemplateColumns: "148px minmax(0, 1fr)", gap: 14, padding: "14px 0", borderTop: "1px solid " + T.hair, alignItems: "center" }}>
       <PagePicture picture={row.picture} brand={{ ...brand, name: orgName }} label={`${row.title}, as donors see it`}/>
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
           <span style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{row.title}</span>
           <span data-status={row.status} style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase",
-            color: live ? T.greenDk : T.ink3, border: "1px solid " + (live ? T.greenDk : T.bg3), borderRadius: 99, padding: "1px 8px" }}>{row.statusWords}</span>
+            color: live ? T.greenText : T.ink3, border: "1px solid " + (live ? T.greenLine : T.bg3), borderRadius: 99, padding: "1px 8px" }}>{row.statusWords}</span>
           {row.lookLabel && row.kind !== "events" && <span style={{ fontSize: 12, color: T.ink3 }}>{row.lookLabel} look</span>}
         </div>
         {f && <div style={{ fontSize: 13.5, color: T.ink, marginTop: 4 }}>
@@ -118,7 +118,7 @@ export default function YourPages({ data, brand, orgName, isReadOnly, onNavigate
           ? <div style={{ fontSize: 14, color: T.ink3, padding: "6px 0" }}>No pages of this kind yet.</div>
           : tab.rows.map(r => <PageRow key={r.id} row={r} brand={brand || {}} orgName={orgName} isReadOnly={isReadOnly} onNavigate={onNavigate}/>)}
         {kind === "giving" && !isReadOnly && (
-          <div style={{ borderTop: "1px solid " + T.bg2, paddingTop: 14, marginTop: 4, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 14, marginTop: 4, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <button type="button" style={quietBtn} onClick={onStartNew} data-testid="pp-start-new">Start a new giving page</button>
             <span style={{ fontSize: 13, color: T.ink3 }}>Pick one of the four looks, in your own words and photos.</span>
           </div>

@@ -28,7 +28,7 @@ export function TotalChecks({ u, answers, setAnswers, disabled }) {
         <div style={h3}>Not read, check these</div>
         <div style={small}>{checks.length === 1 ? "This row looks" : "These rows look"} like a total, but the amount is not what the rows above add up to. Include a row if it is a gift.</div>
         {checks.map(c => (
-          <div key={c.key} data-testid="sheet-total-check" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.bg2, padding: "6px 0", fontSize: 13 }}>
+          <div key={c.key} data-testid="sheet-total-check" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.hair, padding: "6px 0", fontSize: 13 }}>
             <span style={{ flex: "1 1 240px", overflowWrap: "anywhere" }}>
               {where(c.key)}: "{c.label}", {money(c.statedCents)} for "{c.column}". The rows above it add up to {money(c.sumCents)}.
               <span style={{ ...small, display: "block" }}>{c.cells.join(" · ")}</span>

@@ -8,9 +8,9 @@ import { useState } from "react";
 import { T } from "../shared";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
-const row = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "7px 0", borderTop: "1px solid " + T.bg2, fontSize: 13, color: T.ink };
+const row = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "7px 0", borderTop: "1px solid " + T.hair, fontSize: 13, color: T.ink };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  color: primary ? T.white : T.ink, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+  color: primary ? T.onFill : T.ink, borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 
 // d: GET /qbo · m: the mapping being edited · lists: POST /qbo/lists (null until asked) ·
 // waiting: something in Pending can't go yet · Pick: QboSync's account picker · setMap / setPart: QboSync's edits · loadLists, save: its calls

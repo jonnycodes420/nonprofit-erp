@@ -33,7 +33,7 @@ export default function UpgradeModal({ open, onClose, reason, current, limit, pl
           <button
             onClick={() => { onClose(); navigate(tabHref("settings", { section: "billing" })); }}   /* HONEST-2 item 3: Settings → Billing, never the public pricing page */
             data-testid="upgrade-to-billing"
-            style={{ flex:1,background:T.greenDk,border:"none",borderRadius:10,padding:"11px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer" }}
+            style={{ flex:1,background:T.greenDk,border:"none",borderRadius:10,padding:"11px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer" }}
           >
             See your plan →
           </button>

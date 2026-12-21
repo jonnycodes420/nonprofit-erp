@@ -39,8 +39,8 @@ const line = { fontSize: 14, color: T.ink, lineHeight: 1.55, padding: "6px 0", b
 function Btn({ children, onClick, disabled, secondary, testid, danger }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} data-testid={testid}
-      style={{ fontFamily: "inherit", background: secondary ? "transparent" : danger ? T.terracotta : T.green600, color: secondary ? T.green600 : T.white,
-        border: secondary ? `1px solid ${T.green600}` : "none", borderRadius: 10, padding: "10px 16px", fontSize: 13.5, fontWeight: 700,
+      style={{ fontFamily: "inherit", background: secondary ? "transparent" : danger ? T.terracotta : T.green600, color: secondary ? T.greenText : T.onFill,
+        border: secondary ? `1px solid ${T.greenLine}` : "none", borderRadius: 10, padding: "10px 16px", fontSize: 13.5, fontWeight: 700,
         cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1 }}>
       {children}
     </button>
@@ -110,7 +110,7 @@ function Intake({ onMade }) {
           {TOOLS.map(([k, label]) => (
             <button key={k} type="button" onClick={() => toggle(k)} data-testid={`setup-tool-${k}`} aria-pressed={tools.includes(k)}
               style={{ borderRadius: 999, padding: "6px 13px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                border: `1px solid ${tools.includes(k) ? T.green600 : T.bg3}`, background: tools.includes(k) ? T.green600 : T.white, color: tools.includes(k) ? T.white : T.ink }}>
+                border: `1px solid ${tools.includes(k) ? T.greenLine : T.bg3}`, background: tools.includes(k) ? T.green600 : T.white, color: tools.includes(k) ? T.onFill : T.ink }}>
               {label}
             </button>
           ))}
@@ -156,7 +156,7 @@ function SheetStep({ f, imported, onOpen, opening }) {
         </span>
       </span>
       {imported
-        ? <span style={{ fontSize: 12.5, fontWeight: 700, color: T.green600 }}>Imported. Its receipt and Undo are in Imports.</span>
+        ? <span style={{ fontSize: 12.5, fontWeight: 700, color: T.greenText }}>Imported. Its receipt and Undo are in Imports.</span>
         : <Btn secondary onClick={onOpen} disabled={opening} testid={`setup-file-open-${f.id}`}>{opening ? "Opening…" : "Review and import"}</Btn>}
     </div>
   );
@@ -203,7 +203,7 @@ function Plan({ run, held, onRun, onChange, onStart }) {
     return (
       <label key={i} data-testid={`setup-step-choice-${a.step}`} style={{ ...line, display: "flex", gap: 10, alignItems: "flex-start", cursor: can ? "pointer" : "default" }}>
         {can
-          ? <input type="checkbox" checked={ticked.has(a.step)} onChange={() => tick(a.step)} style={{ marginTop: 4, accentColor: T.green600 }} aria-label={a.sentence} />
+          ? <input type="checkbox" checked={ticked.has(a.step)} onChange={() => tick(a.step)} style={{ marginTop: 4, accentColor: T.greenLine }} aria-label={a.sentence} />
           : <span style={{ width: 13, flex: "0 0 13px" }} />}
         <span style={{ flex: 1, minWidth: 0, color: can && !ticked.has(a.step) ? T.ink3 : T.ink }}>{a.sentence}</span>
       </label>
@@ -263,7 +263,7 @@ function Progress({ run, onResume }) {
         {run.steps.map(s => (
           <div key={s.key} data-testid={`setup-step-${s.key}`} style={{ ...line, display: "flex", gap: 10, alignItems: "baseline" }}>
             <span style={{ width: 74, flex: "0 0 74px", fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em",
-              color: s.status === "done" ? T.green600 : s.status === "failed" ? T.gold600 : T.ink3 }}>
+              color: s.status === "done" ? T.greenText : s.status === "failed" ? T.brassText : T.ink3 }}>
               {s.status === "done" ? "Done" : s.status === "running" ? "Working" : s.status === "failed" ? "Stopped" : s.status === "skipped" ? "Skipped" : "Waiting"}
             </span>
             <span style={{ flex: 1, minWidth: 0 }}>
@@ -338,7 +338,7 @@ function Ready({ run, onReload, onUndone }) {
         {(r.did || []).map((d, i) => (
           <div key={i} style={line}>
             {d.sentence}{" "}
-            {d.open && <button type="button" onClick={() => open(d.open)} style={{ background: "none", border: "none", color: T.green600, fontWeight: 700, cursor: "pointer", padding: 0, fontSize: 13.5 }}>Open</button>}
+            {d.open && <button type="button" onClick={() => open(d.open)} style={{ background: "none", border: "none", color: T.greenText, fontWeight: 700, cursor: "pointer", padding: 0, fontSize: 13.5 }}>Open</button>}
           </div>
         ))}
       </div>
@@ -414,7 +414,7 @@ export default function SetupPage() {
         {body}
         {(!run || fresh) && (
           <p style={{ fontSize: 12.5, color: T.ink3, marginTop: 22 }}>
-            Rather do it step by step? <a href="/welcome" style={{ color: T.green600, fontWeight: 700 }}>Set it up yourself</a>.
+            Rather do it step by step? <a href="/welcome" style={{ color: T.greenText, fontWeight: 700 }}>Set it up yourself</a>.
           </p>
         )}
       </div>

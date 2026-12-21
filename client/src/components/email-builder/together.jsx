@@ -22,11 +22,11 @@ const stored = k => { try { return JSON.parse(localStorage.getItem(k) || "null")
 const say0 = e => (e && (e.sentence || e.message)) || "That didn't work. Try again.";
 // Brass is light: its face reads in ink; the emeralds in white.
 const faceInk = c => (/^#(C9A84C|A88A3A|6FB592)$/i.test(c) ? T.ink : T.white);
-const box = { padding: "12px 16px", borderBottom: "1px solid " + T.bg2 };
+const box = { padding: "12px 16px", borderBottom: "1px solid " + T.hair };
 const head = { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 };
 const title = { fontSize: 13, fontWeight: 700, color: T.ink };
 const doneBtn = { background: "none", border: "none", cursor: "pointer", color: T.ink3, fontSize: 12.5, fontFamily: "inherit" };
-const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer" };
+const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", color: T.greenText, fontWeight: 700, textDecoration: "underline", cursor: "pointer" };
 
 // ── PRESENCE ──────────────────────────────────────────────────────────────
 // b: the builder (useEmailBuilder). getSaved(): the version on screen was last in step with.
@@ -148,7 +148,7 @@ export function CommentsPanel({ templateId, blocks, selectedId, onSelect, labelO
             <option value="">@ Mention…</option>
             {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>}
-          <button type="button" data-testid="comment-post" style={{ ...paneBtn, background: T.green, color: T.white, borderColor: T.green }} disabled={!target || !text.trim() || busy} onClick={post}>{replyTo ? "Reply" : "Comment"}</button>
+          <button type="button" data-testid="comment-post" style={{ ...paneBtn, background: T.green, color: T.onFill, borderColor: T.green }} disabled={!target || !text.trim() || busy} onClick={post}>{replyTo ? "Reply" : "Comment"}</button>
           {replyTo && <button type="button" style={paneBtn} onClick={() => setReplyTo(null)}>Cancel</button>}
         </div>
         {mentions.length > 0 && <div style={{ ...paneNote, marginTop: 4 }}>{mentions.map(m => m.first).join(", ")} will see it in their bell. Nobody is emailed.</div>}
@@ -158,7 +158,7 @@ export function CommentsPanel({ templateId, blocks, selectedId, onSelect, labelO
       {roots.map(c => {
         const replies = comments.filter(x => x.parentId === c.id);
         return (
-          <div key={c.id} data-testid="comment-thread" data-block-id={c.blockId} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", opacity: c.resolved ? 0.6 : 1 }}>
+          <div key={c.id} data-testid="comment-thread" data-block-id={c.blockId} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", opacity: c.resolved ? 0.6 : 1 }}>
             <button type="button" onClick={() => onSelect(c.blockId)} style={{ ...linkBtn, fontSize: 11.5, fontWeight: 600 }}>{nameOfBlock(c.blockId)}</button>
             {[c, ...replies].map(x => (
               <div key={x.id} style={{ marginTop: 4, fontSize: 13, lineHeight: 1.45 }}><b>{x.authorName}</b> {x.body}</div>
@@ -216,7 +216,7 @@ export function SharePanel({ templateId, as, onClose, say, readOnly }) {
         <label style={{ display: "flex", gap: 8, fontSize: 13, padding: "6px 0" }}><input type="checkbox" data-testid="share-allow-comments" checked={allow} onChange={e => setAllow(e.target.checked)} />They can leave comments</label>
         <input aria-label="Reviewer's name" placeholder="Reviewer's name (optional)" value={reviewer} onChange={e => setReviewer(e.target.value)} style={paneInput} />
       </>}
-      <div style={{ marginTop: 8 }}><button type="button" data-testid="share-make" disabled={busy || readOnly} onClick={make} style={{ ...paneBtn, background: T.green, color: T.white, borderColor: T.green }}>Make the link</button></div>
+      <div style={{ marginTop: 8 }}><button type="button" data-testid="share-make" disabled={busy || readOnly} onClick={make} style={{ ...paneBtn, background: T.green, color: T.onFill, borderColor: T.green }}>Make the link</button></div>
       {made && <div data-testid="share-made" style={{ marginTop: 10, background: T.bg, borderRadius: 8, padding: 10 }}>
         <div style={{ fontSize: 12.5, lineHeight: 1.5, marginBottom: 6 }}>{made.sentence}</div>
         <input readOnly data-testid="share-url" value={made.url} onFocus={e => e.target.select()} style={{ ...paneInput, fontSize: 12 }} />
@@ -225,7 +225,7 @@ export function SharePanel({ templateId, as, onClose, say, readOnly }) {
       {links.filter(l => l.live).length > 0 && <div style={{ marginTop: 12 }}>
         <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>Links that work now</div>
         {links.filter(l => l.live).map(l => (
-          <div key={l.id} data-testid="share-link-row" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, padding: "4px 0", borderTop: "1px solid " + T.bg2 }}>
+          <div key={l.id} data-testid="share-link-row" style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5, padding: "4px 0", borderTop: "1px solid " + T.hair }}>
             <span>{l.audience === "outside" ? `Outside${l.reviewerName ? ` (${l.reviewerName})` : ""}` : "Your organization"}, {l.sample ? "sample values" : "one person"}, until {new Date(l.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
             <button type="button" style={{ ...linkBtn, fontSize: 12 }} onClick={() => off(l.id)}>Turn off</button>
           </div>
@@ -269,7 +269,7 @@ export function ExportPanel({ email, as, onClose, say }) {
       {first && <label style={{ display: "flex", gap: 8, fontSize: 13, padding: "3px 0" }}><input type="radio" data-testid="export-as-person" checked={!sample} onChange={() => setSample(false)} />As {first} sees it</label>}
       <label style={{ display: "flex", gap: 8, fontSize: 13, padding: "3px 0" }}><input type="radio" data-testid="export-sample" checked={sample} onChange={() => setSample(true)} />With sample values</label>
       <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-        <button type="button" data-testid="export-download" disabled={busy} onClick={download} style={{ ...paneBtn, background: T.green, color: T.white, borderColor: T.green }}>Download HTML</button>
+        <button type="button" data-testid="export-download" disabled={busy} onClick={download} style={{ ...paneBtn, background: T.green, color: T.onFill, borderColor: T.green }}>Download HTML</button>
         <button type="button" data-testid="export-copy" disabled={busy} onClick={copy} style={paneBtn}>Copy HTML</button>
       </div>
       {problems.length > 0 && <div data-testid="export-problems" style={{ ...paneNote, marginTop: 8, color: T.ink }}>Before it can be sent: {problems.slice(0, 3).join(" ")}</div>}
@@ -304,7 +304,7 @@ export function StylesTab({ onChanged, say }) {
   );
   const size = (k, label, [lo, hi]) => (
     <label style={row}>{label}: {draft[k]} px
-      <input type="range" data-testid={"style-" + k} disabled={!admin} min={lo} max={hi} value={draft[k]} onChange={e => set(k, Number(e.target.value))} style={{ width: "100%", accentColor: T.green }} /></label>
+      <input type="range" data-testid={"style-" + k} disabled={!admin} min={lo} max={hi} value={draft[k]} onChange={e => set(k, Number(e.target.value))} style={{ width: "100%", accentColor: T.greenLine }} /></label>
   );
   return (
     <div data-testid="builder-styles" style={{ padding: 14 }}>
@@ -320,10 +320,10 @@ export function StylesTab({ onChanged, say }) {
       <div style={row}>Buttons</div>
       <div role="group" aria-label="Button shape" style={{ display: "flex", gap: 6 }}>
         {d.buttons.map(bt => <button key={bt.key} type="button" data-testid={"style-button-" + bt.key} aria-pressed={draft.buttonShape === bt.key} disabled={!admin} onClick={() => set("buttonShape", bt.key)}
-          style={{ ...paneBtn, flex: 1, padding: "6px 4px", borderColor: draft.buttonShape === bt.key ? T.green : T.bg3, color: draft.buttonShape === bt.key ? T.green : T.ink }}>{bt.label}</button>)}
+          style={{ ...paneBtn, flex: 1, padding: "6px 4px", borderColor: draft.buttonShape === bt.key ? T.greenLine : T.bg3, color: draft.buttonShape === bt.key ? T.greenText : T.ink }}>{bt.label}</button>)}
       </div>
       {admin && <div style={{ display: "flex", gap: 6, marginTop: 12, flexWrap: "wrap" }}>
-        <button type="button" data-testid="style-save" disabled={busy || !changed} onClick={() => save(false)} style={{ ...paneBtn, background: T.green, color: T.white, borderColor: T.green, opacity: changed ? 1 : 0.5 }}>Save the house style</button>
+        <button type="button" data-testid="style-save" disabled={busy || !changed} onClick={() => save(false)} style={{ ...paneBtn, background: T.green, color: T.onFill, borderColor: T.green, opacity: changed ? 1 : 0.5 }}>Save the house style</button>
         {d.set && <button type="button" disabled={busy} onClick={() => save(true)} style={paneBtn}>Back to Steward's style</button>}
       </div>}
     </div>

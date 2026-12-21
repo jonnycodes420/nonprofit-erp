@@ -51,9 +51,9 @@ const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" };
 const small = { fontSize: 12, color: T.ink3, lineHeight: 1.5 };
 const SHEET_BODY_MAX = 50 * 1000 * 1000;   // server.js bigJson("50mb") on /sheet-import/*
 const field = { flex: 1, minWidth: 0, padding: "6px 8px", border: "1px solid " + T.bg3, borderRadius: 8, fontFamily: "inherit" };
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, textDecoration: "underline", cursor: "pointer", fontSize: 12, fontFamily: "inherit" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, textDecoration: "underline", cursor: "pointer", fontSize: 12, fontFamily: "inherit" };
 const chip = { display: "inline-block", fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 999, background: T.bg, color: T.ink, marginLeft: 6 };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink,
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink,
   border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9, padding: "9px 14px", fontWeight: 800, fontSize: 13,
   cursor: "pointer", fontFamily: "inherit" });
 const STD_ROLES = SHEET_ROLES.filter(r => r.key !== "ignore");
@@ -74,7 +74,7 @@ function sayAfterClose(text) {
   el.setAttribute("data-testid", "sheet-closed-note");
   el.textContent = text;
   Object.assign(el.style, { position: "fixed", left: "50%", bottom: "24px", transform: "translateX(-50%)", zIndex: "500", maxWidth: "calc(100vw - 32px)",
-    background: T.ink, color: T.white, borderRadius: "10px", padding: "10px 16px", fontSize: "13.5px", fontWeight: "600", boxShadow: "0 6px 24px rgba(0,0,0,.25)" });
+    background: T.inkFill, color: T.onFill, borderRadius: "10px", padding: "10px 16px", fontSize: "13.5px", fontWeight: "600", boxShadow: "0 6px 24px rgba(0,0,0,.25)" });
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 6000);
 }
@@ -424,7 +424,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
         {!file && !readOnly && (
           // FIX-55: choose a file or drop it here; the same reader either way
           <label data-testid="sheet-drop" style={{ ...box, display: "block", cursor: "pointer", borderStyle: "dashed", borderWidth: 2,
-              borderColor: dragOver ? T.greenDk : T.bg3, background: dragOver ? T.bg : T.white, textAlign: "center", padding: "26px 16px" }}
+              borderColor: dragOver ? T.greenLine : T.bg3, background: dragOver ? T.bg : T.white, textAlign: "center", padding: "26px 16px" }}
             onDragOver={e => { if (isFileDrag(e)) { e.preventDefault(); setDragOver(true); } }}
             onDragLeave={() => setDragOver(false)}
             onDrop={e => { e.preventDefault(); setDragOver(false); const f = droppedSpreadsheet(e); if (f) setFile(f); else setMsg("That is not a spreadsheet. Steward reads Excel (.xlsx, .xls), CSV and TSV files."); }}>
@@ -447,7 +447,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
         )}
 
         {job && job.status === "running" && !result && (
-          <div style={{ ...box, borderColor: T.greenDk }} data-testid="sheet-job">
+          <div style={{ ...box, borderColor: T.greenLine }} data-testid="sheet-job">
             <div style={h3}>Importing {job.fileName || (file && file.name) || "your file"}</div>
             <div style={{ fontSize: 13.5 }}>{job.phase || "Starting"}…</div>
             <div aria-hidden style={{ height: 6, borderRadius: 3, overflow: "hidden", margin: "8px 0 4px", background: T.bg2 }}>
@@ -479,21 +479,21 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <div data-testid="sheet-saved-mapping" style={{ ...small, color: T.ink }}>
                 Using your saved mapping from {longDate(String(u.savedMapping.savedAt || "").slice(0, 10))}
                 {" · "}<button type="button" data-testid="sheet-saved-mapping-change" onClick={() => setAnswer({ savedMapping: "off" })}
-                  style={{ background: "none", border: 0, padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", font: "inherit" }}>Change</button>
+                  style={{ background: "none", border: 0, padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", font: "inherit" }}>Change</button>
               </div>
             )}
             <div style={{ ...box, opacity: rereading ? 0.55 : 1, transition: "opacity .15s" }} data-testid="sheet-understood">
               <div style={h3}>What Steward understood</div>
-              {u.knownShape && <div data-testid="sheet-known-shape" style={{ fontSize: 13.5, fontWeight: 700, color: T.greenDk, marginBottom: 4 }}>{u.knownShape.sentence}</div>}
+              {u.knownShape && <div data-testid="sheet-known-shape" style={{ fontSize: 13.5, fontWeight: 700, color: T.greenText, marginBottom: 4 }}>{u.knownShape.sentence}</div>}
               <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.45 }}>{fileSentence(u, tablesRead, eventName)}</div>
-              {u.checkLine && <div data-testid="sheet-check-line" style={{ fontSize: 13.5, fontWeight: 700, color: T.gold700, marginTop: 4 }}>{u.checkLine}.</div>}
+              {u.checkLine && <div data-testid="sheet-check-line" style={{ fontSize: 13.5, fontWeight: 700, color: T.brassText, marginTop: 4 }}>{u.checkLine}.</div>}
               {u.totalsSentence && u.totalsSentence.length > 0 && <div data-testid="sheet-totals" style={{ fontSize: 13.5, marginTop: 6 }}>{u.totalsSentence.join(" ")}</div>}
               {u.totals.filter(t => !t.matches).map(t => (
-                <div key={t.sheet + t.line + t.column} style={{ ...small, color: T.gold700, marginTop: 4 }}>
+                <div key={t.sheet + t.line + t.column} style={{ ...small, color: T.brassText, marginTop: 4 }}>
                   Row {t.line} of {t.sheet} says {money(t.statedCents)} for "{t.column}", but the rows above it add up to {money(t.sumCents)}.
                 </div>))}
               {(u.figureChecks || []).map(f => (
-                <div key={f.kind} data-testid="sheet-figure-check" style={{ ...small, marginTop: 4, color: f.agrees ? T.ink3 : T.gold700, fontWeight: f.agrees ? 400 : 700 }}>{f.sentence}</div>))}
+                <div key={f.kind} data-testid="sheet-figure-check" style={{ ...small, marginTop: 4, color: f.agrees ? T.ink3 : T.brassText, fontWeight: f.agrees ? 400 : 700 }}>{f.sentence}</div>))}
               {(u.notesSheets || []).map(ns => (
                 <div key={ns.sheet} data-testid="sheet-notes-sheet" style={{ ...small, marginTop: 6, color: T.ink, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <span>{ns.imported ? `Sheet '${ns.sheet}' looks like notes about people already on the list. You chose to import it.` : ns.sentence}</span>
@@ -539,7 +539,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           const suggested = !chosen && o.key === q.default;
                           return <button type="button" key={o.key} data-testid={`sheet-deleted-${o.key}`} aria-pressed={chosen === o.key}
                             data-suggested={suggested ? "1" : undefined}
-                            style={{ ...btn(chosen === o.key), padding: "6px 10px", fontSize: 12, ...(suggested ? { border: "1px dashed " + T.greenDk } : {}) }}
+                            style={{ ...btn(chosen === o.key), padding: "6px 10px", fontSize: 12, ...(suggested ? { border: "1px dashed " + T.greenLine } : {}) }}
                             onClick={() => setDeleted(q.key, o.key)}>{o.label}</button>;
                         })}
                         {!chosen && <span style={small}>Steward suggests {((q.options || []).find(o => o.key === q.default) || {}).label || "the first"}; it stands unless you choose.</span>}
@@ -637,7 +637,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 {nearQ.pairs.map(p => {
                   const chosen = (answers.nearDuplicates || {})[p.key];
                   return (
-                    <div key={p.key} data-testid="sheet-near-pair" style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", marginTop: 6, fontSize: 13, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                    <div key={p.key} data-testid="sheet-near-pair" style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", marginTop: 6, fontSize: 13, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                       <div style={{ flex: "1 1 260px", minWidth: 0 }}>
                         <div>{p.text}</div>
                         <div style={small}>{p.sentence.charAt(0).toUpperCase() + p.sentence.slice(1)}. {p.bSheet} row {p.bLine}, {p.aSheet} row {p.aLine}.</div>
@@ -647,7 +647,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           // FIX-55: Steward's suggestion is outlined; only her answer is filled
                           const suggested = !chosen && o.key === nearQ.default;
                           return <button type="button" key={o.key} data-testid={`sheet-near-${o.key}`} aria-pressed={chosen === o.key} data-suggested={suggested ? "1" : undefined}
-                            style={{ ...btn(chosen === o.key), padding: "6px 10px", fontSize: 12, ...(suggested ? { border: "1px dashed " + T.greenDk } : {}) }}
+                            style={{ ...btn(chosen === o.key), padding: "6px 10px", fontSize: 12, ...(suggested ? { border: "1px dashed " + T.greenLine } : {}) }}
                             onClick={() => setNear({ [p.key]: o.key })}>{o.label}</button>;
                         })}
                       </div>
@@ -668,7 +668,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                     const chosen = answers.giftsDeposited;
                     const suggested = !chosen && o.key === depositQ.default;
                     return <button type="button" key={o.key} data-testid={`sheet-deposited-${o.key}`} aria-pressed={chosen === o.key} data-suggested={suggested ? "1" : undefined}
-                      style={{ ...btn(chosen === o.key), padding: "6px 12px", fontSize: 12.5, ...(suggested ? { border: "1px dashed " + T.greenDk } : {}) }}
+                      style={{ ...btn(chosen === o.key), padding: "6px 12px", fontSize: 12.5, ...(suggested ? { border: "1px dashed " + T.greenLine } : {}) }}
                       onClick={() => setAnswer({ giftsDeposited: o.key })}>{o.label}</button>;
                   })}
                   {!answers.giftsDeposited && <span style={small}>Steward suggests Yes; it stands unless you choose.</span>}
@@ -685,7 +685,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                   {(spouseQ.options || []).map(o => {
                     const chosen = answers.spouseLinks, suggested = !chosen && o.key === spouseQ.default;
                     return <button type="button" key={o.key} aria-pressed={chosen === o.key} data-suggested={suggested ? "1" : undefined}
-                      style={{ ...btn(chosen === o.key), padding: "6px 12px", fontSize: 12.5, ...(suggested ? { border: "1px dashed " + T.greenDk } : {}) }}
+                      style={{ ...btn(chosen === o.key), padding: "6px 12px", fontSize: 12.5, ...(suggested ? { border: "1px dashed " + T.greenLine } : {}) }}
                       onClick={() => setAnswer({ spouseLinks: o.key })}>{o.label}</button>;
                   })}
                   {!answers.spouseLinks && <span style={small}>Steward suggests Link them; it stands unless you choose.</span>}
@@ -745,7 +745,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <div style={{ ...box, borderColor: T.gold500 }} data-testid="sheet-questions">
                 <div style={h3}>{otherQs.length === 1 ? "One thing Steward can't tell" : `${otherQs.length} things Steward can't tell`}</div>
                 {otherQs.map(q => (
-                  <div key={q.id} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", fontSize: 13 }}>
+                  <div key={q.id} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", fontSize: 13 }}>
                     <div>{q.text}</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {(q.options || []).map(o => {
@@ -763,7 +763,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 <div style={h3}>Help me with these</div>
                 <div style={small}>Steward could not tell what {colQs.length === 1 ? "this column is" : "these columns are"}. Pick where each goes, or leave it out with a reason. Nothing is imported until you do.</div>
                 {colQs.map(q => (
-                  <div key={q.id} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                  <div key={q.id} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
                     <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 700 }}>{q.header}{q.sheet ? <span style={{ ...small, fontWeight: 400 }}> · {q.sheet}</span> : null}</div>
                       <div style={small}>{q.reason}. For example: {(q.sample || []).slice(0, 4).join(", ")}</div>
@@ -874,7 +874,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 <div key={t.key} style={{ marginTop: 8 }}>
                   <div style={small}>{t.sheet}, header on row {t.headerLine}{t.kind === "summary" ? ": a table of amounts with no names, read as a summary" : ""}</div>
                   {t.columns.map(col => (
-                    <div key={col.index} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.bg2, padding: "6px 0" }}>
+                    <div key={col.index} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.hair, padding: "6px 0" }}>
                       <div style={{ flex: "1 1 200px", minWidth: 0, fontSize: 12.5 }}><strong>{col.header || `(column ${col.index + 1})`}</strong>
                         {col.disposition && <span style={{ ...chip, background: col.disposition === "mapped" ? T.bg : col.disposition === "kept" ? T.gold100 : T.bg2 }}>{col.disposition}</span>}
                         <span style={small}> {col.reason ? `· ${col.reason}` : ""}{col.sample && col.sample.length ? ` · ${col.sample.slice(0, 3).join(", ")}` : ""}</span></div>
@@ -910,12 +910,12 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
             {!undone && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
-            {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terra700 }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
+            {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terraText }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
             {!undone && result.staged && <StagedNotice staged={{ ...result.staged, verifyUrl: `/imports/${encodeURIComponent(result.importId)}/verify` }} />}
             {!undone && result.giftLine && <ImportGiftLine line={result.giftLine} importId={result.importId} style={{ marginTop: 4 }} />}
             {/* IMPORT-7: every row, per sheet, each count named; the file's line adds the sheets up */}
             {!undone && result.sheetRows && result.sheetRows.sheets.length > 0 && (
-              <div data-testid="sheet-result-rows" style={{ ...small, marginTop: 4, color: result.sheetRows.file.balanced ? T.ink3 : T.terra700 }}>
+              <div data-testid="sheet-result-rows" style={{ ...small, marginTop: 4, color: result.sheetRows.file.balanced ? T.ink3 : T.terraText }}>
                 {result.sheetRows.sheets.map(x => <div key={x.sheet} data-testid="sheet-result-rows-sheet">{x.sentence}</div>)}
                 {result.sheetRows.file.sentence && <div style={{ fontWeight: 700 }}>{result.sheetRows.file.sentence}</div>}
                 {(result.sheetRows.mergedLines || []).map(x => <div key={x.by} data-testid="sheet-result-merged">{x.sentence}.</div>)}
@@ -952,7 +952,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               </div>
             )}
             {!undone && result.undatedGifts > 0 && (
-              <div data-testid="sheet-undated" style={{ marginTop: 10, borderTop: "1px solid " + T.bg2, paddingTop: 10 }}>
+              <div data-testid="sheet-undated" style={{ marginTop: 10, borderTop: "1px solid " + T.hair, paddingTop: 10 }}>
                 <div style={{ fontSize: 13 }}>{dated || `${n(result.undatedGifts, "gift")} came in with no date. They count in Lifetime and ${result.eventName || "the event"}'s total, not in This year.`}</div>
                 {!dated && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
@@ -975,7 +975,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             {/* INSIGHTS-1: what the file says, before Home */}
             {/* IMPORT-6: a file with no gifts gets one line and the next step, never a ladder of zeros */}
             {!undone && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
-              <div data-testid="sheet-no-gifts" style={{ marginTop: 14, borderTop: "1px solid " + T.bg2, paddingTop: 12 }}>
+              <div data-testid="sheet-no-gifts" style={{ marginTop: 14, borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
                 <div style={{ fontSize: 14, color: T.ink }}>No gifts in this file yet. When you bring in gifts, Steward shows who to thank, keep and grow here.</div>
                 <button type="button" data-testid="sheet-import-gifts" style={{ ...btn(false), marginTop: 8 }}
                   onClick={() => { told({ import: result.importId }); setResult(null); setUndone(""); setJob(null); setFailed(null); setU(null); setSheets(null); setFile(null); setAnswers({}); setOverrides({}); fileKeyRef.current = ""; }}>Import gifts</button>
@@ -1011,7 +1011,7 @@ function fileSentence(u, tablesRead, eventName) {
 // leaves no gap in the numbers.
 function Layer({ title, main, sub, notes, testId }) {
   return (
-    <div data-testid={testId} className="sheet-layer" style={{ display: "flex", gap: 10, borderTop: "1px solid " + T.bg2, padding: "9px 0", minWidth: 0, counterIncrement: "layer" }}>
+    <div data-testid={testId} className="sheet-layer" style={{ display: "flex", gap: 10, borderTop: "1px solid " + T.hair, padding: "9px 0", minWidth: 0, counterIncrement: "layer" }}>
       <div className="sheet-layer-n" style={{ flex: "0 0 22px", height: 22, borderRadius: 11, background: T.bg, fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", color: T.ink3 }} />
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{title}</div>
@@ -1037,7 +1037,7 @@ function SampleCard({ p, eventName }) {
       {(p.pledges || []).map((pl, i) => <div key={i} style={{ fontSize: 13, marginTop: 6 }}><strong>Open pledge:</strong> {money(pl.pledgeCents)}{pl.years > 1 ? ` over ${pl.years} years` : ""}, {money(pl.paidCents)} received, {money(pl.openCents)} to go{pl.nextDue ? `, next due ${longDate(pl.nextDue)}` : ""}.</div>)}
       {(p.gifts || []).map((g, i) => (
         <div key={i} style={{ fontSize: 13, marginTop: 4 }}>{money(g.cents)} · {g.method || "Method not given"}{g.fund ? ` · ${g.fund}` : ""}{eventName ? ` · ${eventName}` : ""}{" "}
-          {!g.date ? <span style={{ ...chip, background: T.gold100, color: T.gold700 }}>No date</span> : <span style={small}>{longDate(g.date)}</span>}
+          {!g.date ? <span style={{ ...chip, background: T.gold100, color: T.brassText }}>No date</span> : <span style={small}>{longDate(g.date)}</span>}
           {(g.flags || []).includes("method_unknown") && <span style={{ ...chip, marginLeft: 4 }}>Method as written: {g.methodOriginal || "blank"}</span>}
         </div>))}
       {at && <div style={{ fontSize: 13, marginTop: 6 }}>{eventName || "The event"}: {[at.invited && "invited", at.rsvp === true && "RSVP'd", at.attended && "attended", at.table, at.party && `party of ${at.party}`].filter(Boolean).join(", ")}</div>}

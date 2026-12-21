@@ -62,8 +62,8 @@ export function MergeDuplicatesModal({onClose,onMerged,isReadOnly}){
           <button onClick={onClose} style={{background:T.bg3,border:"none",borderRadius:8,padding:"6px 12px",color:T.ink3,cursor:"pointer",fontSize:13,flexShrink:0}}>✕ Close</button>
         </div>
 
-        {done&&<div style={{background:T.green100,border:"1px solid "+T.green200,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.greenDk,fontWeight:600,margin:"10px 0"}}>✓ {done}</div>}
-        {err&&<div style={{background:T.terra100,border:"1px solid "+T.terra200,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.terra700,margin:"10px 0"}}>{err}</div>}
+        {done&&<div style={{background:T.wash,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.greenText,fontWeight:600,margin:"10px 0"}}>✓ {done}</div>}
+        {err&&<div style={{background:T.terra100,border:"1px solid "+T.terra200,borderRadius:10,padding:"10px 14px",fontSize:13,color:T.terraText,margin:"10px 0"}}>{err}</div>}
 
         {groups===null&&<div style={{display:"flex",alignItems:"center",gap:8,color:T.ink3,fontSize:13,padding:"24px 0"}}><Spin/>Checking your donor list…</div>}
 
@@ -96,7 +96,7 @@ export function MergeDuplicatesModal({onClose,onMerged,isReadOnly}){
                         {g.donors.map(d=>(
                           <td key={d.id} style={{padding:"6px 10px",verticalAlign:"top"}}>
                             <label style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontWeight:800,color:T.ink,whiteSpace:"nowrap"}}>
-                              <input type="radio" name={"mergeprimary"+gi} checked={primaryId===d.id} onChange={()=>setPrimaryId(d.id)} style={{accentColor:T.greenDk}}/>
+                              <input type="radio" name={"mergeprimary"+gi} checked={primaryId===d.id} onChange={()=>setPrimaryId(d.id)} style={{accentColor:T.greenLine}}/>
                               {d.name}
                             </label>
                             <div style={{fontSize:10,color:T.ink3,marginLeft:22,marginTop:1}}>{primaryId===d.id?"keeping this record":"keep this one?"}</div>
@@ -105,7 +105,7 @@ export function MergeDuplicatesModal({onClose,onMerged,isReadOnly}){
                       </tr></thead>
                       <tbody>
                         {ROWS.map(([label,fn])=>(
-                          <tr key={label} style={{borderTop:"1px solid "+T.bg2}}>
+                          <tr key={label} style={{borderTop:"1px solid "+T.hair}}>
                             <td style={{padding:"6px 10px",color:T.ink3,fontWeight:600,whiteSpace:"nowrap"}}>{label}</td>
                             {g.donors.map(d=>{
                               const v=fn(d);
@@ -120,7 +120,7 @@ export function MergeDuplicatesModal({onClose,onMerged,isReadOnly}){
                     <span style={{fontSize:12,color:T.ink3}}>Nothing is lost, gifts, notes, and history all move to the kept record.</span>
                     <button type="button" data-commit onClick={()=>doMerge(g)} disabled={!primaryId||busy||isReadOnly}
                       title={isReadOnly?"Reactivate your subscription to make changes.":undefined}
-                      style={{background:(!primaryId||busy||isReadOnly)?T.bg3:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:(!primaryId||busy||isReadOnly)?T.ink3:T.white,fontSize:13,fontWeight:700,cursor:(!primaryId||busy||isReadOnly)?"not-allowed":"pointer"}}>
+                      style={{background:(!primaryId||busy||isReadOnly)?T.bg3:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:(!primaryId||busy||isReadOnly)?T.ink3:T.onFill,fontSize:13,fontWeight:700,cursor:(!primaryId||busy||isReadOnly)?"not-allowed":"pointer"}}>
                       {busy?"Merging…":"Merge into kept record"}
                     </button>
                   </div>

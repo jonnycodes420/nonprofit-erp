@@ -31,10 +31,10 @@ import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 export { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup };
 
 const ACTION = T.greenDk;
-const card = { background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px" };
-const field = { border: "1px solid " + T.bg2, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
+const card = { background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px" };
+const field = { border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
 const primary = { background: ACTION, color: "#fff", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
-const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
+const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
 
 // The rule a group can be built on: the donor list's own filters.
 const RULE_FIELDS = [
@@ -255,7 +255,7 @@ function Starters({ onAdded, onOpenGroup, isReadOnly }) {
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginBottom: 8 }}>{`${data.countSentence} ${data.leftOutSentence}`}</div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginBottom: 6 }}>{err}</div>}
       {data.starters.map(st => (
-        <div key={st.key} data-testid={`starter-${st.key}`} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0" }}>
+        <div key={st.key} data-testid={`starter-${st.key}`} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", minHeight: 44 }}>
             <button type="button" aria-expanded={!!(preview && preview.key === st.key)} onClick={() => open(st.key)}
               style={{ background: "none", border: "none", padding: "6px 0", font: "inherit", textAlign: "left", cursor: "pointer", color: T.ink, fontSize: 14, fontWeight: 600, flex: "1 1 220px", minWidth: 0 }}>
@@ -290,7 +290,7 @@ function Starters({ onAdded, onOpenGroup, isReadOnly }) {
         </div>
       ))}
       {data.hidden > 0 && (
-        <div data-testid="starters-hidden" style={{ fontSize: 12, color: T.ink3, borderTop: "1px solid " + T.bg2, paddingTop: 8 }}>
+        <div data-testid="starters-hidden" style={{ fontSize: 12, color: T.ink3, borderTop: "1px solid " + T.hair, paddingTop: 8 }}>
           {data.hidden === 1 ? "One more starter is hidden because nobody in your records fits it yet." : `${data.hidden} more starters are hidden because nobody in your records fits them yet.`}
         </div>
       )}
@@ -384,7 +384,7 @@ export function GroupPage({ groupId, onBack, onOpenPerson, isReadOnly, onNavigat
             {data.members.length ? "Nobody in this group is at that level." : g.kind === "static" ? "Nobody yet. Add people from the Donors list or from a profile." : "Nobody matches this rule today."}
           </div>}
           {members.map(m => (
-            <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 4px", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}
+            <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 4px", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}
               {...interactive(onOpenPerson ? () => onOpenPerson(m.id) : null, { row: true, label: `Open ${m.name}` })}>
               <span style={{ color: T.ink, fontWeight: 600, flex: "1 1 180px", minWidth: 0 }}>{m.name}</span>
               <span style={{ fontSize: 12, color: T.ink3, width: 64 }}>{m.level ? m.level.charAt(0).toUpperCase() + m.level.slice(1) : "Not given"}</span>

@@ -10,7 +10,7 @@
 // from a person's own gesture), and the window opens with the photo.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
-import { T } from "./shared";
+import { T, alpha } from "./shared";
 import { retryImport } from "../lib/lazyRetry";
 
 export const OPEN_EVENT = "steward:check-snap";
@@ -94,9 +94,9 @@ export function CheckSnapHost({ isReadOnly, onNavigate }) {
     <>
       {dragging && (
         <div data-testid="check-drop-overlay" aria-hidden="true"
-          style={{ position: "fixed", inset: 0, zIndex: 390, pointerEvents: "none", background: T.ink + "99", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div style={{ background: T.white, border: "2px dashed " + T.green, borderRadius: 16, padding: "28px 32px", display: "flex", alignItems: "center", gap: 14, maxWidth: 440 }}>
-            <Camera size={28} color={T.green} />
+          style={{ position: "fixed", inset: 0, zIndex: 390, pointerEvents: "none", background: alpha(T.onBrass, "99"), display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+          <div style={{ background: T.white, border: "2px dashed " + T.greenLine, borderRadius: 16, padding: "28px 32px", display: "flex", alignItems: "center", gap: 14, maxWidth: 440 }}>
+            <Camera size={28} color={T.greenText} />
             <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, lineHeight: 1.4 }}>Drop a check image or PDF to read it. Nothing is logged until you confirm.</div>
           </div>
         </div>

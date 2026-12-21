@@ -77,7 +77,7 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
           onClick={() => onSelect(n.id)}
           style={{ display: "flex", alignItems: "center", gap: 6, padding: `6px 10px 6px ${10 + depth * 16}px`, cursor: canDrag ? "grab" : "pointer", whiteSpace: "nowrap",
             background: on ? "rgba(13,92,58,0.09)" : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative", opacity: dim ? 0.7 : 1,
-            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.green}` : on ? `inset 2px 0 0 ${T.green}` : "none" }}>
+            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.greenLine}` : on ? `inset 2px 0 0 ${T.greenLine}` : "none" }}>
           {kids.length ? (
             <button type="button" aria-label={open ? `Close ${n.name}` : `Open ${n.name}`} data-testid={"page-layer-toggle-" + tid}
               onClick={e => { e.stopPropagation(); setClosed(s => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x; }); }}
@@ -85,7 +85,7 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
               <LayerIcon name="caret" size={12} />
             </button>
           ) : <span style={{ width: 12, flexShrink: 0 }} />}
-          <span style={{ color: on ? T.green : T.ink3, lineHeight: 0 }}><LayerIcon name={iconOf(n)} /></span>
+          <span style={{ color: on ? T.greenText : T.ink3, lineHeight: 0 }}><LayerIcon name={iconOf(n)} /></span>
           <span style={{ fontWeight: isPart ? 500 : 600, flexShrink: 0 }}>{n.name}</span>
           {dim && n.hidden && <span style={{ color: T.ink3 }}>hidden</span>}
           {!dim && n.note && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.note}</span>}
@@ -114,7 +114,7 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
         {shown.map(n => row(n, 0, false, false))}
         {!shown.length && <div style={{ ...paneNote, padding: "8px 14px" }}>No layer is called “{q.trim()}”.</div>}
       </div>
-      <div data-testid="page-layers-note" style={{ ...paneNote, padding: "12px 14px 4px", borderTop: "1px solid " + T.bg2, marginTop: 10 }}>
+      <div data-testid="page-layers-note" style={{ ...paneNote, padding: "12px 14px 4px", borderTop: "1px solid " + T.hair, marginTop: 10 }}>
         {why && <div role="status" data-testid="page-layers-why" style={{ color: T.ink, marginBottom: 6 }}>{why}</div>}
         Drag to reorder. A layer <b>from Brand</b> changes on every page at once. A hidden layer stays here, dimmed, and is left off the page.
       </div>

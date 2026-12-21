@@ -72,7 +72,7 @@ export default function IdleGuard() {
       <div style={{ fontWeight: 700, marginBottom: 4 }}>Still there?</div>
       <div style={{ color: T.ink3, marginBottom: 12 }}>You'll be signed out in a minute to keep your donors' details safe. Anything you're typing is kept.</div>
       <button type="button" data-testid="idle-stay" onClick={stay}
-        style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 999, padding: "8px 16px", fontWeight: 700, fontFamily: "inherit", fontSize: 14, cursor: "pointer" }}>
+        style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 999, padding: "8px 16px", fontWeight: 700, fontFamily: "inherit", fontSize: 14, cursor: "pointer" }}>
         Stay signed in
       </button>
     </div>

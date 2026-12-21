@@ -26,7 +26,7 @@ const VIEWS = [
 function Failed({ err, retry }) {
   return (
     <div role="alert" style={{ ...card, fontSize: 14, color: T.ink }}>
-      {err} <button type="button" onClick={retry} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>Try again</button>
+      {err} <button type="button" onClick={retry} style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>Try again</button>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { T } from "../shared";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 10, padding: "6px 14px", minHeight: 36, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const input = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 14, fontFamily: "inherit", color: T.ink };
 const day = d => { const x = new Date(String(d) + "T12:00:00Z"); return isNaN(x) ? String(d || "") : x.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }); };
@@ -34,12 +34,12 @@ export default function ProposalCard({ request, busy, onSave, onDiscard }) {
   const shown = saved ? p.items : items;
   const set = (pid, k, v) => setItems(list => list.map(i => i.pid === pid ? { ...i, [k]: v } : i));
   return (
-    <section data-testid="atlas-proposal" data-saved={saved ? "1" : "0"} data-discarded={discarded ? "1" : "0"} style={{ border: "1px solid " + T.greenDk, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
+    <section data-testid="atlas-proposal" data-saved={saved ? "1" : "0"} data-discarded={discarded ? "1" : "0"} style={{ border: "1px solid " + T.greenLine, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{saved ? savedHead(p.savedCount) : discarded ? "Discarded. Nothing was saved." : "Save these?"}</div>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
         {shown.map(it => <li key={it.pid} data-testid="atlas-proposal-item" data-kind={it.kind} style={{ fontSize: 13.5, color: it.skip ? T.ink3 : T.ink, lineHeight: 1.45 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-            {!saved && !discarded && <input type="checkbox" checked={!it.skip} onChange={e => set(it.pid, "skip", !e.target.checked)} aria-label={`Include: ${itemTitle(it)}`} style={{ marginTop: 3, accentColor: T.greenDk }} />}
+            {!saved && !discarded && <input type="checkbox" checked={!it.skip} onChange={e => set(it.pid, "skip", !e.target.checked)} aria-label={`Include: ${itemTitle(it)}`} style={{ marginTop: 3, accentColor: T.greenLine }} />}
             <span style={{ fontWeight: 600, textDecoration: it.skip ? "line-through" : "none" }}>{itemTitle(it)}</span>
           </label>
           {edit && !saved && !it.skip ? <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
@@ -55,7 +55,7 @@ export default function ProposalCard({ request, busy, onSave, onDiscard }) {
             {it.kind === "call" || it.kind === "note" ? it.note : it.kind === "draft" ? <><strong>{it.subject}</strong>{"\n"}{it.body}</> : null}
           </div>}
           {it.kind === "draft" && !it.skip && <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, paddingLeft: saved ? 0 : 22, fontSize: 13, color: T.ink2 }}>
-            <input type="checkbox" data-testid="atlas-remind-me" disabled={saved} checked={!!it.remindMe} onChange={e => set(it.pid, "remindMe", e.target.checked)} style={{ accentColor: T.greenDk }} />
+            <input type="checkbox" data-testid="atlas-remind-me" disabled={saved} checked={!!it.remindMe} onChange={e => set(it.pid, "remindMe", e.target.checked)} style={{ accentColor: T.greenLine }} />
             Remind me on {day(it.remindDue)}: {it.remindTitle}
           </label>}
         </li>)}

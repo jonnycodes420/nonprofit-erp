@@ -289,8 +289,8 @@ export function MoveReport({ importId, onClose }) {
       <div>
         {/* THE HEADLINE. It is the proof, so it leads, before any table. */}
         <div data-testid="move-report-headline"
-          style={{ background: r.clean ? T.green100 : T.gold100,
-                   border: `1px solid ${r.clean ? T.greenDk : T.gold300}`,
+          style={{ background: r.clean ? T.wash : T.gold100,
+                   border: `1px solid ${r.clean ? T.greenLine : T.gold300}`,
                    borderRadius: 12, padding: "15px 17px", marginBottom: 16 }}>
           <div style={{ fontSize: 16.5, fontWeight: 800, color: T.ink, lineHeight: 1.45 }}>{r.headline}</div>
           {data.vendor && (
@@ -314,11 +314,11 @@ export function MoveReport({ importId, onClose }) {
             <table data-testid="move-report-top" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <tbody>
                 {r.topDonors.map((d, i) => (
-                  <tr key={i} style={{ borderBottom: `1px solid ${T.bg2}` }}>
+                  <tr key={i} style={{ borderBottom: `1px solid ${T.hair}` }}>
                     <td style={{ padding: "6px 8px 6px 0", color: T.ink2 }}>{d.name}</td>
                     <td style={{ padding: "6px 8px", textAlign: "right", color: T.ink3, whiteSpace: "nowrap" }}>{centsStr(d.file)}</td>
                     <td style={{ padding: "6px 0 6px 8px", textAlign: "right", whiteSpace: "nowrap",
-                                 color: d.matches ? T.ink : T.gold700, fontWeight: d.matches ? 600 : 800 }}>
+                                 color: d.matches ? T.ink : T.brassText, fontWeight: d.matches ? 600 : 800 }}>
                       {centsStr(d.held)}
                     </td>
                   </tr>
@@ -356,13 +356,13 @@ export function MoveReport({ importId, onClose }) {
             <table data-testid="move-report-typed" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <tbody>
                 {r.typed.map((t, i) => (
-                  <tr key={i} style={{ borderBottom: `1px solid ${T.bg2}` }}>
+                  <tr key={i} style={{ borderBottom: `1px solid ${T.hair}` }}>
                     <td style={{ padding: "6px 8px 6px 0", color: T.ink2 }}>{t.label}</td>
                     <td style={{ padding: "6px 8px", textAlign: "right", color: T.ink3, whiteSpace: "nowrap" }}>
                       {t.money ? centsStr(t.typedValue) : numStr(t.typedValue)}
                     </td>
                     <td style={{ padding: "6px 0 6px 8px", textAlign: "right", whiteSpace: "nowrap",
-                                 color: t.matches ? T.ink : T.gold700, fontWeight: t.matches ? 600 : 800 }}>
+                                 color: t.matches ? T.ink : T.brassText, fontWeight: t.matches ? 600 : 800 }}>
                       {t.money ? centsStr(t.held) : numStr(t.held)}
                     </td>
                   </tr>
@@ -439,13 +439,13 @@ function CompareTable({ title, rows }) {
         </thead>
         <tbody>
           {rows.map((l, i) => (
-            <tr key={i} style={{ borderBottom: `1px solid ${T.bg2}` }} title={l.sentence || ""}>
+            <tr key={i} style={{ borderBottom: `1px solid ${T.hair}` }} title={l.sentence || ""}>
               <td style={{ padding: "7px 8px 7px 0", color: T.ink2 }}>{l.label}</td>
               <td style={{ padding: "7px 8px", textAlign: "right", color: T.ink3, whiteSpace: "nowrap" }}>
                 {l.money ? centsStr(l.file) : numStr(l.file)}
               </td>
               <td style={{ padding: "7px 0 7px 8px", textAlign: "right", whiteSpace: "nowrap",
-                           color: l.matches ? T.ink : T.gold700, fontWeight: l.matches ? 600 : 800 }}>
+                           color: l.matches ? T.ink : T.brassText, fontWeight: l.matches ? 600 : 800 }}>
                 {l.money ? centsStr(l.held) : numStr(l.held)}
               </td>
             </tr>

@@ -33,7 +33,7 @@ function writePeriod(key, from, to) {
   window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
 }
 
-const chip = on => ({ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 8,
+const chip = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 8,
   padding: "6px 12px", fontSize: 12.5, fontWeight: on ? 700 : 500, cursor: "pointer", fontFamily: "inherit" });
 
 export function OverviewPeriodBar({ overview, onPicked, onNavigate, periodState = "" }) {

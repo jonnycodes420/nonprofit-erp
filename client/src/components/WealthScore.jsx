@@ -51,7 +51,7 @@ export function WealthScoreRow({ donorId, initial, isReadOnly, dtStyle, ddStyle 
       {picking && !isReadOnly
         ? <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 5, alignItems: "center" }} role="group" aria-label="Choose a Wealth Score">
             {SCORES.map(n => <button key={n} type="button" data-testid={`dp-wealth-pick-${n}`} disabled={busy} onClick={() => save(n)} aria-pressed={st.score === n}
-              style={{ ...CHIP, ...(st.score === n ? { background: T.greenDk, color: T.white, borderColor: T.greenDk } : {}) }}>{n}</button>)}
+              style={{ ...CHIP, ...(st.score === n ? { background: T.greenDk, color: T.onFill, borderColor: T.greenDk } : {}) }}>{n}</button>)}
             {set && <button type="button" data-testid="dp-wealth-clear" disabled={busy} onClick={() => save(null)} style={{ ...QUIET, color: T.ink3, fontSize: 12 }}>Clear</button>}
             <button type="button" onClick={() => setPicking(false)} style={{ ...QUIET, color: T.ink3, fontSize: 12 }}>Cancel</button>
           </span>
@@ -64,7 +64,7 @@ export function WealthScoreRow({ donorId, initial, isReadOnly, dtStyle, ddStyle 
       {!set && st.suggestion && !isReadOnly && <span data-testid="dp-wealth-suggestion" style={{ display: "block", fontSize: 11.5, color: T.ink3, marginTop: 3, lineHeight: 1.4 }}>
         {st.suggestion.sentence}{" "}
         <button type="button" data-testid="dp-wealth-accept" disabled={busy} onClick={() => save(st.suggestion.score, true)}
-          style={{ ...QUIET, color: T.greenDk, fontWeight: 700 }}>Use {st.suggestion.score}</button>
+          style={{ ...QUIET, color: T.greenText, fontWeight: 700 }}>Use {st.suggestion.score}</button>
       </span>}
       {err && <span role="alert" style={{ display: "block", fontSize: 11.5, color: T.ink }}>{err}</span>}
     </dd>

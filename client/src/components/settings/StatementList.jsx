@@ -12,8 +12,8 @@ import { T } from "../shared";
 const SIZE = { all: 10, paper: 25, waiting: 25 };
 const num = n => Number(n || 0).toLocaleString("en-US");
 const usd = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const line = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.bg2, fontSize: 12.5 };
-const link = { font: "inherit", background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer", textAlign: "left" };
+const line = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.hair, fontSize: 12.5 };
+const link = { font: "inherit", background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, textDecoration: "underline", cursor: "pointer", textAlign: "left" };
 const step = off => ({ font: "inherit", fontSize: 12.5, fontWeight: 700, background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "5px 12px", cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.5 : 1 });
 
 export function StatementList({ run, list = "all", testid, find = false }) {

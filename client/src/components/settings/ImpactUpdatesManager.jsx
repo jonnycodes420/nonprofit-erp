@@ -82,7 +82,7 @@ export function ImpactUpdatesManager({isAdmin,isReadOnly}){
                       <img src={resolveAssetUrl(p)} alt="" style={{height:56,borderRadius:8,cursor:"pointer",outline:cropIdx===i?("2px solid "+T.gold500):"none"}}
                         title="Crop this photo" onClick={()=>setCropIdx(ci=>ci===i?null:i)}/>
                       <button onClick={()=>{setForm(f=>({...f,photos:f.photos.filter((_,j)=>j!==i),photoCrops:(f.photoCrops||[]).filter((_,j)=>j!==i)}));setCropIdx(null);}}
-                        style={{position:"absolute",top:-6,right:-6,background:T.ink,color:T.bg,border:"none",borderRadius:"50%",width:18,height:18,fontSize:10,cursor:"pointer",lineHeight:1}}>✕</button>
+                        style={{position:"absolute",top:-6,right:-6,background:T.inkFill,color:T.inkInverse,border:"none",borderRadius:"50%",width:18,height:18,fontSize:10,cursor:"pointer",lineHeight:1}}>✕</button>
                     </div>
                   ))}
                 </div>
@@ -105,11 +105,11 @@ export function ImpactUpdatesManager({isAdmin,isReadOnly}){
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
             {funds.map(f=>(
               <button key={f.id} onClick={()=>toggleTarget("fund",f.id)}
-                style={{border:"1px solid "+((form.targets||[]).some(t=>t.id===f.id)?T.greenDk:T.bg3),background:(form.targets||[]).some(t=>t.id===f.id)?T.green100:T.bg,borderRadius:20,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>{f.name}</button>
+                style={{border:"1px solid "+((form.targets||[]).some(t=>t.id===f.id)?T.greenLine:T.bg3),background:(form.targets||[]).some(t=>t.id===f.id)?T.wash:T.bg,borderRadius:20,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>{f.name}</button>
             ))}
             {camps.map(c=>(
               <button key={c.id} onClick={()=>toggleTarget("campaign",c.id)}
-                style={{border:"1px solid "+((form.targets||[]).some(t=>t.id===c.id)?T.greenDk:T.bg3),background:(form.targets||[]).some(t=>t.id===c.id)?T.green100:T.bg,borderRadius:20,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>{c.name}</button>
+                style={{border:"1px solid "+((form.targets||[]).some(t=>t.id===c.id)?T.greenLine:T.bg3),background:(form.targets||[]).some(t=>t.id===c.id)?T.wash:T.bg,borderRadius:20,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>{c.name}</button>
             ))}
           </div>
           <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:T.ink3,marginTop:10}}>
@@ -118,14 +118,14 @@ export function ImpactUpdatesManager({isAdmin,isReadOnly}){
           </label>
           <div style={{display:"flex",gap:8,marginTop:14}}>
             <button onClick={save} disabled={busy||!form.title.trim()}
-              style={{background:T.gold500,border:"none",borderRadius:9,padding:"9px 16px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer"}}>{busy?"Saving…":form.id?"Save changes":"Publish update"}</button>
+              style={{background:T.gold500,border:"none",borderRadius:9,padding:"9px 16px",color:T.onBrass,fontSize:13,fontWeight:700,cursor:"pointer"}}>{busy?"Saving…":form.id?"Save changes":"Publish update"}</button>
             <button onClick={()=>setForm(null)} style={{background:"none",border:"1px solid "+T.bg3,borderRadius:9,padding:"9px 16px",fontSize:13,cursor:"pointer",color:T.ink}}>Cancel</button>
           </div>
         </div>
       )}
       {rows.length===0&&!form&&<div style={{fontSize:13,color:T.ink3}}>No impact updates yet, the first one you publish shows up in your donors' portals.</div>}
       {rows.map(u=>(
-        <div key={u.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:"1px solid "+T.bg2}}>
+        <div key={u.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:"1px solid "+T.hair}}>
           <div>
             <div style={{fontSize:14,fontWeight:700,color:T.ink}}>{u.title}</div>
             <div style={{fontSize:12,color:T.ink3}}>
@@ -136,7 +136,7 @@ export function ImpactUpdatesManager({isAdmin,isReadOnly}){
             <button onClick={()=>{setCropIdx(null);setForm({id:u.id,title:u.title,body:u.body||"",photos:Array.isArray(u.photos)?u.photos:[],photoCrops:Array.isArray(u.photo_crops)?u.photo_crops:[],targets:Array.isArray(u.targets)?u.targets:[],orgWide:u.org_wide===true});}}
               style={{background:"none",border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 12px",fontSize:12,cursor:"pointer",color:T.ink}}>Edit</button>
             <button onClick={async()=>{if(await askConfirm({title:"Delete this impact update?",body:"Donors stop seeing it, and its photos are removed. This cannot be undone.",yes:"Delete update",danger:true})){await apiFetch(`/impact-updates/${u.id}`,{method:"DELETE"});load();}}}
-              style={{background:"none",border:"1px solid "+T.terra200,borderRadius:8,padding:"5px 12px",fontSize:12,cursor:"pointer",color:T.terra700}}>Delete</button>
+              style={{background:"none",border:"1px solid "+T.terra200,borderRadius:8,padding:"5px 12px",fontSize:12,cursor:"pointer",color:T.terraText}}>Delete</button>
           </div>}
         </div>
       ))}
