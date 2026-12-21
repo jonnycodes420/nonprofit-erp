@@ -8,6 +8,7 @@
 //   /ops/onboarding    ONBOARD-2, the Onboarding tab (server/onboard/opsBoardRoutes.js)
 //   /ops/pricing       PRICING-2, the Pricing tab: per-org terms (opsPricingRoutes.js)
 //   /ops/invariants, /ops/fleet-verdicts  GATE-1 (gate/gateRoutes.js)
+//   /ops/walk-results  SHIP-2, the fleet posts its report with the fleet key (fleetVerdictRoutes.js)
 //   /ops/site-partners, /public/site-partners  LANDING-6, the website's quote and logos (../site/sitePartnerRoutes.js)
 //
 // GET /ops is read-only. It never writes a row (the worker's opsBoardRefresh writes the one
@@ -133,6 +134,8 @@ function mount(ctx) {
   require("./opsImportRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter });
   // STAGE-1: the Ship to customers card, behind this same door.
   require("./shipRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter, buildSha });
+  // SHIP-2: the fleet's door (its own key, not this page's door) and the report behind a verdict.
+  require("./fleetVerdictRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter, buildSha });
   // GATE-1: Invariant changes (Jonathan approves a sentence) and Fleet verdicts, behind this same door.
   require("./gate/gateRoutes").mount(app, { query, run, wrap, opsOnly, opsLimiter });
   // BGWORK-1: "Run background work for this test org", the admin org panel's switch, behind this same door.

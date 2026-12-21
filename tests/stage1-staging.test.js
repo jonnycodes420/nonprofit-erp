@@ -124,6 +124,25 @@ function runs(cond, { staging, lane, vercel = "true" }) {
   }
   ok("Roll back is on with a known previous commit, off while a ship runs", decide(base).canRollback === true && decide({ ...base, ship: { status: "queued" } }).canRollback === false);
 
+  console.log("\n§3b · SHIP-2: shipping a commit the fleet hasn't walked, or failed, takes a typed reason");
+  const FV = require("../server/admin/fleetVerdicts");
+  const v = verdict => ({ verdict, counts: { pass: 3, partly: verdict === "PARTLY" ? 1 : 0, fail: verdict === "FAIL" ? 2 : 0 }, topFails: verdict === "FAIL" ? [{ id: "PLANT-1-F2", verdict: "FAIL", words: "the gift saved twice" }] : [] });
+  const noneNeed = FV.reasonNeeded(null, SHA_B), failNeed = FV.reasonNeeded(v("FAIL"), SHA_B);
+  ok("no verdict on the commit: asks, and says Not walked yet", noneNeed && noneNeed.kind === "not_walked" && /Not walked yet.*bbbbbbb/.test(noneNeed.says), noneNeed);
+  ok("a FAIL: asks, and lists what failed", failNeed && failNeed.kind === "fail" && /FAIL \(2 fails\)/.test(failNeed.says) && failNeed.fails[0].id === "PLANT-1-F2", failNeed);
+  ok("PASS and PARTLY ship with one press (no reason asked)", FV.reasonNeeded(v("PASS"), SHA_B) === null && FV.reasonNeeded(v("PARTLY"), SHA_B) === null);
+  for (const [name, reason] of [["no reason", undefined], ["an empty one", "   "], ["too short", "hotfix"], ["two lines", "the walk is stale\nand I checked by hand"], ["too long", "x".repeat(301)]]) {
+    const r = FV.reasonRefusal(failNeed, reason);
+    ok(`a FAIL with ${name}: refused (needs_reason), naming what is missing`, r && r.error === "needs_reason" && /FAIL/.test(r.message), r);
+  }
+  ok("…and with one line of 10+ characters it may go", FV.reasonRefusal(failNeed, "Jarvis re-checked F2 by hand on staging") === null && FV.reasonRefusal(noneNeed, "fee-box fix, walked by hand at 9 AM") === null);
+  ok("with nothing needed, no reason is asked", FV.reasonRefusal(null, undefined) === null);
+  const shipSrc = fs.readFileSync(path.join(ROOT, "server", "admin", "shipRoutes.js"), "utf8");
+  ok("the press asks the rule before it dispatches, and keeps the reason in prod_ships",
+    shipSrc.indexOf("FV.reasonRefusal(") > 0 && shipSrc.indexOf("FV.reasonRefusal(") < shipSrc.indexOf("SHIP.dispatchShip(") && /unverified, reason, created_by/.test(shipSrc));
+  const cols = await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'prod_ships' AND column_name = 'reason'`);
+  ok("prod_ships has its reason column", cols.length === 1);
+
   console.log("\n§4 · the hotfix lane needs the label AND a written reason");
   const { laneFor } = require("../scripts/ci/deploy-lane");
   ok("label + reason → hotfix", laneFor([{ number: 9, labels: [{ name: "hotfix" }], body: "Fixes receipts.\nHotfix reason: receipts emailed twice since 9am" }]).lane === "hotfix");
