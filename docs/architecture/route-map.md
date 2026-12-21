@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1986 routes · 311 screens · 0 Two sources rows
+1987 routes · 311 screens · 0 Two sources rows
 
 ## Two sources
 
