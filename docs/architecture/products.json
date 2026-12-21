@@ -284,6 +284,7 @@
       "client/src/lib/requestKey.js",
       "client/src/lib/required.js",
       "client/src/lib/rowOpen.js",
+      "client/src/lib/safeNext.js",
       "client/src/lib/saveFile.js",
       "client/src/lib/sentHome.js",
       "client/src/lib/shipWatch.js",
