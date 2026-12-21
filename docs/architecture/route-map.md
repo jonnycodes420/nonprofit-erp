@@ -495,7 +495,7 @@ None.
 | `GET /data-health/notice` | `routes/dataHealth.js` | `server/dataHealth/noticeCount.js` noticeCount() |
 | `POST /data-health/notice/:id/dismiss` | `routes/dataHealth.js` | the handler itself |
 | `GET /data-health/pair` | `routes/dataHealth.js` | the handler itself |
-| `POST /data-health/pairs/dismiss` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey()<br>`shared/numbers/sameThanks.js` SAME_GIFT_ON_BOTH() |
+| `POST /data-health/pairs/dismiss` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey()<br>`shared/numbers/sameThanks.js` SAME_GIFT_ON_BOTH()<br>→ `shared/numbers/money.js` |
 | `POST /data-health/pairs/undismiss` | `routes/dataHealth.js` | `server/dataHealth/dataHealth.js` pairKey() |
 | `GET /data-health/pledge-dates` | `routes/dataHealth.js` | the handler itself |
 | `POST /data-health/pledge-dates/apply` | `routes/dataHealth.js` | `server/effects/afterChange.js` afterChange()<br>→ `shared/numbers/donorTotals.js`, `shared/numbers/drift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/money.js`, `shared/numbers/rhythm.js` |
