@@ -14,17 +14,15 @@
 // table, the recurring.failed signal), so a gift deleted, a refund undone or a person erased is gone from the bell too.
 // Nothing here sends an email: the bell is read when the page asks.
 "use strict";
-const { bellGifts } = require("../../shared/numbers/bellMoney");
+const { bellGifts, giftFloorCents: floorOf, forAmount } = require("../../shared/numbers/bellMoney");
 const { formatCentsPlain: usd } = require("../money/cents");
 const orgTime = require("../../shared/numbers/orgTime");
 
 const KINDS = ["gift", "refund", "card_failed", "import", "import_undone"];
 const DAYS = 14;                       // a notice stays in the bell this long
-const DEFAULT_FLOOR_CENTS = 25000;     // server/ai/why.js BIG_GIFT_FLOOR_CENTS, the same size of gift
 
 // The kinds this person has on: { gift: true, … } from users.bell_prefs.
 const prefsOf = row => { const p = (row && row.bell_prefs) || {}; return Object.fromEntries(KINDS.map(k => [k, p[k] !== false])); };
-const floorOf = org => { const v = org && org.call_gift_floor_cents != null ? Number(org.call_gift_floor_cents) : null; return v && v > 0 ? v : DEFAULT_FLOOR_CENTS; };
 
 const line = (kind, at, text, link, id) => ({ id: `bell:${kind}:${id}`, kind, by: "Steward", state: "done", waits: false, undoable: false, line: text, at, link });
 
@@ -50,7 +48,7 @@ async function bellNotices(query, user, { jobs = [] } = {}) {
     const names = new Map((failed.length ? await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [orgId, [...new Set(failed.map(s => s.personId))]]) : []).map(d => [d.id, d.name]));
     for (const s of failed) {
       if (!s.facts.monthly || hidden.has(s.personId) || !names.has(s.personId)) continue;
-      const amt = Number.isSafeInteger(s.facts.cents) && s.facts.cents > 0 ? ` for ${usd(s.facts.cents)}` : "";
+      const amt = forAmount(s.facts.cents, usd);
       const link = s.ref && s.ref.kind === "plan" ? { tab: "donor", donorId: s.personId, anchor: `plan-${s.ref.id}` } : { tab: "donor", donorId: s.personId };
       out.push(line("card_failed", s.at, `${names.get(s.personId)}'s monthly gift${amt} was declined by the card.`, link, s.sourceId));
     }

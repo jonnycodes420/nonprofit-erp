@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
-import { told } from "../../lib/stewardTold";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginBottom: 20 };
 const rowStyle = { display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.bg2, cursor: "pointer" };
@@ -29,7 +28,7 @@ export function BellNotices() {
     const was = s;
     setSaving(key); setErr("");
     setS({ ...s, kinds: { ...s.kinds, [key]: !s.kinds[key] } });
-    try { setS(await apiFetch("/me/bell-prefs", { method: "PUT", body: JSON.stringify({ [key]: !was.kinds[key] }) })); told(); }
+    try { setS(await apiFetch("/me/bell-prefs", { method: "PUT", body: JSON.stringify({ [key]: !was.kinds[key] }) })); }
     catch (e) { setS(was); setErr(errorMessage(e, "That did not save. Try again.")); }
     setSaving(null);
   };
