@@ -28,6 +28,13 @@ async function saveOrgPageWords(orgId, { fullGiftLine, signer, clearLogo } = {})
   if (clearLogo) await run(`UPDATE orgs SET logo_data = NULL WHERE id = ?`, [orgId]);
 }
 
+// FIX-74 item 6: the one fund name a donor reads (its public name when it has one), for the thank-you.
+async function fundPublicName(orgId, fundId) {
+  if (!fundId) return null;
+  const [f] = await query(`SELECT COALESCE(NULLIF(TRIM(public_name), ''), name) AS n FROM fin_funds WHERE id = ? AND org_id = ?`, [fundId, orgId]);
+  return f ? f.n : null;
+}
+
 async function fundNames(orgId) {
   const rows = await query(`SELECT id, name FROM fin_funds WHERE org_id = ?`, [orgId]);
   return Object.fromEntries(rows.map(r => [String(r.id), r.name]));
@@ -41,4 +48,4 @@ async function libraryPhotos(orgId, limit = 500) {
   return rows.map(r => ({ id: r.id, title: r.title || "", alt: r.alt || "", url: `/portal-assets/${r.asset_id}`, width: r.width, height: r.height }));
 }
 
-module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, libraryPhotos };
+module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, libraryPhotos };

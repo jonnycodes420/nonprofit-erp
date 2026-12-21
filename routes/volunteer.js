@@ -782,7 +782,13 @@ app.get("/volunteer-hub/roster", requireAuth, wrap(async (req, res) => {
   // this: the rows were stripped and the summary of the rows was not.
   // POLISH-1: one volunteer is "who also gives", never "one of them".
   if (givers && req.user.role !== COORD) parts.push(people.length === 1 ? "who also gives" : `${spell(givers)} of them also ${givers === 1 ? "gives" : "give"}`);
+  // FIX-74 item 6: the hub's title line is one line at 1440, so it carries the three counts and nothing in brackets;
+  // the whole sentence, brackets and all, is the line's hover text (client/src/components/VolunteersHub.jsx).
+  const short = [`${cap(spell(active))} active ${active === 1 ? "volunteer" : "volunteers"} on the roster`];
+  if (total) short.push(`${hoursWords(total)} in ${year}`);
+  if (givers && req.user.role !== COORD) short.push(people.length === 1 ? "who also gives" : `${spell(givers)} also ${givers === 1 ? "gives" : "give"}`);
   res.json({ people: stripGiving(req, people), year, hundredthsThisYear: total, hundredthsOffRoster: offRoster, hoursSource,
+    headline: people.length ? short.join(", ") + "." : null,
     sentence: people.length ? parts.join(", ") + "."
       : "Nobody is marked as a volunteer yet. Tag someone Volunteer on their record, log a shift, import hours, or share the sign-up link, and they join the roster.",
     definitions: {

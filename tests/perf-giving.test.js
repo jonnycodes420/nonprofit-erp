@@ -3,7 +3,7 @@
 // four seconds for a giving page leaves. This holds every public page a donor
 // opens to a budget, on the built app, on a phone over a slow network:
 //
-//   · Largest Contentful Paint under 2.5 s
+//   · Largest Contentful Paint under 2.5 s (FIX-74: a hard budget on CI too, not a warning)
 //   · usable (the form is on the screen and the main thread has gone quiet)
 //     under 2.5 s (SWEEP-6 lowered it from 3 s; every page measured 2.2 s)
 //   · under 200 KB of JavaScript over the wire
@@ -14,7 +14,8 @@
 //
 // THE PAGES. /give/<org> in each layout (Story, simple, campaign), a
 // peer-to-peer fundraiser's page, the membership page (/give/<org>?memberships)
-// and an event page (/e/<slug>, which the API draws itself). The fixture org is
+// and an event page (/e/<slug>, which the API draws itself), and (FIX-74) a membership page and a volunteer
+// sign-up page in a look. The fixture org is
 // this file's own (org_perfgive); it never names or logs in to the demo.
 //
 // The file is run by tests/perf-giving.test.js (run-all.sh runs
@@ -34,7 +35,6 @@
 const fs = require("fs");
 const path = require("path");
 const { ok, summary, q, closeDb, BASE, browserLegOrSkip, civilPlusDays } = require("./helpers");
-const timed = require("./lib/budget").withinBudget(ok);
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
@@ -53,6 +53,9 @@ const PAGES = [
   { name: "peer-to-peer", url: `/give/${SLUG}/p2p-page/cora-runs`, ready: "#give-form button" },
   { name: "membership", url: `/give/${SLUG}?memberships`, ready: '[data-testid="membership-join"]' },
   { name: "event", url: `/e/perf-lantern-night`, ready: "form button, form input[type=submit]" },
+  // FIX-74 item 4: every public page type, so a page type outside this list can't drift past the budget unseen.
+  { name: "membership page", url: `/membership-page/${SLUG}/perf-members`, ready: '[data-testid="membership-look-join"]' },
+  { name: "volunteer page", url: `/volunteer-page/${SLUG}/perf-helpers`, ready: '[data-testid="volunteer-look-form"] button, [data-testid="volunteer-look-noshifts"]' },
 ];
 
 async function reset() {
@@ -82,10 +85,29 @@ async function reset() {
   await q(`UPDATE giving_pages SET settings = COALESCE(settings,'{}'::jsonb) || $2::jsonb WHERE id=$1`, ["gp_perfsimple", JSON.stringify({ design: { layout: "simple" } })]).catch(() => {});
   await q(`INSERT INTO peer_fundraisers (id,org_id,giving_page_id,name,email,slug,status,personal_goal_amount)
            VALUES ('pf_perfgive',$1,'gp_perfp2p','Cora Vance','cora@perfgive.test','cora-runs','active',1500)`, [ORG]);
+  // FIX-74 item 4: a membership page and a volunteer sign-up page, each published from its first starter, in Evening.
+  const starter = m => Object.values(m.STARTERS)[0].widgets;
+  for (const [id, slug, title, kind, widgets] of [
+    ["gp_perfmembers", "perf-members", "Join the crew", "membership", starter(require("../server/memberships/membershipPage"))],
+    ["gp_perfhelpers", "perf-helpers", "Help at the regatta", "volunteer", starter(require("../server/volunteers/volunteerPage"))],
+  ]) await q(`INSERT INTO giving_pages (id,org_id,slug,title,status,page_kind,draft,published,design,created_by,created_by_name)
+              VALUES ($1,$2,$3,$4,'active',$5,$6::jsonb,$6::jsonb,$7::jsonb,'system:test','Test')`, [id, ORG, slug, title, kind, JSON.stringify(widgets), JSON.stringify({ look: "evening" })]);
   await q(`INSERT INTO membership_levels (id,org_id,name,price,term) VALUES ('ml_perfgive_a',$1,'Friend',60,'12_months'),('ml_perfgive_b',$1,'Crew',250,'12_months')`, [ORG]);
   await q(`INSERT INTO events (id,org_id,name,event_type,date,location,public_slug,status) VALUES ('ev_perfgive',$1,'Lantern Night','gala',$2,'The boathouse','perf-lantern-night','active')`,
     [ORG, civilPlusDays(21)]);
   await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,capacity,position) VALUES ('el_perfgive',$1,'ev_perfgive','ticket','Dinner',75,40,120,0)`, [ORG]);
+}
+
+// FIX-74: give.html's inline script (the payload's early ask and the top photo's) is allowed by its hash in
+// vercel.json's script CSP. A hash left behind is no error anyone sees: the browser skips the script, and the
+// page quietly waits a round trip longer.
+function giveScriptAllowed() {
+  const html = fs.readFileSync(path.join(DIST, "give.html"), "utf8");
+  const m = /<script data-api="[^"]*"[^>]*>([\s\S]*?)<\/script>/.exec(html);
+  const vj = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
+  const csp = (vj.headers || []).flatMap(h => h.headers || []).filter(h => h.key === "Content-Security-Policy").map(h => h.value).join(" ");
+  const hash = m ? "sha256-" + require("crypto").createHash("sha256").update(m[1]).digest("base64") : null;
+  ok(`give.html's early ask is allowed by vercel.json's script CSP (${hash || "no script"})`, !!hash && csp.includes(`'${hash}'`), hash);
 }
 
 // One page on one fresh phone: the numbers Lighthouse reports.
@@ -106,7 +128,9 @@ async function measure(browser, p) {
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.enable");
-  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  // A fresh context is a first visit: nothing in its cache. FIX-74: the cache is not switched off on top of
+  // that, because no first visit downloads the same photo or typeface twice within one page (a switched-off
+  // cache did, and counted a photo the page had already asked for as a second, later download).
   await cdp.send("Network.emulateNetworkConditions", NET);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
   const types = new Map(), bytes = { js: 0, all: 0, requests: 0 };
@@ -125,11 +149,15 @@ async function measure(browser, p) {
   await page.waitForTimeout(600); // let a late LCP candidate or long task be recorded
   // Usable = the form is on the screen AND the main thread is quiet: the later
   // of the ready element's arrival and the end of the last long task.
-  const r = await page.evaluate(sel => ({ ...window.__perf, ready: !!document.querySelector(sel) }), p.ready);
+  const r = await page.evaluate(sel => ({ ...window.__perf, ready: !!document.querySelector(sel),
+    // FIX-74 item 4: give.html asks for the top photo the moment the payload lands, at the address the page
+    // draws it from. A preload at any other address is a photo downloaded twice.
+    preload: [...document.querySelectorAll("link[data-hero-preload]")].map(l => l.href),
+    hero: (document.querySelector('[data-testid="look-hero"] img') || {}).src || null }), p.ready);
   const out = {
     name: p.name, url: p.url, lcp: Math.round(r.lcp), usable: r.readyAt ? Math.round(Math.max(r.readyAt, r.longEnd)) : 0,
     jsKB: Math.round(bytes.js / 1024), totalKB: Math.round(bytes.all / 1024), requests: bytes.requests, ready: !!(readyAt && r.ready),
-    wall: performance.now() - t0, errors,
+    wall: performance.now() - t0, errors, preload: r.preload, hero: r.hero,
   };
   await ctx.close();
   return out;
@@ -142,6 +170,7 @@ async function measure(browser, p) {
     return null;
   })();
   if (browserLegOrSkip(why, "(perf-giving)")) { summary(); await closeDb(); return; }
+  giveScriptAllowed();
   await reset();
   const { chromium } = require(PW);
   const browser = await chromium.launch();
@@ -156,7 +185,7 @@ async function measure(browser, p) {
   for (const p of PAGES) {
     const runs = [];
     for (let i = 0; i < RUNS; i++) runs.push(await measure(browser, p));
-    const m = { ...runs[0], ready: runs.every(r => r.ready), errors: runs.flatMap(r => r.errors) };
+    const m = { ...runs[0], ready: runs.every(r => r.ready), errors: runs.flatMap(r => r.errors), preloadOk: runs.every(r => !r.preload.length || (r.preload.length === 1 && r.preload[0] === r.hero)) };
     for (const k of ["lcp", "usable", "jsKB", "totalKB", "requests"]) m[k] = median(runs.map(r => r[k]));
     results.push(m);
   }
@@ -168,8 +197,11 @@ async function measure(browser, p) {
   }
   for (const r of results) {
     ok(`${r.name}: the page draws and can be used (${r.url})`, r.ready && !r.errors.length, { ready: r.ready, errors: r.errors });
-    timed(`${r.name}: Largest Contentful Paint under 2.5 s on a phone (${r.lcp} ms)`, { ms: r.lcp, budget: BUDGET.lcp });
-    timed(`${r.name}: usable under 2.5 s on a phone (${r.usable} ms)`, { ms: r.usable, budget: BUDGET.usable });
+    // FIX-74 item 4: a hard budget, on CI as on a laptop (tests-and-ci.md). The phone's CPU is calibrated to the
+    // machine (tests/lib/phone.js) and each number is a median, so a slower runner is a slower phone, not noise.
+    ok(`${r.name}: Largest Contentful Paint under 2.5 s on a phone (${r.lcp} ms)`, r.lcp > 0 && r.lcp < BUDGET.lcp, r.lcp);
+    ok(`${r.name}: usable under 2.5 s on a phone (${r.usable} ms)`, r.usable > 0 && r.usable < BUDGET.usable, r.usable);
+    ok(`${r.name}: the top photo is asked for early at the address the page draws it from`, r.preloadOk, { preload: r.preload, hero: r.hero });
     ok(`${r.name}: under 200 KB of JavaScript (${r.jsKB} KB)`, r.jsKB * 1024 < BUDGET.jsBytes, r.jsKB);
   }
   summary();

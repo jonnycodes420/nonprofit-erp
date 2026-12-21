@@ -16,6 +16,7 @@
 //     (and the page has not hidden it), and the questions address.
 // `data-layer` on each section is the id Layers uses (shared/pageLayers.js), so
 // a click in the editor's preview can select its layer.
+import { FontSheet } from "../../lib/publicFonts";   // FIX-74 item 4
 import { useState } from "react";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { LOOK_PAGES_CSS } from "./lookPagesCss";
@@ -38,7 +39,7 @@ export function LookShell({ look, kind, children, onClickCapture }) {
   return (
     <div className={"lk lk-" + look.key + " lkp lkp-" + kind} data-testid={kind + "-look"} data-look={look.key} data-page-ready="1"
       data-page-root="public-page" data-page-kind={kind} style={lookVars(look)} onClickCapture={onClickCapture}>
-      <link href={LOOK_FONTS_HREF} rel="stylesheet" />
+      <FontSheet href={LOOK_FONTS_HREF} />
       <style>{LOOK_CSS}</style>
       <style>{LOOK_PAGES_CSS}</style>
       {children}
@@ -117,7 +118,7 @@ export function LookHero({ look, eyebrow, fallback, children, layers, testid = "
     const top = <>{eyebrow ? <div className="lk-eyebrow" style={{ marginBottom: 14 }}>{eyebrow}</div> : null}<Headline parts={parts} /></>;
     const rest = <>{showLede && <p className="lk-lede" style={{ whiteSpace: "pre-line" }}>{lede}</p>}{children}</>;
     return (
-      <Photo value={look.hero} className="lk-hero" testid={testid} width={2000}>
+      <Photo value={look.hero} className="lk-hero" testid={testid} width={2000} layer="hero">
         <div className="lk-scrim" />
         <div className="lk-nav"><Mark mark={mark} dark onPhoto={!!look.hero} /></div>
         {look.key === "evening"
@@ -132,7 +133,7 @@ export function LookHero({ look, eyebrow, fallback, children, layers, testid = "
       <div className="lk-in">
         <header className="lkp-split">
           <div>{words}</div>
-          <Photo value={look.hero} className="lkp-photo" testid={testid} width={1400} />
+          <Photo value={look.hero} className="lkp-photo" testid={testid} width={1400} layer="hero" />
         </header>
       </div>
     </>
