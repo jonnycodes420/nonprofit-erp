@@ -46,7 +46,15 @@ async function windows({ ok, api, q, ORG, tok, person, TODAY, dayOffset, ACT }) 
   const prior = rep0.priorPeriod || {};
   await put("g_fix64_lyb", 250, prior.to, LYB);
   await q(`UPDATE donors SET total_giving=250, gift_count=1, last_gift_date=$2, last_gift_amount=999 WHERE id=$1`, [LYB, TODAY]);
-  const row = (((await api("GET", "/reports/lybunt", tok)).body || {}).rows || []).find(r => r.id === LYB) || {};
+  // LYBUNT is a stored report (SPEED-5): after a write it may answer with the stored copy, marked stale, while
+  // it refreshes (POOL-2, storedServe.js). A busy CI runner got that copy, so read the settled answer.
+  let lyb = {};
+  for (let i = 0; i < 30; i++) {
+    lyb = (await api("GET", "/reports/lybunt", tok)).body || {};
+    if (!(lyb.storedAnswer && lyb.storedAnswer.stale)) break;
+    await new Promise(r => setTimeout(r, 300));
+  }
+  const row = (lyb.rows || []).find(r => r.id === LYB) || {};
   ok("§14 LYBUNT's last gift is the gift on the profile, not a stored one nobody gave", row.lastGiftDate === prior.to && Number(row.lastGiftAmount) === 250, { row, want: prior.to });
   for (const id of [WIN, LYB]) { await q("DELETE FROM gifts WHERE org_id=$1 AND donor_id=$2", [ORG, id]); await q("DELETE FROM donors WHERE org_id=$1 AND id=$2", [ORG, id]).catch(() => {}); }
 }

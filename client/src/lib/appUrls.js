@@ -204,18 +204,8 @@ export function rowClick(href, open) {
   };
 }
 
-// A same-origin path only: the sign-in page's ?next= can never send anyone
-// to another site.
-export function safeNext(next) {
-  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
-  if (/^\/(login|signup|welcome)\b/.test(next)) return null;
-  // Rebuilt from a parsed URL on this origin, so only a path ever leaves.
-  try {
-    const u = new URL(next, window.location.origin);
-    if (u.origin !== window.location.origin) return null;
-    return u.pathname + u.search + u.hash;
-  } catch { return null; }
-}
+// safeNext lives in its own file so the entry chunk (main.jsx) needs nothing else from here.
+export { safeNext } from "./safeNext.js";
 
 // FIX-39 · EDIT IN EDITOR. A `back` is only ever a path inside this app: it
 // starts with one "/" (never "//", which is another host) and carries no
