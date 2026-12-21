@@ -32,11 +32,14 @@ const anyChange = c => c.edited.length + c.removed.length + c.added.length > 0;
 
 // The sheet without a donor's name in it.
 function forPaper(sheet) {
-  return { ...sheet, reports: sheet.reports, hint: null, sections: sheet.sections.map(s => ({ ...s, lines: s.lines.map(l => {
+  const sections = sheet.sections.map(s => ({ ...s, lines: s.lines.map(l => {
     const { sources, donorId, ...x } = l;
     if (s.key !== "donors") return x;
-    return { ...x, label: l.oldIds && l.oldIds.length ? `Donor ${l.oldIds.join(" and ")} in ${sheet.systemLabel}` : `Donor ranked ${l.rank} (no number in your file)` };
-  }) })) };
+    return { ...x, key: `donor:${l.rank}`, label: l.oldIds && l.oldIds.length ? `Donor ${l.oldIds.join(" and ")} in ${sheet.systemLabel}` : `Donor ranked ${l.rank} (no number in your file)` };
+  }) }));
+  // FIX-77: the lines not signed, by the copy's own labels (a donor by their old number, never their name)
+  const notSigned = sections.flatMap(s => s.lines.filter(l => l.sign && !l.sign.ok).map(l => ({ key: l.key, label: l.label, why: l.sign.why, fix: l.sign.fix })));
+  return { ...sheet, reports: sheet.reports, hint: null, sections, notSigned };
 }
 
 module.exports = { giftState, stateText, stateKey, changedSince, anyChange, forPaper, sha };

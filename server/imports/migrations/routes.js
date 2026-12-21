@@ -29,14 +29,21 @@ function mount(ctx) {
 
   // The sheet for a reader: the figures, the signed copies, and whether anything moved since the last one.
   function view(req, L) {
-    const sheet = M.buildSheet(L), tz = orgTzName(L), last = L.signatures[0] || null, change = last ? G.changedSince(last, L) : null, changed = !!change && G.anyChange(change);
+    const sheet = M.buildSheet(L), tz = orgTzName(L), last = L.signatures[0] || null, change = last ? G.changedSince(last, L) : null;
+    // FIX-77: signed and frozen while what she signed still reads the same: every gift, every file, every report and what it counts
+    const moved = !!last && last.state_key !== G.stateKey(L), changed = !!change && (G.anyChange(change) || moved);
     const working = sheet.state, state = last && !changed && working !== "importing" ? "signed" : working, n = changed ? change.edited.length + change.removed.length + change.added.length : 0;
-    return { ...sheet, working, state, stateWords: changed ? `Changed since signed on ${W.day(last.signed_at, tz)}` : W.STATES[state], headline: W.headline(sheet), diffSentence: W.DIFF_SENTENCE, stateKey: G.stateKey(L), changed,
-      ...(changed ? { changedGifts: n, changedSource: { key: "migration-gifts", params: { migration: sheet.id, line: last.id, part: "changed_since" } } } : {}),
+    const imp = sheet.sections[0].lines.find(l => l.key === sheet.importLine);
+    return { ...sheet, working, state, frozen: state === "signed", stateWords: changed ? `Changed since signed on ${W.day(last.signed_at, tz)}` : W.STATES[state], headline: W.headline(sheet), diffSentence: W.DIFF_SENTENCE, stateKey: G.stateKey(L), changed,
+      ...(changed ? { changedGifts: n, changedSource: { key: "migration-gifts", params: { migration: sheet.id, line: last.id, part: "changed_since" } },
+        changedSentence: n ? `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} edited in Steward since it was signed.` : "The files or reports on this move changed since it was signed." } : {}),
       signatures: L.signatures.map(s => ({ id: s.id, name: s.signer_name, title: s.signer_title, at: s.signed_at, on: W.dayYear(s.signed_at, tz), pdfSha256: s.pdf_sha256 })),
+      signedOff: last ? { id: last.id, name: last.signer_name, title: last.signer_title, by: last.created_by_name, at: last.signed_at, on: W.dayYear(last.signed_at, tz), stamp: W.stamp(last.signed_at, tz),
+        notSigned: (Array.isArray(last.not_signed) ? last.not_signed : []).map(l => ({ key: l.key, label: l.label })) } : null,
       signers: L.signers.map(s => ({ userId: s.user_id, name: s.name || s.email })),
       canSign: maySign(req, L), canEdit: ["admin", "staff"].includes(req.user.role), canName: req.user.role === "admin",
-      signBlocked: sheet.state === "importing" ? (sheet.staged ? "An import in this move isn't live yet. Make it live, then sign." : sheet.runs.length ? "An import is still running. Sign when it has finished." : "Add an import to this move first.") : W.cantFoot(sheet) };
+      signBlocked: sheet.state === "importing" ? (sheet.staged ? "An import in this move isn't live yet. Make it live, then sign." : sheet.runs.length ? "An import is still running. Sign when it has finished." : "Add an import to this move first.")
+        : imp && !imp.sign.ok ? W.cantSignImport(imp) : null };
   }
   const short = v => ({ id: v.id, name: v.name, systemLabel: v.systemLabel, state: v.state, stateWords: v.stateWords, headline: v.headline, changed: v.changed, runs: v.runs.map(r => ({ id: r.id, fileName: r.fileName })), signatures: v.signatures });
 
@@ -160,7 +167,7 @@ function mount(ctx) {
     // she signs the sheet she read: one that moved under her is shown again, never signed unseen
     if (b.stateKey !== v.stateKey) return no(res, 409, "sheet_moved", "Something in this move changed while you were reading. Read the sheet again, then sign.");
     const sig = await storeSignature({ run }, { L, sheet: v, name, title, who, buildSha: ctx.buildSha });
-    if (req.audit) req.audit.summary(`Signed the verification sheet for ${L.m.name}`);
+    if (req.audit) req.audit.summary(`Signed off the verification sheet for ${L.m.name}${v.notSigned.length ? `, ${v.notSigned.length} ${v.notSigned.length === 1 ? "line" : "lines"} not signed` : ""}`);
     res.status(201).json({ id: sig.id });
   }));
 
@@ -178,7 +185,7 @@ async function storeSignature({ run }, { L, sheet, name, title, who, at = new Da
     build_sha: buildSha || "not recorded" };
   const pdf = await require("./sheetPdf").render({ sheet: paper, sig, tz: L.org.timezone || "America/New_York" });
   await run(`INSERT INTO migration_signatures (id, org_id, migration_id, signer_name, signer_title, signed_at, sheet, state_key, gift_state, pdf, pdf_sha256, build_sha, created_by, created_by_name)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sig.id, L.m.org_id, L.m.id, name, title, sig.signed_at, JSON.stringify({ sections: paper.sections, headline: paper.headline, cantSee: paper.cantSee }), sig.state_key, G.stateText(G.giftState(L)), pdf, G.sha(pdf), sig.build_sha, who.id, who.name]);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sig.id, L.m.org_id, L.m.id, name, title, sig.signed_at, JSON.stringify({ sections: paper.sections, headline: paper.headline, cantSee: paper.cantSee, notSigned: paper.notSigned }), sig.state_key, G.stateText(G.giftState(L)), pdf, G.sha(pdf), sig.build_sha, who.id, who.name]);
   return sig;
 }
 

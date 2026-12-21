@@ -10,12 +10,21 @@ const STATES = { importing: "Importing", ties: "Ties out", differences: "Has dif
 const day = (at, tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz || "America/New_York", month: "short", day: "numeric" }).format(new Date(at));
 const dayYear = (at, tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz || "America/New_York", month: "short", day: "numeric", year: "numeric" }).format(new Date(at));
 const stamp = (at, tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz || "America/New_York", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(at));
-// FIX-71: a sheet whose parts can't foot is not signed. It names the line, and what would settle it.
-function cantFoot(sheet) {
-  const w = sheet.wrong || []; if (!w.length) return null;
-  const many = w.length > 1 ? `, and ${w.length - 1 === 1 ? "one more line" : `${w.length - 1} more lines`} like it` : "";
-  return `This sheet can't be signed yet: ${w[0].label} doesn't add up${many}. ${w[0].sentence} Choose the report that covers these files, change what it counts, or take it off, then sign.`;
+// FIX-77: each line says whether it can be signed, and what fixes it when it can't. A line whose parts can't foot (FIX-71) is
+// never signed as if it did: Sign off names it as not signed, on the screen and in the signed copy, with its fix.
+function signOf(l, wrongKind, system) {
+  if (wrongKind === "rows") return { ok: false, why: l.wrong, fix: "Open the file's check page and settle the rows it set aside, or undo the import and bring the file in again." };
+  if (wrongKind) return { ok: false, why: l.wrong, fix: `Choose the report from ${system} that covers these files, change what it counts under Your old system's own reports, or take it off the sheet.` };
+  if (l.diff == null) return { ok: true, why: "Can be signed: your old system's report doesn't print this one, so there is nothing to compare." };
+  if (!l.diff) return { ok: true, why: "Can be signed: it ties to the cent." };
+  if (l.unexplained) return { ok: true, why: `Can be signed: ${l.kind === "money" ? usd(Math.abs(l.unexplained)) : Math.abs(l.unexplained).toLocaleString("en-US")} of it is not explained, and the signed copy says so.` };
+  if (l.reasons.every(r => r.key === "changed")) return { ok: true, why: "Can be signed: the difference is edits made in Steward since the import." };
+  return { ok: true, why: "Can be signed: every part of the difference is named." };
 }
+// What changed in Steward after the import, in one sentence: apart from the import, never a fault in it.
+const sinceImportSentence = (n, cents) => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} edited in Steward since the import, ${signed(cents, "money")} in all. They are shown apart from the import: changes made in Steward, not a fault in what came in.`;
+// Sign off waits only while an import is not finished, or when what was imported doesn't add up to its own files.
+const cantSignImport = l => `What you imported doesn't add up to your files yet, so this sheet can't be signed off. ${l.wrong} ${l.sign.fix}`;
 // The one sentence over the sheet.
 function headline(sheet) {
   const t = sheet.sections[0].lines.find(l => l.key === "total");
@@ -26,4 +35,4 @@ function headline(sheet) {
   return t.unexplained ? `${parts}, and ${usd(Math.abs(t.unexplained))} of it is not explained.` : `${parts}, and every cent of it is named below.`;
 }
 const signerPlain = s => `${s.signer_name}, ${s.signer_title}`;
-module.exports = { usd, signed, DIFF_SENTENCE, amount, STATES, day, dayYear, stamp, headline, cantFoot, signerPlain };
+module.exports = { usd, signed, DIFF_SENTENCE, amount, STATES, day, dayYear, stamp, headline, signOf, sinceImportSentence, cantSignImport, signerPlain };

@@ -33,7 +33,7 @@ async function loadMigration(query, orgId, id) {
     query(`SELECT i.* FROM migration_runs r JOIN imports i ON i.id = r.import_id AND i.org_id = r.org_id WHERE r.org_id = ? AND r.migration_id = ? ORDER BY i.committed_at, i.id`, [orgId, id]),
     query("SELECT sheet_id, counts FROM migration_reports WHERE org_id = ? AND migration_id = ? ORDER BY created_at, sheet_id", [orgId, id]),
     query("SELECT user_id FROM migration_signers WHERE org_id = ? AND migration_id = ? ORDER BY user_id", [orgId, id]),
-    query(`SELECT id, signer_name, signer_title, signed_at, state_key, gift_state, pdf_sha256, build_sha FROM migration_signatures WHERE org_id = ? AND migration_id = ? ORDER BY signed_at DESC, id DESC`, [orgId, id]),
+    query(`SELECT id, signer_name, signer_title, signed_at, state_key, gift_state, pdf_sha256, build_sha, created_by_name, sheet->'notSigned' AS not_signed FROM migration_signatures WHERE org_id = ? AND migration_id = ? ORDER BY signed_at DESC, id DESC`, [orgId, id]),
     C.orgOf(query, orgId),
     query("SELECT j.id FROM sheet_import_jobs j WHERE j.org_id = ? AND j.status = 'running' AND j.updated_at > NOW() - interval '10 minutes'", [orgId]),
     C.fundsOf(query, orgId),
@@ -67,6 +67,11 @@ function build(L) {
   // the totals: her report's when one prints a total, else the export file's own (the check page's "Your file", FIX-61)
   const T = from(r => r.total != null && r.kind === "giving_summary") || from(r => r.total != null), tot = S.cellsOf(rows, src(T)), file = !T;
   const kept = L.runs.every(r => L.ledger.kept.has(r.id));
+  // FIX-77: with her report setting the totals, the files' own total stands first all the same. The sheet's totals foot to what
+  // was imported whatever the report says, and a report that covers other gifts is a line of its own that can't be signed.
+  if (T && L.runs.length) { const ic = S.cellsOf(rows, { counts: null, span: null });
+    put("totals", S.lineOf({ key: "imported", label: "What you imported", kind: "money", printed: S.fileCents(L.runs), cells: ic, fileSide: true, note: "Your files' own total, beside what Steward holds from them." }),
+      { cells: ic, oldRows: L.runs.map(r => ({ name: r.fileName, detail: "The money rows in this file", cents: r.moneyCents })) }); }
   const dupRep = T ? [{ name: T.title, detail: `The total printed on ${T.fileName}`, cents: T.total }] : null;
   put("totals", S.lineOf({ key: "total", label: "Total giving", kind: "money", printed: T ? T.total : L.runs.length ? S.fileCents(L.runs) : null, cells: tot, fileSide: file }), { cells: tot, oldRows: dupRep });
   const G = T && T.gifts == null ? from(r => r.gifts != null) : T, gc = G === T ? tot : S.cellsOf(rows, src(G));
@@ -125,7 +130,7 @@ function build(L) {
 }
 
 const figure = (mid, line, part, kind) => ({ key: kind === "gifts" ? "migration-gifts" : kind === "donors" ? "migration-donors" : "migration-money", params: { migration: mid, line, part } });
-const { usd } = require("./words");
+const W = require("./words"), { usd } = W;
 
 // Switching one thing her report counts would leave nothing unexplained on the total: said, never done for her.
 function hintOf(L, B) {
@@ -144,6 +149,21 @@ function wrongOf(l, B, rep) {
   return `Your files hold ${amt(l.gap)} ${more} here than ${rep ? rep.title : "your old system's report"} says, so what Steward set aside from them can't be what makes the difference. The report and the files don't cover the same gifts.`;
 }
 
+// FIX-77: what changed in Steward after the import, shown apart from the import itself. The gifts the "changed" part is made
+// of on the file's own line (an import from before rows were kept says how many of its gifts are gone).
+function sinceImport(B, mid) {
+  const x = B.lines.get("imported") || B.lines.get("total"); if (!x) return null;
+  let gifts = 0, cents = 0;
+  for (const c of x.cells) {
+    if (S.groupOf(c.r)[0] !== "changed") continue;
+    const d = (c.now ? c.now.cents : 0) - (c.old ? c.old.cents : 0);
+    if (!d && (c.now ? c.now.n : 0) === (c.old ? c.old.n : 0)) continue;
+    gifts += c.r.kind === "since" ? Number(c.r.n) || 0 : 1; cents += d;
+  }
+  if (!gifts && !cents) return null;
+  return { gifts, cents, sentence: W.sinceImportSentence(gifts, cents), source: figure(mid, x.line.key, "changed", "money") };
+}
+
 // The sheet as the screen, the PDF and the signed copy read it. No SQL, no adding up.
 function buildSheet(L) {
   const B = build(L), lines = [...B.lines.values()].map(x => x.line), mid = L.m.id, rep = r => r && { id: r.id, title: r.title, fileName: r.fileName, savedOn: r.savedOn, span: spanWords(r.span), counts: r.counts };
@@ -153,13 +173,15 @@ function buildSheet(L) {
     const r = named[key];
     return { key, title, from: r ? `From ${r.title}` : "From your export file", span: r ? spanWords(r.span) : null, lines: lines.filter(l => l.section === key) };
   });
-  for (const l of lines) if (l.wrong) l.wrong = wrongOf(l, B, named[l.section]);
+  for (const l of lines) { const kind = l.wrong; if (kind) l.wrong = wrongOf(l, B, named[l.section]); l.sign = W.signOf(l, kind, systemLabel(L.m.system)); }
   const staged = L.runs.some(r => r.staged), differs = lines.some(l => l.diff), unexplained = lines.filter(l => l.unexplained).length;
   const work = !L.runs.length ? "importing" : L.importing || staged ? "importing" : differs ? "differences" : "ties";
   const cantSee = [...new Set(L.reports.filter(r => !r.unreadable).flatMap(r => r.cantSee))];
   if (!B.T) cantSee.unshift(`There is no summary report from ${systemLabel(L.m.system)} here, so the old numbers are your export file's own totals. They show that everything in the file is in Steward. They can't show a gift that was never in the file.`);
   if (!B.kept) cantSee.push("One of these files was imported before Steward kept every row of a file, so its set-aside rows, and gifts deleted since, have no date or fund here.");
+  const notSigned = lines.filter(l => !l.sign.ok).map(l => ({ key: l.key, label: l.label, section: l.section, why: l.sign.why, fix: l.sign.fix }));
   return { id: mid, name: L.m.name, system: L.m.system, systemLabel: systemLabel(L.m.system), orgName: L.org.legal_name || L.org.name, sections, cantSee, hint: hintOf(L, B),
+    notSigned, importLine: B.lines.has("imported") ? "imported" : "total", sinceImport: sinceImport(B, mid),
     state: work, unexplained, wrong: lines.filter(l => l.wrong).map(l => ({ key: l.key, label: l.label, sentence: l.wrong })), staged,
     runs: L.runs.map(({ aside, fixedAside, ...r }) => r), undone: L.undone, reports: L.reports.map(r => ({ ...rep(r), unreadable: r.unreadable || null })),
     countLabels: Object.fromEntries(Object.entries(S.COUNTS).map(([k, v]) => [k, v.label])) };
