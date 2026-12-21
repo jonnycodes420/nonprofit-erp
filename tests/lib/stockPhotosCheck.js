@@ -202,4 +202,31 @@ async function tinyJpeg() {
   return "data:image/jpeg;base64," + buf.toString("base64");
 }
 
-module.exports = { checkLicenses, checkMissionGroups, checkNewRowsGetStock, photoFiles, licenseRows, fingerprint };
+// HUB-1: the landscapes a demo org's Home opens on. Folder <-> assets/landscapes/LICENSES.md <-> the catalog in
+// server/shared/landscapes.js, all three ways; each photo 3840 px wide or more, its row's fingerprint within
+// FINGERPRINT_MAX_BITS of the file. Plant to see red: drop a row from that LICENSES.md, or a catalog entry.
+async function checkLandscapes() {
+  const dir = path.join(ROOT, "assets", "landscapes");
+  const files = fs.readdirSync(dir).filter(f => f.endsWith(".jpg")).sort();
+  const md = fs.readFileSync(path.join(dir, "LICENSES.md"), "utf8");
+  const rows = md.split("\n").filter(l => /^\|\s*[a-z0-9-]+\.jpg\s*\|/.test(l)).map(l => l.split("|").slice(1, -1).map(x => x.trim()));
+  const cat = require(path.join(ROOT, "server", "shared", "landscapes.js")).LANDSCAPES;
+  const bad = [];
+  for (const f of files) if (!rows.find(r => r[0] === f)) bad.push(`${f} has no LICENSES.md row`);
+  for (const f of files) if (!cat.find(c => c.file === f)) bad.push(`${f} is not in server/shared/landscapes.js`);
+  for (const r of rows) {
+    const [file, , photographer, id, source, license, checked, , fp] = r;
+    if (!files.includes(file)) { bad.push(`row ${file} has no photo`); continue; }
+    if (!photographer || !id || !source.endsWith(id) || license !== "Unsplash License" || !/^\d{4}-\d{2}-\d{2}$/.test(checked)) bad.push(`row ${file} is missing its photographer, ID, source, license or checked day`);
+    const meta = await require("sharp")(path.join(dir, file)).metadata();
+    if (meta.width < 3840) bad.push(`${file} is ${meta.width} px wide, under 3840`);
+    const apart = bitsApart(fp, await fingerprint(path.join(dir, file)));
+    if (apart > FINGERPRINT_MAX_BITS) bad.push(`${file} is ${apart} bits from its row's fingerprint`);
+  }
+  for (const c of cat) if (!files.includes(c.file)) bad.push(`catalog ${c.id} has no photo`);
+  if (cat.length !== 6) bad.push(`${cat.length} landscapes in the catalog; the brief says six`);
+  if (bad.length) throw new Error(bad.join("; "));
+  return `${files.length} landscapes, each with its row, its catalog entry and 3840 px or more`;
+}
+
+module.exports = { checkLandscapes, checkLicenses, checkMissionGroups, checkNewRowsGetStock, photoFiles, licenseRows, fingerprint };

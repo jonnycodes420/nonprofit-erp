@@ -161,14 +161,25 @@ function AppShell() {
   },[]);
 
   const sidebarKey = "npe_sidebar_collapsed_" + (auth?.user?.id || "anon");
-  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>{
+  const [savedCollapsed,setSavedCollapsed]=useState(()=>{
     try { return localStorage.getItem(sidebarKey) === "1"; } catch { return false; }
   });
-  const toggleSidebar=()=>setSidebarCollapsed(v=>{
-    const next=!v;
-    try { localStorage.setItem(sidebarKey, next ? "1" : "0"); } catch { /* private window */ }
-    return next;
-  });
+  // HUB-1 item 4: an editor opens with the rail folded to icons (StewardEditor says so with a "steward-editor" event and
+  // window.__stewardEditors). Inside it, the person's toggle is theirs for that visit and is not saved; leaving the editor
+  // gives back their own saved choice. The page editor (/portal-editor) is a full screen with no app rail.
+  const [editorOpen,setEditorOpen]=useState(()=>(window.__stewardEditors||0)>0);
+  useEffect(()=>{ const hear=()=>setEditorOpen((window.__stewardEditors||0)>0); window.addEventListener("steward-editor",hear); hear(); return ()=>window.removeEventListener("steward-editor",hear); },[]);
+  const [editorFolded,setEditorFolded]=useState(true);
+  useEffect(()=>{ if(editorOpen) setEditorFolded(true); },[editorOpen]);
+  const sidebarCollapsed=editorOpen?editorFolded:savedCollapsed;
+  const toggleSidebar=()=>{
+    if(editorOpen){ setEditorFolded(v=>!v); return; }
+    setSavedCollapsed(v=>{
+      const next=!v;
+      try { localStorage.setItem(sidebarKey, next ? "1" : "0"); } catch { /* private window */ }
+      return next;
+    });
+  };
   // Cmd+\ (Ctrl+\ elsewhere) — the shortcut every tool with a panel uses.
   // Ignored while a field has focus so it cannot fire mid-typing.
   useEffect(()=>{

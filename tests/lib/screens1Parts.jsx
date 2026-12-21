@@ -94,7 +94,7 @@ import * as driftSection from "../../client/src/components/home/driftSection.jsx
 import * as goalSections from "../../client/src/components/home/goalSections.jsx";
 import * as homeChips from "../../client/src/components/home/homeChips.jsx";
 import * as HomeFirstLook from "../../client/src/components/home/HomeFirstLook.jsx";
-import HomeHero from "../../client/src/components/home/HomeHero.jsx";   // COMMS-4
+import HomeHero from "../../client/src/components/home/HomeHero.jsx";   // COMMS-4 · HUB-1: the greeting on the wallpaper, Change photo for an admin
 import * as railLater from "../../client/src/components/home/railLater.jsx";   // COMMS-4
 import * as homeLower from "../../client/src/components/home/homeLower.jsx";
 import BigJobs from "../../client/src/components/home/BigJobs.jsx";   // FIX-71
@@ -249,7 +249,7 @@ export const CASES = [
   // ── Home's parts ───────────────────────────────────────────────────────
   ["home/HomeFirstLook", () => HomeFirstLook.homeHead(ctx({ surface: "board", todayStr: "Nov 2, 2026", editMode: false, layout: [] })), /As of Nov 2, 2026\. Numbers a board can read\.\s*Edit/],
   // COMMS-4: the greeting, the day and the org are Home's hero; someone who sees only their own people has an Edit in it.
-  ["home/HomeHero", () => <><HomeHero greeting="Good morning" firstName="Allie" day="Monday, November 2" orgName="Wrenfield Commons Trust" layoutReady/><HomeHero scoped layoutReady greeting="Good evening" firstName="Sam" day="Tuesday, November 10" enterEdit={noop}/></>, /Good morning, Allie[\s\S]*Monday, November 2[\s\S]*Wrenfield Commons Trust[\s\S]*Print this week's notes[\s\S]*Good evening, Sam[\s\S]*Tuesday, November 10[\s\S]*Edit/],
+  ["home/HomeHero", () => <><HomeHero greeting="Good morning" firstName="Allie" day="Monday, November 2" orgName="Wrenfield Commons Trust" layoutReady isAdmin/><HomeHero scoped layoutReady greeting="Good evening" firstName="Sam" day="Tuesday, November 10" enterEdit={noop}/></>, /Good morning, Allie[\s\S]*Monday, November 2[\s\S]*Wrenfield Commons Trust[\s\S]*Print this week's notes[\s\S]*Change photo[\s\S]*Good evening, Sam[\s\S]*Tuesday, November 10[\s\S]*Edit/],
   ["home/railLater", () => <div>{typeof railLater.railView === "function" ? "opens on a click" : "missing"}{railLater.railView({ L: { title: "Follow-ups", rows: [], empty: "Nothing planned." }, setRailView: noop })}</div>, /opens on a click/],
   ["home/homeParts", () => <homeParts.OneLineEmpty line="No donors drifting." detail="Checked every donor with two or more gifts."/>, /No donors drifting/],
   ["home/homeChips", () => { const GoalStat = homeChips.GoalStat(); return <GoalStat label="This FY" value="$12,400"/>; }, /This FY[\s\S]*\$12,400/],

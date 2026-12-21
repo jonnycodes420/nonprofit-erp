@@ -2,12 +2,14 @@
 // to /dashboard signed in and to the home page signed out, so a mistyped link from an email looked
 // like the page had moved. Now an unknown address says so, names the address, and offers one way home:
 // Home when signed in, the home page when not. Four colours: ink on cream, the link in emerald.
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 
+import FleetReportPage from "./FleetReportPage";
+
 // SHIP-2: /fleet/report, where the fleet posts a walk report, is drawn from here rather than from
-// a route in main.jsx, so the app's first download (main-*.js, held to 32 KB) carries none of it.
-const FleetReportPage = lazy(() => import("./FleetReportPage"));
+// a route in main.jsx, and imported plainly so it adds no chunk of its own: every lazy chunk adds a
+// line to main-*.js (held to 32 KB), and this page rides in the catch-all's chunk instead.
 const ROUTED_HERE = { "/fleet/report": FleetReportPage };
 
 const INK = "#0F1A12", CREAM = "#F0EDE6", WHITE = "#FFFFFF", EMERALD = "#0D5C3A";
@@ -15,7 +17,7 @@ const INK = "#0F1A12", CREAM = "#F0EDE6", WHITE = "#FFFFFF", EMERALD = "#0D5C3A"
 export default function NotFoundPage({ signedIn = false }) {
   const { pathname } = useLocation();
   const Page = ROUTED_HERE[pathname.replace(/(.)\/+$/, "$1")];
-  return Page ? <Suspense fallback={null}><Page /></Suspense> : <Unknown pathname={pathname} signedIn={signedIn} />;
+  return Page ? <Page /> : <Unknown pathname={pathname} signedIn={signedIn} />;
 }
 
 function Unknown({ pathname, signedIn }) {

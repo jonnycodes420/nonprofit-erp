@@ -251,6 +251,12 @@ function Sheet({ title, onClose, side = "left", children, testid }) {
 // left:      the rail's sections (RailSection elements)
 // right:     the right rail's contents, or null
 export default function StewardEditor(props) {
+  // HUB-1 item 4: while an editor is open, App folds its left rail to icons and gives it back as it was on leaving.
+  // Said with a window event, not a shared module: one more shared file put its name in the entry, over page-budget.
+  useEffect(() => {
+    const say = n => { window.__stewardEditors = Math.max(0, (window.__stewardEditors || 0) + n); window.dispatchEvent(new Event("steward-editor")); };
+    say(1); return () => say(-1);
+  }, []);
   return props.layout === "builder" ? <BuilderLayout {...props} /> : <RailsLayout {...props} />;
 }
 function RailsLayout({

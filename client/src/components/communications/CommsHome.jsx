@@ -16,8 +16,8 @@ import { urlParam } from "../../lib/appUrls";
 import { COMMS_TABS, commsPlace, tabOfPanel } from "../../lib/commsTabs";
 import { agentDraftsIn, loadTemplates } from "../../lib/commsParts";
 import { T, SectionTabs } from "../shared";
+import HubTitle from "../HubTitle";   // HUB-1
 import { SkeletonPage } from "../Skeleton";
-import PhotoHero from "../PhotoHero";
 import { Failed, primaryBtn, useRead } from "../publicPages/ppParts";
 import BrandPhotos from "../publicPages/BrandPhotos";
 import { Communications } from "../Communications";
@@ -114,14 +114,13 @@ export default function CommsHome({ data, isReadOnly, initialNav, highlightDraft
     <div data-testid="comms-home" data-tab={tab}>
       <style>{`.comms-tabs{display:flex;align-items:flex-end;gap:12px;margin:-8px calc(-1 * var(--page-r,32px)) 18px -32px;padding:0 var(--page-r,32px) 0 32px;border-bottom:1px solid ${T.bg3};}
         .comms-tabs .comm-tabbar button{font-family:inherit}.comms-tabs .short{display:none}
-        @media (max-width:768px){.comms-tabs{position:relative;margin:-8px -16px 14px;padding:0 10px}.comms-new{position:absolute;right:16px;top:-64px;padding:0!important}.comms-tabs .long{display:none}.comms-tabs .short{display:inline}.comms-tabs .comm-tabbar button{padding:10px 9px}}`}</style>
+        @media (max-width:768px){.comms-tabs{margin:-8px -16px 14px;padding:0 10px}.comms-tabs .long{display:none}.comms-tabs .short{display:inline}.comms-tabs .comm-tabbar button{padding:10px 9px}}`}</style>
       {!full && <>
-        <PhotoHero title="Communications" line={LINE} phoneLine="Every page and email your donors see." />
+        <HubTitle title="Communications" line={LINE} phoneLine="Every page and email your donors see." actions={<NewMenu isReadOnly={isReadOnly} onNavigate={onNavigate} />} />
         <div className="comms-tabs">
           <SectionTabs className="comm-tabbar" dataKey="comms-tab" style={{ borderBottom: "none", marginBottom: 0 }} active={tab}
             onSelect={id => onNavigate("communications", { subtab: id })}
             tabs={COMMS_TABS.map(t => ({ id: t.id, label: <><span className="long">{t.label}</span><span className="short">{t.short}</span></>, badge: t.id === "sending" && draftCount ? draftCount : undefined }))} />
-          <div className="comms-new" style={{ marginLeft: "auto", paddingBottom: 6 }}><NewMenu isReadOnly={isReadOnly} onNavigate={onNavigate} /></div>
         </div>
       </>}
       {body}
