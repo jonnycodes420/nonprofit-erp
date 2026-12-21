@@ -455,7 +455,13 @@ async function sendEventTicketEmail({ orgId, event, level, attendee, split, gues
   const when = new Date(day + "T12:00:00Z").toLocaleDateString("en-US",
     { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
   const deductible = (split.totalCents - split.fmvCents) / 100;
-  const html = await brandEmailHeaderHtml(orgId) + `
+  // DONOR-4 item 3: the ticket carries its photo at the top, as every email a donor gets does:
+  // the event's own cover, else the org's library, else Steward's photo for its kind of work.
+  const pic = /^\/portal-assets\/pa_[a-f0-9]{24}$/.test(String(event.hero_image_url || "")) ? { url: event.hero_image_url, alt: (event.hero_meta && event.hero_meta.alt) || event.name }
+    : (await require("../shared/startPhotos").pickStartPhotos(orgId, event.id, 1, { store: true }).catch(() => []))[0] || null;
+  const picSrc = pic && pic.url ? (/^https?:\/\//.test(pic.url) ? pic.url : base + pic.url) : "";
+  const html = await brandEmailHeaderHtml(orgId) + (picSrc ? `
+    <img data-email-photo="top" src="${escapeHtml(picSrc)}${/\?/.test(picSrc) ? "" : "?w=1200"}" alt="${escapeHtml(pic.alt || "")}" width="600" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;border:0;">` : "") + `
     <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">
       <p>You are coming to <strong>${escapeHtml(event.name)}</strong>.</p>
       <p>${escapeHtml(when)}${event.location ? `<br>${escapeHtml(event.location)}` : ""}</p>

@@ -19,6 +19,7 @@ import { mayEditPage } from "../../lib/pageEditor";
 import { Failed, InkBanner, MediumTag, Pill, StatePill, h2, inp, pillSelect, primaryBtn, quietBtn, softCard, textBtn, useRead } from "../publicPages/ppParts";
 import { segLabel } from "./SegmentPicker";
 import PrintedLetters from "../letters/PrintedLetters";
+import OpenThumb from "../publicPages/OpenThumb";   // DONOR-4 item 4: the picture opens the page or email
 
 const BACK = "/app/communications";
 const KINDS = [
@@ -123,12 +124,12 @@ function MadeCard({ it, brand, isReadOnly, isAdmin, onNavigate, onPreview, onQr 
   const canEdit = !isReadOnly && (it.medium !== "page" || mayEditPage(it.edit, isAdmin));
   return (
     <div data-testid="made-card" data-made={it.key} data-medium={it.medium} data-status={it.status} style={{ ...softCard, overflow: "hidden", display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <div style={{ position: "relative", background: T.bgDeep }}>
+      <OpenThumb medium={it.medium} onOpen={canEdit ? () => open(it, onNavigate) : null}><div style={{ position: "relative", background: T.bgDeep }}>
         <MediumTag medium={it.medium} />
         {it.medium === "letter" ? <div style={{ aspectRatio: "4 / 3", display: "grid", placeItems: "center", padding: 24 }}>
             <div style={{ ...softCard, borderRadius: 4, width: "62%", aspectRatio: "8.5 / 8", padding: 14, display: "grid", gap: 7, alignContent: "start" }}><b style={{ fontSize: 12, color: T.ink }}>{brand.name}</b>{[100, 92, 97, 60].map(w => <span key={w} style={{ height: 5, width: w + "%", background: T.bg2, borderRadius: 3 }} />)}</div></div>
           : <ItemPicture it={it} brand={brand} ratio="4 / 3" style={{ borderRadius: 0, border: "none" }} />}
-      </div>
+      </div></OpenThumb>
       <div style={{ padding: "12px 14px 14px", display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
         <div className="made-head" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span title={it.title} style={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.title}</span>

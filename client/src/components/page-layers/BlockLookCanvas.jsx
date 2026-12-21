@@ -13,10 +13,10 @@ import { apiFetch } from "../../api";
 import { VolunteerLook, MembershipLook } from "../../lib/pageEditorParts";
 
 // draftKey: anything that changes when the saved draft does (the design, the blocks, the save state).
-export default function BlockLookCanvas({ pageId, kind, draftKey, volData, memData, orgSlug, pageSlug, widgets = [] }) {
+export default function BlockLookCanvas({ pageId, kind, asLook = "", draftKey, volData, memData, orgSlug, pageSlug, widgets = [] }) {
   // Read live: a save here (draftKey) or a brand change in Settings (org) draws it again.
   const read = useLiveRead("editor.block-look", ["org"],
-    () => (pageId ? apiFetch(`/giving-pages/${encodeURIComponent(pageId)}/look-preview`) : Promise.resolve(null)), [pageId, draftKey]);
+    () => (pageId ? apiFetch(`/giving-pages/${encodeURIComponent(pageId)}/look-preview${asLook ? "?look=" + encodeURIComponent(asLook) : ""}`) : Promise.resolve(null)), [pageId, draftKey, asLook]);
   // Until a save's new read lands, the page stays as last drawn (no flash of "Drawing…" on each save).
   const last = useRef(null);
   if (read.data && read.data.look) last.current = read.data.look;

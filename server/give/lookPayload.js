@@ -25,10 +25,15 @@ async function truthMod() { return LT || (LT = await import("../../shared/lookTr
 //          coverFeesEnabled, coverFeesStartChecked, feeRate, contactEmail }
 async function lookPayload(org, page, design, facts) {
   const L = await looksMod();
-  const key = L.normalizeLook(design && design.look);
+  const chosen = L.normalizeLook(design && design.look);
+  // DONOR-4 item 5: Preview may ask for any of the four (?look=bold); nothing is saved.
+  const key = L.isNewLook(facts.lookAsked) ? facts.lookAsked : L.renderLook(chosen);   // DONOR-4 item 2: Classic is drawn in the one form's look
   const brand = L.brandColours(org);
+  // DONOR-4: a page's own accent (its Page theme) outranks the org's, so a page moved onto a look keeps its colour.
+  const pageAccent = design && design.theme && /^#[0-9a-f]{6}$/i.test(String(design.theme.accent || "")) ? String(design.theme.accent).toUpperCase() : "";
+  if (pageAccent) brand.accent = pageAccent;
   const { tokens, adjusted } = L.resolveLookTokens(key, brand);
-  const { raised, goal } = page.progress;   // FIX-70 item 6: pageProgress.js, the page's one computation
+  const { raised, goal } = page.progress || { raised: 0, goal: 0 };   // DONOR-4: a page with no gift form (membership, volunteer) has no progress   // FIX-70 item 6: pageProgress.js, the page's one computation
   const truth = (await truthMod()).pageTruth({
     legalName: facts.legalName, ein: facts.ein, receiptAddress: facts.receiptAddress,
     receiptsEmailed: facts.receiptsEmailed === true,
@@ -43,11 +48,14 @@ async function lookPayload(org, page, design, facts) {
   const photos = (design && Array.isArray(design.photos)) ? design.photos : [];
   // The hero: the page's own cover, else the first of the
   // page's photos, else nothing (the look draws its gradient).
+  // DONOR-4: with neither, the org's own header image from Design, before any photo of Steward's.
+  const headerImg = typeof org.give_header_image === "string" && /^(\/portal-assets\/|https:\/\/|data:image\/)/.test(org.give_header_image) ? { url: org.give_header_image, alt: "", fx: 0.5, fy: 0.5 } : null;
   const hero = page.cover ? { url: page.cover.url, alt: page.cover.alt || "", fx: page.cover.fx ?? 0.5, fy: page.cover.fy ?? 0.5 }
-    : (photos[0] || null);
+    : (photos[0] || headerImg || null);
   const rest = hero && photos[0] && hero.url === photos[0].url ? photos.slice(1) : photos;
   return {
     key,
+    chosen,
     label: L.LOOKS[key].label,
     tokens,
     adjusted: adjusted.map(a => ({ slot: a.slot, from: a.from, to: a.to, sentence: a.sentence })),
@@ -64,6 +72,8 @@ async function lookPayload(org, page, design, facts) {
       town: L.townOf(org.receipt_address),
     },
     contactEmail: facts.contactEmail || "",
+    // DONOR-4 item 1: the org's own mission, the quote band's words when the page has no quote of hers.
+    mission: String(org.mission || "").replace(/\s+/g, " ").trim().slice(0, 320),
     // The org's four colours as set, so Templates can draw every look from one payload.
     brand,
   };

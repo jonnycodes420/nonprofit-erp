@@ -144,7 +144,7 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
     .filter(w => w.type !== "volquote" || (w.permission === true && w.text && w.name));
   const data = await VP.pageData(org.id, page.published);
   // DONOR-2: a page wearing one of the four looks carries it; Classic carries nothing new.
-  const look = await blockPageLook(org.id, { ...page, widgets: page.published });
+  const look = await blockPageLook(org.id, { ...page, widgets: page.published }, { base: `${req.protocol}://${req.get("host")}`, lookAsked: String(req.query.look || "") });
   res.json({ org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
       cover: page.image_url ? { url: page.image_url, ...(page.image_meta || {}) } : null }, widgets, data, ...(look ? { look } : {}) });   // FIX-41
@@ -170,7 +170,7 @@ app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(as
   const levels = await query(`SELECT * FROM membership_levels WHERE org_id=? AND active IS NOT FALSE AND hidden IS NOT TRUE ORDER BY position, price, name`, [org.id]);
   const showsCount = widgets.some(w => w.type === "goalbar");
   // DONOR-2: the look, and "Most chosen" from the members each level holds (look pages only).
-  const look = await blockPageLook(org.id, { ...page, widgets: page.published });
+  const look = await blockPageLook(org.id, { ...page, widgets: page.published }, { base: `${req.protocol}://${req.get("host")}`, lookAsked: String(req.query.look || "") });
   const lookData = look ? { mostChosenId: await MP.mostChosenLevel(org.id), memberCount: await MP.memberCount(org.id), memberSentence: MP.MEMBER_SENTENCE } : null;
   res.json({ ...(look ? { look } : {}), org: { id: org.id, name: String(org.display_name || "").trim() || org.name, slug: org.org_slug },
     theme: await pageBrand(org), page: { id: page.id, title: page.title, slug: page.slug, pageTheme: await pageThemeOf(page),
@@ -188,6 +188,14 @@ async function pageBrand(org) {
   if (digits.length === 9 && PC.isPlaceholderEin(digits)) t.einLine = null;
   return t;
 }
+// DONOR-4 item 6 · THE "NOT OPEN YET" PAGE IN THE ORG'S LOOK. Only the org's own
+// things (its look, colours, mark, photos and mission), never a draft's words.
+async function notOpenLook(org, row, req) {
+  try {
+    return await blockPageLook(org.id, { id: row.id, title: String(org.display_name || "").trim() || org.name, design: { ...(row.design && typeof row.design === "object" ? row.design : {}), lookWords: {} }, image_url: row.image_url, image_meta: row.image_meta, widgets: [] },
+      { base: `${req.protocol}://${req.get("host")}`, lookAsked: String(req.query.look || "") });
+  } catch { return null; }
+}
 async function pageThemeOf(page) {
   const D = await import("../../shared/givingPageDesign.js");
   return D.normalizeDesign(page && page.design).theme;
@@ -200,8 +208,9 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/public", wrap(async (req, res) => {
     [org.id, req.params.pageSlug]);
   if (!pageRows.length) {
     // POLISH-8: an unpublished page (back to Draft) says so; it is not "not found".
-    const [draft] = await query(`SELECT id FROM giving_pages WHERE org_id = ? AND slug = ? AND status = 'draft' AND COALESCE(page_kind,'give') = 'give'`, [org.id, req.params.pageSlug]);
-    if (draft) return res.status(404).json({ notOpen: true, paused: true, orgName: org.name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)), error: PL.DRAFT_PUBLIC_SENTENCE });   // SAFE-2 item 1
+    const [draft] = await query(`SELECT id, design, image_url, image_meta FROM giving_pages WHERE org_id = ? AND slug = ? AND status = 'draft' AND COALESCE(page_kind,'give') = 'give'`, [org.id, req.params.pageSlug]);
+    if (draft) return res.status(404).json({ notOpen: true, paused: true, orgName: org.name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)), error: PL.DRAFT_PUBLIC_SENTENCE,
+      look: await notOpenLook(org, draft, req) });   // SAFE-2 item 1; DONOR-4 item 6: in the org's look
     return res.status(404).json({ error: "This giving page could not be found." });
   }
   // FUNDRAISING-2: a page is not open to the public until the org can take
@@ -209,12 +218,13 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/public", wrap(async (req, res) => {
   // address says so kindly instead of showing a form that cannot work.
   if (!orgTakesGifts(org)) {
     // HONEST-3 item 4: the demo's page is drawn whole, as an example that takes nothing.
-    if (await EXP.isDemo(query, org.id)) return res.json({ ...(await givingPagePublicPayload(org, pageRows[0], req.query)), example: EXP.EXAMPLE });
-    if (require("../give/takesGifts").orgLinked(org)) return res.status(404).json(SR.notTakingBody(org, await NOB.notOpenBrandFull(query, org, giveThemePayload)));   // SAFE-3 item 1
-    return res.status(404).json({ notOpen: true, orgName: org.name, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)),   // FLOWS-13 item 2
+    if (await EXP.isDemo(query, org.id)) return res.json({ ...(await givingPagePublicPayload(org, pageRows[0], req.query, { base: `${req.protocol}://${req.get("host")}` })), example: EXP.EXAMPLE });
+    const look = await notOpenLook(org, pageRows[0], req);   // DONOR-4 item 6: the polite page wears the org's look
+    if (require("../give/takesGifts").orgLinked(org)) return res.status(404).json({ ...SR.notTakingBody(org, await NOB.notOpenBrandFull(query, org, giveThemePayload)), look });   // SAFE-3 item 1
+    return res.status(404).json({ notOpen: true, orgName: org.name, look, ...(await NOB.notOpenBrandFull(query, org, giveThemePayload)),   // FLOWS-13 item 2
       error: `${org.name}'s giving page isn't published yet. Please check back later.` });
   }
-  res.json(await givingPagePublicPayload(org, pageRows[0], req.query));
+  res.json(await givingPagePublicPayload(org, pageRows[0], req.query, { base: `${req.protocol}://${req.get("host")}` }));
 }));
 async function p2pIndividualBoard(orgId, pageId) {
   const rows = await query(
@@ -523,7 +533,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public",
   res.json({
     org: { name: org.donor_facing_name, mission: org.mission, slug: req.params.orgSlug, coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!(await givingAccountEntry({ id: org.id, org_slug: req.params.orgSlug })), theme: giveThemePayload(org), portalSignIn: org.portal_enabled === true },
     givingPage: { id: page.id, slug: page.slug, title: page.title, fundId: page.fund_id, fundName: page.fund_name || null, p2pEnabled: page.p2p_enabled === true,
-      ...((await require("./p2pLook").p2pLook({ query, gpOrgSql, gpPageSql, givingPagePublicPayload }, org.id, page).catch(() => null)) || {}) },   // DONOR-2: the parent page's look
+      ...((await require("./p2pLook").p2pLook({ query, gpOrgSql, gpPageSql, givingPagePublicPayload, base: `${req.protocol}://${req.get("host")}` }, org.id, page).catch(() => null)) || {}) },   // DONOR-2: the parent page's look
     peerFundraiser: {
       id: f.id, slug: f.slug, name: f.name, story: f.story, imageUrl: f.image_url,
       cover: f.image_url ? { url: f.image_url, ...(f.image_meta || {}) } : null,

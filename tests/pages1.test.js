@@ -181,10 +181,10 @@ async function wipe(org) {
       const photoLayer = await pg.$('[data-layer-id="hero.photo"]');
       if (photoLayer) { await photoLayer.click(); await pg.waitForTimeout(300); }
       const cover = await pg.evaluate(() => ({ empty: (document.querySelector('[data-testid="editor-cover-photo"]') || {}).getAttribute && document.querySelector('[data-testid="editor-cover-photo"]').getAttribute("data-empty"),
-        shown: !!document.querySelector('[data-testid="real-preview"] [data-testid="page-cover"]') }));
+        shown: !!document.querySelector('[data-testid="real-preview"] [data-testid="look-hero"] img') }));   // DONOR-4: the page is its look
       ok("§1 the Cover photo section matches the page: the photo shown is the photo named", cover.shown === true && cover.empty === "false", cover);
-      const story = await pg.evaluate(() => { const el = document.querySelector('[data-testid="inline-story"]'); return el ? { cls: el.className, ph: el.getAttribute("data-placeholder"), border: getComputedStyle(el).borderTopStyle } : null; });
-      ok("§1 a blank story is a dashed Add your story box in the editor", story && /g3-story-empty/.test(story.cls) && story.border === "dashed" && /^Add your story/.test(story.ph || ""), story);
+      const story = await pg.evaluate(() => { const el = document.querySelector('[data-testid="inline-look-lede"]'); return el ? { cls: el.className, ph: el.getAttribute("data-placeholder"), text: el.innerText.trim() } : null; });
+      ok("§1 a blank story is an empty line to type in, in the editor (DONOR-4: the look's lede)", !!story && story.text === "" && /^A sentence or two/.test(story.ph || ""), story);
       await shot(pg, "editor-1280x720");
       // Every section open, then the wheel over the rail to its end. With layers the sections are the
       // page's settings in the right rail (Done clears the layer), scrolled by the pane inside it.
@@ -211,7 +211,7 @@ async function wipe(org) {
       const pub = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await pub.goto(`${APP}/give/${SLUG}/${give.body.slug}`, { waitUntil: "domcontentloaded", timeout: 45000 });
       await pub.locator('[data-testid="giving-page"]').waitFor({ timeout: 20000 }).catch(() => {});
-      const blankPub = await pub.evaluate(() => ({ story: !!document.querySelector(".g3-story"), fill: [...document.querySelectorAll(".g3-fill")].filter(el => !el.querySelector("img")).length, add: !!document.querySelector('[data-testid="add-cover-photo"]') }));
+      const blankPub = await pub.evaluate(() => ({ story: !![...document.querySelectorAll(".g3-story, .lk-lede")].some(e => !e.textContent.trim()), fill: [...document.querySelectorAll(".g3-fill")].filter(el => !el.querySelector("img")).length, add: !!document.querySelector('[data-testid="add-cover-photo"]') }));
       ok("§1 a blank story renders no block on the public page, and no empty colored block", blankPub.story === false && blankPub.fill === 0 && blankPub.add === false, blankPub);
       await pub.close();
     }
@@ -234,9 +234,10 @@ async function wipe(org) {
       await pg.locator('[data-testid="theme-sections"] [data-value="dark"]').click();
       await pg.waitForTimeout(400);
       const cleared = await pg.locator('[data-testid="contrast-warning"]').count();
-      const bg = await pg.evaluate(() => getComputedStyle(document.querySelector('[data-testid="block-page-preview"]')).backgroundColor);
-      ok("§2 on dark sections the pale accent reads and the warning clears; the preview turns dark at once", cleared === 0 && /rgb\(15, 26, 18\)/.test(bg), { cleared, bg });
-      ok("§2 the membership preview draws its levels", await pg.locator('[data-testid="block-memberlevels"]').count() === 1);
+      // DONOR-4: the page is drawn in its look (Classic as Evening, a dark look), so the preview is the look's own page.
+      const look = await pg.evaluate(() => { const el = document.querySelector('[data-testid="block-look-preview"] [data-look]'); return el ? el.getAttribute("data-look") : null; });
+      ok("§2 on dark sections the pale accent reads and the warning clears; the preview is the page in its look", cleared === 0 && look === "evening", { cleared, look });
+      ok("§2 the membership preview draws its levels", await pg.locator('[data-testid="membership-look-level"]').count() >= 1);
       await pg.waitForTimeout(1500);   // the draft's debounce
       await ctx.close();
       const saved = (await page(m.id)).draftSettings;

@@ -85,7 +85,7 @@ export default function VolunteerPage({ kind = "volunteer" }) {
 
   useEffect(() => {
     let live = true;
-    fetch(`${API}/org/${encodeURIComponent(orgSlug)}/${isMembership ? "membership-page" : "volunteer-page"}/${encodeURIComponent(pageSlug)}/public`)
+    fetch(`${API}/org/${encodeURIComponent(orgSlug)}/${isMembership ? "membership-page" : "volunteer-page"}/${encodeURIComponent(pageSlug)}/public${/^(evening|morning|editorial|bold)$/.test(new URLSearchParams(window.location.search).get("look") || "") ? "?look=" + new URLSearchParams(window.location.search).get("look") : ""}`)   // DONOR-4 item 5
       .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(d => {
         if (!live) return;

@@ -95,7 +95,7 @@ async function listPages(orgId) {
     const look = lookOf(r);
     const base = {
       id: r.id, kind, title: r.title, status, statusWords: st.statusWords, why: st.why, look, picture: PC.pictureOf(r),
-      lookLabel: (L.LOOKS[L.normalizeLook(look)] || {}).label || "Classic", thumb: SPH.pageThumb(r),
+      lookLabel: (L.LOOKS[L.renderLook(look)] || {}).label || "Evening", thumb: SPH.pageThumb(r),
       edit: `/portal-editor?page=${encodeURIComponent(r.id)}`,
       thankYou: offThanks(kind),
     };
@@ -124,6 +124,9 @@ async function listPages(orgId) {
                kind === "p2p" ? `${r.fundraisers} ${r.fundraisers === 1 ? "fundraiser" : "fundraisers"}` : "",
                r.created_by_name && r.status === "draft" ? `Made by ${r.created_by_name}` : ""].filter(Boolean).join(" · ") });
     }
+    // DONOR-4 item 5: a page that isn't live is seen as a donor would see it in Preview,
+    // never on the "Not live yet" screen its public address shows a stranger.
+    if (status !== "live" && status !== "ended") base.preview = `/portal-editor?page=${encodeURIComponent(r.id)}&preview=1`;
     rowsBy[kind].push(base);
   }));
 
@@ -239,7 +242,7 @@ app.get("/giving-pages/:id/look-preview", requireAuth, requireAdmin, wrap(async 
     design: d.design !== undefined ? d.design : page.design,
     image_url: d.imageUrl !== undefined ? d.imageUrl : page.image_url, image_meta: d.imageMeta !== undefined ? d.imageMeta : page.image_meta };
   const PLK = require("./blockPageLook");
-  const look = await PLK.blockPageLook({ query, gpOrgSql }, req.user.orgId, draft);
+  const look = await PLK.blockPageLook({ query, gpOrgSql }, req.user.orgId, draft, { base: `${req.protocol}://${req.get("host")}`, lookAsked: String(req.query.look || "") });
   res.json({ look });   // "Most chosen" for the preview rides /giving-pages/:id/membership-data
 }));
 
@@ -251,7 +254,7 @@ app.get("/public-pages/templates", requireAuth, wrap(async (req, res) => {
   if (orgRow) {
     const pages = await query(gpPageSql("gp.org_id = ? AND COALESCE(gp.page_kind,'give') = 'give' AND gp.status <> 'archived'") + " ORDER BY (gp.p2p_enabled IS NOT TRUE) DESC, (COALESCE(gp.image_meta->>'stock','') <> 'true' AND COALESCE(gp.image_url,'') <> '') DESC, (gp.status = 'active') DESC, raised_amount DESC, gp.created_at DESC LIMIT 1", [orgId]);
     const page = pages[0] || { id: null, slug: "", title: `Give to ${orgRow.name}`, story: orgRow.mission || "", image_url: "", design: {}, goal_amount: null, raised_amount: 0, show_goal: false, form_config: null };
-    sample = await givingPagePublicPayload(orgRow, page, {}, { editing: true });
+    sample = await givingPagePublicPayload(orgRow, page, {}, { editing: true, base: `${req.protocol}://${req.get("host")}` });
     // Every look is drawn with a full set of photos: the page's, then its library's,
     // then Steward's from the org's mission group (named, never stored, on a GET).
     const lk = sample && sample.givingPage && sample.givingPage.look;
