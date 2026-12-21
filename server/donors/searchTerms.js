@@ -11,6 +11,7 @@
 //   "2025-10-03"                 a day: that day's gifts and meetings (no year: that day in any year)
 //   "Rafael gift", "Rafael's gifts"
 //                                a name and then "gift": that person's gifts
+//   "2026-01105", "2026-01105-R1" FIX-77: a receipt's number, exactly: the gift it was issued for
 //
 // Pure: no database, no clock. Every reading is a plain object the route turns
 // into a query; anything not recognised stays words.
@@ -93,6 +94,10 @@ function readReference(q) {
   if (g) return { gift: g[1].toUpperCase() };
   const st = s.match(/^((?:pi|ch|py|in|cs|sub|re)_[0-9A-Za-z_]{6,})$/);
   if (st) return { stripe: st[1] };
+  // FIX-77 item 5 (fleet: "2026-01105" found nothing): a receipt is numbered year, dash, five digits
+  // (receipt numbering in server/boot/helpers-2.js), and a reissue adds "-R1". Matched exactly, never as a prefix.
+  const rc = s.match(/^(\d{4}-\d{3,7}(?:-R\d{1,3})?)$/i);
+  if (rc) return { receipt: rc[1].toUpperCase() };
   return null;
 }
 
