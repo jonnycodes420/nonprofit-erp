@@ -101,7 +101,7 @@ export default function MediaLibrary() {
     <div data-testid="media-library" style={{ maxWidth: 1100 }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 6 }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, color: T.ink }}>Media library</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink }}>Media library</div>
           <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, lineHeight: 1.5 }}>The photos and videos your giving pages and your emails use. Photos are kept as JPEGs so every inbox shows them.</div>
         </div>
         {!adding && <button type="button" style={mediaPrimaryBtn} onClick={() => setAdding(true)}>{isVideo ? "Add a video" : "Add a photo"}</button>}

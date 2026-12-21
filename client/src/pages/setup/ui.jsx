@@ -1,4 +1,4 @@
-// ONBOARD-5 · THE SETUP PAGE'S OWN PIECES. One idea per page, a Fraunces
+// ONBOARD-5 · THE SETUP PAGE'S OWN PIECES. One idea per page, a serif
 // headline that says what she gets, generous space (Jonathan, 24 Nov: "just
 // make it look so good, logos are good, I love this Stripe screen").
 // The four colours only: ink, white (cream its shade), emerald, brass.
@@ -8,13 +8,11 @@ import { T } from "../../components/shared";
 import { countLabel } from "../../../../shared/countWords.js";
 
 export const C = { ink: T.ink, white: T.white, cream: T.bg, emerald: T.green, brass: T.gold, dim: T.ink3, line: T.bg2, line2: T.bg3 };
-export const SERIF = "'Fraunces','DM Serif Display',Georgia,serif";
+export const SERIF = "var(--font-serif)";
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const usd = cents => "$" + Math.round(Number(cents || 0) / 100).toLocaleString("en-US");
 export const count = countLabel;
 
-// Fraunces, Steward's own file (client/public/fonts, OFL), loaded only on this page.
-export const FONT_CSS = `@font-face{font-family:'Fraunces';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/fraunces-600-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212;}`;
 
 export const card = { background: C.white, border: `1px solid ${C.line}`, borderRadius: 14, padding: "22px 24px", marginBottom: 14 };
 export const label = { display: "block", fontWeight: 700, fontSize: 14.5, color: C.ink };

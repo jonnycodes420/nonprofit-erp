@@ -15,7 +15,7 @@ import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: 
 import { amountsOk } from "../lib/amountInput";
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 const withDays = s => String(s || "").replace(/(\d{4}-\d{2}-\d{2})/g, (_, d) => day(d));
@@ -109,7 +109,7 @@ export default function TotalsCheck() {
   };
 
   const shell = children => (
-    <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       <div style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 64px" }}>
         <div style={{ fontFamily: SERIF, fontSize: 22, marginBottom: 18 }}>Steward</div>
         {children}

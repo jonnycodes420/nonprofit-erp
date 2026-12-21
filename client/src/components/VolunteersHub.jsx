@@ -577,7 +577,7 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
             actions, and the notes folded. */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, color: T.ink, lineHeight: 1.15 }}>{person.name}</div>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink, lineHeight: 1.15 }}>{person.name}</div>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>
               {view?.since ? `Volunteer since ${String(view.since).slice(0, 4)}` : "Volunteer"}
               {view && view.giving && <>
@@ -595,11 +595,11 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
         {hours && (
           <div data-testid="vol-person-hours" style={{ display: "flex", gap: 26, flexWrap: "wrap" }}>
             <div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{hrs(hours.hundredths)}</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{hrs(hours.hundredths)}</div>
               <div style={{ fontSize: 11.5, color: T.ink3 }}>hours</div>
             </div>
             <div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{Number(hours.shiftCount) || 0}</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{Number(hours.shiftCount) || 0}</div>
               <div style={{ fontSize: 11.5, color: T.ink3 }}>{Number(hours.shiftCount) === 1 ? "shift" : "shifts"}</div>
             </div>
             {hours.lastShift && <div>
@@ -1112,7 +1112,7 @@ function GroupPanel({ groupId, isReadOnly, onClose, onOpenRecord, onSignUp }) {
       {!g ? <div style={{ fontSize: 13, color: T.ink3 }}>Loading…</div> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="vol-group-panel">
           <div>
-            <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, color: T.ink, lineHeight: 1.15 }}>{g.name}</div>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink, lineHeight: 1.15 }}>{g.name}</div>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>{g.sentence}</div>
             {g.lead && (
               <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>
@@ -1444,7 +1444,7 @@ function CrossoverView({ onOpenRecord, openKey }) {
           <button key={f.key} data-testid={"vol-cross-" + f.key} onClick={() => open(f)} title={f.sentence}
             style={{ ...card, cursor: "pointer", textAlign: "left", minWidth: 200, fontFamily: "inherit" }}>
             <div style={eyebrow}>{f.label}</div>
-            <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 30, color: T.ink, lineHeight: 1.1 }}>{f.value}</div>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: 30, color: T.ink, lineHeight: 1.1 }}>{f.value}</div>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6, lineHeight: 1.5, maxWidth: 320 }}>{f.sentence}</div>
           </button>
         ))}

@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", muted: "#5a554f", line: "#ddd9d0" };
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 const usd = c => { const n = Number(c || 0); return `$${(n / 100).toLocaleString("en-US", { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`; };
@@ -35,7 +35,7 @@ export default function PrintNotes() {
     setTimeout(() => window.print(), 300);
   }, [d, wantPrint]);
   return (
-    <div className="pn-page" style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+    <div className="pn-page" style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       <style>{PRINT_CSS}</style>
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "20px 16px 48px", background: C.white }}>
         <div className="pn-noprint" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>

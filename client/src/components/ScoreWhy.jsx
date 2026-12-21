@@ -70,7 +70,7 @@ export function ScoreCard({ donorId, scores, children, onLog }) {
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>Engagement</span>
         <button type="button" data-testid="dp-score-engagement" onClick={() => setWhy(true)} title="See how this was worked out"
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "'DM Serif Display',serif", fontSize: 26, color: T.ink }}>
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "var(--font-serif)", fontSize: 26, color: T.ink }}>
           {s.engagement}
         </button>
         <span data-testid="dp-score-band" style={{ fontSize: 13, fontWeight: 700, color: BAND_COLOUR[s.band] || T.ink }}>{s.bandLabel}</span>

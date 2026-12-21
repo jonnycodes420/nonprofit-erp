@@ -733,10 +733,10 @@ export default function PortalEditor() {
 .se-block.se-on{outline:2px solid ${E.gold};cursor:default}
 .se-handles{position:absolute;top:-13px;right:6px;z-index:6;display:flex;gap:4px;opacity:0;transition:opacity .12s}
 .se-block:hover>.se-handles,.se-block.se-on>.se-handles,.se-block:focus-within>.se-handles{opacity:1}
-.se-handles button,.se-tag{background:${E.ink};color:${E.cream};border:none;border-radius:6px;height:22px;min-width:24px;font-size:11px;font-weight:700;cursor:pointer;padding:0 7px;font-family:'DM Sans',system-ui,sans-serif;line-height:22px}
+.se-handles button,.se-tag{background:${E.ink};color:${E.cream};border:none;border-radius:6px;height:22px;min-width:24px;font-size:11px;font-weight:700;cursor:pointer;padding:0 7px;font-family:var(--font-sans);line-height:22px}
 .se-tag{cursor:default}
 .se-block>[data-editor-node]:empty{min-height:44px;border:1px dashed ${E.bg3};border-radius:8px}
-.se-block>[data-editor-node]:empty::after{content:"Empty block: click it to type, or remove it";display:block;padding:12px 14px;font-size:13px;color:${E.muted};font-family:'DM Sans',system-ui,sans-serif}
+.se-block>[data-editor-node]:empty::after{content:"Empty block: click it to type, or remove it";display:block;padding:12px 14px;font-size:13px;color:${E.muted};font-family:var(--font-sans)}
 .se-add{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);z-index:6;width:26px;height:26px;border-radius:50%;border:none;background:${E.green};color:${E.white};font-size:17px;line-height:26px;cursor:pointer;opacity:0;padding:0}
 .se-block:hover>.se-add,.se-block:focus-within>.se-add{opacity:1}
 .se-menu{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 16px);z-index:9;background:${E.white};border:1px solid ${E.bg3};border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px;width:260px;max-height:320px;overflow:auto;cursor:default}
@@ -995,7 +995,7 @@ ${INLINE_CSS}`;
       <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
         <style>{`[data-layer-sel]{outline:2px solid ${E.green} !important;outline-offset:3px;position:relative}
-[data-layer-sel]::before{content:attr(data-layer-name);position:absolute;top:-22px;left:0;z-index:20;background:${E.green};color:${E.white};font:700 11px/20px 'DM Sans',system-ui,sans-serif;padding:0 8px;border-radius:5px;white-space:nowrap;pointer-events:none}
+[data-layer-sel]::before{content:attr(data-layer-name);position:absolute;top:-22px;left:0;z-index:20;background:${E.green};color:${E.white};font:700 11px/20px var(--font-sans);padding:0 8px;border-radius:5px;white-space:nowrap;pointer-events:none}
 .pe-desktop .pt-widgets{display:block}
 ${PAGE_DARK_CSS}`}</style>
         <StewardEditor layout="builder" kind={surface} testid="portal-editor"

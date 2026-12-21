@@ -225,6 +225,8 @@ const resend = new Proxy(_rawResend, {
           if (opts && typeof opts.html === "string" && opts.html.includes("/portal-assets/")) {
             opts = { ...opts, html: await require("../mail/emailImages").emailSafeHtml(opts.html, orgId || null) };
           }
+          // TYPE-1: an email that names Besley or Jost carries their faces (staffType.js); mail to a donor names neither.
+          if (opts && opts.html) opts = { ...opts, html: require("../shared/staffType").withFaces(opts.html) };
           const deliver = async () => {
             // Steward's own tags never reach the provider.
             const wire = {};

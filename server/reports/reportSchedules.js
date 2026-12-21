@@ -123,7 +123,7 @@ function mount(ctx) {
     return `${publicAppUrl()}/unsubscribe?token=${payload}.${sig}`;
   }
   function emailHtml(orgName, a, s, unsubUrl) {
-    return `<div style="font-family:Arial,sans-serif;color:#0f1a12">
+    return `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;color:#0f1a12">
       <p style="font-size:15px"><strong>${escapeHtml(a.title)}</strong> from ${escapeHtml(orgName)} is attached, ${escapeHtml(a.period)}.</p>
       <p style="font-size:13px;color:#5a554f">It is a PDF: open it, print it or forward it. Every number in it is defined at the end. Nothing in this email needs a login.</p>
       <p style="font-size:13px;color:#5a554f">${escapeHtml(s.created_by_name || "Someone at " + orgName)} put you on this schedule: ${escapeHtml(R.cadenceWords(s).toLowerCase())}.</p>
@@ -137,7 +137,7 @@ function mount(ctx) {
     if (!process.env.RESEND_API_KEY) return true;   // email not configured: nothing to deliver
     try {
       const { error } = await resend.emails.send({
-        from, to, subject, html: (await brandEmailHeaderHtml(org.id)) + html, _stewardOrgId: org.id, _stewardKind: KIND,
+        from, to, subject, html: (await brandEmailHeaderHtml(org.id, { staff: true })) + html, _stewardOrgId: org.id, _stewardKind: KIND,
         headers: { "List-Unsubscribe": `<${unsubUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         attachments: [{ filename: a.filename, content: a.pdf.toString("base64") }],
       });

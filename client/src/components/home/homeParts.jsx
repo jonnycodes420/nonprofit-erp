@@ -147,7 +147,7 @@ export function ImpactLine({ impact }) {
         <div style={{ fontSize: 12.5, fontWeight: 700, color: T.ink }}>{label}</div>
         <div style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.45, marginTop: 1 }}>{note}</div>
       </div>
-      <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, whiteSpace: "nowrap", fontFamily: "'DM Serif Display',serif" }}>{value}</div>
+      <div style={{ fontSize: 14, fontVariantNumeric: "tabular-nums", fontWeight: 800, color: T.ink, whiteSpace: "nowrap", fontFamily: "var(--font-serif)" }}>{value}</div>
     </div>
   );
 

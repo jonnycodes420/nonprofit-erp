@@ -324,8 +324,8 @@ export default function MetricBreakdownPanel({ open, onClose, title, explanation
         <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid " + T.bg3 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 18, fontFamily: "'DM Serif Display',serif", color: T.ink, marginBottom: 4 }}>{title}</div>
-              {shownFigure && <div style={{ fontSize: 28, fontFamily: "'DM Serif Display',serif", color: T.ink, lineHeight: 1.15 }}>{shownFigure}</div>}
+              <div style={{ fontSize: 18, fontFamily: "var(--font-serif)", color: T.ink, marginBottom: 4 }}>{title}</div>
+              {shownFigure && <div style={{ fontSize: 28, fontFamily: "var(--font-serif)", color: T.ink, lineHeight: 1.15 }}>{shownFigure}</div>}
               {!isSource && total != null && (
                 <div style={{ fontSize: 13, color: T.ink3 }}>
                   {totalLabel || "Total"}: <strong style={{ color: T.ink }}>{total}</strong>
@@ -358,7 +358,7 @@ export default function MetricBreakdownPanel({ open, onClose, title, explanation
                 </div>
               </div>
               <div style={{ textAlign: "right", flexShrink: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{r.value}</div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{r.value}</div>
                 {r.percentOfTotal != null && <div style={{ fontSize: 11, color: T.ink3 }}>{r.percentOfTotal}% of total</div>}
               </div>
             </div>

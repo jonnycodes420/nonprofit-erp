@@ -710,7 +710,7 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     const link = `${publicAppUrl()}/dashboard?report=${encodeURIComponent(r.id)}`;
     const head = out.columns.map(c => `<th style="text-align:left;padding:4px 8px;border-bottom:1px solid #e8e4db;font-size:12px">${escapeHtml(c.label)}</th>`).join("");
     const body = out.rows.slice(0, 20).map(row => `<tr>${out.columns.map(c => `<td style="padding:4px 8px;font-size:12px">${escapeHtml(rbFormatCell(row[c.key], c.type))}</td>`).join("")}</tr>`).join("");
-    const html = `<div style="font-family:Arial,sans-serif;color:#0f1a12"><p style="font-size:15px"><strong>${escapeHtml(r.name)}</strong>: ${out.totals.count.toLocaleString("en-US")} ${out.totals.count === 1 ? "row" : "rows"} this week.</p>
+    const html = `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;color:#0f1a12"><p style="font-size:15px"><strong>${escapeHtml(r.name)}</strong>: ${out.totals.count.toLocaleString("en-US")} ${out.totals.count === 1 ? "row" : "rows"} this week.</p>
       <table style="border-collapse:collapse">${head ? `<tr>${head}</tr>` : ""}${body}</table>
       ${out.totals.count > 20 ? `<p style="font-size:12px;color:#5a554f">and ${out.totals.count - 20} more.</p>` : ""}
       <p><a href="${link}">Open the report in Steward</a></p></div>`;
@@ -886,8 +886,8 @@ async function composeOfficerMonthly(orgId, win, officer) {
 // SPLIT-2 server.js piece 470
 function digestSectionHtml(title, rowsHtml, emptyLine) {
   return `<div style="margin:22px 0 0;">
-    <div style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1a6b4a;margin-bottom:8px;">${digestEsc(title)}</div>
-    ${rowsHtml || `<div style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:13px;color:#8fa896;">${digestEsc(emptyLine)}</div>`}
+    <div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1a6b4a;margin-bottom:8px;">${digestEsc(title)}</div>
+    ${rowsHtml || `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:13px;color:#8fa896;">${digestEsc(emptyLine)}</div>`}
   </div>`;
 }
 // SPLIT-2 end
@@ -898,11 +898,11 @@ function renderWeekInReviewBody(sec, win, headingName) {
   const a = sec.activity || {};
   const defs = sec.activityDefinitions || {};
   const actRow = (label, value, key) => `<tr><td style="padding:6px 0;border-bottom:1px solid #eee7d8;">
-      <div style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;">${label}<span style="float:right;color:#0d5c3a;font-weight:800;">${value}</span></div>
-      <div style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:11.5px;color:#6b7d70;margin-top:2px;max-width:420px;">${digestEsc(defs[key] || "")}</div>
+      <div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;">${label}<span style="float:right;color:#0d5c3a;font-weight:800;">${value}</span></div>
+      <div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:11.5px;color:#6b7d70;margin-top:2px;max-width:420px;">${digestEsc(defs[key] || "")}</div>
     </td></tr>`;
   const activityBlock = `<div style="margin:22px 0 0;">
-    <div style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1a6b4a;margin-bottom:8px;">What happened</div>
+    <div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1a6b4a;margin-bottom:8px;">What happened</div>
     <table style="border-collapse:collapse;width:100%;">
       ${actRow("Conversations logged", a.conversationsLogged || 0, "conversationsLogged")}
       ${actRow("Gifts received", `${a.giftsReceived || 0} · ${digestMoney(a.giftDollars || 0)}`, "giftsReceived")}
@@ -911,13 +911,13 @@ function renderWeekInReviewBody(sec, win, headingName) {
       ${actRow("Follow-ups dismissed", a.threadsDismissed || 0, "threadsDismissed")}
     </table>
   </div>`;
-  const row = (a2, b) => `<div style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;padding:5px 0;border-bottom:1px solid #eee7d8;">${a2}${b ? `<span style="float:right;color:#0d5c3a;font-weight:700;">${b}</span>` : ""}</div>`;
+  const row = (a2, b) => `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;padding:5px 0;border-bottom:1px solid #eee7d8;">${a2}${b ? `<span style="float:right;color:#0d5c3a;font-weight:700;">${b}</span>` : ""}</div>`;
   const gifts = sec.gifts.map(g => row(digestEsc(g.donorName), digestMoney(g.amount))).join("");
   const asks = sec.asks.map(a => row(`${digestEsc(a.donorName)}${a.name ? ` ${digestEsc(a.name)}` : ""}`, digestMoney(a.targetAmount))).join("");
   const moves = sec.moves.map(m => row(`${digestEsc(m.donorName)} · ${digestEsc(m.fromStage || "Not set")} → ${digestEsc(m.toStage)}<div style="font-size:12px;color:#6b7d70;">${digestEsc(m.description)}</div>`, "")).join("");
   const tasks = sec.pastDueTasks.map(t => row(`${digestEsc(t.title)}${t.donorName ? ` · ${digestEsc(t.donorName)}` : ""}`, `due ${digestEsc((t.due || "").slice(0, 10))}`)).join("");
-  return `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
-    <div style="font-family:'DM Serif Display',Georgia,serif;font-size:22px;color:#0f1a12;">Week in Review</div>
+  return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
+    <div style="font-family:'Besley',Georgia,serif;font-size:22px;color:#0f1a12;">Week in Review</div>
     <div style="font-size:13px;color:#6b7d70;margin-top:2px;">${digestEsc(win.start)} – ${digestEsc(win.end)}${headingName ? ` · ${digestEsc(headingName)}` : ""}</div>
     <div style="margin:16px 0;padding:14px 16px;background:#fff;border-radius:12px;border:1px solid #e5e0d5;">
       <span style="font-weight:800;color:#0d5c3a;">${digestMoney(sec.totals.giftTotal)}</span> in ${sec.totals.giftCount} gift${sec.totals.giftCount === 1 ? "" : "s"} ·
@@ -936,8 +936,8 @@ function renderWeekInReviewBody(sec, win, headingName) {
 // SPLIT-2 server.js piece 472
 function renderOfficerMonthlyBody(rep, win) {
   const stat = (l, v) => `<div style="display:inline-block;min-width:130px;margin:6px 14px 6px 0;"><div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#6b7d70;">${l}</div><div style="font-size:20px;font-weight:800;color:#0f1a12;">${v}</div></div>`;
-  return `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
-    <div style="font-family:'DM Serif Display',Georgia,serif;font-size:22px;color:#0f1a12;">Monthly Report · ${digestEsc(displayNameCase(rep.officerName))}</div>
+  return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
+    <div style="font-family:'Besley',Georgia,serif;font-size:22px;color:#0f1a12;">Monthly Report · ${digestEsc(displayNameCase(rep.officerName))}</div>
     <div style="font-size:13px;color:#6b7d70;margin-top:2px;">${digestEsc(win.start)} – ${digestEsc(win.end)}</div>
     <div style="margin-top:16px;padding:16px;background:#fff;border-radius:12px;border:1px solid #e5e0d5;">
       ${stat("Asks made", `${rep.asksMade} · ${digestMoney(rep.asksMadeAmount)}`)}
@@ -1028,10 +1028,10 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       const rid = await reserveDigest(org.id, "weekly", wk.key, u.id, u.email, scope, wkEmpty ? { ...sec.totals, empty: true, dueForTouch: wkDue, suppressed: wkDue === 0 } : sec.totals);
       if (!rid) { out.weekly.skipped.push({ recipientUserId: u.id }); continue; }
       if (wkEmpty && wkDue === 0) { out.weekly.skipped.push({ recipientUserId: u.id, suppressed: true }); continue; }
-      const rollupLine = teamRollup ? `<div style="padding:0 22px 22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;color:#6b7d70;">Team roll-up: ${digestMoney(teamRollup.giftTotal)} · ${teamRollup.giftCount} gifts · ${teamRollup.moveCount} moves org-wide.</div>` : "";
+      const rollupLine = teamRollup ? `<div style="padding:0 22px 22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;font-size:12px;color:#6b7d70;">Team roll-up: ${digestMoney(teamRollup.giftTotal)} · ${teamRollup.giftCount} gifts · ${teamRollup.moveCount} moves org-wide.</div>` : "";
       const body = wkEmpty
-        ? `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
-            <div style="font-family:'DM Serif Display',Georgia,serif;font-size:22px;color:#0f1a12;">Week in Review</div>
+        ? `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
+            <div style="font-family:'Besley',Georgia,serif;font-size:22px;color:#0f1a12;">Week in Review</div>
             <div style="font-size:13px;color:#6b7d70;margin-top:2px;">${digestEsc(wk.start)} – ${digestEsc(wk.end)}${isOfficerScope ? ` · ${digestEsc(displayNameCase(u.name))}` : ""}</div>
             ${digestNudgeHtml(`A quiet week, nothing logged. <strong>${wkDue}</strong> donor${wkDue === 1 ? "" : "s"} ${isOfficerScope ? "in your portfolio " : ""}${wkDue === 1 ? "is" : "are"} due for a touch, a call or note this week keeps them from drifting.`, "Open Steward")}
           </div>` + rollupLine
@@ -1060,8 +1060,8 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       if (!rid) { out.monthly.skipped.push({ recipientUserId: u.id }); continue; }
       if (allZero && moDue === 0) { out.monthly.skipped.push({ recipientUserId: u.id, suppressed: true }); continue; }
       const body = allZero
-        ? `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
-            <div style="font-family:'DM Serif Display',Georgia,serif;font-size:22px;color:#0f1a12;">Monthly Report · ${digestEsc(displayNameCase(rep.officerName))}</div>
+        ? `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
+            <div style="font-family:'Besley',Georgia,serif;font-size:22px;color:#0f1a12;">Monthly Report · ${digestEsc(displayNameCase(rep.officerName))}</div>
             <div style="font-size:13px;color:#6b7d70;margin-top:2px;">${digestEsc(mo.start)} – ${digestEsc(mo.end)}</div>
             ${digestNudgeHtml(`No moves logged this month, <strong>${moDue}</strong> prospect${moDue === 1 ? "" : "s"} in your portfolio ${moDue === 1 ? "is" : "are"} due for a touch. One conversation this week is next month's ask.`, "Open your pipeline")}
           </div>`
@@ -1096,8 +1096,8 @@ function renderDailyTaskReminderBody(digest, org, user, today) {
     ? `<div style="font-weight:700;color:#8a3a24;margin-top:12px;">Overdue (${digest.overdue.length})</div><ul style="margin:4px 0 0;padding-left:18px;">${digest.overdue.map(li).join("")}</ul>` : "";
   const todayBlock = digest.dueToday.length
     ? `<div style="font-weight:700;color:#8a6d1f;margin-top:12px;">Due today (${digest.dueToday.length})</div><ul style="margin:4px 0 0;padding-left:18px;">${digest.dueToday.map(li).join("")}</ul>` : "";
-  return `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
-      <div style="font-family:'DM Serif Display',Georgia,serif;font-size:22px;color:#0f1a12;">Your tasks for today</div>
+  return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
+      <div style="font-family:'Besley',Georgia,serif;font-size:22px;color:#0f1a12;">Your tasks for today</div>
       <div style="font-size:13px;color:#6b7d70;margin-top:2px;">${digestEsc(displayNameCase(user.name || ""))} · ${digestEsc(today)}</div>
       ${todayBlock}${overdueBlock}
       <div style="margin-top:16px;"><a href="${publicAppUrl()}/dashboard" style="color:#0d5c3a;font-weight:700;text-decoration:underline;">Open your tasks →</a></div>

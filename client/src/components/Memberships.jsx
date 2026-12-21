@@ -246,7 +246,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
             in the other. */}
         {["active", "grace", "lapsed", "cancelled"].map(s => (
           <div key={s} style={{ textAlign: "left", borderBottom: status === s ? "2px solid " + T.gold500 : "2px solid transparent" }}>
-            <div style={{ fontSize: 26, fontWeight: 800, color: T.ink }}>{list.byStatusSource?.[s]
+            <div style={{ fontSize: 26, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink }}>{list.byStatusSource?.[s]
               ? <Figure variant="inline" kind="count" value={by[s] || 0} label={`${STATUS_LABEL[s]} members`} source={list.byStatusSource[s]} />
               : (by[s] || 0)}</div>
             <button onClick={() => setStatus(status === s ? "" : s)} aria-pressed={status === s}

@@ -185,7 +185,7 @@ __share({ digestMoney });
 // SPLIT-2 server.js piece 474
 
 const digestNudgeHtml = (line, linkLabel) =>
-  `<div style="margin-top:16px;padding:16px;background:#fff;border-radius:12px;border:1px solid #e5e0d5;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;line-height:1.6;">
+  `<div style="margin-top:16px;padding:16px;background:#fff;border-radius:12px;border:1px solid #e5e0d5;font-family:'Jost',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;line-height:1.6;">
     ${line}
     <div style="margin-top:10px;"><a href="${publicAppUrl()}/dashboard" style="color:#0d5c3a;font-weight:700;text-decoration:underline;">${linkLabel} →</a></div>
   </div>`;

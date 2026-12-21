@@ -110,7 +110,7 @@ function FunderDetail({ id, isReadOnly, onBack, onOpenGrant, onOpenPerson }) {
     <div data-testid="funder-detail" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" style={btn(false)} onClick={onBack}>All funders</button>
-        <h2 style={{ margin: 0, fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: 26, color: T.ink }}>{f.name}</h2>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 26, color: T.ink }}>{f.name}</h2>
         <span style={{ fontSize: 13, color: T.ink3 }}>{typeLabel}</span>
         {onOpenPerson && <button type="button" style={{ ...btn(false), marginLeft: "auto" }} onClick={() => onOpenPerson(f.id)}>Open their record</button>}
       </div>

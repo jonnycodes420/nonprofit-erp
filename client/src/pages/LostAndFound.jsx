@@ -39,7 +39,7 @@ const INK = "#0f1a12", CREAM = "#f0ede6", GROUND = "#f7f5f0";
 const WHITE = "#ffffff", EDGE = "#e8e4db", GREY = "#5a554f";
 const EMERALD = "#0d5c3a", BRASS = "#c9a84c";
 const WASH = "#f3e9cc", WASH_INK = "#5c4710";
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 
 const fmtPct = v => (v === null || v === undefined ? "Not set" : v + "%");
 
@@ -54,8 +54,7 @@ export default function LostAndFound() {
   }, []);
 
   return (
-    <div style={{ minHeight: "100vh", background: GROUND, color: INK, fontFamily: "'DM Sans',system-ui,sans-serif" }}>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet"/>
+    <div style={{ minHeight: "100vh", background: GROUND, color: INK, fontFamily: "var(--font-sans)" }}>
 
       <nav className="lf-nav" style={{ position: "sticky", top: "var(--steward-strip-h, 0px)", zIndex: 50, display: "flex", alignItems: "center",
         justifyContent: "space-between", gap: 12, padding: "0 32px", height: 56,
@@ -80,7 +79,7 @@ export default function LostAndFound() {
             style={{ fontFamily: SERIF, fontSize: 64, lineHeight: 1.04, fontWeight: 600, letterSpacing: "-1.4px", margin: "18px 0 20px" }}>
             A paid-caliber donor audit. Free.
           </h1>
-          <p style={{ fontSize: 19, lineHeight: 1.55, color: GREY, margin: "0 auto", maxWidth: 640 }}>
+          <p style={{ fontSize: 19, fontWeight: 300, lineHeight: 1.55, color: GREY, margin: "0 auto", maxWidth: 640 }}>
             Consultants charge $500 to $2,000 to tell you which donors are slipping away.
             Upload the export your database already makes and know in two minutes.
             Free forever. No account. Your file never leaves your browser.
@@ -101,7 +100,7 @@ export default function LostAndFound() {
           <div style={{ fontFamily: SERIF, fontSize: 38, lineHeight: 1.12, margin: "12px 0 14px", letterSpacing: "-0.5px" }}>
             This was the snapshot.<br/>Steward is the movie.
           </div>
-          <p style={{ fontSize: 16.5, lineHeight: 1.6, color: GREY, margin: "0 auto 24px", maxWidth: 600 }}>
+          <p style={{ fontSize: 16.5, fontWeight: 300, lineHeight: 1.6, color: GREY, margin: "0 auto 24px", maxWidth: 600 }}>
             Lost &amp; Found looks backward once. Steward watches your donors every week, drafts the
             next right thing, and waits for your approval. Want it running automatically, with next
             steps attached? That&apos;s Steward.
@@ -118,7 +117,7 @@ export default function LostAndFound() {
         <div data-testid="lf-why-free" style={{ marginTop: 40, maxWidth: 720, marginLeft: "auto", marginRight: "auto",
           textAlign: "center" }}>
           <div style={{ fontFamily: SERIF, fontSize: 26, marginBottom: 10 }}>Why is this free?</div>
-          <p style={{ fontSize: 16, lineHeight: 1.65, color: GREY, margin: 0 }}>
+          <p style={{ fontSize: 16, fontWeight: 300, lineHeight: 1.65, color: GREY, margin: 0 }}>
             We sell a CRM. But we believe every nonprofit deserves to know which donors are drifting,
             customer or not. So Lost &amp; Found is free, forever. If you want someone watching it
             automatically every week, that&apos;s what Steward does. No catch.

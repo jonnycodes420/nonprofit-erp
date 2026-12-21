@@ -39,18 +39,18 @@ export default function ReviewPage({ inside = false }) {
     } catch (e) { setMsg((e && e.sentence) || "It could not be sent."); }
     setBusy(false);
   };
-  if (!d) return <div style={{ padding: 40, fontFamily: "'DM Sans', Helvetica, Arial, sans-serif", color: INK }}>Loading…</div>;
+  if (!d) return <div style={{ padding: 40, fontFamily: "var(--font-sans)", color: INK }}>Loading…</div>;
   if (d.gone) return (
-    <div data-testid="review-gone" style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "'DM Sans', Helvetica, Arial, sans-serif", padding: "60px 16px" }}>
+    <div data-testid="review-gone" style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "var(--font-sans)", padding: "60px 16px" }}>
       <div style={{ maxWidth: 520, margin: "0 auto", background: WHITE, borderRadius: 12, padding: 24 }}>{d.sentence || "This review link has expired or been turned off. Ask for a new one."}</div>
     </div>
   );
   return (
-    <div data-testid="review-page" style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "'DM Sans', Helvetica, Arial, sans-serif", padding: "24px 16px 60px" }}>
+    <div data-testid="review-page" style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "var(--font-sans)", padding: "24px 16px 60px" }}>
       <div style={{ maxWidth: 1080, margin: "0 auto", display: "flex", gap: 20, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ flex: "1 1 600px", minWidth: 0 }}>
           <div style={{ fontSize: 12.5, letterSpacing: ".06em", textTransform: "uppercase", fontWeight: 700, color: EMERALD }}>An email to review</div>
-          <h1 style={{ fontFamily: "Fraunces, Georgia, serif", fontSize: 26, margin: "4px 0 4px" }}>{d.name}</h1>
+          <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, margin: "4px 0 4px" }}>{d.name}</h1>
           <div data-testid="review-shown-as" style={{ fontSize: 13.5, marginBottom: 10 }}>
             <b>Subject:</b> {d.subject || "No subject yet"} · {d.sample ? "Shown with sample values" : `Shown as ${d.shownAs} sees it`} · View only, until {when(d.expiresAt)}
           </div>

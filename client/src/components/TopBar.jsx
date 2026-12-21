@@ -492,7 +492,7 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
         old sidebar wordmark), links to Home */}
     <button data-testid="topbar-wordmark" onClick={()=>onNavigate("dashboard")} title="Steward: Home"
       style={{width:240,flexShrink:0,textAlign:"left",padding:"0 20px",background:"transparent",border:"none",cursor:"pointer",boxSizing:"border-box"}}>
-      <span style={{fontSize:21,fontWeight:400,color:T.inkInverse,fontFamily:"'DM Serif Display',Georgia,serif",letterSpacing:"-0.02em"}}>Steward</span>
+      <span style={{fontSize:21,fontWeight:400,color:T.inkInverse,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
     </button>
 
     {/* Global search */}

@@ -18,7 +18,7 @@ import { DonorLink } from "../RecordLink";
 import { offerUndo, dismissUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
 import { useLive } from "../../lib/liveRead";   // FIX-67 item 3: a Reopen or Undo anywhere puts the person back here, no reload
 
-const SERIF = "'DM Serif Display', Georgia, serif";
+const SERIF = "var(--font-serif)";
 const B1 = { background: T.greenDk, color: T.white, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "10px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
 const B2 = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "10px 16px", fontWeight: 600, fontSize: 14, cursor: "pointer", fontFamily: "inherit", minHeight: 44 };
 const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
@@ -151,7 +151,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
                   </div>
                   {fig(r)}
                 </div>
-                <p data-testid="five-why" style={{ margin: 0, fontSize: 15, lineHeight: 1.55, color: T.ink }}>{r.what}</p>
+                <p data-testid="five-why" style={{ margin: 0, fontSize: 15, fontWeight: 300, lineHeight: 1.55, color: T.ink }}>{r.what}</p>
                 {r.say && <blockquote data-testid="five-draft" style={{ margin: 0, background: T.white, border: "1px solid " + T.bg2, borderRadius: 8, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.55, fontStyle: "italic", color: T.ink }}>“{r.say}”</blockquote>}
                 {/* TRUST-3 item 3: a draft is never shown without a way to use it, preview or not. Copy puts its words on the
                     clipboard; Write to them opens the person's email with the words copied, and she sends it there. */}

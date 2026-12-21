@@ -1509,7 +1509,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         </div>
 
         <div style={{ maxWidth: 880, margin: "0 auto", padding: "32px 20px 64px" }}>
-          <h2 style={{ margin: 0, fontFamily: "'DM Serif Display',serif", fontSize: 28, fontWeight: 400, color: T.ink }}>Start from one of these.</h2>
+          <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontSize: 28, fontWeight: 400, color: T.ink }}>Start from one of these.</h2>
           <p style={{ margin: "10px 0 28px", fontSize: 14, color: T.ink3, lineHeight: 1.6, maxWidth: 560 }}>
             Every one is a finished email in {previewOrgName}&rsquo;s words, not a skeleton. Change the parts that are yours and press send.
           </p>
@@ -1543,7 +1543,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                     ? <img src={brand.logo} alt="" style={{ height: 32, maxWidth: 170, objectFit: "contain" }} />
                     : <span style={{ fontFamily: "'DM Serif Display',serif", fontSize: 15 }}>{brand?.displayName || previewOrgName}</span>}
                 </div>
-                <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 21, color: T.ink, lineHeight: 1.2 }}>{tpl.label}</div>
+                <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink, lineHeight: 1.2 }}>{tpl.label}</div>
                 {!tpl.reviewed && <NotReviewedPill />}
                 <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6 }}>{tpl.blurb}</div>
                 <div style={{ borderTop: "1px solid " + T.bg3, paddingTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -1682,7 +1682,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             {/* ── main column ── */}
             <div style={{ flex: "1 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>
+                <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>
                   Audiences and recent sends
                 </h2>
                 <div style={{ fontSize: 14, color: T.ink2, marginTop: 6, lineHeight: 1.5, maxWidth: "52ch" }}>
@@ -1720,7 +1720,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                     const inner = (
                       <>
                         <span style={{ display: "block", fontSize: 10.5, fontWeight: 700, color: T.ink3 }}>{label}</span>
-                        <span style={{ display: "block", fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif", marginTop: 3 }}>{value}</span>
+                        <span style={{ display: "block", fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)", marginTop: 3 }}>{value}</span>
                       </>
                     );
                     const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 16px", minWidth: 132, textAlign: "left" };
@@ -1734,7 +1734,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
               {/* what she actually sent */}
               <div data-testid="comms-recent-sends" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, overflow: "hidden" }}>
                 <div style={{ padding: "14px 18px", borderBottom: "1px solid " + T.bg3, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                  <span style={{ fontSize: 15, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>Recent sends</span>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>Recent sends</span>
                   <button onClick={() => { setNav("campaigns"); openBuilder(); }} disabled={isReadOnly}
                     title={isReadOnly ? "Reactivate your subscription to make changes." : undefined}
                     style={{ ...S.btn("send"), cursor: isReadOnly ? "not-allowed" : "pointer", opacity: isReadOnly ? 0.45 : 1 }}>
@@ -1766,7 +1766,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                           </div>
                           {c.status === "sent" && rate !== null && (
                             <div style={{ textAlign: "right", flexShrink: 0 }}>
-                              <div style={{ fontSize: 15, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>{rate}%</div>
+                              <div style={{ fontSize: 15, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{rate}%</div>
                               <div style={{ fontSize: 10, fontWeight: 700, color: T.ink3 }}>opened</div>
                             </div>
                           )}
@@ -1782,7 +1782,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             <aside className="comm-hub-rail" style={{ flex: "0 0 320px", width: 320, display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, overflow: "hidden" }}>
                 <div style={{ padding: "13px 16px", borderBottom: "1px solid " + T.bg3 }}>
-                  <div style={{ fontSize: 14.5, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>Audiences</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>Audiences</div>
                   <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 3, lineHeight: 1.45 }}>
                     Everyone lives on one list of people. An audience is a way of looking at it.
                   </div>
@@ -1795,7 +1795,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                           <span aria-hidden style={{ width: 7, height: 7, borderRadius: 99, flexShrink: 0,
                             background: T[a.tone] || T.greenMid, transform: "translateY(-1px)" }} />
                           <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: T.ink }}>{a.name}</span>
-                          <span data-testid="hub-audience-count" style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>
+                          <span data-testid="hub-audience-count" style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>
                             {/* COUNTS-1 · the number is the campaign builder's count (who a
                                 campaign to this audience would reach), and it opens
                                 the builder on it, where who is left out is named. */}
@@ -1839,7 +1839,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                   right now and belongs beside the audiences it draws from */}
               {hub && hub.sequences.length > 0 && (
                 <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, overflow: "hidden" }}>
-                  <div style={{ padding: "13px 16px", borderBottom: "1px solid " + T.bg3, fontSize: 14.5, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>
+                  <div style={{ padding: "13px 16px", borderBottom: "1px solid " + T.bg3, fontSize: 14.5, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>
                     Sequences
                   </div>
                   <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -1906,7 +1906,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                   aria-label="Overall open rate. Opens the sent campaigns, each with its own rate."
                   style={{ textAlign: "left", background: "transparent", border: "none", width: "100%", padding: "16px 18px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6, font: "inherit", color: T.ink }}>
                   <span style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}>Overall open rate</span>
-                  <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 30, lineHeight: 1.1 }}>{allTimeSent > 0 ? overallRate + "%" : "Not sent yet"}</span>
+                  <span style={{ fontFamily: "var(--font-serif)", fontSize: 30, lineHeight: 1.1 }}>{allTimeSent > 0 ? overallRate + "%" : "Not sent yet"}</span>
                 </button>
               </div>
               <div className="fig-tile" style={{ background: T.bgCard, border: "1px solid " + T.bg2, borderRadius: 12 }}>
@@ -1914,7 +1914,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
                   aria-label="Campaigns sent. Opens those campaigns."
                   style={{ textAlign: "left", background: "transparent", border: "none", width: "100%", padding: "16px 18px 12px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 6, font: "inherit", color: T.ink }}>
                   <span style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}>Campaigns sent</span>
-                  <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 30, lineHeight: 1.1 }}>{sentCampaigns.length.toLocaleString("en-US")}</span>
+                  <span style={{ fontFamily: "var(--font-serif)", fontSize: 30, lineHeight: 1.1 }}>{sentCampaigns.length.toLocaleString("en-US")}</span>
                 </button>
               </div>
             </div>

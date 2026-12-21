@@ -184,7 +184,7 @@ function MeetingCard({ meeting, donor, onReload, before = null, ask = null, take
         {/* VOICE-3: today or tomorrow, the brief is the "Before your meeting" card. */}
         {before ? <BeforeYourMeeting data={before} showTitle={false}/> : <BriefLines brief={meeting.brief} first={first}/>}
         {open && (
-          <div data-testid="dp-brief-full" style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid " + T.bg2, fontSize: 15, lineHeight: 1.6 }}>
+          <div data-testid="dp-brief-full" style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid " + T.bg2, fontSize: 15, fontWeight: 300, lineHeight: 1.6 }}>
             {meeting.brief?.giving && <div><span style={{ color: T.ink3 }}>Gave</span> {meeting.brief.giving.text}</div>}
             {meeting.location && <div><span style={{ color: T.ink3 }}>Where</span> {meeting.location}</div>}
             <div><span style={{ color: T.ink3 }}>When</span> {whenLabel(meeting.startsAt)}, {durationOf(meeting.startsAt, meeting.endsAt)}</div>
@@ -420,12 +420,12 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
     <button key={key} type="button" onClick={() => setFilter(key)} aria-pressed={filter === key} data-filter={key}
       style={{ padding: "8px 14px", borderRadius: 999, border: filter === key ? 0 : "1px solid " + CHIP_EDGE,
         background: filter === key ? T.ink : "transparent", color: filter === key ? T.inkInverse : T.ink,
-        font: "500 14px 'DM Sans',sans-serif", cursor: "pointer" }}>{label}</button>
+        font: "500 14px var(--font-sans)", cursor: "pointer" }}>{label}</button>
   );
   const seg = (key, label) => (
     <button type="button" onClick={() => setPref({ view: key })} aria-pressed={view === key} data-view={key}
       style={{ padding: "6px 12px", border: 0, borderRadius: 8, background: view === key ? T.bg2 : "transparent", color: T.ink,
-        font: (view === key ? "600" : "500") + " 13px 'DM Sans',sans-serif", cursor: "pointer" }}>{label}</button>
+        font: (view === key ? "600" : "500") + " 13px var(--font-sans)", cursor: "pointer" }}>{label}</button>
   );
   const describe = (it) => {
     let title, body = null, meta = null, by = "", type = KIND_LABEL[it.kind] || "";
@@ -543,9 +543,9 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
   };
   return (
     <section aria-label={lately ? "Lately" : "Conversations and meetings"} data-testid={lately ? "dp-lately" : "dp-timeline"} data-fixed={fixed || undefined} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {lately ? <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Lately</h2>
+      {lately ? <h2 style={{ margin: 0, fontSize: 13, fontFamily: "var(--font-sans)", fontWeight: 600 }}>Lately</h2>
       : <div style={{ display: "flex", justifyContent: fixed ? "flex-end" : "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        {!fixed && <h2 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>{heading || `Everything with ${first}`}</h2>}
+        {!fixed && <h2 style={{ margin: 0, fontSize: 13, fontFamily: "var(--font-sans)", fontWeight: 600 }}>{heading || `Everything with ${first}`}</h2>}
         {fixed && subChips && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginRight: "auto" }} role="group" aria-label="Show">
           {TIMELINE_FILTERS.filter(([k]) => subChips.includes(k) && (k === fixed || items.some(i => i.bucket === k))).map(([k, l]) => chip(k, l))}
         </div>}
@@ -621,7 +621,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
               display: "flex", alignItems: "center", justifyContent: "center", fontFamily: SERIF, fontSize: 20 }}>{it.kind === "gift" || it.kind === "pledge" ? "$" : it.kind === "talk" && touchOf(it.logged) ? <TouchIcon kind={touchOf(it.logged).kind}/> : ICON[it.kind]}</div>}
             <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
               <div style={{ fontSize: 16, fontWeight: 600 }}>{it.kind === "task" ? <TaskTitleButton task={it.task} onOpen={taskSheet.open} testid="tl-task-open">{title}</TaskTitleButton> : title}{it.mass && <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 500, color: T.ink3 }}>Mass email</span>}</div>
-              {body && <div style={{ fontSize: 15, lineHeight: 1.5, color: T.ink3, whiteSpace: typeof body === "string" ? "pre-wrap" : undefined }}>{body}</div>}
+              {body && <div style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.5, color: T.ink3, whiteSpace: typeof body === "string" ? "pre-wrap" : undefined }}>{body}</div>}
               {meta && <div style={{ fontSize: 13, color: it.kind === "meeting" && meta.startsWith("Next") ? T.greenDk : T.ink3, fontWeight: it.kind === "meeting" && meta.startsWith("Next") ? 600 : 400 }}>{meta}</div>}
               {extra}
               {it.sig && it.sig.ref && <SignalLink refItem={it.sig.ref} donorId={donor && donor.id}/>}
@@ -746,7 +746,7 @@ export function ConversationChips({ interactionId, onChanged, heading = null, wr
         {d.suggestions.map(c => (
           <span key={c.kind} style={{ display: "inline-flex", alignItems: "center", border: "1px solid " + T.ink, borderRadius: 999, background: T.white }}>
             <button type="button" data-chip={c.kind} disabled={!!busy} onClick={() => answer(c, true)} title={c.quote ? `From the note: "${c.quote}"` : undefined}
-              style={{ background: "none", border: "none", padding: "7px 6px 7px 14px", font: "600 14px 'DM Sans',sans-serif", color: T.ink, cursor: busy ? "wait" : "pointer" }}>
+              style={{ background: "none", border: "none", padding: "7px 6px 7px 14px", font: "600 14px var(--font-sans)", color: T.ink, cursor: busy ? "wait" : "pointer" }}>
               {busy === c.kind ? "Saving…" : c.label}
             </button>
             <button type="button" aria-label={`Not now: ${c.label}`} disabled={!!busy} onClick={() => answer(c, false)}
@@ -831,7 +831,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
         <Row k="Given" v={<Figure value={y.given?.value || 0} kind="money" label="Given this fiscal year" definition="Every gift from this person since the start of your fiscal year, to the cent." source={y.given?.source} variant="inline"/>}/>
       </div>
       {!booking && <button type="button" data-testid="dp-book-visit" onClick={() => setBooking(true)}
-        style={yearOnly ? { padding: "0 14px", minHeight: 40, border: "1px solid " + T.bg3, borderRadius: 9, background: T.white, color: T.ink, font: "700 13px 'DM Sans',sans-serif", cursor: "pointer" } : { padding: "14px 18px", minHeight: 48, border: "1.5px solid " + T.inkInverse, borderRadius: 10, background: "transparent", color: T.inkInverse, font: "600 15px 'DM Sans',sans-serif", cursor: "pointer" }}>Book a visit on your calendar</button>}
+        style={yearOnly ? { padding: "0 14px", minHeight: 40, border: "1px solid " + T.bg3, borderRadius: 9, background: T.white, color: T.ink, font: "700 13px var(--font-sans)", cursor: "pointer" } : { padding: "14px 18px", minHeight: 48, border: "1.5px solid " + T.inkInverse, borderRadius: 10, background: "transparent", color: T.inkInverse, font: "600 15px var(--font-sans)", cursor: "pointer" }}>Book a visit on your calendar</button>}
       {booking && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, color: INK_ON }}>
           <H>Book a visit</H>
@@ -947,7 +947,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
       <form onSubmit={save} style={{ background: T.white, borderRadius: 20, padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
         <label htmlFor={`note-${meeting.id}`} style={{ fontSize: 13, color: T.ink3 }}>What happened</label>
         <textarea id={`note-${meeting.id}`} rows={5} value={note} onChange={e => setNote(e.target.value)}
-          style={{ font: "16px/1.5 'DM Sans',sans-serif", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12, resize: "none" }}/>
+          style={{ font: "16px/1.5 var(--font-sans)", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12, resize: "none" }}/>
         {live.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <span style={{ fontSize: 13, color: T.ink3 }}>Steward heard</span>
@@ -988,7 +988,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
           <input type="checkbox" checked={noNext} onChange={e => setNoNext(e.target.checked)}/> No next step for now</label>
         {!next.trim() && !noNext && (note.trim() || takeaways.trim()) && <div data-testid="after-needs-next" style={{ fontSize: 13, color: T.gold700 }}>What happens next? Add a next step with a date, or tick "No next step for now".</div>}
         <button type="submit" disabled={busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext)}
-          style={{ padding: 15, minHeight: 52, border: 0, borderRadius: 12, background: T.greenDk, color: T.white, font: "600 16px 'DM Sans',sans-serif",
+          style={{ padding: 15, minHeight: 52, border: 0, borderRadius: 12, background: T.greenDk, color: T.white, font: "600 16px var(--font-sans)",
             cursor: "pointer", opacity: busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext) ? 0.6 : 1 }}>{busy ? "Saving…" : saveLabel}</button>
         {msg && <div style={{ fontSize: 14, color: T.ink }}>{msg}</div>}
       </form>

@@ -303,7 +303,7 @@ app.post("/board-pack/schedule/test", requireAuth, wrap(async (req, res) => {
 }));
 
 function boardPackEmailHtml(pack, { test = false } = {}) {
-  return `<div style="font-family:Arial,sans-serif;color:#0f1a12">
+  return `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;color:#0f1a12">
     ${test ? `<p style="font-size:13px;color:#5a554f">This is the test copy you asked for. Nobody else was sent it.</p>` : ""}
     <p style="font-size:15px"><strong>${escapeHtml(pack.title)}</strong> for ${escapeHtml(pack.period.label)} is attached.</p>
     <p style="font-size:13px;color:#5a554f">Produced ${escapeHtml(pack.producedOnLabel)}. Every number in it is defined on the last page.</p>

@@ -44,12 +44,12 @@ function MoveModal({ card, onClose, onMoved }) {
       onMoved();
     } catch (e) { setErr(errorMessage(e, "Could not save move.")); setBusy(false); }
   };
-  const inp = { width: "100%", padding: "9px 11px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 14, fontFamily: "'DM Sans',sans-serif", boxSizing: "border-box" };
+  const inp = { width: "100%", padding: "9px 11px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 14, fontFamily: "var(--font-sans)", boxSizing: "border-box" };
   return (
     <Modal onClose={onClose} width={460} backdrop="rgba(15,26,18,.55)" blur={false} padding={24}
       ariaLabel={`Move ${card.name}`} dialogStyle={{ background: T.bgCard, borderRadius: T.radiusLg }}>
       <div>
-        <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 22, color: T.ink }}>Move {card.name}</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink }}>Move {card.name}</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 16 }}>Currently in <strong style={{ color: T.ink }}>{STAGE_META.find(s => s.id === card.stage)?.label || card.stage}</strong>. Every move is logged with your name and note.</div>
         <label style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>Move to stage</label>
         <select value={toStage} onChange={e => setToStage(e.target.value)} style={{ ...inp, marginTop: 6, marginBottom: 14 }}>
@@ -87,14 +87,14 @@ function DropNotePrompt({ card, fromStage, toStage, onSave, onCancel }) {
     <Modal onClose={onCancel} width={440} backdrop="rgba(15,26,18,.55)" blur={false} padding={22}
       ariaLabel={`Move ${card.name}`} dialogStyle={{ background: T.bgCard, borderRadius: T.radiusLg }}>
       <div>
-        <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 20, color: T.ink }}>{card.name}</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>{card.name}</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14 }}>
           <strong style={{ color: T.ink }}>{fromL}</strong> <span style={{ color: T.gold600 }}>→</span> <strong style={{ color: T.ink }}>{toL}</strong> · every move is logged with your note.
         </div>
         <input autoFocus value={desc} onChange={e => setDesc(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); submit(); } else if (e.key === "Escape") onCancel(); }}
           placeholder={`Why ${card.name} moved to ${toL}…`}
-          style={{ width: "100%", padding: "10px 12px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 14, fontFamily: "'DM Sans',sans-serif", boxSizing: "border-box" }} />
+          style={{ width: "100%", padding: "10px 12px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 14, fontFamily: "var(--font-sans)", boxSizing: "border-box" }} />
         {err && <div style={{ color: T.terracotta, fontSize: 13, marginTop: 8 }}>{err}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
           <button onClick={onCancel} style={{ background: "none", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", color: T.ink }}>Cancel</button>
@@ -414,7 +414,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
   return board;
 }
 
-const filterInp = { padding: "7px 10px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 13, fontFamily: "'DM Sans',sans-serif", background: T.bgCard, color: T.ink };
+const filterInp = { padding: "7px 10px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 13, fontFamily: "var(--font-sans)", background: T.bgCard, color: T.ink };
 function Stat({ label, value, sub, color, empty, def, testid }) {
   // D-2 Fix A (BUILD-45): an empty tile shows an em dash in warm grey (T.ink3 =
   // #5a554f) + "No asks logged yet" — never a $0 that asserts "you have nothing."
@@ -429,7 +429,7 @@ function Stat({ label, value, sub, color, empty, def, testid }) {
                    borderRadius: 99, width: 13, height: 13, display: "inline-flex", alignItems: "center",
                    justifyContent: "center", cursor: "help", verticalAlign: "middle" }}>?</span>}
       </div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: empty ? T.ink3 : color, lineHeight: 1.1 }}>{empty ? "Not set" : value}</div>
+      <div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 800, color: empty ? T.ink3 : color, lineHeight: 1.1 }}>{empty ? "Not set" : value}</div>
       <div style={{ fontSize: 11, color: T.ink3 }}>{empty ? "No asks logged yet" : sub}</div>
     </div>
   );

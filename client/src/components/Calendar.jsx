@@ -212,7 +212,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
   return (
     <div data-testid="calendar-page" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: narrow ? 26 : 32, margin: 0, color: T.ink }}>Calendar</h1>
+        <h1 style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: narrow ? 26 : 32, margin: 0, color: T.ink }}>Calendar</h1>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <button type="button" style={chip} onClick={() => setAnchor(today)} aria-current={anchor === today ? "date" : undefined} title={anchor === today ? "Showing today" : "Go to today"}>Today</button>
           <button type="button" aria-label="Back" style={chip} onClick={() => setAnchor(a => step(view, a, -1))}>‹</button>
@@ -460,14 +460,14 @@ function Summary({ kind, items, scope, range, onClose, onOpen }) {
         <button type="button" aria-label="Close" onClick={onClose} style={{ background: "none", border: "none", fontSize: 18, cursor: "pointer", color: T.ink3 }}>×</button>
       </div>
       {kind === "week" ? <>
-        <div data-testid="cal-summary-sentence" style={{ fontSize: 16, color: T.ink, fontFamily: "'Fraunces', Georgia, serif", lineHeight: 1.5 }}>
+        <div data-testid="cal-summary-sentence" style={{ fontSize: 16, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.5 }}>
           {parts.length ? `${who} ${parts.join(", ")}.` : "Nothing is on the calendar for these dates."}
           {flagged.length ? ` ${flagged.length === 1 ? "One needs" : `${flagged.length} need`} a look.` : ""}
         </div>
         {flagged.map(i => <div key={i.id} style={{ fontSize: 13.5, borderLeft: `3px solid ${T.gold}`, paddingLeft: 8, cursor: "pointer" }} onClick={e => onOpen(i, e)}><strong>{i.title}</strong>: {i.conflict}</div>)}
         <div style={{ fontSize: 12, color: T.ink3 }}>Counted from the calendar on screen, with the types you have switched on.</div>
       </> : <>
-        <div data-testid="cal-summary-sentence" style={{ fontSize: 16, color: T.ink, fontFamily: "'Fraunces', Georgia, serif" }}>
+        <div data-testid="cal-summary-sentence" style={{ fontSize: 16, color: T.ink, fontFamily: "var(--font-serif)" }}>
           {meetings.length ? `${meetings.length} ${meetings.length === 1 ? "meeting" : "meetings"} on these dates.` : "No meetings on these dates."}
         </div>
         {meetings.map(m => (

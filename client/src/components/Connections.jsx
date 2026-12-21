@@ -787,15 +787,15 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
             {c.kind === "bookkeeping" && c.sends === false ? null
               : c.kind === "bookkeeping" ? <>
               <div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{c.deposits30 ?? 0}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{c.deposits30 ?? 0}</div>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>{c.sentLabel || ((c.deposits30 ?? 0) === 1 ? "deposit sent" : "deposits sent")}</div>
               </div>
               <div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{money(c.deposits30Cents)}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{money(c.deposits30Cents)}</div>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>sent this month</div>
               </div>
               {c.held30 > 0 && <div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: T.gold700, fontFamily: "'DM Serif Display',serif" }}>{c.held30}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.gold700, fontFamily: "var(--font-serif)" }}>{c.held30}</div>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>held, not sent</div>
               </div>}
               <div>
@@ -831,21 +831,21 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                 <button data-testid="connection-sales-figure" onClick={() => openSales(c)}
                   disabled={!c.posFigureSource} title="The sales behind this figure"
                   style={{ background: "none", border: "none", padding: 0, cursor: c.posFigureSource ? "pointer" : "default",
-                    fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif",
+                    fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)",
                     borderBottom: c.posFigureSource ? "1px dashed " + T.bg3 : "none" }}>
                   {money(c.takings30Cents || 0)}
                 </button>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>taken in the last 30 days</div>
               </div>
               <div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{c.sales30 || 0}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{c.sales30 || 0}</div>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>{(c.sales30 || 0) === 1 ? "sale" : "sales"}</div>
               </div>
               <div>
                 <button data-testid="connection-gifts-figure" onClick={() => openFigure(c)}
                   disabled={!c.figureSource} title="The gifts behind this figure"
                   style={{ background: "none", border: "none", padding: 0, cursor: c.figureSource ? "pointer" : "default",
-                    fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif",
+                    fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)",
                     borderBottom: c.figureSource ? "1px dashed " + T.bg3 : "none" }}>
                   {money(c.dollars30Cents)}
                 </button>
@@ -857,14 +857,14 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                   disabled={!c.figureSource}
                   title="The gifts behind this figure"
                   style={{ background: "none", border: "none", padding: 0, cursor: c.figureSource ? "pointer" : "default",
-                    fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif",
+                    fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)",
                     borderBottom: c.figureSource ? "1px dashed " + T.bg3 : "none" }}>
                   {money(c.dollars30Cents)}
                 </button>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>in the last 30 days</div>
               </div>
               <div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{c.gifts30}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{c.gifts30}</div>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>{c.gifts30 === 1 ? "gift" : "gifts"}</div>
               </div>
               <div>

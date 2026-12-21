@@ -15,7 +15,7 @@ export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, fi
               className="card-click" style={{cursor:"pointer",borderRadius:12,margin:-4,padding:4}}>
               <div style={{fontSize:10,fontWeight:800,color:T.ink3,marginBottom:6}}>At Risk From Drift</div>
               <div style={{display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
-                <div style={{fontSize:32,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.ink,lineHeight:1}}>{fmtFull(driftData.atRiskAmount)}</div>
+                <div style={{fontSize:32,fontWeight:800,fontFamily:"var(--font-serif)",color:T.ink,lineHeight:1}}>{fmtFull(driftData.atRiskAmount)}</div>
                 <span style={{fontSize:13,fontWeight:700,color:T.gold600}}>{countLabel(driftData.counts.driftingHigh,"donor")} drifting</span>
               </div>
               <div style={{fontSize:13,fontWeight:600,color:T.ink2,marginTop:6,lineHeight:1.4,maxWidth:430}}>
@@ -40,7 +40,7 @@ export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, fi
               <div style={{flex:"1 1 220px",minWidth:0}}>
                 <div style={{fontSize:10,fontWeight:800,color:T.ink3,marginBottom:6}}>Donor Retention Rate, so far this fiscal year</div>
                 <div style={{display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
-                  <div style={{fontSize:retentionThin?17:heroIsDrift?22:32,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:retentionColor,lineHeight:1.2}}>
+                  <div style={{fontSize:retentionThin?17:heroIsDrift?22:32,fontWeight:800,fontFamily:"var(--font-serif)",color:retentionColor,lineHeight:1.2}}>
                     {retentionTooEarly?"Not set":retentionThin?"Not enough history yet":`${retentionCurrent}%`}
                   </div>
                   {!retentionTooEarly&&!retentionThin&&stewardMetrics.retentionRate.deltaVsTrendStart!=null&&(
@@ -127,14 +127,14 @@ export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, fi
               aria-expanded={firstTouchOpen} aria-label="First-touch delay detail"
               style={{display:"flex",alignItems:"baseline",gap:7,background:firstTouchOpen?T.bg2:T.bg,border:"1px solid "+T.bg3,borderRadius:99,padding:"7px 14px",cursor:"pointer"}}>
               <span style={{fontSize:11,fontWeight:700,color:T.ink3}}>First-touch delay</span>
-              <span style={{fontSize:15,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.ink}}>{stewardMetrics.firstTouchDelay.current!=null?`${stewardMetrics.firstTouchDelay.current}d`:"Not set"}</span>
+              <span style={{fontSize:15,fontWeight:800,fontFamily:"var(--font-serif)",color:T.ink}}>{stewardMetrics.firstTouchDelay.current!=null?`${stewardMetrics.firstTouchDelay.current}d`:"Not set"}</span>
               <span style={{fontSize:11,color:T.ink3}}>{firstTouchOpen?"▲":"▼"}</span>
             </button>
             <button onClick={openDebtBreakdown}
               aria-label="Stewardship debt detail"
               style={{display:"flex",alignItems:"baseline",gap:7,background:T.bg,border:"1px solid "+T.bg3,borderRadius:99,padding:"7px 14px",cursor:"pointer"}}>
               <span style={{fontSize:11,fontWeight:700,color:T.ink3}}>Stewardship debt</span>
-              <span style={{fontSize:15,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.ink}}>{stewardMetrics.stewardshipDebt.current.toLocaleString()}</span>
+              <span style={{fontSize:15,fontWeight:800,fontFamily:"var(--font-serif)",color:T.ink}}>{stewardMetrics.stewardshipDebt.current.toLocaleString()}</span>
               {stewardMetrics.stewardshipDebt.deltaVsTrendStart!=null&&stewardMetrics.stewardshipDebt.deltaVsTrendStart!==0&&(
                 <span style={{fontSize:11,fontWeight:700,color:stewardMetrics.stewardshipDebt.deltaVsTrendStart>0?T.terracotta:T.greenDk}}>
                   {stewardMetrics.stewardshipDebt.deltaVsTrendStart>0?"↑":"↓"}{Math.abs(stewardMetrics.stewardshipDebt.deltaVsTrendStart).toLocaleString()}
@@ -222,7 +222,7 @@ export function retentionPipelineSection({ cPad, cardWrap, countsByStage, driftD
               <div style={{padding:"14px 20px"}}>
                 {recurringHealth.atRiskCount>0?(
                   <>
-                    <div style={{fontSize:20,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.terracotta,lineHeight:1}}>
+                    <div style={{fontSize:20,fontWeight:800,fontFamily:"var(--font-serif)",color:T.terracotta,lineHeight:1}}>
                       {fmt(recurringHealth.mrrAtRisk)}<span style={{fontSize:12,fontWeight:600,color:T.ink3}}>/mo at risk</span>
                     </div>
                     <div style={{fontSize:12,color:T.ink3,marginTop:4}}>

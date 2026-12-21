@@ -29,10 +29,10 @@ const STEP_LABEL = {
 };
 const POLL_MS = 1500;
 
-const page = { minHeight: "100vh", background: T.bg, padding: "32px 16px 64px", boxSizing: "border-box", fontFamily: "'DM Sans',system-ui,sans-serif" };
+const page = { minHeight: "100vh", background: T.bg, padding: "32px 16px 64px", boxSizing: "border-box", fontFamily: "var(--font-sans)" };
 const col = { maxWidth: 760, margin: "0 auto" };
 const card = { background: T.white, border: `1px solid ${T.bg3}`, borderRadius: 14, padding: "18px 20px", marginBottom: 14 };
-const h1 = { fontFamily: "'DM Serif Display', Georgia, serif", fontSize: 30, color: T.ink, margin: "0 0 6px", fontWeight: 400 };
+const h1 = { fontFamily: "var(--font-serif)", fontSize: 30, color: T.ink, margin: "0 0 6px", fontWeight: 400 };
 const kicker = { fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: T.ink3, marginBottom: 8 };
 const line = { fontSize: 14, color: T.ink, lineHeight: 1.55, padding: "6px 0", borderTop: `1px solid ${T.bg3}` };
 
@@ -88,7 +88,7 @@ function Intake({ onMade }) {
   return (
     <div data-testid="setup-intake">
       <h1 style={h1}>Set up Steward for me</h1>
-      <p style={{ fontSize: 15, color: T.ink2, margin: "0 0 20px", lineHeight: 1.55 }}>
+      <p style={{ fontSize: 15, fontWeight: 300, color: T.ink2, margin: "0 0 20px", lineHeight: 1.55 }}>
         Hand Steward your files and your website. It shows you its plan before it does anything, and you only answer what a computer can't.
       </p>
       <div style={card}>
@@ -406,9 +406,9 @@ export default function SetupPage() {
   else if (run.status === "running" || run.status === "failed") body = <Progress run={run} onResume={resume} />;
   else body = <Ready run={run} onReload={load} onUndone={s => { setNote(s); setRun(null); }} />;
   return (
-    <div style={page}>
+    <div data-type-app="" style={page}>
       <div style={col}>
-        <div style={{ fontFamily: "'DM Serif Display', Georgia, serif", fontSize: 22, color: T.ink, marginBottom: 22 }}>Steward</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 22 }}>Steward</div>
         {fp.state === "line" && <PasswordLine data={fp.data} onDone={fp.reload} />}
         {note && <div role="status" style={{ ...card, fontSize: 14 }}>{note}</div>}
         {body}

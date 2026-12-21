@@ -82,7 +82,7 @@ export function AgentDraftReview({ instructionId = null, onClose, onChanged }) {
               <DonorLink id={it.donorId}>{it.who}</DonorLink>
             </div>
             {it.subject && <div style={{ fontWeight: 700, margin: "10px 0 6px", overflowWrap: "anywhere" }}>{it.subject}</div>}
-            <div data-testid="review-body" style={{ whiteSpace: "pre-wrap", lineHeight: 1.55, fontSize: 15, background: T.bg2, borderRadius: 10, padding: "14px 16px", maxHeight: "45vh", overflowY: "auto", overflowWrap: "anywhere" }}>{it.body}</div>
+            <div data-testid="review-body" style={{ whiteSpace: "pre-wrap", lineHeight: 1.55, fontSize: 15, fontWeight: 300, background: T.bg2, borderRadius: 10, padding: "14px 16px", maxHeight: "45vh", overflowY: "auto", overflowWrap: "anywhere" }}>{it.body}</div>
             {it.sameAs && !state && <SamePerson key={it.id} donorId={it.donorId} sameAs={it.sameAs} />}
             {state && <p style={{ margin: "10px 0 0", color: T.ink3 }}>{state === "approved" ? "Approved." : "Skipped."}</p>}
             {err && <p role="alert" style={{ margin: "10px 0 0", color: T.ink }}>{err}</p>}

@@ -14,7 +14,7 @@ export function StartCard({ name, isReadOnly, onCall, onNote, onGift }) {
     <section data-testid="dp-start-card" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "24px 24px",
       display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
-        <h2 style={{ margin: 0, fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: 22, color: T.ink, lineHeight: 1.2 }}>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 22, color: T.ink, lineHeight: 1.2 }}>
           {name ? `Start ${name}'s story` : "Start their story"}</h2>
         <p style={{ margin: "8px 0 0", fontSize: 13.5, color: "rgba(15,26,18,0.6)", lineHeight: 1.5 }}>
           Calls, notes and gifts show here, newest first, as you log them.</p>

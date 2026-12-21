@@ -20,7 +20,7 @@ import SignatureField from "./SignatureField";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 
 const card = { background: T.white, border: `1px solid ${T.bg2}`, borderRadius: 12, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 };
-const h2 = { fontFamily: "'Playfair Display', Georgia, serif", fontSize: 20, fontWeight: 700, color: T.ink, margin: 0 };
+const h2 = { fontFamily: "var(--font-serif)", fontSize: 20, fontWeight: 700, color: T.ink, margin: 0 };
 const sub = { fontSize: 13, color: T.ink3, lineHeight: 1.5, margin: 0 };
 const input = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
 const primary = { background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };

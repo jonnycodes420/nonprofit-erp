@@ -51,9 +51,9 @@ export function NoRecentMeetingPanel({ officers = [], onSelectDonor, onClose, in
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div>
           <div style={LABEL}>No meeting in 90 days</div>
-          <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 28, color: T.ink, lineHeight: 1.1, marginTop: 4 }}>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 28, color: T.ink, lineHeight: 1.1, marginTop: 4 }}>
             {d && !d.failed ? <Figure value={d.value ?? d.totalRows ?? 0} kind="count" label="No meeting in 90 days" definition={d.sentence} source={{ key: "no-recent-meeting", params }} variant="inline"/> : d ? "?" : "…"}
-            <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: T.ink3 }}> people</span>
+            <span style={{ fontFamily: "var(--font-sans)", fontSize: 14, color: T.ink3 }}> people</span>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -132,9 +132,9 @@ export function WarmNotAskedPanel({ officers = [], onSelectDonor, onClose }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <div>
           <div style={LABEL}>Warm but not asked this year</div>
-          <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 28, color: T.ink, lineHeight: 1.1, marginTop: 4 }}>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 28, color: T.ink, lineHeight: 1.1, marginTop: 4 }}>
             {d && !d.failed ? <Figure value={d.value ?? d.totalRows ?? 0} kind="count" label="Warm but not asked this year" definition={d.sentence} source={{ key: "warm-not-asked", params }} variant="inline"/> : d ? "?" : "…"}
-            <span style={{ fontFamily: "'DM Sans',sans-serif", fontSize: 14, color: T.ink3 }}> people</span>
+            <span style={{ fontFamily: "var(--font-sans)", fontSize: 14, color: T.ink3 }}> people</span>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

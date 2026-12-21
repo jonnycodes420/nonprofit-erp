@@ -10,7 +10,7 @@
 
 const FROM = () => process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
 const esc = s => String(s == null ? "" : s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
-const wrapHtml = lines => `<div style="font-family:Georgia,serif;font-size:15px;color:#0F1A12;line-height:1.7">${lines.join("")}</div>`;
+const wrapHtml = lines => `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7">${lines.join("")}</div>`;
 
 async function send(resend, payload, tag) {
   if (!resend || !process.env.RESEND_API_KEY) return { sent: false, reason: "No mail provider is configured, so nothing was sent." };
@@ -34,7 +34,7 @@ async function signedCopy(resend, { to, snapshot, pdf, orgId, firstName, setupUr
     html: wrapHtml([
       `<p>Hi ${esc(firstName || "there")},</p>`,
       `<p>Thanks for signing. Here's your copy of ${esc(snapshot.orgName)}'s Steward order.</p>`,
-      `<table style="width:100%;max-width:420px;border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">${row("Price", price)}${row("Charged today", "$0.00")}${row("First charge", first)}</table>`,
+      `<table style="width:100%;max-width:420px;border-collapse:collapse;font-family:'Jost',Helvetica,Arial,sans-serif;font-size:14px">${row("Price", price)}${row("Charged today", "$0.00")}${row("First charge", first)}</table>`,
       `<p>You'll get a reminder seven days before ${esc(first)}, with a one-click cancel link if you change your mind.</p>`,
       `<p>Attached: ${esc(snapshot.orderNumber)}-signed.pdf, the order, the signatures and the Customer Agreement it refers to.</p>`,
       setupUrl ? `<p><a href="${esc(setupUrl)}" style="display:inline-block;background:#0D5C3A;color:#FFFFFF;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Continue setup</a></p>` : "",

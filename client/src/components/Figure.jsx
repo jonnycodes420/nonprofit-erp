@@ -164,7 +164,7 @@ export function Figure({ value, kind = "count", label, definition, source, blank
         <span style={{ fontSize: 11, color: T.ink3, fontWeight: 700, paddingRight: 22 }}>{label}</span>
         {/* Sized to the TILE (a container query), never broken across lines: a
             figure split as "$1,575.7 / 5" is a different number. */}
-        <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: "clamp(22px, 14cqi, 34px)", lineHeight: 1.1, color: T.ink, whiteSpace: "nowrap" }}>{text}</span>
+        <span style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(22px, 14cqi, 34px)", lineHeight: 1.1, color: T.ink, whiteSpace: "nowrap" }}>{text}</span>
         {/* A BLANK IS SAID, NOT GUESSED, and it says when it will appear. */}
         {/* The tile says when in a few words; the panel says the whole sentence. */}
         {isBlank && (blankShort || blank) && <span style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>{blankShort || blank}</span>}

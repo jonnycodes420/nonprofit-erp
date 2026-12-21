@@ -94,7 +94,7 @@ function CampaignThermometer({ g, big }) {
     <div style={{ width: "100%" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: big ? 8 : 6, gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-          <span data-testid="campaign-raised" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: big ? 30 : 20, color: T.ink, lineHeight: 1 }}>
+          <span data-testid="campaign-raised" style={{ fontFamily: "var(--font-serif)", fontSize: big ? 30 : 20, color: T.ink, lineHeight: 1 }}>
             <Figure variant="inline" kind="money" value={raised} label={`Raised · ${g.name}`} definition={SENT.raised} source={s.raised} figureKey="campaign-raised" />
           </span>
           <span style={{ fontSize: big ? 14 : 12, color: T.ink3 }}>
@@ -237,7 +237,7 @@ function CampaignCard({ g, allGoals, editBtn, onOpenCampaign, isReadOnly, pageBr
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{name(g, g.name)}</div>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{name(g, g.name)}</div>
             <CategoryBadge g={g} />
           </div>
           <div style={{ fontSize: 11, color: T.ink3, marginTop: 3 }}>
@@ -309,7 +309,7 @@ function CampaignPage({ g, id, allGoals, editBtn, isReadOnly, onBack, onOpenCamp
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <h2 data-testid="campaign-page-title" style={{ margin: 0, fontFamily: "'DM Serif Display',serif", fontWeight: 400, fontSize: 28, color: T.ink, lineHeight: 1.15 }}>{g.name}</h2>
+            <h2 data-testid="campaign-page-title" style={{ margin: 0, fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 28, color: T.ink, lineHeight: 1.15 }}>{g.name}</h2>
             <CategoryBadge g={g} />
           </div>
           <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>

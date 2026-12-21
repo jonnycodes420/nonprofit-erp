@@ -19,7 +19,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
           <div style={{fontSize:36,marginBottom:12,color:hasBatchErrors?T.terracotta:(result.summaryHealth&&!result.summaryHealth.greenEarned)?T.gold600:T.ink}}>
             {hasBatchErrors?"✕":(result.summaryHealth&&!result.summaryHealth.greenEarned)?"◑":"✓"}
           </div>
-          <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:22,fontWeight:400,color:T.ink,marginBottom:12,letterSpacing:"-0.01em"}}>
+          <div style={{fontFamily:"var(--font-serif)",fontSize:22,fontWeight:400,color:T.ink,marginBottom:12,letterSpacing:"-0.01em"}}>
             {hasBatchErrors ? "Import finished with errors." : (result.summaryHealth&&!result.summaryHealth.greenEarned) ? "Imported, with gaps you should read." : "Import complete."}
           </div>
           {result.working&&!result.readout&&(

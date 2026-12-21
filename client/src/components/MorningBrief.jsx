@@ -17,12 +17,12 @@ import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 export const DARK_BRASS = T.gold700;      // the artboards' #8A6D1F
 export const LABEL = { fontSize: 12, color: T.ink3 };
-export const SERIF = "'DM Serif Display',Georgia,serif";
+export const SERIF = "var(--font-serif)";
 export const btnPrimary = { padding: "12px 18px", minHeight: 44, border: 0, borderRadius: 10, background: T.greenDk, color: T.white,
-  font: "600 15px 'DM Sans',sans-serif", cursor: "pointer" };
+  font: "600 15px var(--font-sans)", cursor: "pointer" };
 export const btnOutline = { padding: "12px 18px", minHeight: 44, border: "1.5px solid " + T.ink, borderRadius: 10, background: T.white, color: T.ink,
-  font: "600 15px 'DM Sans',sans-serif", cursor: "pointer" };
-export const input = { font: "16px 'DM Sans',sans-serif", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12,
+  font: "600 15px var(--font-sans)", cursor: "pointer" };
+export const input = { font: "16px var(--font-sans)", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12,
   minHeight: 44, boxSizing: "border-box", width: "100%", background: T.white };
 export const MEAL_WORDS = ["coffee", "lunch", "breakfast", "dinner", "tea", "drinks", "call", "visit", "tour"];
 const AfterMeetingForm = lazy(() => retryImport(() => import("./MeetingPanels")).then(m => ({ default: m.AfterMeetingForm })));
@@ -134,7 +134,7 @@ export function MorningBrief({ userName, onOpenPerson, compact = false, skipMeet
             {b?.unthanked && <div><span style={{ opacity: 0.6 }}>Owe {first}</span> a thank-you for the {relDay(b.unthanked.date)} gift</div>}
           </div>
           {lead.people?.[0] && onOpenPerson && <button type="button" onClick={() => onOpenPerson(lead.people[0].id)}
-            style={{ marginTop: 4, padding: 14, minHeight: 48, border: 0, borderRadius: 12, background: T.inkInverse, color: T.ink, font: "600 15px 'DM Sans',sans-serif", cursor: "pointer" }}>Open {first}'s full profile</button>}
+            style={{ marginTop: 4, padding: 14, minHeight: 48, border: 0, borderRadius: 12, background: T.inkInverse, color: T.ink, font: "600 15px var(--font-sans)", cursor: "pointer" }}>Open {first}'s full profile</button>}
         </section>
       )}
       {rest.length > 0 && (

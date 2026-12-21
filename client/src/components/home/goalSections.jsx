@@ -24,13 +24,13 @@ export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fu
                   )}
                 </div>
                 <div style={{display:"flex",alignItems:"baseline",gap:10,marginBottom:8}}>
-                  <div style={{fontSize:44,fontWeight:400,fontFamily:"'DM Serif Display',Georgia,serif",color:T.gold700,lineHeight:1}}>{rawPct}%</div>
+                  <div style={{fontSize:44,fontWeight:400,fontFamily:"var(--font-serif)",color:T.gold700,lineHeight:1}}>{rawPct}%</div>
                   <div style={{fontSize:13,fontWeight:600,color:rawPct>100?T.gold700:T.ink3}}>{goalHeadSub(rawPct,overAmt)}</div>
                 </div>
                 <div style={{background:T.bg2,borderRadius:99,height:9,overflow:"hidden",marginBottom:8}}>
                   <div style={{height:"100%",width:`${pct}%`,background:T.gold500,borderRadius:99,transition:"width 0.6s ease"}}/>
                 </div>
-                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.gold700,fontFamily:"'DM Serif Display',serif",fontWeight:400}}>{fmtFull(raised)}</strong> of {fmtFull(goalAmt)}{many?` · ${fgRollup.activeGoalCount} active goals`:""}</div>
+                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.gold700,fontFamily:"var(--font-serif)",fontWeight:400}}>{fmtFull(raised)}</strong> of {fmtFull(goalAmt)}{many?` · ${fgRollup.activeGoalCount} active goals`:""}</div>
               </div>
               {/* RIGHT — real supporting stats. Pace + the FY comparison are kept;
                   this-week giving + money at risk are the two live
@@ -66,13 +66,13 @@ export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fu
                 </div>
 
                 <div style={{display:"flex",alignItems:"baseline",gap:10,marginBottom:8}}>
-                  <div style={{fontSize:44,fontWeight:400,fontFamily:"'DM Serif Display',Georgia,serif",color:T.gold700,lineHeight:1}}>{goal.rawPercent??goal.percent}%</div>
+                  <div style={{fontSize:44,fontWeight:400,fontFamily:"var(--font-serif)",color:T.gold700,lineHeight:1}}>{goal.rawPercent??goal.percent}%</div>
                   <div style={{fontSize:13,fontWeight:600,color:(goal.rawPercent??goal.percent)>100?T.gold700:T.ink3}}>{goalHeadSub(goal.rawPercent??goal.percent,goal.over||0)}</div>
                 </div>
                 <div style={{background:T.bg2,borderRadius:99,height:9,overflow:"hidden",marginBottom:8}}>
                   <div style={{height:"100%",width:`${goal.percent}%`,background:T.gold500,borderRadius:99,transition:"width 0.6s ease"}}/>
                 </div>
-                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.gold700,fontFamily:"'DM Serif Display',serif",fontWeight:400}}>{fmtFull(goal.currentAmount)}</strong> of {fmtFull(goal.goalAmount)} <span data-testid="goal-period">· {periodWords(goal.periodStart,goal.periodEnd)}</span></div>
+                <div style={{fontSize:13,color:T.ink3}}><strong style={{fontSize:15,color:T.gold700,fontFamily:"var(--font-serif)",fontWeight:400}}>{fmtFull(goal.currentAmount)}</strong> of {fmtFull(goal.goalAmount)} <span data-testid="goal-period">· {periodWords(goal.periodStart,goal.periodEnd)}</span></div>
                 {/* RECONCILE-1: what this goal is measured against. When Steward
                     has no gifts for last year, the old report she chose stands
                     in, and says so. */}
@@ -202,7 +202,7 @@ export function myPortfolioSection({ StatIcon, hoveredStat, myStats, onNavigate,
                       <StatIcon name={m.icon} color={m.warn?T.terracotta:T.greenDk}/>
                       <span style={{fontSize:9,fontWeight:700,color:m.warn?T.terracotta:T.greenDk}}>{m.label}</span>
                     </div>
-                    <div style={{fontSize:20,fontWeight:800,color:m.warn?T.terracotta:T.ink,fontFamily:"'DM Serif Display',serif",lineHeight:1}}>{m.value}</div>
+                    <div style={{fontSize:20,fontWeight:800,color:m.warn?T.terracotta:T.ink,fontFamily:"var(--font-serif)",lineHeight:1}}>{m.value}</div>
                     <div style={{fontSize:10,color:T.ink3,marginTop:2}}>{m.unit}</div>
                   </div>
                 ))}

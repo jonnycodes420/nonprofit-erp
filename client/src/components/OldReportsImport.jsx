@@ -145,7 +145,7 @@ export default function OldReportsImport({ onClose, onDone }) {
   return (
     <Modal onClose={onClose} width={820} ariaLabel="Import old reports" padding="0">
       <div data-testid="old-reports-wizard" style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 24px", maxHeight: "86vh", overflowY: "auto", boxSizing: "border-box" }}>
-        <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 22, color: T.ink }}>Import old reports</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink }}>Import old reports</div>
         <div style={{ fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>Bring your reports from the system you used before, so your history does not start the day you switched. Every file is kept exactly as it is. Steward reads the numbers only where you ask it to, and keeps them beside your own, never inside them.</div>
 
         {result ? (

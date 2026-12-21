@@ -330,7 +330,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
   };
 
   const groupHead=(text)=>(
-    <h3 style={{fontSize:13,fontWeight:700,color:T.ink,margin:"22px 0 10px"}}>{text}</h3>
+    <h3 style={{fontSize:13,fontFamily:"var(--font-sans)",fontWeight:700,color:T.ink,margin:"22px 0 10px"}}>{text}</h3>
   );
   const grid={display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(230px,1fr))",gap:14};
   const quietBtn={font:"inherit",fontSize:12.5,padding:"6px 11px",borderRadius:8,cursor:"pointer",

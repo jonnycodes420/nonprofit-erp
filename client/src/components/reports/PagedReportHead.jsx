@@ -20,11 +20,11 @@ export function PagedReportHead({ out, onRange, onPage }) {
     <div data-testid="paged-report-head" style={{ marginBottom: 12 }}>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 6 }}>
         {f.count && <div><div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>Gifts waiting</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }} data-testid="paged-count"><Figure variant="inline" kind="count" value={f.count.value} label="Gifts waiting to be thanked" definition={f.count.definition} source={f.count.source} /></div></div>}
+          <div style={{ fontSize: 20, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink }} data-testid="paged-count"><Figure variant="inline" kind="count" value={f.count.value} label="Gifts waiting to be thanked" definition={f.count.definition} source={f.count.source} /></div></div>}
         {f.total && <div><div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>Their total</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }} data-testid="paged-total"><Figure variant="inline" kind="money" value={f.total.value} label="Waiting to be thanked, total" definition={f.total.definition} source={f.total.source} /></div></div>}
+          <div style={{ fontSize: 20, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink }} data-testid="paged-total"><Figure variant="inline" kind="money" value={f.total.value} label="Waiting to be thanked, total" definition={f.total.definition} source={f.total.source} /></div></div>}
         {f.older && f.older.value > 0 && <div data-testid="paged-older"><div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>Older than the window</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: T.ink3 }}><Figure variant="inline" kind="count" value={f.older.value} label="Older than the window, not yet thanked" definition={f.older.definition} source={f.older.source} /></div></div>}
+          <div style={{ fontSize: 20, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink3 }}><Figure variant="inline" kind="count" value={f.older.value} label="Older than the window, not yet thanked" definition={f.older.definition} source={f.older.source} /></div></div>}
       </div>
       {out.summary && <div style={{ fontSize: 13, color: T.ink2, marginBottom: 8 }}>{out.summary}</div>}
       {out.olderWords && <div data-testid="paged-older-words" style={{ fontSize: 12, color: T.ink3, marginBottom: 8 }}>{out.olderWords}</div>}

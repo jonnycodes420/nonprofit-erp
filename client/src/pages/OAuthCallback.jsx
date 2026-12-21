@@ -143,7 +143,7 @@ export default function OAuthCallback() {
                       color: PAL.ink3, marginBottom: 10 }}>
           {state.phase === "done" ? "Connecting" : state.phase === "choose" ? "One more thing" : state.phase === "working" ? "Connecting" : "Not connected"}
         </div>
-        <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 24, color: PAL.ink, marginBottom: 10 }}>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: PAL.ink, marginBottom: 10 }}>
           {state.phase === "done" ? "Connected."
             : state.phase === "choose" ? "Which organization?"
             : state.phase === "working" ? "One moment." : "Nothing was connected."}

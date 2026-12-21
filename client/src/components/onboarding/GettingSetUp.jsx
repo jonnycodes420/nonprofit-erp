@@ -10,7 +10,7 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 
 const LogConversationModal = lazy(() => import("../LogConversation").then(m => ({ default: m.LogConversationModal })));
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 // "$250" for whole dollars, "$4,506.60" otherwise (never "$4,506.6").

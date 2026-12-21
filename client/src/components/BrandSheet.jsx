@@ -49,7 +49,7 @@ function BrandSheet({ field, onChanged, onClose }) {
   };
   const changed = d => { setData(d); if (onChanged) onChanged(d); };
   return (
-    <Modal title="Brand" subtitle="What you change here changes on every page and email." width={820} onClose={onClose} dialogStyle={{ fontFamily: "'DM Sans',Helvetica,Arial,sans-serif" }}
+    <Modal title="Brand" subtitle="What you change here changes on every page and email." width={820} onClose={onClose} dialogStyle={{ fontFamily: "var(--font-sans)" }}
       footer={<div style={{ display: "flex", justifyContent: "flex-end" }}><button type="button" data-testid="brand-sheet-back" onClick={onClose}
         style={{ border: "none", background: T.greenDk, color: T.white, borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Back to the editor</button></div>}>
       <div data-testid="brand-sheet">

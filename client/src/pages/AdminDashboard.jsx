@@ -219,7 +219,7 @@ function RowsDrawer({ title, sentence, rows, onClose }) {
               <div style={{ fontSize: 13, fontWeight: 600, color: A.ink }}>{r.name}</div>
               <div style={{ fontSize: 11, color: A.muted }}>{r.id} · {r.kind_label} · {r.subscription_status || "no status"}{r.reason ? ` · ${r.reason}` : ""}</div>
             </div>
-            <div style={{ fontSize: 13, fontFamily: "'JetBrains Mono','SF Mono',monospace", color: r.monthly_revenue_cents ? A.green : A.muted }}>{fmt$((r.monthly_revenue_cents || 0) / 100)}</div>
+            <div style={{ fontSize: 13, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums", color: r.monthly_revenue_cents ? A.green : A.muted }}>{fmt$((r.monthly_revenue_cents || 0) / 100)}</div>
           </div>
         ))}
       </div>
@@ -291,7 +291,7 @@ function FailedJobs() {
                 <td style={{ padding: "12px 20px", fontSize: 13, color: A.ink, fontWeight: 600 }}>{/^handler:/.test(j.name) ? `What follows a change: ${j.name.slice(8)}` : j.name}</td>
                 <td style={{ padding: "12px 20px", fontSize: 13, color: A.secondary }}>{j.org_name || j.org_id || "Every org"}</td>
                 <td style={{ padding: "12px 20px", fontSize: 12, color: A.secondary, maxWidth: 420 }}>{j.last_error}</td>
-                <td style={{ padding: "12px 20px", fontSize: 12, color: A.muted, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{fmtDate(j.failed_at)}</td>
+                <td style={{ padding: "12px 20px", fontSize: 12, color: A.muted, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{fmtDate(j.failed_at)}</td>
                 <td style={{ padding: "12px 20px" }}>
                   <button type="button" disabled={busy === j.id} onClick={() => retry(j.id)}
                     style={{ background: A.green, color: "#fff", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
@@ -375,7 +375,7 @@ function Overview({ metrics, orgs }) {
                   <PlanBadge plan={g.plan} />
                   <span style={{ fontSize: 12, color: A.secondary }}>{countLabel(g.count, "org")}</span>
                 </div>
-                <span style={{ fontSize: 13, fontWeight: 600, color: A.ink, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{fmt$(g.revenue)}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: A.ink, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{fmt$(g.revenue)}</span>
               </div>
               <div style={{ height: 6, background: A.borderSub, borderRadius: 99, overflow: "hidden" }}>
                 <div style={{ height: "100%", width: `${(g.revenue / maxRev) * 100}%`, background: PLAN_COLOR[g.plan] || A.green, borderRadius: 99, transition: "width 0.5s ease" }} />
@@ -383,7 +383,7 @@ function Overview({ metrics, orgs }) {
             </div>
           ))}
           <div style={{ borderTop: `1px solid ${A.borderSub}`, marginTop: 4, paddingTop: 16, textAlign: "center" }}>
-            <div role="button" tabIndex={0} onClick={opener("conversion", "Trial to paid")} style={{ cursor: "pointer", fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", color: A.green, fontFamily: "'DM Serif Display',Georgia,serif" }}>
+            <div role="button" tabIndex={0} onClick={opener("conversion", "Trial to paid")} style={{ cursor: "pointer", fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", color: A.green, fontFamily: "var(--font-serif)" }}>
               {metrics.trial_conversion_rate}%
             </div>
             <div style={{ fontSize: 11, color: A.muted, marginTop: 4, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>Trial conversion rate</div>
@@ -396,17 +396,17 @@ function Overview({ metrics, orgs }) {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, marginBottom: 24 }}>
             <div style={{ paddingRight: 20, borderRight: `1px solid ${A.borderSub}` }}>
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: A.muted, marginBottom: 6 }}>This month</div>
-              <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-0.03em", color: A.green, fontFamily: "'DM Serif Display',Georgia,serif", lineHeight: 1 }}>{metrics.new_orgs_this_month}</div>
+              <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-0.03em", color: A.green, fontFamily: "var(--font-serif)", lineHeight: 1 }}>{metrics.new_orgs_this_month}</div>
             </div>
             <div style={{ paddingLeft: 20 }}>
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase", color: A.muted, marginBottom: 6 }}>Last month</div>
-              <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-0.03em", color: A.ink, fontFamily: "'DM Serif Display',Georgia,serif", lineHeight: 1 }}>{metrics.new_orgs_last_month}</div>
+              <div style={{ fontSize: 40, fontWeight: 700, letterSpacing: "-0.03em", color: A.ink, fontFamily: "var(--font-serif)", lineHeight: 1 }}>{metrics.new_orgs_last_month}</div>
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {[["Counted orgs", metrics.counted_orgs], ["Total donors", metrics.total_donors?.toLocaleString()], ["Total grants", metrics.total_grants?.toLocaleString()], ["Total interactions", metrics.total_interactions?.toLocaleString()]].map(([k, v]) => (
               <div key={k} style={{ background: A.surface, borderRadius: 8, padding: "12px 14px" }}>
-                <div style={{ fontSize: 18, fontWeight: 700, color: A.ink, fontFamily: "'JetBrains Mono','SF Mono',monospace", marginBottom: 2 }}>{v}</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: A.ink, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums", marginBottom: 2 }}>{v}</div>
                 <div style={{ fontSize: 11, color: A.muted, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>{k}</div>
               </div>
             ))}
@@ -433,8 +433,8 @@ function Overview({ metrics, orgs }) {
                 <td style={{ padding: "14px 20px", fontSize: 13, color: A.ink, fontWeight: 600 }}>{o.name}</td>
                 <td style={{ padding: "14px 20px" }}><PlanBadge plan={o.plan} /></td>
                 <td style={{ padding: "14px 20px" }}><OrgStatus org={o} /></td>
-                <td style={{ padding: "14px 20px", fontSize: 13, color: A.secondary, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.donor_count}</td>
-                <td style={{ padding: "14px 20px", fontSize: 12, color: A.muted, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{fmtDate(o.created_at)}</td>
+                <td style={{ padding: "14px 20px", fontSize: 13, color: A.secondary, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.donor_count}</td>
+                <td style={{ padding: "14px 20px", fontSize: 12, color: A.muted, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{fmtDate(o.created_at)}</td>
               </tr>
             ))}
           </tbody>
@@ -683,7 +683,7 @@ function OrgPanel({ org, onClose, onRefresh }) {
   const INP = {
     background: A.surface, border: `1px solid ${A.border}`, borderRadius: 8,
     padding: "8px 12px", color: A.ink, fontSize: 13, outline: "none",
-    fontFamily: "'DM Sans',system-ui,sans-serif", transition: "border-color 0.15s ease",
+    fontFamily: "var(--font-sans)", transition: "border-color 0.15s ease",
   };
   const PSH = { fontSize: 10, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: A.muted, marginBottom: 12, paddingTop: 16, paddingBottom: 10, borderTop: `1px solid ${A.borderSub}` };
   const PBTN = {
@@ -741,7 +741,7 @@ function OrgPanel({ org, onClose, onRefresh }) {
               ["Sequences", detail?.sequence_count ?? "Not set"], ["Enrollments", detail?.enrollment_count ?? "Not set"], ["MRR", fmt$(org.monthly_revenue)]].map(([k, v]) => (
               <div key={k} style={{ background: A.card, border: `1px solid ${A.border}`, borderRadius: 8, padding: "12px 14px" }}>
                 <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: A.muted, marginBottom: 4 }}>{k}</div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: A.green, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{v}</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: A.green, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{v}</div>
               </div>
             ))}
           </div>
@@ -1059,7 +1059,7 @@ function Organizations({ orgs, loading, onRefresh, onCloseOrg }) {
   const INP = {
     background: A.surface, border: `1px solid ${A.border}`, borderRadius: 8,
     padding: "8px 12px", color: A.ink, fontSize: 13, outline: "none",
-    fontFamily: "'DM Sans',system-ui,sans-serif", transition: "border-color 0.15s ease",
+    fontFamily: "var(--font-sans)", transition: "border-color 0.15s ease",
   };
   const ABTN = {
     fontSize: 12, color: A.secondary, border: `1px solid ${A.border}`,
@@ -1118,16 +1118,16 @@ function Organizations({ orgs, loading, onRefresh, onCloseOrg }) {
                 onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
                 <td style={{ padding: "12px 16px" }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: A.ink }}>{o.name}</div>
-                  <div style={{ fontSize: 10, color: A.muted, marginTop: 2, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.id}</div>
+                  <div style={{ fontSize: 10, color: A.muted, marginTop: 2, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.id}</div>
                 </td>
                 <td style={{ padding: "12px 16px" }}><KindBadge org={o} /><DemoLabel org={o} /></td>
                 <td style={{ padding: "12px 16px" }}><PlanBadge plan={o.plan} /></td>
                 <td style={{ padding: "12px 16px" }}><OrgStatus org={o} /></td>
-                <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.donor_count}</td>
-                <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.grant_count}</td>
-                <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.user_count}</td>
+                <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.donor_count}</td>
+                <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.grant_count}</td>
+                <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.user_count}</td>
                 <td style={{ padding: "12px 16px", fontSize: 13, color: A.secondary }}>{daysAgo(o.last_active)}</td>
-                <td style={{ padding: "12px 16px", fontSize: 13, fontWeight: 700, color: o.monthly_revenue > 0 ? A.green : A.muted, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{fmt$(o.monthly_revenue)}</td>
+                <td style={{ padding: "12px 16px", fontSize: 13, fontWeight: 700, color: o.monthly_revenue > 0 ? A.green : A.muted, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{fmt$(o.monthly_revenue)}</td>
                 <td style={{ padding: "12px 16px" }}>
                   <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
                     <button onClick={() => setSelectedOrg(o)} style={{ ...ABTN, color: A.green, borderColor: A.greenChip }}
@@ -1308,8 +1308,8 @@ function Metrics({ metrics, orgs, onRefresh }) {
             {months.filter(m => m.customers != null || m.month <= (t.start?.month || thisMonth)).map(m => (
               <tr key={m.month} style={{ borderTop: `1px solid ${A.borderSub}` }}>
                 <td style={{ padding: "6px 8px", fontSize: 12, color: A.secondary }}>{m.month}</td>
-                <td style={{ padding: "6px 8px", fontSize: 12, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{m.customers ?? "Not yet"}</td>
-                <td style={{ padding: "6px 8px", fontSize: 12, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{m.mrr_cents == null ? "Not yet" : fmt$(m.mrr_cents / 100)}</td>
+                <td style={{ padding: "6px 8px", fontSize: 12, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{m.customers ?? "Not yet"}</td>
+                <td style={{ padding: "6px 8px", fontSize: 12, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{m.mrr_cents == null ? "Not yet" : fmt$(m.mrr_cents / 100)}</td>
                 <td style={{ padding: "6px 8px", fontSize: 12, color: A.muted }}>{m.target ?? "Not set"}</td>
               </tr>
             ))}
@@ -1325,7 +1325,7 @@ function Metrics({ metrics, orgs, onRefresh }) {
             <div key={f.label} style={{ display: "flex", alignItems: "center", gap: 8, flex: i === 0 ? 2 : 1 }}>
               <div role="button" tabIndex={0} onClick={opener(f.key, f.label)}
                 style={{ cursor: "pointer", flex: 1, background: A.card, border: `1px solid ${A.border}`, borderLeft: `4px solid ${f.borderColor}`, borderRadius: 8, padding: "14px 16px" }}>
-                <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: A.ink, fontFamily: "'DM Serif Display',Georgia,serif" }}>{f.count}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", color: A.ink, fontFamily: "var(--font-serif)" }}>{f.count}</div>
                 <div style={{ fontSize: 12, color: A.secondary, marginTop: 4 }}>{f.label}</div>
                 <div style={{ fontSize: 11, color: A.muted, marginTop: 2 }}>{f.pct}%</div>
               </div>
@@ -1353,9 +1353,9 @@ function Metrics({ metrics, orgs, onRefresh }) {
                 onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
                 <td style={{ padding: "12px 20px", fontSize: 13, fontWeight: 600, color: A.ink }}>{o.name}</td>
                 <td style={{ padding: "12px 20px" }}><PlanBadge plan={o.plan} /></td>
-                <td style={{ padding: "12px 20px", fontSize: 13, color: A.secondary, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.donor_count}</td>
-                <td style={{ padding: "12px 20px", fontSize: 13, color: A.secondary, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{o.grant_count}</td>
-                <td style={{ padding: "12px 20px", fontSize: 13, fontWeight: 700, color: o.monthly_revenue > 0 ? A.green : A.muted, fontFamily: "'JetBrains Mono','SF Mono',monospace" }}>{fmt$(o.monthly_revenue)}</td>
+                <td style={{ padding: "12px 20px", fontSize: 13, color: A.secondary, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.donor_count}</td>
+                <td style={{ padding: "12px 20px", fontSize: 13, color: A.secondary, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{o.grant_count}</td>
+                <td style={{ padding: "12px 20px", fontSize: 13, fontWeight: 700, color: o.monthly_revenue > 0 ? A.green : A.muted, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}>{fmt$(o.monthly_revenue)}</td>
               </tr>
             ))}
           </tbody>
@@ -1692,7 +1692,7 @@ function CloseDeal({ target = null, onClearTarget = () => {} }) {
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <input id="cl-link-field" data-testid="cl-link" readOnly value={created.url}
                 onFocus={e => e.target.select()}
-                style={{ ...field, flex: "1 1 340px", minWidth: 260, fontFamily: "'JetBrains Mono',monospace", fontSize: 12.5 }} />
+                style={{ ...field, flex: "1 1 340px", minWidth: 260, fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums", fontSize: 12.5 }} />
               <button data-testid="cl-copy" type="button" onClick={copyLink}
                 style={{ font: "inherit", fontSize: 13, fontWeight: 700, padding: "9px 18px", borderRadius: 8, border: "none", background: A.green, color: A.sidebar, cursor: "pointer" }}>
                 {copied ? "Copied" : "Copy"}
@@ -1913,9 +1913,8 @@ export default function AdminDashboard() {
   const currentPage = NAV.find(n => n.id === page)?.label || "";
 
   return (
-    <div style={{ display: "flex", height: "100vh", background: A.bg, fontFamily: "'DM Sans',system-ui,sans-serif", overflow: "hidden" }}>
+    <div style={{ display: "flex", height: "100vh", background: A.bg, fontFamily: "var(--font-sans)", overflow: "hidden" }}>
       <style>{SCROLLBAR_CSS}</style>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
 
       {/* Sidebar */}
       <div style={{ width: 220, flexShrink: 0, background: A.sidebar, borderRight: `1px solid ${A.border}`, display: "flex", flexDirection: "column" }}>

@@ -9,7 +9,7 @@ import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../../components/shared";
 
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const BTN = off => ({ background: T.green, color: T.white, border: 0, borderRadius: 10, padding: "13px 20px", fontSize: 15.5, fontWeight: 700,
   cursor: off ? "default" : "pointer", opacity: off ? 0.5 : 1, fontFamily: "inherit" });
 const LINK = { background: "none", border: 0, padding: 0, color: T.green, fontWeight: 700, cursor: "pointer", fontSize: 14, fontFamily: "inherit" };
@@ -60,7 +60,7 @@ export function Welcome({ data, onDone }) {
   const skip = async () => { setBusy(true); await apiFetch("/onboard/first-password/skip", { method: "POST", body: "{}" }).catch(() => {}); onDone(); };
   const row = (k, v) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderTop: "1px solid rgba(15,26,18,.1)", fontSize: 14, flexWrap: "wrap" }}><span style={{ color: T.ink3 }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span></div>;
   return (
-    <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 15, lineHeight: 1.55 }} data-testid="first-password-welcome">
+    <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }} data-testid="first-password-welcome">
       <div style={{ background: T.ink, color: T.white, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
       <main style={{ maxWidth: 560, margin: "0 auto", padding: "32px 16px 64px" }}>
         <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 32, margin: "0 0 8px", lineHeight: 1.15 }}>Welcome to Steward{w.firstName ? `, ${w.firstName}` : ""}.</h1>

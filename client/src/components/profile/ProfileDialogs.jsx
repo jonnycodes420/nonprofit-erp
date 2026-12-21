@@ -13,7 +13,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
                   backdrop="rgba(15,26,18,0.5)" blur={false} padding={20}
                   ariaLabel="Group into a household" dialogStyle={{background:T.bg,borderRadius:16,maxHeight:"80vh"}}>
                   <div style={{display:"flex",flexDirection:"column",gap:12}}>
-                    <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:19,color:T.ink}}>Group {donor.name} into a household</div>
+                    <div style={{fontFamily:"var(--font-serif)",fontSize:19,color:T.ink}}>Group {donor.name} into a household</div>
                     <div style={{fontSize:12,color:T.ink3}}>Pick the spouse/partner(s) to combine with. {donor.name} becomes the primary. Hard credit stays with each donor; only the relationship view combines.</div>
                     <input value={hhSearch} onChange={e=>setHhSearch(e.target.value)} placeholder="Search donors…" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:9,padding:"9px 12px",fontSize:13,color:T.ink,outline:"none"}}/>
                     <div style={{overflowY:"auto",display:"flex",flexDirection:"column",gap:4,flex:1}}>

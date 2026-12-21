@@ -30,10 +30,10 @@ const T = {
 
 function Shell({ children }) {
   return (
-    <div style={{ minHeight: "100vh", background: T.cream, display: "flex", flexDirection: "column", fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: T.cream, display: "flex", flexDirection: "column", fontFamily: "var(--font-sans)" }}>
       <nav style={{ padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center" }}>
-          <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: 21, color: T.ink, letterSpacing: "-0.02em" }}>Steward</span>
+          <span style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 21, color: T.ink, letterSpacing: "-0.02em" }}>Steward</span>
         </Link>
         <Link to="/login" style={{ fontSize: 14, color: T.ink2, textDecoration: "none" }}>
           Have an account? <span style={{ color: T.forest, fontWeight: 600 }}>Sign in</span>
@@ -120,7 +120,7 @@ export default function InvitePage() {
     return (
       <Shell>
         <div style={{ marginBottom: 32 }}>
-          <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: "clamp(30px,5vw,40px)", fontWeight: 400, color: T.ink, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px" }}>
+          <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(30px,5vw,40px)", fontWeight: 400, color: T.ink, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 10px" }}>
             Invite{" "}<span style={{ borderBottom: `3px solid ${T.gold}`, paddingBottom: 2 }}>unavailable</span>
           </h1>
           <p style={{ fontSize: 15, color: T.ink3, margin: 0 }}>{errMsg}</p>
@@ -140,7 +140,7 @@ export default function InvitePage() {
       <Shell>
         <div style={{ ...cardStyle, textAlign: "center" }}>
           <div style={{ width: 48, height: 48, background: T.gold100, border: `1px solid ${T.gold}`, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 22, color: T.forest }}>✓</div>
-          <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, fontWeight: 400, color: T.ink, marginBottom: 8 }}>Welcome aboard</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 400, color: T.ink, marginBottom: 8 }}>Welcome aboard</div>
           <div style={{ fontSize: 14, color: T.ink3 }}>Taking you to your workspace…</div>
         </div>
       </Shell>
@@ -150,7 +150,7 @@ export default function InvitePage() {
   return (
     <Shell>
       <div style={{ marginBottom: 32 }}>
-        <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: "clamp(30px,5vw,42px)", fontWeight: 400, color: T.ink, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 12px" }}>
+        <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(30px,5vw,42px)", fontWeight: 400, color: T.ink, lineHeight: 1.15, letterSpacing: "-0.02em", margin: "0 0 12px" }}>
           You're{" "}<span style={{ borderBottom: `3px solid ${T.gold}`, paddingBottom: 2 }}>invited</span>
         </h1>
         <p style={{ fontSize: 15, color: T.ink3, margin: 0 }}>

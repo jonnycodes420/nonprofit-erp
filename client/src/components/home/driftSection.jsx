@@ -140,7 +140,7 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
                         Baker Community Foundation shows $2,500, not the one
                         $25,000 it gave once. */}
                     <div style={{textAlign:"right",whiteSpace:"nowrap",paddingTop:2}}>
-                      <div style={{fontSize:13.5,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.ink}}>{fmtFull(r.usualGift||0)}</div>
+                      <div style={{fontSize:13.5,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:T.ink}}>{fmtFull(r.usualGift||0)}</div>
                       {/* FIX-10 Part A — the headline sums high confidence only,
                           so a medium row may not label its dollars "at risk":
                           that money is not in the number above it. It says

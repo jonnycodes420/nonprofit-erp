@@ -44,7 +44,7 @@ const quiet = {
   padding: "8px 16px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
 };
 const fieldStyle = { padding: "8px 10px", borderRadius: 8, border: `1.5px solid ${T.bg3}`, background: T.white,
-  color: T.ink, fontSize: 13, fontFamily: "'DM Sans',sans-serif", maxWidth: "100%", boxSizing: "border-box" };
+  color: T.ink, fontSize: 13, fontFamily: "var(--font-sans)", maxWidth: "100%", boxSizing: "border-box" };
 
 // SAFE-5 item 3: "This quarter so far" is a period, not a frequency (a schedule still goes monthly or quarterly).
 const packQuery = choice => new URLSearchParams(choice === "quarter_so_far" ? { period: "quarter_so_far" } : { frequency: choice });

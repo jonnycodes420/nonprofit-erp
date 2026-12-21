@@ -181,7 +181,7 @@ function sayRestored(at) {
   el.setAttribute("role", "status");
   el.setAttribute("data-testid", "draft-restored");
   el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483000;background:#0F1A12;color:#FFFFFF;max-width:calc(100vw - 32px);"
-    + "border-radius:10px;padding:10px 14px;font:600 13px 'DM Sans',system-ui,sans-serif;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(15,26,18,.25)";
+    + "border-radius:10px;padding:10px 14px;font:600 13px var(--font-sans,'DM Sans',system-ui,sans-serif);display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(15,26,18,.25)";
   const t = document.createElement("span");
   t.textContent = `Your unsaved changes from ${clock(at)} are back. Save to keep them, or Cancel to let them go.`;
   const x = document.createElement("button");

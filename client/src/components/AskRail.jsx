@@ -71,14 +71,14 @@ export function AskButtons({ scope, isReadOnly, onStepTaken, testid = "ask-butto
     <button key={mode} type="button" className="ask-btn" data-testid={`ask-${mode}`} onClick={() => setOpen({ mode, n: Date.now() })}
       aria-expanded={!!open && open.mode === mode} title={BLURB[mode]}
       style={{ background: T.white, border: "1px solid " + T.greenDk, color: T.greenDk, borderRadius: 999, padding: "6px 16px",
-        fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "'Fraunces', Georgia, serif" }}>{MODES[mode]}</button>
+        fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-sans)" }}>{MODES[mode]}</button>
   );
   const btn = mode => compact ? pill(mode) : (
     <button key={mode} type="button" className="ask-btn" data-testid={`ask-${mode}`} onClick={() => setOpen({ mode, n: Date.now() })}
       aria-expanded={!!open && open.mode === mode}
       style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, minWidth: 0, flex: "1 1 180px", maxWidth: 300,
         background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "10px 16px", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
-      <span style={{ fontSize: 17, fontWeight: 700, color: T.greenDk, fontFamily: "'Fraunces', Georgia, serif" }}>{MODES[mode]}</span>
+      <span style={{ fontSize: 17, fontWeight: 700, color: T.greenDk, fontFamily: "var(--font-serif)" }}>{MODES[mode]}</span>
       <span style={{ fontSize: 12.5, color: T.ink3 }}>{donor ? (mode === "why" ? `Why ${firstOf(donor.name)}'s giving moved` : `What to do next with ${firstOf(donor.name)}`) : BLURB[mode]}</span>
     </button>
   );
@@ -135,7 +135,7 @@ export function AskHero({ isReadOnly, onStepTaken, agent, day, lead, doors: show
       onClick={() => said && said[mode] ? ask(said[mode].question) : setOpen({ mode, n: Date.now() })}
       aria-expanded={!!open && open.mode === mode}>
       <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, textAlign: "left" }}>
-        <span style={{ fontFamily: "'DM Serif Display', Georgia, serif", fontSize: 22, lineHeight: 1.1, color: T.greenDk }}>{MODES[mode]}</span>
+        <span style={{ fontFamily: "var(--font-serif)", fontSize: 22, lineHeight: 1.1, color: T.greenDk }}>{MODES[mode]}</span>
         <span style={{ fontSize: 13, color: said && said[mode] ? T.ink : T.ink3, lineHeight: 1.35 }}>{said && said[mode] ? said[mode].line : DOORS[mode]}</span>
       </span>
       <span aria-hidden="true" style={{ fontSize: 22, color: T.greenDk, lineHeight: 1 }}>›</span>

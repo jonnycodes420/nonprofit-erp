@@ -55,7 +55,7 @@ export function PortfolioCard({ onNavigate, openProfile }) {
         <div style={eyebrow}>Your portfolio</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <button type="button" data-testid="portfolio-people" title={S.people} onClick={() => go("donors")}
-            style={{ ...link, fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, lineHeight: 1.1 }}>{plural(p.people, "person", "people")}</button>
+            style={{ ...link, fontFamily: "var(--font-serif)", fontSize: 26, lineHeight: 1.1 }}>{plural(p.people, "person", "people")}</button>
           {p.inHouseholds > 0 && <div data-testid="portfolio-households" title={S.inHouseholds} style={{ fontSize: 12.5, color: T.ink3 }}>{`and ${plural(p.inHouseholds, "person", "people")} in their households`}</div>}
           <div data-testid="portfolio-given" title={S.given} style={{ fontSize: 13.5, color: T.ink2 }}>
             <span style={{ color: T.ink, fontWeight: 700 }}>{dollars(p.givenCents)}</span> given this fiscal year</div>

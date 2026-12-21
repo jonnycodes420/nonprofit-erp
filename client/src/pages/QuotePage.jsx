@@ -61,7 +61,7 @@ export default function QuotePage() {
   const card = async () => { const b = await post("/card"); if (b && b.url) window.location.assign(b.url); };
   const openOrder = async () => { const b = await post("/order"); if (b && b.path) window.location.assign(b.path); };
 
-  return <main style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "'DM Sans',system-ui,sans-serif", padding: "40px 16px", boxSizing: "border-box" }} data-quote-page="1">
+  return <main style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "var(--font-sans)", padding: "40px 16px", boxSizing: "border-box" }} data-quote-page="1">
     <div style={{ maxWidth: 680, margin: "0 auto" }}>
       <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.3, marginBottom: 18 }}>Steward</div>
       <section style={{ background: WHITE, borderRadius: 14, padding: "22px 22px 26px", border: `1px solid ${INK}14` }}>
@@ -81,7 +81,7 @@ export default function QuotePage() {
           : q.orderReady ? <div data-quote-order-ready="1">
             <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Your Steward order for {q.orgName}</h1>
             <p style={{ fontSize: 15, lineHeight: 1.5, margin: "0 0 6px" }}><b>{usd(q.priceCents)} a month</b>{q.listCents > q.priceCents ? ` (list ${usd(q.listCents)})` : ""}, billing starts <b>{q.startWords}</b>{q.setupFeeCents ? `, setup fee ${usd(q.setupFeeCents)} with the first charge` : ""}.</p>
-            <p style={{ fontSize: 15, lineHeight: 1.5, margin: 0 }}>{q.orderSays}</p>
+            <p style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.5, margin: 0 }}>{q.orderSays}</p>
             <button type="button" style={go} disabled={busy} onClick={openOrder} data-quote-open-order="1">{busy ? "Opening…" : "Open your order"}</button>
             {err ? <p style={{ fontSize: 14, background: `${BRASS}33`, padding: "8px 10px", borderRadius: 8, marginTop: 12 }} data-quote-err="1">{err}</p> : null}
           </div>

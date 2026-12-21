@@ -17,7 +17,7 @@ export default function UpgradeModal({ open, onClose, reason, current, limit, pl
       padding="36px 32px" dialogStyle={{ background:T.bg,borderRadius:20,border:"1px solid "+T.bg3 }}
       ariaLabel="Upgrade your plan">
       <div>
-        <div style={{ fontSize:26,fontWeight:400,color:T.ink,fontFamily:"'DM Serif Display',Georgia,serif",letterSpacing:"-0.02em",marginBottom:12,lineHeight:1.2 }}>
+        <div style={{ fontSize:26,fontWeight:400,color:T.ink,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em",marginBottom:12,lineHeight:1.2 }}>
           {isSeat ? "Your team is growing." : "You're building real momentum."}
         </div>
         <div style={{ fontSize:14,color:T.ink3,lineHeight:1.65,marginBottom:8 }}>

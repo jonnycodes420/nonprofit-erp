@@ -325,7 +325,7 @@ export function GroupPage({ groupId, onBack, onOpenPerson, isReadOnly, onNavigat
     <FigureContext.Provider value={{ openPerson: onOpenPerson || null }}>
       <div data-testid="group-page">
         {onBack && <button type="button" style={{ ...quiet, marginBottom: 12 }} onClick={onBack}>All groups</button>}
-        <h2 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: 26, margin: "0 0 4px", color: T.ink }}>
+        <h2 style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 26, margin: "0 0 4px", color: T.ink }}>
           {g.name}{g.kind === "dynamic" && <LightningMark size={16} />}
         </h2>
         {g.description && <p style={{ fontSize: 14, color: T.ink2, margin: "0 0 4px" }}>{g.description}</p>}
@@ -458,7 +458,7 @@ export default function GroupsPage({ isReadOnly, onNavigate, initialGroupId }) {
             title row and opens only from its button; while the list loads the
             page says so, so it never reads as an empty New group page. */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", margin: "0 0 6px" }}>
-          <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: 32, margin: 0, color: T.ink }}>Groups</h1>
+          <h1 style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 32, margin: 0, color: T.ink }}>Groups</h1>
           {!isReadOnly && !making && <button type="button" data-testid="groups-new" style={primary} onClick={() => setMaking(true)}>New group</button>}
         </div>
         <p style={{ fontSize: 14, color: T.ink3, lineHeight: 1.6, margin: "0 0 16px", maxWidth: 680 }}>
@@ -479,7 +479,7 @@ export default function GroupsPage({ isReadOnly, onNavigate, initialGroupId }) {
         )}
         {list && fromAtlas.length > 0 && (
           <section data-testid="groups-from-atlas" style={{ marginTop: 24 }}>
-            <h2 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontWeight: 400, fontSize: 22, margin: "0 0 4px", color: T.ink }}>From Atlas</h2>
+            <h2 style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 22, margin: "0 0 4px", color: T.ink }}>From Atlas</h2>
             <p style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6, margin: "0 0 12px", maxWidth: 680 }}>
               The lists Atlas made when you pressed Open list. Each goes 30 days after it was made unless you rename it, keep it, or use it in a campaign. The people stay either way.
             </p>

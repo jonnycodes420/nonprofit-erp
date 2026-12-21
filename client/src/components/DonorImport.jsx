@@ -78,7 +78,7 @@ export function DonorImport(props) {
     <Modal className="commit-screen" onClose={props.onClose} width={520} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
       padding={28} ariaLabel="Sample data is loaded" dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div data-testid="import-clear-sample">
-        <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:22,color:T.ink,marginBottom:8}}>Sample data is loaded</div>
+        <div style={{fontFamily:"var(--font-serif)",fontSize:22,color:T.ink,marginBottom:8}}>Sample data is loaded</div>
         <div style={{fontSize:14,color:T.ink2,lineHeight:1.6,marginBottom:18}}>
           {count.toLocaleString()} sample donor{count===1?" is":"s are"} in your workspace. Importing your real file clears them first, with
           their gifts and conversations, so nothing invented ends up in your totals. Your file is not touched.

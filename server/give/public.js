@@ -56,7 +56,7 @@ app.post("/invitation-request", invitationLimiter, wrap(async (req, res) => {
         to: founderEmail,
         replyTo: e,   // BUILD-88c C.1 — the SDK ignores `reply_to`; see donorSendOpts
         subject: `Invitation request · ${org}`,
-        html: `<div style="font-family:Georgia,serif;line-height:1.7;color:#0f1a12">
+        html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;line-height:1.7;color:#0f1a12">
           <p><strong>${esc(n)}</strong> (${esc(e)})<br/>${esc(org)}${role ? " · " + esc(clean(role, 120)) : ""}</p>
           <p>Donor database: ${esc(clean(donorBand, 40) || "not answered")}</p>
           <p>Hardest part of keeping donors: ${esc(clean(hardestPart, 2000) || "Not set")}</p>
