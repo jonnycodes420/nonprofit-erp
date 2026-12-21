@@ -156,9 +156,11 @@ async function workbookRoles(sheets) {
     // a file of people alone keeps reading the amount as one gift a person, and says so
     const alone = await api("POST", "/sheet-import/understand", tok, { fileName: "donors-only.csv", sheets: [sheets[0]], useModel: false, today: TODAY });
     ok("§2 a people-only file with an amount column keeps today's behaviour, and says so",
-      alone.status === 200 && alone.body.counts.gifts === 60 && alone.body.peopleSheetGifts
+      // FIX-76 item 3: the preview says what the commit does. These 60 were imported just above, so they are already
+      // here: 0 to add and 60 named apart (main counted them as 60 to add, and its commit then skipped them).
+      alone.status === 200 && alone.body.counts.gifts + (alone.body.counts.giftsAlreadyHere || 0) === 60 && alone.body.counts.giftsAlreadyHere === 60 && alone.body.peopleSheetGifts
         && alone.body.peopleSheetGifts.sentence === "There is no gift sheet in this file, so the Last Gift Amount column is read as one gift for each person.",
-      { gifts: alone.body.counts && alone.body.counts.gifts, said: alone.body.peopleSheetGifts });
+      { gifts: alone.body.counts && alone.body.counts.gifts, here: alone.body.counts && alone.body.counts.giftsAlreadyHere, said: alone.body.peopleSheetGifts });
   }
 
   // ── §3 the workbook screen says who is already in Steward, and adds nobody twice
