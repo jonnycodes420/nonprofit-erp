@@ -1461,9 +1461,7 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
   // FIX-71: a big import or undo that ended says so here (server/core/bigJobs.js), in its place by time (not to someone who sees only their own people: imports are closed to them)
   const jobs = require("../server/auth/portfolio").isScoped(req.user) ? [] : await require("../server/core/bigJobs").bellLines(query, orgId).catch(e => { console.error("[atlas/activity] jobs:", e.message); return []; });
-  // FIX-77 item 4: the money notices (a big gift, a refund, a declined monthly card, an import done or undone), each switched by this person
-  const money = await require("../server/core/bell").bellNotices(query, req.user, { jobs }).catch(e => { console.error("[atlas/activity] bell:", e.message); return []; });
-  const told = [...jobs, ...money];
+  const told = [...jobs, ...await require("../server/core/bell").bellNotices(query, req.user, { jobs }).catch(e => { console.error("[atlas/activity] bell:", e.message); return []; })];   // FIX-77 item 4: money notices, each switched by this person
   const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(told.length ? [...told, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
   res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length, items,
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
