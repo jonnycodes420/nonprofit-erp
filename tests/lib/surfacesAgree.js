@@ -52,6 +52,7 @@
 //             Last contact, against tests/lib/countsKey.js; volunteers card =
 //             roster = list, an audience's number = the builder's, SYBUNT
 //             starter vs report, Re-engage vs Lost, tests/lib/counts1Item3.js),
+//             giftSummary (SPEED-6: each person's stored gift summary = a recount of their gifts),
 //             giftCount (TRUTH-3: each person's counted gifts, hard credit
 //             above $0, against By year), truth4 (TRUTH-4: tests/lib/truth4Pairs.js,
 //             gifts, Top donors, LYBUNT, splits, at risk, people, the volunteer starter),
@@ -368,6 +369,17 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       ["the workbook export (/org/export)", workbook && Array.isArray(workbook.donors) ? workbook.donors.length : undefined],
       ["the export zip's donors.csv", zipDonors ? parseCsv(zipDonors[1]).length : undefined],
     ]);
+  }
+
+  // ── SPEED-6: EACH PERSON'S GIFT SUMMARY IS THEIR GIFTS ─────────────────────
+  // donor_gift_summary (server/money/giftSummary.js) is what the Donors list and its counts read; every stored row that
+  // claims to hold today must equal a recount of that person's gifts, to the cent, or the truth check fails.
+  if (!skip.has("giftSummary")) {
+    const GS = require("../../server/money/giftSummary");
+    const rows = await q(GS.DRIFT_SQL, [orgId]).catch(e => { diffs.push(`gift summary: could not be read (${e.message})`); return []; });
+    const { fix } = GS.diffsOf(rows);
+    for (const [id, ds] of fix.slice(0, 5)) for (const [col, stored, fresh] of ds) diffs.push(`gift summary of ${id}: ${col} is stored as ${stored}, the gifts say ${fresh}`);
+    if (fix.length > 5) diffs.push(`gift summary: ${fix.length - 5} more people's summary differs from their gifts`);
   }
 
   // ── GIFTS AND MONEY ──────────────────────────────────────────────────────

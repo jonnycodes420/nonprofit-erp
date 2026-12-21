@@ -16,6 +16,7 @@ const MAY_SAY = [
   [/^\/settings\/gift-check/, /^lineCents$/, "the line above which a gift is asked about, a setting"],
   [/\/form$/, /^limits\./, "the most a form takes, a setting"],
   [/^\/org\/export|\/export-data$/, /^(transactions|gifts|tables\.(gifts|fin_transactions|events_outbox|person_signals|gift_day_holds|gift_soft_credits))\[/, "the org's own rows, whole; the gift row carries amount_asked_at and the export foots by the counts rule"],
+  [/^\/org\/export/, /^tables\.donor_gift_summary\[\d+\]\.touched$/, "SPEED-6: the id of the transaction that last changed the person's gifts, not money (their money there leaves the gift out)"],
   [/\/history$|^\/audit\/log/, /^/, "what somebody did: they recorded a $9,999,999 gift"],
   [/^\/donors\/[^/]+(\/profile)?$/, /gift_history_head\.notCounted/, "the gifts table's own line for what is not counted"],
   [/^\/gifts\/[^/]+\/refunds/, /^(gift|left)Cents$/, "the gift itself, opened"],

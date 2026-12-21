@@ -103,7 +103,8 @@ const NOT_STATE = new Set(["person_changes", "accounts", "imports", "sheet_impor
   "readout_events", "deleted_records", "org_record_months", "agent_runs", "data_health_runs", "notification_sends", "notification_failures",
   // INSIGHTS-2: the org's stored Insights, rebuilt from the rows on the worker
   "stored_insights", "stored_insights_parts"]);
-const SNAP_SKIP = new Set(["updated_at", "last_scored_at", "score_updated_at", "engagement_updated_at"]);
+// SPEED-6: donor_gift_summary.touched is the id of the last transaction to change the person's gifts, a stamp like updated_at
+const SNAP_SKIP = new Set(["updated_at", "last_scored_at", "score_updated_at", "engagement_updated_at", "touched"]);
 let ORG_TABLES = null;
 async function snapshot(org) {
   ORG_TABLES = ORG_TABLES || (await q(`SELECT table_name AS t FROM information_schema.columns WHERE column_name='org_id' AND table_schema='public' ORDER BY 1`))

@@ -887,6 +887,8 @@ function healthBody() {
     // accounts and had to provision one on the spot. Non-zero = an
     // org-creation path is skipping provisioning — investigate, don't ignore.
     ledger: { chartSelfHeals: ledgerChartSelfHeals },
+    // SPEED-6: the newest nightly gift-summary check; fixed > 0 is a writer that changed gifts and not the summary (a bug).
+    giftSummary: require("../money/giftSummary").healthNow(),
     // BUILD-51: which theme-asset driver is live — s3:true means uploads go to
     // the bucket; s3:false (env unset) means bytes land in Postgres.
     // BUILD-51b: dbFallbackRows counts assets sitting in Postgres WHILE S3 is
