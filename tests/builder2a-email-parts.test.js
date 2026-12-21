@@ -54,7 +54,7 @@ const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward
 // 074b88cae8712a865da68caae7583281a5e5191c82b2b82f497b3d870e5b75d3.
 // FIX-69 item 3 changed three starters on purpose: volunteer_thank_you, impact_report and grant_funder_update
 // lost their [brackets] for finished words (impact_report's quote became a closing line). Main was cc92ec55….
-const STARTERS_ON_MAIN = "ec7aa182b55e8d7437b01f9c7a2d8b33259819be996b42efd3c72bb478da8cb2";
+const STARTERS_ON_MAIN = "5b2944c2b753b702697d36f69a94da30737cf4053f465d859f640802135d8d84";
 
 async function wipe(org) {
   const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);

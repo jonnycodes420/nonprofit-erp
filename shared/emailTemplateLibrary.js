@@ -243,7 +243,7 @@ export const EMAIL_STARTERS = [
         { type: "h2", text: "Where things stand" },
         "Here is a short note on the work your grant supports at {{org_name}}, and where it stands as of this letter.",
         { type: "h2", text: "What comes next" },
-        "We will write again as the next milestone comes, and send the full report when it is due.",
+        "We will write as the next milestone comes, and send the full report when it is due.",
       ),
       { type: "stats", items: [{ value: "", label: "Participants to date" }, { value: "", label: "Of the goal" }] },
       text("I would welcome a conversation any time. Thank you for believing in this work."),
