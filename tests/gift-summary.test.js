@@ -12,6 +12,9 @@
 //            ask the gifts until the row is rolled forward.
 //   §room    the kept Room to give ranks (roomCache.js) equal a fresh whole-org count after each kind of change, and a
 //            skipped stamp (planted) leaves one stale, which the compare catches.
+//   §store   (SPEED-7) a process with nothing kept reads the worker's stored ranks (room_rank_store) and works out only
+//            the people changed since, never the whole org; a row for another day is not read; a planted wrong rank in
+//            the stored row goes red here and in the truth check (surfacesAgree roomStore).
 //   §ready   an org still pending its backfill is not read from the summary, and the backfill makes it ready.
 // Fixture org only, fake people, nothing sends. Run: node tests/gift-summary.test.js (server on $BASE).
 "use strict";
@@ -245,6 +248,53 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     ok("§room PLANTED RED as it must be: with the stamp skipped, the kept rank is not the fresh one", fresh.get(P(10)) === 1 && !kept.has(P(10)), { kept: kept.get(P(10)), fresh: fresh.get(P(10)) });
     RC._forget(ORG);
     await same("after the plant, worked out whole again", k => k.get(P(10)) === 1);
+  }
+
+  // ── §store (SPEED-7): the first look after a start reads the worker's stored ranks, and they are a fresh count ──
+  {
+    const RC = require("../server/wealth/roomCache");
+    const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+    const same = async (label, want) => {
+      const got = new Map(await RC.roomRanks(ORG)), fresh = await RC.freshRanks(ORG);
+      const off = [...new Set([...got.keys(), ...fresh.keys()])].filter(id => got.get(id) !== fresh.get(id));
+      ok(`§store ${label}: the ranks are a fresh count`, off.length === 0 && (!want || want(got)), { off, got: [...got], fresh: [...fresh] });
+    };
+    ok("§store the worker keeps the org's ranks", (await RC.warm(ORG)) === true);
+    const [row] = await q(`SELECT computed_for, people FROM room_rank_store WHERE org_id=$1`, [ORG]);
+    ok("§store the stored row is for the org's today", row && row.computed_for === (await require("../server/wealth/prospect").today(ORG)) && row.people >= 1, row);
+    RC._forget(ORG);   // a web process that has just started
+    let s0 = { ...RC.stats };
+    await same("a started process, nothing changed", k => k.get(P(10)) === 1);
+    ok("§store the first look reads the stored row and works out nobody whole", RC.stats.stored === s0.stored + 1 && RC.stats.full === s0.full && RC.stats.kept === s0.kept + 1, RC.stats);
+    const ck = await RC.check(ORG);
+    ok("§store check() finds nothing off", ck && ck.off.length === 0, ck);
+    // a change after the worker's count: only that person is worked out again
+    await q(`UPDATE gifts SET campaign='Spring' WHERE id='g_s6gs_r2'`);
+    RC._forget(ORG); s0 = { ...RC.stats };
+    await same("a started process after a gift changed", k => !k.has(P(10)));
+    ok("§store only the changed person was worked out again", RC.stats.stored === s0.stored + 1 && RC.stats.partial === s0.partial + 1 && RC.stats.full === s0.full, RC.stats);
+    // a row for another day is never read
+    await q(`UPDATE room_rank_store SET computed_for = to_char(computed_for::date - 1, 'YYYY-MM-DD') WHERE org_id=$1`, [ORG]);
+    RC._forget(ORG); s0 = { ...RC.stats };
+    await same("a stored row for yesterday");
+    ok("§store a row for another day is not read: the whole org is worked out", RC.stats.stored === s0.stored && RC.stats.full === s0.full + 1, RC.stats);
+    ok("§store check() reads no row for another day", (await RC.check(ORG)) === null);
+    // PLANTED: a wrong rank in the stored row (P(11) said to rank 3, the facts say nothing)
+    await RC.warm(ORG);
+    await q(`UPDATE room_rank_store SET ranks = jsonb_set(ranks, ARRAY[$2], '[3, 1]'::jsonb) WHERE org_id=$1`, [ORG, P(11)]);
+    RC._forget(ORG);
+    const planted = new Map(await RC.roomRanks(ORG));
+    const ck2 = await RC.check(ORG);
+    const ta = await assertSurfacesAgree(ORG, { only: ["roomStore"] }).catch(e => ({ thrown: e.message }));
+    const taDiffs = JSON.stringify(ta);
+    ok("§store PLANTED RED as it must be: the stored wrong rank is read, check() and the truth check name the person",
+      planted.get(P(11)) === 3 && ck2 && ck2.off.some(([id]) => id === P(11)) && taDiffs.includes(P(11)), { planted: planted.get(P(11)), ck2, ta });
+    // the worker's next warm counts from its own memory or fresh, never from the row, so the wrong rank is written over
+    await RC.warm(ORG);
+    RC._forget(ORG);
+    await same("after the plant, warmed again", k => !k.has(P(11)));
+    await q(`DELETE FROM room_rank_store WHERE org_id=$1`, [ORG]);
+    RC._forget(ORG);
   }
 
   // ── §ready: an org pending its backfill is read from the gifts until the backfill is done ──

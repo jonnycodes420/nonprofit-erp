@@ -56,6 +56,8 @@ const UNWATCHED = new Set([
   "donor_drift",
   // SPEED-6: each person's gift summary, kept by the gifts triggers in the gift's own transaction (gifts are watched), and its check's log.
   "donor_gift_summary", "gift_summary_pending", "gift_summary_checks", "gift_summary_fixes",
+  // SPEED-7: Room to give's ranks as the worker last worked them out (server/wealth/roomCache.js), derived from watched rows.
+  "room_rank_store",
   // INSIGHTS-2: the org's stored Insights, derived from watched rows too.
   "stored_insights", "stored_insights_parts",
   // NUMBERS-6: the nightly check's counts, a log no screen's figure reads.

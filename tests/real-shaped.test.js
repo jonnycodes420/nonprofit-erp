@@ -102,7 +102,9 @@ const NOT_STATE = new Set(["person_changes", "accounts", "imports", "sheet_impor
   "users", "question_log", "import_recent_jobs", "import_recent_work", "donor_scores", "donor_drift", "donor_rhythm", "metric_snapshots", "readouts",
   "readout_events", "deleted_records", "org_record_months", "agent_runs", "data_health_runs", "notification_sends", "notification_failures",
   // INSIGHTS-2: the org's stored Insights, rebuilt from the rows on the worker
-  "stored_insights", "stored_insights_parts"]);
+  "stored_insights", "stored_insights_parts",
+  // SPEED-7: Room to give's ranks as the worker last worked them out, a cache of the rows
+  "room_rank_store"]);
 // SPEED-6: donor_gift_summary.touched is the id of the last transaction to change the person's gifts, a stamp like updated_at
 const SNAP_SKIP = new Set(["updated_at", "last_scored_at", "score_updated_at", "engagement_updated_at", "touched"]);
 let ORG_TABLES = null;

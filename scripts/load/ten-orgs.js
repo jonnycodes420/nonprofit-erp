@@ -3,6 +3,9 @@
 //
 //   node scripts/load/ten-orgs.js seed [--fresh]   # 10 orgs of made-up people
 //   node scripts/load/ten-orgs.js run              # 20 users, 7 minutes, the table
+//   node scripts/load/ten-orgs.js budgets          # SPEED-5: the five budgets alone, under a minute
+//   node scripts/load/ten-orgs.js warm             # SPEED-7: ask the worker to keep Room to give for the big orgs
+//   node scripts/load/ten-orgs.js staging          # SPEED-7: the five budgets on staging (inside railway run, below)
 //
 // seed: orgs of 1k, 2.5k (the staging walk org's shape: 10,000 gifts), 5k x4, 10k x2, 15k and 30k people, with gifts, calls,
 // tasks, journeys, scores and rhythms, every value a hash of the row number
@@ -26,12 +29,19 @@
 "use strict";
 const fs = require("fs");
 
-const BASE = (process.env.BASE || "http://localhost:5601").replace(/\/+$/, "");
-const DB = process.env.DATABASE_URL || "";
-if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + "/") || !/@(localhost|127\.0\.0\.1)[:/]/.test(DB)) {
-  console.error("Refusing: BASE and DATABASE_URL must both be loopback."); process.exit(1);
-}
 const MODE = process.argv[2];
+// SPEED-7 item 4: `staging` measures the five budgets on staging, inside `railway run --environment staging --service web`
+// (stagingBudgets below). It reads no database and prints no variable; it refuses unless the process says STEWARD_ENV
+// staging AND the API's own /health answers env "staging", so it can never reach prod.
+const STAGING = MODE === "staging";
+const BASE = (STAGING ? process.env.STAGING_API_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "")
+  : process.env.BASE || "http://localhost:5601").replace(/\/+$/, "");
+const DB = process.env.DATABASE_URL || "";
+if (STAGING ? process.env.STEWARD_ENV !== "staging" || !/^https:\/\//.test(BASE)
+  : !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + "/") || !/@(localhost|127\.0\.0\.1)[:/]/.test(DB)) {
+  console.error(STAGING ? "Refusing: staging mode runs only inside railway run --environment staging (STEWARD_ENV=staging, an https API)."
+    : "Refusing: BASE and DATABASE_URL must both be loopback."); process.exit(1);
+}
 // SPEED-5: the second is the staging walk org's shape (2,500 people, 10,000 gifts), the last the largest org budgeted for (30,000).
 const SIZES = [1000, 2500, 5000, 5000, 5000, 5000, 10000, 10000, 15000, 30000];
 const ORGS = SIZES.map((donors, i) => {
@@ -88,7 +98,26 @@ async function seed() {
   while (Date.now() - t1 < 180000 && !(await mostlyClean(pool))) await new Promise(r => setTimeout(r, 5000));
   console.log(`${await cleanPages(pool)} (${Math.round((Date.now() - t1) / 1000)} s waiting for Postgres's own vacuum)`);
   console.log(`seeded ${ORGS.length} orgs in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  await warmRooms(pool);
   await pool.end();
+}
+// SPEED-7 item 2: on prod the worker keeps each big org's Room to give ranks (job roomRanksWarm, 30 s after it starts and
+// every ten minutes). Here the worker started before these orgs existed, and the nightly turns the timers off, so the seed
+// asks the worker for that one run, as a deploy's boot would, and waits for it (three minutes at most). The web never
+// does it: its first look reads what the worker kept.
+async function warmRooms(pool) {
+  const t0 = Date.now();
+  const JQ = require("../../server/jobs/jobQueue");
+  await JQ.enqueue({ name: "roomRanksWarm", key: `roomRanksWarm:seed:${t0}` });
+  const big = ORGS.filter(o => o.donors >= Number(process.env.ROOM_WARM_MIN || 5000)).map(o => o.id);
+  let n = 0;
+  while (Date.now() - t0 < 180000) {
+    n = (await pool.query(`SELECT COUNT(*)::int AS n FROM room_rank_store WHERE org_id = ANY($1) AND computed_at >= to_timestamp($2 / 1000.0)`, [big, t0])).rows[0].n;
+    if (n >= big.length) break;
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  console.log(`the worker kept Room to give for ${n} of ${big.length} orgs of 5,000 or more in ${Math.round((Date.now() - t0) / 1000)} s`);
+  await require("../../server/db/pool").pool.end().catch(() => {});
 }
 // LOAD-2: how much of the two big tables Postgres has marked clean. An index alone answers a read only where it has, and
 // the whole-org passes are 3 to 7 times slower where it hasn't (a per-person sum on 150,000 gifts: 197 ms or 1,468).
@@ -239,6 +268,7 @@ async function run() {
     }));
     console.log(`warmed ${STORED_REPORTS.length} stored reports in ${signedIn.size} orgs in ${((Date.now() - t0) / 1000).toFixed(1)}s (untimed)`);
   }
+  const loopFrom = new Date().toISOString();   // SPEED-7: the event-loop stalls inside this run's window
   const sampler = require("./poolSampler").startPoolSampler(BASE);   // PROFILE-SPEED-1: how full the pool got
   const budgets = await budgetLeg(async o => signedIn.get(o.id) || signIn(o));   // SPEED-5: before the twenty users, on its own
   const until = Date.now() + DURATION;
@@ -275,11 +305,11 @@ const MIX = [["home", 3], ["donors", 3], ["filter", 2], ["search", 2], ["profile
   const lim = (h) => (h.pool && h.pool.limits) || {};
   const checkoutTimeouts = (lim(health1).checkoutTimeouts || 0) - (lim(health0).checkoutTimeouts || 0);
   const poolSeen = await sampler.stop();
-  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets });
+  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, loop: loopOf(health1, loopFrom) });
 }
 
 const RETENTION_BAR_MS = 800;
-// SPEED-5 · FOUR BUDGETS, each p95, held in the twenty-user run AND at the two sizes named in BUDGET_SIZES: what a director
+// SPEED-5 · FOUR BUDGETS (FIVE since SPEED-6), each p95, held in the twenty-user run AND at the two sizes named in BUDGET_SIZES: what a director
 // waits for while saving checks one by one (a save, the list, its counts, gifts by fund). docs/decisions/tests-and-ci.md.
 const BUDGETS = { "POST /donors/:id/gifts": 800, "GET /donors": 800, "GET /donors/counts": 500, "GET /reports/by-group": 500 };
 const BUDGET_SIZES = [2500, 30000];
@@ -292,11 +322,12 @@ const over = (route, p95, budget, n, where) => `${route}${where} p95 ${p95} ms i
 
 // One person in each of the two orgs, side by side: save a gift, then open Donors (the list and its counts together) and
 // Gifts by fund. Every read follows a save, so each one is the first look after a change and none is a lucky stored answer.
-async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)) {
+async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30), orgs = ORGS.filter(o => BUDGET_SIZES.includes(o.donors))) {
   const out = [];
   const today = new Date().toISOString().slice(0, 10);
-  await Promise.all(ORGS.filter(o => BUDGET_SIZES.includes(o.donors)).map(async o => {
-    const ms = new Map(Object.keys(BUDGETS).filter(k => k !== ROOM_ROUTE || ROOM_SIZES.includes(o.donors)).map(k => [k, []])), bad = [];
+  await Promise.all(orgs.map(async o => {
+    // SPEED-7: staging measures Room to give at its own size (o.room), the loopback orgs at ROOM_SIZES.
+    const ms = new Map(Object.keys(BUDGETS).filter(k => k !== ROOM_ROUTE || o.room || ROOM_SIZES.includes(o.donors)).map(k => [k, []])), bad = [];
     const tok = await tokOf(o);
     const call = async (method, path, body, label = null) => {
       const t0 = performance.now();
@@ -308,12 +339,12 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
       if (!r || r.status >= 400) bad.push(`${route} answered ${r ? r.status : "nothing"}`);
     };
     for (let i = 0; i < rounds; i++) {
-      await call("POST", `/donors/${o.id}_d${1 + (i * 7919) % o.donors}/gifts`, { amount: 31 + i, date: today, type: "cash", payment_method: "check", askIfOnFile: true, confirmOnFile: true });
+      await call("POST", `/donors/${o.people ? o.people[i % o.people.length] : `${o.id}_d${1 + (i * 7919) % o.donors}`}/gifts`, { amount: 31 + i, date: today, type: "cash", payment_method: "check", askIfOnFile: true, confirmOnFile: true }, "POST /donors/:id/gifts");
       await Promise.all([call("GET", LIST_ASK), call("GET", "/donors/counts")]);
       await call("GET", "/reports/by-group?groupBy=funds&yearMode=fiscal");
       if (ms.has(ROOM_ROUTE)) await call("GET", ROOM_ASK, null, ROOM_ROUTE);
     }
-    for (const [route, a] of ms) out.push({ donors: o.donors, route, count: a.length, p50: Math.round(pct(a, 50)), p95: Math.round(pct(a, 95)), max: Math.round(Math.max(...a)), budget: BUDGETS[route], bad: bad.filter(b => b.startsWith(route)).length });
+    for (const [route, a] of ms) out.push({ donors: o.donors, first: route === ROOM_ROUTE ? Math.round(a[0]) : undefined, route, count: a.length, p50: Math.round(pct(a, 50)), p95: Math.round(pct(a, 95)), max: Math.round(Math.max(...a)), budget: BUDGETS[route], bad: bad.filter(b => b.startsWith(route)).length });
   }));
   return out.sort((a, b) => a.donors - b.donors);
 }
@@ -321,7 +352,7 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
 // percentile, so the route is "too few to judge" rather than a pass or a miss.
 const JUDGE_MIN = 20;
 const pct = (arr, p) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)]; };
-function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [] }) {
+function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null }) {
   const rows = [...stats].map(([route, ms]) => ({ route, count: ms.length, p50: Math.round(pct(ms, 50)), p95: Math.round(pct(ms, 95)), max: Math.round(Math.max(...ms)), fivexx: fivexx.get(route) || 0,
     stored: storedHits ? storedHits.get(route) || 0 : null, judged: ms.length >= JUDGE_MIN }))
     .sort((a, b) => b.p95 - a.p95);
@@ -337,9 +368,15 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   for (const r of rows) if (r.judged && r.route === "GET /reports/retention" && r.p95 >= RETENTION_BAR_MS && r.p95 < 1000) misses.push(`${r.route} p95 ${r.p95} ms (its bar is ${RETENTION_BAR_MS} ms), n=${r.count}`);
   // SPEED-5: the four budgets, in the run above and at each size on its own.
   for (const r of rows) if (r.judged && BUDGETS[r.route] && r.p95 >= BUDGETS[r.route] && r.p95 < 1000) misses.push(over(r.route, r.p95, BUDGETS[r.route], r.count, ""));
+  // SPEED-7: a budget over tonight fails when it was over the night before too, or when there is no night before to read.
+  const prev = previousNight(), firstNight = [];
   for (const b of budgets) {
-    if (b.p95 >= b.budget) misses.push(over(b.route, b.p95, b.budget, b.count, ` at ${b.donors.toLocaleString("en-US")} donors`));
-    if (b.bad) misses.push(`${b.route} at ${b.donors.toLocaleString("en-US")} donors was refused or failed ${b.bad} times`);
+    const said = [];
+    if (b.p95 >= b.budget) said.push(over(b.route, b.p95, b.budget, b.count, ` at ${b.donors.toLocaleString("en-US")} donors`));
+    if (b.bad) said.push(`${b.route} at ${b.donors.toLocaleString("en-US")} donors was refused or failed ${b.bad} times`);
+    if (!said.length) continue;
+    if (prev && !prev.over.has(budgetKey(b))) firstNight.push(...said);
+    else misses.push(...said.map(s => s + (prev ? " (over the night before too)" : "")));
   }
   if (profile.p95 >= 1500) misses.push(`profile open p95 ${profile.p95} ms, n=${profile.count}`);
   if (checkoutTimeouts) misses.push(`${checkoutTimeouts} waits for a connection gave up`);
@@ -356,13 +393,18 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
     ...(pool && pool.samples ? [`Pool (PROFILE-SPEED-1, ${pool.samples} samples): most in use at once ${pool.peak} of ${pool.max} (${pool.peakPct}%); at 70% or more ${pool.pctAt70}% of the time, full ${pool.pctAtFull}%.` +
       (pool.perRequestPeak != null ? ` Most one request held: ${pool.perRequestPeak} (cap ${pool.perRequestMax}).` : "")] : []),
     ...(liveOfStored && liveOfStored.size ? [`Stored reports computed on the request (not from the store): ${[...liveOfStored].map(([k, ms]) => `${k} ${ms.length}, slowest ${Math.round(Math.max(...ms))} ms`).join("; ")}.`] : []),
+    ...(loop ? [`Event loop (SPEED-7): delay since boot p50 ${loop.delayMs ? loop.delayMs.p50 : "?"} ms, p95 ${loop.delayMs ? loop.delayMs.p95 : "?"} ms, p99 ${loop.delayMs ? loop.delayMs.p99 : "?"} ms; ` +
+      `${loop.stalls} stalls of ${loop.stallMs} ms or more in this run${loop.stalls ? `, the longest ${loop.worstMs} ms; in flight most often: ${loop.inflight.map(r => `${r.route} (${r.n})`).join(", ")}` : ""}.`] : []),
+    ...(firstNight.length ? [`Over budget tonight, under it the night before (${prev.at || "?"}): a warning, and a fail if it is over again tomorrow: ${firstNight.join("; ")}.`] : []),
+    ...(budgets.length && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a budget over tonight fails."] : []),
     ...(tooFew.length ? [`Too few to judge (under ${JUDGE_MIN} calls, neither a pass nor a miss): ${tooFew.join("; ")}.`] : []),
     pass ? "Every route judged is inside the bar." : `Misses: ${misses.join("; ")}.`,
   ];
   const md = lines.join("\n");
   console.log(md);
   const out = { at: new Date().toISOString(), pass, users: USERS, seconds: Math.round(DURATION / 1000), thinkMs: THINK_MS, rows, profile, checkoutTimeouts, tooFew, judgeMin: JUDGE_MIN,
-    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses };
+    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, loop };
+  if (firstNight.length && process.env.GITHUB_ACTIONS) for (const w of firstNight) console.log(`::warning::${w} (first night over; it fails if over again on the next night)`);
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(out, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
   return out;
@@ -370,12 +412,66 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
 
 // SPEED-5: the two sizes alone, under a minute: node scripts/load/ten-orgs.js budgets
 async function budgetsOnly() {
+  const loopFrom = new Date().toISOString();
   const budgets = await budgetLeg(signIn);
-  return report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: BUDGET_SIZES.length, DURATION: 0, budgets });
+  const h = await (await fetch(`${BASE}/health`)).json().catch(() => ({}));
+  return report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: BUDGET_SIZES.length, DURATION: 0, budgets, loop: loopOf(h, loopFrom) });
+}
+// SPEED-7 item 4 · THE FIVE BUDGETS ON STAGING. Inside `railway run --environment staging --service web` (the walker's
+// password is injected, never printed): sign in as the staging walker, in org_stagewalk (the org the CI walk writes to),
+// and run the same rounds as the budget leg: save a gift (STAGING_ROUNDS, default 20, $31 up, each a different amount, on
+// a person from the first page), the list and its counts, Gifts by fund, Room to give. Prints p50 and p95 beside the
+// budget, the org's size, and Room to give's first look; writes OUT when set. A miss is reported, never a failed exit:
+// staging is one size, measured once, not the nightly's bar.
+async function stagingBudgets() {
+  const h = await (await fetch(`${BASE}/health`)).json();
+  if (h.env !== "staging") throw new Error(`Refusing: the API says env ${JSON.stringify(h.env)}, not "staging".`);
+  const r = await fetch(`${BASE}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: process.env.STAGING_WALK_EMAIL || "walker@walk.staging.invalid", password: process.env.STAGING_WALK_PASSWORD || "" }) });
+  const tok = (await r.json()).token;
+  if (!tok) throw new Error(`the staging walker could not sign in (${r.status})`);
+  const page = await (await fetch(`${BASE}${LIST_ASK}`, { headers: { authorization: `Bearer ${tok}` } })).json();
+  const people = (page.donors || []).map(d => d.id).filter(Boolean);
+  const donors = Number(page.total) || people.length;
+  if (!people.length) throw new Error("the staging walker's first Donors page is empty");
+  const o = { id: "staging", donors, people, room: true };
+  const budgets = await budgetLeg(async () => tok, Number(process.env.STAGING_ROUNDS || 20), [o]);
+  console.log(`staging ${h.buildSha ? h.buildSha.slice(0, 9) : "?"}, the walk org: ${donors.toLocaleString("en-US")} people on its Donors list`);
+  const lines = ["| budget on staging | people | p50 ms | p95 ms | budget ms | n | first ms | max ms |", "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ...budgets.map(b => `| ${b.route} | ${b.donors} | ${b.p50} | ${b.p95} | ${b.budget} | ${b.count} | ${b.first ?? ""} | ${b.max} |`)];
+  console.log(lines.join("\n"));
+  const misses = budgets.filter(b => b.p95 >= b.budget || b.bad).map(b => over(b.route, b.p95, b.budget, b.count, ` on staging at ${b.donors} people`) + (b.bad ? ` (${b.bad} refused)` : ""));
+  console.log(misses.length ? `Over on staging: ${misses.join("; ")}.` : "Every budget is inside on staging.");
+  if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify({ at: new Date().toISOString(), env: "staging", sha: h.buildSha, donors, budgets, misses }, null, 2));
+  return { pass: true };
+}
+
+// SPEED-7 item 1: the web's event-loop delay since boot, and its stalls of 100 ms or more inside [from, now], with the routes
+// in flight most often during them (server/perf/loopStalls.js). Null from a server that does not report it.
+function loopOf(health, from) {
+  const l = health && health.loop;
+  if (!l || !Array.isArray(l.stalls)) return null;
+  const mine = l.stalls.filter(s => s.at >= from);
+  const seen = new Map();
+  for (const s of mine) for (const r of s.inflight || []) seen.set(r, (seen.get(r) || 0) + 1);
+  return { delayMs: l.delayMs, stallMs: l.stallMs, stalls: mine.length, worstMs: mine.length ? Math.max(...mine.map(s => s.ms)) : 0,
+    inflight: [...seen].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([route, n]) => ({ route, n })) };
+}
+// SPEED-7 item 3: a budget is held when it misses on two nights running. PREVIOUS is the night before's load-summary.json
+// (the workflow downloads it); a budget over tonight that was under then is a warning, written in the table and the
+// summary, and the run stays green for it. With no night before to read, a miss fails: a first night cannot be proven.
+const budgetKey = b => `${b.route} @ ${b.donors}`;
+function previousNight() {
+  const f = process.env.PREVIOUS;
+  if (!f) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    return Array.isArray(j.budgets) ? { at: j.at, over: new Set(j.budgets.filter(b => b.p95 >= b.budget || b.bad).map(budgetKey)) } : null;
+  } catch { return null; }
 }
 
 module.exports = { BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, extras };
 if (require.main === module) {
-  (MODE === "seed" ? seed() : MODE === "run" || MODE === "budgets" ? (MODE === "run" ? run() : budgetsOnly()).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|run|budgets")))
+  (MODE === "staging" ? stagingBudgets().then(() => process.exit(0)) : MODE === "seed" ? seed() : MODE === "warm" ? (async () => { const { pool } = require("./seed-many"); await warmRooms(pool); await pool.end(); })() : MODE === "run" || MODE === "budgets" ? (MODE === "run" ? run() : budgetsOnly()).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|warm|run|budgets|staging")))
     .catch(e => { console.error(e.stack || e.message); process.exit(1); });
 }
