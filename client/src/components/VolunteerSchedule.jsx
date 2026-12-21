@@ -593,7 +593,7 @@ function ShiftDrawer({ shift, defs, isReadOnly, onClose, onChanged, onOpenPerson
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{g.name}</div>
               <div style={{ fontSize: 12, color: g.short > 0 ? T.gold700 : T.ink3, fontWeight: g.short > 0 ? 800 : 500 }}>
-                {g.scheduled}{g.needed != null ? ` of ${g.needed}` : ""} scheduled{g.short > 0 ? ` · ${g.short} short` : ""}{g.waitlisted ? ` · ${g.waitlisted} waiting` : ""}
+                {g.scheduled}{g.needed != null ? ` of ${g.needed}` : ""} scheduled{g.short > 0 ? ` · ${g.short} short` : ""}{g.waitlisted ? ` · ${g.waitlisted} on the waiting list` : ""}
               </div>
             </div>
             {!g.people.length && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>Nobody yet.</div>}
@@ -790,7 +790,7 @@ export function ToSendView({ isReadOnly }) {
         {!isReadOnly && <button style={btnQuiet} disabled={busy} onClick={draftNow}>Draft tomorrow's reminders now</button>}
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink2 }}>{msg}</div>}
-      {!data.drafts.length && <div style={{ ...card, fontSize: 13, color: T.ink3 }}>Nothing waiting. A reminder is drafted the day before each shift, and a thank-you when somebody is checked in.</div>}
+      {!data.drafts.length && <div style={{ ...card, fontSize: 13, color: T.ink3 }}>No drafts waiting to send. A reminder is drafted the day before each shift, and a thank-you when somebody is checked in.</div>}
       {kinds.map(k => (
         <div key={k} style={{ ...card, padding: 0 }}>
           <div style={{ ...eyebrow, padding: "12px 14px 6px" }}>{k}</div>

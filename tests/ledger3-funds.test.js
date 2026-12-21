@@ -136,6 +136,14 @@ const cents = v => Math.round(Number(v || 0) * 100);
   ok("§3 Finance's Waiting to post = Post to the books' list", !!lp.waiting && Number(sum0.ledgerStatus.waiting.cents) === Number(lp.waiting.cents) + Number(lp.undated.cents)
     && Number(sum0.ledgerStatus.history.cents) === 90000, { status: sum0.ledgerStatus, lp: [lp.waiting, lp.undated] });
   if (!grp) throw new Error("§3: no deposit to post (Post to the books is missing)");
+  // FIX-76 item 1: the deposit opens to its gifts before she posts it, footing to its total to the cent.
+  const inside = await api("GET", `/finance/ledger-post/gifts?key=${encodeURIComponent(grp.key)}&cents=${grp.cents}`, tok);
+  const ir = (inside.body && inside.body.rows) || [];
+  ok("§3 FIX-76 a deposit opens to its gifts: donor, date, method, fund and amount on each, footing to the row's total to the cent",
+    inside.status === 200 && ir.length === grp.rows && ir.reduce((a, r) => a + r.cents, 0) === grp.cents && inside.body.cents === grp.cents && inside.body.matches === true
+      && ir.every(r => r.id && r.donorId && r.donorName && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.method && r.fund && Number.isInteger(r.cents)),
+    { status: inside.status, body: inside.body });
+  ok("§3 FIX-76 opening a deposit writes nothing", (await ftCount()) === before);
   const stale = await api("POST", "/finance/ledger-post", tok, { groups: [{ key: grp.key, rows: grp.rows, cents: grp.cents + 1 }] });
   ok("§3 a deposit that is not what she saw is refused, and nothing posts", stale.status === 409 && (await ftCount()) === before, { status: stale.status, body: stale.body });
   const bal = (fd, id) => ((fd.funds || []).find(f => f.id === id) || {}).balanceCents;

@@ -21,8 +21,10 @@ const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ""
 const day = d => (d ? String(d).slice(0, 10) : null);
 const ROLE_COUNT = { donor: "donors", pledger: "pledgers", volunteer: "volunteers", board: "board", staff: "staff", prospect: "prospects", contact: "contacts" };
 
+// FIX-76 item 4: the reason says what to add, so the row can come in next time.
 function notFound(c, who) {
-  return `No gift in Steward matches this soft credit: ${usd(c.cents)}${c.date ? ` on ${dayWords(c.date)}` : " with no date"}, credited to ${who}`;
+  return `No gift in Steward matches this soft credit: ${usd(c.cents)}${c.date ? ` on ${dayWords(c.date)}` : " with no date"}, credited to ${who}. `
+    + "Add the ID of the gift it credits, or the donor, date and amount of that gift";
 }
 
 async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
@@ -31,7 +33,7 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
   if (!pending.length) return out;
   const links = [...new Set(pending.map(a => a.softUnplaced.giftLink).filter(Boolean))];
   const dates = [...new Set(pending.map(a => a.softUnplaced.date).filter(Boolean))];
-  const gifts = await query(`SELECT g.id, g.donor_id, LOWER(g.external_id) AS ext, g.amount::text AS amount, g.date::text AS date
+  const gifts = await query(`SELECT g.id, g.donor_id, LOWER(g.external_id) AS ext, g.amount::text AS amount, g.date::text AS date, CASE WHEN d.erased_at IS NULL THEN LOWER(d.name) END AS donor_name, CASE WHEN d.erased_at IS NULL THEN LOWER(COALESCE(d.email, '')) END AS donor_email
                                FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                               WHERE g.org_id = ? AND g.amount > 0 AND g.refund_of IS NULL AND d.deleted_at IS NULL
                                 AND (LOWER(g.external_id) = ANY(?::text[]) OR LEFT(g.date::text, 10) = ANY(?::text[]))`, [orgId, links, dates]);
@@ -41,7 +43,9 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
     const notMine = g => !pid || g.donor_id !== pid;
     let g = c.giftLink ? gifts.find(x => x.ext === c.giftLink && notMine(x)) : null;
     if (!g && c.date) {
-      const same = gifts.filter(x => day(x.date) === c.date && toCents(x.amount) === c.cents && notMine(x));
+      // FIX-76 item 4: a row that names whose gift it is (Hard Credit Donor) narrows the day's gifts to theirs
+      const theirs = x => !c.hardDonor || (!!x.donor_name && x.donor_name === c.hardDonor) || (!!x.donor_email && x.donor_email === c.hardDonor);   // an erased giver is matched by no name (giftPerson.js)
+      const same = gifts.filter(x => day(x.date) === c.date && toCents(x.amount) === c.cents && notMine(x) && theirs(x));
       if (same.length === 1) g = same[0];
     }
     if (!g) { a.reason = notFound(c, a.who); unmatched.push(a); continue; }

@@ -54,6 +54,13 @@ function usualWords(rhythm, noun = "gift") {
   return `Usually one every ${Math.max(1, Math.round(rhythm.meanGapDays))} days.`;
 }
 
+// FIX-76 item 2: the usual rhythm is said only when the gap since the last gift is longer than usual. "Usually about
+// 5.6 a week" under a gift taken this morning answered a question nobody asked.
+function gapIsReal(days, rhythm) {
+  if (!rhythm || rhythm.meanGapDays == null || days == null) return false;
+  return days > Math.max(1, Math.round(rhythm.meanGapDays));
+}
+
 // The quiet sentence, ONE wording for the card, Home and the task (item 2).
 // HONEST-4 item 6: a sentence that is STORED (a task's title) names the day it went quiet, never a
 // count of days, which would be wrong tomorrow: Givebutter read 69 days on Settings, 68 on Home and 67
@@ -65,6 +72,24 @@ function quietSentence({ label, silentDays, rhythm, noun = "gift", lastDate = nu
 }
 
 const step = (label, to) => ({ label, to });
+
+// The lines of an accounting card, connected or not (FIX-76 item 2): the waiting count and dollars, then each reason
+// as its own sentence and a link to the control that fixes it. A card not yet connected has no auto-sync to be off.
+function booksLines(card, q) {
+  const xero = card.provider === "xero";
+  const at = xero ? { auto: "xero-auto", map: "xero-map" } : { auto: "qbo-auto", map: "qbo-map-open" };
+  const fixes = [];
+  const fix = (words, anchor) => fixes.push({ words, anchor });
+  if (q.paused) fix(`Needs attention: ${q.paused.words}.`, "qbo-try-again");
+  if (card.connected && q.autoSync === false && (q.pendingCount || !q.sentEver)) fix("Auto-sync is off.", at.auto);
+  if (q.noMatch) fix("The mapping was made for another Xero organization.", at.map);
+  if (q.gapFunds && q.gapFunds.length) fix(xero ? `Choose a Xero account for ${list(q.gapFunds)}.`
+    : `${plural(q.gapFunds.length, "fund")} ${q.gapFunds.length === 1 ? "isn't" : "aren't"} mapped (${list(q.gapFunds)}).`, at.map);
+  if (q.noDeposit) fix(xero ? "The bank account the money lands in isn't chosen." : "The account the money lands in isn't chosen.", at.map);
+  const head = q.pendingCount ? `${plural(q.pendingCount, "gift")} (${money(q.pendingCents)}) waiting.` : "Nothing is waiting.";
+  const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` } : null;
+  return { head, fixes, figure, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
+}
 const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].label, definition: STATES[state].definition, sentence, ...extra });
 
 /**
@@ -91,6 +116,12 @@ function flowOfReal(card, facts = {}) {
   if (!card.connected) {
     if (card.heldForOrg || (card.oauthProvider && facts.oauthReady === false))
       return out("unavailable", card.unavailableWhy || `${card.label} isn't available in Steward yet.`, { step: { label: "Tell us you need it", ask: card.provider } });
+    // FIX-76 item 2: an accounting card not set up says what waits and what is missing, by the same lines a connected one
+    // does (booksLines), and its step is Connect.
+    if (card.kind === "bookkeeping" && facts.books && card.sends !== false) {
+      const L = booksLines(card, facts.books);
+      return out("not_connected", L.sentence, { figure: L.figure, head: L.head, fixes: L.fixes, step: step(`Connect ${card.label}`, { section: "connections", focus: card.provider }) });
+    }
     return out("not_connected", card.sentence || STATES.not_connected.definition);
   }
   if (card.status === "broken")
@@ -121,18 +152,7 @@ function flowOfReal(card, facts = {}) {
   // CONNECT-5: and for Xero, whose card knew nothing of its mapping or its queue.
   if (card.kind === "bookkeeping" && facts.books && card.sends !== false) {
     const q = facts.books, xero = card.provider === "xero", focus = card.provider;
-    const at = xero ? { auto: "xero-auto", map: "xero-map" } : { auto: "qbo-auto", map: "qbo-map-open" };
-    const fixes = [];
-    const fix = (words, anchor) => fixes.push({ words, anchor });
-    if (q.paused) fix(`Needs attention: ${q.paused.words}.`, "qbo-try-again");
-    if (q.autoSync === false && (q.pendingCount || !q.sentEver)) fix("Auto-sync is off.", at.auto);
-    if (q.noMatch) fix("The mapping was made for another Xero organization.", at.map);
-    if (q.gapFunds && q.gapFunds.length) fix(xero ? `Choose a Xero account for ${list(q.gapFunds)}.`
-      : `${plural(q.gapFunds.length, "fund")} ${q.gapFunds.length === 1 ? "isn't" : "aren't"} mapped (${list(q.gapFunds)}).`, at.map);
-    if (q.noDeposit) fix(xero ? "The bank account the money lands in isn't chosen." : "The account the money lands in isn't chosen.", at.map);
-    const head = q.pendingCount ? `${plural(q.pendingCount, "gift")} (${money(q.pendingCents)}) waiting.` : "Nothing is waiting.";
-    const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` } : null;
-    const sentence = [head, ...fixes.map(f => f.words)].join(" ");
+    const { figure, head, fixes, sentence } = booksLines(card, q);
     const extra = { figure, head, fixes };
     if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
     const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
@@ -182,13 +202,15 @@ function flowOfReal(card, facts = {}) {
     return out("working", card.sentence, { lastFlow: { what: "sale", at: card.lastGiftDate } });
   const last = lastGift(card, today);
   if (last)
-    return out("working", `The last gift came through ${agoWords(last.days)}.${card.rhythm ? " " + usualWords(card.rhythm) : ""}`.trim(), { lastFlow: last });
+    return out("working", `The last gift came through ${agoWords(last.days)}.${gapIsReal(last.days, card.rhythm) ? " " + usualWords(card.rhythm) : ""}`.trim(), { lastFlow: last });
   return out("waiting", "Connected. Nothing has come through it yet.");
 }
 
 function lastGift(card, today) {
   if (!card.lastGiftDate) return null;
-  return { what: "gift", at: card.lastGiftDate, days: daysSince(card.cameDay || card.lastGiftDate, today) };
+  // FIX-76 item 2: one fact, so `at` is the day it came through, the same day `days` counts from.
+  const at = card.cameDay || card.lastGiftDate;
+  return { what: "gift", at, days: daysSince(at, today) };
 }
 
 // The summary over the page, from the flows alone, so it can never disagree with a card.

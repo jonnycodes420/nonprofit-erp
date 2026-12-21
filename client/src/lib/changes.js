@@ -79,6 +79,8 @@ const RULES = [
   [/^\/fundraising\/(campaigns?|appeals?|goals?)\b/, ["totals", "gift", "pledge"]],
   // SAFE-4 item 3: Turn off peer-to-peer (and its Undo) unpublishes supporter pages, whose raised figures are totals.
   [/^\/(giving-pages\/[^/]+\/p2p\/off|p2p-off\/[^/]+\/undo)\b/, ["org", "totals"]],
+  // FIX-76 item 5: Publish from peer-to-peer admin makes a Draft page live, which the page lists and Fundraising show.
+  [/^\/giving-pages\/[^/]+\/page\/publish$/, ["org", "totals"]],
   // COMMS-3: "Set stages for your top 40" gives people a stage and puts them on her board.
   [/^\/pipeline\/stage-top\b/, ["person", "totals"]],
   [/^\/(atlas|tell|voice|memos?|requests)\b/, ALL],

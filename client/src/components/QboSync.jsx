@@ -177,7 +177,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>{d.definition}</div>
       <div style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>
-        {d.autoSync ? "Auto-sync is on: once an hour Steward sends whatever is waiting." : "Auto-sync is off: nothing goes until somebody presses Sync."}
+        {d.autoSync ? "Auto-sync is on: once an hour Steward sends whatever is waiting to send." : "Auto-sync is off: nothing goes until somebody presses Sync."}
         {d.sent && d.sent.gifts > 0 && <> {d.sent.gifts} {d.sent.gifts === 1 ? "gift has" : "gifts have"} been sent to QuickBooks.</>}
       </div>
       {/* HONEST-4 item 2: three failed tries pause the hourly sync; only a person's Try again resumes it. */}
@@ -310,7 +310,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
         {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
         {can && p.count > 0 && d.canSync === false && d.mappingGaps && <div data-testid="qbo-sync-needs-mapping"
           style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>Sync waits for the mapping. {d.mappingGaps.sentence}</div>}
-        {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting. Every gift since {displayDate(p.since)} is in QuickBooks or skipped.</div>}
+        {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting to send. Every gift since {displayDate(p.since)} is in QuickBooks or skipped.</div>}
         {p.rows.map(r => (
           <div key={r.giftId} data-testid="qbo-pending-row" style={{ ...row, alignItems: "flex-start" }}>
             <div style={{ flex: "1 1 220px", minWidth: 0 }}>

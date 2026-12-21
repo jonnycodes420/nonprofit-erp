@@ -18,6 +18,14 @@ import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } f
 import { saysSoftCredit } from "../importRowKind.js";
 import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "../importUnreadable.js";
 import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
+// FIX-76 item 4: the file says a row is a soft credit in its headers: a "Credit Type" of Soft, or the amount column is the
+// soft credit's own ("Soft Credit Amount"). Read before any money is counted, so such a row is never a gift.
+const SOFT_TYPE_HDR_RE = /^(credit type|credit|credit kind|hard\/soft|hard or soft|soft\/hard)$/i;
+function softByHeader(role, type) {
+  const amtCol = role("amount"), typeCol = role("type");
+  if (amtCol && /\bsoft[ -]?credit/i.test(String(amtCol.header || ""))) return true;
+  return !!(typeCol && SOFT_TYPE_HDR_RE.test(String(typeCol.header || "").trim()) && /^soft\b/i.test(String(type || "").trim()));
+}
 import {
   RESTRICTION_CODES, MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines, demotePeopleSheetAmounts, mergedLinesOf,
   partnersAndHouseholds, spouseQuestion, choiceLines, amountChecks, notePreferences, personFields, peopleSheetGiftsOf,
@@ -626,7 +634,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
-      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method"))
+      // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
+      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
         || (!isRefund && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
       if (!isRefund && status && STATUS_ASIDE.has(status)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `marked "${s(get(b, "status"))}" in your file`, cents: cents(amt), ...(status === "split main" ? { splitTotal: true } : {}) }); continue; }
       const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13

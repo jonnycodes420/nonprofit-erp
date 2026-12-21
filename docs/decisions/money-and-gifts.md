@@ -286,6 +286,14 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   has the customer read, and `notConfigured` / `PERMISSION` say what is left to do. (CONNECT-5)
 - **Every connection card has one shape** (`shared/connectionCard.js`, `server/connections/cardFacts.js`): Not set up, Set
   up and the step that is missing, or Moving and its last count and day; and Disconnect, which says what it keeps. (CONNECT-5)
+- **A card says one last activity, and the books cards say what waits, set up or not (FIX-76).** Stripe's "last gift"
+  sentence reads the day the newest gift came in (`cameDay`, the same stamp as its "taken" line), not the gift's own date;
+  "Usually about…" only when the silence is longer than the usual gap (`status.js` `gapIsReal`). QuickBooks and Xero
+  draw the same lines from one function (`status.js` `booksLines`): "N gifts ($X) waiting", funds not mapped, "Next: …",
+  before they are connected too, with Connect as the step. Home's Connections card opens Settings, Connections.
+- **A deposit opens to its gifts before you post it (FIX-76).** `GET /finance/ledger-post/gifts?key=` lists the gifts of
+  one Waiting-to-post row (donor, date, method, fund, amount), footing to the row's cents; opening writes nothing. The
+  row's checkbox is its own target.
 - **Online money is idempotent in the database.** `uq_gifts_stripe_pi` + `INSERT … ON CONFLICT DO
   NOTHING RETURNING`, with side effects only if a row was reserved. (BUILD-27)
 - **Label money honestly.** "Recovered" is only what the failed-card workflow won back (re-engaged is

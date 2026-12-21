@@ -16,9 +16,13 @@ const waiting = rows => {
   return { pendingCount: rows.length, pendingCents };
 };
 
+// FIX-76 item 2: set up or not, the same facts by the same code. A card not yet connected reads what would wait from
+// the day it is connected (today, startDateOf's rule), every fund with no account, and nothing sent: QuickBooks showed
+// nothing at all about what waits while Xero, connected, said "63 gifts waiting" and "10 funds not mapped".
+// `connected` says which. QuickBooks held for the org (Intuit's assessment) is its card's "Not available yet" instead.
 async function qboFacts(query, orgId, org) {
   const c = await live(query, orgId, "quickbooks");
-  if (!c || !org || org.qbo_sync_enabled !== true) return null;
+  if (!org || (!c && org.qbo_sync_enabled !== true)) return null;
   const QS = require("../qbo/qboSync");
   const map = QS.readMapping(c), since = QS.startDateOf(c, map), q = QS.pendingRowsSql(orgId, since);
   const rows = await query(q.sql, q.args), gaps = await QS.mappingGaps(orgId, map), ever = await QS.sentSummary(orgId, "1900-01-01");
@@ -27,21 +31,20 @@ async function qboFacts(query, orgId, org) {
     autoSync: org.qbo_auto_sync === true, ...waiting(rows),
     gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false,
     sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "qbo-pending", params: { since } },
+    figureSource: { key: "qbo-pending", params: { since } }, connected: !!c,
   };
 }
 
 async function xeroFacts(query, orgId, org) {
   const c = await live(query, orgId, "xero");
-  if (!c) return null;
   const XS = require("./xeroSync");
   const map = XS.readMapping(c), since = XS.startDateOf(c, map), q = XS.pendingRowsSql(orgId, since);
-  const rows = await query(q.sql, q.args), gaps = await XS.mappingGaps(orgId, map), ever = await XS.sentSummary(orgId, c.realm_id);
+  const rows = await query(q.sql, q.args), gaps = await XS.mappingGaps(orgId, map), ever = c ? await XS.sentSummary(orgId, c.realm_id) : { gifts: 0, lastAt: null };
   return {
     autoSync: !!(org && org.xero_auto_sync === true), ...waiting(rows),
     gapFunds: gaps.funds || [], noDeposit: gaps.bankAccount === false, noMatch: !!map.otherTenant,
     sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "xero-pending", params: { since } },
+    figureSource: { key: "xero-pending", params: { since } }, connected: !!c,
   };
 }
 

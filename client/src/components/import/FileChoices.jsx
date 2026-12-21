@@ -7,7 +7,7 @@
 // The questions come from shared/importGiftRules.js and server/imports/knownGifts.js.
 import { T } from "../shared";
 
-export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat", "lostLines"];   // IMPORT-14: 1.234,56 or 1,234.56; SAFE-3: lines an unclosed quote swallowed
+export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat", "lostLines", "identicalRows"];   // FIX-76 item 3: identical rows, two gifts or one   // IMPORT-14: 1.234,56 or 1,234.56; SAFE-3: lines an unclosed quote swallowed
 const usd = c => (c == null ? "" : (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenDk : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
@@ -17,6 +17,7 @@ const rowWords = (q, r) => {
   if (q.id === "emailOnly") return `${where}: ${r.email}${r.cents != null ? `, ${usd(r.cents)}` : ""}`;
   if (q.id === "changedGifts") return `${where}: ${r.who}, ${r.sentence}`;
   if (q.id === "lostLines") return `Line ${r.line}: "${r.text}"`;   // SAFE-3 item 2
+  if (q.id === "identicalRows") return `${r.sheet && r.sheet !== "Sheet1" ? `${r.sheet} ` : ""}rows ${r.lines.join(", ")}: ${r.who || "someone"}, ${usd(r.cents)}, ${r.date || "no date"}`;   // FIX-76 item 3
   if (q.id === "numberFormat") return `${r.header}: "${r.eu.join('", "')}" and "${r.us.join('", "')}"`;
   return `${where}: ${r.name}, "${r.note}"`;
 };

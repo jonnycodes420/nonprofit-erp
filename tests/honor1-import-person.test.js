@@ -135,7 +135,7 @@ Kit Varley,kit@honor1.test,700,2026-03-09,Soft Credit
 Lark Penhallow,lark@honor1.test,40,2026-03-04,soft_credit`);
   const u = (await api("POST", "/sheet-import/understand", tok, CREDITS)).body;
   ok("§2 the soft credit with no gift anywhere is set aside in plain words",
-    (u.aside || []).length === 1 && u.aside[0].reason === "No gift in Steward matches this soft credit: $700 on Mar 9, 2026, credited to Kit Varley", JSON.stringify(u.aside));
+    (u.aside || []).length === 1 && u.aside[0].reason === "No gift in Steward matches this soft credit: $700 on Mar 9, 2026, credited to Kit Varley. Add the ID of the gift it credits, or the donor, date and amount of that gift", JSON.stringify(u.aside));
   const c = await commit(tok, CREDITS, "imp_honor1_credits");
   const sc = await q(`SELECT d.name AS credited, g.external_id AS gift, s.amount::text AS amount FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id JOIN gifts g ON g.id=s.gift_id WHERE s.org_id=$1 ORDER BY 1`, [ORG]);
   ok("§2 Juno's and Lark's credits attach to the gifts already in Steward (by date, amount and someone else's gift)",
@@ -160,6 +160,37 @@ Solo Credenza,solo@honor1.test,45,2026-03-10,Solo Credenza`);
   const after = await one(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int g, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND name='Solo Credenza' AND deleted_at IS NULL)::int d`, [ORG]);
   ok("§2 … and importing it writes no gift and no $0 contact", after.g === 2 && after.d === 0, after);
   await agree(ORG, tok, "§2 after a soft credit with no gift");
+  // FIX-76 item 4 (fleet, every build): a plain row that is only a soft credit, naming the hard gift it credits by the
+  // file's own headers, lands as a soft credit on that gift and adds no dollars. Red on main: "Credit Type: Soft" and
+  // "Soft Credit Amount" rows were each read as a gift of their own, and "Hard Credit Donor" was a column nobody read.
+  await commit(tok, sheet("twin-day.csv", `Name,Email,Amount,Date,Gift ID
+Orrin Tamsworth,orrin@honor1.test,250,2026-04-02,OT-1
+Wren Halloway,wren@honor1.test,250,2026-04-02,WH-1`), "imp_honor1_twinday");
+  const before76 = await one(`SELECT COALESCE(SUM(amount),0)::text AS s, COUNT(*)::int AS n FROM gifts WHERE org_id=$1`, [ORG]);
+  const BY_ID = sheet("credit-by-id.csv", `Name,Email,Amount,Date,Credit Type,Original Gift ID
+Ivy Brannock,ivy@honor1.test,250,2026-04-02,Soft,WH-1`);
+  const BY_DONOR = sheet("credit-by-donor.csv", `Name,Email,Soft Credit Amount,Date,Hard Credit Donor
+Moss Calder,moss@honor1.test,250,2026-04-02,Orrin Tamsworth
+Nell Quayle,nell@honor1.test,90,2026-04-02,Orrin Tamsworth`);
+  const ui = (await api("POST", "/sheet-import/understand", tok, BY_ID)).body, ud = (await api("POST", "/sheet-import/understand", tok, BY_DONOR)).body;
+  ok("§2 FIX-76 a soft-credit row is never a gift on the preview: no gift, no dollars, on either file",
+    (ui.gifts || []).length === 0 && (ud.gifts || []).length === 0 && !(ui.counts || {}).giftCents && !(ud.counts || {}).giftCents, [ui.counts, ud.counts, (ud.gifts || []).length]);
+  ok("§2 FIX-76 the one that names no matching gift is set aside with the reason and what to add",
+    (ud.aside || []).length === 1 && /^No gift in Steward matches this soft credit: \$90 on Apr 2, 2026, credited to Nell Quayle\. Add the ID of the gift it credits/.test(ud.aside[0].reason), ud.aside);
+  const ci = await commit(tok, BY_ID, "imp_honor1_by_id"), cd = await commit(tok, BY_DONOR, "imp_honor1_by_donor");
+  const sc76 = await q(`SELECT d.name AS credited, g.external_id AS gift, s.amount::text AS amount FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id JOIN gifts g ON g.id=s.gift_id
+                         WHERE s.org_id=$1 AND d.name IN ('Ivy Brannock','Moss Calder','Nell Quayle') ORDER BY 1`, [ORG]);
+  ok("§2 FIX-76 each lands as a soft credit on the gift it names: Ivy on WH-1 by its ID, Moss on Orrin's gift of that day (two $250 gifts that day)",
+    sc76.length === 2 && sc76[0].credited === "Ivy Brannock" && sc76[0].gift === "WH-1" && sc76[1].credited === "Moss Calder" && sc76[1].gift === "OT-1" && cents(sc76[1].amount) === 25000, sc76);
+  const after76 = await one(`SELECT COALESCE(SUM(amount),0)::text AS s, COUNT(*)::int AS n FROM gifts WHERE org_id=$1`, [ORG]);
+  const life76 = Object.fromEntries((await q(`SELECT name, total_giving::text AS t FROM donors WHERE org_id=$1`, [ORG])).map(r => [r.name, cents(r.t)]));
+  ok("§2 FIX-76 and adds no dollars: the same gifts and sum, Ivy's and Moss's Lifetime $0, Nell not made a contact",
+    after76.n === before76.n && after76.s === before76.s && life76["Ivy Brannock"] === 0 && life76["Moss Calder"] === 0 && !("Nell Quayle" in life76), { before76, after76, life76 });
+  await agree(ORG, tok, "§2 FIX-76 after the credits that name their gift");
+  await undo(tok, cd.importId || "imp_honor1_by_donor"); await undo(tok, ci.importId || "imp_honor1_by_id");
+  const gone76 = await one(`SELECT COUNT(*)::int AS n FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id WHERE s.org_id=$1 AND d.name IN ('Ivy Brannock','Moss Calder')`, [ORG]);
+  ok("§2 FIX-76 Undo takes both credits off and leaves the gifts", gone76.n === 0 && (await one(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1`, [ORG])).n === before76.n, gone76);
+  await agree(ORG, tok, "§2 FIX-76 after the undo");
 }
 
 // ── §3 a gift ID after an undo ──────────────────────────────────────────────
