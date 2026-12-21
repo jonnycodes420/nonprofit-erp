@@ -785,7 +785,7 @@ app.get("/volunteer-hub/roster", requireAuth, wrap(async (req, res) => {
   // FIX-74 item 6: the hub's title line is one line at 1440, so it carries the three counts and nothing in brackets;
   // the whole sentence, brackets and all, is the line's hover text (client/src/components/VolunteersHub.jsx).
   const short = [`${cap(spell(active))} active ${active === 1 ? "volunteer" : "volunteers"} on the roster`];
-  if (total) short.push(`${hoursWords(total)} in ${year}`);
+  if (total) short.push(`${hoursWords(total)} given in ${year}`);
   if (givers && req.user.role !== COORD) short.push(people.length === 1 ? "who also gives" : `${spell(givers)} also ${givers === 1 ? "gives" : "give"}`);
   res.json({ people: stripGiving(req, people), year, hundredthsThisYear: total, hundredthsOffRoster: offRoster, hoursSource,
     headline: people.length ? short.join(", ") + "." : null,
