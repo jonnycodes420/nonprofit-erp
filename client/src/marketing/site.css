@@ -12,7 +12,7 @@
   --brass:#C9A84C; --brass-text:#8A6D1F; --brass-tint:#F3E9CC;
   --emerald:#0D5C3A; --emerald-dk:#0A4A2E; --emerald-tint:#DCEBE2; --emerald-lt:#5FB38C;
   --grey:#5A554F; --line:#DDD7CB;
-  --serif:"DM Serif Display",Georgia,"Times New Roman",serif;
+  --serif:"Besley","Besley Fallback",Georgia,"Times New Roman",serif;   /* LANDING-7 sunrise: faces in front/front.css */
   --sans:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   color-scheme:light;
 }
