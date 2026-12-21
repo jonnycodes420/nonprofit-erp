@@ -20,3 +20,6 @@ a tool for the first time is marked once.
   Harborlight (seeded 23 Nov) still shows about 43 overdue: dated tasks that passed and tasks staging's own jobs added.
 - F5: Stripe marks its first only once Stripe says the account can take cards. Any reconnect, or a second admin, sees
   "<Tool> reconnected." with no confetti. A screen a donor sees never shows it.
+- F4: volunteer and membership pages are now served by the giving page's own file (`give.html`). The thank-you in every
+  look shows the amount, fund and receipt number, and a monthly gift adds its next charge date; the membership page
+  honors `?look=`.
