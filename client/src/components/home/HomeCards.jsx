@@ -155,13 +155,15 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
     </div>
     {ye && <div data-testid="home-year-end" style={RAIL}>
       <div style={EYEBROW}>{ye.inSeason ? "Year-end so far" : "Year-end, last season"}</div>
-      <div style={BIG}><Figure variant="inline" kind="money" whole value={ye.cents / 100} label="Given since Nov 1" definition={ye.sentence} source={ye.source} figureKey="home-year-end" why={false} /></div>
-      <p style={DEF}>Given since Nov 1, every fund. Last year by this date: <Figure variant="inline" kind="money" whole value={ye.lastCents / 100} label="Last year by this date" source={ye.lastSource} figureKey="home-year-end-last" why={false} />.</p>
+      {/* FIX-74 item 2: the big number says what it counts, so the goal line under it never reads as a second answer */}
+      <div data-testid="home-year-end-what" style={{ fontSize: 12.5, color: T.ink2, marginTop: 2 }}>All giving since Nov 1, every fund</div>
+      <div style={BIG}><Figure variant="inline" kind="money" whole value={ye.cents / 100} label="All giving since Nov 1, every fund" definition={ye.sentence} source={ye.source} figureKey="home-year-end" why={false} /></div>
+      <p style={DEF}>Last year by this date: <Figure variant="inline" kind="money" whole value={ye.lastCents / 100} label="Last year by this date" source={ye.lastSource} figureKey="home-year-end-last" why={false} />.</p>
       {ye.goal && <div style={{ marginTop: 8 }}>
         <div aria-hidden style={{ height: 6, borderRadius: 3, background: T.bg2, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: Math.min(100, ye.goal.pct) + "%", background: T.greenDk }} /></div>
         {/* LEDGER-1 item 3: the bar is the goal's own raised against its own goal, said as such; never the
             since-Nov-1 total above beside a percent of something else. */}
-        <p style={DEF} data-testid="home-year-end-goal">{ye.goal.sentence}</p>
+        <p style={DEF} data-testid="home-year-end-goal">{ye.goal.name && ye.goal.sentence.startsWith(ye.goal.name + ":") ? <><strong style={{ color: T.ink, fontWeight: 700 }}>{ye.goal.name}</strong>{ye.goal.sentence.slice(ye.goal.name.length)}</> : ye.goal.sentence}</p>
       </div>}
     </div>}
     {isAdmin && statementSeason() && <YearEndStatements onNavigate={onNavigate} style={RAIL} eyebrow={EYEBROW} />}

@@ -142,7 +142,7 @@ async function yearEnd(req, query, orgId, today) {
     }
   } catch { /* no goal bar */ }
   return { ...s, cents: now.cents, lastCents: then.cents, source: { key: "gifts", params: { from: s.from, to: s.to } }, lastSource: { key: "gifts", params: { from: s.lastFrom, to: s.lastTo } },
-    sentence: `Given since Nov 1, every fund. Last year by this date: ${money(then.cents)}.`, goal };
+    sentence: `All giving since Nov 1, every fund. Last year by this date: ${money(then.cents)}.`, goal };
 }
 
 async function connections(deps, orgId) {
