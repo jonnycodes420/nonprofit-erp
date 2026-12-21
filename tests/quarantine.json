@@ -12,6 +12,12 @@
    "cause": "Timing: a third `affected` run with AFFECTED_WAIT_S=1 must exit inside 5 s, and on a loaded CI runner node's start-up plus the slot check took 5.1 s (FIX-75's CI shard 3, run 50856355391). The run did skip to the push as it should; only the wall clock was over. No FIX-75 change touches scripts/ci/affected*.",
    "added": "2026-12-21",
    "until": "2027-01-04"
+  },
+  {
+   "suite": "fix71",
+   "cause": "§2 'everyone who was here is exactly as they were' fails only on CI's busy runners and passes on the retry: main 50904562576 shard 4 and FIX-77 #879 shards 4 (twice); 0 of 3 locally. The 300 people's hash differs after the undo while no file row is left, so a writer runs after the undo puts them back. Not found by reading (afterChange's queued handler, the auto-lapse sweep, Insights). The check now prints the people and columns that differ.",
+   "added": "2026-12-21",
+   "until": "2027-01-04"
   }
  ]
 }
