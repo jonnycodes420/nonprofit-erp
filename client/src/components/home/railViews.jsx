@@ -7,7 +7,7 @@ export function railDonorView({ d, isReadOnly, lifetime, name, onNavigate, railB
   return (
         <div data-testid="rail-donor">
           {railBack("Today")}
-          <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:22,lineHeight:1.2,color:T.ink,marginBottom:2}}>{name}</div>
+          <div style={{fontFamily:"var(--font-serif)",fontSize:22,lineHeight:1.2,color:T.ink,marginBottom:2}}>{name}</div>
           <div style={{fontSize:12.5,color:T.ink3,marginBottom:18}}>
             {d?.stage?stageName(d.stage):"On file"}{d?.email?` \u00b7 ${d.email}`:""}
           </div>

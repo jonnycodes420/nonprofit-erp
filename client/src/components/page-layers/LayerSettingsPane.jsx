@@ -39,7 +39,7 @@ export default function LayerSettingsPane({ node, pick, page, check, onHide, onC
               <span style={{ flex: 1 }} />
               {node.section && <span data-testid="layer-settings-crumb" style={{ fontSize: 12, color: T.ink3 }}>{node.section} › {node.name}</span>}
             </div>
-            <div data-testid="layer-settings-name" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, margin: "4px 0 10px" }}>{node.name}</div>
+            <div data-testid="layer-settings-name" style={{ fontFamily: "var(--font-serif)", fontSize: 19, margin: "4px 0 10px" }}>{node.name}</div>
             {node.locked && (
               <div data-testid="layer-settings-brand" style={{ ...paneNote, background: T.bg, borderRadius: 8, padding: "9px 11px", marginBottom: 10 }}>
                 {node.brand || !(node.parts || []).length ? "This comes from Brand, so it changes on every page and email at once." : "Your logo, tax line and questions email come from Brand, so they change on every page and email at once."}

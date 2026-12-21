@@ -20,7 +20,7 @@ import { lettersFor } from "../letters/PrintedLetters";
 import { errorMessage } from "../../lib/domainError";
 import { useLiveRead } from "../../lib/liveRead";
 
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const BRASS_SOFT = "rgba(201,168,76,.18)", EM_SOFT = "rgba(13,92,58,.08)";
 const PART = { email: { word: "have an email", color: T.green }, mail: { word: "mail only", color: T.gold }, none: { word: "no way to reach", color: T.bg3 } };
 const PILL = { lap: { background: BRASS_SOFT, color: T.gold700 }, cur: { background: EM_SOFT, color: T.green }, new: { background: T.bg, color: T.ink }, none: { background: T.bg, color: T.ink3 } };
@@ -129,7 +129,7 @@ export function AudienceTab({ onEmailSegment, onNavigate, onOpenLetters }) {
               onClick={() => choose(s.id)} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(s.id); } }}
               style={{ background: T.white, border: "1px solid " + (on ? T.green : T.bg2), boxShadow: on ? "inset 0 0 0 1px " + T.green : "none", borderRadius: 12, padding: "14px 16px", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
               <span style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }} onClick={e => e.stopPropagation()}>
-                <b data-testid="audience-seg-count" style={{ fontSize: 22, fontVariantNumeric: "tabular-nums", color: s.count ? T.ink : T.ink3 }}>
+                <b data-testid="audience-seg-count" style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontVariantNumeric: "tabular-nums", color: s.count ? T.ink : T.ink3 }}>
                   <Figure variant="cell" kind="count" value={s.count} label={`${s.label}, people`} definition={s.definition} source={{ key: "audience-segment", params: { seg: s.id } }} />
                 </b>
                 {s.given !== undefined && s.count > 0 && <em style={{ fontStyle: "normal", color: T.ink3, fontSize: 13 }}>

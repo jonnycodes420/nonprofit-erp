@@ -20,7 +20,7 @@ export function EventAuction({ eventId, isReadOnly }) {
     <section id={`ev-auction-${eventId}`} data-testid="ev-auction" aria-label="Auction"
       style={{ marginTop: 14, background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", color: T.ink }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-        <h3 style={{ fontSize: 12, fontWeight: 800, color: T.ink, margin: 0 }}>Auction</h3>
+        <h3 style={{ fontSize: 12, fontFamily: "var(--font-sans)", fontWeight: 800, color: T.ink, margin: 0 }}>Auction</h3>
         <a href={tabHref("settings", { section: "imports" })} data-testid="ev-auction-import" style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 700 }}>
           Bring in an auction sheet</a>
       </div>

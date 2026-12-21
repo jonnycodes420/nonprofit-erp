@@ -83,7 +83,7 @@ export function MyEmailPanel({ isAdmin }) {
       )}
 
       <div style={card} data-testid="weekly-card">
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 20, color: T.ink }}>Your weekly email</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Your weekly email</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14, lineHeight: 1.55, maxWidth: 620 }}>
           Monday at 7 AM: the week ahead (next steps, follow-ups, pledge payments and events) and last week in a few lines. A quiet week still gets one line saying so.
         </div>
@@ -111,7 +111,7 @@ export function MyEmailPanel({ isAdmin }) {
       </div>
 
       <div style={card}>
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 20, color: T.ink }}>Your daily email</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Your daily email</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14, lineHeight: 1.55, maxWidth: 620 }}>
           What needs you today, in one email. It comes once a day at the hour you pick, and not at all on a morning with nothing in it.
         </div>
@@ -155,7 +155,7 @@ export function MyEmailPanel({ isAdmin }) {
       </div>
 
       <div style={card}>
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 20, color: T.ink }}>Anything else, only if you ask</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Anything else, only if you ask</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14, lineHeight: 1.55, maxWidth: 620 }}>
           Steward sends you none of these until you tick it. Each one is yours alone and changes nothing for anyone else.
         </div>

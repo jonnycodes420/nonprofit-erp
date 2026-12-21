@@ -90,7 +90,7 @@ function ListTabsBody({household,contactPerson,onEdit,onSelectRelatedDonor,conta
             {dpTab==="emails"&&<><ThankYouDrafts donorId={donor.id} hideWhenEmpty testid="dp-ty-drafts"/><EmailsReceived donorId={donor.id} firstName={firstNameOf(donor.name)}/></>}
             {rel?<ProfileTimeline key={dpTab} search={tlSearch} fixed={TAB_KIND[dpTab]} onTaskOutcome={onTaskOutcome} subChips={TAB_SUBCHIPS[dpTab]||null} extras={tlExtras} canWrite={!isReadOnly} inboxConnected={inboxConnected} onConnect={onNavigate?()=>onNavigate("settings",{section:"connections",focus:"inbox"}):null} rel={rel} donor={donor} gifts={giftsFull} interactions={localInts??donor.interactions??[]} onLog={m=>setLogMeeting(m)} renderActions={intActions} onChanged={()=>{loadRel();loadGiftsFull();loadDpThread();onInteractionAdded&&onInteractionAdded();}}/>:<div style={{padding:16,textAlign:"center"}}><Spin/></div>}
             {dpTab==="files"&&<section data-testid="dp-history" style={{display:"flex",flexDirection:"column",gap:10}}>
-              <h2 style={{margin:0,fontSize:13,fontWeight:600}}>History</h2>
+              <h2 style={{margin:0,fontSize:13,fontFamily:"var(--font-sans)",fontWeight:600}}>History</h2>
               <HistoryList donorId={donor.id}/>
             </section>}
           </div>}

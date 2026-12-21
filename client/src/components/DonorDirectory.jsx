@@ -209,7 +209,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
         ].map(([label,val,color,def])=>(
           <div key={label} title={def} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"10px 18px",display:"flex",flexDirection:"column",gap:2}}>
             <div style={{fontSize:10,fontWeight:700,color:T.ink3}}>{label}</div>
-            <div style={{fontSize:20,fontWeight:800,color,fontFamily:"'DM Serif Display',serif"}}>{val}</div>
+            <div style={{fontSize:20,fontWeight:800,color,fontFamily:"var(--font-serif)"}}>{val}</div>
           </div>
         ))}
         {/* SWEEP-2: offered only when drafting is on, as Call List is */}
@@ -622,7 +622,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     display:"flex",flexDirection:"column",alignItems:sp.align==="right"?"flex-end":sp.align==="center"?"center":"flex-start",justifyContent:"center",fontVariantNumeric:"tabular-nums",
     ...(k===NAME_KEY?{...pinned(CHECK_W),boxShadow:"inset -1px 0 0 "+T.bg3}:null)};};
   const oneLine={display:"block",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
-  const dropItem={display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:"9px 14px",fontSize:13,color:T.ink,cursor:"pointer",borderBottom:"1px solid "+T.bg2,fontFamily:"'DM Sans',system-ui,sans-serif"};
+  const dropItem={display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:"9px 14px",fontSize:13,color:T.ink,cursor:"pointer",borderBottom:"1px solid "+T.bg2,fontFamily:"var(--font-sans)"};
 
   if(totalDonors===0&&!hasSampleData){
     return(
@@ -635,11 +635,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
             <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
           </svg>
         </div>
-        <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:22,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:10}}>No donors yet.</div>
+        <div style={{fontFamily:"var(--font-serif)",fontSize:22,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:10}}>No donors yet.</div>
         <div style={{fontSize:14,color:T.ink3,maxWidth:300,lineHeight:1.65,marginBottom:24}}>Everyone who believes in your work belongs here, with one story each. Bring in a spreadsheet from Import above, or add one name to begin.</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>
-          {onAddDonor&&<button onClick={onAddDonor} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"'DM Sans',system-ui,sans-serif"}}>Add a donor →</button>}
-          {onLoadSampleData&&<button onClick={onLoadSampleData} disabled={sampleLoading} style={{background:"transparent",color:T.ink,border:"1.5px solid "+T.ink,borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1,fontFamily:"'DM Sans',system-ui,sans-serif"}}>{sampleLoading?"Loading…":"Explore with sample data"}</button>}
+          {onAddDonor&&<button onClick={onAddDonor} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"var(--font-sans)"}}>Add a donor →</button>}
+          {onLoadSampleData&&<button onClick={onLoadSampleData} disabled={sampleLoading} style={{background:"transparent",color:T.ink,border:"1.5px solid "+T.ink,borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1,fontFamily:"var(--font-sans)"}}>{sampleLoading?"Loading…":"Explore with sample data"}</button>}
         </div>
       </div>
     );
@@ -654,7 +654,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     ?<EmptyState title={textWords.length===1&&roleCounts&&roleCounts.everyone===0?`Nobody's notes or tags mention '${textWords[0]}'`:peopleView==="contacts"?"No contacts found":peopleView==="everyone"?"No one found":`No ${(giverWords&&giverWords.plural)||"donors"} found`} message={textWords.length===1&&roleCounts&&roleCounts.everyone===0?"Notes or tags matches whole words in each person's notes, About and tags. Try another word, or clear the filter.":"Try adjusting your filters or search term."} action={onClearFilters?"Clear filters":undefined} onAction={onClearFilters||undefined}/>
     :peopleView==="donors"&&contactsN>0
     ?<div data-testid="dir-empty-contacts" style={{textAlign:"center",padding:"40px 16px"}}>
-      <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:20,color:T.ink,marginBottom:8}}>{`No ${(giverWords&&giverWords.plural)||"donors"} yet.`}</div>
+      <div style={{fontFamily:"var(--font-serif)",fontSize:20,color:T.ink,marginBottom:8}}>{`No ${(giverWords&&giverWords.plural)||"donors"} yet.`}</div>
       <div style={{fontSize:14,color:T.ink,marginBottom:14}}>{`Your ${contactsN.toLocaleString("en-US")} ${contactsN===1?"contact is":"contacts are"} under Contacts.`}</div>
       {setPeopleView&&<button type="button" data-testid="dir-empty-see-contacts" onClick={()=>setPeopleView("contacts")} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:10,padding:"9px 18px",fontSize:13,fontWeight:600,cursor:"pointer"}}>See your contacts</button>}
     </div>

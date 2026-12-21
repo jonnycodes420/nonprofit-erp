@@ -234,7 +234,7 @@ export function threadHealthLine({ cPad, cardWrap, sHdr, sHdrPad, sTitle, thread
         <span style={sTitle}>Follow-up, last 30 days</span>
       </div>
       <div style={{padding:"14px 20px",fontSize:13.5,color:T.ink,lineHeight:1.6}}>
-        <strong style={{fontSize:22,fontFamily:"'DM Serif Display',serif"}}>{threadHealth.continuationRate}%</strong> of the
+        <strong style={{fontSize:22,fontFamily:"var(--font-serif)"}}>{threadHealth.continuationRate}%</strong> of the
         conversations you closed led straight to the next step
         {" · "}{threadHealth.closed} closed
         {threadHealth.medianDaysToClose!=null?` · typically ${countLabel(threadHealth.medianDaysToClose, "day")} to close`:""}

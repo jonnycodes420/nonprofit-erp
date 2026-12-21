@@ -98,7 +98,7 @@ function MovementSummary({ movement, listSentence }) {
                      borderRadius: 99, width: 13, height: 13, display: "inline-flex", alignItems: "center",
                      justifyContent: "center", cursor: "help", verticalAlign: "middle" }}>?</span>
         </div>
-        <div style={{ fontSize: 34, fontWeight: 800, fontFamily: "'DM Serif Display',serif", color: T.ink, lineHeight: 1.15, margin: "6px 0 2px" }}>{fmtFull(movement.mrr)}</div>
+        <div style={{ fontSize: 34, fontWeight: 800, fontFamily: "var(--font-serif)", color: T.ink, lineHeight: 1.15, margin: "6px 0 2px" }}>{fmtFull(movement.mrr)}</div>
         {/* MONEY-4: MRR includes the offline plans staff recorded, and says so. */}
         {movement.mrrWords && <div data-testid="rec-mrr-words" style={{ fontSize: 12, color: T.ink2, marginBottom: 2 }}>{movement.mrrWords}</div>}
         {/* HONEST-13 item 1: the rows below, and which of them this number counts (the roster's own sentence) */}
@@ -139,7 +139,7 @@ function MovementSummary({ movement, listSentence }) {
       </div>
       <div>
         <div style={{ fontSize: 10.5, fontWeight: 800, color: T.ink3 }}>Sustainer retention · 12 months</div>
-        <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "'DM Serif Display',serif", color: T.ink, lineHeight: 1.2, margin: "6px 0 2px" }}>
+        <div style={{ fontSize: 28, fontWeight: 800, fontFamily: "var(--font-serif)", color: T.ink, lineHeight: 1.2, margin: "6px 0 2px" }}>
           {movement.retention12?.rate != null ? `${movement.retention12.rate}%` : "None yet"}
         </div>
         {movement.retention12?.rate != null ? (
@@ -571,7 +571,7 @@ function RecoveryPanel({ onNavigate }) {
                border: `1px solid ${open === key ? T.ink : T.bg3}`, borderRadius: 10,
                padding: "12px 14px", cursor: "pointer", font: "inherit" }}>
       <div style={{ fontSize: 10.5, fontWeight: 800, color: T.ink3 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{value}</div>
+      <div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>{value}</div>
       <div style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>{def}</div>
     </button>
   );
@@ -927,7 +927,7 @@ export function DashboardRecurring({ onNavigate }) {
   const section = (title, count, accent, rows) => (
     <div style={{ background: T.bgCard, border: `1px solid ${count ? accent : T.bg3}`, borderRadius: 12, padding: "14px 14px 10px", minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "0 10px 6px" }}>
-        <span style={{ fontSize: 22, fontWeight: 800, fontFamily: "'DM Serif Display',serif", color: count ? T.ink : T.ink3 }}>{count}</span>
+        <span style={{ fontSize: 22, fontWeight: 800, fontFamily: "var(--font-serif)", color: count ? T.ink : T.ink3 }}>{count}</span>
         <span style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{title}</span>
       </div>
       {rows.length ? rows : <div style={{ padding: "0 10px 6px", fontSize: 12, color: T.ink3 }}>None right now.</div>}

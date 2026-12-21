@@ -75,7 +75,7 @@ function Line({ label, count, sentence, action, onOpen, onAction, open, testid, 
       {count == null ? <div aria-hidden style={{ minWidth: 64 }} /> :
       <button onClick={onOpen} aria-expanded={open} aria-label={`${label}: ${count}. Open the rows.`}
         style={{ background: open ? T.bg2 : T.white, border: "1px solid " + T.bg3, borderRadius: 10, minWidth: 64, padding: "8px 10px",
-          fontFamily: "'DM Serif Display',serif", fontSize: 24, color: T.ink, cursor: "pointer", lineHeight: 1 }}>{count}</button>}
+          fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink, cursor: "pointer", lineHeight: 1 }}>{count}</button>}
       <div style={{ flex: "1 1 240px", minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{label}</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 2 }}>{sentence}</div>

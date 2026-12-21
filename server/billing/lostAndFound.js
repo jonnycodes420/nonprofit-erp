@@ -72,7 +72,7 @@ app.post("/lost-and-found/lead", registerLimiter, wrap(async (req, res) => {
       // FIX-13: a demo request is named one, in the subject and the body.
       // It used to arrive as "Lost & Found", which read as an audit download.
       subject: isDemo ? `Demo request: ${organization}` : `Lost & Found: ${organization}`,
-      html: `<div style="font-family:Georgia,serif;font-size:15px;color:#0f1a12;line-height:1.7">`
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0f1a12;line-height:1.7">`
         + (isDemo
           ? [`Demo request from ${organization}`, `${name} · ${email}`,
              `Active donors: ${orgSize || "not given"}`, `Where their donors are today: ${currentSystem || "not given"}`,

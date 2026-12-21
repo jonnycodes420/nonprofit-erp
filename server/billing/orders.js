@@ -148,7 +148,7 @@ async function sendSigninLinkEmail(user) {
     const { error } = await resend.emails.send({
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: user.email,
       subject: "Your Steward sign-in link",
-      html: `<div style="font-family:Georgia,serif;font-size:15px;color:#0f1a12;line-height:1.7">`
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0f1a12;line-height:1.7">`
         + `<p>Set your password to sign in to Steward. This link works for one hour.</p>`
         + `<p><a href="${link}" style="color:#0D5C3A">Set your password</a></p></div>`,
     });

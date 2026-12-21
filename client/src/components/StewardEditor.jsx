@@ -294,14 +294,14 @@ function RailsLayout({
   );
   // PAGES-1: the shell is exactly the window (100dvh where the browser has it),
   // so each rail scrolls on its own and its last section is always reachable.
-  const shell = { height: fixed ? "100%" : "100dvh", flex: fixed ? 1 : undefined, background: ED.canvas, fontFamily: "'DM Sans',system-ui,sans-serif", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0, overflow: "hidden" };
+  const shell = { height: fixed ? "100%" : "100dvh", flex: fixed ? 1 : undefined, background: ED.canvas, fontFamily: "var(--font-sans)", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0, overflow: "hidden" };
   const moreEl = bar.more.length > 0 && <MoreMenu items={bar.more} look={quiet} />;
   return (
     <div ref={shellRef} data-testid={testid} data-editor-kind={kind} data-shell-pin="" style={shell}>
       {/* ── Top bar ── */}
-      <div ref={bar.ref} data-testid="editor-topbar" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "10px 16px", background: ED.bar, color: ED.barFg, flexWrap: "wrap", flexShrink: 0 }}>
+      <div ref={bar.ref} data-testid="editor-topbar" data-type-app="" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "10px 16px", background: ED.bar, color: ED.barFg, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
-        <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 16, minWidth: 0, maxWidth: narrow ? "52vw" : "max(340px, 28vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+        <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "var(--font-serif)", fontSize: 16, minWidth: 0, maxWidth: narrow ? "52vw" : "max(340px, 28vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
         {badge && <span data-testid="editor-badge" style={{ fontSize: 11, fontWeight: 700, background: T.gold, color: T.ink, borderRadius: 20, padding: "3px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         {!narrow && <div style={{ marginLeft: 8 }}>{deviceBtns}</div>}
         <span data-testid="editor-status" style={{ marginLeft: "auto", fontSize: 12, color: T.green200, whiteSpace: "nowrap" }}>{status}</span>
@@ -322,13 +322,13 @@ function RailsLayout({
 
       <div data-shell-pin="" style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
         {left && !narrow && (
-          <aside data-testid="editor-left-rail" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderRight: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
+          <aside data-testid="editor-left-rail" data-type-app="" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderRight: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
             {left}
           </aside>
         )}
         <main data-testid="editor-canvas" data-shell-pin="" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden" }}>{children}</main>
         {right && !narrow && (
-          <aside data-testid="editor-right-rail" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderLeft: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
+          <aside data-testid="editor-right-rail" data-type-app="" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderLeft: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
             {right}
           </aside>
         )}
@@ -452,7 +452,7 @@ function BuilderLayout({
       title={primary.disabled && primary.reason ? primary.reason : undefined} style={bPrimary(!!primary.disabled)}>{primary.label}</button>
   );
   const pane = (side, body) => (
-    <aside data-testid={side === "left" ? "editor-left-rail" : "editor-right-rail"} data-pane={side} data-shell-pin=""
+    <aside data-testid={side === "left" ? "editor-left-rail" : "editor-right-rail"} data-type-app="" data-pane={side} data-shell-pin=""
       style={{ width: side === "left" ? PANE_L : PANE_R, flexShrink: 0, background: BL.pane, [side === "left" ? "borderRight" : "borderLeft"]: "1px solid " + BL.line,
         overflow: "hidden", minHeight: 0, maxHeight: "100%", display: "flex", flexDirection: "column" }}>
       {body}
@@ -460,10 +460,10 @@ function BuilderLayout({
   );
   return (
     <div ref={shellRef} data-testid={testid} data-editor-kind={kind} data-layout="builder" data-shell-pin=""
-      style={{ height: "100%", overflow: "hidden", flex: 1, background: BL.canvas, fontFamily: "'DM Sans',system-ui,sans-serif", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0 }}>
-      <div ref={bar.ref} data-testid="editor-topbar" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "9px 16px", background: T.white, borderBottom: "1px solid " + BL.line, flexWrap: "wrap", flexShrink: 0 }}>
+      style={{ height: "100%", overflow: "hidden", flex: 1, background: BL.canvas, fontFamily: "var(--font-sans)", display: "flex", flexDirection: "column", color: T.ink, minHeight: 0 }}>
+      <div ref={bar.ref} data-testid="editor-topbar" data-type-app="" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "9px 16px", background: T.white, borderBottom: "1px solid " + BL.line, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
-        <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 19, minWidth: 0, maxWidth: narrow ? "48vw" : "max(300px, 24vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+        <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "var(--font-serif)", fontSize: 19, minWidth: 0, maxWidth: narrow ? "48vw" : "max(300px, 24vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
         {badge && <span data-testid="editor-badge" style={{ fontSize: 11.5, fontWeight: 700, background: T.gold50, border: "1px solid " + T.gold, color: T.ink, borderRadius: 99, padding: "1px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         <span style={{ flex: 1 }} />
         {!crumb && <span data-testid="editor-status" style={{ fontSize: 12, color: BL.dim, whiteSpace: "nowrap" }}>{status}</span>}
@@ -558,7 +558,7 @@ export function PhotoTools({ has, focus, onFocus, onReplace, onRemove, testid = 
     const r = e.currentTarget.getBoundingClientRect();
     onFocus(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000);
   };
-  const chip = { background: T.ink, color: T.inkInverse, border: "none", borderRadius: 7, padding: "5px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "'DM Sans',system-ui,sans-serif" };
+  const chip = { background: T.ink, color: T.inkInverse, border: "none", borderRadius: 7, padding: "5px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-sans)" };
   return (
     <div data-editor-tools="photo" data-editor-only="" data-testid={testid} className="se-photo-tools" onClick={has ? pick : undefined} title={has ? "Click the part of the photo that must always show" : undefined}
       style={{ position: "absolute", inset: 0, cursor: has ? "crosshair" : "default", borderRadius: "inherit" }}>

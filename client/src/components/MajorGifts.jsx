@@ -52,7 +52,7 @@ function Tile({ label, value, sentence, onClick, active, testid }) {
       style={{ background: active ? T.gold100 : T.white, border: "1px solid " + (active ? T.gold500 : T.bg3),
                borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>{label}</span>
-      <span style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.05 }}>{value}</span>
+      <span style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.05 }}>{value}</span>
       <span style={{ fontSize: 11, color: T.ink3, lineHeight: 1.4 }}>{sentence}</span>
     </div>
   );
@@ -268,7 +268,7 @@ function ProposalRow({ p, onMove, onEdit, isReadOnly, showDonor, onDelete = null
         <div style={{ fontSize: 11, color: T.ink3 }}>{p.fundName || "No particular fund"}{p.officerName ? " · " + p.officerName : ""}</div>
         {p.move && !p.move.askHeld && p.move.line && <div data-testid="proposal-next-move" style={{ fontSize: 11.5, color: T.ink, fontWeight: 600, lineHeight: 1.4, marginTop: 3 }}>{p.move.line}</div>}
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{fmtFull(p.askAmount)}</div>
+      <div style={{ fontSize: 14, fontVariantNumeric: "tabular-nums", fontWeight: 700, color: T.ink, fontFamily: "var(--font-serif)" }}>{fmtFull(p.askAmount)}</div>
       <div style={{ fontSize: 12, color: p.probability == null ? T.ink3 : T.ink2 }}>{p.probability == null ? "not set" : p.probability + "%"}</div>
       <div style={{ fontSize: 12, color: T.ink2 }}>{niceDate(p.expectedClose)}</div>
       <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end" }}>
@@ -611,7 +611,7 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
                   style={{ fontSize: 14, fontWeight: 600, color: T.ink, textDecoration: "none", overflowWrap: "anywhere" }}>{p.name}</DonorLink>
                 <div style={{ fontSize: 11, color: T.ink3 }}>{`${fmtFull(p.lifetime)} lifetime${p.stage ? " · " + p.stage : ""}`}</div>
               </div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: p.openAskCents ? T.ink : T.ink3, fontFamily: "'DM Serif Display',serif" }}>
+              <div style={{ fontSize: 14, fontVariantNumeric: "tabular-nums", fontWeight: 700, color: p.openAskCents ? T.ink : T.ink3, fontFamily: "var(--font-serif)" }}>
                 {p.openAskCents ? fmtFull(p.openAskAmount) : "Not set"}
               </div>
               <div style={{ minWidth: 0 }}>
@@ -824,7 +824,7 @@ export function PlansView({ isReadOnly }) {
               {d.templates.map(t => (
                 <div key={t.id} style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "14px 16px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{t.name}</div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, fontFamily: "var(--font-serif)" }}>{t.name}</div>
                     {!isReadOnly && (
                       <div style={{ display: "flex", gap: 8 }}>
                         <button onClick={() => setEditing({ id: t.id, name: t.name, steps: t.steps.map(s => ({ ...s })) })}
@@ -936,7 +936,7 @@ export function BriefPanel({ donorId, donorName, isReadOnly, canWrite }) {
         <div data-testid="brief-body">
           {brief.sourceSentence && <div data-testid="brief-source" style={{ fontSize: 11.5, color: T.ink3, marginBottom: 8 }}>{brief.sourceSentence}</div>}
           {brief.headline && (
-            <div style={{ fontSize: 15, color: T.ink, fontFamily: "'DM Serif Display',serif", marginBottom: 10 }}>{brief.headline}</div>
+            <div style={{ fontSize: 15, color: T.ink, fontFamily: "var(--font-serif)", marginBottom: 10 }}>{brief.headline}</div>
           )}
           {brief.sections.map(sec => (
             <div key={sec.key} style={{ marginBottom: 12 }}>

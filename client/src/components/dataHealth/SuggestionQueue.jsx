@@ -96,7 +96,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
     <Card>
       <div data-testid="dhq" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-          <div data-testid="dhq-count" style={{ fontFamily: "'DM Serif Display',serif", fontSize: 30, color: T.ink, lineHeight: 1 }}>{data.total.toLocaleString("en-US")}</div>
+          <div data-testid="dhq-count" style={{ fontFamily: "var(--font-serif)", fontSize: 30, color: T.ink, lineHeight: 1 }}>{data.total.toLocaleString("en-US")}</div>
           <div style={{ flex: "1 1 260px", minWidth: 0 }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{data.total === 1 ? "Suggestion" : "Suggestions"}{data.import ? ` for ${data.import.name}` : ""}</div>
             <div data-testid="dhq-sentence" style={{ fontSize: 13, color: T.ink3, marginTop: 2 }}>{data.sentence} Nothing changes until you accept it.</div>

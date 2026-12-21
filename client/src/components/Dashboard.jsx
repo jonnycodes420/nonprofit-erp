@@ -657,7 +657,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // heading, drawing the eye to the NAME of a list rather than to anything in
   // it. It comes off Home. The Dashboard is the board's screen, read once a
   // month by somebody who wants the sections marked off, and keeps it.
-  const sSerif={fontFamily:"'DM Serif Display',Georgia,serif",fontSize:18,fontWeight:400,letterSpacing:"-0.01em",color:T.ink,lineHeight:1.25,
+  const sSerif={fontFamily:"var(--font-serif)",fontSize:18,fontWeight:400,letterSpacing:"-0.01em",color:T.ink,lineHeight:1.25,
                 ...(surface==="home"?{}:{borderBottom:"3px solid "+T.gold500,paddingBottom:2})};
   const sLink={background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"};   // SWEEP-1: the page's type, not the system's
   // BUILD-88d — the hairline is bg2 (#e8e4db), the radius is 12, and nothing

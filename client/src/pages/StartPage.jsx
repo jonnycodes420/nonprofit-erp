@@ -11,7 +11,7 @@ import { apiFetch } from "../api";
 import OrderView from "./order/OrderView";   // ORDER-1: a link that carries an order
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f" };
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const lbl = { display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 };
 const inp = { padding: "10px 12px", border: "1px solid #ddd9d0", borderRadius: 8, fontSize: 15, fontFamily: "inherit", background: "#FFFFFF", color: "#0F1A12" };
 const btn = disabled => ({ background: "#0D5C3A", opacity: disabled ? 0.55 : 1, color: "#FFFFFF", border: 0, borderRadius: 8, padding: "12px 18px",
@@ -74,7 +74,7 @@ export default function StartPage() {
   }
 
   const page = children => (
-    <div style={{ minHeight: "100vh", background: C.cream, fontFamily: "'DM Sans',system-ui,sans-serif", color: C.ink }}>
+    <div style={{ minHeight: "100vh", background: C.cream, fontFamily: "var(--font-sans)", color: C.ink }}>
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "28px 16px 64px" }}>
         <div style={{ fontFamily: SERIF, fontSize: 21, marginBottom: 20 }}>Steward</div>
         {children}

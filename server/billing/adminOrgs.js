@@ -617,7 +617,7 @@ app.post("/admin/orgs/:id/mail-test", requireAuth, requireSuperAdmin, wrap(async
   const { error } = await resend.emails.send({
     from: ident.from, ...(ident.replyTo ? { replyTo: ident.replyTo } : {}), to,
     subject: `Test from ${info.name}`,
-    html: `<p>This is a test of how ${displayNameCase(info.name)}'s mail leaves Steward. It went only to you.</p><p>${info.domain.sentence}</p>`,
+    html: `<p style="font-family:'Jost',Helvetica,Arial,sans-serif">This is a test of how ${displayNameCase(info.name)}'s mail leaves Steward. It went only to you.</p><p>${info.domain.sentence}</p>`,
     _stewardOrgId: req.params.id, _stewardKind: "mail_test",
   });
   if (error) return res.json({ sent: false, to, sentence: `The mail provider did not accept it: ${error.message}` });

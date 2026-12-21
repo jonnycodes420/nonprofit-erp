@@ -142,7 +142,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
     <div data-testid="top100-view" style={{ minWidth: 0, maxWidth: "100%" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
         {renaming == null
-          ? <h2 style={{ margin: 0, fontSize: 22, fontFamily: "'DM Serif Display',serif", color: T.ink }}>{d.list.name}</h2>
+          ? <h2 style={{ margin: 0, fontSize: 22, fontFamily: "var(--font-serif)", color: T.ink }}>{d.list.name}</h2>
           : <><input aria-label="List name" value={renaming} onChange={e => setRenaming(e.target.value)} style={{ ...sel, fontSize: 15, width: 220 }} />
               <button onClick={rename} style={btn}>Save</button><button onClick={() => setRenaming(null)} style={quiet}>Cancel</button></>}
         {renaming == null && !isReadOnly && <button onClick={() => setRenaming(d.list.name)} style={{ ...quiet, padding: "4px 10px", fontSize: 11 }}>Rename</button>}

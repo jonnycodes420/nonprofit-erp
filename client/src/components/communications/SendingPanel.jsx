@@ -322,7 +322,7 @@ export default function SendingPanel({ x, results }) {
                           {gone && sentCt > 0
                             ? <OpenRows testid="camp-sent-open" source={{ key: "emails-sent", params: { campaign: c.id } }} title={`Emails ${c.name} sent`} value={sentCt}>{sentCt.toLocaleString("en-US")}</OpenRows>
                             : !gone && res.people && res.people.value > 0 ? <Figure variant="inline" whole value={res.people.value} label={`Who ${c.name} goes to`} source={res.people.source} figureKey="camp.reach" why={false} />
-                            : <span style={gone ? undefined : { fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 13.5, color: T.ink3 }}>{gone ? "0" : "Not yet"}</span>}
+                            : <span style={gone ? undefined : { fontFamily: "var(--font-sans)", fontSize: 13.5, color: T.ink3 }}>{gone ? "0" : "Not yet"}</span>}
                         </div>
                         <div className="fx39-cell" data-label="When" data-testid="camp-row-date" style={{ color: T.ink }}>
                           {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "No date yet"}

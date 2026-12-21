@@ -230,7 +230,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
     return (
       <Modal onClose={onClose} width={620} ariaLabel="Deposit recorded" padding={26}>
         <div>
-          <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, color: T.ink, marginBottom: 6 }}>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink, marginBottom: 6 }}>
             {cents(done.giftCents)} recorded, in {countLabel(done.gifts, "gift")}.
           </div>
           <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.6, marginBottom: 16 }}>
@@ -269,7 +269,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
   return (
     <Modal onClose={onClose} width={plan ? 820 : 560} ariaLabel="Add a deposit" padding={26}>
       <div>
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 22, color: T.ink, marginBottom: 2 }}>Add a deposit</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 2 }}>Add a deposit</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 16 }}>
           The slip's date and total, then its lines. Steward places what it can stand behind and asks about the rest.
         </div>

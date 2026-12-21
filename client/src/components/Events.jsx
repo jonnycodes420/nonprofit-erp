@@ -148,7 +148,7 @@ function NewEventPanel({ onSave, onClose }) {
       <div onClick={onClose} style={{ position: "absolute", inset: 0, background: T.ink+"aa" }} />
       <div style={{ position: "relative", width: 420, background: T.white, height: "100%", overflowY: "auto", padding: "28px 28px 40px", boxShadow: "-8px 0 40px rgba(0,0,0,0.15)", display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>New Event</div>
+          <div style={{ fontSize: 18, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>New Event</div>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 22, color: T.ink3, cursor: "pointer", lineHeight: 1 }}>×</button>
         </div>
 
@@ -205,7 +205,7 @@ function EventCard({ event, onManage, onAddAttendees, onOpenRows }) {
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 <RecordLink to={tabHref("events", { eventId: event.id })} onOpen={() => onManage(event)} data-record-link="event">{event.name}</RecordLink>
               </div>
               <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>
@@ -234,7 +234,7 @@ function EventCard({ event, onManage, onAddAttendees, onOpenRows }) {
             <div key={label} data-testid="ev-card-raised" title={sentence}
               style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px", textAlign: "left" }}>
               <div style={{ fontSize: 9.5, fontWeight: 800, color: T.ink3 }}>{label}</div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.25 }}>
                 <Figure variant="inline" kind="money" value={money.raised} label={`${event.name}, raised`} definition={sentence} source={money.sources.raised} why={false} />
               </div>
             </div>
@@ -611,7 +611,7 @@ function EventSeating({ eventId }) {
     const w = window.open("", "_blank");
     if (!w) { sayOnScreen({ ok: false, sentence: "Your browser blocked the print window. Allow pop-ups for Steward and try again." }); return; }
     w.document.write(`<title>${title}</title><style>
-      body{font-family:'DM Sans',system-ui,sans-serif;color:#0F1A12;padding:28px}
+      body{font-family:var(--font-sans);color:#0F1A12;padding:28px}
       h1{font-family:Georgia,serif;font-weight:400;font-size:26px;margin:0 0 4px}
       .sub{color:#5a554f;font-size:13px;margin-bottom:22px}
       .t{break-inside:avoid;margin-bottom:18px}
@@ -991,9 +991,9 @@ function SeatingPrintSheet({ kind, event, chart }) {
   const ink = "#0F1A12", grey = "#5a554f";
   return (
     <div className="ev-print-sheet" data-testid="ev-print-sheet" data-kind={kind}
-      style={{ fontFamily: "'DM Sans',system-ui,sans-serif", color: ink, background: "#FFFFFF", padding: 0 }}>
+      style={{ fontFamily: "var(--font-sans)", color: ink, background: "#FFFFFF", padding: 0 }}>
       <style>{kind === "chart" ? "@page { size: landscape; margin: 10mm; }" : "@page { size: portrait; margin: 12mm; }"}</style>
-      <div style={{ fontFamily: "Georgia,serif", fontSize: 22, marginBottom: 2 }}>{event && event.name}</div>
+      <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, marginBottom: 2 }}>{event && event.name}</div>
       <div style={{ fontSize: 11, color: grey, marginBottom: 10 }}>
         {day}{day ? " · " : ""}{kind === "chart" ? chart.sentence : `${rows.length} guests, A to Z, with the table and chair to find.`}
       </div>
@@ -1518,7 +1518,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
         {/* SWEEP-4: the name keeps at least 200px; on a phone the buttons wrap below it */}
         <div style={{ flex: "1 1 200px", minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: T.inkInverse, fontFamily: "'DM Serif Display',serif", lineHeight: 1.2 }}>{event.name}</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: T.inkInverse, fontFamily: "var(--font-serif)", lineHeight: 1.2 }}>{event.name}</div>
             <TypeBadge type={event.event_type} />
             <StatusBadge event={event} small onDark />
           </div>
@@ -1599,7 +1599,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                 </div>
                 <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid "+T.green650, display: "flex", justifyContent: "flex-end", gap: 8, alignItems: "center" }}>
                   <span style={{ fontSize: 11, color: "rgba(240,237,230,0.7)" }}>Net</span>
-                  <span style={{ fontSize: 15, fontWeight: 800, color: net >= 0 ? T.inkInverse : T.gold500, fontFamily: "'DM Serif Display',serif" }}>{net >= 0 ? "+" : ""}{fmtFull(net)}</span>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: net >= 0 ? T.inkInverse : T.gold500, fontFamily: "var(--font-serif)" }}>{net >= 0 ? "+" : ""}{fmtFull(net)}</span>
                 </div>
                 <div style={{ fontSize: 11, color: "rgba(240,237,230,0.7)", marginTop: 6, lineHeight: 1.5 }}>Received is the gifts that came in for this event. A pledge counts here once it is paid.</div>
               </div>

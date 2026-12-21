@@ -8,7 +8,7 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { Figure } from "../Figure";
 
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 const withDays = s => String(s || "").replace(/(\d{4}-\d{2}-\d{2})/g, (_, d) => dayWords(d));

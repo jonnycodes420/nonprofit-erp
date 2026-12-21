@@ -172,7 +172,7 @@ export function SetupFirstCard({ status, onNavigate, isAdmin, onSetCardState }) 
     <section data-testid="home-setup-first" aria-label="Set up Steward"
       style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <h2 style={{ margin: 0, fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, fontWeight: 400, color: T.ink }}>Set up Steward</h2>
+        <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 400, color: T.ink }}>Set up Steward</h2>
         <span style={{ fontSize: 13, color: T.ink3 }}>{status.doneCount} of {status.totalCount} done</span>
         <span style={{ flex: 1 }} />
         {isAdmin && <button type="button" data-testid="setup-later" onClick={() => onSetCardState("collapsed")}

@@ -54,7 +54,7 @@ function Tile({ label, def, testid, f, kind, figureKey, ago = false, under = nul
     <div className="dp3-tile dp4-cell" data-testid={testid} style={{ minWidth: 0, flex: noted ? `0 ${giveWay} auto` : "none", display: "flex", flexDirection: "column", gap: 1, padding: "6px 16px 8px 0", marginRight: 16, borderRight: "1px solid " + T.bg3 }}>
       <LabelDef label={label} def={def} />
       <div style={{ display: "flex", alignItems: "baseline", flexWrap: "nowrap", columnGap: 6, minWidth: 0 }}>
-        <span style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.3, color: T.ink, whiteSpace: "nowrap", flex: "none" }}>
+        <span style={{ fontSize: 18, fontFamily: "var(--font-serif)", fontWeight: 700, lineHeight: 1.3, color: T.ink, whiteSpace: "nowrap", flex: "none" }}>
           {filled
             ? <Figure value={f.value} kind={kind} ago={ago} label={label} definition={def || f.sentence}
                 source={f.source} blank={f.blank} blankShort={f.blankShort} figureKey={figureKey} variant="inline" why={false} />

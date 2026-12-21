@@ -402,7 +402,7 @@ function ComingUpMain({tasks=[],meetings=[],onTaskOutcome=null,isReadOnly,onAddT
   if(!open.length&&!ahead.length)return taskSheet.ui;
   const today=orgTodayCivil();
   return <section data-testid="dp-coming-up" style={{display:"flex",flexDirection:"column",gap:8}}>
-    <h2 style={{margin:0,fontSize:11,fontWeight:700,color:T.ink3}}>Coming up</h2>
+    <h2 style={{margin:0,fontSize:11,fontFamily:"var(--font-sans)",fontWeight:700,color:T.ink3}}>Coming up</h2>
     {ahead.map(m=><div key={"m:"+m.id} data-testid="dp-coming-meeting" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 16px",display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}>
       <span style={{fontSize:14,fontWeight:600,color:T.ink}}>{m.title||"Meeting"}</span>
       <span style={{fontSize:13,color:T.ink3,whiteSpace:"nowrap"}}>{displayOrgDateShort(m.date||m.startsAt||"",today)}</span>

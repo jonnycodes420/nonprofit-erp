@@ -114,7 +114,7 @@ export function EmailsReceived({ donorId, firstName }) {
   if (rows === null) return null;
   return (
     <section data-testid="dp-emails-received" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", marginBottom: 12 }}>
-      <h2 style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 600, color: T.ink }}>
+      <h2 style={{ margin: "0 0 8px", fontSize: 13, fontFamily: "var(--font-sans)", fontWeight: 600, color: T.ink }}>
         {`Emails sent to ${firstName || "them"}`}
       </h2>
       {rows.length === 0

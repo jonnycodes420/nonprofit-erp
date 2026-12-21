@@ -78,7 +78,7 @@ export function DeadlinesView({ isReadOnly, isAdmin, onOpenGrant }) {
   const types = data.milestoneTypes || [];
   return (
     <div data-testid="deadlines-view" style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-      <div data-testid="deadlines-line" style={{ fontSize: 15, color: T.ink, lineHeight: 1.5 }}>
+      <div data-testid="deadlines-line" style={{ fontSize: 15, fontWeight: 300, color: T.ink, lineHeight: 1.5 }}>
         {/* The SAME sentence Home says, over the same window function. */}
         {grantDeadlineSentence(deadlinesInWindow(data.milestones, data.today).length, HOME_WINDOW_DAYS) || "No grant deadline falls in the next two weeks."}
         {data.overdue > 0 && <span style={{ color: T.ink3 }}> {data.overdue === 1 ? "One is" : data.overdue + " are"} past the date and still open.</span>}

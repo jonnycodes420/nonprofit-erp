@@ -95,7 +95,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
     <Modal onClose={onClose} width={480} backdrop="rgba(15,26,18,0.5)" blur={false} padding={22}
       ariaLabel="Plan a follow-up" dialogStyle={{ background: T.bg, borderRadius: 14 }}>
       <div>
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, color: T.ink }}>Plan a follow-up</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>Plan a follow-up</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3, lineHeight: 1.55 }}>
           {bulk
             ? <>This opens a thread on {donors.length} {donors.length === 1 ? "donor" : "donors"}. Anyone who already has an open next step keeps it. A commitment already made outranks a plan being drawn up.</>

@@ -226,11 +226,11 @@ function ReportsRail({ groups, active, activeLabel, onPick }) {
       value={search} onChange={e => setSearch(e.target.value)}
       onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setSearch(""); } }}
       style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box", padding: "9px 12px", borderRadius: 10, border: `1.5px solid ${T.bg3}`,
-        background: T.white, color: T.ink, fontSize: 13, fontFamily: "'DM Sans',sans-serif", marginBottom: 12 }} />
+        background: T.white, color: T.ink, fontSize: 13, fontFamily: "var(--font-sans)", marginBottom: 12 }} />
     <select data-testid="reports-picker" className="reports-picker" aria-label="Choose a report" value={active === BUILD_ID ? "" : active}
       onChange={e => e.target.value && onPick(e.target.value)}
       style={{ width: "100%", maxWidth: "100%", padding: "10px 12px", borderRadius: 10, border: `1.5px solid ${T.bg3}`, background: T.white,
-        color: T.ink, fontSize: 14, fontWeight: 600, fontFamily: "'DM Sans',sans-serif" }}>
+        color: T.ink, fontSize: 14, fontWeight: 600, fontFamily: "var(--font-sans)" }}>
       {active === BUILD_ID && <option value="">Building a report</option>}
       {active !== BUILD_ID && !inPicker && <option value={active}>{activeLabel || "This report"}</option>}
       {shown.map(g => g.items.length > 0 && <optgroup key={g.id} label={g.question}>
@@ -249,7 +249,7 @@ function ReportsRail({ groups, active, activeLabel, onPick }) {
             style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", background: "transparent",
               border: "none", borderRadius: 8, padding: "6px 10px 6px 13px", margin: "0 0 2px", cursor: searching ? "default" : "pointer",
               fontSize: 11, fontWeight: 800, color: T.ink3, textAlign: "left",
-              fontFamily: "'DM Sans',sans-serif" }}>
+              fontFamily: "var(--font-sans)" }}>
             <span>{g.question}</span>
             <Chevron open={open} />
           </button>
@@ -487,7 +487,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // ── Controls ──────────────────────────────────────────────────────────────
   const chipStyle = on => ({ background: T.white, color: T.ink, border: `1.5px solid ${T.bg3}`, borderRadius: 99, padding: "6px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", ...activeMark(on) });
-  const selStyle = { padding: "7px 10px", borderRadius: 8, fontSize: 12, fontFamily: "'DM Sans',sans-serif", maxWidth: 180 };
+  const selStyle = { padding: "7px 10px", borderRadius: 8, fontSize: 12, fontFamily: "var(--font-sans)", maxWidth: 180 };
   const segStyle = on => ({ background: T.white, color: T.ink3, border: "none", padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer", ...activeMark(on) });
 
   const yearModeToggle = <div style={{ display: "flex", border: `1.5px solid ${T.bg3}`, borderRadius: 99, overflow: "hidden" }}>

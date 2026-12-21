@@ -103,11 +103,11 @@ function Forecast({ f }) {
     <h2 style={h2}>Forecast</h2>
     <div style={{ display: "flex", gap: 28, flexWrap: "wrap", margin: "6px 0 10px" }}>
       <div title={f.sentences.weighted}><div style={{ fontSize: 22, fontWeight: 700 }} data-fc-weighted="1">{usd(f.weightedCents)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>weighted pipeline</div></div>
-      <div title={f.sentences.signed}><div style={{ fontSize: 22, fontWeight: 700 }} data-fc-signed="1">{usd(f.signedCents || 0)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>signed, not billing yet · {countLabel(f.signedDeals || 0, "deal")}</div></div>
-      <div title={f.sentences.wonStarting}><div style={{ fontSize: 22, fontWeight: 700 }} data-fc-won="1">{usd(f.wonStartingCents || 0)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>won, billing starts · {countLabel(f.wonStartingDeals || 0, "deal")}</div></div>
+      <div title={f.sentences.signed}><div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 700 }} data-fc-signed="1">{usd(f.signedCents || 0)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>signed, not billing yet · {countLabel(f.signedDeals || 0, "deal")}</div></div>
+      <div title={f.sentences.wonStarting}><div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 700 }} data-fc-won="1">{usd(f.wonStartingCents || 0)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>won, billing starts · {countLabel(f.wonStartingDeals || 0, "deal")}</div></div>
       <div title={f.sentences.mrrNow}><div style={{ fontSize: 22, fontWeight: 700 }} data-fc-mrr="1">{usd(f.mrrNowCents)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>MRR now · {f.mrrPctOfGoal}% of goal</div></div>
       <div title={f.sentences.arr}><div style={{ fontSize: 22, fontWeight: 700 }} data-fc-arr="1">{usd(f.mrrNowArrCents || 0)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>ARR now · MRR now × 12</div></div>
-      <div title={f.sentences.goal}><div style={{ fontSize: 22, fontWeight: 700 }}>{usd(f.goal.cents)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>goal · {f.goal.says}</div></div>
+      <div title={f.sentences.goal}><div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 700 }}>{usd(f.goal.cents)}</div><div style={{ fontSize: 12, opacity: 0.7 }}>goal · {f.goal.says}</div></div>
       <div><div style={{ fontSize: 22, fontWeight: 700 }}>{f.projectedPctOfGoal}%</div><div style={{ fontSize: 12, opacity: 0.7 }}>of goal, MRR now plus won, signed and weighted</div></div>
     </div>
     <p style={says}>{f.sentences.weighted} {f.sentences.signed} {f.sentences.wonStarting} {f.sentences.mrrNow} {f.sentences.arr}{f.mrrError ? ` ${f.mrrError}` : ""}</p>

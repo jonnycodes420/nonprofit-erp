@@ -11,7 +11,7 @@ import { T } from "../shared";
 const LogConversationModal = lazy(() => import("../LogConversation").then(m => ({ default: m.LogConversationModal })));
 const HomeOnboarding = lazy(() => import("./HomeOnboarding"));
 const DayThirty = lazy(() => import("./DayThirty"));
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 const usd = c => { const n = Number(c || 0); return `$${(n / 100).toLocaleString("en-US", { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`; };

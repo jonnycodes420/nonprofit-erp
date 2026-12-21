@@ -235,7 +235,7 @@ ok("no giant-letter template thumbnails", !comms.includes("{t.name[0]}"));
 // letter block.
 ok("template cards wear the ORG's band and logo, with the name in serif",
   comms.includes("brand?.band || T.greenDk") && comms.includes("brand?.logo") &&
-  comms.includes("'DM Serif Display',serif\", fontSize: 21"));
+  comms.includes("fontFamily: \"var(--font-serif)\", fontSize: 21"));
 ok("sequence rows are cream cards, not near-black panels", comms.includes('<div key={seq.id} style={{ background: T.white') && !comms.includes('background: "#0f1a12", borderRadius: 12, border: "1px solid #1a2e1f"'));
 
 // HUB-1 (Jonathan, 20 Dec: "Reverse everything except for Home"): only Home has a photo header. The hub hero is

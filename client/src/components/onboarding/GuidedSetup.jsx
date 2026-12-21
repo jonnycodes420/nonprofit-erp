@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 
 export default function GuidedSetup() {
   const [d, setD] = useState(null);

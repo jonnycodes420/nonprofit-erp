@@ -8,7 +8,7 @@ import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one mon
 
 const box = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 9px", textAlign: "left" };
 const head = { fontSize: 9.5, fontWeight: 800, color: T.ink3 };
-const big = { fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.25 };
+const big = { fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.25 };
 
 export function EventCardFigure({ label, value, sentence, onOpen }) {
   const inner = <><div style={head}>{label}</div><div style={big}>{value}</div></>;

@@ -18,7 +18,7 @@ import { setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
 import { T } from "../shared";
 
 const MediaPicker = lazy(() => retryImport(() => import("../MediaPicker")));
-const FONT = "'DM Serif Display',Georgia,serif";
+const FONT = "var(--font-serif)";
 const act = { background: "transparent", border: "none", padding: 0, color: T.inkInverse, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3, textShadow: "0 1px 2px rgba(15,26,18,0.45)" };
 const rgb = hex => [1, 3, 5].map(i => parseInt(String(hex).slice(i, i + 2), 16)).join(",");
 const GROUND = rgb(T.ground);

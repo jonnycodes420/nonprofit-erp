@@ -134,7 +134,7 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
                   <>
                     <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:12}}>
                       <div style={{textAlign:"center",border:"1px solid "+RAIL.line,borderRadius:10,padding:"10px 14px",minWidth:56,flexShrink:0}}>
-                        <div style={{fontSize:26,fontWeight:800,color:RAIL.strong,lineHeight:1,fontFamily:"'DM Serif Display',serif"}}>{localScore}</div>
+                        <div style={{fontSize:26,fontWeight:800,color:RAIL.strong,lineHeight:1,fontFamily:"var(--font-serif)"}}>{localScore}</div>
                         <div style={{fontSize:9,color:RAIL.dim,fontWeight:600,marginTop:2}}>/ 10</div>
                       </div>
                       <div>

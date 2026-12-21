@@ -51,7 +51,7 @@ export function Article({ a, onFeedback }) {
   const vote = v => { setVoted(v); apiFetch("/help/feedback", { method: "POST", body: JSON.stringify({ slug: a.slug, helpful: v }) }).catch(() => {}); onFeedback && onFeedback(v); };
   return (
     <div data-testid="help-article" data-slug={a.slug}>
-      <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 24, color: T.ink, lineHeight: 1.15 }}>{a.title}</div>
+      <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink, lineHeight: 1.15 }}>{a.title}</div>
       {a.summary && <div style={{ fontSize: 14, color: T.ink3, margin: "6px 0 12px", lineHeight: 1.5 }}>{a.summary}</div>}
       {(a.sections || []).map((s, i) => (
         <div key={i} style={{ marginBottom: 12 }}>

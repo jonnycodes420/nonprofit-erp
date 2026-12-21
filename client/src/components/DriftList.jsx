@@ -34,7 +34,7 @@ export function DriftList({ onSelectDonor, onBack }) {
   return (
     <section data-testid="donors-drift" aria-label="Drift" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" }}>
       {onBack && <button type="button" onClick={onBack} style={{ background: "none", border: "none", padding: 0, marginBottom: 10, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>← All people</button>}
-      <h2 style={{ margin: 0, fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: T.ink }}>Drift</h2>
+      <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: T.ink }}>Drift</h2>
       {err && <p style={{ fontSize: 14, color: T.ink }}>Drift could not be read just now. Reload the page to try again.</p>}
       {!d && !err && <p style={{ fontSize: 14, color: T.ink3 }}>Reading every donor's own pattern…</p>}
       {d && <>

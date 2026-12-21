@@ -214,9 +214,9 @@ function Tile({ label, figure, kind = "money", sub }) {
   return (
     <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", minWidth: 0 }}>
       <div style={{ fontSize: 9, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 20, fontWeight: 800, fontFamily: "'DM Serif Display',serif", lineHeight: 1.1, color: T.ink }}>
+      <div style={{ fontSize: 20, fontWeight: 800, fontFamily: "var(--font-serif)", lineHeight: 1.1, color: T.ink }}>
         {figure.value === null || figure.value === undefined
-          ? <span data-blank="" style={{ fontSize: 12.5, fontWeight: 400, color: T.ink3, fontFamily: "'DM Sans',system-ui,sans-serif" }}>No gifts yet</span>
+          ? <span data-blank="" style={{ fontSize: 12.5, fontWeight: 400, color: T.ink3, fontFamily: "var(--font-sans)" }}>No gifts yet</span>
           : <Figure value={figure.value} kind={kind} label={figure.label || label} definition={figure.sentence} source={figure.source}
               figureKey={"profile.glance." + label.toLowerCase().replace(/\s+/g, "-")} variant="inline" />}
       </div>

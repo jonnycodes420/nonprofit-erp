@@ -21,7 +21,7 @@ export const mediaQuietBtn = { background: T.white, border: "1px solid " + T.ink
 export const mediaPrimaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, fontFamily: "inherit" };
 // The picker also opens inside the page editor, which sits outside the app
 // shell and its global type, so it names its own.
-const PICKER_FONT = "'DM Sans', system-ui, -apple-system, sans-serif";
+const PICKER_FONT = "var(--font-sans)";
 const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, margin: "10px 0 4px" };
 const post = (path, body) => apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
 

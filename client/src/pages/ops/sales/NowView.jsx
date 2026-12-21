@@ -26,7 +26,7 @@ function WeekBar({ week }) {
         return <button key={k} type="button" onClick={() => (rows && rows.k === k ? setRows(null) : show(k, label))} title={week.sentences[k]} data-now-num={k}
           style={{ flex: "1 1 150px", textAlign: "left", background: WHITE, border: `1px solid ${rows && rows.k === k ? EMERALD : `${INK}1f`}`, borderRadius: 10, padding: "10px 12px", cursor: "pointer", fontFamily: "inherit", color: INK }}>
           <div style={{ fontSize: 12, opacity: 0.7 }}>{label} this week</div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>{n}<span style={{ fontSize: 13, fontWeight: 500, opacity: 0.6 }}> of {goal}</span></div>
+          <div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 700 }}>{n}<span style={{ fontSize: 13, fontWeight: 500, opacity: 0.6 }}> of {goal}</span></div>
           <div style={{ height: 6, background: CREAM, borderRadius: 3, marginTop: 6 }}><div style={{ width: `${pct}%`, height: 6, background: n >= goal ? EMERALD : BRASS, borderRadius: 3 }} /></div>
         </button>;
       })}

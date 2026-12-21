@@ -6,8 +6,8 @@ import { useChanged } from "../../lib/changes";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 
-export const FONT = "'DM Sans', system-ui, -apple-system, sans-serif";
-export const SERIF = "'Lora', Georgia, serif";
+export const FONT = "var(--font-sans)";
+export const SERIF = "var(--font-serif)";
 export const h1 = { fontFamily: SERIF, fontSize: 30, fontWeight: 600, color: T.ink, margin: "0 0 4px", letterSpacing: "-0.01em" };
 export const lede = { fontSize: 14, color: T.ink3, margin: "0 0 18px", lineHeight: 1.5, maxWidth: 720 };
 export const eyebrow = { fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: T.ink3 };
@@ -57,7 +57,7 @@ export function Segments({ items, value, onChange, label, testid }) {
 
 // ── COMMS-4: WHAT EVERY COMMUNICATIONS TAB IS DRAWN WITH ─────────────────────
 // Core's, so Money's templates and Outreach's cards, rows and banners look one way.
-export const DISPLAY = "'DM Serif Display',Georgia,serif";
+export const DISPLAY = "var(--font-serif)";
 export const h2 = { fontFamily: DISPLAY, fontSize: 23, fontWeight: 400, color: T.ink, margin: 0, lineHeight: 1.2 };
 export const softCard = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14 };
 export const textBtn = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit", textDecoration: "none", minHeight: 24, display: "inline-flex", alignItems: "center", gap: 4 };

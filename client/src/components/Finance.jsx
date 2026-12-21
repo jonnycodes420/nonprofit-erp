@@ -453,11 +453,11 @@ function MoneyInStrip({ onNavigate, onOpenPayout, cashOnHand }) {
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:12 }}>
         <div>
           <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Available in Stripe</div>
-          <div style={{ fontSize:24, fontWeight:800, color:IN, fontFamily:"'DM Serif Display',serif" }}>{fmtFull(s.balance?.available || 0)}</div>
+          <div style={{ fontSize:24, fontWeight:800, color:IN, fontFamily:"var(--font-serif)" }}>{fmtFull(s.balance?.available || 0)}</div>
         </div>
         <div>
           <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>On its way</div>
-          <div style={{ fontSize:24, fontWeight:800, color:T.gold, fontFamily:"'DM Serif Display',serif" }}>{fmtFull(s.balance?.pending || 0)}</div>
+          <div style={{ fontSize:24, fontWeight:800, color:T.gold, fontFamily:"var(--font-serif)" }}>{fmtFull(s.balance?.pending || 0)}</div>
         </div>
       </div>
       {/* A $0 Stripe balance beside a large cash-on-hand figure is not a
@@ -517,7 +517,7 @@ function PayoutsView({ onNavigate, openId, onOpen }) {
       {!d && !err && <div style={{ fontSize:12, color:T.ink3 }}>Opening the payout…</div>}
       {d && <>
         <div style={{ display:"flex", alignItems:"baseline", gap:12, flexWrap:"wrap" }}>
-          <div style={{ fontSize:26, fontWeight:800, color:T.ink, fontFamily:"'DM Serif Display',serif" }}>{fmtFull(d.payoutCents / 100)}</div>
+          <div style={{ fontSize:26, fontWeight:800, color:T.ink, fontFamily:"var(--font-serif)" }}>{fmtFull(d.payoutCents / 100)}</div>
           <div style={{ fontSize:12, color:T.ink3 }}>reached your bank {fmtDate(d.arrivalDate, true)}</div>
         </div>
         {/* A payout that does not add up is a finding, not an error: brass, the
@@ -1175,7 +1175,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
           <Card>
             <div data-testid="cash-on-hand-line" style={{ display:"flex", alignItems:"baseline", gap:12, flexWrap:"wrap" }}>
               <span style={{ fontSize:11, color:T.ink3 }}>Cash on hand</span>
-              <span style={{ fontSize:18, fontWeight:800, color:T.ink, fontFamily:"'DM Serif Display',serif" }}>{fmt(summary.cashOnHand)}</span>
+              <span style={{ fontSize:18, fontWeight:800, color:T.ink, fontFamily:"var(--font-serif)" }}>{fmt(summary.cashOnHand)}</span>
             </div>
             <div style={{ fontSize:12, color:T.ink3, marginTop:4, lineHeight:1.55 }}>{CASH_ON_HAND_SENTENCE}</div>
           </Card>
@@ -1243,7 +1243,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 <div key={label} {...interactive(onClick, { label: `View ${label} in transactions` })} title={basis || undefined}
                   style={{ background:T.white, border:"1px solid "+T.bg3, borderRadius:12, padding:"14px 16px" }}>
                   <div style={{ fontSize:12, color:T.ink3, fontWeight:600, marginBottom:4 }}>{basis ? <abbr data-testid="fin-revenue-basis" title={basis} style={{ textDecoration:"underline dotted" }}>{label}</abbr> : label}</div>
-                  <div style={{ fontSize:22, fontWeight:800, color, fontFamily:"'DM Serif Display',serif" }}>{value}</div>
+                  <div style={{ fontSize:22, fontWeight:800, color, fontFamily:"var(--font-serif)" }}>{value}</div>
                   {caption && <div style={{ fontSize:10, color:T.ink3, marginTop:4 }}>{caption}</div>}
                 </div>
               ))}
@@ -1348,7 +1348,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                   <div style={{ fontSize:13, fontWeight:600, color:T.ink }}>{fundById[f.id] ? fundDisplayName(fundById[f.id]) : f.name}</div>
                   <div style={{ fontSize:10, color:f.restricted?T.gold700:T.ink3, fontWeight:600, marginTop:1 }}>{f.restricted ? "Restricted" : "Unrestricted"}</div>
                 </div>
-                <div style={{ fontSize:18, fontWeight:800, color:f.balance>=0?T.ink:OUT, fontFamily:"'DM Serif Display',serif" }}>{fmt(f.balance)}</div>
+                <div style={{ fontSize:18, fontWeight:800, color:f.balance>=0?T.ink:OUT, fontFamily:"var(--font-serif)" }}>{fmt(f.balance)}</div>
               </div>
             ))}
         </Card>
@@ -1691,7 +1691,7 @@ function FinFigure({ f, onOpen }) {
       style={{ background:T.white, border:"1px solid "+T.bg2, borderRadius:12, padding:"15px 16px",
                textAlign:"left", cursor:"pointer", fontFamily:"inherit", minWidth:0 }}>
       <div style={{ fontSize:12, color:T.ink3, fontWeight:600, marginBottom:5 }}>{f.label}</div>
-      <div style={{ fontSize:26, fontWeight:800, color:T.ink, fontFamily:"'DM Serif Display',serif", lineHeight:1.1 }}>{fmtFull(f.amount)}</div>
+      <div style={{ fontSize:26, fontWeight:800, color:T.ink, fontFamily:"var(--font-serif)", lineHeight:1.1 }}>{fmtFull(f.amount)}</div>
     </button>
   );
 }

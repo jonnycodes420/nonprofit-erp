@@ -159,7 +159,7 @@ function appPreload() {
     }
     return `url(${hashed.get(u)})`;
   });
-  const files = [...hashed].filter(([u]) => /\/dm-sans-latin\.woff2$/.test(u)).map(([, h]) => h);
+  const files = [...hashed].filter(([u]) => /\/jost-app-latin\.woff2$/.test(u)).map(([, h]) => h);
   // PERF-2: the boot's bundles (lib/homeReads.js bootBundles, the lists and the
   // order main.jsx asks in), started by the preloader itself, and the API they
   // go to (api.js's own: VITE_API_URL, else its default).

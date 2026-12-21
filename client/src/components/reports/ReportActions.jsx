@@ -54,7 +54,7 @@ export function ReportActions({ spec }) {
       {info.capped && <span style={{ fontSize: 12, color: T.ink3, marginLeft: 10 }}>The report shows its first rows; this acts on the people in them.</span>}
       {open && <Modal onClose={() => setOpen(null)} width={500} ariaLabel="Do something with these people" dialogStyle={{ background: T.bg, borderRadius: 14 }}>
         {open === "menu" && <div data-testid="report-actions-menu">
-          <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, color: T.ink }}>{info.headline}</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>{info.headline}</div>
           {info.sentence && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>{info.sentence}</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
             <button type="button" data-testid="ra-calls" style={CHIP} onClick={() => setOpen("calls")}>Add to calls: a call step on the Thread for each of them</button>
@@ -76,7 +76,7 @@ export function ReportActions({ spec }) {
 
 function Head({ title, children }) {
   return <>
-    <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, color: T.ink }}>{title}</div>
+    <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>{title}</div>
     <div data-testid="ra-count-sentence" style={{ fontSize: 12.5, color: T.ink2, marginTop: 4, lineHeight: 1.5 }}>{children}</div>
   </>;
 }

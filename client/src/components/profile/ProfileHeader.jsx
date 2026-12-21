@@ -132,7 +132,7 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
           </div>
           <div className="dph-identity" data-testid="dp-identity" style={{gridColumn:2,gridRow:2,minWidth:0,flex:"1 1 160px",alignSelf:"start",display:"flex",alignItems:"center",flexWrap:"wrap",columnGap:12,rowGap:0}}>   {/* PROFILE-4: the name and its tags share the actions' row */}
             <h1 className="dph-name" data-testid="dp-name" data-plain-on-purpose="the page is this person" style={{margin:0,padding:"5px 0 1px",fontSize:26,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",
-              fontFamily:"'DM Serif Display',Georgia,serif",lineHeight:1.15,overflowWrap:"break-word",minWidth:0}}>{headName||"\u00a0"}</h1>
+              fontFamily:"var(--font-serif)",lineHeight:1.15,overflowWrap:"break-word",minWidth:0}}>{headName||"\u00a0"}</h1>
             {headTags.length>0&&<div className="dph-tags" data-testid="dp-head-tags" style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
               {headTags[0]&&<div className="dph-tag1" data-testid="dp-head-tag-1" style={{whiteSpace:"nowrap"}}>{headTags[0]}</div>}
               {headTags[1]&&<div className="dph-tag2" data-testid="dp-head-tag-2" style={{whiteSpace:"nowrap"}}>{headTags[1]}</div>}

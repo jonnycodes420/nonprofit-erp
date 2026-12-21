@@ -31,11 +31,11 @@ function Unknown({ pathname, signedIn }) {
   }, []);
   return (
     <main data-testid="not-found" style={{ minHeight: "100vh", background: CREAM, color: INK, display: "flex", alignItems: "center",
-      justifyContent: "center", padding: 24, boxSizing: "border-box", fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+      justifyContent: "center", padding: 24, boxSizing: "border-box", fontFamily: "var(--font-sans)" }}>
       <div style={{ background: WHITE, borderRadius: 18, padding: "36px 40px", maxWidth: 480, width: "100%", boxSizing: "border-box" }}>
         <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 10 }}>404</div>
         <h1 style={{ fontSize: 26, lineHeight: 1.25, margin: "0 0 10px", fontWeight: 700 }}>We couldn't find that page.</h1>
-        <p style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 22px" }}>
+        <p style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.6, margin: "0 0 22px" }}>
           Nothing lives at <code data-testid="not-found-path" style={{ overflowWrap: "anywhere" }}>{pathname}</code>. The link may be mistyped, or the page may have moved.
         </p>
         <Link data-testid="not-found-home" to={signedIn ? "/dashboard" : "/"}

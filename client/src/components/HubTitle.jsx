@@ -5,7 +5,7 @@
 import { T } from "./shared";
 
 const HUB_TITLE_CSS=`.hub-title{display:flex;align-items:flex-end;gap:20px;margin:4px 0 20px;}
-.hub-title h1{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:40px;line-height:1.1;letter-spacing:-0.01em;margin:0;color:${T.ink};overflow-wrap:anywhere;text-wrap:balance;}
+.hub-title h1{font-family:var(--font-serif);font-weight:400;font-size:40px;line-height:1.1;letter-spacing:-0.01em;margin:0;color:${T.ink};overflow-wrap:anywhere;text-wrap:balance;}
 .hub-title-line{font-size:15.5px;line-height:1.45;margin-top:8px;color:${T.ink3};max-width:680px;min-height:1.45em;}
 .hub-title-phone{display:none;}
 @media (max-width:768px){.hub-title{margin:0 0 14px;flex-wrap:wrap;gap:8px 16px;}.hub-title h1{font-size:30px;}.hub-title-line{font-size:14px;margin-top:5px;}.hub-title-desk{display:none;}.hub-title-phone{display:inline;}}`;

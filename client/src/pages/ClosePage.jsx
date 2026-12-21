@@ -6,12 +6,12 @@ import { useParams } from "react-router-dom";
 import { apiFetch } from "../api";
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", muted: "#5a554f" };
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const card = { background: C.white, borderRadius: 12, padding: "24px 24px", boxShadow: "0 1px 2px rgba(15,26,18,0.08)" };
 
 function Shell({ children }) {
   return (
-    <main style={{ minHeight: "100vh", background: C.cream, fontFamily: "'DM Sans',system-ui,sans-serif", color: C.ink }}>
+    <main style={{ minHeight: "100vh", background: C.cream, fontFamily: "var(--font-sans)", color: C.ink }}>
       <div style={{ maxWidth: 560, margin: "0 auto", padding: "28px 16px 64px" }}>
         <div style={{ fontFamily: SERIF, fontSize: 21, marginBottom: 20 }}>Steward</div>
         {children}

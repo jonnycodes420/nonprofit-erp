@@ -87,7 +87,7 @@ export default function OpsPage() {
     importer={<><ImportCard onImported={() => { load(); setImports(n => n + 1); }} /><FleetVerdictsCard key={`fv-${imports}`} /></>} />;
   const g = got[tab] || {};
   const wide = tab === "journey" || tab === "flow" || tab === "onboarding" || tab === "sales";
-  return <div style={{ background: CREAM, minHeight: "100vh", color: INK, fontFamily: wide ? "'DM Sans', system-ui, sans-serif" : "Inter, system-ui, sans-serif", padding: "24px 16px 64px", boxSizing: "border-box" }}>
+  return <div style={{ background: CREAM, minHeight: "100vh", color: INK, fontFamily: wide ? "var(--font-sans)" : "var(--font-sans)", padding: "24px 16px 64px", boxSizing: "border-box" }}>
     <div style={{ maxWidth: tab === "sales" ? 1400 : wide ? 1180 : 1100, margin: "0 auto" }}>
       <h1 style={{ fontSize: 24, margin: "0 0 4px" }}>Ops</h1>
       {tabs}

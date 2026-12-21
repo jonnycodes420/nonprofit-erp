@@ -74,7 +74,7 @@ export default function ResetPasswordPage() {
       width: "100%", background: errors[k] ? PAL.warmField : PAL.field,
       border: `1px solid ${errors[k] ? PAL.terracotta : PAL.fieldEdge}`,
       borderRadius: 10, padding: "11px 14px", fontSize: 14, color: PAL.ink,
-      outline: "none", boxSizing: "border-box", fontFamily: "'DM Sans',system-ui,sans-serif",
+      outline: "none", boxSizing: "border-box", fontFamily: "var(--font-sans)",
     },
   });
 
@@ -82,17 +82,16 @@ export default function ResetPasswordPage() {
   const ERR = { fontSize: 12, color: PAL.terracotta, marginTop: 4 };
 
   return (
-    <div style={{ minHeight: "100vh", background: PAL.ink, display: "flex", fontFamily: "'DM Sans',system-ui,sans-serif" }}>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet"/>
+    <div data-type-app="" style={{ minHeight: "100vh", background: PAL.ink, display: "flex", fontFamily: "var(--font-sans)" }}>
 
       {/* Left panel */}
       <div style={{ width: "40%", minWidth: 260, display: "flex", flexDirection: "column", padding: "48px 40px", flexShrink: 0 }}>
         <Link to="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", marginBottom: "auto" }}>
-          <span style={{ fontSize: 22, fontWeight: 400, color: PAL.cream, fontFamily: "'DM Serif Display',Georgia,serif", letterSpacing: "-0.02em" }}>Steward</span>
+          <span style={{ fontSize: 22, fontWeight: 400, color: PAL.cream, fontFamily: "var(--font-serif)", letterSpacing: "-0.02em" }}>Steward</span>
         </Link>
 
         <div style={{ marginBottom: 48 }}>
-          <div style={{ fontSize: 30, fontWeight: 400, color: PAL.cream, fontFamily: "'DM Serif Display',Georgia,serif", lineHeight: 1.25, marginBottom: 12 }}>
+          <div style={{ fontSize: 30, fontWeight: 400, color: PAL.cream, fontFamily: "var(--font-serif)", lineHeight: 1.25, marginBottom: 12 }}>
             Set a new<br/>password.
           </div>
           <div style={{ fontSize: 14, color: "rgba(240,237,230,0.7)", lineHeight: 1.6 }}>

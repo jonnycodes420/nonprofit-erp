@@ -13,7 +13,7 @@ import { signedPdf } from "../components/import/VerificationSheets";
 const OldReportsImport = lazy(() => import("../components/OldReportsImport"));
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const card = { background: C.white, borderRadius: 12, padding: 20, marginTop: 14 };
 const main = { background: C.emerald, color: C.white, border: 0, borderRadius: 8, padding: "11px 16px", fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: "transparent", color: C.ink, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 13px", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" };
@@ -77,9 +77,9 @@ export default function MigrationSheet() {
     catch (e) { const said = errorMessage(e, "That did not save. Try again."); await load(); setErr(said); setBusy(false); return false; }
   };
   const shell = children => (
-    <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       {/* the windows this page opens sit outside this block, so the page's type is set on the body */}
-      <style>{"body{font-family:'DM Sans',system-ui,sans-serif}"}</style>
+      <style>{"body{font-family:var(--font-sans)}"}</style>
       <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px 64px" }}>
         <a href="/app/settings?section=imports" style={{ color: C.emerald, fontSize: 13 }}>← Back to imports</a>
         {children}

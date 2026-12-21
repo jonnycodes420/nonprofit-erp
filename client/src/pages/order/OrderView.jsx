@@ -13,11 +13,11 @@ import { SlotPicker } from "../../marketing/booking/slots";
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", em: "#0D5C3A", brass: "#C9A84C" };
 const DIM = "rgba(15,26,18,.62)", LINE = "rgba(15,26,18,.12)";
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const SIG_FACE = "'Brush Script MT','Segoe Script','Snell Roundhand',cursive";
 
 const S = {
-  page: { minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 15, lineHeight: 1.55 },
+  page: { minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 },
   bar: { background: C.ink, color: C.white, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" },
   wrap: { maxWidth: 760, margin: "0 auto", padding: "28px 16px 60px", boxSizing: "border-box" },
   card: { background: C.white, border: `1px solid ${LINE}`, borderRadius: 14, padding: "22px 22px", marginBottom: 16, boxSizing: "border-box" },

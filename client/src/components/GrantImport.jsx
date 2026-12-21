@@ -19,7 +19,7 @@ const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadi
 const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 40 };
 const Num = ({ n, label, testid }) => (
   <div data-testid={testid} style={{ minWidth: 0 }}>
-    <div style={{ fontSize: 24, fontFamily: "'DM Serif Display', Georgia, serif", color: T.ink }}>{n}</div>
+    <div style={{ fontSize: 24, fontFamily: "var(--font-serif)", color: T.ink }}>{n}</div>
     <div style={{ fontSize: 12, color: T.ink3 }}>{label}</div>
   </div>);
 
@@ -139,7 +139,7 @@ export function GrantImport({ onClose, parseFile, onDone }) {
           </>)}
 
         {result && (
-          <div data-testid="grant-import-result" style={{ fontSize: 15, color: T.ink, lineHeight: 1.55 }}>{result.sentence}</div>)}
+          <div data-testid="grant-import-result" style={{ fontSize: 15, fontWeight: 300, color: T.ink, lineHeight: 1.55 }}>{result.sentence}</div>)}
         {msg && <div role="status" style={{ fontSize: 13, color: T.ink3 }}>{msg}</div>}
       </div>
     </Modal>
