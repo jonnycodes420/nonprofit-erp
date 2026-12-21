@@ -256,6 +256,7 @@ app.get("/connections", requireAuth, wrap(async (req, res) => {
 // HONEST-1 item 4: "Not available yet. Tell us you need it." records the ask for /ops.
 require("../connections/asks").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor });
 require("../connections/checkNow").mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAccess, orgTz, orgToday, orgTime });   // HONEST-9 item 3
+require("../connections/firstConnection").mount(app, { query, wrap, requireAuth, actor, stripeChargesEnabled: (...a) => ctx.stripeChargesEnabled(...a) });   // FIX-74 item 5
 
 // The rows behind one card's figure. EVERY NUMBER OPENS: this is what makes
 // "14 gifts, $2,300" a figure somebody can check rather than one they have to
@@ -680,7 +681,8 @@ app.post("/giving-sources", requireAuth, requireAdmin, checkWriteAccess, wrap(as
         RETURNING id`, [sealed, displayName, fundId, dormant.id, orgId]);
     if (revived.length) {
       const [kept] = await query("SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=? AND giving_source_id=?", [orgId, dormant.id]);
-      return res.json({ id: dormant.id, provider, displayName, status: "active", reconnected: true, giftsKept: kept?.n || 0 });
+      return res.json({ id: dormant.id, provider, displayName, status: "active", reconnected: true, giftsKept: kept?.n || 0,
+        moment: await sourceMoment(orgId, provider, actor(req)) });
     }
   }
 
@@ -693,8 +695,17 @@ app.post("/giving-sources", requireAuth, requireAdmin, checkWriteAccess, wrap(as
     [id, orgId, provider, displayName, sealed, fundId, actor(req).id, actor(req).name,
      JSON.stringify(normalizeSourceConfig(req.body?.config))]);
   if (!inserted.length) return res.status(409).json({ error: "already_connected", message: `${providerLabel(provider)} is already connected.` });
-  res.json({ id, provider, displayName, status: "active", reconnected: false });
+  res.json({ id, provider, displayName, status: "active", reconnected: false, moment: await sourceMoment(orgId, provider, actor(req)) });
 }));
+
+// FIX-74 item 5: PayPal or Square connected by key. The screen that pressed Connect shows the moment.
+async function sourceMoment(orgId, provider, who) {
+  const FC = require("../connections/firstConnection");
+  const { toolOf } = await import("../../shared/firstConnection.js");
+  const tool = toolOf(provider);
+  if (!tool) return null;
+  return FC.momentFor(tool, await FC.markFirst(query, orgId, tool, who, { shown: true }));
+}
 
 // Rename, or set the default fund. Credentials are NOT editable here - a new
 // key is a disconnect and a connect, so there is never a half-updated bag.

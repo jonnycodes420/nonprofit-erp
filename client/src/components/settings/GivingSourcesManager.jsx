@@ -287,9 +287,10 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
   const saveConnect=async()=>{
     setConnect(c=>({...c,testing:true,error:""}));
     try{
-      await apiFetch("/giving-sources",{method:"POST",
+      const made=await apiFetch("/giving-sources",{method:"POST",
         body:JSON.stringify({provider:connect.provider.key,credentials:connect.values})});
       track("connection_connected",{source:connect.provider.key});
+      if(made&&made.moment)import("../../lib/firstMoment").then(m=>m.showMoment(made.moment)).catch(()=>{});   // FIX-74 item 5
       setConnect(null); await load();
     }catch(e){ setConnect(c=>({...c,testing:false,error:errorMessage(e,"Could not connect that source.")})); }
   };

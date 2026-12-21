@@ -6,6 +6,7 @@
 // the embedded form and the not-open giving page drew nothing. Both draw this
 // now: the saved logo (the giving page's own, else Settings, Organization) and
 // the organization's name. With no logo, the name alone.
+import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import { lazy, Suspense } from "react";
 import { T } from "./publicTheme";
 
@@ -31,7 +32,7 @@ export function PageNotOpen({ base, notOpen, brand, sentence }) {
   if (notOpen && brand && brand.look && brand.look.tokens) return <Suspense fallback={null}><NotOpenLook look={brand.look} heading={notOpen === "paused" ? "Not live yet" : brand.heading || brand.opensSoon || "Not open yet"} sentence={sentence} /></Suspense>;
   return (
     <div style={{ ...base, justifyContent: "center", textAlign: "center" }}>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+      <FontSheet href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" />
       {notOpen && brand && <OrgBrandHeader logo={brand.logo} name={brand.name} />}
       {/* HONEST-2 item 2: whose page it is, what they do, and that it opens soon (never a bare notice). */}
       {notOpen && brand && brand.mission && <div data-testid="give-not-open-mission" style={{ fontSize: 14, color: T.ink2, lineHeight: 1.55, maxWidth: 520, margin: "0 auto 14px" }}>{brand.mission}</div>}

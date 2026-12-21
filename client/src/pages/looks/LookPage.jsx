@@ -16,6 +16,7 @@
 //   · every sentence: the org's own words, or nothing. A section with no words
 //     of hers is not filled in: its photo stands alone (FIX-68: the live page draws
 //     every photo the canvas draws), and with no photo either it is left out.
+import { FontSheet } from "../../lib/publicFonts";   // FIX-74 item 4
 import { useState, Fragment } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
@@ -30,11 +31,12 @@ const SERIF = { evening: "'Lora',Georgia,serif", morning: "'Lora',Georgia,serif"
 // A photograph, or the look's calm gradient when there is none or it fails.
 function Photo({ value, className = "", children, width = 1600, testid, style, layer }) {
   const p = readPicture(value);
+  const top = /hero/.test(testid || "");   // FIX-74 item 4: the first screen's photo is asked for at once, first
   const [broken, setBroken] = useState(false);
   const has = !!p && !broken;
   return (
     <div className={"lk-ph " + className + (has ? "" : " lk-nophoto")} data-testid={testid} data-layer={layer} data-photo={has ? "yes" : "gradient"} style={style}>
-      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading="lazy" style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
+      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading={top ? "eager" : "lazy"} fetchpriority={top ? "high" : undefined} style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
       {children}
     </div>
   );
@@ -263,7 +265,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
 
   return (
     <div className={"lk lk-" + look.key} data-testid="giving-page" data-look={look.key} style={vars} onClickCapture={pick}>
-      <link href={LOOK_FONTS_HREF} rel="stylesheet" />
+      <FontSheet href={LOOK_FONTS_HREF} />
       <style>{LOOK_CSS}</style>
       {edit && INLINE_CSS ? <style>{INLINE_CSS}</style> : null}
       {body}

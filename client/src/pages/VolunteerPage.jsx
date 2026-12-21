@@ -18,7 +18,8 @@
 // Header or Footer block, the built-in band and footer line step aside.
 import { useEffect, useState, lazy, Suspense } from "react";
 import { useParams } from "react-router-dom";
-import { API } from "../api";
+import { API } from "../lib/apiBase";   // FIX-74 item 4: the page loads none of the CRM (served by give.html)
+import { takePrefetched } from "../lib/givePrefetch";
 import { T } from "./publicTheme";
 import { resolvePairing, resolveCardStyle, THEME_DEFAULTS } from "../lib/portalTheme";
 import { portalScaleVars } from "../lib/portalScale";
@@ -30,8 +31,9 @@ import { pageThemeVars, resolvePageTheme } from "../../../shared/pageTheme.js";
 import { TYPE_PAIRINGS } from "../lib/portalTheme";
 
 // DONOR-2: a page wearing one of the four looks draws its look, loaded only then.
+// FIX-74 item 4: the looks are part of the page's own download, not a second trip after it has run.
 const MembershipLook = lazy(() => import("./looks/MembershipLook"));
-const VolunteerLook = lazy(() => import("./looks/VolunteerLook"));
+const VolunteerLook = lazy(() => import("./looks/VolunteerLook"));   // inline in the giving page's own build (FIX-74)
 
 // The page's own theme over the brand: the CSS a page and the editor's
 // preview of it both draw with.
@@ -85,8 +87,9 @@ export default function VolunteerPage({ kind = "volunteer" }) {
 
   useEffect(() => {
     let live = true;
-    fetch(`${API}/org/${encodeURIComponent(orgSlug)}/${isMembership ? "membership-page" : "volunteer-page"}/${encodeURIComponent(pageSlug)}/public${/^(evening|morning|editorial|bold)$/.test(new URLSearchParams(window.location.search).get("look") || "") ? "?look=" + new URLSearchParams(window.location.search).get("look") : ""}`)   // DONOR-4 item 5
-      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+    const url = `${API}/org/${encodeURIComponent(orgSlug)}/${isMembership ? "membership-page" : "volunteer-page"}/${encodeURIComponent(pageSlug)}/public${/^(evening|morning|editorial|bold)$/.test(new URLSearchParams(window.location.search).get("look") || "") ? "?look=" + new URLSearchParams(window.location.search).get("look") : ""}`;   // DONOR-4 item 5
+    const early = takePrefetched(url);   // FIX-74 item 4: give.html asked for it while the page's code downloaded
+    (early ? early.then(x => (x.ok ? x.data : Promise.reject(404))) : fetch(url).then(r => (r.ok ? r.json() : Promise.reject(r.status))))
       .then(d => {
         if (!live) return;
         setPage(d); if (d?.page?.title) document.title = d.page.title;

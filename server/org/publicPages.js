@@ -42,6 +42,7 @@ app.get("/org/public-list", wrap(async (req, res) => {
 const NOB = require("../give/notOpenBrand");
 const SR = require("../give/stripeRefusal");   // SAFE-3 item 1: linked, but Stripe can't take a gift
 const PL = require("../give/pageLive");   // SAFE-2 item 1: a Draft page says it isn't live yet; Stripe claimed only when it can charge
+const MP = require("../memberships/membershipPage");   // MEMBERS-3 + FIX-74: the membership page and its ?look=
 const EXP = require("../give/examplePage");   // HONEST-3 item 4: the demo's pages are whole examples   // FLOWS-13 item 2: a not-open page still draws its header
 const orgPageSql = where => `SELECT o.id, o.name, o.org_slug, o.mission, o.cover_fees_enabled, o.cover_fees_start_checked, o.form_upsell_threshold_cents,
           o.form_upsell_monthly_cents,
@@ -158,7 +159,6 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
 // bar that shows it. A GET: it writes nothing.
 app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(async (req, res) => {
   await MB_READY;
-  const MP = require("../memberships/membershipPage");
   const [org] = await query(`SELECT o.id, o.name, o.org_slug, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
             ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug = ?`,
     [req.params.orgSlug]);
@@ -600,7 +600,17 @@ app.get("/org/:orgSlug/memberships/public", wrap(async (req, res) => {
   const levels = want ? all.filter(l => l.id === want) : all;
   if (want && !levels.length) return res.status(404).json({ error: "Not found" });
   const orgName = String(org.display_name || "").trim() || org.name;
-  res.json({ orgName, slug: req.params.orgSlug,
+  // FIX-74 item 6: `?look=<one of the four>` draws this page in that look, as every other page type's address
+  // does (DONOR-4 item 5). Only the org's own things: its colours, mark, photos and the levels on sale. Nothing saved.
+  const asked = String(req.query.look || "");
+  let lookPart = null;
+  if (/^(evening|morning|editorial|bold)$/.test(asked)) {
+    const c = org.membership_cover && typeof org.membership_cover === "object" ? org.membership_cover : (org.membership_cover ? { url: String(org.membership_cover) } : null);
+    const look = await blockPageLook(org.id, { id: "memberships", title: orgName, design: {}, image_url: (c && c.url) || null,
+      image_meta: c ? { alt: c.alt || "", fx: c.fx, fy: c.fy } : null, widgets: [] }, { base: `${req.protocol}://${req.get("host")}`, lookAsked: asked }).catch(() => null);
+    if (look) lookPart = { look, mostChosenId: await MP.mostChosenLevel(org.id), memberCount: await MP.memberCount(org.id), memberSentence: MP.MEMBER_SENTENCE };
+  }
+  res.json({ orgName, slug: req.params.orgSlug, ...(lookPart || {}),
     theme: giveThemePayload(org), portalSignIn: org.portal_enabled === true,
     cover: org.membership_cover || null,   // FIX-41: the membership page's cover photo
     // MEMBERS-3 item 5: Join is drawn only when it can work; otherwise one sentence says why.

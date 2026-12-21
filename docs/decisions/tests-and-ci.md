@@ -323,6 +323,18 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   gift and then asks for the other three, so a stored answer never hides the cost of working it out. A miss names the
   endpoint, the size and how many ms over. `node scripts/load/ten-orgs.js budgets` runs that part alone, in under a
   minute, against the local stack. Raising a budget is a decision, not a fix: say why in the PR.
+- **Every public page is usable in 2.5 s on a phone, and CI fails when one is not (FIX-74).** `tests/perf-giving.test.js`
+  opens each public page type (the simple page, the Story, a campaign, a peer page, the membership levels, an event,
+  the membership page and the volunteer page) on the perf-giving phone (Moto G Power, slow 4G, calibrated CPU) and
+  fails on Largest Contentful Paint or usable over 2,500 ms, or more than 200 KB of script. It used to warn on CI; a
+  budget that only warns is not a budget. A new public page type joins that list in the same PR.
+- **The public pages are their own build (FIX-74).** `give.html` is built alone (`client/vite.give.config.js`, copied
+  into `dist` by `client/scripts/give-build.mjs`) so a giving page loads one script, not twenty shared chunks over
+  six HTTP/1.1 connections, and the looks are in it, not a second wave. `/give`, `/volunteer-page` and
+  `/membership-page` all serve it.
+- **give.html's inline script is allowed by its hash (FIX-74).** Any edit to that script changes its sha256, and
+  `vercel.json`'s CSP for `/give` must carry the new one or the browser skips the script without a word (the early
+  data fetch and the hero preload are lost). perf-giving fails when the hash is not in the CSP.
 - **A column the counting rule reads goes in the index the totals read (SPEED-5).** FIX-66 made every total read two more
   gift columns and the index (`gifts_person_counts`, at the time `gifts_person_money`) held neither, so every org-wide sum went
   back to the gift rows and the next load night was red. `tests/list5-fast-list.test.js` §0 fails when they part.

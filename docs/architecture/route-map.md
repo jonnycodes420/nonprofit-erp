@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1986 routes · 311 screens · 0 Two sources rows
+1987 routes · 311 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -435,6 +435,7 @@ None.
 |---|---|---|
 | `POST /connections/ask` | `server/connections/asks.js` | the handler itself |
 | `POST /connections/checks/run` | `server/connections/checkNow.js` | `server/connections/checks.js` checkOrg()<br>→ `shared/numbers/orgTime.js` |
+| `POST /connections/moments/claim` | `server/connections/firstConnection.js` | the handler itself |
 | `GET /public/connections` | `server/connections/publicList.js` | the handler itself |
 | `POST /stripe/disconnect` | `server/connections/checkNow.js` | the handler itself |
 
@@ -1647,7 +1648,7 @@ None.
 | `GET /org/:orgSlug/giving-page/:pageSlug/teams` | `server/org/publicPages.js` | `shared/numbers/countsInTotals.js` COUNTS_ALONE()<br>→ `shared/numbers/giftCheck.js`, `shared/numbers/scheduled.js` |
 | `GET /org/:orgSlug/membership-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/memberships/embed.js` joinState()<br>`server/memberships/membershipPage.js` memberCount(), mostChosenLevel()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/memberRows.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/:orgSlug/membership/:levelId/public` | `server/org/publicPages.js` | the handler itself |
-| `GET /org/:orgSlug/memberships/public` | `server/org/publicPages.js` | `server/memberships/embed.js` joinState() |
+| `GET /org/:orgSlug/memberships/public` | `server/org/publicPages.js` | `server/memberships/embed.js` joinState()<br>`server/memberships/membershipPage.js` memberCount(), mostChosenLevel()<br>→ `shared/numbers/memberRows.js` |
 | `GET /org/:orgSlug/public` | `server/org/publicPages.js` | `server/give/examplePage.js` isDemo()<br>`server/give/notOpenBrand.js` notOpenBrandFull()<br>`server/give/stripeRefusal.js` notTakingBody()<br>`server/give/takesGifts.js` orgLinked(), orgTakesGifts() |
 | `GET /org/:orgSlug/volunteer-page/:pageSlug/public` | `server/org/publicPages.js` | `server/figures/engine.js` orgTz()<br>`server/volunteers/volunteerPage.js` pageData()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/index.js`, `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PATCH /org/ai-settings` | `server/org/routes.js` | the handler itself |
@@ -1700,7 +1701,7 @@ None.
 | `POST /settings/inbound-email/switch` | `server/org/integrations.js` | the handler itself |
 | `DELETE /users/:id` | `server/org/routes.js` | `server/auth/twoFactor.js` revokeSessions()<br>`server/org/joinOrg.js` removeMembership() |
 | `GET /webhooks` | `server/org/integrations.js` | the handler itself |
-| `POST /webhooks` | `server/org/integrations.js` | the handler itself |
+| `POST /webhooks` | `server/org/integrations.js` | `server/connections/firstConnection.js` markFirst() |
 | `DELETE /webhooks/:id` | `server/org/integrations.js` | the handler itself |
 | `GET /webhooks/:id/deliveries` | `server/org/integrations.js` | the handler itself |
 | `POST /webhooks/:id/resume` | `server/org/integrations.js` | the handler itself |
@@ -2418,7 +2419,7 @@ None.
 | `client/src/components/communications/CommsHome.jsx` | `GET /agent/waiting`, `GET /milestone-drafts`, `GET /thank-yous` |
 | `client/src/components/communications/SegmentPicker.jsx` | `GET /groups`, `POST /groups` |
 | `client/src/components/communications/SendingPanel.jsx` | `GET /campaigns/:id/progress`, `POST /stripe/campaign-link`, `PUT /campaigns/:id/briefing` |
-| `client/src/components/Connections.jsx` | `GET /api-keys`, `GET /bookkeeping/:id/agreement`, `GET /bookkeeping`, `GET /connections/:id/gifts`, `GET /connections/:id/log`, `GET /connections/:id/sales`, `GET /connections`, `GET /email-marketing/:provider/audiences`, `GET /email-marketing`, `GET /oauth/status`, `GET /pos/mapping`, `GET /settings/inbound-email`, `GET /webhooks`, `POST /api-keys`, `POST /connections/checks/run`, `POST /email-marketing/:provider/mapping`, `POST /email-marketing/:provider/preview`, `POST /email-marketing/:provider/sync`, `POST /giving-sources/:id/sync`, `POST /oauth/:provider/start`, `POST /settings/inbound-email/switch`, `POST /webhooks/:id/resume`, `POST /webhooks`, `PUT /bookkeeping/:id/mapping`, `PUT /pos/mapping` |
+| `client/src/components/Connections.jsx` | `GET /api-keys`, `GET /bookkeeping/:id/agreement`, `GET /bookkeeping`, `GET /connections/:id/gifts`, `GET /connections/:id/log`, `GET /connections/:id/sales`, `GET /connections`, `GET /email-marketing/:provider/audiences`, `GET /email-marketing`, `GET /oauth/status`, `GET /pos/mapping`, `GET /settings/inbound-email`, `GET /webhooks`, `POST /api-keys`, `POST /connections/checks/run`, `POST /connections/moments/claim`, `POST /email-marketing/:provider/mapping`, `POST /email-marketing/:provider/preview`, `POST /email-marketing/:provider/sync`, `POST /giving-sources/:id/sync`, `POST /oauth/:provider/start`, `POST /settings/inbound-email/switch`, `POST /webhooks/:id/resume`, `POST /webhooks`, `PUT /bookkeeping/:id/mapping`, `PUT /pos/mapping` |
 | `client/src/components/connections/flowParts.jsx` | `GET /connections`, `POST /connections/ask` |
 | `client/src/components/Dashboard.jsx` | `DELETE /donors/:id`, `DELETE /me/home-layout`, `DELETE /sequences/:id`, `DELETE /tasks/:id`, `DELETE /threads/:id`, `GET /agent/daily-line`, `GET /dashboard/home`, `GET /dashboard/my-stats`, `GET /dashboard/retention/breakdown`, `GET /dashboard/stewardship-debt/breakdown`, `GET /dashboard/today`, `GET /data-health/notice`, `GET /donors/:id`, `GET /donors/birthdays-near`, `GET /donors/stage-counts`, `GET /fundraising/overview`, `GET /goals/active`, `GET /home/lead`, `GET /impact`, `GET /journey-sends/notice`, `GET /me/home-layout`, `GET /metrics/stewardship-summary`, `GET /move`, `GET /org/sample-data-status`, `GET /org/setup-status`, `GET /readouts/:id`, `GET /readouts/latest`, `GET /recurring/exceptions`, `GET /recurring/health`, `GET /sequences/home`, `GET /tasks/:id`, `GET /tasks/counts`, `GET /thank-yous`, `GET /threads/health`, `GET /threads`, `GET /volunteer-hub/crossover`, `PATCH /tasks/:id`, `POST /goals`, `POST /thank-yous/:id/opened`, `POST /thank-yous/mark-all-sent`, `PUT /donors/:id`, `PUT /me/home-layout`, `PUT /org/setup-card`, `PUT /sequences/:id`, `PUT /tasks/:id`, `PUT /threads/:id` |
 | `client/src/components/Dashboards.jsx` | `GET /dashboards/:key`, `GET /dashboards` |

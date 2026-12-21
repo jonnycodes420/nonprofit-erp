@@ -9,7 +9,7 @@
 // old bookmark, an Atlas link and a click land on the same place.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../main";
-import { apiFetch, prefetch } from "../../api";
+import { apiFetch, getToken, prefetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";
 import { retryImport } from "../../lib/lazyRetry";
 import { urlParam } from "../../lib/appUrls";
@@ -69,11 +69,17 @@ function NewMenu({ isReadOnly, onNavigate }) {
 }
 
 // How many drafts wait on her: the same three lists Drafts to review shows.
+// FIX-74 item 1: the last count is kept for this session, because Drafts to review sits ABOVE the
+// campaign emails on Sending: drawn before the count was known, Sending opened on Campaign emails
+// and then jumped down when the drafts arrived. The tab now waits for the count the first time,
+// and starts from the last one after that (a move between tabs draws the screen afresh).
+let lastDrafts = null;
 const readDrafts = () => (prefetch(["/agent/waiting", "/thank-yous", "/milestone-drafts"]), Promise.all([   // one request (routes/homeBundle.js)
   apiFetch("/agent/waiting").then(w => agentDraftsIn(w).length).catch(() => 0),
   apiFetch("/thank-yous").then(r => ((r && r.drafts) || []).length).catch(() => 0),
   apiFetch("/milestone-drafts").then(r => (Array.isArray(r) ? r.length : 0)).catch(() => 0),
-]).then(a => a.reduce((x, y) => x + y, 0)));
+]).then(a => (lastDrafts = { tok: getToken(), n: a.reduce((x, y) => x + y, 0) }).n));
+const keptDrafts = () => (lastDrafts && lastDrafts.tok === getToken() ? lastDrafts.n : null);
 
 function TemplatesTab({ brand, isReadOnly, onNavigate }) {
   const [state, reload] = useRead("/public-pages/templates", ["org"]);
@@ -96,12 +102,15 @@ export default function CommsHome({ data, isReadOnly, initialNav, highlightDraft
   const [full, setFull] = useState(false);   // an editor is open: it has the screen to itself
   const [brand, reloadBrand, setBrand] = useRead("/public-pages/brand", ["org"]);
   const drafts = useLiveRead("comms.draft-count", ["draft"], readDrafts);
-  const draftCount = drafts.data || 0;
+  const [kept] = useState(keptDrafts);
+  const draftCount = drafts.data !== undefined ? (drafts.data || 0) : (kept || 0);
+  const draftsKnown = drafts.data !== undefined || kept !== null || !!drafts.error;
   useEffect(() => { if (onInitialNavConsumed) onInitialNavConsumed(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const brandData = brand.data || { colours: {} };
   const old = place.panel || place.tab === "sending";
 
-  const body = old
+  const body = old && !draftsKnown ? <SkeletonPage tiles={0} rows={5} label="Loading what you send" />
+    : old
     ? <Communications data={data} isReadOnly={isReadOnly} initialNav={place.panel || "campaigns"} section={place.section} highlightDraftId={highlightDraftId} draftCount={draftCount}
         onNavigate={onNavigate} onNav={nav => setTab(tabOfPanel(nav))} onFull={setFull} />
     : place.tab === "templates" ? <TemplatesTab brand={brandData} isReadOnly={isReadOnly} onNavigate={onNavigate} />

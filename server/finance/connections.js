@@ -303,7 +303,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
         (SELECT 1 FROM job_queue WHERE key=? AND status IN ('waiting','running'))`, [made.id, "mailboxFirstRead:" + made.id]);
     }
     return res.json({ ok: true, provider: key, account: address, needsTenantChoice: false, tenants: null,
-      calendarGranted: calendarOk, firstSync: false, reading, apis,
+      calendarGranted: calendarOk, firstSync: false, reading, apis, moment: await connectedMoment(key, req.user.orgId, who_),
       sentence: `${address} is connected, and Steward holds the permission encrypted. ${ML.FIELDS_SENTENCE}`
         + (apiRefused.length ? " " + apiRefused.join(" ") : "")
         + (calendarOk ? "" : " The calendar was not included, so meetings will not appear until you add it.") });
@@ -338,7 +338,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     await writeAuditLog(req.user.orgId, who.id, who.name, "oauth_connected", "connection", key, {}).catch(() => {});
     const EM = await emailMarketingMod();
     return res.json({ ok: true, provider: key, account: accountName, needsTenantChoice: false, tenants: null,
-      needsMapping: true,
+      needsMapping: true, moment: await connectedMoment(key, req.user.orgId, who),
       sentence: `${O.PROVIDERS[key].label} is connected and Steward holds the token encrypted. Nothing is sent to it until you choose which ${EM.audienceNoun(vendorKey)} to keep in step.` });
   }
   if (O.PROVIDERS[key].kind === "bookkeeping") {
@@ -395,7 +395,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     }
   }
   const needsTenantChoice = key === "xero" && (!tenants || tenants.length !== 1);
-  res.json({ ok: true, provider: key, account, needsTenantChoice, tenants,
+  res.json({ ok: true, provider: key, account, needsTenantChoice, tenants, moment: await connectedMoment(key, req.user.orgId, who),
     sentence: needsTenantChoice
       ? `${O.PROVIDERS[key].label} is connected. It holds ${tenants ? tenants.length : "several"} organizations, so choose which one Steward should post to before anything is sent.`
       : `${O.PROVIDERS[key].label} is connected. Steward asked for ${O.PROVIDERS[key].scopes.length} ${O.PROVIDERS[key].scopes.length === 1 ? "permission" : "permissions"} and holds the tokens encrypted.` });
@@ -405,6 +405,17 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
 // `vendorKeyOf`, so the send path can ask for a token by the name it has.
 function oauthKeyFor(vendor) {
   return String(vendor) === "quickbooks" ? "intuit" : String(vendor);
+}
+
+// FIX-74 item 5: a connection that just finished is marked as the org's first of that tool, or found to be
+// a reconnect. The landing shows the moment at once, so it is stored as shown and never claimed again.
+async function connectedMoment(providerKey, orgId, who) {
+  const FC = require("../connections/firstConnection");
+  const { toolOf } = await import("../../shared/firstConnection.js");
+  const tool = toolOf(providerKey);
+  if (!tool) return null;
+  const first = await FC.markFirst(query, orgId, tool, who, { shown: true });
+  return FC.momentFor(tool, first);
 }
 
 
