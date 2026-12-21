@@ -13,8 +13,9 @@
 //   §7 a person erased is erased from the rows the sheet keeps.
 //   §8 an import is in one move only, and undoing one after signing shows.
 //   §9 an import from before its rows were kept, with gifts deleted since, names them as changed.
-//   §10 FIX-71: a report that says less than the files hold: Not explained is never more than the difference, the line that
-//      can't foot is named, and the sheet is not signed.
+//   §10 FIX-71: a report that says less than the files hold: Not explained is never more than the difference, and the line that
+//      can't foot is named. FIX-77: each line says whether it can be signed and what fixes it; What you imported foots to the
+//      files; Sign off works, records who and when, names the lines not signed, and the sheet reads frozen as signed.
 //
 // RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
 // the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
@@ -96,6 +97,9 @@ async function system(k) {
   ok(`§1 ${k}: the refund is on its name and year`, part(lineOf(s, "y:2025"), "refund") === -F.REFUND && part(total, "refund") <= -F.REFUND, lineOf(s, "y:2025").reasons);
   ok(`§1 ${k}: $12.34 is Not explained, on the total and on 2025 and nowhere else`, total.unexplained === -F.UNEXPLAINED && lineOf(s, "y:2025").unexplained === -F.UNEXPLAINED
     && s.sections.flatMap(x => x.lines).filter(l => l.unexplained).length === 2, s.sections.flatMap(x => x.lines).filter(l => l.unexplained).map(l => [l.label, l.unexplained]));
+  const imp = lineOf(s, "imported");
+  ok(`§1 ${k}: FIX-77 What you imported is the files' own total, and Steward's side foots to it with nothing unexplained`, imp.old === s.runs.reduce((n, r) => n + r.moneyCents, 0) && imp.steward === total.steward && !imp.unexplained && !imp.wrong && imp.sign && imp.sign.ok, imp);
+  ok(`§1 ${k}: FIX-77 every line says whether it can be signed`, s.sections.flatMap(x => x.lines).every(l => l.sign && typeof l.sign.ok === "boolean" && /^Can be signed|^Can't be signed/.test(l.sign.why)), s.sections.flatMap(x => x.lines).filter(l => !l.sign).map(l => l.label));
   ok(`§1 ${k}: ${f.system}'s top 25 donors are all there`, s.sections[3].lines.length === 25 && s.sections[3].from.includes("Top Donors"), s.sections[3].lines.length);
   ok(`§1 ${k}: it says what the report doesn't break out`, s.cantSee.includes("Your old system's report doesn't break out soft credits."), s.cantSee);
 
@@ -142,6 +146,7 @@ async function signing({ O, mig, f }) {
   const after = (await api("GET", at, O.a)).body, opened = after.changedSource ? await rowsOf(O, after.changedSource) : { body: {} };
   ok("§5 one gift edited", edit.status === 200, [edit.status, edit.body]);
   ok("§5 the sheet reads Changed since signed on the day it was signed", /^Changed since signed on [A-Z][a-z]{2} \d{1,2}$/.test(after.stateWords) && after.changedGifts === 1, after.stateWords);
+  ok("§5 FIX-77 the edit is shown apart: 1 gift edited in Steward since the import, +$5.00", after.sinceImport && after.sinceImport.gifts === 1 && after.sinceImport.cents === 500 && /^1 gift edited in Steward since the import/.test(after.sinceImport.sentence), after.sinceImport);
   ok("§5 the changed gift opens", (opened.body.rows || []).length === 1 && opened.body.rows[0].id === g.id, opened.body.rows);
   ok("§5 the edit is a $5.00 difference named Changed in Steward", part(lineOf(after, "total"), "changed") === 500, lineOf(after, "total").reasons);
   // FIX-65 (fleet F3: "the sheet shows -$1 for a +$1 change"): every difference is In Steward minus your file, with its sign,
@@ -232,8 +237,19 @@ async function contradicts({ O, mig, f }) {
   ok("§10 on a real sheet Steward holds $500 more, and Not explained is at most that", t.diff === 50000 && Math.abs(t.unexplained) <= 50000, t);
   ok("§10 … every line foots and none is more unexplained than its difference", lines.every(l => sums(l) + l.unexplained === l.diff && Math.abs(l.unexplained) <= Math.abs(l.diff)), lines.filter(l => Math.abs(l.unexplained) > Math.abs(l.diff)));
   ok("§10 … the line says why it can't be right", /Your files hold \$[\d,.]+ more here than .+ says/.test(t.wrong || ""), t.wrong);
-  const sign = await api("POST", at + "/sign", O.a, { name: "Odessa Fennimore", title: "Executive Director", stateKey: s.stateKey });
-  ok("§10 … and it is not signed: the answer names the line", /^This sheet can't be signed yet: Total giving doesn't add up/.test(s.signBlocked || "") && sign.status === 409 && sign.body.message === s.signBlocked, [s.signBlocked, sign.status, sign.body]);
+  ok("§10 FIX-77 … that line can't be signed, and says what fixes it", t.sign && t.sign.ok === false && t.sign.why === t.wrong && /take it off the sheet/.test(t.sign.fix || ""), t.sign);
+  const imp = lineOf(s, "imported");
+  ok("§10 FIX-77 … What you imported still foots to the files, and can be signed", imp.sign && imp.sign.ok && !imp.unexplained && !imp.wrong, imp);
+  ok("§10 FIX-77 … the sheet names the lines it can't sign, and nothing blocks Sign off", !s.signBlocked && s.notSigned.some(l => l.key === "total") && s.notSigned.length === lines.filter(l => l.wrong).length, [s.signBlocked, s.notSigned]);
+  const sign = await api("POST", at + "/sign", O.a, { name: "Odessa Fennimore", title: "Executive Director", stateKey: s.stateKey }), done = (await api("GET", at, O.a)).body;
+  ok("§10 FIX-77 Sign off works", sign.status === 201, [sign.status, sign.body]);
+  ok("§10 FIX-77 … it records who and when, and the lines not signed", done.signedOff && done.signedOff.id === sign.body.id && done.signedOff.name === "Odessa Fennimore" && done.signedOff.by === "Test admin" && !!done.signedOff.stamp
+    && done.signedOff.notSigned.map(l => l.key).join() === s.notSigned.map(l => l.key).join(), done.signedOff);
+  ok("§10 FIX-77 … and the sheet reads frozen as signed", done.state === "signed" && done.frozen === true && !done.changed, [done.state, done.frozen, done.stateWords]);
+  const kept = (await q(`SELECT sheet FROM migration_signatures WHERE id=$1`, [sign.body.id]))[0].sheet;
+  ok("§10 FIX-77 … the signed copy names the lines not signed", (kept.notSigned || []).some(l => l.key === "total" && l.why), kept.notSigned);
+  const moved = await api("PUT", at + "/reports", O.a, { reports: [] }), after = (await api("GET", at, O.a)).body;
+  ok("§10 FIX-77 a report taken off after signing shows as changed, never as still signed", moved.status === 200 && after.changed && after.state !== "signed" && after.frozen === false, [after.state, after.stateWords]);
   const open = await rowsOf(O, t.sources.reason.unexplained);
   ok("§10 … Not explained still opens, at its own amount", Math.round(open.body.rows.reduce((n, r) => n + Number(r.amount), 0) * 100) === t.unexplained, open.body.rows);
 }
