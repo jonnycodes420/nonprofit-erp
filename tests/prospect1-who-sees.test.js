@@ -37,7 +37,7 @@ const PROVIDER = "Quillfeather Screening";
 const MARK = ["Quillfeather", "$75,000", "75,000", "7500000", "Capacity range"];
 
 async function reset() {
-  for (const t of ["screening_results", "screening_imports", "public_filings", "donor_materials", "portal_sessions", "portal_settings", "interactions", "threads", "gifts", "donor_scores"])
+  for (const t of ["screening_results", "screening_imports", "public_filings", "donor_materials", "portal_sessions", "portal_settings", "interactions", "threads", "gifts", "donor_scores", "erasure_records"])   // ERASE-3: §5 erases Rosa, and a rerun re-erases the same fixed id
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM donors WHERE org_id=$1`, [ORG]);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Prospect Two Test',$2,1,'active','team') ON CONFLICT (id) DO NOTHING`, [ORG, SLUG]);
