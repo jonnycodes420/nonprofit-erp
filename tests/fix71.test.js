@@ -69,7 +69,9 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + testNow().toString(36) + "0000", background: true };
   const c = await api("POST", "/sheet-import/commit", tok, big), imp = c.body.importId;
   const card = async kind => ((await api("GET", "/import-jobs/big", tok)).body.jobs || []).find(j => j.importId === imp && j.kind === kind);
-  const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 90000); return { seen, end }; };
+  const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 180000); return { seen, end }; };
+  // 180 s, not 90: on a loaded CI runner (PAYCHECK-1's run, 21 Dec) the import climbed 0→99 in order and was still
+  // finishing its last step at 90 s; the retry ended in time. The order and the end are what §2 checks, not the clock.
   const home = (await api("GET", "/home/cards", tok)).body.jobs || [];
   const a = await follow("import");
   ok("§2 the import is a card on Home from its first second", c.status === 202 && home.some(j => j.importId === imp && j.status === "running" && /^Importing .old donors.csv.$/.test(j.title)), [c.status, home]);
