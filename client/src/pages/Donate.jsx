@@ -638,7 +638,7 @@ export default function Donate({ preview = null }) {
     const url = fundraiserSlug
       ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/fundraiser/${fundraiserSlug}/public`
       : pageSlug
-        ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/public`
+        ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/public${/^(evening|morning|editorial|bold)$/.test(params.get("look") || "") ? "?look=" + params.get("look") : ""}`   // DONOR-4 item 5: see it in any look, nothing saved
         : `${API}/org/${orgSlug}/public${membershipsMode || membershipLevelId ? "?memberships=1" : ""}`;
     // BUILD-102 Part 6 — a visitor who already has a side keeps it, and the server
     // serves that variant in ONE round trip. Somebody arriving for the first time
@@ -660,7 +660,7 @@ export default function Donate({ preview = null }) {
             } catch { /* keep A rather than showing nothing */ }
           }
         }
-        if (d.error) { setPageError(d.error); setPageNotOpen(d.paused ? "paused" : !!d.notOpen); setNotOpenBrand(d.notOpen && d.brand ? d.brand : null); }
+        if (d.error) { setPageError(d.error); setPageNotOpen(d.paused ? "paused" : !!d.notOpen); setNotOpenBrand(d.notOpen && d.brand ? { ...d.brand, look: d.look || null } : null); }
         else applyPayload(d, params);
         setPageLoading(false);
       })

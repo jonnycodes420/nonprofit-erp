@@ -123,7 +123,12 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   );
 
   // The tiles: what each amount does, in her words from the page's impact lines.
-  const tiles = impacts.length ? (
+  // DONOR-4 item 1: a page with no impact lines still shows the section, on its
+  // own amounts, each saying only what is true: where that gift goes.
+  const ladder = ((spec && spec.amount && spec.amount.amountsCents) || []).filter(c => Number.isInteger(c) && c > 0);
+  const goesTo = fundName ? `Goes to the ${fundName.replace(/^the\s+/i, "")}.` : `Goes to ${mark.name || "our work"}.`;
+  const tileRows = impacts.length ? impacts : (ladder.length ? ladder : [2500, 5000, 10000]).slice(0, 3).map(c => [c, goesTo]);
+  const tiles = tileRows.length ? (
     <section className="lk-tilesec" data-testid="look-tiles" data-layer="tiles">
       <div className="lk-in">
         <div className="lk-tilehead">
@@ -131,7 +136,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
           {!shows("tiles.intro") ? null : edit ? wordEdit("tilesIntro", "p", "A sentence about where the money goes", { multiline: true }) : words.tilesIntro ? <p>{words.tilesIntro}</p> : null}
         </div>
         <div className="lk-tiles">
-          {impacts.slice(0, 3).map(([c, line], i) => (
+          {tileRows.slice(0, 3).map(([c, line], i) => (
             <Photo key={c} value={tilePhotos[i] || null} className="lk-tile" width={900}>
               <div className="lk-fade" />
               <div className="lk-t"><div className="lk-a2">{"$" + (c / 100).toLocaleString("en-US")}</div><div className="lk-w">{line}</div></div>
@@ -142,19 +147,22 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
     </section>
   ) : null;
 
-  // With no quote, its photo is a band of its own, unless the tiles above already show it.
-  const bandPhoto = edit || words.quote || !impacts.length ? quotePhoto : null;
-  const quote = edit || words.quote || bandPhoto ? (
+  // DONOR-4 item 1: the quote band is always drawn, over its photo. Her quote,
+  // else her organization's mission in its own name (her words, never invented).
+  const qText = words.quote || look.mission || "";
+  const qWho = words.quote ? words.quoteWho : (look.mission ? mark.name : "");
+  const bandPhoto = quotePhoto || tilePhotos[tilePhotos.length - 1] || look.hero || null;
+  const quote = (
     <Photo value={bandPhoto} className="lk-quote" testid="look-quote" layer="quote">
-      <div className="lk-shade" style={bandPhoto && (edit || words.quote) ? undefined : { display: "none" }} />
-      {(edit || words.quote) && <div className="lk-in" style={{ width: "100%" }}>
+      <div className="lk-shade" style={edit || qText ? undefined : { display: "none" }} />
+      {(edit || qText) && <div className="lk-in" style={{ width: "100%" }}>
         <div className="lk-q">
-          {edit ? wordEdit("quote", "blockquote", "Something a person you serve said", { multiline: true }) : <blockquote>{"“" + words.quote + "”"}</blockquote>}
-          {!shows("quote.who") ? null : edit ? wordEdit("quoteWho", "div", "Who said it") : words.quoteWho ? <div className="lk-who">{words.quoteWho}</div> : null}
+          {edit ? wordEdit("quote", "blockquote", qText ? "“" + qText + "”" : "Something a person you serve said", { multiline: true }) : <blockquote>{"“" + qText + "”"}</blockquote>}
+          {!shows("quote.who") ? null : edit ? wordEdit("quoteWho", "div", qWho || "Who said it") : qWho ? <div className="lk-who">{qWho}</div> : null}
         </div>
       </div>}
     </Photo>
-  ) : null;
+  );
 
   // The footer: tax status only when the legal name, EIN and receipt address
   // are all set (pageTruth); questions only when she gave an address.

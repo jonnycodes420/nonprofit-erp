@@ -1,7 +1,7 @@
 // client/src/pages/looks/LookRail.jsx · DONOR-1. THE GIVING-PAGE EDITOR'S "LOOK" SECTION.
 //
-// Five choices: Classic (the page as it has always been drawn) and the four
-// looks. A choice patches the draft's `design.look` and nothing else, so the
+// Four choices: Evening, Morning, Editorial and Bold. DONOR-4: a page still on
+// Classic is drawn in Evening, the one giving form, and shows as Evening. A choice patches the draft's `design.look` and nothing else, so the
 // page's words, fund, amounts and photos stay exactly as they were; donors see
 // it only when she presses Publish, like every other draft change.
 //
@@ -11,7 +11,7 @@
 // Steward's included. Remove one, or choose another: Steward's, the library's, a
 // new one (FIX-68; before, a chosen Steward photo was listed nowhere and drawn nowhere).
 import { lazy, Suspense, useMemo, useState } from "react";
-import { LOOKS, LOOK_KEYS, MAX_LOOK_PHOTOS } from "../../../../shared/looks.js";
+import { LOOKS, NEW_LOOKS, MAX_LOOK_PHOTOS, renderLook } from "../../../../shared/looks.js";
 import { pictureSrc, focusOf } from "../../components/Picture";
 import { T } from "../../components/shared";
 
@@ -20,7 +20,7 @@ const row = on => ({ display: "flex", gap: 8, alignItems: "flex-start", border: 
   padding: "7px 10px", background: on ? T.white : "transparent", cursor: "pointer", fontSize: 13 });
 
 export default function LookRail({ design, setDesign, keeps = "words, fund, amounts and photos", who = "Donors" }) {
-  const current = LOOK_KEYS.includes(design.look) ? design.look : "classic";
+  const current = renderLook(design.look);   // DONOR-4: a Classic page is drawn in the one form's look, so it shows as that
   const picked = useMemo(() => (Array.isArray(design.photos) ? design.photos : []), [design.photos]);
   const [choosing, setChoosing] = useState(null);   // null, or the place in the list the next photo takes
   const put = p => {
@@ -32,7 +32,7 @@ export default function LookRail({ design, setDesign, keeps = "words, fund, amou
   return (
     <div data-testid="rail-look">
       <div role="radiogroup" aria-label="Page look" style={{ display: "grid", gap: 6 }}>
-        {LOOK_KEYS.map(k => (
+        {NEW_LOOKS.map(k => (
           <label key={k} data-testid={"look-choice-" + k} style={row(current === k)}>
             <input type="radio" name="page-look" checked={current === k} onChange={() => setDesign({ look: k })} style={{ marginTop: 2 }} />
             <span><strong>{LOOKS[k].label}</strong><span style={{ display: "block", fontSize: 11.5, color: T.ink3 }}>{LOOKS[k].blurb}</span></span>
@@ -42,7 +42,8 @@ export default function LookRail({ design, setDesign, keeps = "words, fund, amou
       <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 8 }}>
         Changing the look keeps your {keeps}. {who} see it when you publish.
       </div>
-      {current !== "classic" && (
+      {(
+
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>Photos for this look ({picked.length} of {MAX_LOOK_PHOTOS})</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 6 }}>

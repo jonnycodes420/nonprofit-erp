@@ -87,7 +87,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
           {freqs.map(f => <button key={f} type="button" aria-pressed={freq === f} onClick={() => setFreq(f)}>{FREQ_WORD[f] || f}</button>)}
         </div>
       )}
-      <div className="lk-amts" role="group" aria-label="Amount">
+      <div className="lk-amts" role="group" aria-label="Amount" data-edit="amounts">
         {ladder.map(c => {
           const line = impactFor ? impactFor(c) : "";
           return (

@@ -505,7 +505,7 @@ app.get("/events/:id/page/preview", requireAuth, wrap(async (req, res) => {
   await EV_PUBLIC_READY;
   const [e] = await query("SELECT * FROM events WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!e) return res.status(404).json({ error: "Event not found" });
-  res.json({ html: await eventPageHtml(e, {}, { editable: true }) });
+  res.json({ html: await eventPageHtml(e, req.query || {}, { editable: true }) });   // DONOR-4: ?look= previews a look
 }));
 
 // ═══════════════════════════════════════════════════════════════════════════
