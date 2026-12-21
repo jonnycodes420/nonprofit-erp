@@ -86,7 +86,9 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const un = await api("POST", `/imports/${imp}/reverse`, tok, {});
   const b = await follow("undo");
   ok("§2 the undo has its own card and ends", un.status === 202 && b.end && b.end.status === "done" && /10,400 gifts removed/.test(b.end.sentence), [un.status, b.seen.map(j => j.percent), b.end]);
-  const [st] = await q(`SELECT (undo_state ->> 'roundTrips')::int AS trips FROM imports WHERE id=$1`, [imp]);
+  // main-fix: the job saves roundTrips after undoImport returns, and undoImport writes "done" (what the card reads) before
+  // that, so on a busy runner the count is read before it is saved ({"trips":null}, #866 shard 5). Wait for it as for the card.
+  const st = await until(async () => { const [r] = await q(`SELECT (undo_state ->> 'roundTrips')::int AS trips FROM imports WHERE id=$1`, [imp]); return r && r.trips != null && r; }, 15000) || { trips: null };
   ok("§2 it sends a small number of statements, not one for each of the 300 people it puts back", st.trips > 0 && st.trips < 260, st);
   const now = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
   const left = await q(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int AS gifts, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND created_import_id=$2)::int AS people`, [ORG, imp]);
