@@ -1250,14 +1250,30 @@ async function main() {
     [entered(4,  2),    4, 3,    "Talked at the spring showcase instead of a separate visit."],
     [entered(null, 0),  null, 5, "He said to skip the check-in and just make the ask."],
   ];
+  // FIX-74 item 3: one line per step per person (DONE_NOTES[step][person]), so no two
+  // people in the journey share a call, a card or a visit word for word.
   const DONE_NOTES = [
-    "Caught her at home. Genuinely surprised anyone called.",
-    "Card posted with a photo from the showcase.",
-    "Sent the spring report with the scholarship pages marked.",
-    "Came by the studio on a Thursday afternoon.",
-    "Invited to the fall open studio; said yes.",
-    "Quick call, nothing asked for.",
-    "Asked for $2,500 toward the summer intensive.",
+    ["Caught her at home. Genuinely surprised anyone called.", "Reached him on the second try. Said the gift was in memory of his mother.",
+     "Short call between her meetings. Glad to hear the money went to the studio.", "Talked with both of them on speaker. They want to come see a class.",
+     "Left a message, and she called back the same evening to say thanks for thanking her."],
+    ["Card posted with a photo from the showcase.", "Card went out with a drawing from the Saturday art class.",
+     "Mailed a card signed by three of the teen media lab students.", "Card posted with the group photo from the paddling program.",
+     "Sent a card with a note from the youth choir director."],
+    ["Sent the spring report with the scholarship pages marked.", "Sent the spring report with the robotics club page folded down.",
+     "Emailed the spring report and pointed to the homework club numbers.", "Sent the spring report with a sticky note on the mentoring page.",
+     "Sent the spring report and a short note about the poetry circle."],
+    ["Came by the studio on a Thursday afternoon.", "Visited the teen media lab and watched the students edit a short film.",
+     "Sat in on the youth choir rehearsal for half an hour.", "Toured the homework club and met two of the tutors.",
+     "Stopped by the boathouse during a paddling session."],
+    ["Invited to the fall open studio; said yes.", "Invited to the winter showcase; bringing a friend.",
+     "Invited to the robotics club demo night; will try to make it.", "Invited to the poetry circle reading; said yes right away.",
+     "Invited to the photography club exhibit; asked if parking is free."],
+    ["Quick call, nothing asked for.", "Five-minute call to say how the term went. No ask.",
+     "Called to share a student's college letter. Nothing asked for.", "Checked in by phone after the holidays. Just listened.",
+     "Quick hello by phone; she wanted to hear about the summer plans."],
+    ["Asked for $2,500 toward the summer intensive.", "Asked for $2,000 toward a robotics club kit.",
+     "Asked for $3,000 to cover two scholarships in the after-school studio.", "Asked for $1,500 toward a new canoe for the paddling program.",
+     "Asked for $2,500 toward the teen media lab's cameras."],
   ];
   const SKIP_REASONS = [null, null, null, "Already done another way", null, "They asked us not to", null];
 
@@ -1331,7 +1347,7 @@ async function main() {
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
                 [intId, ORG, d.id,
                  st.type === "thank" ? "call" : st.type === "send" ? "email" : "note",
-                 `${st.label}: ${DONE_NOTES[i]}`, due, owner, ownerName]);
+                 `${st.label}: ${DONE_NOTES[i][k % DONE_NOTES[i].length]}`, due, owner, ownerName]);
       }
 
       // THE OPEN STEP CARRIES THE THREAD. That is what puts it on Home's
@@ -1354,7 +1370,7 @@ async function main() {
                threadId, st.draft, owner, ownerName,
                (done || skipped) ? `${due} 12:00:00+00` : null,
                (done || skipped) ? owner : null, (done || skipped) ? ownerName : null,
-               done ? DONE_NOTES[i] : null,
+               done ? DONE_NOTES[i][k % DONE_NOTES[i].length] : null,
                skipped ? SKIP_REASONS[i] : null]);
     }
 
@@ -2199,11 +2215,25 @@ async function main() {
   // shows VISITS 0 / MOVES 0 on a file with a decade of giving.
   const fy = orgTime.orgFiscalYearStart({ timezone: TZ });
   let ic = 0;
+  // FIX-74 item 3: each of the eleven has their own last word (it was one of two lines, six times over).
+  const DRIFT_WORDS = [
+    "Left a voicemail about the spring showcase. Mentioned their old seats are saved.",
+    "Coffee near the harbor. Talked about the studio program and their grandson's paintings.",
+    "Left a voicemail asking if they would like the scholarship report by mail this year.",
+    "Lunch downtown. Talked about the paddling program and their summers on the water.",
+    "Left a voicemail thanking them for years of December gifts. No call back yet.",
+    "Coffee at the bakery near the studio. Asked about the robotics club's competition.",
+    "Called to invite them to the teen media lab screening. Said they would think about it.",
+    "Met at the library annex. Talked about the homework club and their late husband's tutoring.",
+    "Left a voicemail about the youth choir concert. Their niece used to sing in it.",
+    "Coffee after church. Talked about the college-prep workshop and their own first-generation story.",
+    "Called about the summer intensive. They were travelling and asked us to try again in the fall.",
+  ];
   for (const [i, did] of driftedIds.entries()) {
     await q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name)
              VALUES ($1,$2,$3,$4,$5,$6,'u_b72demo','Dana Reyes')`,
             [`int_b72_${++ic}`, ORG, did, i % 2 ? "meeting" : "call",
-             i % 2 ? "Coffee, talked about the studio program." : "Left a voicemail about the spring showcase.",
+             DRIFT_WORDS[i % DRIFT_WORDS.length],
              // ≥35 days back on purpose: a meaningful contact inside
              // HANDLED_SNOOZE_DAYS (30) would suppress that donor from the
              // drift LIST — the first run of the fixed seed hid one of the
@@ -3621,46 +3651,9 @@ async function main() {
       h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
       return (h >>> 0) / 4294967296;
     };
-    const SAID = {
-      call: [
-        "Called to say thank you. Asked how the scholarship students were doing this term.",
-        "Left a voicemail thanking them for the spring gift.",
-        "Good call. Their niece went through the after-school program years ago and still talks about it.",
-        "Called about the showcase. They can't make it this year but asked for photos.",
-        "Quick call to confirm the gift was for the studio fund, not general operating.",
-        "Talked for twenty minutes about the summer intensive. Interested in what it costs per student.",
-        "Called back about the year-end statement. Sent a fresh copy the same day.",
-        "Asked whether we still need mentors on Thursdays. Passed it to the program team.",
-      ],
-      email: [
-        "Sent the fall newsletter with a personal note at the top.",
-        "Emailed photos from the spring showcase.",
-        "Sent the scholarship outcomes letter.",
-        "Replied to their question about matching gifts at work. Sent the form.",
-        "Emailed the invitation to the open studio night.",
-        "Sent a short update on the new teaching artist hired with last year's gifts.",
-        "Emailed a thank-you after the gala, with the table photo.",
-        "Sent the impact report and asked if they would like a tour.",
-      ],
-      meeting: [
-        "Coffee near the office. Wants to hear more about the mentoring program.",
-        "Toured the studio during a Thursday session. Stayed an hour.",
-        "Lunch with the family. They want to fund a student's full year.",
-        "Met at the showcase reception. Introduced them to two of the teaching artists.",
-        "Visited them at home to drop off the annual report. Long talk about why they give.",
-        "Met to review what their gift paid for last year.",
-      ],
-      note: [
-        "Prefers a phone call to email.",
-        "Gives in December most years, usually after the year-end letter.",
-        "Spouse is the one who decides on gifts; include both names on mail.",
-        "Mentioned they are downsizing and may give stock next year.",
-        "Asked to be left off the gala mailing but still wants the newsletter.",
-        "Came to the open studio with two friends who signed up for the newsletter.",
-        "Works at a company with a 1:1 match. Reminded them in the thank-you.",
-        "Handwritten card came back with the reply envelope: keep up the good work.",
-      ],
-    };
+    // FIX-74 item 3: every sentence is one person's (scripts/seed/fix74-own-words.js). The
+    // old lists of six to eight lines gave 151 people the same voicemail.
+    const say = require("../seed/fix74-own-words").makeTeller(draw);
     const TYPES_BIG = [["call", 0.32], ["email", 0.30], ["meeting", 0.16], ["note", 0.22]];
     const TYPES_SMALL = [["call", 0.25], ["email", 0.45], ["note", 0.30]];
     const pick = (table, r) => { let acc = 0; for (const [t, w] of table) { acc += w; if (r < acc) return t; } return table[table.length - 1][0]; };
@@ -3687,9 +3680,8 @@ async function main() {
       const count = n[0] + Math.floor(draw(p.id, "n") * (n[1] - n[0] + 1)) + (quiet && tier !== "small" ? 2 : 0);
       const by = p.assigned_to === "u_b72demo_off" ? ["u_b72demo_off", "Priya Raman"] : ["u_b72demo", "Dana Reyes"];
       // Touches at least nine days apart, and nobody hears the same sentence
-      // twice: each person walks each list from their own starting point.
+      // twice: each sentence is handed out once across the whole org.
       const used = [];
-      const next = {};
       for (let k = 0; k < count; k++) {
         let ago = k === 0 ? lastAgo : lastAgo + Math.floor(draw(p.id, `d${k}`) * (firstAgo - lastAgo + 1));
         while (used.some(u => Math.abs(u - ago) < 9)) ago += 9;
@@ -3697,9 +3689,7 @@ async function main() {
         used.push(ago);
         let type = pick(tier === "small" ? TYPES_SMALL : TYPES_BIG, draw(p.id, `t${k}`));
         if (type === "call" && ago < 62) type = "email";
-        const said = SAID[type];
-        if (next[type] === undefined) next[type] = Math.floor(draw(p.id, `s${type}`) * said.length);
-        const note = said[next[type]++ % said.length];
+        const note = say(p.id, type, k);
         const who = tier === "major" && draw(p.id, `w${k}`) < 0.3 ? ["u_b72demo", "Dana Reyes"] : by;
         rows.push([`int_b72_hx${rows.length + 1}`, p.id, type, note, orgTime.addDays(TODAY, -ago), who[0], who[1]]);
       }
@@ -3852,6 +3842,30 @@ async function main() {
       await q(`UPDATE giving_pages SET design = $2::jsonb WHERE id = $1 AND org_id = $3`, [id, JSON.stringify(d), ORG]);
     }
     console.log("[seed] giving-page layouts: year-end campaign, spring paddle story, GivingTuesday simple");
+  }
+
+  // FIX-74 item 3 · THE DEMO READS LIKE A REAL ORG. Asserted against the database, last,
+  // after every part above has written its tasks and conversations:
+  //   · no two people share a call, meeting or note (staging's search for "fund a
+  //     student" returned four people with the same lunch);
+  //   · a handful of tasks are overdue, five or fewer, by the rule Tasks, its badge
+  //     and Home's Today card all count with (shared/numbers/taskDue.js VIEW_SQL).
+  {
+    const own = await require("../seed/fix74-own-words").checkOwnWords(q, ORG);
+    const { VIEW_SQL, LIVE_SQL } = require("../../shared/numbers/taskDue");
+    let n = 0; const vsql = VIEW_SQL.replace(/\?/g, () => `$${++n}`);
+    const [od] = await q(
+      `SELECT COUNT(*)::int AS n FROM tasks t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
+        WHERE t.org_id = $4 AND ${LIVE_SQL} AND (${vsql}) = 'overdue'`,
+      [TODAY, TODAY, orgTime.addDays(TODAY, 7), ORG]);
+    const bad = [...own];
+    if (od.n > 5) bad.push(`${od.n} tasks are overdue on the day it is seeded (five or fewer)`);
+    if (bad.length) {
+      console.error("\nREFUSED: the demo does not read like a real org (FIX-74):");
+      bad.forEach(b => console.error("  " + b));
+      process.exit(1);
+    }
+    console.log(`[assert] every call, meeting and note is one person's own; ${od.n} task(s) overdue today`);
   }
 
   // PARITY-3 6b — ANALYZE what the seed just wrote. Without it Postgres plans
