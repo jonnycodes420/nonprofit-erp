@@ -62,9 +62,7 @@ async function roomRanks(orgId) {
   const today = await require("./prospect").today(orgId);
   let k = kept.get(orgId);
   if (k && k.today === today) {
-    const [st] = await query(`SELECT COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = ?), '0'::xid8) > ?::xid8 AS below,
-        ARRAY(SELECT DISTINCT c.tbl FROM org_changes c WHERE c.org_key = ? AND c.xid >= ?::xid8 AND c.tbl = ANY(?)) AS tbls`,
-      [orgId, k.xmin, orgId, k.xmin, SOURCES.map(t => t.tbl)]);
+    const st = await require("../orgs/orgSummary").tablesChangedSince(orgId, k.xmin, SOURCES.map(t => t.tbl));
     if (st.below) k = null;
     else if (st.tbls.length) {
       const holders = { ...k.holders }, redo = new Set();
@@ -92,8 +90,11 @@ async function roomRanks(orgId) {
   }
   kept.delete(orgId); kept.set(orgId, k);
   while (kept.size > MAX_ORGS) kept.delete(kept.keys().next().value);
-  const gone = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND erased_at IS NOT NULL`, [orgId])).map(r => r.id));
+  const gone = await require("./prospect").erasedIds(orgId);
   return [...k.ranks].filter(([id]) => !gone.has(id));
 }
 
-module.exports = { roomRanks, freshRanks, stats, _forget: (orgId) => (orgId ? kept.delete(orgId) : kept.clear()) };
+// Who may see Room to give is prospect.js's rule; said here too so the Donors sort needs one module.
+const canSee = (userId, orgId) => require("./prospect").canSee(userId, orgId);
+
+module.exports = { canSee, roomRanks, freshRanks, stats, _forget: (orgId) => (orgId ? kept.delete(orgId) : kept.clear()) };

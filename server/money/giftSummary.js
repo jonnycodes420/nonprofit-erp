@@ -14,44 +14,12 @@
 "use strict";
 const { query } = require("../../db");
 const { pool } = require("../db/pool");   // the raw pool: the backfill and the check hold one session for minutes, as the index builders do
-const { MONEY, KEPT, GIFT } = require("../../shared/numbers/money");
-const { NOT_CREDIT } = require("./creditTypes");
+const { storedCentsOr0 } = require("./cents");
 const { orgTzSql, orgTodaySql } = require("../../shared/numbers/orgTime");
-const DDL = require("../db/ddl/builds/2026-12-20-speed6");
+const DDL = require("../../shared/numbers/giftSummarySql");   // AGGREGATE, KEYS: the recount the triggers write
+const { VALID, ORG_TODAY_OF, LIFETIME_SET, KEPT_LAST_SET, averageCentsAll } = DDL;
 
-// SQL, one placeholder (the org): the org's today, the day MONEY reads (scheduled.js ORG_TODAY).
-const ORG_TODAY_OF = `(SELECT to_char(${orgTodaySql(orgTzSql("?"))}, 'YYYY-MM-DD'))`;
-// A stored figure holds on day `t` when it was added up on or before `t` and nothing on file changes it by `t`.
-const VALID = (s, next, t) => `(${s}.as_of <= ${t} AND (${s}.${next} IS NULL OR ${s}.${next} > ${t}))`;
-
-// lifetime.js LIFETIME_SET from the summary. Two placeholders: the org (its today), then the org. A person with no
-// gift row has no summary row, exactly as they had no row in the GROUP BY. OFFSET 0 keeps it a set the planner joins
-// whole (hashed): pulled up, it was probed once per person, 29,000 times (110 ms against 50).
-const LIFETIME_SET = `(SELECT s.donor_id,
-      CASE WHEN ${VALID("s", "money_next", "td.t")} THEN s.money
-           ELSE (SELECT SUM(lg.amount) FROM gifts lg WHERE lg.org_id = s.org_id AND lg.donor_id = s.donor_id AND ${MONEY("lg")}) END AS since
-    FROM donor_gift_summary s CROSS JOIN (SELECT ${ORG_TODAY_OF} COLLATE "C" AS t) td WHERE s.org_id = ? OFFSET 0)`;
-
-// peopleCounts.js's per-person last kept gift (KEPT, not credit, its day on or before `today`). Placeholders: today,
-// today, today, the org. Only people with such a gift, as the GROUP BY gave.
-const KEPT_LAST_SET = `(SELECT s.donor_id, s.org_id,
-      CASE WHEN ${VALID("s", "kept_next", "?::text COLLATE \"C\"")} THEN s.kept_last
-           ELSE (SELECT MAX(LEFT(g.date, 10) COLLATE "C") FROM gifts g WHERE g.org_id = s.org_id AND g.donor_id = s.donor_id
-                   AND ${KEPT("g")} AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}) END AS last_date
-    FROM donor_gift_summary s WHERE s.org_id = ? OFFSET 0)`;
-
-// giftCount.js averageCentsByPerson for the whole org, from the summary (Room to give's "usually gives"): Map id -> cents,
-// only people with a counted gift. The same rounding: the money in cents, divided by the count.
-async function averageCentsAll(q, orgId) {
-  const rows = await q(`SELECT s.donor_id,
-      CASE WHEN ${VALID("s", "money_next", "td.t")} THEN s.money::text
-           ELSE (SELECT COALESCE(SUM(g.amount) FILTER (WHERE ${MONEY("g")}), 0)::text FROM gifts g WHERE g.org_id = s.org_id AND g.donor_id = s.donor_id) END AS money_dollars,
-      CASE WHEN ${VALID("s", "money_next", "td.t")} THEN s.gift_count
-           ELSE (SELECT COUNT(*) FILTER (WHERE ${GIFT("g")})::int FROM gifts g WHERE g.org_id = s.org_id AND g.donor_id = s.donor_id) END AS n
-    FROM donor_gift_summary s CROSS JOIN (SELECT ${ORG_TODAY_OF} COLLATE "C" AS t) td WHERE s.org_id = ?`, [orgId, orgId]);
-  return new Map(rows.filter(r => r.n > 0).map(r => [r.donor_id, Math.round(Math.round(Number(r.money_dollars) * 100) / r.n)]));
-}
-
+// The readers' SQL (VALID, LIFETIME_SET, KEPT_LAST_SET, averageCentsAll) lives in shared/numbers/giftSummarySql.js.
 // ── READY ──────────────────────────────────────────────────────────────────
 // An org is read from the summary once it has no pending row. Ready never goes back, so it is remembered.
 const readyOrgs = new Set();
@@ -139,7 +107,7 @@ async function backfill({ log = console } = {}) {
 // not follow. It is fixed, and each column is logged with both values. A row that is simply out of its day (a
 // scheduled gift came due) is rolled forward and counted, not logged as a fix.
 
-const same = (a, b, col) => (col === "money" ? Math.round(Number(a || 0) * 100) === Math.round(Number(b || 0) * 100) : (a || null) === (b || null));
+const same = (a, b, col) => (col === "money" ? storedCentsOr0(a) === storedCentsOr0(b) : (a || null) === (b || null));
 // One placeholder ($1, the org). Read only: tests/lib/surfacesAgree.js (the truth check) asks it too.
 const DRIFT_SQL = `
     WITH k AS (SELECT u.o, u.d, td.t FROM (SELECT g.org_id AS o, g.donor_id AS d FROM gifts g WHERE g.org_id = $1
@@ -157,7 +125,7 @@ function diffsOf(rows) {
   const fix = [], roll = [];
   for (const r of rows) {
     const diffs = [];
-    if (!r.stored) { if (Number(r.f_money) !== 0 || r.f_gift_count || r.f_kept_last) diffs.push(["row", null, "missing"]); }
+    if (!r.stored) { if (storedCentsOr0(r.f_money) !== 0 || r.f_gift_count || r.f_kept_last) diffs.push(["row", null, "missing"]); }
     else {
       if (r.money_holds && !same(r.s_money, r.f_money, "money")) diffs.push(["money", r.s_money, r.f_money]);
       if (r.money_holds && Number(r.s_gift_count) !== Number(r.f_gift_count)) diffs.push(["gift_count", String(r.s_gift_count), String(r.f_gift_count)]);

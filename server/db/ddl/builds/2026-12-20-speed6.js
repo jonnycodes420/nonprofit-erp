@@ -18,11 +18,6 @@
 //
 // The SQL is built from the rules' own text (shared/numbers/money.js, countsInTotals.js, giftCheck.js, creditTypes.js),
 // and boot replaces the function each time, so a rule that changes changes the summary with it.
-const CT = require("../../../../shared/numbers/countsInTotals");
-const { KEPT, GIFT } = require("../../../../shared/numbers/money");
-const { CONFIRMED } = require("../../../../shared/numbers/giftCheck");
-const { NOT_CREDIT } = require("../../../money/creditTypes");
-const { orgTzSql, orgTodaySql } = require("../../../../shared/numbers/orgTime");
 
 // The columns a gift row's change must touch to move either figure; any other update (a thank-you stamp) is not one.
 const WATCHED = ["org_id", "donor_id", "amount", "type", "date", "scheduled_on", "refunded_in_full", "amount_asked_at", "amount_confirmed_at"];
@@ -30,19 +25,8 @@ const WATCHED = ["org_id", "donor_id", "amount", "type", "date", "scheduled_on",
 // person's row `touched` without recounting their money, so the kept room ranks (server/wealth/roomCache.js) recompute them.
 const ROOM_ONLY = ["fund_id", "campaign_id", "campaign", "payment_method", "match_employer_id", "recurring_subscription_id"];
 
-// The recompute, for the people (k.o, k.d) with their org's today k.t. Exported for the nightly check, which compares it
-// with what is stored, row for row (giftSummary.js).
-const AGGREGATE = `
-  SELECT k.o AS org_id, k.d AS donor_id, k.t AS as_of,
-         COALESCE(SUM(g.amount) FILTER (WHERE ${CT.COUNTS_ROW("g", "k.t")}), 0) AS money,
-         COUNT(g.id) FILTER (WHERE ${GIFT("g", "k.t")})::int AS gift_count,
-         MIN(${CT.RECEIVED_ON("g")}) FILTER (WHERE ${NOT_CREDIT("g")} AND ${CONFIRMED("g")} AND ${CT.RECEIVED_ON("g")} > k.t) AS money_next,
-         MAX(LEFT(g.date, 10) COLLATE "C") FILTER (WHERE ${KEPT("g")} AND ${NOT_CREDIT("g")} AND LEFT(g.date, 10) COLLATE "C" <= k.t) AS kept_last,
-         MIN(LEFT(g.date, 10) COLLATE "C") FILTER (WHERE ${KEPT("g")} AND ${NOT_CREDIT("g")} AND LEFT(g.date, 10) COLLATE "C" > k.t) AS kept_next
-    FROM k LEFT JOIN gifts g ON g.org_id = k.o AND g.donor_id = k.d
-   GROUP BY k.o, k.d, k.t`;
-const KEYS = (orgs, donors) => `SELECT DISTINCT u.o, u.d, to_char(${orgTodaySql(orgTzSql("u.o"))}, 'YYYY-MM-DD') COLLATE "C" AS t
-    FROM unnest(${orgs}, ${donors}) AS u(o, d) WHERE u.o IS NOT NULL AND u.d IS NOT NULL`;
+// The recompute and its keys live with the counting rules they are built from (shared/numbers/giftSummarySql.js).
+const { AGGREGATE, KEYS } = require("../../../../shared/numbers/giftSummarySql");
 
 async function run(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS donor_gift_summary (

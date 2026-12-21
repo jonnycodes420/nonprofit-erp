@@ -19,9 +19,10 @@ const bcrypt = require("bcryptjs");
 const H = require("./helpers");
 const { ok, summary, api, q, login, mailTypesOn } = H;
 const GS = require("../server/money/giftSummary");
+const { dayOffset } = require("./clock");
 
 const ORG = "org_speed6_gs", PASSWORD = "loadtest1234";
-const day = (n = 0) => new Date(H.civilToday ? Date.parse(H.civilToday() + "T12:00:00Z") + n * 86400000 : Date.now() + n * 86400000).toISOString().slice(0, 10);
+const day = (n = 0) => dayOffset(n);   // the run's own clock (tests/clock.js)
 
 async function freshOrg() {
   const all = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);

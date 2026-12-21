@@ -129,10 +129,10 @@ async function buildDonorListFilter(req) {
   // ACCESS-2: their people only, for a portfolio user (and "" for everyone else).
   const visible = require("../auth/portfolio").visibleSql(req);
   if (q.sort === "room_to_give") {
-    const PR = require("../wealth/prospect");
-    if (await PR.canSee(req.user.userId, req.user.orgId)) {
-      // SPEED-6: kept per org, and only the people whose facts changed are worked out again (server/wealth/roomCache.js)
-      opts = { roomRanks: await require("../wealth/roomCache").roomRanks(req.user.orgId) };
+    // SPEED-6: kept per org, and only the people whose facts changed are worked out again (server/wealth/roomCache.js)
+    const RC = require("../wealth/roomCache");
+    if (await RC.canSee(req.user.userId, req.user.orgId)) {
+      opts = { roomRanks: await RC.roomRanks(req.user.orgId) };
     }
   }
   opts = { ...opts, visible };
