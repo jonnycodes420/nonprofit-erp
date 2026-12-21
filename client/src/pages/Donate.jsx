@@ -42,10 +42,18 @@ const MembershipsPage = lazy(() => import("./MembershipsPage"));   // FIX-68: on
 const other = k => lazy(() => import("./GiveOther").then(m => ({ default: m[k] })));
 const TeamPage = other("TeamPage"), JoinedWelcome = lazy(() => import("./JoinedWelcome"));   // MEMBERS-3 item 3: the membership, the card and Your page
 const StartFundraiserModal = other("StartFundraiserModal"), TicketsPage = other("TicketsPage"), MembershipPage = other("MembershipPage");
-const LookPage = lazy(() => import("./looks/LookPage")), P2PLook = lazy(() => import("./looks/P2PLook"));   // DONOR-2: a fundraiser's page in its campaign's look
+// DONOR-4: every giving page is drawn in a look now (a page that never chose one wears the one form's look). At a
+// page's own address the look starts downloading the moment this file runs, beside the payload, not a second trip
+// after it lands (perf-giving on a phone); the org's own form at /give/<org> downloads none of it.
+const lookPage = () => import("./looks/LookPage"), p2pLook = () => import("./looks/P2PLook");
+const LookPage = lazy(lookPage), P2PLook = lazy(p2pLook);   // DONOR-2: a fundraiser's page in its campaign's look
 import { ProgressBar, ExampleNote } from "./giveParts";   // HONEST-3: the bar moved out; the demo's example line
 import { layoutFor, storyParagraphs, impactFor as designImpact, trustLines, waysLines, READ_MORE_AFTER } from "../../../shared/givingPageDesign.js";
 import AmountInput, { amountsOk, typedCents } from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+if (typeof window !== "undefined" && /^\/give\/[^/]+\/[^/?#]+/.test(window.location.pathname)) {
+  lookPage().catch(() => {});
+  if (/\/p2p-page\//.test(window.location.pathname)) p2pLook().catch(() => {});
+}
 
 // BUILD-60 — THE GIVING PAGE IS THE ORG'S PAGE.
 // Every control, color, logo, type pairing, banner and name on this page comes
@@ -638,7 +646,7 @@ export default function Donate({ preview = null }) {
     const url = fundraiserSlug
       ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/fundraiser/${fundraiserSlug}/public`
       : pageSlug
-        ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/public`
+        ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/public${/^(evening|morning|editorial|bold)$/.test(params.get("look") || "") ? "?look=" + params.get("look") : ""}`   // DONOR-4 item 5: see it in any look, nothing saved
         : `${API}/org/${orgSlug}/public${membershipsMode || membershipLevelId ? "?memberships=1" : ""}`;
     // BUILD-102 Part 6 — a visitor who already has a side keeps it, and the server
     // serves that variant in ONE round trip. Somebody arriving for the first time
@@ -660,7 +668,7 @@ export default function Donate({ preview = null }) {
             } catch { /* keep A rather than showing nothing */ }
           }
         }
-        if (d.error) { setPageError(d.error); setPageNotOpen(d.paused ? "paused" : !!d.notOpen); setNotOpenBrand(d.notOpen && d.brand ? d.brand : null); }
+        if (d.error) { setPageError(d.error); setPageNotOpen(d.paused ? "paused" : !!d.notOpen); setNotOpenBrand(d.notOpen && d.brand ? { ...d.brand, look: d.look || null } : null); }
         else applyPayload(d, params);
         setPageLoading(false);
       })

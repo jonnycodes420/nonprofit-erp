@@ -16,6 +16,7 @@ import { lookFeeCents, lookTotalCents } from "../../../../shared/lookTruth.js";
 import AmountInput from "../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk, typedCents } from "../../lib/amountInput";
 import { useFeeBox } from "../../lib/feeBox";
+import { emailStepSentence, emailNeededSentence } from "../../../../shared/giftStartWords.js";   // MONEY-3 item 4: the one receipt promise
 
 const DEFAULT_AMOUNTS = [2500, 5000, 10000];
 const money = c => {
@@ -27,6 +28,8 @@ const FREQ_TAIL = { once: "", monthly: " monthly", annual: " yearly" };
 
 export default function LookForm({ look, spec, impactFor, fundName, heading, words, submitting, submitErr, onSubmit, preview, onText, InlineText, title = true }) {
   const truth = look.truth || {};
+  const receipts = truth.receipts === true;   // a receipt is promised only when one would really be emailed
+  const orgName = (look.mark && look.mark.name) || "";
   const amount = (spec && spec.amount) || {};
   const ladder = (Array.isArray(amount.amountsCents) && amount.amountsCents.length ? amount.amountsCents : DEFAULT_AMOUNTS).slice(0, 5);
   const freqs = Array.isArray(amount.frequencies) && amount.frequencies.length ? amount.frequencies : ["once"];
@@ -54,7 +57,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
     setErr("");
     if (!(cents >= 100)) { setErr("Choose an amount of at least $1."); return; }
     if (!first.trim() || !last.trim()) { setErr("Please give your name."); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr("Please give your email, so your receipt has somewhere to go."); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr(emailNeededSentence({ receipts })); return; }
     if (choices.length && !fundId) { setErr("Choose where your gift goes."); return; }
     onSubmit({
       amount: cents / 100,
@@ -68,7 +71,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   const formTitle = words.formTitle || "";
   const editTitle = preview && onText && InlineText;
   return (
-    <form className="lk-form" data-testid="look-form" onSubmit={submit} noValidate>
+    <form id="give-form" className="lk-form" data-testid="look-form" onSubmit={submit} noValidate>
       <div className="lk-eyebrow">{fundName ? `Give to ${fundName}` : heading}</div>
       {title && (editTitle
         ? <InlineText as="h2" field="look.formTitle" testid="inline-look-formTitle" value={formTitle} placeholder="A line above the form (optional)" onChange={t => onText("look.formTitle", t)} />
@@ -87,7 +90,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
           {freqs.map(f => <button key={f} type="button" aria-pressed={freq === f} onClick={() => setFreq(f)}>{FREQ_WORD[f] || f}</button>)}
         </div>
       )}
-      <div className="lk-amts" role="group" aria-label="Amount">
+      <div className="lk-amts" role="group" aria-label="Amount" data-edit="amounts">
         {ladder.map(c => {
           const line = impactFor ? impactFor(c) : "";
           return (
@@ -123,6 +126,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
         <label className="lk-field">Last name<input autoComplete="family-name" value={last} onChange={e => setLast(e.target.value)} /></label>
       </div>
       <label className="lk-field">Email<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <div className="lk-fine lk-email-kept" data-testid="look-email-kept">{emailStepSentence(orgName, { receipts })}</div>
       {(err || submitErr) && <div className="lk-err" role="alert">{err || submitErr}</div>}
       <button type="submit" className="lk-btn lk-block" data-testid="look-give" disabled={submitting} data-total-cents={total}>
         {submitting ? "One moment…" : cents >= 100 ? `Give ${money(total)}${FREQ_TAIL[freq] || ""}` : "Give"}

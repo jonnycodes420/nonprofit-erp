@@ -187,7 +187,7 @@ app.get("/giving-pages/:id/page/preview", requireAuth, requireAdmin, wrap(async 
       if (d.formSet === true || !GPE.sameJson(GPE.settingsOf(row, F, fundIds).form, d.form)) page.form_config = d.form;
     }
   }
-  res.json(await givingPagePublicPayload(orgs[0], page, req.query, { editing: true }));
+  res.json(await givingPagePublicPayload(orgs[0], page, req.query, { editing: true, base: `${req.protocol}://${req.get("host")}` }));
 }));
 
 // FIX-28: STAFF ADD A FUNDRAISER FOR SOMEBODY. The same person match and the

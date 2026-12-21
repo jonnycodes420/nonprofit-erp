@@ -45,6 +45,7 @@ import { retryImport, later } from "../lib/lazyRetry";
 const PageThemeRail = later(() => import("../components/PageThemeRail"));   // FIX-68 item 5: drawn only on a page with its own theme,
 const HistoryPanel = later(() => import("../components/PageHistoryPanel"));   // and only while History is open
 import { keepTyped } from "../lib/keepTyped";   // INPUT-1: an autosave never eats a space she is typing
+import { LOOKS, NEW_LOOKS, renderLook } from "../../../shared/looks.js";   // DONOR-4: the four looks, and Classic drawn as the one form
 import WidgetOptions, { E, btnQuiet, inp, lbl } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
 import { pageVarsFor, PAGE_BUTTON_CSS } from "./VolunteerPage";   // PAGES-1: the same theme CSS as the public page
 import { draftForm } from "../lib/previewForm";   // GIFTS-3 item 4: the preview draws the draft's form
@@ -290,12 +291,18 @@ export default function PortalEditor() {
   // as the public page; re-read after every save so the server's word (smart
   // amounts, adjusted colours, the goal bar) is what the preview draws.
   const [pv, setPv] = useState(null);
+  // DONOR-4 item 5: Preview may show the page in any of the four looks (?look=bold),
+  // read-only: nothing is saved, and Back to editing returns to the page's own look.
+  const [previewLook, setPreviewLook] = useState(() => (NEW_LOOKS.includes(editorParams.get("look")) ? editorParams.get("look") : ""));
   // POLISH-3: the org's own Donation form previews through its own payload too.
   const loadPreview = useCallback(() => {
-    if (isOrgForm) { apiFetch("/org-form/page/preview").then(d => { if (d && d.org) setPv(d); }).catch(() => {}); return; }
+    const asLook = previewLook ? `?look=${encodeURIComponent(previewLook)}` : "";
+    if (isOrgForm) { apiFetch("/org-form/page/preview" + asLook).then(d => { if (d && d.org) setPv(d); }).catch(() => {}); return; }
     if (!givingPageId) return;
-    apiFetch(`/giving-pages/${givingPageId}/page/preview`).then(d => { if (d && d.givingPage) setPv(d); }).catch(() => {});
-  }, [givingPageId, isOrgForm]);
+    apiFetch(`/giving-pages/${givingPageId}/page/preview${asLook}`).then(d => { if (d && d.givingPage) setPv(d); }).catch(() => {});
+  }, [givingPageId, isOrgForm, previewLook]);
+  const lookAskedOnce = useRef(false);
+  useEffect(() => { if (lookAskedOnce.current) loadPreview(); lookAskedOnce.current = true; }, [previewLook]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     apiFetch(apiBase).then(d => {
@@ -492,7 +499,7 @@ export default function PortalEditor() {
   // settings on the right, ending with Before you publish.
   const layersOn = isPageEditor && !isOrgForm;
   const [leftTab, setLeftTab] = useState("layers");
-  const [previewOnly, setPreviewOnly] = useState(false);   // Preview: the page alone, no editing marks
+  const [previewOnly, setPreviewOnly] = useState(() => editorParams.get("preview") === "1" || !!previewLook);   // Preview: the page alone, no editing marks (DONOR-4: a card's "View as a donor" on a draft opens here)
   const [testNote, setTestNote] = useState("");
   const scrolledTo = useRef(null);   // the layer the page last scrolled to, so typing never scrolls it
   // DONOR-2 item 4: Sign-up page · Hours page. Volunteers' "Hours page" links here with &tab=hours.
@@ -823,8 +830,9 @@ ${INLINE_CSS}`;
     </div>
   ) : null;
   // DONOR-2: a volunteer or membership page in a look is drawn as its public page draws it (BlockLookCanvas).
-  const blockLook = isBlockPage && layersOn && !!(ds && ds.design && ds.design.look && ds.design.look !== "classic") ? (
-    <BlockLookCanvas pageId={givingPageId} kind={surface} draftKey={JSON.stringify([ds.design, widgets, dsSave, saveState])} volData={volData} memData={memData}
+  // DONOR-4: a page still on Classic is drawn in the one form's look, as its public page is.
+  const blockLook = isBlockPage && layersOn && !!ds ? (
+    <BlockLookCanvas pageId={givingPageId} kind={surface} asLook={previewOnly ? previewLook : ""} draftKey={JSON.stringify([ds.design, widgets, dsSave, saveState])} volData={volData} memData={memData}
       orgSlug={ps.org_slug} pageSlug={meta?.pageSlug} widgets={widgets || []} />) : null;   // a click selects its layer through the canvas's own layerAt
   const canvasInner = useRealPage || blockLook
     ? (device === "desktop" && !narrow ? <ScaledDesktop>{realPage || blockLook}</ScaledDesktop> : (realPage || blockLook))
@@ -877,7 +885,7 @@ ${INLINE_CSS}`;
       <LookRail design={ds.design || {}} keeps={isVolunteer ? "words, shifts and photos" : "words, levels and photos"} who="People" setDesign={patch => setSetting("design", { ...((dsRef.current && dsRef.current.design) || {}), ...patch })} />
     </RailSection>
   );
-  if ((surface === "give" || (isBlockPage && !blockLook)) && ds) sections.push(
+  if ((surface === "give" || isBlockPage) && ds) sections.push(
     <RailSection key="pagetheme" id="pagetheme" testid="rail-page-theme" title="Page theme" focus={at("pagetheme")} defaultOpen={false}>
       <PageThemeRail brand={{ primary: ps.primary_color, button: ps.button_color }} theme={pageThemeNow} onChange={setPageTheme} />
     </RailSection>
@@ -966,9 +974,9 @@ ${INLINE_CSS}`;
       ? <div style={{ padding: "16px 16px 40px", overflowY: "auto", height: "100%" }}><HistoryPanel apiBase={apiBase} onClose={() => setHistoryOpen(false)} onRestored={reloadMeta} /></div>
       : <LayerSettingsPane node={L.node} pick={pick} page={pageSettings} check={check} onHide={id => L.hide(id, true)} onClear={() => selectLayer(null)} onBrand={() => { reloadMeta().catch(() => {}); }} />;
     const blocked = !!(check && check.blocked);
-    const lookKey = (d0.look && d0.look !== "classic") ? d0.look : "classic";
-    const lookLabel = { classic: "Classic", evening: "Evening", morning: "Morning", editorial: "Editorial", bold: "Bold" }[lookKey] || "Classic";
-    const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : "Live";
+    const lookKey = renderLook(d0.look);   // DONOR-4: Classic is drawn in the one form's look
+    const lookLabel = LOOKS[lookKey].label;
+    const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : meta?.takesGifts === false && !isVolunteer ? "Not open yet" : "Live";   // DONOR-4 item 6: Live only when it can take money
     return (
       <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
@@ -980,18 +988,24 @@ ${INLINE_CSS}`;
           name={meta?.pageTitle || typeLabel} badge={typeLabel + " · " + stateWord}
           device={device} onDevice={setDevice} status={/autosaves/.test(status) ? "Draft saved" : status}
           actions={[
-            (surface === "give" || isBlockPage) && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); setHistoryOpen(false); setPreviewOnly(false); } },
+            (surface === "give" || isBlockPage) && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); setHistoryOpen(false); setPreviewOnly(false); setPreviewLook(""); askSection("look"); } },
             surface === "give" && { id: "test", testid: "editor-send-test", label: "Send me a test", onClick: async () => {
               setTestNote("Sending…");
               try { const r = await pageTestSend(givingPageId, blocked ? blockedSentence(check) : null); setTestNote(r.sentence); } catch (e) { setTestNote(errorMessage(e, "The test could not be sent.")); }
             } },
-            { id: "preview", testid: "editor-preview", label: previewOnly ? "Back to editing" : "Preview", active: previewOnly, onClick: () => { setPreviewOnly(p => !p); selectLayer(null); } },
+            { id: "preview", testid: "editor-preview", label: previewOnly ? "Back to editing" : "Preview", active: previewOnly, onClick: () => { if (previewOnly) setPreviewLook(""); setPreviewOnly(p => !p); selectLayer(null); } },
             { id: "history", label: "History", active: historyOpen, more: true, onClick: () => setHistoryOpen(o => !o) },
             (meta?.publishedAt || meta?.draftSettings) && { id: "revert", label: "Revert to published", more: true, onClick: revert },
           ].filter(Boolean)}
           primary={{ label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: publishing || blocked, testid: "editor-publish",
             reason: blocked ? blockedSentence(check) : null }}
           notice={<>{err ? <div style={{ background: E.terra100, color: E.terra, fontSize: 13, padding: "8px 16px" }}>{err}</div>
+              : null}
+            {previewOnly && (surface === "give" || isBlockPage) ? <div data-testid="preview-looks" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <span>See it as a donor would, in</span>
+                {NEW_LOOKS.map(k => <button key={k} type="button" data-testid={"preview-look-" + k} aria-pressed={(previewLook || lookKey) === k} onClick={() => setPreviewLook(k === lookKey ? "" : k)}
+                  style={{ border: "1px solid " + ((previewLook || lookKey) === k ? E.green : E.bg3), background: (previewLook || lookKey) === k ? E.green : E.white, color: (previewLook || lookKey) === k ? E.white : E.ink, borderRadius: 999, padding: "4px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{LOOKS[k].label}</button>)}
+                <span style={{ color: E.muted }}>{previewLook && previewLook !== lookKey ? "Only a preview: your page keeps its own look." : ""}</span></div>
               : null}
             {testNote ? <div data-testid="editor-test-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>{testNote}</div>
               : null}
@@ -1006,7 +1020,13 @@ ${INLINE_CSS}`;
           {isVolunteer && <VolunteerTabs tab={volTab} onTab={setVolTab} thankYou={volThanks} />}
           {isVolunteer && volTab === "hours" ? <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", display: "flex" }}><HoursPreview /></div> : (
           <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", display: "flex" }}
-            onClickCapture={e => { if (previewOnly) return; const id = layerAt(e.target); if (id) selectLayer(id); }}>
+            onClickCapture={e => {
+              if (previewOnly) return; const id = layerAt(e.target); if (!id) return;
+              // FLOWS-9 again (DONOR-4): selecting a layer re-renders the page in this capture phase, so a box's
+              // first click was undone. A control does its own work first; the section is selected after it.
+              if (e.target.closest && e.target.closest("input, label, select, textarea, button")) { setTimeout(() => selectLayer(id), 0); return; }
+              selectLayer(id);
+            }}>
             <DeviceFrame device={device} narrow={narrow}
               label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
               {canvasInner}

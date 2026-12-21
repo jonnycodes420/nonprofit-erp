@@ -36,7 +36,7 @@ const gpPageSql = where => `SELECT gp.*, f.name AS fund_name, c.name AS campaign
      LEFT JOIN campaigns c ON c.id = gp.campaign_id AND c.org_id = gp.org_id
      WHERE ${where}`;
 
-async function givingPagePublicPayload(org, page, reqQuery, { editing = false } = {}) {
+async function givingPagePublicPayload(org, page, reqQuery, { editing = false, base = "" } = {}) {
   const req = { query: reqQuery || {}, params: { orgSlug: org.org_slug } };
   org.donor_facing_name = String(org.display_name || "").trim() || org.name; // W-2 white-label
   const funds = await query("SELECT id, name, restricted FROM fin_funds WHERE org_id = ? ORDER BY name ASC", [org.id]);
@@ -220,7 +220,18 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false } 
     legalName: org.legal_name || "", ein: out.org.facts.ein, receiptAddress: org.receipt_address || "",
     receiptsEmailed: out.org.receiptsEmailed === true, coverFeesEnabled: out.org.coverFeesEnabled === true, coverFeesStartChecked: out.org.coverFeesStartChecked === true,
     feeRate: out.org.feeRate, contactEmail: org.give_contact || "",
+    lookAsked: req.query && typeof req.query.look === "string" ? req.query.look : "",
   });
+  // DONOR-4 item 1: every section of a look carries a photo. With fewer than the
+  // look draws (the top, the story, three tiles, the quote), the org's library and
+  // then Steward's photos for its kind of work fill in: named, never stored, on a GET.
+  const lk = out.givingPage.look;
+  if (lk && lk.tokens) {
+    const need = (lk.hero ? 0 : 1) + Math.max(0, 5 - lk.photos.length);
+    const more = need ? await require("./startPhotos").pickStartPhotos(org.id, page.id || org.id, need, { base, skip: [lk.hero && lk.hero.url, ...lk.photos.map(p => p.url)] }).catch(() => []) : [];
+    if (!lk.hero) lk.hero = more.shift() || null;
+    lk.photos = [...lk.photos, ...more];
+  }
   return out;
 }
 
@@ -291,7 +302,7 @@ async function fundraiserPerson(orgId, name, cleanEmail, who) {
   return personId;
 }
 // DONOR-2: a membership or volunteer page's look, for the Core public read (server/org/publicPages.js).
-const blockPageLook = (orgId, page) => require("../give/blockPageLook").blockPageLook({ query, gpOrgSql }, orgId, page);
+const blockPageLook = (orgId, page, opts) => require("../give/blockPageLook").blockPageLook({ query, gpOrgSql }, orgId, page, opts);
 return { blockPageLook, fundraiserPerson, generateEditToken, givingPagePublicPayload, gpOrgSql, gpPageSql, p2pTeamBoard, uniquePeerFundraiserSlug };
 }
 

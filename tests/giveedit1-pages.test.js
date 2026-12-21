@@ -334,7 +334,7 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       return { status: g.status, url: g.body && g.body.url, page: (body.match(/metadata\[giving_page_id\]=([^&]*)/) || [])[1] || null, amount: (body.match(/unit_amount\]=(\d+)/) || [])[1] || null };
     };
     const [org0] = await q(`SELECT legal_name, ein, receipt_address FROM orgs WHERE id=$1`, [ORG]);
-    // The page goes back to Classic afterwards: §13's browser leg reads its Classic cover and form.
+    // The page goes back to Classic afterwards: §13's browser leg reads it as a page that never chose a look.
     const [page0] = await q(`SELECT design, draft_settings, published_at FROM giving_pages WHERE id='gp_ge1plain'`);
     try {
       await q(`UPDATE orgs SET stripe_refusal=NULL, stripe_refused_at=NULL, stripe_charges_enabled=NULL, legal_name=NULL, ein=NULL WHERE id=$1`, [ORG]);
@@ -452,32 +452,24 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     // FIX-46: a configured form, so the page draws the three steps.
     await q(`UPDATE giving_pages SET form_config=$2::jsonb WHERE id='gp_ge1plain' AND org_id=$1`,
       [ORG, JSON.stringify({ amountsCents: [2500, 5000, 10000], allowOther: true, offerMonthly: true, defaultFrequency: "once" })]);
+    // DONOR-4: a page that never chose a look is drawn in the one giving form's
+    // look, so the cover is the look's full-bleed hero, at the top of the page,
+    // and the gift form (still #give-form) comes after it, on a desktop and a phone.
     for (const width of [1440, 390]) {
       const pp = await browser.newPage({ viewport: { width, height: 900 } });
       await pp.goto(`${APP}/give/${SLUG}/spring-paddle`, { waitUntil: "domcontentloaded", timeout: 60000 });
-      await pp.waitForSelector('[data-testid="page-cover"]', { timeout: 20000 }).catch(() => {});
-      await pp.waitForSelector('.give-steps [role="status"]', { state: "attached", timeout: 20000 }).catch(() => {});
+      await pp.waitForSelector('[data-testid="look-hero"]', { timeout: 20000 }).catch(() => {});
+      await pp.waitForSelector('#give-form button', { state: "visible", timeout: 20000 }).catch(() => {});
       const geo = await pp.evaluate(() => {
-        const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: r.top, w: r.width, h: r.height }; };
-        return { cover: box(document.querySelector('[data-testid="page-cover"]')), form: box(document.getElementById("give-form")) };
+        const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { top: r.top + scrollY, w: r.width, h: r.height }; };
+        const hero = document.querySelector('[data-testid="look-hero"]');
+        const img = hero && hero.querySelector("img");
+        return { cover: box(hero), src: img ? img.getAttribute("src") : null, form: box(document.getElementById("give-form")), wide: document.documentElement.scrollWidth };
       });
-      // GIVE-3: on a desktop the cover leads the left column, level with the
-      // form beside it; on a phone it is a short photo above the form. Either
-      // way it is never below the form (the FIX-45 defect).
-      if (width >= 860) ok(`§13 the cover leads the page beside the gift form at ${width}`, !!geo.cover && !!geo.form && Math.abs(geo.cover.top - geo.form.top) < 4 && geo.cover.top < 200, geo);
-      else ok(`§13 the cover is above the gift form at ${width}`, !!geo.cover && !!geo.form && geo.cover.top < geo.form.top, geo);
-      const want = width >= 860 ? 16 / 9 : 16 / 8;
-      ok(`§13 the cover is a ${width >= 860 ? "16:9" : "short 16:8"} box at ${width}`, !!geo.cover && geo.cover.h > 0 && Math.abs(geo.cover.w / geo.cover.h - want) < 0.03, geo.cover);
-      // FIX-46: the "Step 1 of 3" line is read to a screen reader and never
-      // drawn (it printed under the progress bar), and the form fits the phone.
-      const sr = await pp.evaluate(() => {
-        const el = [...document.querySelectorAll('[role="status"]')].find(e => /^Step \d of 3/.test(e.textContent || ""));
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return { text: el.textContent, w: r.width, h: r.height, wide: document.documentElement.scrollWidth };
-      });
-      ok(`§13 FIX-46 the step line is there for a screen reader and not on screen at ${width}`, !!sr && sr.w <= 1 && sr.h <= 1, sr);
-      ok(`§13 FIX-46 the give page has no sideways scroll at ${width}`, !!sr && sr.wide <= width, sr);
+      ok(`§13 the cover is the page's own photo, at the top of the page, at ${width}`, !!geo.cover && geo.cover.top < 200 && /favicon\.svg/.test(geo.src || ""), geo);
+      ok(`§13 the cover comes before the gift form at ${width}`, !!geo.cover && !!geo.form && geo.cover.top < geo.form.top && geo.form.h > 0, geo);
+      ok(`§13 the cover fills the width at ${width}`, !!geo.cover && geo.cover.w >= width - 20 && geo.cover.h > 200, geo.cover);
+      ok(`§13 FIX-46 the give page has no sideways scroll at ${width}`, !!geo.form && geo.wide <= width, geo.wide);
       await pp.close();
     }
 
