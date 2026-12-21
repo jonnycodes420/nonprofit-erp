@@ -131,10 +131,8 @@ async function buildDonorListFilter(req) {
   if (q.sort === "room_to_give") {
     const PR = require("../wealth/prospect");
     if (await PR.canSee(req.user.userId, req.user.orgId)) {
-      const all = await PR.roomToGive(req.user.orgId);
-      const roomRanks = [];
-      for (const [id, a] of all) if (a.rank > 0) roomRanks.push([id, a.rank]);
-      opts = { roomRanks };
+      // SPEED-6: kept per org, and only the people whose facts changed are worked out again (server/wealth/roomCache.js)
+      opts = { roomRanks: await require("../wealth/roomCache").roomRanks(req.user.orgId) };
     }
   }
   opts = { ...opts, visible };

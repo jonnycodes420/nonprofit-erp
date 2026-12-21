@@ -88,6 +88,7 @@ const JOB_READS_ONLY = {
   onboardingRecompute:    "recomputes where each new org is in its setup, for Steward's own board",
   januaryChecks:          "ONBOARD-6: reads each paying org's January 1 readiness and keeps one run for Steward's own /ops card; changes no org's data and sends nothing",
   orgSummaryCheck:        "compares each org's stored summary with a fresh count and stores the fresh one",
+  giftSummaryNightly:     "SPEED-6: recounts each person's gift summary from the gifts and fixes a row that differs (logged in gift_summary_fixes); the summary is a cache, and no gift or donor field changes",
   refreshStoredDrift:     "recomputes who is drifting from gifts already on file",
   reengageSnapshot:       "keeps the day's re-engage list, once per org a day",
   snapshotAllOrgMetrics:  "writes a metric snapshot of figures already computed",

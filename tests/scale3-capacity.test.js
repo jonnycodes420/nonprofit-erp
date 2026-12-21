@@ -54,7 +54,8 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   const budgeted = (over) => TEN.report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: 2, DURATION: 0,
     budgets: [2500, 30000].flatMap(donors => Object.entries(TEN.BUDGETS).map(([name, budget]) => ({ donors, route: name, count: 30, p50: 100, p95: over === name && donors === 30000 ? budget + 212 : budget - 1, max: 900, budget, bad: 0 }))) });
   const inside = budgeted(null), each = Object.keys(TEN.BUDGETS).map(name => [name, budgeted(name)]);
-  ok("§1 four endpoints have a budget, and a run inside all of them passes", each.length === 4 && inside.pass === true, inside.misses);
+  // SPEED-6: a fifth, Donors sorted by Room to give (800 ms), held at 30,000 only (TEN.ROOM_SIZES)
+  ok("§1 five budgets (SPEED-6 added Room to give at 30,000), and a run inside all of them passes", each.length === 5 && TEN.BUDGETS["GET /donors (Room to give)"] === 800 && inside.pass === true, inside.misses);
   ok("§1 each one over its budget fails the run, and the miss names it, its size and by how much",
     each.every(([name, r]) => r.pass === false && r.misses.length === 1 && r.misses[0].startsWith(`${name} at 30,000 donors`) && r.misses[0].includes("212 ms over")), each.map(([, r]) => r.misses));
 

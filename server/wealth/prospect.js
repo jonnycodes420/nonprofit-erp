@@ -105,7 +105,10 @@ async function loadFacts(orgId, donorIds = null, q = query) {
   for (const h of hours) get(h.donor_id).hours = Number(h.h);
   for (const [id, s] of screening) get(id).screening = s;
   // NUMBERS-11 item 4: "usually gives" is the profile's Average gift (shared/numbers/giftCount.js), one number on one page
-  const avg = await require("../../shared/numbers/giftCount").averageCentsByPerson(q, orgId, [...facts.keys()]);
+  // SPEED-6: for the whole org (the Room to give sort), from each person's gift summary, not their gifts again.
+  const GS = require("../money/giftSummary");
+  const avg = !donorIds && await GS.ready(orgId) ? await GS.averageCentsAll(q, orgId)
+    : await require("../../shared/numbers/giftCount").averageCentsByPerson(q, orgId, [...facts.keys()]);
   for (const [id, f] of facts) f.averageCents = avg.has(id) ? avg.get(id) : null;
   return facts;
 }
