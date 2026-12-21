@@ -18,6 +18,7 @@ import { SaveAsBlock } from "./SaveAsBlock";   // BUILDER-2B
 import { LayersTab } from "./LayersTab";   // DONOR-3 item 1
 import { HeadlineSettings } from "./EmailPanel";   // DONOR-3 item 2
 import { BLOCK_NAME } from "../../../../shared/emailLayers.js";
+import { EditorTabs } from "../StewardEditor";   // FIX-69: the one tab row both editors wear
 
 // The tiles, in the order the mockup reads, each named as a person would.
 // `list` is the List tile: a text block that starts as a list.
@@ -54,7 +55,7 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
   const who = asName ? String(asName).split(/\s+/)[0] : "this person";
   return (
     <>
-      <PaneTabs testid="builder-left-tabs" on={tab} onPick={onTab} tabs={[{ id: "layers", label: "Layers" }, { id: "elements", label: "Add" }, { id: "fields", label: "Fields" }, ...(stylesTab ? [{ id: "styles", label: "Styles" }] : [])]} />
+      <EditorTabs on={tab} onPick={onTab} />
       <div style={SCROLL}>
       {tab === "layers" && layers && <LayersTab {...layers} readOnly={readOnly} say={say} />}
       {(tab === "elements" || tab === "blocks") && (

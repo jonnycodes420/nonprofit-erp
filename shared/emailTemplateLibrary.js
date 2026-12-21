@@ -11,7 +11,7 @@
 // send cannot leave with them: every photo (a grey box until chosen), the
 // signature's name (the template route fills it with the person who started
 // the template), the event or giving page a card points at, and [bracketed]
-// figures in the two reporting emails.
+// figures (FIX-69: the starters now carry finished words, no brackets; the stats tiles stay blank until filled).
 //
 // Pure: no clock, no DB. Blocks are email-surface widgets (shared/pageWidgets.js).
 
@@ -21,7 +21,6 @@ const hero = (heading, sub, alt = "") => ({ type: "hero", heading, sub, image: n
 const text = (...paras) => ({ type: "richtext", blocks: paras.map(p => (typeof p === "string" ? { type: "p", text: p } : p)) });
 const button = (action, label, url = "") => ({ type: "button", action, label, url });
 const signature = () => ({ type: "signature", name: "", title: "", photo: null });
-const quote = (t, attribution) => ({ type: "quote", text: t, attribution });
 
 export const EMAIL_STARTERS = [
   {
@@ -169,7 +168,7 @@ export const EMAIL_STARTERS = [
       hero("Thank you for your time", "Time is the one thing nobody gets back, and you chose to give it here."),
       text(
         "Hi {{first_name}},",
-        "Thank you for the [hours] hours you gave this season. The work simply would not happen without people like you showing up.",
+        "Thank you for the time you gave {{org_name}} this season. The work simply would not happen without people like you showing up.",
         "If there is a kind of help you would like to try next, reply and tell us. We will find a place for it.",
       ),
       button("volunteer", "See upcoming shifts", ""),
@@ -188,9 +187,9 @@ export const EMAIL_STARTERS = [
       text(
         "Hi {{first_name}},",
         { type: "h2", text: "One story" },
-        "[Tell one story from this season in a few sentences: who, what changed, and what it meant.]",
+        "This season the work at {{org_name}} kept going because people like you kept it going. Every gift and every hour went into it, and we wanted you to hear that from us first.",
       ),
-      quote("[A few words from someone your work reached.]", "[Their first name]"),
+      text("Thank you for being part of it. If you would like to see the work up close, just reply to this email."),
       button("readmore", "Read the full update", ""),
       signature(),
       footer(),
@@ -242,9 +241,9 @@ export const EMAIL_STARTERS = [
         "Hi {{first_name}},",
         "I wanted to share where things stand with the work your grant supports.",
         { type: "h2", text: "Where things stand" },
-        "[Two or three sentences on progress against what you proposed.]",
+        "Here is a short note on the work your grant supports at {{org_name}}, and where it stands as of this letter.",
         { type: "h2", text: "What comes next" },
-        "[The next milestone and when you expect to reach it.]",
+        "We will write again as the next milestone comes, and send the full report when it is due.",
       ),
       { type: "stats", items: [{ value: "", label: "Participants to date" }, { value: "", label: "Of the goal" }] },
       text("I would welcome a conversation any time. Thank you for believing in this work."),

@@ -18,4 +18,10 @@ async function wearing(orgId, blocks) {
 }
 // look is one of LOOK_KEYS (the route checks it).
 const setOrgLook = (orgId, look) => run(`UPDATE orgs SET page_look = ? WHERE id = ?`, [look, orgId]);
-module.exports = { orgLook, setOrgLook, wearing };
+// FIX-69 item 3: what a new page's starter words are written from (shared/starterWords.js): the
+// org's name, its mission and its focus, read once when the page is made.
+async function orgVoiceRow(orgId) {
+  const [r] = await query(`SELECT name, mission, focus_area FROM orgs WHERE id = ?`, [orgId]);
+  return r || {};
+}
+module.exports = { orgLook, setOrgLook, wearing, orgVoiceRow };

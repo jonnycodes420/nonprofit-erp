@@ -24,13 +24,11 @@ import { resolvePairing, resolveCardStyle, TYPE_PAIRINGS, CARD_STYLES } from "..
 import { textToStory, storyToText } from "../lib/storyBlocks";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";
-import PhotoField from "../components/PhotoField";
 import { PortalBannerCrop, PORTAL_HEADER_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import { errorMessage } from "../lib/domainError";
 import { NOT_LIVE_SENTENCE } from "../lib/pagePublish";   // SAFE-2 item 1
 import { askConfirm } from "../components/ConfirmDialog";
 import LookRail from "./looks/LookRail";   // DONOR-1: the four looks
-import MediaPicker from "../components/MediaPicker";
 import { VolunteerProvider } from "../components/VolunteerBlocks";
 import { safeBack } from "../lib/appUrls";
 // GIVE-3 — the preview IS the giving page: the same component a donor opens,
@@ -39,7 +37,7 @@ import Donate from "./Donate";
 import { LAYOUTS, TRUST_KEYS, TRUST_LABELS, normalizeDesign, wayNeeds, layoutFor } from "../../../shared/givingPageDesign.js";
 import { hintsLeft, FILL_IN_NOTE } from "../../../shared/placeholderCopy.js";
 // EDITOR-1 — the one editor shell every donor-facing thing opens in.
-import StewardEditor, { RailSection, DeviceFrame, RailPhoto, PhotoTools, useNarrow, stockPhotoForBlock, scrollWithinPane, PAGE_SHELL } from "../components/StewardEditor";
+import StewardEditor, { RailSection, DeviceFrame, RailPhoto, PhotoTools, useNarrow, stockPhotoForBlock, scrollWithinPane, PAGE_SHELL, EditorTabs } from "../components/StewardEditor";
 import InlineText, { INLINE_CSS } from "../components/InlineText";
 import { retryImport, later } from "../lib/lazyRetry";
 const PageThemeRail = later(() => import("../components/PageThemeRail"));   // FIX-68 item 5: drawn only on a page with its own theme,
@@ -51,11 +49,14 @@ import { pageVarsFor, PAGE_BUTTON_CSS } from "./VolunteerPage";   // PAGES-1: th
 import { draftForm } from "../lib/previewForm";   // GIFTS-3 item 4: the preview draws the draft's form
 import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.js";   // FLOWS-13 item 5: each amount its own line
 import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
-import PageLayersTab from "../components/page-layers/PageLayersTab";   // DONOR-2: the page as layers
+import PageLayersTab, { PageAddPane } from "../components/page-layers/PageLayersTab";   // DONOR-2: the page as layers
 import LayerSettingsPane, { PageWordsField } from "../components/page-layers/LayerSettingsPane";
 import { usePageLayers, layerAt, PICK_LAYER, withBlockIds } from "../components/page-layers/usePageLayers";
 import { pageCheck } from "../components/page-layers/pageCheck";
-import { PaneTabs, paneNote } from "../components/email-builder/controls";
+import { paneNote } from "../components/email-builder/controls";
+import { usePageUndo } from "../components/page-layers/usePageUndo";   // FIX-69 item 1: Undo and Redo, as the email editor has them
+import { PageFields, PageFacts, PAGE_DARK_CSS, lookIsDark, darkSentence, asSentence, pageAddress } from "../components/page-layers/PageFacts";   // FIX-69 item 1
+import PreviewAs from "../components/PreviewAs";   // FIX-69 item 1: the one Preview as
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
 import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
 import { useLiveRead } from "../lib/liveRead";
@@ -438,17 +439,29 @@ export default function PortalEditor() {
     if (dsTimer.current) clearTimeout(dsTimer.current);
     dsTimer.current = setTimeout(() => { dsTimer.current = null; saveSettingsNow(next); }, 900);
   }, [saveSettingsNow]);
+  // FIX-69 item 1: every change to the blocks or the settings is one step Undo can take back.
+  const widgetsNow = useRef(widgets);
+  widgetsNow.current = widgets;
+  const undoGet = useCallback(() => ({ widgets: widgetsNow.current, ds: dsRef.current }), []);
+  const undoApply = useCallback(st => {
+    if (Array.isArray(st.widgets)) { setWidgets(st.widgets); scheduleSave(st.widgets); }
+    if (st.ds) { dsRef.current = st.ds; setDs(st.ds); scheduleSettingsSave(st.ds); }
+  }, [scheduleSave, scheduleSettingsSave]);
+  const pageUndo = usePageUndo({ get: undoGet, apply: undoApply, enabled: !!givingPageId });
   const setSetting = (k, v) => {
+    pageUndo.record();
     const next = { ...(dsRef.current || {}), [k]: v };
     if (v === undefined) delete next[k];
     dsRef.current = next; setDs(next); scheduleSettingsSave(next);
   };
   // FIX-41: the cover is two settings saved together (its path and its words/focus).
   const setSettings = (patch) => {
+    pageUndo.record();
     const next = { ...(dsRef.current || {}), ...patch };
     dsRef.current = next; setDs(next); scheduleSettingsSave(next);
   };
   const setFormSetting = (patch) => {
+    pageUndo.record();
     const cur = dsRef.current || {};
     const next = { ...cur, form: { ...(cur.form || {}), ...patch }, formSet: true };   // GIFTS-3: she set the form
     dsRef.current = next; setDs(next); scheduleSettingsSave(next);
@@ -463,7 +476,7 @@ export default function PortalEditor() {
     return d;
   };
 
-  const update = (next) => { setWidgets(next); scheduleSave(next); };
+  const update = (next) => { pageUndo.record(); setWidgets(next); scheduleSave(next); };
   const updateWidget = (id, patch) => update(widgets.map(w => w.id === id ? { ...w, ...patch } : w));
   const removeWidget = (id) => { update(widgets.filter(w => w.id !== id)); if (selected === id) setSelected(null); };
   const move = (id, dir) => {
@@ -499,6 +512,8 @@ export default function PortalEditor() {
   // settings on the right, ending with Before you publish.
   const layersOn = isPageEditor && !isOrgForm;
   const [leftTab, setLeftTab] = useState("layers");
+  const [pageDark, setPageDark] = useState(false);   // FIX-69: the canvas and the Dark mode button read this one value
+  const [pageAs, setPageAs] = useState(null);         // FIX-69: Preview as a person
   const [previewOnly, setPreviewOnly] = useState(() => editorParams.get("preview") === "1" || !!previewLook);   // Preview: the page alone, no editing marks (DONOR-4: a card's "View as a donor" on a draft opens here)
   const [testNote, setTestNote] = useState("");
   const scrolledTo = useRef(null);   // the layer the page last scrolled to, so typing never scrolls it
@@ -931,6 +946,7 @@ ${INLINE_CSS}`;
         {railBy.details}
       </>;
       if (key === "cta") return L.look ? lookWord("cta", "Button words") : null;
+      if (key === "gift") return <>{L.look ? lookWord("formTitle", "A line above the form (optional)") : null}{railBy.gift}</>;
       if (key === "story") return L.look ? <>{lookWord("portraitEyebrow", "Small line above")}{lookWord("portraitTitle", "Who a gift reaches")}{lookWord("portraitText", "A sentence or two about them", true)}</> : null;
       if (key === "quote") return L.look ? <>{lookWord("quote", "The words", true)}{lookWord("quoteWho", "Who said it")}</> : null;
       if (key === "impact") return <>{railBy.gift}{L.look ? lookWord("tilesIntro", "A sentence beside them", true) : null}</>;
@@ -944,29 +960,27 @@ ${INLINE_CSS}`;
       if (id && id.startsWith("w:")) { setSelected(id.slice(2)); } else setSelected(null);
     };
     const volPath = isVolunteer && ps && ps.org_slug && meta?.pageSlug ? `/volunteer-page/${ps.org_slug}/${meta.pageSlug}` : null;
-    const pageSettings = [volPath ? <div key="door" style={{ marginBottom: 12 }}><DoorQr path={volPath} filenameBase={"volunteer-page-" + meta.pageSlug} /></div> : null, railBy.look, railBy.pagetheme, surface === "give" && !L.look ? railBy.layout : null,
-      railBy.after, isBlockPage ? railBy.cover : null, railBy.design].filter(Boolean);
+    // FIX-69 item 1: the facts panel opens the pane; Look, theme and Brand sit under Styles on the left while it is open (one control, one place).
+    const lookKeyNow = renderLook(d0.look);
+    const gpNow = livePayload && livePayload.givingPage;
+    const truthNow = gpNow && gpNow.look ? gpNow.look.truth : null;
+    const fundNow = ds && ds.fundId ? (funds.find(f => f.id === ds.fundId) || {}).name : "";
+    const facts = <PageFacts key="facts" surface={surface} lookKey={lookKeyNow} meta={meta} truth={truthNow} fundName={fundNow}
+      address={pageAddress(surface, ps && ps.org_slug, meta && meta.pageSlug)} memData={memData} volData={volData} />;
+    const stylesOn = leftTab === "styles";
+    const pageSettings = [facts, volPath ? <div key="door" style={{ marginBottom: 12 }}><DoorQr path={volPath} filenameBase={"volunteer-page-" + meta.pageSlug} /></div> : null, stylesOn ? null : railBy.look, stylesOn ? null : railBy.pagetheme, surface === "give" && !L.look ? railBy.layout : null,
+      railBy.after, isBlockPage ? railBy.cover : null, stylesOn ? null : railBy.design].filter(Boolean);
+    const stylesPane = <div data-testid="page-styles" style={{ padding: "4px 2px" }}>{[railBy.look, railBy.pagetheme, railBy.design].filter(Boolean).map(cloneOpen)}</div>;
     // Add: a Classic or block page adds blocks; a look draws its own sections, so Add brings back one hidden.
-    const hiddenSecs = L.tree.filter(x => x.hidden);
-    const addPane = L.look ? (
-      <div data-testid="page-add" style={{ padding: "12px 14px" }}>
-        <div style={paneNote}>This look draws its own sections. A section you hid comes back from here; to add blocks of your own, wear Classic under Look.</div>
-        {hiddenSecs.map(x => (
-          <button key={x.id} type="button" data-testid={"page-add-" + x.id} onClick={() => { L.hide(x.id, false); setLeftTab("layers"); selectLayer(x.id); }}
-            style={{ display: "block", width: "100%", textAlign: "left", background: E.white, border: "1px solid " + E.editLine, borderRadius: 10, padding: "8px 12px", marginTop: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
-            + {x.name}
-          </button>
-        ))}
-        {!hiddenSecs.length && <div style={{ ...paneNote, marginTop: 8 }}>Every section is on the page.</div>}
-      </div>
-    ) : <div data-testid="page-add" style={{ padding: "4px 2px" }}>{railBy.blocks ? cloneOpen(railBy.blocks) : null}</div>;
+    const addPane = <PageAddPane look={L.look} tree={L.tree} blocks={railBy.blocks ? cloneOpen(railBy.blocks) : null} onShow={id => { L.hide(id, false); setLeftTab("layers"); selectLayer(id); }} />;
     const left = (
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        <PaneTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab}
-          tabs={[...(isVolunteer ? [{ id: "shifts", label: "Shifts" }] : []), { id: "layers", label: "Layers" }, { id: "add", label: "Add" }]} />
+        <EditorTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab} before={isVolunteer ? [{ id: "shifts", label: "Shifts" }] : []} />
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain" }}>
           {leftTab === "shifts" && isVolunteer ? <div style={{ padding: "12px 14px 24px" }}><ShiftsPane pageId={givingPageId} shifts={(volData && volData.shifts) || []} opportunities={(volData && volData.opportunities) || []} onChanged={reloadVol} /></div>
-            : leftTab === "layers" ? <PageLayersTab tree={L.tree} selected={L.sel} onSelect={selectLayer} onMove={L.move} onHide={L.hide} /> : addPane}
+            : leftTab === "layers" ? <PageLayersTab tree={L.tree} selected={L.sel} onSelect={selectLayer} onMove={L.move} onHide={L.hide} />
+            : leftTab === "fields" ? <PageFields surface={surface} truth={truthNow} memData={memData} volData={volData} as={pageAs} />
+            : stylesOn ? stylesPane : addPane}
         </div>
       </div>
     );
@@ -974,7 +988,7 @@ ${INLINE_CSS}`;
       ? <div style={{ padding: "16px 16px 40px", overflowY: "auto", height: "100%" }}><HistoryPanel apiBase={apiBase} onClose={() => setHistoryOpen(false)} onRestored={reloadMeta} /></div>
       : <LayerSettingsPane node={L.node} pick={pick} page={pageSettings} check={check} onHide={id => L.hide(id, true)} onClear={() => selectLayer(null)} onBrand={() => { reloadMeta().catch(() => {}); }} />;
     const blocked = !!(check && check.blocked);
-    const lookKey = renderLook(d0.look);   // DONOR-4: Classic is drawn in the one form's look
+    const lookKey = lookKeyNow;   // DONOR-4: Classic is drawn in the one form's look
     const lookLabel = LOOKS[lookKey].label;
     const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : meta?.takesGifts === false && !isVolunteer ? "Not open yet" : "Live";   // DONOR-4 item 6: Live only when it can take money
     return (
@@ -982,13 +996,17 @@ ${INLINE_CSS}`;
         <style>{blockCss}</style>
         <style>{`[data-layer-sel]{outline:2px solid ${E.green} !important;outline-offset:3px;position:relative}
 [data-layer-sel]::before{content:attr(data-layer-name);position:absolute;top:-22px;left:0;z-index:20;background:${E.green};color:${E.white};font:700 11px/20px 'DM Sans',system-ui,sans-serif;padding:0 8px;border-radius:5px;white-space:nowrap;pointer-events:none}
-.pe-desktop .pt-widgets{display:block}`}</style>
+.pe-desktop .pt-widgets{display:block}
+${PAGE_DARK_CSS}`}</style>
         <StewardEditor layout="builder" kind={surface} testid="portal-editor"
           back={{ href: backHref, label: hasBack ? "Back" : "Steward" }}
           name={meta?.pageTitle || typeLabel} badge={typeLabel + " · " + stateWord}
           device={device} onDevice={setDevice} status={/autosaves/.test(status) ? "Draft saved" : status}
+          dark={{ on: pageDark, onToggle: () => setPageDark(v => !v) }}
+          undo={{ canUndo: pageUndo.canUndo, canRedo: pageUndo.canRedo, onUndo: pageUndo.undo, onRedo: pageUndo.redo }}
+          tools={<PreviewAs bar as={pageAs} onPick={setPageAs} />}
           actions={[
-            (surface === "give" || isBlockPage) && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); setHistoryOpen(false); setPreviewOnly(false); setPreviewLook(""); askSection("look"); } },
+            (surface === "give" || isBlockPage) && { id: "look", testid: "editor-look", label: "Look: " + lookLabel, onClick: () => { selectLayer(null); if (stylesOn) setLeftTab("layers"); setHistoryOpen(false); setPreviewOnly(false); setPreviewLook(""); askSection("look"); } },
             surface === "give" && { id: "test", testid: "editor-send-test", label: "Send me a test", onClick: async () => {
               setTestNote("Sending…");
               try { const r = await pageTestSend(givingPageId, blocked ? blockedSentence(check) : null); setTestNote(r.sentence); } catch (e) { setTestNote(errorMessage(e, "The test could not be sent.")); }
@@ -1006,6 +1024,9 @@ ${INLINE_CSS}`;
                 {NEW_LOOKS.map(k => <button key={k} type="button" data-testid={"preview-look-" + k} aria-pressed={(previewLook || lookKey) === k} onClick={() => setPreviewLook(k === lookKey ? "" : k)}
                   style={{ border: "1px solid " + ((previewLook || lookKey) === k ? E.green : E.bg3), background: (previewLook || lookKey) === k ? E.green : E.white, color: (previewLook || lookKey) === k ? E.white : E.ink, borderRadius: 999, padding: "4px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{LOOKS[k].label}</button>)}
                 <span style={{ color: E.muted }}>{previewLook && previewLook !== lookKey ? "Only a preview: your page keeps its own look." : ""}</span></div>
+              : null}
+            {pageDark || pageAs ? <div data-testid="editor-preview-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>
+                {[pageDark ? darkSentence(lookKey) : "", asSentence(pageAs)].filter(Boolean).join(" ")}</div>
               : null}
             {testNote ? <div data-testid="editor-test-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>{testNote}</div>
               : null}
@@ -1029,7 +1050,7 @@ ${INLINE_CSS}`;
             }}>
             <DeviceFrame device={device} narrow={narrow}
               label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
-              {canvasInner}
+              <div data-testid="page-dark-frame" data-page-dark={pageDark && !lookIsDark(lookKey) ? "1" : "0"}>{canvasInner}</div>
             </DeviceFrame>
           </div>)}
           </div>

@@ -73,7 +73,7 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   return (
     <form id="give-form" className="lk-form" data-testid="look-form" onSubmit={submit} noValidate>
       <div className="lk-eyebrow">{fundName ? `Give to ${fundName}` : heading}</div>
-      {title && (editTitle
+      {title && (editTitle && formTitle   // FIX-69 item 3: empty, the optional line draws nothing (written from The ask's settings)
         ? <InlineText as="h2" field="look.formTitle" testid="inline-look-formTitle" value={formTitle} placeholder="A line above the form (optional)" onChange={t => onText("look.formTitle", t)} />
         : formTitle ? <h2>{formTitle}</h2> : null)}
       {(truth.bar || truth.donorsLine) && (

@@ -94,8 +94,10 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   const toForm = e => { e.preventDefault(); const el = document.getElementById("look-give-form"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const ctaBtn = <a className="lk-btn" href="#look-give-form" onClick={toForm} data-testid="look-cta" data-layer="hero.cta">{cta}</a>;
   const pill = <a className="lk-pill" href="#look-give-form" onClick={toForm}>Give</a>;
-  const wordEdit = (k, as, ph, extra = {}) => edit && InlineText
-    ? <InlineText as={as} field={"look." + k} testid={"inline-look-" + k} value={words[k] || ""} placeholder={ph} multiline={!!extra.multiline} onChange={v => onText("look." + k, v)} />
+  // FIX-69 item 3: an optional line with nothing in it draws nothing, in the editor as on the page
+  // (it is written from the section's settings on the right); `keep` draws a line that shows a fallback.
+  const wordEdit = (k, as, ph, extra = {}) => edit && InlineText && (words[k] || extra.keep)
+    ? <InlineText as={as} field={"look." + k} testid={"inline-look-" + k} value={words[k] || extra.shown || ""} placeholder={ph} multiline={!!extra.multiline} onChange={v => onText("look." + k, v)} />
     : null;
 
   const form = (title = true) => (
@@ -107,7 +109,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
 
   // The portrait beside the form: her photo, with her words when she wrote some.
   const hasPortrait = shows("story") && (edit || !!(words.portraitTitle || words.portraitText || portraitPhoto));
-  const captioned = edit || !!(words.portraitEyebrow || words.portraitTitle || words.portraitText);
+  const captioned = !!(words.portraitEyebrow || words.portraitTitle || words.portraitText);
   const portrait = hasPortrait ? (
     <Photo value={portraitPhoto} className="lk-portrait" testid="look-portrait" layer="story">
       {captioned && <div className="lk-fade" />}
@@ -154,11 +156,11 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   const bandPhoto = quotePhoto || tilePhotos[tilePhotos.length - 1] || look.hero || null;
   const quote = (
     <Photo value={bandPhoto} className="lk-quote" testid="look-quote" layer="quote">
-      <div className="lk-shade" style={edit || qText ? undefined : { display: "none" }} />
-      {(edit || qText) && <div className="lk-in" style={{ width: "100%" }}>
+      <div className="lk-shade" style={qText ? undefined : { display: "none" }} />
+      {!!qText && <div className="lk-in" style={{ width: "100%" }}>
         <div className="lk-q">
-          {edit ? wordEdit("quote", "blockquote", qText ? "“" + qText + "”" : "Something a person you serve said", { multiline: true }) : <blockquote>{"“" + qText + "”"}</blockquote>}
-          {!shows("quote.who") ? null : edit ? wordEdit("quoteWho", "div", qWho || "Who said it") : qWho ? <div className="lk-who">{qWho}</div> : null}
+          {edit ? wordEdit("quote", "blockquote", "", { multiline: true, keep: true, shown: qText }) : <blockquote>{"“" + qText + "”"}</blockquote>}
+          {!shows("quote.who") ? null : edit ? wordEdit("quoteWho", "div", "", { keep: !!qWho, shown: qWho }) : qWho ? <div className="lk-who">{qWho}</div> : null}
         </div>
       </div>}
     </Photo>

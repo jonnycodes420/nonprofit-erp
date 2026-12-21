@@ -162,12 +162,17 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   const base = slugifyGivingPage(slug || title);
   const finalSlug = await uniqueGivingPageSlug(req.user.orgId, base);
   const id = newId("gp");
+  // FIX-69 item 3: a new page starts with finished words written for the org (shared/starterWords.js), never a grey prompt.
+  const voiceRow = await require("../org/pageLook").orgVoiceRow(req.user.orgId);
+  const voiceName = await donorFacingOrgName(req.user.orgId, (voiceRow && voiceRow.name) || "").catch(() => (voiceRow && voiceRow.name) || "");
+  const starter = (await import("../../shared/starterWords.js")).pageStarterWords(blockKind ? req.body.page_kind : "give", { ...(voiceRow || {}), name: voiceName });
   // VOL-PAGE-1: a volunteer page is the same row, born with its template's
   // blocks as its draft (through the one validator) and no gift fields.
   if (blockKind) {
     const K = req.body.page_kind === MP.KIND ? MP : VP;
     const st = K.STARTERS[req.body.template] || (K === MP ? MP.STARTERS.story_first : VP.STARTERS.ongoing);
-    const v = await validateWidgets(await withStockPhotos(st.widgets, req.user.orgId, id), req.user.orgId);
+    const startWidgets = st.widgets.map(w => (w && w.type === "hero" && !String(w.sub || "").trim() ? { ...w, sub: starter.lede } : w));   // FIX-69 item 3
+    const v = await validateWidgets(await withStockPhotos(startWidgets, req.user.orgId, id), req.user.orgId);
     if (v.error) return res.status(400).json({ error: v.error });
     await run(`INSERT INTO giving_pages (id, org_id, slug, title, story, image_url, status, page_kind, draft, draft_updated_at, created_by, created_by_name)
                VALUES (?,?,?,?,'','','active',?,?,NOW(),?,?)`,
@@ -191,7 +196,7 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
     `INSERT INTO giving_pages (id, org_id, slug, title, goal_amount, story, image_url, fund_id, status, campaign_id, p2p_enabled, p2p_requires_approval, ends_on, created_by, created_by_name, form_config)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?)`,
     // SAFE-2 item 1: a new giving page is born a Draft; Publish is its own step (server/give/pageLive.js).
-    [id, req.user.orgId, finalSlug, title.trim(), goalAmount ? parseFloat(goalAmount) : null, story || (tpl ? tpl.story : ""), imageUrl || "", fundId || null, PL.NEW_PAGE_STATUS, campaignId || null, p2pEnabled === true, req.body.p2pRequiresApproval === true, endsOn, actor(req).id, actor(req).name, tplForm ? JSON.stringify(tplForm) : null]
+    [id, req.user.orgId, finalSlug, title.trim(), goalAmount ? parseFloat(goalAmount) : null, story || (tpl ? tpl.story : starter.story), imageUrl || "", fundId || null, PL.NEW_PAGE_STATUS, campaignId || null, p2pEnabled === true, req.body.p2pRequiresApproval === true, endsOn, actor(req).id, actor(req).name, tplForm ? JSON.stringify(tplForm) : null]
   );
   // EDITOR-1 · THERE IS ALWAYS A PHOTO. A new page with no photo of its own
   // starts with one of Steward's, matched to the org's mission, marked stock
@@ -211,6 +216,7 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
     if (!LK.isNewLook(look)) return res.status(400).json({ error: "unknown_look", message: "Choose Classic, Evening, Morning, Editorial or Bold." });
     await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ look, photos: await SPH.lookStartPhotos(req.user.orgId, id, coverUrl) }), id, req.user.orgId]);
   }
+  await run(`UPDATE giving_pages SET design = COALESCE(design, '{}'::jsonb) || ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify({ lookWords: starter.lookWords }), id, req.user.orgId]);   // FIX-69 item 3
   // MONEY-5 item 2: a peer-to-peer campaign is a row in the one campaigns list too.
   if (p2pEnabled === true && !campaignId) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, id);
   const rows = await query("SELECT *, 0 AS raised_amount FROM giving_pages WHERE id=?", [id]);

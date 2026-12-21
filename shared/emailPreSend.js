@@ -115,6 +115,8 @@ export function starterWordsLeft(blocks, starter) {
 }
 export function starterBannerSentence(left) {
   if (!left || !left.length) return "";
-  const l = left.length === 1 ? left[0] : `${left.slice(0, -1).join(", ")} and ${left[left.length - 1]}`;
-  return `Starter words from Steward are still in ${l}. Read them and make them yours before anyone receives this.`;
+  // FIX-69 item 3: one line that names what's left; past three parts, the rest are counted.
+  const names = left.length <= 3 ? left : [...left.slice(0, 2), `${left.length - 2} more parts`];
+  const l = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `Steward's starter words are still in ${l}.`;
 }
