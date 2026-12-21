@@ -17,13 +17,15 @@ FIX-74, FIX-75 and FIX-76 took theirs. Each item was reproduced on staging (68f0
    briefing on planned giving for our board: what it is …": `shared/atlas.js`'s about-reader runs case-insensitive, so its
    NAME pattern took "planned giving for our" (backing off "board:") as a person, and `not_found` printed it. Now planned giving
    is a briefing topic (the Home card, each expectancy and its stage, the open conversations and the next step, and what Steward
-   can't see). A topic ends at its colon, "for our board" names no one, a name never ends in a function word, and a topic
-   briefing is read in code before the model (`firstReaders`).
+   can't see). A topic ends at its colon, "for our board" names no one, a name never ends in a function word, and a planned
+   giving briefing is read in code before the model (`firstReaders`), which has no tool for it. Other topics go the
+   usual way, so a spent AI budget still says its sentence first (`atlas-agent-ground`).
 3. **Atlas keeps the list it just gave.** Wave 14's "Name the sixth one." after 55 people answered from a fresh look-up of 26.
    On staging, "the first three" after 1,583 lapsed donors carried a look-up of 50 ("50 people, 47 more in the list"). The
    readers for these shapes existed but ran after the agent. `listFollow.js` reads a place on the list, its head, or its
    people in one city in code before any model, on the list as it was given and in its order, past the ten names shown. With
-   no list in the conversation it says so. Waves 27 and 44, and staging's history, showed the footer class wider: "the top 5
+   no list in the conversation, a place or a head says so. "Only the ones in Lexington" with no list is a fresh
+   question about everyone. Waves 27 and 44, and staging's history, showed the footer class wider: "the top 5
    donors this month" sat over "41 people, 36 more". An agent answer that names a ranking's head now carries it, and the footer
    reads "The top 5 of 41 people".
 4. **The bell rings for money events.** Nothing turned a gift, a refund, a declined card or an import into a bell line, and
