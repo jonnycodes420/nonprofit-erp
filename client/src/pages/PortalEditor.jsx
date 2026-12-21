@@ -44,7 +44,7 @@ const PageThemeRail = later(() => import("../components/PageThemeRail"));   // F
 const HistoryPanel = later(() => import("../components/PageHistoryPanel"));   // and only while History is open
 import { keepTyped } from "../lib/keepTyped";   // INPUT-1: an autosave never eats a space she is typing
 import { LOOKS, NEW_LOOKS, renderLook } from "../../../shared/looks.js";   // DONOR-4: the four looks, and Classic drawn as the one form
-import WidgetOptions, { E, btnQuiet, inp, lbl } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
+import WidgetOptions, { E, btnQuiet, inp, lbl, useStaffLook } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
 import { pageVarsFor, PAGE_BUTTON_CSS } from "./VolunteerPage";   // PAGES-1: the same theme CSS as the public page
 import { draftForm } from "../lib/previewForm";   // GIFTS-3 item 4: the preview draws the draft's form
 import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.js";   // FLOWS-13 item 5: each amount its own line
@@ -62,7 +62,6 @@ import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
 import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
-import { useStaffLook } from "../theme/theme";   // APPEAR-1
 import AmountInput, { CentsInput } from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 // FIX-68 item 5: the look's drawing starts with the editor, not once its first frame asks for it.
 if (typeof window !== "undefined" && /[?&]page=/.test(window.location.search)) import("./looks/LookPage").catch(() => {});
@@ -1099,8 +1098,7 @@ ${PAGE_DARK_CSS}`}</style>
         rightTitle="History">
         <DeviceFrame device={device} narrow={narrow}
           label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
-          <div data-theme="light">{canvasInner}</div>
-        </DeviceFrame>
+          <div data-theme="light">{canvasInner}</div></DeviceFrame>
       </StewardEditor>
       {stockOpen && LazyStockPicker && (
         <Suspense fallback={null}>

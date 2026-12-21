@@ -86,7 +86,7 @@ function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceL
             : fmtTotal(raised)}</span>
           <span style={{ fontSize: big ? 14 : 12, color: T.ink3 }}>of {fmtTotal(goal)}</span>
         </div>
-        <span style={{ fontSize: big ? 15 : 13, fontWeight: 800, color: met ? T.gold : T.ink2 }}>{shown}%</span>
+        <span style={{ fontSize: big ? 15 : 13, fontWeight: 800, color: met ? T.brassText : T.ink2 }}>{shown}%</span>
       </div>
       <div style={{ height: big ? 14 : 9, background: T.bg3, borderRadius: 99, overflow: "hidden" }}>
         <div style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.5s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.brassDeep }} />
@@ -866,7 +866,7 @@ function CampaignTemplates({ data, reload, isReadOnly, onCreated, onOpenCampaign
           </div>
         ))}
       </div>
-      {err ? <div style={{ fontSize: 12, color: T.gold, marginTop: 10 }}>{err}</div> : null}
+      {err ? <div style={{ fontSize: 12, color: T.brassText, marginTop: 10 }}>{err}</div> : null}
     </div>
   );
 }
@@ -954,7 +954,7 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
           </div>
         ) : null}
         {matchMsg ? <div className="camp-match-msg" style={{ fontSize: 12.5, color: T.ink2, marginTop: 10, lineHeight: 1.55 }}>{matchMsg}</div> : null}
-        {err ? <div style={{ fontSize: 12, color: T.gold, marginTop: 8 }}>{err}</div> : null}
+        {err ? <div style={{ fontSize: 12, color: T.brassText, marginTop: 8 }}>{err}</div> : null}
       </div>
     </div>
   );

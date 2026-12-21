@@ -88,7 +88,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
         <ul className="pm-list" style={{margin:"0 0 14px",padding:0,listStyle:"none"}}>
           {data.methods.map(m=>(
             <li key={m.key} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"7px 0",borderTop:"1px solid "+T.hair}}>
-              <span style={{fontSize:12,fontWeight:700,color:m.active?(T.greenText||T.ink):T.gold,
+              <span style={{fontSize:12,fontWeight:700,color:m.active?(T.greenText||T.ink):T.brassText,
                             minWidth:66,paddingTop:1}}>
                 {m.active?"On":"Not on"}
               </span>
@@ -165,7 +165,7 @@ export function ProcessingRatesCard({orgId,isAdmin,isReadOnly}){
             {savedAt>0&&<span style={{fontSize:12,color:T.greenText||T.greenText}}>Saved</span>}
           </div>
         )}
-        {err&&<div style={{fontSize:12,color:T.gold,marginTop:8}}>{err}</div>}
+        {err&&<div style={{fontSize:12,color:T.brassText,marginTop:8}}>{err}</div>}
         {!isAdmin&&<div style={{fontSize:12,color:T.ink3,marginTop:8}}>Only an admin can change this.</div>}
       </div>
     </div>

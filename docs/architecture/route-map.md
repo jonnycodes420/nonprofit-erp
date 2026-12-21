@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1987 routes · 311 screens · 0 Two sources rows
+1988 routes · 311 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1613,6 +1613,7 @@ None.
 | `POST /gmail/sync` | `server/org/integrations.js` | the handler itself |
 | `GET /gmail/thread/:donorId` | `server/org/integrations.js` | `server/mail/sealedMail.js` openInteractions() |
 | `GET /me` | `server/org/me.js` | `server/auth/portfolio.js` isScoped()<br>`server/wealth/access.js` maySee()<br>`server/wealth/prospect.js` canSee()<br>→ `shared/numbers/amount.js`, `shared/numbers/giftCount.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/served.js` |
+| `PUT /me/appearance` | `server/org/appearance.js` | the handler itself |
 | `DELETE /me/home-layout` | `server/org/me.js` | the handler itself |
 | `GET /me/home-layout` | `server/org/me.js` | the handler itself |
 | `PUT /me/home-layout` | `server/org/me.js` | the handler itself |

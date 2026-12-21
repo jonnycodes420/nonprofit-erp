@@ -10,7 +10,7 @@ import { CheckSnapHost, openCheckSnap } from "./components/CheckSnap";   // CHEC
 import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
 import { Camera } from "lucide-react";
 import { useAuth } from "./main";
-import { lookFromServer, useLook, useStaffLook } from "./theme/theme";   // APPEAR-1
+import { lookFromServer, lookMark, useLook, useStaffLook } from "./theme/theme";   // APPEAR-1
 import { T, activeMark, GlobalStyles, ErrorBoundary, PhotoContext, FirstRunWelcome } from "./components/shared";
 import BusyNotice from "./components/BusyNotice";   // POOL-2 item 4
 import { CAPTURE_CHANGED } from "./components/CheckSnap";   // SWEEP-6: the same event, without To confirm in the shell
@@ -231,8 +231,8 @@ function AppShell() {
     // null means "never customized", which is also what a failure means: the
     // default rail, never a blank one. The rail is not held back until this
     // lands — a nav that is not there yet is worse than one that settles.
-    const readNav=()=>apiFetch("/me/nav-layout")
-      .then(r=>{lookFromServer(r?.appearance);setNavSaved(Array.isArray(r?.layout)?r.layout:null);setNavOrg(r?.org||null);})
+    const readNav=(asked=lookMark())=>apiFetch("/me/nav-layout")
+      .then(r=>{lookFromServer(r?.appearance,asked);setNavSaved(Array.isArray(r?.layout)?r.layout:null);setNavOrg(r?.org||null);})
       .catch(()=>{}).finally(()=>setNavRead(true));
     readNav();
     // NAV-1 (menu): Settings → Menu / Major gifts saved; the rail follows without a reload

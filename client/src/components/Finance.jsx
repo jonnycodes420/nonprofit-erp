@@ -457,7 +457,7 @@ function MoneyInStrip({ onNavigate, onOpenPayout, cashOnHand }) {
         </div>
         <div>
           <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>On its way</div>
-          <div style={{ fontSize:24, fontWeight:800, color:T.gold, fontFamily:"var(--font-serif)" }}>{fmtFull(s.balance?.pending || 0)}</div>
+          <div style={{ fontSize:24, fontWeight:800, color:T.brassText, fontFamily:"var(--font-serif)" }}>{fmtFull(s.balance?.pending || 0)}</div>
         </div>
       </div>
       {/* A $0 Stripe balance beside a large cash-on-hand figure is not a

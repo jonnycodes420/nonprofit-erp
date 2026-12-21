@@ -11,6 +11,7 @@ import PhotoField from "../components/PhotoField";
 import { PortalBannerCrop, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import MediaPicker from "../components/MediaPicker";
 import { T } from "../theme/tokens.js";
+export { useStaffLook } from "../theme/theme";
 
 const WIDGET_META = Object.fromEntries(WIDGETS.map(w => [w.key, { label: w.label, hint: w.hint }]));
 // APPEAR-1: the editor's rails and notes read the theme's tokens. `preview` and `paper` are a donor page's own

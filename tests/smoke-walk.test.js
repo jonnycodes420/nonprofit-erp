@@ -41,8 +41,7 @@
 const path = require("path");
 const fs = require("fs");
 const { ok, summary, api, closeDb, browserLegOrSkip } = require("./helpers");
-const looks = require("./lib/looks");   // APPEAR-1: a screen's colours, in both themes
-const units = require("./lib/units");   // FIX-60: a money figure is money, a count a count
+const looks = require("./lib/looks"), units = require("./lib/units");   // APPEAR-1: a screen's colours, in both themes ·   // FIX-60: a money figure is money, a count a count
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
@@ -1551,8 +1550,7 @@ async function donorScreensSayNothingWrong(browser) {
        !u.problems.length && !fees.problems.length, [...u.problems, ...fees.problems].slice(0, 4));
     const words = await page.evaluate(wordsOnScreen).catch(e => ({ caps: ["(could not read: " + e.message.slice(0, 60) + ")"], why: [] }));
     ok(`${what} — no ALL-CAPS text outside the one eyebrow style`, words.caps.length === 0, words.caps.slice(0, 5));
-    ok(`${what} — no figure's "?" sits between a count and its noun`, words.why.length === 0, words.why.slice(0, 4));
-    await looks.readBothWays(page, ok, what);   // APPEAR-1: every screen, in light and in dark
+    ok(`${what} — no figure's "?" sits between a count and its noun`, words.why.length === 0, words.why.slice(0, 4)); await looks.readBothWays(page, ok, what);   // APPEAR-1: every screen, in light and in dark
   };
 
   // FIX-13 Part 6 — REAL LINKS. Every donor name on Home, Donors and a report
@@ -1929,9 +1927,8 @@ async function donorScreensSayNothingWrong(browser) {
   await givingSideAndPhoneSayNothingWrong(browser);
   await commsScreensSayNothingWrong(browser);
   await donorScreensSayNothingWrong(browser);
-  await homeSaysNothingWrong(browser);   // SWEEP-1
+  await homeSaysNothingWrong(browser); await looks.appearanceWalk(browser, { ok, api, APP, auth, officer: (await api("POST", "/auth/login", null, { ...DEMO, email: "officer@harborlight.demo" })).body, donorPage: "/give/harborlight" });   // SWEEP-1 · APPEAR-1
   for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
-  await looks.appearanceWalk(browser, { ok, api, APP, auth, officer: (await api("POST", "/auth/login", null, { ...DEMO, email: "officer@harborlight.demo" })).body, donorPage: "/give/harborlight" });
   await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means

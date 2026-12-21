@@ -42,7 +42,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                 </div>
                 <div style={{fontSize:14.5,fontWeight:700,color:RAIL.strong,marginTop:3}}>{cur?cur.label:"Finished"}</div>
                 {cur&&cur.dueDate&&(
-                  <div data-testid="dp-journey-due" style={{fontSize:12.5,fontWeight:600,marginTop:2,color:late?T.gold500:RAIL.dim}}>
+                  <div data-testid="dp-journey-due" style={{fontSize:12.5,fontWeight:600,marginTop:2,color:late?T.brassText:RAIL.dim}}>
                     due {new Date(cur.dueDate+"T12:00:00Z").toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"})}
                   </div>
                 )}
@@ -295,10 +295,10 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                       {addPreview.anchorNote&&<div data-testid="dp-journey-preview-anchor" style={{fontSize:11.5,color:RAIL.dim,marginTop:5,lineHeight:1.5}}>{addPreview.anchorNote}</div>}
                       <div style={{fontSize:11.5,color:RAIL.dim,marginTop:7,lineHeight:1.5}}>{addPreview.touches} <span data-testid="dp-journey-preview-sends">{addPreview.sendSentence}</span></div>
                       {addPreview.notActive&&(
-                        <div data-testid="dp-journey-preview-off" style={{fontSize:11.5,color:T.gold500,marginTop:7,lineHeight:1.5}}>{addPreview.notActive}.</div>
+                        <div data-testid="dp-journey-preview-off" style={{fontSize:11.5,color:T.brassText,marginTop:7,lineHeight:1.5}}>{addPreview.notActive}.</div>
                       )}
                       {addPreview.alreadyIn&&(
-                        <div style={{fontSize:11.5,color:T.gold500,marginTop:7,lineHeight:1.5}}>
+                        <div style={{fontSize:11.5,color:T.brassText,marginTop:7,lineHeight:1.5}}>
                           They are already working through &ldquo;{addPreview.alreadyIn}&rdquo;. Finish or stop that one first.
                         </div>
                       )}
@@ -315,7 +315,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                     </div>
                   )}
                   {addErr&&<div role="status" data-testid="dp-journey-add-error"
-                    style={{fontSize:11.5,color:T.gold500,marginTop:8,lineHeight:1.45}}>{addErr}</div>}
+                    style={{fontSize:11.5,color:T.brassText,marginTop:8,lineHeight:1.45}}>{addErr}</div>}
                   <button type="button" data-testid="dp-journey-all" onClick={()=>onNavigate&&onNavigate("journeys")}
                     style={{marginTop:9,background:"none",border:"none",padding:0,color:RAIL.dim,fontSize:12,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>
                     See all journeys or build your own

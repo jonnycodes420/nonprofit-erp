@@ -214,7 +214,7 @@ function TileGrid({ sections, onNavigate }) {
           <div className="dash-tiles wide">
             {s.figures.map(x => <Tile key={x.key} m={{ ...x, key: x.key }} />)}
           </div>
-          {f && f.note && <div style={{ fontSize: 11.5, color: T.gold, marginTop: 8 }}>{f.note}</div>}
+          {f && f.note && <div style={{ fontSize: 11.5, color: T.brassText, marginTop: 8 }}>{f.note}</div>}
         </section>;
       }
       if (s.kind === "chart") {
@@ -236,7 +236,7 @@ function TileGrid({ sections, onNavigate }) {
       if (s.kind === "missing") {
         return <section key={s.key} className="dash-card">
           <Eyebrow>{s.title}</Eyebrow>
-          <div style={{ fontSize: 12.5, color: T.gold, lineHeight: 1.6 }}>{s.definition}</div>
+          <div style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.6 }}>{s.definition}</div>
         </section>;
       }
       return null;

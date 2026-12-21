@@ -83,13 +83,14 @@ function lookFaults() {
 // the same one theme/theme.js makes, without a reload. HOW IT GOES RED: a colour typed by hand (white in a dark
 // card), a fill used as a text colour, or an emerald tint on any fill.
 async function readBothWays(page, ok, what) {
-  const read = {};
+  const read = {};   // no transitions while it reads: a half-faded colour is neither theme
+  await page.evaluate(() => { const st = document.createElement("style"); st.id = "__still"; st.textContent = "*,*::before,*::after{transition:none!important}"; document.head.appendChild(st); });
   for (const theme of ["light", "dark"]) {
-    await page.evaluate(t => { const d = document.documentElement; d.setAttribute("data-motion", "reduce"); if (t === "dark") d.setAttribute("data-theme", "dark"); else d.removeAttribute("data-theme"); }, theme);
+    await page.evaluate(t => { const d = document.documentElement; if (t === "dark") d.setAttribute("data-theme", "dark"); else d.removeAttribute("data-theme"); }, theme);
     await page.waitForTimeout(60);
     read[theme] = await page.evaluate(lookFaults).catch(e => ({ theme: "could not read: " + e.message.slice(0, 80), low: [], mint: [], white: [] }));
   }
-  await page.evaluate(() => { document.documentElement.removeAttribute("data-theme"); document.documentElement.removeAttribute("data-motion"); }).catch(() => {});
+  await page.evaluate(() => { document.documentElement.removeAttribute("data-theme"); const st = document.getElementById("__still"); if (st) st.remove(); }).catch(() => {});
   for (const theme of ["light", "dark"]) {
     const r = read[theme];
     ok(`${what} · ${theme}: every word meets AA on what is behind it`, r.theme === theme && r.low.length === 0, r.low.length ? r.low.slice(0, 4) : r.theme);
@@ -105,7 +106,7 @@ async function appearanceWalk(browser, { ok, api, APP, auth, officer, donorPage 
   const reset = { theme: "light", textSize: "standard", reduceMotion: false };
   await PUT(auth.token, reset); await PUT(officer.token, reset);
   const open = async (who, scheme = "light") => {
-    const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme });
+    const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme, serviceWorkers: "block" });
     const p = await c.newPage();
     await p.addInitScript(([t, u, o]) => {
       if (!localStorage.getItem("npe_token")) { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }
@@ -131,10 +132,15 @@ async function appearanceWalk(browser, { ok, api, APP, auth, officer, donorPage 
     const o = await open(officer);
     await o.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded" }); await o.waitForTimeout(2000);
     ok("§look the officer still sees Light: the choice is one person's", (await ground(o)) !== DARK, await ground(o));
+    // The sidebar's own read, answered from before the click and landing after it: the click must win.
+    let held = 0, letGo; const go = new Promise(r => { letGo = r; });
+    await o.route(/nav-layout/, async r => { const x = await r.fetch(); held++; await go; await r.fulfill({ response: x }).catch(() => {}); });
     await o.goto(`${APP}/app/settings?section=appearance`, { waitUntil: "domcontentloaded" });
     ok("§look the officer has the Appearance page too", await o.locator('[data-testid="theme-match"]').waitFor({ timeout: 20000 }).then(() => true).catch(() => false));
     await o.locator('[data-testid="theme-match"]').click().catch(() => {});
     await o.waitForTimeout(500);
+    letGo(); await o.waitForTimeout(500);
+    ok("§look an older answer that lands after the choice doesn't undo it", held > 0 && await o.evaluate(() => JSON.parse(localStorage.getItem("npe_look")).theme === "match"), { held });
     const light = await ground(o); await o.emulateMedia({ colorScheme: "dark" }); await o.waitForTimeout(300);
     ok("§look Match my computer follows the computer into dark", light !== DARK && (await ground(o)) === DARK, [light, await ground(o)]);
     const mine = await api("GET", "/me/nav-layout", auth.token);

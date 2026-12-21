@@ -102,7 +102,7 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
                   )}
                 </div>
               ))}
-              {cfError&&<div style={{fontSize:11.5,color:T.gold300}}>{cfError}</div>}
+              {cfError&&<div style={{fontSize:11.5,color:T.brassText}}>{cfError}</div>}
               {hidden>0&&(
                 <button onClick={()=>setCfShowAll(v=>!v)} style={{background:"none",border:"none",padding:0,fontSize:11,fontWeight:600,color:RAIL.dim,cursor:"pointer",textAlign:"left"}}>
                   {cfShowAll?"Hide empty fields":`Show all ${cfData.length} fields (${hidden} empty)`}

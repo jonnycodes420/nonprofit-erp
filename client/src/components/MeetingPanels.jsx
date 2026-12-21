@@ -789,7 +789,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
   };
   // PROFILE-3: on the profile's rail (yearOnly) this is one white card under a brass label, like every rail section.
   const INK_ON = yearOnly ? T.ink : T.inkInverse, DIM_ON = yearOnly ? T.ink3 : T.sage400;
-  const H = ({ children, gold }) => <div style={{ fontSize: 12, color: gold ? T.gold : DIM_ON }}>{children}</div>;
+  const H = ({ children, gold }) => <div style={{ fontSize: 12, color: gold ? (yearOnly ? T.brassText : T.gold) : DIM_ON }}>{children}</div>;
   const Row = ({ k, v }) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 15 }}><span>{k}</span><span style={{ textAlign: "right" }}>{v}</span></div>;
   return (
     <div data-testid="dp-rail-relationship" style={yearOnly ? { display: "flex", flexDirection: "column", gap: 8, padding: "0 0 16px" } : { display: "flex", flexDirection: "column", gap: 30, paddingBottom: 24, marginBottom: 8, borderBottom: "1px solid " + T.green650 }}>

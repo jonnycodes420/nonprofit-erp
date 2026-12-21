@@ -329,10 +329,10 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               const RS_META={
                 active:      {label:"Active",         color:T.greenText},
                 past_due:    {label:"Payment failed",  color:T.terraText},
-                recovering:  {label:"Recovering",      color:T.gold500},
+                recovering:  {label:"Recovering",      color:T.brassText},
                 recovered:   {label:"Card fixed",      color:T.greenText},
                 canceled:    {label:"Canceled",        color:T.ink3},
-                incomplete:  {label:"Card declined, never started", color:T.gold500},   // MONEY-3 item 1
+                incomplete:  {label:"Card declined, never started", color:T.brassText},   // MONEY-3 item 1
                 incomplete_expired:{label:"Declined, then gave", color:T.ink3},
               };
               const meta=RS_META[recurringSub.status]||{label:recurringSub.status,color:T.ink3};
@@ -638,7 +638,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     whose gifts net to $0 or less (a refund left alone, a gift refunded in full) is no suggestion. */}
                 {affinity.some(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0)&&(
                   <div style={{background:T.wash,border:"1px solid "+alpha(T.gold500, "40"),borderRadius:12,padding:"14px 16px"}}>
-                    <div style={{fontSize:12,fontWeight:700,color:T.gold500,marginBottom:8}}>Suggested Asks</div>
+                    <div style={{fontSize:12,fontWeight:700,color:T.brassText,marginBottom:8}}>Suggested Asks</div>
                     {affinity.filter(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0).slice(0,2).map(f=>(
                       <div key={f.fundId} style={{fontSize:12,color:T.ink,marginBottom:4}}>
                         This donor has given {fmtFull(f.total)} to <strong>{f.fundName}</strong>. Consider them for {f.fundName} campaign appeals.

@@ -33,17 +33,18 @@ function take(next) {
   paint(); heard.forEach(f => f());
 }
 
-// What the server holds, read with the sidebar. A save still on its way wins over an answer that left before it.
-let saving = 0;
-export function lookFromServer(l) { if (l && !saving && JSON.stringify(lookOf(l)) !== JSON.stringify(now)) take(l); }
+// What the server holds, read with the sidebar. `asked` is lookMark() from when the read was sent: an answer that
+// left before a choice was made is older than the choice, however late it lands, and is dropped.
+let choices = 0;
+export const lookMark = () => choices;
+export function lookFromServer(l, asked = choices) { if (l && asked === choices && JSON.stringify(lookOf(l)) !== JSON.stringify(now)) take(l); }
 
 // One choice, on the page at once and then saved. A save that fails puts the old choice back and says so (throws).
 export async function saveLook(patch) {
   const before = now;
-  take({ ...now, ...patch }); saving++;
-  try { await apiFetch("/me/appearance", { method: "PUT", body: JSON.stringify(patch) }); }
+  take({ ...now, ...patch }); choices++;
+  try { await apiFetch("/me/appearance", { method: "PUT", body: JSON.stringify(patch) }); choices++; }
   catch (e) { take({ ...now, ...Object.fromEntries(Object.keys(patch).map(k => [k, before[k]])) }); throw e; }
-  finally { saving--; }
 }
 
 const subscribe = f => { heard.add(f); return () => heard.delete(f); };

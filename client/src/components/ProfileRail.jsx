@@ -81,7 +81,7 @@ export function RhythmCard({ rhythm, deceased = false }) {
       </div>
       {rhythm.expectedNext && !deceased && <div style={{ ...ROW, marginTop: 6 }}>   {/* PEOPLE-1: no next gift is expected from someone who has died */}
         <span style={DIM}>{rhythm.through ? "Their own next gift" : "Next gift expected"}</span>{/* FLOWS-6: one verdict per person */}
-        <span data-testid="dp-rail-rhythm-next" style={{ color: rhythm.late ? T.gold500 : RAIL.text, fontWeight: rhythm.late ? 700 : 400 }}>
+        <span data-testid="dp-rail-rhythm-next" style={{ color: rhythm.late ? T.brassText : RAIL.text, fontWeight: rhythm.late ? 700 : 400 }}>
           {rhythm.dueNow ? "Due now" : displayDate(rhythm.expectedNext)}{rhythm.late ? " · Late" : ""}
         </span>
       </div>}
@@ -100,7 +100,7 @@ export function RecurringCard({ recurring }) {
         <Figure value={r.given.value} kind="money" label="Given through this plan" definition="Every gift this plan has charged, to the cent." source={r.source} variant="inline" figureKey="profile.rail.recurring" />
       </div>}
       {r.failed
-        ? <div data-testid="dp-rail-recurring-failed" style={{ fontSize: 12.5, color: T.gold500, fontWeight: 700, marginTop: 6 }}>The last charge failed.</div>
+        ? <div data-testid="dp-rail-recurring-failed" style={{ fontSize: 12.5, color: T.brassText, fontWeight: 700, marginTop: 6 }}>The last charge failed.</div>
         : r.paused ? <div style={{ fontSize: 12.5, ...DIM, marginTop: 6 }}>Paused.</div>
         : r.nextCharge ? <div style={{ ...ROW, marginTop: 6 }}><span style={DIM}>Next charge</span><span>{displayOrgDateShort(r.nextCharge, orgTodayCivil())}</span></div> : null}
     </RailSection>
@@ -224,7 +224,7 @@ export function ContactExtras({ contact, donorId, isReadOnly, afterAddress = nul
       {afterAddress}
       {contact.preferred && <><dt style={DIM}>Prefers</dt><dd style={{ margin: 0 }}>{contact.preferred}</dd></>}
       {(contact.flags || []).length > 0 && <><dt style={DIM}>Careful</dt><dd style={{ margin: 0, display: "flex", flexDirection: "column", gap: 3 }} data-testid="dp-rail-flags">
-        {contact.flags.map(f => <span key={f.key} style={{ color: T.gold500, fontWeight: 700 }}>{f.label}</span>)}
+        {contact.flags.map(f => <span key={f.key} style={{ color: T.brassText, fontWeight: 700 }}>{f.label}</span>)}
       </dd></>}
     </>
   );
@@ -292,7 +292,7 @@ export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = f
         </div>
       ))}
       {sent.map(b => <div key={b.id} style={{ marginTop: 8, fontSize: 12, color: RAIL.dim }}>{b.what}: sent by {b.sentBy || "a person"}</div>)}
-      {msg && <div style={{ marginTop: 8, fontSize: 12, color: T.gold500 }}>{msg}</div>}
+      {msg && <div style={{ marginTop: 8, fontSize: 12, color: T.brassText }}>{msg}</div>}
     </RailSection>
   );
 }

@@ -6,7 +6,6 @@ import { T } from "../shared";
 import { DARK, LIGHT } from "../../theme/tokens";
 import { saveLook, useLook } from "../../theme/theme";
 import { errorMessage } from "../../lib/domainError";
-import { useAtlasName } from "../../lib/atlas";
 
 const THEMES = [
   { id: "light", label: "Light", words: "Cream and white, ink text. The look you have today.", halves: [LIGHT] },
@@ -57,7 +56,7 @@ function Switch({ on, label, testid, onChange }) {
 }
 
 export default function AppearancePage() {
-  const look = useLook(), atlas = useAtlasName();
+  const look = useLook();
   const [bad, setBad] = useState("");
   const pick = patch => { setBad(""); saveLook(patch).catch(e => setBad(errorMessage(e, "That did not save, so it was put back. Try again."))); };
   return <div data-testid="appearance" style={{ maxWidth: 940 }}>
@@ -96,8 +95,8 @@ export default function AppearancePage() {
     <Row title="Dark mode for email previews" words="Show how your emails look in a donor's dark-mode inbox while you edit.">
       <Switch on={look.darkEmailPreview} label="Dark mode for email previews" testid="dark-email-preview" onChange={v => pick({ darkEmailPreview: v })}/>
     </Row>
-    <Row title={`Ask ${atlas} button`} words="Keep the button in the corner of every page.">
-      <Switch on={look.askButton} label={`Ask ${atlas} button`} testid="ask-button" onChange={v => pick({ askButton: v })}/>
+    <Row title="Ask Steward button" words="Keep the button in the corner of every page.">
+      <Switch on={look.askButton} label="Ask Steward button" testid="ask-button" onChange={v => pick({ askButton: v })}/>
     </Row>
     <p role="status" data-testid="appearance-status" style={{ fontSize: 13, color: bad ? T.ink : T.ink3, margin: "8px 0 0", ...(bad ? { borderLeft: "3px solid " + T.mark, paddingLeft: 10 } : null) }}>{bad || "Saves as you change it."}</p>
   </div>;

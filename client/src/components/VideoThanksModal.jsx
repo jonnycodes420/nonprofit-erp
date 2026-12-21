@@ -165,7 +165,7 @@ export default function VideoThanksModal({ donor, onClose, onSaved }) {
               ? <video key={playUrl} src={playUrl} controls playsInline style={videoBox} data-testid="video-thanks-preview" />
               : <video ref={liveRef} muted playsInline autoPlay style={{ ...videoBox, display: phase === "recording" ? "block" : "none" }} />}
             {phase === "recording" && (
-              <div aria-live="polite" style={{ marginTop: 8, fontSize: 14, fontWeight: 700, color: left <= 15 ? T.gold : T.ink }}>
+              <div aria-live="polite" style={{ marginTop: 8, fontSize: 14, fontWeight: 700, color: left <= 15 ? T.brassText : T.ink }}>
                 Recording · {clock(left)} left
               </div>
             )}

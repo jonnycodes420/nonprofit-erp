@@ -397,7 +397,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
           <ul data-testid="atlas-lines" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" }}>
             {lines.map(l => <li key={l.id} data-testid="atlas-line" data-kind={l.kind} data-state={l.state}
               style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderBottom: "1px solid " + T.hair, fontSize: 14, lineHeight: 1.45, color: T.ink }}>
-              <span aria-hidden style={{ width: 16, flexShrink: 0, textAlign: "center", fontWeight: 800, color: l.state === "done" ? T.greenText : l.state === "waiting" ? T.gold : T.ink3 }}>{STATE_MARK[l.state] || "·"}</span>
+              <span aria-hidden style={{ width: 16, flexShrink: 0, textAlign: "center", fontWeight: 800, color: l.state === "done" ? T.greenText : l.state === "waiting" ? T.brassText : T.ink3 }}>{STATE_MARK[l.state] || "·"}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 {linkTarget(l.link) ? <button type="button" data-testid="atlas-line-link" onClick={() => go(l.link)}
                   style={{ background: "none", border: "none", padding: 0, textAlign: "left", font: "inherit", color: l.state === "undone" ? T.ink3 : T.ink, textDecoration: l.state === "undone" ? "line-through" : "underline", textDecorationColor: T.bg3, textUnderlineOffset: 3, cursor: "pointer" }}>{l.line}</button>

@@ -22,7 +22,7 @@ import { useLiveRead } from "../../lib/liveRead";
 
 const SERIF = "var(--font-serif)";
 const BRASS_SOFT = T.gold100, EM_SOFT = T.wash;
-const PART = { email: { word: "have an email", color: T.greenText }, mail: { word: "mail only", color: T.gold }, none: { word: "no way to reach", color: T.bg3 } };
+const PART = { email: { word: "have an email", color: T.greenDk }, mail: { word: "mail only", color: T.gold }, none: { word: "no way to reach", color: T.bg3 } };
 const PILL = { lap: { background: BRASS_SOFT, color: T.brassText }, cur: { background: EM_SOFT, color: T.greenText }, new: { background: T.bg, color: T.ink }, none: { background: T.bg, color: T.ink3 } };
 const btn = { border: "1px solid " + T.bg3, background: T.white, borderRadius: 9, padding: "8px 14px", fontWeight: 600, fontSize: 13, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
 const pri = { ...btn, background: T.green, borderColor: T.green, color: T.onFill };

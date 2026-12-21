@@ -1587,7 +1587,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                 <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(240,237,230,0.7)", marginBottom: 12 }}>Received against cost</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {/* SWEEP-4: four colours: cost is brass, never terracotta */}
-                  {[["Received", totalRev, T.greenText], ["Cost", cost, T.brassText]].map(([lbl, val, col]) => (
+                  {[["Received", totalRev, T.greenDk], ["Cost", cost, T.gold500]].map(([lbl, val, col]) => (
                     <div key={lbl} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <div style={{ width: 60, fontSize: 11, color: "rgba(240,237,230,0.7)", textAlign: "right", flexShrink: 0 }}>{lbl}</div>
                       <div style={{ flex: 1, height: 16, background: T.inkFill, borderRadius: 4, overflow: "hidden" }}>
@@ -1680,7 +1680,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                         </select>
                       ) : (
                         <button onClick={() => setEditingStatus(a.id)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-                          {dayAhead && isIn(a) ? <span data-testid="ev-att-early" style={{ fontSize: 11, fontWeight: 700, color: T.gold500 }}>Marked in early</span> : <AttBadge status={a.status} />}
+                          {dayAhead && isIn(a) ? <span data-testid="ev-att-early" style={{ fontSize: 11, fontWeight: 700, color: T.brassText }}>Marked in early</span> : <AttBadge status={a.status} />}
                         </button>
                       )}
                     </div>
@@ -1769,9 +1769,9 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
           {/* Follow-up tasks call-to-action */}
           {attendedCount > 0 && (
             <div style={{ background: T.bgElevated, border: "1px solid "+alpha(T.gold500, "44"), borderRadius: 14, padding: "14px 16px" }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: T.gold500, marginBottom: 8 }}>Follow-up tasks</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: T.brassText, marginBottom: 8 }}>Follow-up tasks</div>
               <div style={{ fontSize: 12, color: "rgba(240,237,230,0.7)", marginBottom: 10 }}>{countLabel(attendedCount, "person", "people")} came. Make a task to thank each one; you'll see how many before anything is made.</div>
-              <button onClick={() => setShowFollowUp(true)} style={{ background: T.wash, border: "1px solid "+alpha(T.gold500, "44"), borderRadius: 8, padding: "8px 14px", color: T.gold500, fontSize: 12, fontWeight: 700, cursor: "pointer", width: "100%" }}>
+              <button onClick={() => setShowFollowUp(true)} style={{ background: T.wash, border: "1px solid "+alpha(T.gold500, "44"), borderRadius: 8, padding: "8px 14px", color: T.brassText, fontSize: 12, fontWeight: 700, cursor: "pointer", width: "100%" }}>
                 Plan follow-up tasks
               </button>
             </div>
