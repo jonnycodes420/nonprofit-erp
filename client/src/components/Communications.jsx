@@ -42,6 +42,7 @@ import { countLabel } from "../../../shared/countWords.js";
 import SendingPanel from "./communications/SendingPanel";   // COMMS-4: the campaign emails, one row each
 import { SentForYou, MoreOfSending } from "./communications/SentForYou";
 import { InkBanner } from "./publicPages/ppParts";
+import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
 import { SegmentPicker, segLabel } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
 import { displayOrgDate } from "../lib/orgDay";
@@ -720,9 +721,10 @@ function SequencesPanel({ data }) {
 // WIRE-1-ADDENDUM: the Agent's drafts are drafts to review too. They keep
 // their own queue (approving one marks its gift thanked), so this is the door
 // to it: how many are waiting, and Review all, in a row.
-function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate }) {
+function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null }) {
   const [drafts, setDrafts] = useState([]);
   const [loading, setLoading] = useState(true);
+  useEffect(() => { if (!loading && onReady) onReady(); }, [loading]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({ subject: "", body: "" });
   const [busyId, setBusyId] = useState(null);
@@ -1107,9 +1109,12 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const sendingOpen = nav === "campaigns" || nav === "milestones";
   const wantsDrafts = section === "drafts" || nav === "milestones" || draftCount > 0;
   const [draftsShown, setDraftsShown] = useState(wantsDrafts);
+  // FIX-74 item 1: Drafts to review sits above the campaign emails, so Sending draws once it has read them.
+  // Drawn before, Sending opened on Campaign emails and jumped down a moment later, on every visit.
+  const [draftsReady, setDraftsReady] = useState(false);
   useEffect(() => { if (wantsDrafts) setDraftsShown(true); }, [wantsDrafts]);
   const draftsRef = useRef(null);
-  useEffect(() => { if ((section === "drafts" || nav === "milestones") && draftsRef.current) draftsRef.current.scrollIntoView({ block: "nearest" }); }, [nav]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((section === "drafts" || nav === "milestones") && draftsRef.current) draftsRef.current.scrollIntoView({ block: "nearest" }); }, [nav, draftsReady]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sendingRead = useLiveRead("comms.sending", ["fund", "totals", "gift", "person"], () => (sendingOpen ? apiFetch("/communications/sending") : Promise.resolve(null)), [sendingOpen]);
   // CHECK-2: the draft a link names is held here, because the intent that
   // carried it is cleared on mount, before the drafts panel has loaded.
@@ -1657,8 +1662,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         )}
 
         {/* COMMS-4: Drafts to review opens Sending whenever one waits (COMMS-3's list, unchanged). Once shown it stays, so an Undo has its place. */}
-        {sendingOpen && draftsShown && <section ref={draftsRef} data-testid="sending-drafts" style={{ marginBottom: 26 }}>
-          <MilestoneDraftsPanel highlightDraftId={highlightDraftId || heldDraftId} onEditTemplate={id => openTemplateEditor(id, () => setNav("milestones"))}/></section>}
+        {sendingOpen && draftsShown && !draftsReady && <SkeletonPage tiles={0} rows={5} label="Loading what you send" />}
+        {sendingOpen && draftsShown && <section ref={draftsRef} data-testid="sending-drafts" style={{ marginBottom: 26, ...(draftsReady ? {} : { display: "none" }) }}>
+          <MilestoneDraftsPanel highlightDraftId={highlightDraftId || heldDraftId} onReady={() => setDraftsReady(true)} onEditTemplate={id => openTemplateEditor(id, () => setNav("milestones"))}/></section>}
 
         {/* ── HUB ──────────────────────────────────────────────────────────
             BUILD-97. The screen that makes Communications its own place
@@ -1854,7 +1860,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         )}
 
         {/* ── CAMPAIGNS ────────────────────────────────────────────────────── */}
-        {sendingOpen && (
+        {sendingOpen && (!draftsShown || draftsReady) && (
           <>
             {sendBanner}
             <SendingPanel results={(sendingRead.data && sendingRead.data.results) || {}} x={{ S, isReadOnly, isAdmin, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns,

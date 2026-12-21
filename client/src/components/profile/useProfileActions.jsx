@@ -8,6 +8,7 @@ import { profileFileTally } from "../../lib/profileFiles";
 import { apiFetch } from "../../api";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { useState, useRef, useEffect, useMemo } from "react";
+import { tabOfAnchor } from "../../lib/profileAnchor";
 import { useIsPhone } from "../../lib/stickyRail";
 import { useFrameHeight } from "./columns";
 import { useTimelineExtras } from "../ProfileTimeline";
@@ -47,7 +48,7 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   // FIX-11 Part 1 — "+ Log → Gift" lands HERE, on the gift form, with the date
   // the person chose. Opening on the Gifts tab with the panel already open is
   // what makes the hand-off one step rather than two.
-  const [dpTab,setDpTab]=useState(initialAddGift?"giving":"activity");
+  const [dpTab,setDpTab]=useState(()=>initialAddGift?"giving":(typeof window!=="undefined"&&tabOfAnchor(window.location.hash))||"activity");   // FIX-74 item 1: #gifts opens on Giving from the first frame
   // PROFILE-SPEED-1: what only the Giving tab shows (receipts, open asks,
   // planned gifts) is read once that tab has been opened for this person, not
   // on open. A write still re-reads it, as before.

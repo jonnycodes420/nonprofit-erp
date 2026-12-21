@@ -45,7 +45,10 @@ export default defineConfig({
         main: new URL("./index.html", import.meta.url).pathname,
         giving: new URL("./giving.html", import.meta.url).pathname,
         // HARDEN-2 item 1: /give/* is served give.html, which loads only the
-        // giving page (src/giveMain.jsx), not the CRM's entry.
+        // giving page (src/giveMain.jsx), not the CRM's entry. FIX-74 item 4: the give.html
+        // a browser gets is its own one-file build (vite.give.config.js), which replaces this
+        // one in dist. It stays an input here only so the app is cut into the same chunks as
+        // before: without it, the parts it shared with the app fold into main (32 KB to 86).
         give: new URL("./give.html", import.meta.url).pathname,
       },
     },

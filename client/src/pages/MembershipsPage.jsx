@@ -16,7 +16,8 @@
 // The colours, type and logo are the ORG's (resolveTheme in Donate.jsx hands
 // them down as `th`); nothing here is Steward's.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
+import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T } from "./publicTheme";
 import { errorMessage } from "../lib/domainError";
@@ -25,6 +26,9 @@ import { maybeSignedIn } from "../lib/portalHint";
 import { displayDate } from "../../../shared/displayDate";
 import ShareRow from "./ShareRow";
 import Picture from "../components/Picture";
+// FIX-74 item 6: /give/<org>?memberships&look=<key> is drawn in that look, as every page type's address is.
+const MembershipLook = lazy(() => import("./looks/MembershipLook"));
+const LOOK_ASKED = () => { const k = new URLSearchParams(window.location.search).get("look") || ""; return /^(evening|morning|editorial|bold)$/.test(k) ? k : ""; };
 
 // `en-US`, named (the EVENTS-2 rule): $12.50 must never read as $13.
 function fmtPrice(n) {
@@ -173,7 +177,8 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
   const [err, setErr] = useState("");
   const [me, setMe] = useState(null);   // { membership, prefill } for a signed-in visitor
   useEffect(() => {
-    const url = `${API}/org/${orgSlug}/memberships/public`;
+    const look = LOOK_ASKED();
+    const url = `${API}/org/${orgSlug}/memberships/public${look ? "?look=" + look : ""}`;
     const early = takePrefetched(url);   // HARDEN-2: asked for by give.html
     (early || fetch(url).then(r => r.ok ? r.json().then(data => ({ ok: true, data })) : { ok: false }))
       .then(x => x.ok ? x.data : Promise.reject(new Error("This page is not available.")))
@@ -196,12 +201,13 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
 
   if (err) return <div style={BASE}><div style={{ ...card, padding: 28, color: T.ink }}>{err}</div></div>;
   if (!data) return <div style={BASE}><div style={{ color: T.ink3, fontSize: 14 }}>Loading…</div></div>;
+  if (data.look) return <Suspense fallback={null}><MembershipLook look={data.look} levels={data.levels || []} data={data} orgSlug={orgSlug} /></Suspense>;
   const mine = me?.membership || null;
   const closed = !!(data.join && data.join.open === false);   // MEMBERS-3 item 5
   const pageUrl = `${window.location.origin}/give/${orgSlug}?memberships`;
   return (
     <div style={BASE}>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
+      <FontSheet href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&display=swap" />
       <div style={{ width: "100%", maxWidth: 1040, boxSizing: "border-box" }} data-testid="memberships-page">
         {data.cover && <div style={{ maxWidth: 760, margin: "0 auto 20px" }}><Picture value={data.cover} alt="Become a member" ratio="16 / 9" radius={16} testid="page-cover" /></div>}
         <div style={{ textAlign: "center", marginBottom: 22 }}>

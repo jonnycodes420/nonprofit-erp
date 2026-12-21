@@ -172,6 +172,12 @@ export function parseAppUrl(pathname, search, hash) {
     const opts = {};
     for (const [k, q] of QUERY_KEYS) if (qs.get(q) != null) opts[k] = qs.get(q);
     if (anchor && opts.focus == null) opts.focus = anchor;
+    // FIX-74 item 1 (HUB-1-F3): Communications' tabs carried over the Public pages word for them,
+    // so /app/communications?view=templates (or brand) is that tab, and the address is replaced by its own.
+    if (word === "communications" && !opts.subtab && /^(made|templates|sending|brand)$/.test(qs.get("view") || "")) {
+      const { agentView, ...rest } = opts;
+      return { tab: word, opts: { ...rest, subtab: agentView }, legacy: true };
+    }
     return { tab: word, opts };
   }
   if (path === "/dashboard") {

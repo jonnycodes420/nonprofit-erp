@@ -6,6 +6,7 @@ import { LoadFailed, isAbort } from "./LoadFailed";
 import { useChanged } from "../lib/changes";   // STALE-1
 import { T, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
 import HubTitle from "./HubTitle";   // HUB-1
+import { SkeletonPage } from "./Skeleton";
 import { DepositSheetModal } from "./DepositSheet";
 import { RecurringView } from "./RecurringGiving";
 import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pledges
@@ -195,15 +196,21 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   const openCampaign = id => { goUrl(campaignHref(id)); goto("campaigns"); };
   const closeCampaign = () => goUrl(tabHref("fundraising", { frSection: "campaigns" }));
 
-  // FIX-14 Part 5: the part on screen is in the address bar. A switch
-  // replaces the entry (it is not a step Back should undo); a record opened
+  // FIX-14 Part 5: the part on screen is in the address bar; a record opened
   // inside the part pushes its own URL, which this leaves alone.
+  // FIX-74 item 1: an address that names Major gifts draws nothing until access is known, rather than
+  // Overview for one frame (and rewriting the address to it) before jumping.
+  const mgWaiting = !!FR_SECTIONS.waiting && section === "majorgifts";
+  // FIX-74 item 1: a click on a section is a step Back undoes; only the address it opened on is replaced.
+  const urlFirst = useRef(true);
   useEffect(() => {
+    if (mgWaiting) return;
+    const first = urlFirst.current; urlFirst.current = false;
     if (!/^\/app\/fundraising\/?$/.test(window.location.pathname)) return;
     const fr = new URLSearchParams(window.location.search).get("fr");
     if (fr === subtab || (!fr && subtab === "overview")) return;
-    goUrl(tabHref("fundraising", { frSection: subtab }), true);
-  }, [subtab]);   // eslint-disable-line react-hooks/exhaustive-deps
+    goUrl(tabHref("fundraising", { frSection: subtab }), first);
+  }, [subtab, mgWaiting]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // CAPTURE-1: how many cards wait in To confirm, refreshed whenever a card
   // is confirmed, skipped or read (the inbox announces CAPTURE_CHANGED).
@@ -229,6 +236,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
       style={{ background: T.gold, border: "none", borderRadius: 10, padding: "10px 18px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: (disabled || isReadOnly) ? "not-allowed" : "pointer", opacity: (disabled || isReadOnly) ? 0.5 : 1, whiteSpace: "nowrap" }}>{label}</button>
   );
 
+  if (mgWaiting) return <SkeletonPage label="Loading major gifts" />;
   return (
     <div className="fade-in">
       <HubTitle title="Your fundraising." line={sec.question} />

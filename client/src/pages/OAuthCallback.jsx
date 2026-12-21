@@ -57,6 +57,7 @@ export default function OAuthCallback() {
   const nav = useNavigate();
   const [state, setState] = useState({ phase: "working", sentence: "Finishing the connection." });
   const [tenants, setTenants] = useState(null);
+  const [heldMoment, setHeldMoment] = useState(null);   // FIX-74 item 5: Xero's moment waits for its organization to be chosen
 
   useEffect(() => {
     const code = params.get("code"), st = params.get("state");
@@ -96,9 +97,11 @@ export default function OAuthCallback() {
         if (r.needsTenantChoice && Array.isArray(r.tenants) && r.tenants.length > 1) {
           setTenants(r.tenants);
           setState({ phase: "choose", sentence: r.sentence });
+          setHeldMoment(r.moment || null);
         } else {
           setState({ phase: "done", sentence: r.sentence });
           track("connection_connected", { source: provider });
+          if (r.moment) import("../lib/firstMoment").then(m => m.showMoment(r.moment)).catch(() => {});   // FIX-74 item 5
           // FIX-33: a mailbox lands straight on Settings > Connections, where
           // the card shows "Connected as ..." with its first read.
           if (provider === "google" || provider === "microsoft")
@@ -115,6 +118,7 @@ export default function OAuthCallback() {
       const r = await apiFetch("/oauth/xero/tenant", { method: "POST", body: JSON.stringify({ tenantId: id }) });
       setState({ phase: "done", sentence: r.sentence }); setTenants(null);
       track("connection_connected", { source: "xero" });
+      if (heldMoment) import("../lib/firstMoment").then(m => m.showMoment(heldMoment)).catch(() => {});
     } catch (e) {
       setState({ phase: "failed", sentence: e?.body?.sentence || "That organization was not saved." });
     }

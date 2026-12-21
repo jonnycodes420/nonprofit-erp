@@ -80,7 +80,15 @@ async function seedJourneys4(q, ORG, { TODAY }) {
     { id: "ct_b72_auctionwin", preset: "auction_winner_thanks", who: winners, enteredAgo: 5, event: d => `auction_won:aui_b72f_${winners.indexOf(d) + 1}` },
     { id: "ct_b72_noshow", preset: "event_no_show", who: noShows, enteredAgo: 3, event: () => `event_no_show:${EV}` },
   ];
-  const DONE = { thank: "Called. Delighted, and asked when the spring auction opens.", send: "Sent the we-missed-you note with two photos from the afternoon." };
+  // FIX-74 item 3: each person's own line (DONE[type][k]); no two people share a call word for word.
+  const DONE = {
+    thank: ["Called. Delighted, and asked when the spring auction opens.", "Called. Said the quilt is already on the wall at home.",
+            "Called. Laughed about the bidding war at the end and asked who the other bidder was.", "Called. Will pick the weekend up in March.",
+            "Called. Asked us to thank the teen who donated the painting."],
+    send: ["Sent the we-missed-you note with two photos from the afternoon.", "Sent the we-missed-you note with the program from the day.",
+           "Sent the we-missed-you note and the short video the media lab made.", "Sent the we-missed-you note with a photo of the students on stage.",
+           "Sent the we-missed-you note and an invite to the next open night."],
+  };
   for (const jn of journeys) {
     const P = J.presetByKey(jn.preset);
     const steps = P.steps.map(s => ({ type: s.type, label: s.label, offsetDays: s.offsetDays, draft: s.draft || null }));
@@ -106,7 +114,7 @@ async function seedJourneys4(q, ORG, { TODAY }) {
         if (done) {
           await q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name)
                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
-            [`int_${planId}_1`, ORG, d.id, st.type === "thank" ? "call" : "email", `${st.label}: ${DONE[st.type] || "Done."}`, due, owner, ownerName]);
+            [`int_${planId}_1`, ORG, d.id, st.type === "thank" ? "call" : "email", `${st.label}: ${(DONE[st.type] && DONE[st.type][k % DONE[st.type].length]) || "Done."}`, due, owner, ownerName]);
         }
         if (open) {
           threadId = `th_${planId.slice(3)}`;
@@ -119,7 +127,7 @@ async function seedJourneys4(q, ORG, { TODAY }) {
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (id) DO NOTHING`,
           [`cs_${planId.slice(3)}_${i + 1}`, ORG, planId, i + 1, st.type, st.label, due, done ? "done" : open ? "open" : "pending",
            threadId, st.draft, owner, ownerName, done ? `${due} 12:00:00+00` : null, done ? owner : null, done ? ownerName : null,
-           done ? (DONE[st.type] || "Done.") : null]);
+           done ? ((DONE[st.type] && DONE[st.type][k % DONE[st.type].length]) || "Done.") : null]);
       }
     }
   }

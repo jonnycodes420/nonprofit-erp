@@ -1082,6 +1082,13 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   // POLISH-15 item 5: Statement imports' Upload opens the file import itself, and the card reads again after.
   const stmt = useStatementUpload(() => apiFetch("/connections").then(setD).catch(() => {}));
 
+  // FIX-74 item 5: a tool connected with no screen open (Zapier, through an API key) gets its moment the next time
+  // somebody opens Connections. The server hands each moment out once (connection_firsts.shown_at).
+  useEffect(() => {
+    if (isReadOnly) return;
+    apiFetch("/connections/moments/claim", { method: "POST", body: "{}" })
+      .then(r => (r && r.moments && r.moments.length ? import("../lib/firstMoment").then(m => m.showMoments(r.moments)) : null)).catch(() => {});
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const loadInbound = () => apiFetch("/settings/inbound-email").then(setInbound).catch(() => setInbound({ enabled: false }));
   const loadKeys = () => apiFetch("/api-keys").then(r => setKeys(r.keys || [])).catch(() => setKeys(null));
   const loadHooks = () => apiFetch("/webhooks").then(setHooks).catch(() => setHooks(null));
