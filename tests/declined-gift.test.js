@@ -80,7 +80,7 @@ async function totals() {
   // A rerun clears the last run's fixture: every table that references orgs, in passes (they reference each other).
   const refs = (await q(`SELECT DISTINCT conrelid::regclass::text AS t FROM pg_constraint WHERE contype='f' AND confrelid='orgs'::regclass`)).map(r => r.t);
   for (let pass = 0; pass < 4; pass++) {
-    for (const t of ["recurring_subscriptions", "gift_starts", ...refs]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+    for (const t of ["recurring_subscriptions", "gift_starts", "erasure_records", ...refs])   // erasure_records (ERASE-3) has no key to orgs; d_m3_otto is erased each run await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     if (await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).then(() => true, () => false)) break;
   }
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_account_id,emails_enabled)
