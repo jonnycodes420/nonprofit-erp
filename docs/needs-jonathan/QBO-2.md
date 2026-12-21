@@ -17,7 +17,3 @@
 7. Disconnect, then connect the same company: the mapping is back.
 
 When all seven pass, set `intuit.write` to `"real"` in `shared/connectionsLive.js`, with the date in `evidence`.
-
-## Recorded Dec 21, 2026
-
-- Sandbox company connected for the staging walk org: **Sandbox Company US bea4** (realm 9341458092211126). Use this same company for the staging seed (--qbo-only) and every walk, so the connection and the fund mapping stay consistent. Connected Dec 21, 2026; the QuickBooks card shows Intuit sandbox, auto-sync off, nothing sent yet. A read-only check the same day read 29 customers and 16 payments from it.
