@@ -145,7 +145,8 @@ const NOT_MOVED = {
   "insight_shown.donor_ids": "INSIGHTS-1: who a suggestion showed when it was first shown, for What worked; a record of what happened, never rewritten",
   "events_outbox.donor_ids": "JOBS-1: who a change was about when it happened, for the handlers that follow it (they run within moments and the rows go after a week); a record of what happened, never rewritten",
   "name_fixes.donor_id": "IMPORT-5: the record a comma-couple fix renamed, for its Undo; a record of what that click did, never moved",
-  "name_fixes.created_donor_id": "IMPORT-5: the second person a comma-couple fix made, for its Undo; a record of what that click did, never moved",
+  "erasure_records.person_id": "ERASE-3: the erased record an erasure's proof belongs to; append-only, and an erased person is never merged (middleware/erasedGuard.js refuses any write naming them)",
+  "name_fixes.created_donor_id":"IMPORT-5: the second person a comma-couple fix made, for its Undo; a record of what that click did, never moved",
 };
 // Tables with no `id` column: a row is found by these columns plus the pointer.
 const KEY_COLS = { donor_scores: [], public_filings: [], group_members: ["group_id"], group_sweep_seen: ["group_id"], insight_reviews: ["gift_id"] };

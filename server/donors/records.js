@@ -721,9 +721,16 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   req.audit.before({ erased: true }); req.audit.after({ erased: true });
   req.audit.entity("person", req.params.id, "A person (details erased)");
   req.audit.action("erased a person at their request");
-  const out = await PD.erasePerson(req.user.orgId, req.params.id, actor(req));
+  // ERASE-3: who asked, as one of a fixed list (never typed words that could be theirs); the record keeps it.
+  const RECORDS = require("../erasure/records");
+  const asked = req.body?.asked == null || req.body.asked === "" ? "not_recorded" : String(req.body.asked);
+  if (!RECORDS.ASKED_KEYS.includes(asked)) return res.status(400).json({ error: "asked_unknown", message: "Pick who asked from the list.", choices: RECORDS.ASKED });
+  const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
+  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked });
   if (!out) return res.status(404).json({ error: "Not found" });
-  res.json({ ok: true, sentence: "Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. Nothing else about them is left." });
+  const rec = out.record || {};
+  res.json({ ok: true, record: rec.number || null,
+    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. Nothing else about them is left.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
 }));
 }
 

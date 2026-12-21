@@ -45,8 +45,10 @@ const DONOR_PII_NULL = ["email", "email2", "phone", "mobile", "address", "addres
   "express_pm_id", "express_pm_brand", "express_pm_last4", "express_pm_saved_at"];
 
 // Rows that are about the person and nothing else: removed.
-const DELETE_BY_DONOR = ["interactions", "threads", "thank_you_drafts", "milestone_drafts", "agent_drafts", "note_reminders",
-  "moves", "custom_field_values", "donor_materials", "campaign_recipients", "email_marketing_activity", "tasks",
+// ERASE-3: tasks go before threads. A Thread step's delete takes its mirrored task with it (trg_thread_task_sync), and the
+// erasure record counts the tasks by what this delete took, so the same rows go and all of them are counted.
+const DELETE_BY_DONOR = ["interactions", "tasks", "threads", "thank_you_drafts", "milestone_drafts", "agent_drafts", "note_reminders",
+  "moves", "custom_field_values", "donor_materials", "campaign_recipients", "email_marketing_activity",
   "tribute_notices", "opportunities", "planned_gifts", "portfolio_members", "care_plans", "donor_designations", "cultivation_plans", "reconnect_sends",
   "sequence_enrollments", "sequence_sends", "gift_duplicate_questions", "import_merges", "donor_account_links",
   "portal_audit_log",
@@ -93,7 +95,9 @@ async function exportPerson(orgId, donorId) {
   return out;
 }
 
-async function erasePerson(orgId, donorId, who) {
+// ERASE-3: `opts.asked` is who asked and how (a key of server/erasure/records.js ASKED); `who.role` the eraser's role.
+async function erasePerson(orgId, donorId, who, opts = {}) {
+  const RECORDS = require("../erasure/records");
   const ERASE = require("../erasure/storedAnswers");   // FIX-62
   const forgetInsights = async step => {
     await step(`DELETE FROM stored_insights WHERE org_id=$1`, [orgId]);
@@ -113,6 +117,7 @@ async function erasePerson(orgId, donorId, who) {
     const { rows: [d] } = await client.query(`SELECT id, email, email2, name, household_id FROM donors WHERE id=$1 AND org_id=$2 FOR UPDATE`, [donorId, orgId]);
     if (!d) return null;
     const emails = [d.email, d.email2].filter(Boolean).map(e => String(e).toLowerCase());
+    const before = await RECORDS.take(client, orgId, donorId);   // ERASE-3: what is about to go, counted before it does
 
     // The money record: kept, with every copy of the name taken out.
     await step(`UPDATE gifts SET notes=NULL, tribute_name=NULL, quid_pro_quo_desc=NULL, custom_fields='{}'::jsonb, cheque_asset_id=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
@@ -131,7 +136,8 @@ async function erasePerson(orgId, donorId, who) {
     await step(`UPDATE volunteer_shifts SET note=NULL WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
 
     // Everything that is only about them: gone.
-    for (const t of DELETE_BY_DONOR) await step(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
+    const gone = {};   // ERASE-3: what each delete took, for the record
+    for (const t of DELETE_BY_DONOR) gone[t] = (await step(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId])).rowCount || 0;
     await step(`DELETE FROM donor_relationships WHERE org_id=$1 AND (donor_id_a=$2 OR donor_id_b=$2)`, [orgId, donorId]);
     // FIX-65 item 1: their name, typed into somebody else's task, Thread step or activity line, and into the audit log
     // (through a redacted copy: the log itself is append-only), reads "an erased person". Done while the name is known.
@@ -180,7 +186,9 @@ async function erasePerson(orgId, donorId, who) {
     // INSIGHTS-2: the org's stored Insights carry names too; the worker rebuilds them.
     await forgetInsights(step);
     await ERASE.noteErase(client, orgId);   // FIX-62: an answer being worked out now is not stored after this
-    return { erased: true, rowsTouched: n };
+    // ERASE-3: the one permanent record of it, in the same transaction: numbers, days and the staff member, never the person.
+    const record = await RECORDS.write(client, orgId, donorId, { who, asked: opts.asked, before: RECORDS.counts(before, gone) });
+    return { erased: true, rowsTouched: n, record };
   });
   if (out) await ERASE.sweep(withTransaction, orgId, forgetInsights);
   return out;

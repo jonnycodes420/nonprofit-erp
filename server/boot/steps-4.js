@@ -987,7 +987,7 @@ require("../../routes/agent").mount({
 require("../shared/clientSafe").configure({ query, run, uuid, aiGate, anthropicFor, recordAiFallback });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 796
-require("../../routes/clientSafe").mount({ query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, checkWriteAccess, actor, uuid, aiGate });
+require("../../routes/clientSafe").mount({ query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, checkWriteAccess, actor, uuid, aiGate, resolveOrgBrandTheme, resolvePdfLogo });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 797
 require("../../routes/supportAccess").mount({ query, run, wrap, requireAuth, requireAdmin, requireSuperAdmin, uuid });   // FIX-57

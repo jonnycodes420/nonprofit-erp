@@ -681,6 +681,12 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - The org's whole-data exports (`/org/export`, the zip) keep the erased record, because it is what holds
   those gifts. No screen counts it.
 
+- **Every erasure leaves one record (ERASE-3).** `erasePerson` writes an `erasure_records` row in its own transaction
+  (`server/erasure/records.js`): number, day, who erased and their role, who asked (one of `ASKED`, never typed words), the
+  gifts kept by `allGifts.erasedOf`, and the counts its own deletes took. No name, email, address or typed words; append-only
+  by trigger. Privacy, Trash and Atlas read `records.line`/`list`/`one`; a new table an erasure deletes from that a person
+  would call "removed" gets its count in `records.counts`. Steward never sends the certificate.
+
 ## INTEGRITY-1 · Everyone, one owner, one email (2026-11-07)
 
 - **Everyone** is `shared/numbers/everyone.js` `EVERYONE(d)`: not trashed, not erased, not archived. Never a user's

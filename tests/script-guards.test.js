@@ -86,6 +86,10 @@ const GUARDED_WRITERS = [
   // (org ids, row ids and counts only). Dry run by default (READ ONLY); --apply rewrites them and gives audit rows a
   // redacted copy through writerDbUrl, by system:fix-65. Jonathan runs it on prod; never at deploy.
   "fix65-erased-names",
+  // ERASE-3: one "Recorded after the fact" erasure record per older erasure (org ids, record numbers and counts only, never a
+  // name). Dry run by default (READ ONLY); --apply writes them through writerDbUrl, by system:erase-3. Skips org_creo and
+  // the demo. Jonathan runs it on staging then prod; never at deploy.
+  "erase3-backfill",
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",

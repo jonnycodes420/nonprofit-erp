@@ -2,7 +2,7 @@
 import { Modal, T, fmtFull } from "../shared";
 import { linkedPeople } from "../../lib/linkedPeople";
 
-function ProfileDialogs({relationships=[],createHousehold,donor,eraseBusy,eraseMsg,eraseOpen,erasePerson,eraseWord,hhModalOpen,hhPeople,hhPick,hhSearch,isAdmin,setEraseOpen,setEraseWord,setHhModalOpen,setHhPick,setHhSearch}){
+function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEraseAsked,eraseChoices,eraseBusy,eraseMsg,eraseOpen,erasePerson,eraseWord,hhModalOpen,hhPeople,hhPick,hhSearch,isAdmin,setEraseOpen,setEraseWord,setHhModalOpen,setHhPick,setHhSearch}){
   // STALE-2: person-to-person links only (a "works at" organization is not household).
   const hhLinked=linkedPeople({relationships,donorId:donor.id}).filter(x=>x.rel&&!x.rel.side&&!x.rel.relatedDonorDeceased);
   const hhLinkedIds=new Set(hhLinked.map(x=>x.id));
@@ -54,11 +54,20 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseBusy,eraseM
             {isAdmin&&eraseOpen&&(<Modal onClose={()=>setEraseOpen(false)} width={520} title="Erase this person">
               <div data-testid="dp-erase-confirm" style={{fontSize:13.5,color:T.ink,lineHeight:1.55}}>
                 <strong>Erase {donor.name}?</strong> Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good. Their gifts stay as anonymous gifts, so your books, the receipts already issued and every total still match to the cent. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. This cannot be undone.
+                {/* ERASE-3: who asked goes on the erasure's permanent record, which never holds their name. */}
+                <label style={{display:"flex",flexDirection:"column",gap:4,marginTop:10,fontWeight:700,fontSize:12.5}}>Who asked for this?
+                  <select data-testid="dp-erase-asked" value={eraseAsked} onChange={e=>setEraseAsked(e.target.value)} aria-label="Who asked for this"
+                    style={{border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",fontSize:13,fontFamily:"inherit",fontWeight:400,maxWidth:360}}>
+                    <option value="">Pick one…</option>
+                    {(eraseChoices||[]).map(c=><option key={c.key} value={c.key}>{c.words}</option>)}
+                  </select>
+                  <span style={{fontWeight:400,color:T.ink3}}>The erasure gets a record in Settings, Privacy, with a certificate you can send them. It keeps who asked and the counts, never their name.</span>
+                </label>
                 <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap",alignItems:"center"}}>
                   <input value={eraseWord} onChange={e=>setEraseWord(e.target.value)} placeholder="Type ERASE" aria-label="Type ERASE to confirm"
                     style={{border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",fontSize:13,fontFamily:"inherit",width:140}}/>
-                  <button type="button" data-commit disabled={eraseWord!=="ERASE"||eraseBusy} onClick={erasePerson}
-                    style={{background:eraseWord==="ERASE"?T.terracotta:T.bg3,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:eraseWord==="ERASE"?"pointer":"not-allowed"}}>{eraseBusy?"Erasing…":"Erase for good"}</button>
+                  <button type="button" data-commit disabled={eraseWord!=="ERASE"||!eraseAsked||eraseBusy} onClick={erasePerson}
+                    style={{background:eraseWord==="ERASE"&&eraseAsked?T.terracotta:T.bg3,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:eraseWord==="ERASE"&&eraseAsked?"pointer":"not-allowed"}}>{eraseBusy?"Erasing…":"Erase for good"}</button>
                   <button onClick={()=>setEraseOpen(false)} style={{background:"none",border:"none",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
                 </div>
                 {eraseMsg&&<div role="status" style={{marginTop:8}}>{eraseMsg}</div>}

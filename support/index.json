@@ -1,7 +1,7 @@
 {
  "about": "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.",
  "counts": {
-  "help": 209,
+  "help": 210,
   "helpdoc": 130,
   "faq": 16,
   "feature": 40,
@@ -2049,7 +2049,7 @@
    "link": "/help/export-or-erase-a-donor",
    "route": null,
    "screen": null,
-   "text": "1. Open the person's record. You need to be an admin.\n2. Click \"More ▾\", then \"Erase this person\".\n3. Read what will happen.\n4. Type ERASE in capitals in the box.\n5. Click \"Erase for good\", or \"Cancel\"."
+   "text": "1. Open the person's record. You need to be an admin.\n2. Click \"More ▾\", then \"Erase this person\".\n3. Read what will happen.\n4. Under \"Who asked for this?\", pick who asked and how: the person by email, phone, letter or in person, a family member, or someone acting for them.\n5. Type ERASE in capitals in the box.\n6. Click \"Erase for good\", or \"Cancel\"."
   },
   {
    "id": "help:export-or-erase-a-donor:4",
@@ -2060,6 +2060,16 @@
    "route": null,
    "screen": null,
    "text": "Removed for good: their name, contact details, notes, tags, photo, custom fields, and every logged email, meeting and conversation, along with their tasks, drafts and journey steps. Their name is scrubbed from gift notes and from receipts already made.\nKept: their gifts, as anonymous gifts, on the books and on Finance's named erased line, but in no total. Lists, counts and Atlas leave the person out. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. The audit log notes that an erasure happened, not what was erased.\nThis cannot be undone. Export first if the person asked for a copy."
+  },
+  {
+   "id": "help:export-or-erase-a-donor:5",
+   "source": "help",
+   "title": "Export or erase a donor",
+   "heading": "The record and the certificate",
+   "link": "/help/export-or-erase-a-donor",
+   "route": null,
+   "screen": null,
+   "text": "Every erasure writes one permanent record, numbered like ER-2026-0001. It keeps the day, who erased (their name and role), who asked, how many gifts were kept as anonymous and their total, and how many notes, logged emails, tasks, drafts, files and tags went, and which mailings and journeys they were taken out of. It never keeps the person's name, email, address or anything typed about them, and nobody can change or delete it.\nSettings, Privacy lists every record under \"Erased at a person's request\", with one line on top: how many people have been erased and the money they gave, which is the same figure as Finance's erased line. Trash shows the same line. Erasures from before records were kept are listed as \"Recorded after the fact\".\nClick \"Download certificate\" for a one-page PDF to send the person: your organization's legal name, the record number and date, what was removed and what was kept, and who did it. \"Copy as text\" copies the same words for your own email. Steward never sends the certificate: you do.\nAtlas answers \"How many people have we erased?\" and \"Show me the erasure for ER-2026-0001\" from the same records."
   },
   {
    "id": "help:public-pages:0",

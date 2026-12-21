@@ -64,6 +64,11 @@ const FAKE = {
   "/org/wealth-scores": { team: false, maySee: true },   // WEALTH-1
   "/org/viewer-exports": { on: true, label: "Viewers can export", description: "People with view-only access can download the lists and reports they can see." },
   "/settings/inbound-email": { address: "log-wrenfield@log.stewardapp.dev", unmatched: [] },
+  // ERASE-3: Privacy's "Erased at a person's request" (settings/ErasedRecords; Trash reads the same line)
+  "/privacy/erasures": { line: { people: 1, lead: "1 person erased.", money: true, amount: 75, cents: 7500, rest: "they gave stays on file with no name, on Finance's erased line and in no total.", records: 1, unrecorded: 0 },
+    rows: [{ id: "er_fake", number: "ER-2026-0001", day: "2026-12-20", dayWords: "December 20, 2026", erasedBy: "Allie Test", erasedByRole: "Admin", askedWords: "The person, by email", cents: 7500, gifts: 1,
+      kept: "Kept: 1 gift ($75.00) as an anonymous gift, for the organization's financial records.", removed: "Removed: 1 task.", takenOut: "", afterTheFact: false }],
+    neverSent: "Steward never sends this certificate. Download it, or copy the text into your own email, and send it yourself.", asked: [] },
   // INTEGRITY-2: the Trash list (settings/TrashList, inside EmptyTrash)
   "/trash/people": { total: 1, inTrash: 1, limit: 50, offset: 0, keepDays: 30, sentence: "1 person is in the trash.",
     people: [{ id: "d_fake", name: "Fiona Faketon", email: null, gifts: 2, deletedAt: "2026-11-08T12:00:00Z", leavesOn: "2026-12-09T00:00:00Z", deletedBy: "Allie Test", why: "Import undo of fixture.csv, 8 Nov" }] },
