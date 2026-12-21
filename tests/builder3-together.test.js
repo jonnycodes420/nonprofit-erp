@@ -49,8 +49,9 @@ async function wipe(org) {
 }
 async function fixture(org, slug, name, people) {
   await wipe(org);
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,onboarded_at,subscription_status,plan,timezone,mission,emails_enabled,staff_mail_enabled)
-           VALUES ($1,$2,$3,1,NOW(),'active','team','America/New_York','A community garden and food pantry.',false,false)`, [org, name, slug]);
+  // FIX-75 item 3: an email's signature is the Brand kit's signer; a set-up org has one.
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,onboarded_at,subscription_status,plan,timezone,mission,emails_enabled,staff_mail_enabled,receipt_signature_name)
+           VALUES ($1,$2,$3,1,NOW(),'active','team','America/New_York','A community garden and food pantry.',false,false,'Wren Talbot')`, [org, name, slug]);
   const out = {};
   for (const [k, full, role] of people) {
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`,

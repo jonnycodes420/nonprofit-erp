@@ -54,7 +54,9 @@ async function askBeforeGift(query, { orgId, donorId = null, cents, date = null,
   }
   if (exact && !answers.secondGift && donorId && /^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) {
     const q = await F.askExactCopy(query, { orgId, donorId, cents: c, date: String(date).slice(0, 10), method, userId });
-    if (q) return q;
+    // The copy it found may be this very press, written by a twin request since the replay check above: then it is a replay.
+    if (q && !(await isReplay(query, orgId, replayKey))) return q;
+    if (q) return null;
   }
   if (far && !answers.confirmFarOutside) {
     const q = await O.askFor(query, { orgId, donorId: donorId || null, cents: c });

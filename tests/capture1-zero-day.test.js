@@ -381,7 +381,10 @@ async function reset() {
   // 48 every run. Without them two gifts at once lost one from the stored total.
   // SAFE-7 (13 Dec): 48 -> 49. The erased-person check (middleware/erasedGuard.js) reads the person the confirm
   // names once, by id, before any write: one indexed statement, the cost of refusing a write to an erased record.
-  ok(`§9 the answer waits on the gift, its draft and the card only: at most 49 statements (${n9})`, n9 <= 49, n9);
+  // FIX-75 (21 Dec): 49 -> 50. The exact-copy question (server/donors/giftOnFile.js askExactCopy) reads the person's and
+  // their same-name records' gifts of that amount, day and method once before the write: one statement, the cost of
+  // refusing a hand copy of a gift already on file.
+  ok(`§9 the answer waits on the gift, its draft and the card only: at most 50 statements (${n9})`, n9 <= 50, n9);
   await api("GET", `/capture/${oc.id}/settled`, tok);
   // SIGNAL-1: the group's starting line comes from the after-change step on the
   // queue, and the confirm was a raw fetch, so drain the queue before reading it.

@@ -353,7 +353,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   await noReload("§5a", async () => {
     await page.locator('[data-testid="fr-pledges"]').waitFor({ timeout: 20000 });
     const fr0 = await text('[data-testid="fr-pledges"]');
-    await atlasDid(() => api("POST", `/donors/${P("pia")}/gifts`, tok, { amount: "300", date: today, type: "cash", pledgeId: PL }));
+    await atlasDid(() => api("POST", `/donors/${P("pia")}/gifts`, tok, { amount: "300", date: today, type: "cash", pledgeId: PL, secondGift: true }));   // FIX-75: a second $300 payment today
     const first = t => Number(((String(t).match(/\$[\d,]+/) || ["0"])[0]).replace(/[^0-9]/g, ""));
     const want = first(fr0) - 300;
     const fm = await until(([w]) => Number((((document.querySelector('[data-testid="fr-pledges"]') || {}).textContent || "").match(/\$[\d,]+/) || ["0"])[0].replace(/[^0-9]/g, "")) === w, [want]);
@@ -364,7 +364,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
     await page.locator('[data-testid="home-moves"]').first().waitFor({ timeout: 20000 });
     await page.waitForTimeout(800);
     const home0 = await text('[data-testid="home-moves"]');
-    await atlasDid(() => api("POST", `/donors/${P("pia")}/gifts`, tok, { amount: "300", date: today, type: "cash", pledgeId: PL }));
+    await atlasDid(() => api("POST", `/donors/${P("pia")}/gifts`, tok, { amount: "300", date: today, type: "cash", pledgeId: PL, secondGift: true }));   // FIX-75: a second $300 payment today
     await drainQueue(q).catch(() => {});
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("steward:told", { detail: { memoId: "stale1" } })));
     const hm = await until(([b]) => { const el = document.querySelector('[data-testid="home-moves"]'); return el && el.textContent.replace(/\s+/g, " ").trim() !== b; }, [home0]);

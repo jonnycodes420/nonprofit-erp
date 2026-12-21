@@ -16,7 +16,7 @@ run(async () => {
   const day = dayOffset(-1);
   await give(tok, co, { amount: 25, date: day, payment_method: "Check" });
   const n = async () => Number((await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, co]))[0].n);
-  const words = /^A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?$/;
+  const words = /^(A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?|Same gift\? (You|[A-Z][\w ]+) recorded \$25( by check)?( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}\.)$/;
   const touch = await api("POST", `/donors/${co}/conversations`, tok, { touch: "gift", line: "Same check again.", date: day,
     gift: { amount: "25", paymentMethod: "Check" }, nextStep: { skipped: true } });
   ok("Log a touch with the same $25 Check asks \"A $25 gift … already exists. Same gift?\" and writes nothing",
@@ -38,5 +38,5 @@ run(async () => {
   const sheet = line ? ((await api("POST", `/atlas/actions/${line.id}/yes`, tok, {})).body || {}).sheet : null;
   const yes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
   ok("Atlas's Record this gift? with the same $25 asks \"A $25 gift … already exists. Same gift?\" and writes nothing",
-    !!line && yes.status === 409 && /^A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?$/.test(yes.body.sentence || "") && (await nR()) === 1, { line: !!line, sheet, status: yes.status, body: yes.body });
+    !!line && yes.status === 409 && /^(A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?|Same gift\? (You|[A-Z][\w ]+) recorded \$25( by check)?( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}\.)$/.test(yes.body.sentence || "") && (await nR()) === 1, { line: !!line, sheet, status: yes.status, body: yes.body });
 });
