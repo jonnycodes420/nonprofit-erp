@@ -72,7 +72,7 @@ async function refresh(orgId, eventId, who, { make = true } = {}) {
   const BKit = await import("../../shared/brandKit.js");
   const GR = await import("../../shared/greeting.js");
   const [u] = who && who.id ? await query(`SELECT ${BKit.SIGN_COLUMNS} FROM users WHERE id=? AND org_id=?`, [who.id, orgId]) : [];
-  const signature = BKit.personSignature(u) || (u && u.name) || (who && who.name) || "";   // FIX-57: her own block first
+  const signature = await require("../core/signedBy").signatureText(query, orgId);   // FIX-75 item 3: the Brand kit's signer, never the account's name
   if (make) {
     for (const m of missed) {
       if (!m.email) continue;

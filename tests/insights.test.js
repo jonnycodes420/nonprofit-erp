@@ -326,7 +326,10 @@ async function main() {
       const g1 = await rowP();
       ok(`§4 …the gift stays, at the rest (${Y} cents), and carries the value received`, !!g1 && cents(g1.amount) === Y && cents(g1.quid_pro_quo_value) === X && cents(g1.deductible_amount) === Y, g1 && [g1.amount, g1.quid_pro_quo_value, g1.deductible_amount]);
       ok(`§4 …the donor's giving total drops by exactly the value received (${X} cents)`, Math.round((p0.life - (await lifeP())) * 100) === X, [p0.life, await lifeP()]);
-      ok("§4 …Reports' giving drops by exactly the value received", p0.reports - (await reportsOf()) === X, [p0.reports, await reportsOf()]);
+      // The report reads its cache, refreshed just after the write: read until it moves (up to 5 s), then compare once.
+      let rep1 = await reportsOf();
+      for (let i = 0; i < 20 && rep1 === p0.reports; i++) { await new Promise(r => setTimeout(r, 250)); rep1 = await reportsOf(); }
+      ok("§4 …Reports' giving drops by exactly the value received", p0.reports - rep1 === X, [p0.reports, rep1]);
       ok("§4 …the Board's giving this year drops by exactly the value received", p0.board - (await boardOf()).cents === (inFy(pt) ? X : 0), [p0.board, (await boardOf()).cents, inFy(pt)]);
       const [ln] = await q(`SELECT t.amount, t.date, t.donor_id, t.type, t.source, t.gift_id, t.description, t.created_by FROM fin_transactions t WHERE t.id=$1`, [pr.body.finId || ""]);
       ok("§4 …Finance gains exactly that revenue: one income line for the value received, same date and person",

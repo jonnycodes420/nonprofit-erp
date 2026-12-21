@@ -881,8 +881,13 @@ async function reconcileStripeVsGifts() {
         // own payment_intent.succeeded (so there was nothing to reverse when it
         // fired), or the event type isn't subscribed. Surface it; a refunded
         // donation still sitting as a live gift is real divergence.
+        // FIX-75 item 4 (staging /health: orphanGifts 3, then 8): every one was a Stripe test gift the walker refunded
+        // through Steward's own Refund. Stripe refunded the card and the gift carries its negative refund row
+        // (MONEY-4: a refund is its own row, linked by refund_of), so it nets to nothing. The guard predated refund rows
+        // and counted the original row as a live gift. A gift its refund rows net to zero or below is reversed.
         if (piId) {
-          const staleGift = await query("SELECT id FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2", [org.id, piId]);
+          const staleGift = await query(`SELECT g.id FROM gifts g WHERE g.org_id=$1 AND g.stripe_payment_id=$2 AND g.refund_of IS NULL
+                                            AND ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} > 0`, [org.id, piId]);
           if (staleGift.length) {
             orphans++;
             divergences.push({ kind: "refunded_charge_with_live_gift", chargeId: ch.id, paymentIntent: piId,

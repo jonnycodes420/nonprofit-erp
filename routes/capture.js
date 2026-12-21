@@ -272,7 +272,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
     const writesGift = kind !== "pledge" && kind !== "matching_gift";
     const answers = GA.answersOf(b);
     if (writesGift) {
-      const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { onFile: false } });
+      const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { onFile: false, exact: false } });
       if (ask) { await release(); return res.status(409).json(ask); }
     }
     if (!donorId && b.newPerson) {   // HONEST-16 item 2: somebody of that name or email is shown before a second record is made

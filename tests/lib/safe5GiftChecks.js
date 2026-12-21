@@ -100,9 +100,10 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   const d2 = await form("s5-dup-2");
   const mine = () => count(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, dup]);
   const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(today.slice(5, 7)) - 1];
-  const words = `dated ${mon} ${Number(today.slice(8, 10))}, already exists. Same gift?`;   // FIX-73 item 4: the question names the source
+  // FIX-75 item 2: the exact copy (same amount, day and method) is asked in the brief's words.
+  const words = `Same gift? You recorded $25 on ${mon} ${Number(today.slice(8, 10))}.`;
   ok("§S5.2 the first $25 is recorded; a replay of the same press returns it and asks nothing", d1.status === 201 && d1again.status === 200 && d1again.body.duplicate === true, [d1.status, d1again.status]);
-  ok(`§S5.2 the second identical $25 asks "${words}" and writes nothing`, d2.status === 409 && d2.body.code === "already_on_file" && /^A \$25 gift .*entered by hand, /.test(d2.body.sentence) && d2.body.sentence.endsWith(words) && (await mine()) === 1, { status: d2.status, body: d2.body, n: await mine() });
+  ok(`§S5.2 the second identical $25 asks "${words}" and writes nothing`, d2.status === 409 && d2.body.code === "already_on_file" && d2.body.same === "exact" && d2.body.sentence === words && (await mine()) === 1, { status: d2.status, body: d2.body, n: await mine() });
   const d3 = await form("s5-dup-2", { confirmOnFile: true });
   ok("§S5.2 …\"Record it anyway\" records it", d3.status === 201 && (await mine()) === 2, { status: d3.status, n: await mine() });
   // FIX-73 item 4 (fleet W68, W198): a hand-typed copy within 7 days asks whatever the source, and names it. Red on main:
@@ -115,8 +116,10 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   await gift(near, "35", five, { payment_method: "Check" }); await gift(near, "45", nine, { payment_method: "Check" });
   const h1 = await ask("35", today, "f73-3"), far = await ask("45", today, "f73-4");
   ok("§FIX-73 … so does one entered by hand five days before; nine days before does not", h1.status === 409 && /entered by hand, dated /.test(h1.body.sentence || "") && far.status === 201, [h1.status, h1.body, far.status, far.body]);
+  // FIX-75 item 2: the server refuses a silent second copy from any caller; "It's a second gift" (secondGift) writes it.
   const d4 = await gift(dup, "25", today, { idempotencyKey: "s5-dup-api" });
-  ok("§S5.2 an API caller that does not ask is unchanged", d4.status === 201 && (await mine()) === 3, d4.status);
+  const d5 = await gift(dup, "25", today, { idempotencyKey: "s5-dup-api", secondGift: true });
+  ok("§S5.2 an API caller that does not ask is asked about an exact copy too, and writes it with secondGift", d4.status === 409 && d4.body.same === "exact" && d5.status === 201 && (await mine()) === 3, [d4.status, d5.status]);
 
   await surfaces(ORG, { step: "§S5 after every gift path", token: tok });
 }

@@ -294,7 +294,7 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
   const T100 = require("../server/majorGifts/top100Atlas"), t100 = T100.readInCode(text);
   // POLISH-15 (W-1127-Settings-03): off, any question that names the Top 100 is told so, and where to turn it on.
   const t100Named = T100.namesTop100(text) || !!(t100 && t100.how === "plan" && /^(#|number\b)/i.test(t100.target));   // "#4" is a Top 100 rank
-  const t100On = (t100 || t100Named) ? await require("../server/majorGifts/top100Switch").top100On(query, orgId) : false;
+  const t100On = (t100 || t100Named) ? await T100.top100On(query, orgId) : false;
   if (t100 && t100On) return { ai: gate.ok ? "on" : "off", steps: [t100], code: true };
   if (!t100On && t100Named) return { ai: gate.ok ? "on" : "off", steps: [T100.offStep(text)], code: true };
   // ATLAS-5: a known shape skips the model's read (each clause read in code, all of them known).
@@ -1008,23 +1008,25 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-7: a group ask ("every donor who gave over 1000 … in my top 100 … a journey") is read in code, never as one person.
   // ACCESS-4: a question about a page the asker can't open (billing, the Major Gifts page) is refused in one sentence.
   const pageNo = require("../server/auth/roleRules").atlasRefusal(text, req.user);
-  const inCtx = !erasedLine && !pageNo && ic && ic.steps ? ic.steps : null;
-  const group = erasedLine || pageNo || inCtx ? null : await GA.read(text);
+  // FIX-75 item 6: with the Top 100 off, a ranked list of donors (any size) is said to be off, before any model looks.
+  const t100Off = erasedLine || pageNo ? null : await require("../server/majorGifts/top100Atlas").offFor(text, { query, orgId });
+  const inCtx = !erasedLine && !pageNo && !t100Off && ic && ic.steps ? ic.steps : null;
+  const group = erasedLine || pageNo || t100Off || inCtx ? null : await GA.read(text);
   // FLOWS-13 item 6 (W-1114-Atlas-23): what code answers for certain is known before any model is
   // asked. ATLAS-6's shapes (a setting, a thing not kept, a forecast, an amount) and a question that
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
-  const other = erasedLine || pageNo || inCtx || group ? null : await require("../server/atlas/groundTruth").readAll(asked, { query, orgId, orgName: (org || {}).name }) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
+  const other = erasedLine || pageNo || t100Off || inCtx || group ? null : await require("../server/atlas/groundTruth").readAll(asked, { query, orgId, orgName: (org || {}).name }) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
-  const looked = erasedLine || pageNo || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
+  const looked = erasedLine || pageNo || t100Off || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);
   if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
   if (req.atlasBudget) req.atlasCtx.gate = BD.gateFor(req);   // FIX-63: the day's AI budget is spent, so no model is asked
   // FIX-61 item 4: the model could not be reached, so Atlas says that and names the page, and no older reader guesses.
   req.atlasUnsure = !!(looked && looked.unsure);
   const missed = looked && looked.failed ? { kind: "cant_know", ...CL.couldntLook(text, { all: await all.catch(() => []), onPage: onPage || talkedAbout, late: req.atlasLate }), words: text } : null;
-  const early = missed ? [missed] : erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
+  const early = missed ? [missed] : erasedLine ? [{ kind: "cant_know", line: erasedLine, words: text }] : pageNo ? [{ kind: "cant_know", line: pageNo, words: text }] : t100Off ? [t100Off] : fp && fp.ask ? [{ kind: "cant_know", line: fp.ask, words: text }] : inCtx ? inCtx : group ? null : other ? [other] : (RS.read(text, prior) || await CA.read(text, { query, orgId }) || await CA.read(GQ.followUp(text, prior) || "", { query, orgId })
     || await CA.readBrief(text, { query, orgId, all: await all.catch(() => []) })   // ATLAS-23 item 2: a briefing on a campaign or fund
     || (SN.read(text) ? [SN.read(text)] : null) || BA.read(text, await all.catch(() => [])) || require("../server/atlas/bareName").read(text, await all.catch(() => []))   // ATLAS-23 item 4: a name alone
     || await answeredInCode(orgId, text, { today, all }));

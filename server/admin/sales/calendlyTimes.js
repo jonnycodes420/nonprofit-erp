@@ -24,6 +24,7 @@
 //     read is logged with its status.
 // Jonathan's Calendly settings are only read, never changed.
 "use strict";
+const NO_CALLS_READY = import("../../../shared/noCallDays.js");   // FIX-75 item 5: the one list of days with no calls (an ES module)
 
 const TZ = "America/New_York";
 const API = () => (process.env.CALENDLY_API_BASE || "https://api.calendly.com").replace(/\/+$/, "");
@@ -127,15 +128,17 @@ async function times(now = new Date(), { page = 0 } = {}) {
   // ran without CALENDLY_API_TOKEN on 30 Nov; docs/needs-jonathan/HONEST-5.md has the line to add it.
   if (!TOKEN()) return { source: "unavailable", reason: "no_token", retry: false, link: BOOKING_URL,
     words: require("../../shared/stagingEnv").isStaging() ? "Times aren't connected on staging." : "Times aren't connected yet." };
+  const NO_CALLS = await NO_CALLS_READY;
   const p = Math.max(0, Math.min(MAX_PAGES - 1, Number(page) || 0));
   const days = nextWeekdays(now, PAGE_DAYS, p * PAGE_DAYS);
   const mondays = [...new Set(days.map(mondayOf))];
   try {
     const found = (await Promise.all(mondays.map(m => week(m, now)))).flat();
     const byDay = new Map(days.map(d => [d, []]));
-    for (const s of found) if (byDay.has(s.date) && Date.parse(s.start) > now.getTime()) byDay.get(s.date).push(s);
+    // FIX-75 item 5: a day on the no-call list (a federal holiday, or blocked) is listed with no times, every week shown.
+    for (const s of found) if (byDay.has(s.date) && Date.parse(s.start) > now.getTime() && !NO_CALLS.isNoCallDay(s.date)) byDay.get(s.date).push(s);
     return { source: "calendly", tz: TZ, tzWords: "All times Eastern · Google Meet", page: p, more: p < MAX_PAGES - 1,
-      days: days.map(d => ({ date: d, ...dayLabel(d), slots: byDay.get(d).map(({ date, ...x }) => x) })) };
+      days: days.map(d => ({ date: d, ...dayLabel(d), slots: byDay.get(d).map(({ date, ...x }) => x), ...(NO_CALLS.noCallReason(d) ? { closed: NO_CALLS.noCallReason(d) } : {}) })) };
   } catch (e) {
     return { source: "unavailable", reason: "unavailable", status: e.status || null, retry: true, words: "Times didn't load.", link: BOOKING_URL };
   }
@@ -155,10 +158,11 @@ function startWarm() {
 // for that time, prefilled> } for her last click, or { error }.
 async function book({ start, name, email }, now = new Date()) {
   if (!TOKEN()) return { error: "no_times" };
+  const NO_CALLS = await NO_CALLS_READY;
   const day = /^\d{4}-\d{2}-\d{2}T/.test(String(start)) ? eastern(start).date : null;
   let found = [];
   try { found = day ? await week(mondayOf(day), now) : []; } catch { return { error: "no_times" }; }
-  const slot = found.find(s => s.start === start && Date.parse(s.start) > now.getTime());
+  const slot = found.find(s => s.start === start && Date.parse(s.start) > now.getTime() && !NO_CALLS.isNoCallDay(s.date));
   if (!slot) return { error: "taken", message: "That time was just taken. Pick another one." };
   const open = (() => { const u = new URL(slot.url); u.searchParams.set("name", name); u.searchParams.set("email", email); return u.toString(); })();
   if (process.env.CALENDLY_DIRECT_BOOK !== "1") return { open };

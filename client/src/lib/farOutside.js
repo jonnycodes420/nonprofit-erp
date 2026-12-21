@@ -14,6 +14,8 @@ export async function askFarOutside(askConfirm, e) {
 export const isOnFile = e => !!e && (e.code === "already_on_file" || (e.body && e.body.code === "already_on_file"));
 export async function askOnFile(askConfirm, e) {
   const q = (e && e.body) || e || {};
+  // FIX-75 item 2: the exact copy (same amount, day and method): "Same gift? You recorded $100 by check on Dec 17."
+  if (q.same === "exact") return (await askConfirm({ title: "Same gift?", body: q.sentence, yes: (q.answers && q.answers.yes) || "It's a second gift", no: (q.answers && q.answers.no) || "Don't add it" })) === true;
   // CONNECT-5 item 5, FIX-73: "Open that gift" leaves the form and shows it.
   if (q.giftId && q.donorId) {
     const said = await askConfirm({ title: "Is this the same gift?", body: q.sentence, yes: "Save anyway", no: "Cancel", alt: "Open that gift" });
@@ -43,7 +45,7 @@ export async function sendAsking(send, askConfirm, answers = {}) {
         if (Array.isArray(lines)) a.confirmFarOutsideLines = lines;   // the deposit sheet names its lines
         continue;
       }
-      if (isOnFile(e) && !a.confirmOnFile) { if (!(await askOnFile(askConfirm, e))) return null; a.confirmOnFile = true; continue; }
+      if (isOnFile(e) && !(a.confirmOnFile && a.secondGift)) { if (!(await askOnFile(askConfirm, e))) return null; a.confirmOnFile = true; a.secondGift = true; continue; }
       if (isPersonOnFile(e) && !a.confirmNew) { if ((await askPersonOnFile(askConfirm, e)) !== "add") return null; a.confirmNew = true; continue; }
       throw e;
     }
