@@ -44,25 +44,48 @@
          none). The API base rides in a data attribute; the file reads it. -->
     <!-- HARDEN-2 item 1: the payload is asked for while the page's own script downloads.
          SECURE-2: inline, allowed by its sha256 in vercel.json's script-src (a file cost a
-         round trip, about 350 ms on a phone). Change a byte and the hash must change with it. -->
-    <script data-api="%VITE_API_URL%">(function () {
+         round trip, about 350 ms on a phone). Change a byte and the hash must change with it.
+         FIX-74 item 4: when the payload lands, the first screen's photo is asked for at once, at the
+         address the page will draw it from (pages/looks/LookPage.jsx and P2PLook.jsx: pictureSrc at the
+         hero's width, assets through VITE_ASSET_ORIGIN when it is set), not after the page's code has run.
+         perf-giving fails if that photo is fetched twice. -->
+    <script data-api="%VITE_API_URL%" data-asset="%VITE_ASSET_ORIGIN%">(function () {
   try {
     var me = document.currentScript;
     var api = (me && me.getAttribute("data-api")) || "";
     if (!/^https?:\/\//.test(api)) api = "https://nonprofit-erp-production.up.railway.app";
-    var seg = location.pathname.replace(/\/+$/, "").split("/").slice(2);
+    var parts = location.pathname.replace(/\/+$/, "").split("/"), door = parts[1], seg = parts.slice(2);
     if (!seg[0] || seg.length > 3) return;
-    var url = api + "/org/" + seg[0] + (seg[2] ? "/giving-page/" + seg[1] + "/fundraiser/" + seg[2] + "/public"
+    var url;
+    if (door === "volunteer-page" || door === "membership-page") {
+      if (seg.length !== 2 || /[?&](look|embed)=/.test(location.search)) return;
+      url = api + "/org/" + encodeURIComponent(seg[0]) + "/" + door + "/" + encodeURIComponent(seg[1]) + "/public";
+    } else url = api + "/org/" + seg[0] + (seg[2] ? "/giving-page/" + seg[1] + "/fundraiser/" + seg[2] + "/public"
       : seg[1] ? "/giving-page/" + seg[1] + "/public"
       : "/public" + (/[?&](memberships(=|&|$)|membership=)/.test(location.search) ? "?memberships=1" : ""));
     var m = /(?:^|; )steward_give_ab=([ab])(?:;|$)/.exec(document.cookie);
-    if (m) url += (url.indexOf("?") < 0 ? "?" : "&") + "v=" + m[1];
+    if (m && door === "give") url += (url.indexOf("?") < 0 ? "?" : "&") + "v=" + m[1];
     var box = window.__givePrefetch = {};
     var ask = function (u) {
       box[u] = fetch(u).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }, function () { return { ok: false, data: null }; }); });
       box[u].catch(function () {});
     };
     ask(url);
+    var asset = (me && me.getAttribute("data-asset")) || "";
+    if (!/^https?:\/\//.test(asset)) asset = "";
+    box[url].then(function (r) {
+      var g = r && r.ok && r.data && r.data.givingPage, f = r && r.data && r.data.peerFundraiser, lk = g ? g.look : r && r.ok && r.data && r.data.look;
+      if (!lk || lk.key === "classic" || !lk.tokens) return;
+      var v = f ? (f.cover || (f.imageUrl ? { url: f.imageUrl } : null) || lk.hero) : lk.hero;
+      var u = v && (typeof v === "string" ? v : (v.url || v.src));
+      u = u && String(u).trim();
+      if (!u || /^data:/.test(u)) return;
+      var w = !f && (lk.key === "morning" || lk.key === "editorial") ? 1400 : 2000;
+      if (!/^https?:\/\//.test(u)) u = (u.indexOf("/portal-assets/") === 0 ? asset : "") + u + "?w=" + w;
+      var l = document.createElement("link");
+      l.rel = "preload"; l.as = "image"; l.href = u; l.setAttribute("fetchpriority", "high"); l.setAttribute("data-hero-preload", "");
+      document.head.appendChild(l);
+    }).catch(function () {});
     if (!seg[1] && /[?&]memberships(=|&|$)/.test(location.search)) ask(api + "/org/" + seg[0] + "/memberships/public");
   } catch (e) { /* Donate.jsx asks for the payload itself */ }
 })();
@@ -72,5 +95,9 @@
   <body style="background:#0f1a12">
     <div id="root"></div>
     <script type="module" src="/src/giveMain.jsx"></script>
+    <!-- FIX-74 item 4: every public page's typefaces in one sheet, asked for now, beside the page's code, not a
+         trip after it has run (src/lib/publicFonts.js; a page drawn here adds no sheet of its own). At the foot of
+         the body, after the page's code and the payload's early ask, so neither waits on it. -->
+    <link rel="stylesheet" data-public-fonts href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display:ital@0;1&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" />
   </body>
 </html>

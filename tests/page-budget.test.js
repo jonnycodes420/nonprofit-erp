@@ -321,8 +321,9 @@ async function fixture() {
         ok("FIX-68 the giving page editor downloads no other kind of page's parts", !names.some(f => /^(VolunteerLook|MembershipLook|P2PLook|ShiftsPane|browser|DoorQr|PageHistoryPanel)-/.test(f)), names);
       }
       if (name === "Giving page") {
+        // FIX-74: the giving page is one file of its own build (give-*.js), so the page's code is found by its form, not a Donate- name.
         const crm = local.filter(f => /^(App|main|Dashboard|Donors)-/.test(path.basename(f)) || fs.readFileSync(f, "utf8").includes("Your session expired, please log in again."));
-        ok("SPLIT-6 the giving page downloads none of the CRM (App, main, api.js)", names.some(f => /^Donate-/.test(f)) && crm.length === 0, { crm: crm.map(f => path.basename(f)), names });
+        ok("SPLIT-6 the giving page downloads none of the CRM (App, main, api.js)", local.some(f => fs.readFileSync(f, "utf8").includes("give-form")) && crm.length === 0, { crm: crm.map(f => path.basename(f)), names });
       }
       await c.close();
     }

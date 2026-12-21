@@ -19,6 +19,7 @@ import { installCommitGuard } from "./lib/commitGuard";
 import { installPageReady } from "./lib/pageReady";
 import { installStagingStrip } from "./lib/stagingStrip";   // STAGE-2
 import Donate from "./pages/Donate";
+import VolunteerPage from "./pages/VolunteerPage";   // FIX-74 item 4: the volunteer and membership pages are public pages too
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 
@@ -26,7 +27,8 @@ installOrgBinding(API);
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 installCommitGuard();
 // PAGES-1: a giving page carries PERF-4's page-ready mark (lib/pageReady.js), with no beacon.
-if (/^\/give\/[^/]+\/[^/]+\/?$/.test(window.location.pathname)) installPageReady(null);
+// FIX-74: the volunteer and membership pages are served here now too, and keep their mark.
+if (/^\/(give|volunteer-page|membership-page)\/[^/]+\/[^/]+\/?$/.test(window.location.pathname)) installPageReady(null);
 
 // main.jsx's words, so a donor sees the same thing whichever entry drew the page.
 const PAL = { cream: "#f0ede6", white: "#ffffff", cardEdge: "#e0dccf", terracotta: "#b8593f", bodyMuted: "#5b6b60", emerald: "#0d5c3a" };
@@ -64,7 +66,7 @@ class Boundary extends React.Component {
   render() { return this.state.failed ? <ErrorFallback /> : this.props.children; }
 }
 
-// Anything that is not a giving page belongs to the main app.
+// Anything that is not a giving, volunteer or membership page belongs to the main app.
 function Elsewhere() { window.location.replace("/"); return null; }
 
 ReactDOM.createRoot(document.getElementById("root")).render(
@@ -75,6 +77,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path="/give/:orgSlug" element={<Donate />} />
           <Route path="/give/:orgSlug/:pageSlug" element={<Donate />} />
           <Route path="/give/:orgSlug/:pageSlug/:fundraiserSlug" element={<Donate />} />
+          <Route path="/volunteer-page/:orgSlug/:pageSlug" element={<VolunteerPage />} />
+          <Route path="/membership-page/:orgSlug/:pageSlug" element={<VolunteerPage kind="membership" />} />
           <Route path="*" element={<Elsewhere />} />
         </Routes>
       </Boundary>

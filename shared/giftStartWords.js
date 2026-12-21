@@ -42,3 +42,19 @@ export function thanksFallbackSentence({ receipts = false, stripeReceipt = false
   const line = receipts ? "A receipt will be sent to your email. " : stripeReceipt ? STRIPE_RECEIPT_SENTENCE + " " : "";
   return `${line}Thank you for your generosity, it makes a real difference.`;
 }
+
+// FIX-74 item 6 · WHAT A DONOR SEES AFTER GIVING, SAID ONCE. The thank-you's facts, in one order, for every look and
+// for a monthly gift alike (client/src/pages/GiftConfirmation.jsx draws them; nothing else does): the amount, the
+// fund, the receipt number (or the gift's own reference before a receipt is issued) and, for a monthly or yearly
+// gift, the next charge. `c` is the confirmation's answer (server/give/confirmation.js). A fact it does not know is
+// left out, never guessed.
+const LONG_DATE = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+export function giftFactRows(c) {
+  if (!c) return [];
+  const rows = [];
+  if (c.amountWords) rows.push({ key: "amount", label: "Amount", value: c.amountWords });
+  if (c.fund) rows.push({ key: "fund", label: "Fund", value: c.fund });
+  if (c.reference) rows.push({ key: "receipt", label: c.referenceKind === "receipt" ? "Receipt number" : "Your reference", value: c.reference });
+  if (c.monthly && /^\d{4}-\d{2}-\d{2}$/.test(String(c.nextCharge || ""))) rows.push({ key: "next", label: "Next charge", value: LONG_DATE.format(new Date(c.nextCharge + "T00:00:00Z")) });
+  return rows;
+}

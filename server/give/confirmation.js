@@ -25,30 +25,49 @@ const giftRef = id => "G-" + String(id || "").replace(/^g_/, "").slice(0, 8).toU
 async function confirmationOf(query, orgSlug, sessionId, stripe = null) {
   const sid = String(sessionId || "").slice(0, 200);
   if (!sid) return null;
-  const [o] = await query(`SELECT id, name, stripe_account_id FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
+  const [o] = await query(`SELECT id, name, stripe_account_id, COALESCE(timezone, 'America/New_York') AS tz FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
   if (!o) return null;
-  const [st] = await query(`SELECT id, giving_page_id, amount, email, started_at FROM gift_starts WHERE org_id = ? AND checkout_session_id = ? LIMIT 1`, [o.id, sid]);
+  const [st] = await query(`SELECT id, giving_page_id, amount, email, started_at, frequency FROM gift_starts WHERE org_id = ? AND checkout_session_id = ? LIMIT 1`, [o.id, sid]);
   if (!st) return null;
+  // FIX-74 item 6: a monthly gift's first charge can land before the checkout's own event, so it is written with no page
+  // (the subscription remembers the page only once the checkout lands; server/webhooks/stripe/checkout.js). The page
+  // matched on equality and never found it, and the donor saw no amount and no receipt number. A gift from this
+  // address with no page (or a start that knew no page) is this donor's gift too; one on this very page is taken first.
   const [g] = await query(
-    `SELECT g.id, g.amount, (SELECT r.receipt_number FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL
-                              ORDER BY r.created_at LIMIT 1) AS receipt_number
+    `SELECT g.id, g.amount, g.recurring_subscription_id,
+            (SELECT r.receipt_number FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL
+              ORDER BY r.created_at LIMIT 1) AS receipt_number,
+            g.fund_id,
+            (SELECT TO_CHAR(COALESCE((rs.current_period_end AT TIME ZONE ?)::date,
+                                     (g.date::date + CASE WHEN rs.interval = 'year' THEN INTERVAL '1 year' ELSE INTERVAL '1 month' END)::date), 'YYYY-MM-DD')
+               FROM recurring_subscriptions rs WHERE rs.id = g.recurring_subscription_id AND rs.org_id = g.org_id) AS next_charge
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND LOWER(d.email) = LOWER(?) AND g.giving_page_id IS NOT DISTINCT FROM ?
+      WHERE g.org_id = ? AND LOWER(d.email) = LOWER(?) AND (?::text IS NULL OR g.giving_page_id IS NULL OR g.giving_page_id = ?)
         AND g.stripe_payment_id IS NOT NULL AND g.created_at >= ?::timestamptz - INTERVAL '1 minute'
-      ORDER BY g.created_at ASC LIMIT 1`, [o.id, st.email, st.giving_page_id || null, st.started_at]);
+      ORDER BY (g.giving_page_id IS NOT DISTINCT FROM ?) DESC, g.created_at ASC LIMIT 1`,
+    [o.tz, o.id, st.email, st.giving_page_id || null, st.giving_page_id || null, st.started_at, st.giving_page_id || null]);
+  // The fund the gift went to, or until the gift lands the fund the page gives to (server/shared/publicFacts.js).
+  const fundId = (g && g.fund_id) || (st.giving_page_id ? ((await query(`SELECT fund_id FROM giving_pages WHERE id = ? AND org_id = ?`, [st.giving_page_id, o.id]))[0] || {}).fund_id : null);
+  const fund = await require("../shared/publicFacts").fundPublicName(o.id, fundId);
   // CONNECT-5: the payment came, and the office is being asked whether it is a gift they already have (or has answered
   // that it is). The donor's side of it is done either way.
   const asked = g ? null : await require("../connections/stripeSameGift").arrived(query, { orgId: o.id, email: st.email, givingPageId: st.giving_page_id, since: st.started_at });
   const cents = g || !asked ? storedCents(g ? g.amount : st.amount) : asked.amount_cents;
   const amount = toDollars(cents);
+  const kind = st.frequency === "monthly" ? "monthly " : st.frequency === "annual" ? "yearly " : "";   // FIX-74 item 6
   return {
     landed: !!(g || asked), orgName: o.name, amount, amountWords: usd(cents),
     reference: g ? (g.receipt_number ? String(g.receipt_number) : giftRef(g.id)) : null,
     referenceKind: g ? (g.receipt_number ? "receipt" : "gift") : null,
     stripeReceipt: await stripeReceiptFor(stripe, sid, o.stripe_account_id),
+    // FIX-74 item 6: the fund and, for a monthly or yearly gift, the next charge (Stripe's own date once it has said it,
+    // else a month or a year from this charge). The thank-you draws these with the amount and the receipt number.
+    fund: fund || null,
+    monthly: g ? !!g.recurring_subscription_id : ["monthly", "annual"].includes(st.frequency),
+    nextCharge: g && g.next_charge ? g.next_charge : null,
     sentence: g || asked
-      ? `Your gift of ${usd(cents)} to ${o.name} has been received.`
-      : `Your gift of ${usd(cents)} to ${o.name} is going through. This page finds it in a few seconds.`,
+      ? `Your ${kind}gift of ${usd(cents)} to ${o.name} has been received.`
+      : `Your ${kind}gift of ${usd(cents)} to ${o.name} is going through. This page finds it in a few seconds.`,
   };
 }
 
