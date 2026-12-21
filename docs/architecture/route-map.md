@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1979 routes · 311 screens · 0 Two sources rows
+1979 routes · 310 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1364,7 +1364,7 @@ None.
 | `POST /going-out/skip` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
 | `GET /mail-types` | `routes/mailTypes.js` | the handler itself |
 | `POST /mail-types/:key` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
-| `GET /mail-types/:key/preview` | `routes/mailTypes.js` | `routes/email.js` brandEmailHeaderHtml()<br>`server/mail/goingOut.js` sampleFor()<br>`server/mail/mailTypes.js`<br>→ `shared/numbers/orgTime.js` |
+| `GET /mail-types/:key/preview` | `routes/mailTypes.js` | `routes/email.js` brandEmailHeaderHtml()<br>`server/mail/goingOut.js` sampleFor()<br>`server/mail/mailTypes.js`<br>`server/shared/startPhotos.js` pickStartPhotos()<br>→ `shared/numbers/orgTime.js` |
 | `GET /mail-types/status` | `routes/mailTypes.js` | `server/mail/mailTypes.js` |
 
 ## majorGifts
@@ -2555,7 +2555,6 @@ None.
 | `client/src/components/onboarding/HomeOnboarding.jsx` | `POST /onboarding/home-opened` |
 | `client/src/components/OpenPledgeBanner.jsx` | `DELETE /tasks/:id`, `GET /tasks/:id`, `GET /tasks`, `PATCH /tasks/:id`, `POST /tasks`, `PUT /tasks/:id` |
 | `client/src/components/OrgSwitcher.jsx` | `POST /auth/switch-org` |
-| `client/src/components/page-layers/BlockLookCanvas.jsx` | `GET /giving-pages/:id/look-preview` |
 | `client/src/components/page-layers/LayerSettingsPane.jsx` | `POST /email-headlines` |
 | `client/src/components/PeerToPeer.jsx` | `DELETE /giving-pages/:id`, `GET /giving-pages/:id/fundraisers`, `GET /giving-pages/:id/p2p`, `GET /giving-pages/:id/teams`, `GET /giving-pages`, `GET /peer-fundraisers/:id/gifts`, `GET /pictures/:kind/:id`, `POST /giving-pages/:id/fundraisers`, `POST /giving-pages/:id/p2p/off`, `POST /giving-pages/:id/teams`, `POST /giving-pages`, `PUT /giving-pages/:id`, `PUT /p2p-teams/:id`, `PUT /peer-fundraisers/:id`, `PUT /pictures/:kind/:id` |
 | `client/src/components/PhotoField.jsx` | `POST /pictures/upload` |
