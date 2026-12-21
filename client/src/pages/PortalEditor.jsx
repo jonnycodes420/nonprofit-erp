@@ -976,7 +976,7 @@ ${INLINE_CSS}`;
     const blocked = !!(check && check.blocked);
     const lookKey = renderLook(d0.look);   // DONOR-4: Classic is drawn in the one form's look
     const lookLabel = LOOKS[lookKey].label;
-    const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : "Live";
+    const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : meta?.takesGifts === false && !isVolunteer ? "Not open yet" : "Live";   // DONOR-4 item 6: Live only when it can take money
     return (
       <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
