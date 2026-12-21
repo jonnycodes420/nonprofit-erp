@@ -108,7 +108,7 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>{d.definition}</div>
       <div data-testid="xero-status" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>
-        {d.autoSync ? "Auto-sync is on: once an hour Steward sends whatever is waiting." : "Auto-sync is off: nothing goes until somebody presses Sync."}
+        {d.autoSync ? "Auto-sync is on: once an hour Steward sends whatever is waiting to send." : "Auto-sync is off: nothing goes until somebody presses Sync."}
         {d.sent && d.sent.gifts > 0 ? ` ${d.sent.gifts} ${d.sent.gifts === 1 ? "gift has" : "gifts have"} been sent to Xero, ${money(d.sent.cents)} in all.` : " Nothing has been sent to Xero yet."}
         {d.lastSentAt ? ` Last sent ${when(d.lastSentAt)}.` : ""}
       </div>
@@ -160,7 +160,7 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
             onClick={sync} style={{ ...btn(true), marginLeft: "auto" }}>{busy === "sync" ? "Sending" : "Sync"}</button>}
         </div>
         <div data-testid="xero-pending" title={d.pending && d.pending.definition} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>
-          {d.pending && d.pending.count ? `${d.pending.count} ${d.pending.count === 1 ? "gift" : "gifts"}, ${money(d.pending.cents)}.` : "Nothing is waiting."}
+          {d.pending && d.pending.count ? `${d.pending.count} ${d.pending.count === 1 ? "gift" : "gifts"}, ${money(d.pending.cents)}.` : "Nothing is waiting to send."}
         </div>
         {d.pending && d.pending.undated && d.pending.undated.sentence && <div data-testid="xero-pending-undated" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5, marginTop: 4 }}>{d.pending.undated.sentence}</div>}
         {(d.pending && d.pending.rows || []).slice(0, 10).map(r => (

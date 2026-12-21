@@ -80,6 +80,15 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
   ok("§I13.3 'Import them undated' is one click: the row is a gift with no date, and still listed",
     (u2b.counts || {}).gifts === KEY.pass2.gifts + 1 && !(u2b.aside || []).some(a => a.line === 37) && u2b.rowChecks && u2b.rowChecks.unreadable && u2b.rowChecks.unreadable.imported === true,
     JSON.stringify([(u2b.counts || {}).gifts, u2b.rowChecks && u2b.rowChecks.unreadable]));
+  // FIX-76 item 3: identical no-ID rows in one file are named as a question, never silently doubled or dropped.
+  // Red on main: no question; the two $125 rows landed with nothing said.
+  const iq = (u2.questions || []).find(x => x.id === "identicalRows");
+  ok("§I13.4 FIX-76 New Donor One's two identical no-ID $125 rows are asked about: 'Two gifts, or one?', suggesting two",
+    !!iq && /^2 rows look identical: \$125 from New Donor One on /.test(iq.text) && /Two gifts, or one\?$/.test(iq.text) && iq.default === "each" && iq.options.map(o => o.key).join() === "each,one", iq);
+  const u2one = await preview("pass2-gifts.csv", { identicalRows: "one" });
+  ok("§I13.4 FIX-76 'One gift' keeps one and sets the other aside, naming the row it repeats",
+    (u2one.counts || {}).gifts === (u2.counts || {}).gifts - 1 && (u2one.aside || []).some(a => a.identical && /^identical to line \d+ \(\$125\.00 from New Donor One/.test(a.reason)),
+    JSON.stringify([(u2one.counts || {}).gifts, (u2.counts || {}).gifts, (u2one.aside || []).filter(a => a.identical)]));
   const p2 = await commit("pass2-gifts.csv"); runs.push(p2.importId);
   const l2 = await landed(p2.importId);
   ok(`§I13.2 pass 2 lands ${KEY.pass2.gifts} gifts ($${KEY.pass2.giftCents / 100}) and 1 refund`, p2.end && p2.end.status === "done" && l2.gifts === KEY.pass2.gifts && centsOf(l2.cents) === KEY.pass2.giftCents && l2.refunds === 1 && l2.undated === KEY.pass2.undated, JSON.stringify(l2));
@@ -105,6 +114,12 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
     && cq.options.some(o => o.key === "update" && o.label === "Update to the file's amount"), JSON.stringify([cq && cq.text, u3.aside]));
   const p3 = await commit("pass3-reexport.csv"); runs.push(p3.importId);
   const l3 = await landed(p3.importId);
+  // FIX-76 item 3: across files, the preview says what the commit does. Red on main: the preview counted the 15 rows
+  // already here as gifts to add, and the commit then skipped them.
+  ok("§I13.1/4 FIX-76 pass 3's preview counts the gifts the commit lands, to the cent, and the ones already here apart",
+    (u3.counts || {}).gifts === l3.gifts && (u3.counts || {}).giftCents === centsOf(l3.cents) && (u3.counts || {}).giftsAlreadyHere > 0
+      && /already here, not added again/.test((u3.button || {}).importText || (u3.button || {}).text || ""),
+    JSON.stringify([u3.counts && [u3.counts.gifts, u3.counts.giftCents, u3.counts.giftsAlreadyHere], l3, u3.button]));
   ok(`§I13.1/4 pass 3 lands $${KEY.pass3.landsCents / 100} (${KEY.pass3.lands} gifts): the five new and one twin of three`, l3.gifts === KEY.pass3.lands && centsOf(l3.cents) === KEY.pass3.landsCents, JSON.stringify(l3));
   ok("§I13.1 Amelia still holds one ST-001, at $250", (await giftsOf("Amelia Hart")).filter(g => g.external_id === "ST-001").map(g => centsOf(g.amount)).join() === "25000", "");
   ok("§I13.4 New Donor One reads $500", centsOf((await person("New Donor One")).total_giving) === KEY.lifetimes["New Donor One"], (await person("New Donor One")));

@@ -35,7 +35,8 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const body = await buildConnectionCards(deps, orgId);
   const today = deps.orgToday(await deps.orgTz(orgId));                // ORG_TZ_SEAM_OK
   const ready = await oauthReadiness(), setUp = await oauthReadiness({ setUpOnly: true });
-  const needsQbo = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "quickbooks" && c.connected);
+  // FIX-76 item 2: every QuickBooks and Xero card, set up or not (a QuickBooks held for the org has its own words).
+  const needsQbo = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "quickbooks" && !c.heldForOrg && c.sends !== false);
   const [org] = await deps.query("SELECT org_kind, qbo_auto_sync, qbo_sync_enabled, xero_auto_sync, timezone FROM orgs WHERE id=?", [orgId]);
   // What waits for the books and why: server/finance/booksFacts.js, for QuickBooks and Xero alike (CONNECT-5).
   const BF = require("../finance/booksFacts");
@@ -45,7 +46,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof"), CF = require("./cardFacts");
   const act = await PF.realActivity(deps.query, orgId);
-  const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && c.connected) ? await BF.xeroFacts(deps.query, orgId, org) : null;
+  const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && !c.heldForOrg && c.sends !== false) ? await BF.xeroFacts(deps.query, orgId, org) : null;
   // The one Stripe card is two halves: its last activity is the later of the two.
   const hist = body.cards.map(c => c.historySourceId).find(Boolean);
   if (hist && act[hist]) act.own_stripe = PF.laterOf(act.own_stripe, { ...act[hist], history: true });   // CONNECT-5: the card names which half
@@ -56,7 +57,15 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     // words counted from the gift's own day, the stamp from when Steward read it. One card, one event: when the newest gift
     // was read on its day or the day after, "came through" is the day it was read. A bulk read of old gifts keeps the gift's day.
     card.cameDay = PF.cameDay(card, act[card.id] || null, { tz });
-    if (card.cameDay) card.sentence = PF.arrivedOn(card.sentence, card.cameDay, today);
+    if (card.cameDay) {
+      // FIX-76 item 2: the silence counts from the same day the stamp says, so a card never holds two last-activity times.
+      card.silentDays = Math.max(0, require("../../shared/numbers/orgTime").daysBetween(card.cameDay, today));
+      if (card.status === "quiet" && card.quietAfterDays != null && card.silentDays <= card.quietAfterDays) {
+        card.status = "healthy";
+        card.sentence = `The last gift through it arrived today.${card.rhythmSentence ? " " + card.rhythmSentence : ""}`;
+      }
+      card.sentence = PF.arrivedOn(card.sentence, card.cameDay, today);
+    }
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
     const books = isQbo ? qbo : card.provider === "xero" ? xero : null;
     card.flow = flowOf(card, { today, books, demo, oauthReady, tz });

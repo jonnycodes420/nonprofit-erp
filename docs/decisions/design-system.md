@@ -68,6 +68,8 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
   "1,200 sustainers". A count inside a sentence is `countWords`: under ten spelled ("three donors"), ten
   and up in numerals. Drift follows the same split. No `n === 1 ? "" : "s"` anywhere else
   (`tests/palette.test.js` §5 fails on one). Attention, including Critical and tasks due, is brass.
+- **Every "waiting" says what for (FIX-76).** Waiting to be thanked, waiting to post, waiting to send, drafts waiting
+  to send, waiting on you, on the waiting list. A bare "Waiting" or "Nothing is waiting" never reaches a screen.
 - **Send every piece of her vocabulary through `makeT`/`t()` in `shared/vocabulary.js`.** The defaults are
   today's strings, only the difference from them is stored, and the plural is stored rather than computed. (BUILD-86 B)
 - **Never let vocabulary reach a receipt, a year-end statement or the donor portal.** A §170

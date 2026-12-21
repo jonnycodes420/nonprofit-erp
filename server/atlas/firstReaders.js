@@ -9,6 +9,8 @@
 //   budget_ask    a budget question, with or without a budget (budgetAsk.js)  item 5
 //   about         "Brief me on …", "a briefing on …", "prep me for …": the person brief, every part of it (briefAsk.js,
 //                 answers.personAnswer), item 5. "Tell me about …" stays with the agent, which reads the same brief facts.
+//   drafts        FIX-76 item 6: "how many thank-you drafts are waiting" is the drafts count Acknowledgments shows, said as
+//                 drafts (screenCount.js, which "drafts"). Staging's agent answered it with the 269 gifts in the queue.
 // Each answers one step, run by rowsSteps.js (the brief by its own "about" step).
 "use strict";
 const BRIEF_WORDS = /^\s*(?:(?:hey|ok|okay|so)\s+)?(?:atlas[,]?\s+)?(?:(?:please|can you|could you|would you)\s+)?(?:brief me (?:on|about)|give me (?:a )?brief(?:ing)? (?:on|about)|(?:a )?brief(?:ing)? (?:on|about)|prep me (?:for|on))\b/i;
@@ -17,6 +19,8 @@ function read(text, { prior = null, all = [], orgName = null } = {}) {
   const t = String(text || "");
   const one = require("./otherOne").read(t, prior) || require("./groundTruth").read(t, { orgName }) || require("./budgetAsk").read(t);
   if (one) return one;
+  const sc = require("./screenCount").read(t);
+  if (sc && sc.family === "unthanked" && sc.which === "drafts") return sc;
   if (BRIEF_WORDS.test(t)) {
     const b = require("./briefAsk").read(t, all);
     if (b && b.length === 1 && b[0].exactId) return b[0];

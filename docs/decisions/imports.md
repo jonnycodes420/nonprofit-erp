@@ -376,6 +376,12 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   · **Twins with no ID are counted, one rule everywhere.** Identical rows with no gift or person ID are each a gift,
     in a file and across files: three $125 rows when the org already holds two from earlier imports is one more. A copy
     that carries an ID is IMPORT-11's exact copy, skipped by default on a dated sheet.
+  · **Identical rows in one file are asked about, and the preview says what the commit does (FIX-76).** Two or more
+    no-ID rows with the same person, amount and day are the question `identicalRows` ("2 rows look identical: $30 from
+    Rufus Bell on Dec 3, 2026. Two gifts, or one?"), suggesting each a gift; "One gift" keeps one and sets the others
+    aside, naming the line each repeats. A row already here (its ID, or a twin the org holds) is not in `counts.gifts`:
+    the preview says "N gifts $X already here, not added again" and the commit skips the same rows
+    (`server/imports/knownGifts.js`).
   · **A refund matches its gift or is listed.** A negative row that matches an earlier gift for the same person (its
     ID, otherwise the same amount on or before its date, in the file or among the org's gifts) is that gift's refund
     (`refund_of`). An unmatched one is "a refund with no gift to match" by name, set aside.
@@ -416,6 +422,12 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     pledge, commitment or promise is a pledge through the one pledge path; a later "Payment" row of the same person pays it.
     A soft-credit name no one in the file carries is a person of their own (matched or created), so the credit is a
     `gift_soft_credits` row, never money and never a note.
+  · **A soft-credit-only row credits the gift it names (FIX-76).** A row is a soft credit, never a gift, when its Type says
+    soft, its "Credit Type" column says Soft, or its amount column is headed Soft Credit Amount. It lands on the gift it
+    names: by gift ID ("Original Gift ID", "Hard Credit Gift ID", "Credited Gift ID"…), or by the hard donor ("Hard
+    Credit Donor", "Original Donor", "Gift From"), date and amount matching one gift. Otherwise it is set aside with the
+    reason and what to add ("Add the ID of the gift it credits, or the donor, date and amount of that gift"). No dollars,
+    and no person made for a credit set aside (`shared/giftExtras.js`, `server/imports/softCreditsHeld.js`).
   Rows from before: `scripts/ops/import14-funds-and-restores-readonly.js` (read only, counts by org).
 - **A file never invents a fund (IMPORT-14, replacing BUILD-88a's "otherwise it is created unrestricted" for the one reader).**
   A fund name the org doesn't have (an active fund's name or a merged fund's alias, trimmed, any case) is listed in the

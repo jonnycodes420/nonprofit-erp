@@ -32,14 +32,19 @@ export const GIFT_EXTRA_HEADER_ROLES = [
   ["tributeType", ["tribute type", "tribute dedication", "memory/honor", "honor/memory", "memory honor", "memory_honor"]],
   ["anonymous", ["anonymous", "is anonymous", "anonymous gift", "anonymous type", "make donation anonymous"]],
   ["pledgeLink", ["plink", "pledge id", "pledge transaction number", "pledge number", "parent pledge id"]],
-  ["giftLink", ["glink", "parent gift id", "linked gift id", "soft credit of gift"]],
+  ["giftLink", ["glink", "parent gift id", "linked gift id", "soft credit of gift",
+    // FIX-76 item 4: a soft-credit row names the hard gift it credits by that gift's ID, however the export spells it
+    "original gift id", "hard credit gift id", "hard gift id", "credited gift id", "gift id credited", "soft credit gift id", "related gift id"]],
+  // FIX-76 item 4: or by whose gift it is (with its date and amount): "Hard Credit Donor: Hale Foundation"
+  ["hardDonor", ["hard credit donor", "hard credit name", "hard credit", "hard credit to", "hard credit constituent", "hard credit account",
+    "hard credit email", "original donor", "gift from", "credited gift donor"]],
   ["refunded", ["is refunded", "refunded"]],
   ["refundDate", ["refund date"]],
   ["recurring", ["recurring donation", "recurring", "is recurring", "recurring gift", "monthly"]],
 ];
 export const GIFT_EXTRA_ROLE_LABELS = {
   softCredit: "Soft credit (who else is credited)", softCreditEmail: "Soft credit: their email", tributeName: "Tribute: in honor or memory of", tributeLast: "Tribute: the honoree's last name", tributeType: "Tribute type",
-  anonymous: "Anonymous gift", pledgeLink: "Pledge this pays", giftLink: "The gift this row credits", refunded: "Refunded (yes or no)",
+  anonymous: "Anonymous gift", pledgeLink: "Pledge this pays", giftLink: "The gift this row credits", hardDonor: "Whose gift this row credits", refunded: "Refunded (yes or no)",
   refundDate: "Refund date", recurring: "Part of a recurring series",
 };
 export const GIFT_EXTRA_ROLES = new Set(Object.keys(GIFT_EXTRA_ROLE_LABELS));
@@ -83,7 +88,8 @@ export function extrasOf(get, has) {
 // its own person; a gift row carries its extras, and a refund row (or a gift
 // marked refunded) becomes a refund candidate. true: the row is used up.
 export function softCreditRow({ t, b, pkey, who, cents, get, normalizeDate }) {
-  return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, date: normalizeDate(get("date")).value || null, giftLink: (get("giftLink") || get("giftId")).toLowerCase() || null };   // HONOR-1: a Gift ID on a soft-credit row names the gift it credits
+  return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, date: normalizeDate(get("date")).value || null, giftLink: (get("giftLink") || get("giftId")).toLowerCase() || null,
+    hardDonor: s(get("hardDonor")).toLowerCase() || null };   // FIX-76 item 4: whose gift it credits, when the row says   // HONOR-1: a Gift ID on a soft-credit row names the gift it credits
 }
 // FIX-73 item 5: A ROW THAT CREDITS ITS OWN PERSON IS A SOFT CREDIT, NOT A GIFT. Fleet W220: one row, donor and soft_credit
 // the same person, $45, landed as a $45 gift: a credit to the giver was dropped (settleSoftCredits) and the money kept.
@@ -192,7 +198,9 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
   }
   for (const c of rowCredits) {
     let g = c.giftLink ? giftExt.get(c.giftLink) : null;
-    if (!g) g = gifts.find(x => x.kind === "gift" && x.cents === c.cents && x.date === c.date && x.personKey !== c.personKey) || null;
+    // FIX-76 item 4: a row that names whose gift it credits takes that person's gift of that amount on that day
+    const theirs = x => !c.hardDonor || String(x.who || "").toLowerCase() === c.hardDonor || String(x.personKey || "").toLowerCase() === c.hardDonor;
+    if (!g) g = gifts.find(x => x.kind === "gift" && x.cents === c.cents && x.date === c.date && x.personKey !== c.personKey && theirs(x)) || null;
     if (g) add(g, c.personKey, "row", c); else unplaced.push(c);
   }
   return { credits: out, unplaced };
@@ -210,7 +218,7 @@ export function settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts
   const soft = settleSoftCredits({ columnCredits, rowCredits }, gifts, people);
   // HONOR-1: the server looks for its gift among the org's own (server/imports/softCreditsHeld.js), by ID, else date, amount and donor
   for (const c of soft.unplaced.filter(x => !x.giftRowId)) aside.push({ sheet: c.sheet, line: c.line, who: c.who, cents: 0, reason: `a soft credit (${fmt$(c.cents)}) for a gift this file does not have, so recognition with nothing to stand on`,
-    softUnplaced: { personKey: c.personKey, cents: c.cents, date: c.date || null, giftLink: c.giftLink || null } });
+    softUnplaced: { personKey: c.personKey, cents: c.cents, date: c.date || null, giftLink: c.giftLink || null, hardDonor: c.hardDonor || null } });
   const byRow = new Map(gifts.map(g => [g.rowId, g]));
   for (const c of soft.unplaced.filter(x => x.giftRowId)) {
     const g = byRow.get(c.giftRowId);

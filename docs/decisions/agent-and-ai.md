@@ -533,6 +533,9 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   and every miss safe. Twelve of them ask what Jarvis asked on 16 December of the walk org's own rows (`walk-rows.json`),
   and 28 are ATLAS-27's arithmetic (`arith-cases.js`). Run it after any change to the prompt, the tools or the model. The
   same cases run against the stand-in model on every push, as §0 of `tests/atlas27-arithmetic.test.js`: every one exact.
+- **"How many thank-you drafts are waiting" is the drafts count, read in code before the agent (FIX-76).**
+  `server/atlas/firstReaders.js` sends it to `screenCount` (which "drafts"), AI on or off, and the line says drafts
+  ("N thank-you drafts are ready to review in Acknowledgments"). On staging the agent had answered with the gifts in the queue.
 - **Atlas never does a sum in its head** (ATLAS-27). Arithmetic is `shared/numbers/compute.js`, in whole cents, with its
   working ("$20,000 − $250"). Amounts she typed are answered by code before the agent (`server/atlas/typedSums.js`); the
   agent's `compute` tool takes only a figure ref from this turn or an amount written in her question, so its result is

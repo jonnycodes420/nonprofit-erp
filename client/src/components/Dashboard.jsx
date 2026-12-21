@@ -1238,9 +1238,9 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       // a date already past is genuinely overdue and genuinely zero days old,
       // so the meta says how LATE it is, or the day it is due.
       rows:list.map(x=>({id:x.id,label:x.donorName,
-        meta:x.overdue?`${rowFigure(x)>(x.overdueDays||0)?"waiting":"overdue"} ${rowFigure(x)}d`:(x.band==="today"?"today":displayDateShort(x.nextStep?.due,new Date())),
+        meta:x.overdue?`${rowFigure(x)>(x.overdueDays||0)?"waiting on you":"overdue"} ${rowFigure(x)}d`:(x.band==="today"?"today":displayDateShort(x.nextStep?.due,new Date())),
         onOpen:()=>openProfile(x.donorId)})),
-      empty:key==="today"?"Nothing is due today.":"Nothing is waiting.",
+      empty:key==="today"?"Nothing is due today.":"Nothing is waiting on you.",
     };
   };
   const railBody=(()=>{

@@ -66,6 +66,9 @@ const laterOf = (a, b) => !a ? b : !b ? a : { ...((b.at || "") > (a.at || "") ? 
 function cameDay(card, act, { tz } = {}) {
   if (!card.lastGiftDate || !act || !act.at || card.kind === "bookkeeping" || card.kind === "email_marketing") return null;
   const read = OT.orgDayOf(act.at, { timezone: tz }), gap = read ? OT.daysBetween(String(card.lastGiftDate).slice(0, 10), read) : null;
+  // FIX-76 item 2: a gift TAKEN on the giving pages came through the moment it was taken, whatever day it is dated.
+  // Staging's Stripe card said "4 gifts taken Dec 21" beside "The last gift came through 5 days ago": two facts on one card.
+  if (card.kind === "own_stripe" && !act.history && gap != null && gap > 0) return read;
   return gap === 1 ? read : null;
 }
 // The card's own sentence (shared/connections.js) says the same day as its flow and its stamp.

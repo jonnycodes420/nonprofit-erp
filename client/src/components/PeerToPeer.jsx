@@ -50,29 +50,6 @@ function goalLine(raisedCents, goalCents) {
   return <span>{money(raisedCents)} of {money(goalCents)}</span>;
 }
 
-// FIX-7 Part 3.2 — taking somebody's page down is not a button you can brush
-// past on the way to somewhere else. It lives behind More, it says what will
-// happen in the words it will happen in, and it can be undone.
-function RowMenu({ label, confirmText, onConfirm }) {
-  const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState(false);
-  if (asking) return (
-    <div style={{ marginLeft: "auto", display: "flex", flexDirection: "column", gap: 6, maxWidth: 340 }}>
-      <div style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5 }}>{confirmText}</div>
-      <div style={{ display: "flex", gap: 6 }}>
-        <button style={btn(true)} data-testid="p2p-row-confirm"
-          onClick={() => { setAsking(false); setOpen(false); onConfirm(); }}>{label}</button>
-        <button style={btn(false)} onClick={() => { setAsking(false); setOpen(false); }}>Cancel</button>
-      </div>
-    </div>);
-  return (
-    <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
-      {open && <button style={btn(false)} data-testid="p2p-row-action" onClick={() => setAsking(true)}>{label}</button>}
-      <button style={{ ...btn(false), padding: "6px 10px" }} data-testid="p2p-row-more"
-        aria-expanded={open} aria-label={open ? "Fewer options" : "More options"}
-        onClick={() => setOpen(x => !x)}>{open ? "Close" : "More"}</button>
-    </div>);
-}
 
 // ── PARITY-2 Part 2 · ONE FUNDRAISER, OPENED ────────────────────────────
 // Their gifts (every row, footing to the total in cents), their page's words
@@ -325,6 +302,14 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
   useEffect(() => { load(); }, [pageId]);
   useLive("p2p.campaign", ["gift", "person"], load);
 
+  const pageState = d && d.page && d.page.state;
+  const publishPage = async () => {
+    setMsg("");
+    try {
+      const r = await apiFetch(`/giving-pages/${pageId}/page/publish`, { method: "POST", body: JSON.stringify({}) });
+      setMsg((r && r.sentence) || `${d.page.title} is published.`); load();
+    } catch (e) { setMsg(errorMessage(e, "It could not be published.")); }
+  };
   const takedown = async (kind, id, status, name, prevStatus = "") => {
     setMsg(""); setUndo(null);
     try {
@@ -460,7 +445,15 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
               </div>
               {t.footsSentence} {d.sentence}
             </div>)}
-          {orgSlug && <div style={{ fontSize: 12, color: T.ink3, marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {/* FIX-76 item 5: the page's one state, as Settings' page list says it (server/give/pageCards.js stateOf).
+              A Draft says Draft and offers Publish; a page that isn't live offers no link a stranger would land on "Not live yet" from. */}
+          {pageState && pageState.status !== "live" && <div data-testid="p2p-page-state" data-state={pageState.status}
+            style={{ fontSize: 12.5, color: T.ink, marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <strong>{pageState.statusWords}</strong><span style={{ color: T.ink3 }}>{pageState.why}</span>
+            {pageState.status === "draft" && !isReadOnly && isAdmin && <button style={{ ...btn(true), padding: "4px 10px", fontSize: 12 }}
+              data-testid="p2p-publish" onClick={publishPage}>Publish</button>}
+          </div>}
+          {orgSlug && (!pageState || pageState.status === "live") && <div style={{ fontSize: 12, color: T.ink3, marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span>The public page:</span>
             <span style={{ color: T.ink, wordBreak: "break-all" }} data-testid="p2p-public-url">/give/{orgSlug}/{d.page.slug}</span>
             <button style={{ ...btn(false), padding: "4px 10px", fontSize: 12 }} data-testid="p2p-copy-link"
@@ -527,7 +520,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
           {!d.teams.length && !newTeam && <div style={{ fontSize: 13, color: T.ink3 }}>
             No teams yet. Supporters can start one when they sign up, or add one here.
           </div>}
-          {d.teams.map(tm => (
+          {d.teams.filter(tm => tm.status === "active").map(tm => (
             <div key={tm.id} data-testid="p2p-team-row" style={{ display: "flex", gap: 12, alignItems: "baseline", fontSize: 13,
               color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg3, flexWrap: "wrap", opacity: tm.status === "active" ? 1 : 0.55 }}>
               <strong style={{ minWidth: 170 }}>{tm.name}{tm.status === "archived" ? " (taken down)" : ""}</strong>
@@ -544,14 +537,23 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
                     </select>
                   </label>
                 : tm.captainName && <span style={{ color: T.ink3 }}>Captain: {tm.captainName}</span>}
-              {!isReadOnly && isAdmin && <RowMenu
-                label={tm.status === "active" ? "Take it down" : "Put it back"}
-                confirmText={tm.status === "active"
-                  ? `${tm.name} comes off the public site and stops taking gifts. Its past gifts still count. You can put it back.`
-                  : `${tm.name} goes back on the public site and can take gifts again.`}
-                onConfirm={() => takedown("team", tm.id, tm.status === "active" ? "archived" : "active", tm.name)} />}
-              <RemoveMenu kind="p2p_team" id={tm.id} disabled={isReadOnly || !isAdmin} onDone={load} />
+              {/* FIX-76 item 5: one More per row, Take it down above Remove. */}
+              <span style={{ marginLeft: "auto" }}><RemoveMenu kind="p2p_team" id={tm.id} disabled={isReadOnly || !isAdmin} onDone={load}
+                items={[{ label: "Take it down", testid: "p2p-team-takedown", onClick: async () => {
+                  if (await askConfirm({ title: `Take ${tm.name} down?`, body: `${tm.name} comes off the public site and stops taking gifts. Its past gifts still count. You can put it back.`, yes: "Take it down", no: "Keep it" }))
+                    takedown("team", tm.id, "archived", tm.name);
+                } }]} /></span>
             </div>))}
+          {d.teams.some(tm => tm.status !== "active") && <details data-testid="p2p-teams-down" style={{ marginTop: 8, fontSize: 12.5, color: T.ink3 }}>
+            <summary style={{ cursor: "pointer" }}>{`Taken down (${d.teams.filter(tm => tm.status !== "active").length})`}</summary>
+            {d.teams.filter(tm => tm.status !== "active").map(tm => (
+              <div key={tm.id} data-testid="p2p-team-down-row" style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "6px 0", borderTop: "1px solid " + T.bg3, color: T.ink }}>
+                <span style={{ minWidth: 170 }}>{tm.name}</span>
+                {goalLine(tm.raisedCents, tm.goalCents)}
+                <span style={{ marginLeft: "auto" }}><RemoveMenu kind="p2p_team" id={tm.id} disabled={isReadOnly || !isAdmin} onDone={load}
+                  items={[{ label: "Put it back", testid: "p2p-team-putback", onClick: () => takedown("team", tm.id, "active", tm.name) }]} /></span>
+              </div>))}
+          </details>}
           {newTeam && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
             <input placeholder="Team name" value={newTeam.name} onChange={e => setNewTeam(x => ({ ...x, name: e.target.value }))} style={{ ...inp, width: 190 }} />
             <AmountInput placeholder="Goal ($)" value={newTeam.goalAmount} onChange={e => setNewTeam(x => ({ ...x, goalAmount: e.target.value }))} style={{ ...inp, width: 110 }} />
@@ -595,14 +597,17 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
               {teamOf(f) && <span data-testid="p2p-fundraiser-team" style={{ color: T.ink3 }}>{teamOf(f).name}</span>}
               <span style={{ color: T.ink3 }}>{f.giftCount} {f.giftCount === 1 ? "gift" : "gifts"}</span>
               {!f.isPerson && <span style={{ color: T.ink3 }} title="This fundraiser is not matched to a person in the CRM, so no soft credit is being recorded for them. Matching is by exact email only.">no record matched</span>}
-              {!isReadOnly && isAdmin && <RowMenu
-                label={f.status === "active" ? "Take it down" : f.status === "pending" ? "Approve" : "Put it back"}
-                confirmText={f.status === "active"
-                  ? `${f.name}'s page comes off the public site and stops taking gifts. Their past gifts still count. You can put it back.`
-                  : f.status === "pending" ? `${f.name}'s page goes public and can take gifts.`
-                  : `${f.name}'s page goes back on the public site and can take gifts again.`}
-                onConfirm={() => takedown("fundraiser", f.id, f.status === "active" ? "archived" : "active", f.name, f.status)} />}
-              <RemoveMenu kind="p2p_page" id={f.id} disabled={isReadOnly || !isAdmin} onDone={load} />
+              {/* FIX-76 item 5: one More per row. */}
+              <RemoveMenu kind="p2p_page" id={f.id} disabled={isReadOnly || !isAdmin} onDone={load}
+                items={[{ label: f.status === "active" ? "Take it down" : f.status === "pending" ? "Approve" : "Put it back", testid: "p2p-fundraiser-status",
+                  onClick: async () => {
+                    const body = f.status === "active"
+                      ? `${f.name}'s page comes off the public site and stops taking gifts. Their past gifts still count. You can put it back.`
+                      : f.status === "pending" ? `${f.name}'s page goes public and can take gifts.`
+                      : `${f.name}'s page goes back on the public site and can take gifts again.`;
+                    const yes = f.status === "active" ? "Take it down" : f.status === "pending" ? "Approve" : "Put it back";
+                    if (await askConfirm({ title: `${yes}: ${f.name}?`, body, yes, no: "Cancel" })) takedown("fundraiser", f.id, f.status === "active" ? "archived" : "active", f.name, f.status);
+                  } }]} />
               {openF === f.id && <FundraiserDetail f={f} page={d.page} orgSlug={orgSlug} canEdit={!isReadOnly && isAdmin}
                 onSaved={m => { setMsg(m); load(); }} />}
             </div>))}
