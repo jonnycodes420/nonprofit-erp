@@ -19,6 +19,7 @@ const WHERE = /^(?:(?:and|so|ok|okay|now)[, ]+)?(?:(?:show me|give me|list|name|
 // A head with nothing but the list to be the head of ("the first three", "five of them"); "the first 5 donors" is a question.
 const BACK_HEAD = /\b(?:of (?:them|those|that list)|(?:on|from) that list)\b|^(?:(?:and|so|ok|okay|now)[, ]+)?(?:just |only )?(?:the )?first (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)$/;
 const PLACE_WORDS = /\b(?:the last|this|that|last|next) (?:year|month|week|quarter)\b|\b(?:19|20)\d\d\b|\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b/;
+const NAMING = /\b(?:name|who(?:'s| is| was)|what(?:'s| is) the name of)\b/;
 const ORDINAL = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 const place = k => ORDINAL[k] ? `The ${ORDINAL[k]}` : `Number ${k}`;
 const titleCase = s => s.replace(/\b[a-z]/g, c => c.toUpperCase());
@@ -33,7 +34,8 @@ const hasList = prior => !!(prior && prior.context && ((prior.context.list || []
 
 function shape(t, prior) {
   const pick = PF.read(t, prior);
-  if (pick) return pick[0].kind === "about" ? { ...pick[0], lead: `${place(pick[0].k)} on that list is ${pick[0].who}.` } : pick[0];
+  // "Name the sixth" is told which one it is; "Tell me more about the second one" starts with the person (W-1207-Atlas-04).
+  if (pick) return pick[0].kind === "about" && NAMING.test(norm(t)) ? { ...pick[0], lead: `${place(pick[0].k)} on that list is ${pick[0].who}.` } : pick[0];
   const head = FS.read(t, prior);
   if (head && head.kind === "list_head") return head;
   const w = WHERE.exec(norm(t));

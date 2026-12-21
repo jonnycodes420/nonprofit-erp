@@ -90,6 +90,7 @@ async function plannedLine(key, label, { get }) {
   const ppl = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
   const pr = await get("/planned-giving/people");
   const B = pr.status < 300 && pr.body && Array.isArray(pr.body.people) ? pr.body : null;
+  if (pr.status === 403) return { label, line: `${label}: you see only the people assigned to you, so planned giving across everyone isn't open to you. An admin can brief you on it.`, cant: true };
   if (!B) return { label, line: `${label}: I can't read that one here just now; ask it on its own.`, cant: true };
   const n = B.total;
   if (key === "planned") {
