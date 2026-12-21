@@ -42,6 +42,12 @@
 //      on main (28fa45cac): all four looks and the fundraiser's page loaded it
 //      checked, so the button read $52.00 for a $50 gift and Stripe was asked
 //      for it. Re-plant by seeding any form's box from truth.fee.
+//  11. DONOR-4 item 2: every page made before DONOR-1 (Classic) is drawn as the
+//      one giving form, in Evening, with its own amounts, fund and goal; nothing
+//      is written to move it; a gift through the form's fields is recorded once
+//      by recordGift on the page's fund, with the fee as the org set it → §12.
+//      Planted and watched go red: the payload's fundId dropped for a moved
+//      page; Classic left as Classic (no renderLook).
 // On main the whole suite is red: the preview route, the design field and the
 // layouts do not exist. 1, 3 and 6 were planted and watched go red.
 //
@@ -209,6 +215,69 @@ async function reset() {
     n++;
   }
 
+  // ── §12 · DONOR-4 item 2: every page made before DONOR-1 is the one form ──
+  // The three fixture pages never chose a look (Classic). They are drawn in the
+  // one giving form's look with their own amounts, fund and goal, nothing is
+  // written to move them, and a gift through the form's own fields is recorded
+  // once by recordGift, on the page's fund, with the fee as the org set it.
+  console.log("\n— §12 · the pages made before DONOR-1 move onto the one form —");
+  {
+    const L = await import("../shared/looks.js");
+    const LT = await import("../shared/lookTruth.js");
+    await q(`INSERT INTO fin_funds (id,org_id,name) VALUES ('fund_give3_boats',$1,'Boat Fund') ON CONFLICT DO NOTHING`, [ORG]);
+    await q(`UPDATE giving_pages SET fund_id='fund_give3_boats', goal_amount=5000, show_goal=true,
+               form_config=jsonb_build_object('amountsCents', jsonb_build_array(3500,7000,14000), 'designation', jsonb_build_object('mode','fixed','fundId','fund_give3_boats'))
+             WHERE id=$1 AND org_id=$2`, [PAGES.simple, ORG]);
+    await q(`UPDATE orgs SET cover_fees_enabled=true, cover_fees_start_checked=true WHERE id=$1`, [ORG]);
+    for (const [id, slug] of [[PAGES.story, "story-page"], [PAGES.simple, "simple-page"], [PAGES.campaign, "campaign-page"]]) {
+      const [row] = await q(`SELECT design->>'look' AS look FROM giving_pages WHERE id=$1`, [id]);
+      const gp = (await pub(slug)).body.givingPage || {};
+      ok(`§12 ${slug}: never chose a look, and is drawn in the one form (${L.ONE_FORM_LOOK}) with its stored look untouched`,
+        gp.look && gp.look.key === L.ONE_FORM_LOOK && gp.look.chosen === "classic" && !!gp.look.tokens && (row.look == null || row.look === "classic"), { look: gp.look && gp.look.key, stored: row.look });
+      ok(`§12 ${slug}: every section has its photo (the top, the story, the tiles, the quote)`, !!(gp.look && gp.look.hero && gp.look.photos.length >= 4), gp.look && gp.look.photos.length);
+    }
+    const gp = (await pub("simple-page")).body.givingPage;
+    const amounts = gp.form && gp.form.amount ? gp.form.amount.amountsCents : null;
+    ok("§12 the moved page keeps its amounts", JSON.stringify(amounts) === JSON.stringify([3500, 7000, 14000]), amounts);
+    ok("§12 the moved page keeps its fund", gp.fundId === "fund_give3_boats" && gp.fundName === "Boat Fund", { fundId: gp.fundId, fundName: gp.fundName });
+    ok("§12 the moved page keeps its goal, and the bar says so", !!(gp.look.truth.bar && gp.look.truth.bar.goal === 5000), gp.look.truth.bar);
+    ok("§12 the fee box starts the way the org set it (checked)", !!(gp.look.truth.fee && gp.look.truth.fee.startChecked === true), gp.look.truth.fee);
+    // Exactly what LookForm sends for $70 with the box as it starts.
+    const want = LT.lookTotalCents(7000, gp.look.truth, true);
+    const before = seen.length;
+    const r = await fetch(`${BASE}/donate/${SLUG}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: 70, frequency: "once", fundId: "", firstName: "Dora", lastName: "Moved", email: "dora.moved@give3.test", coverFees: true, givingPageId: gp.id }) });
+    const asked = seen[before];
+    ok("§12 Stripe is asked for the button's total, the fee as the org set it", r.ok && asked && asked.amount === want && want > 7000, { status: r.status, asked: asked && asked.amount, want });
+    ok("§12 the page's fund rides to Stripe", !!(asked && asked.metadata.fund_id === "fund_give3_boats"), asked && asked.metadata);
+    const pi = "pi_give3_moved_" + Math.random().toString(36).slice(2, 10);
+    const evt = { id: "evt_" + pi, type: "payment_intent.succeeded", account: ACCT,
+      data: { object: { id: pi, amount_received: want, receipt_email: "dora.moved@give3.test", metadata: { ...(asked ? asked.metadata : {}), donor_name: "Dora Moved" } } } };
+    const st = await fire(evt);
+    await fire(evt);   // Stripe retries: still one gift
+    await new Promise(res => setTimeout(res, 400));
+    const gifts = await q(`SELECT id, amount::float AS amount, fund_id, giving_page_id FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [ORG, pi]);
+    const [tl] = gifts[0] ? await q(`SELECT id FROM interactions WHERE org_id=$1 AND gift_id=$2`, [ORG, gifts[0].id]) : [null];
+    ok("§12 one gift, recorded by recordGift (its timeline line), on the page and its fund, for the amount charged",
+      st === 200 && gifts.length === 1 && cents(gifts[0].amount) === want && gifts[0].fund_id === "fund_give3_boats" && gifts[0].giving_page_id === gp.id && !!tl, { st, gifts });
+    // A page from before the form's designation existed names its fund on the row only: its gift still lands there.
+    await q(`UPDATE giving_pages SET form_config=jsonb_build_object('amountsCents', jsonb_build_array(3500,7000,14000)) WHERE id=$1 AND org_id=$2`, [PAGES.simple, ORG]);
+    const n2 = seen.length;
+    const r2 = await fetch(`${BASE}/donate/${SLUG}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: 35, frequency: "once", fundId: "", firstName: "Ola", lastName: "Moved", email: "ola.moved@give3.test", coverFees: false, givingPageId: gp.id }) });
+    const asked2 = seen[n2];
+    const pi2 = "pi_give3_rowfund_" + Math.random().toString(36).slice(2, 10);
+    const st2 = asked2 ? await fire({ id: "evt_" + pi2, type: "payment_intent.succeeded", account: ACCT,
+      data: { object: { id: pi2, amount_received: asked2.amount, receipt_email: "ola.moved@give3.test", metadata: { ...asked2.metadata, donor_name: "Ola Moved" } } } }) : 0;
+    await new Promise(res => setTimeout(res, 400));
+    const g2 = await q(`SELECT fund_id, amount::float AS amount FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [ORG, pi2]);
+    ok("§12 a page whose fund is on its row only: the gift lands once, on that fund, with no fee when the box is left off",
+      r2.ok && st2 === 200 && g2.length === 1 && g2[0].fund_id === "fund_give3_boats" && cents(g2[0].amount) === 3500 && asked2.metadata.fund_id === "fund_give3_boats", { status: r2.status, g2, meta: asked2 && asked2.metadata.fund_id });
+    // Put the fixture back as the later sections expect it: no fee coverage, the simple page plain.
+    await q(`UPDATE giving_pages SET fund_id=NULL, goal_amount=NULL, show_goal=true, form_config=NULL WHERE id=$1 AND org_id=$2`, [PAGES.simple, ORG]);
+    await q(`UPDATE orgs SET cover_fees_enabled=false, cover_fees_start_checked=false WHERE id=$1`, [ORG]);
+  }
+
   // ── §5/§6 · the browser: the editor draws the page itself ───────────────
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";
@@ -237,7 +306,17 @@ async function reset() {
     // data-editor-only / data-editor-wrap / data-inline; with them taken out,
     // and the typed-in-place headline and story compared by their words, the
     // rest of the preview is the live page byte for byte.
-    const norm = (sel, editor) => page.evaluate(([s, ed]) => {
+    // DONOR-4: the page is drawn in its look (Classic pages in the one form's look). What a
+    // donor meets, compared between the editor's preview and the live page: the look, every
+    // section in order, the amounts and the give button's words.
+    const norm = (sel) => page.evaluate(s => { const el = document.querySelector(s); if (!el) return null;
+      return JSON.stringify({ look: el.getAttribute("data-look"), secs: [...el.querySelectorAll("[data-testid^=look-]")].map(n => n.getAttribute("data-testid")).filter(t => !/^look-(cta|mark|wordmark)$/.test(t)),
+        amts: [...el.querySelectorAll(".lk-amt")].map(b => b.innerText.split("\n")[0]), give: (el.querySelector("[data-testid=look-give]") || {}).innerText }); }, sel);
+    const liveNorm = (pg) => pg.evaluate(() => { const el = document.querySelector('[data-testid="giving-page"]'); if (!el) return null;
+      return JSON.stringify({ look: el.getAttribute("data-look"), secs: [...el.querySelectorAll("[data-testid^=look-]")].map(n => n.getAttribute("data-testid")).filter(t => !/^look-(cta|mark|wordmark)$/.test(t)),
+        amts: [...el.querySelectorAll(".lk-amt")].map(b => b.innerText.split("\n")[0]), give: (el.querySelector("[data-testid=look-give]") || {}).innerText }); });
+    // POLISH-3/EDITOR-1: the org's own Donation form is still the Classic page (no look), compared byte for byte.
+    const normClassic = (sel, editor) => page.evaluate(([s, ed]) => {
       const el = document.querySelector(s); if (!el) return null;
       const c = el.cloneNode(true);
       c.querySelectorAll("[data-editor-only]").forEach(n => n.remove());
@@ -246,8 +325,6 @@ async function reset() {
       c.querySelectorAll('[data-edit="photo"][style]').forEach(n => { if (/^position: relative;?$/.test(n.getAttribute("style"))) n.removeAttribute("style"); });
       return c.innerHTML;
     }, [sel, editor]);
-    const liveNorm = (pg) => pg.evaluate(() => { const el = document.querySelector('[data-testid="giving-page"]'); if (!el) return null;
-      const c = el.cloneNode(true); c.querySelectorAll("h1.g3-h1, .g3-story").forEach(n => n.remove()); return c.innerHTML; });
     const PREV_DESK = '[data-testid="scaled-desktop"] [data-testid="giving-page"]';
     const PREV_PHONE = '[data-testid="real-preview"] [data-testid="giving-page"]';
 
@@ -258,22 +335,22 @@ async function reset() {
     const shell = await page.evaluate(() => ({ rail: !!document.querySelector('[data-testid="editor-left-rail"]'), previews: document.querySelectorAll('[data-testid="giving-page"]').length,
       sideBySide: !!document.querySelector('[data-testid="preview-side-by-side"],[data-testid="editor-device-both"]') }));
     ok("§5 EDITOR-1: the shell, with one preview at a time and no Side by side", shell.rail && shell.previews === 1 && !shell.sideBySide, shell);
-    const desk = await norm(PREV_DESK, true);
+    const desk = await norm(PREV_DESK);
     const deskH1 = await page.evaluate(s => { const h = document.querySelector(s + " [data-inline=headline]"); return h ? h.innerText : null; }, PREV_DESK);
     await page.click('[data-testid="editor-device-phone"]');
     await page.waitForTimeout(600);
-    const phone = await norm(PREV_PHONE, true);
+    const phone = await norm(PREV_PHONE);
     const live = await ctx.newPage();
     const liveHtml = async (w, h) => { await live.setViewportSize({ width: w, height: h }); await live.goto(`${APP}/give/${SLUG}/story-page`, { waitUntil: "networkidle" });
       await live.waitForSelector('[data-testid="giving-page"]', { timeout: 15000 }).catch(() => {});
-      return { html: await liveNorm(live), h1: await live.evaluate(() => { const h = document.querySelector("h1.g3-h1"); return h ? h.textContent : null; }) }; };
+      return { html: await liveNorm(live), h1: await live.evaluate(() => { const h = document.querySelector('[data-testid="giving-page"] h1'); return h ? h.textContent : null; }) }; };
     const l1440 = await liveHtml(1440, 900), l390 = await liveHtml(390, 844);
     ok("§5 the editor draws the real page (desktop, then phone)", !!desk && !!phone, { desk: !!desk, phone: !!phone });
-    ok("§5 desktop preview markup = the live page at 1440", !!desk && desk === l1440.html, { d: desk && desk.length, l: l1440.html && l1440.html.length });
-    ok("§5 phone preview markup = the live page at 390", !!phone && phone === l390.html, { p: phone && phone.length, l: l390.html && l390.html.length });
+    ok("§5 desktop preview = the live page at 1440 (look, sections, amounts, button)", !!desk && desk === l1440.html, { d: desk, l: l1440.html });
+    ok("§5 phone preview = the live page at 390 (look, sections, amounts, button)", !!phone && phone === l390.html, { p: phone, l: l390.html });
     ok("§5 the headline typed in place is the live page's headline", deskH1 === l1440.h1, { deskH1, live: l1440.h1 });
     const layoutAt = async (w) => { await live.setViewportSize({ width: w, height: 900 }); await live.waitForTimeout(150);
-      return live.evaluate(() => { const g = document.querySelector(".g3-grid"); return g ? getComputedStyle(g).gridTemplateColumns.split(" ").length : 0; }); };
+      return live.evaluate(() => { const g = document.querySelector(".lk-grid"); return g ? getComputedStyle(g).gridTemplateColumns.split(" ").length : 0; }); };
     ok("§5 two columns at 1440, one at 390", (await layoutAt(1440)) === 2 && (await layoutAt(390)) === 1);
 
     // §5 the headline, typed in the page itself, shows with no reload and saves as the draft.
@@ -328,20 +405,20 @@ async function reset() {
     ok("§6 the Design tab's logo thumbnail fits, never crops", thumb === "contain", thumb);
     await live.setViewportSize({ width: 1440, height: 900 });
     await live.goto(`${APP}/give/${SLUG}/simple-page`, { waitUntil: "networkidle" });
-    const bar = await live.evaluate(() => { const i = document.querySelector(".g3-band img, .g3-bar img"); if (!i) return null;
+    const bar = await live.evaluate(() => { const i = document.querySelector('[data-testid="look-mark"] img'); if (!i) return null;
       const r = i.getBoundingClientRect(); return { fit: getComputedStyle(i).objectFit, box: r.width / r.height, natural: i.naturalWidth / i.naturalHeight }; });
     ok("§6 the page's logo is whole: fit, and drawn at its own shape", bar && bar.fit === "contain" && Math.abs(bar.box - bar.natural) < 0.1, bar);
 
-    // §6 each layout renders, and its trust panel shows only the filled lines.
+    // §6 DONOR-4: each page made before DONOR-1 renders as the one form, every section there, and
+    // the tax line only when the record holds it (this org has no EIN, so never).
     for (const [layout, slug] of [["story", "story-page"], ["simple", "simple-page"], ["campaign", "campaign-page"]]) {
       await live.goto(`${APP}/give/${SLUG}/${slug}`, { waitUntil: "networkidle" });
-      const r = await live.evaluate(() => ({ layout: document.querySelector('[data-testid="giving-page"]')?.getAttribute("data-layout"),
-        form: !!document.querySelector("#give-form"), trust: [...document.querySelectorAll("[data-trust]")].map(e => e.getAttribute("data-trust")),
-        goal: document.querySelector('[data-testid="goal-donors"]')?.textContent || null }));
-      ok(`§6 ${layout}: renders in its layout with the form`, r.layout === layout && r.form, r);
-      const want = layout === "simple" ? ["stripe", "privacy"] : ["stripe", "legal", "privacy"];
-      ok(`§6 ${layout}: the trust panel shows only the lines the org filled in`, JSON.stringify(r.trust) === JSON.stringify(want), r.trust);
-      if (layout === "campaign") ok("§6 the campaign page shows its donors", /^3 donors$/.test(String(r.goal || "").trim()), r.goal);
+      const r = await live.evaluate(() => ({ look: document.querySelector('[data-testid="giving-page"]')?.getAttribute("data-look"),
+        form: !!document.querySelector("#look-give-form [data-testid=look-form]"), secs: ["look-hero", "look-portrait", "look-tiles", "look-quote", "look-footer"].filter(t => !document.querySelector(`[data-testid=${t}]`)),
+        tax: !!document.querySelector("[data-testid=look-tax-line]"), donors: document.querySelector('[data-testid="look-donors-line"]')?.textContent || null }));
+      ok(`§6 ${layout}: renders as the one form, every section present`, r.look === "evening" && r.form && r.secs.length === 0, r);
+      ok(`§6 ${layout}: no tax line without an EIN`, r.tax === false, r.tax);
+      if (layout === "campaign") ok("§6 the campaign page shows its donors", /\b3\b/.test(String(r.donors || "")), r.donors);
     }
 
     // ── §7 · POLISH-3: the org's Donation form is the page, header image and all ──
@@ -355,7 +432,7 @@ async function reset() {
     await page.goto(`${APP}/portal-editor?form=org`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForSelector(PREV_DESK, { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(800);
-    const oDesk = await norm(PREV_DESK, true);
+    const oDesk = await normClassic(PREV_DESK, true);
     const shown = await page.evaluate(sel => { const g = document.querySelector(sel); const i = g && g.querySelector('[data-testid="page-header-image"] img');
       return g ? { layout: g.getAttribute("data-layout"), header: !!i, pos: i ? getComputedStyle(i).objectPosition : null, form: !!g.querySelector("#give-form") } : null; }, PREV_DESK);
     ok("§7 the editor draws the real page in Story, with the header image and the form", !!shown && shown.layout === "story" && shown.header && shown.form, shown);
@@ -368,7 +445,7 @@ async function reset() {
     ok("§7 desktop preview markup = the live donation page at 1440", !!oDesk && oDesk === o1440, { d: oDesk && oDesk.length, l: o1440 && o1440.length });
     await page.click('[data-testid="editor-device-phone"]');
     await page.waitForTimeout(600);
-    const oPhone = await norm(PREV_PHONE, true);
+    const oPhone = await normClassic(PREV_PHONE, true);
     ok("§7 phone preview markup = the live donation page at 390", !!oPhone && oPhone === o390, { p: oPhone && oPhone.length, l: o390 && o390.length });
     // A new header image shows the moment it is dropped, before any save.
     await page.click('[data-testid="editor-device-desktop"]');
@@ -383,7 +460,7 @@ async function reset() {
     ok("§7 a new header image is in the preview at once, before the save", hi > 0 && now === "data:image/png;base64,", { hi, now });
     // A giving page with no photo of its own carries the header image too.
     await live.goto(`${APP}/give/${SLUG}/story-page`, { waitUntil: "networkidle" });
-    ok("§7 a giving page with no photo shows the org's header image", await live.evaluate(() => !!document.querySelector('[data-testid="giving-page"] [data-testid="page-header-image"] img')));
+    ok("§7 a giving page with no photo shows the org's header image (DONOR-4: as its look's top photo)", await live.evaluate(() => { const i = document.querySelector('[data-testid="giving-page"] [data-testid="look-hero"] img'); return !!i && /^(data:image|.*portal-assets)/.test(i.getAttribute("src") || ""); }));
 
     // ── §8 · FIX-57: an anonymous visit asks nothing that can only say 401 ──
     // The giving page asked the donor portal's give-default on every visit,
@@ -421,7 +498,7 @@ async function reset() {
     const look = async slug => { const b = (await pub(slug)).body; return { b, gp: b.givingPage, lk: b.givingPage && b.givingPage.look }; };
     // An untouched page is Classic, and Classic carries no look tokens.
     let c0 = await look("story-page");
-    ok("§9 a page never given a look is Classic", c0.lk && c0.lk.key === "classic" && c0.lk.tokens === null, c0.lk && c0.lk.key);
+    ok("§9 a page never given a look is drawn as the one form (DONOR-4: Evening), its stored choice still Classic", c0.lk && c0.lk.key === "evening" && c0.lk.chosen === "classic" && !!c0.lk.tokens, c0.lk && c0.lk.key);
     // Switching looks keeps the words, fund, amounts and photos.
     const keep = gp => JSON.stringify([gp.title, gp.story, gp.fundId, gp.form, gp.imageUrl, (gp.design || {}).impact]);
     const photosOf = gp => JSON.stringify((gp.design || {}).photos || []);
@@ -554,8 +631,8 @@ async function reset() {
       };
       const PAGES10 = [...["evening", "morning", "editorial", "bold"].map(k => ({ n: k, url: `/give/${SLUG}/simple-page`, look: k, charge: true })),
         { n: "a fundraiser's page", url: `/give/${SLUG}/simple-page/dana`, look: "evening", charge: true },
-        { n: "Classic", url: `/give/${SLUG}/story-page` }, { n: "the org's own form", url: `/give/${SLUG}` },
-        { n: "the three-step form", url: `/give/${SLUG}/campaign-page`, steps: true, charge: true },
+        { n: "a page that never chose a look", url: `/give/${SLUG}/story-page` }, { n: "the org's own form", url: `/give/${SLUG}` },
+        { n: "a three-step page, moved onto the one form", url: `/give/${SLUG}/campaign-page`, charge: true },
         { n: "the embed", url: `/embed/${PAGES.campaign}`, steps: true, charge: true }];
       for (const start of [false, true]) {
         const word = start ? "checked" : "unchecked";
@@ -654,10 +731,11 @@ async function reset() {
       const browser = await chromium.launch();
       const pg = await browser.newPage();
       for (const [, slug, goal, , givers] of KEYS) {
-        await pg.goto(`${APP}/give/${SLUG}/${slug}`); await pg.getByText("How often").first().waitFor({ timeout: 15000 }).catch(() => {});
-        const bar = await pg.locator('[data-testid="goal-bar"]').count(), words = bar ? await pg.locator('[data-testid="goal-bar"]').innerText() : "";
-        ok(`§11 ${slug}: the page a donor opens ${goal ? "draws the bar with its goal" : "draws no goal bar"}`, goal ? bar === 1 && words.includes(`of $${goal.toLocaleString("en-US")} goal`) : bar === 0, words || bar);
-        if (slug === "winter") ok("§11 winter: and the same ten givers", new RegExp(`\\b${givers} donors`).test(words), words);
+        // DONOR-4: the page is the one form; its bar is the gift card's (look-progress).
+        await pg.goto(`${APP}/give/${SLUG}/${slug}`); await pg.locator('[data-testid="look-form"]').first().waitFor({ timeout: 15000 }).catch(() => {});
+        const bar = await pg.locator('[data-testid="look-progress"] [role="progressbar"]').count(), words = await pg.locator('[data-testid="look-progress"]').count() ? await pg.locator('[data-testid="look-progress"]').innerText() : "";
+        ok(`§11 ${slug}: the page a donor opens ${goal ? "draws the bar with its goal" : "draws no goal bar"}`, goal ? bar === 1 && words.includes(`raised of $${goal.toLocaleString("en-US")}`) : bar === 0, words || bar);
+        if (slug === "winter") ok("§11 winter: and the same ten givers", new RegExp(`\\b${givers}\\b`).test(words), words);
       }
       await browser.close();
     }

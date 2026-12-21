@@ -307,15 +307,21 @@ const donateHandler = async (req, res) => {
   // the server itself just set.
   if (givingPageId && !eventLevelId && !membershipLevelId) {
     const F = await formConfigMod();
-    const [pageCfgRow] = await query("SELECT form_config FROM giving_pages WHERE id=? AND org_id=?", [givingPageId, org.id]);
+    const [pageCfgRow] = await query("SELECT form_config, fund_id FROM giving_pages WHERE id=? AND org_id=?", [givingPageId, org.id]);
     const cfg = pageCfgRow ? pageCfgRow.form_config : null;
+    // DONOR-4 item 2: a page made before the form designation existed names its fund on the row
+    // only. Its gifts keep going there: the page's fund is the form's fixed answer.
+    const pageFund = pageCfgRow && pageCfgRow.fund_id ? String(pageCfgRow.fund_id) : null;
     const orgFunds = await query("SELECT id, name FROM fin_funds WHERE org_id=?", [org.id]);
     const amountCheck = F.checkRequestedAmount(cfg, baseCents, { funds: orgFunds });
     if (!amountCheck.ok) {
       return res.status(400).json({ error: amountCheck.message, code: amountCheck.code,
                                     amountsCents: amountCheck.amountsCents });
     }
-    const des = F.resolveDesignation(cfg, fundId, { funds: orgFunds });
+    const undesignated = pageFund && F.normalizeFormConfig(cfg, { orgFundIds: orgFunds.map(f => String(f.id)) }).designation.mode === "none";
+    const des = undesignated && orgFunds.some(f => String(f.id) === pageFund)
+      ? { fundId: pageFund, from: "page_fund" }
+      : F.resolveDesignation(cfg, fundId, { funds: orgFunds });
     if (des.from === "refused") return res.status(400).json({ error: des.message, code: des.code });
     // The form's answer REPLACES whatever the request carried, and `fundName` is
     // re-read from it below rather than from the request's id.

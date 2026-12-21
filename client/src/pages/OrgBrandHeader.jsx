@@ -6,7 +6,10 @@
 // the embedded form and the not-open giving page drew nothing. Both draw this
 // now: the saved logo (the giving page's own, else Settings, Organization) and
 // the organization's name. With no logo, the name alone.
+import { lazy, Suspense } from "react";
 import { T } from "./publicTheme";
+
+const NotOpenLook = lazy(() => import("./looks/NotOpenLook"));   // DONOR-4 item 6: loaded only for a page not open yet
 
 export default function OrgBrandHeader({ logo, name, compact = false, font }) {
   if (!logo && !name) return null;
@@ -24,6 +27,8 @@ export default function OrgBrandHeader({ logo, name, compact = false, font }) {
 
 // The giving page's answer when it is not open (or not found): the header, then the sentence.
 export function PageNotOpen({ base, notOpen, brand, sentence }) {
+  // DONOR-4 item 6: a page not open yet says so politely in the org's own look.
+  if (notOpen && brand && brand.look && brand.look.tokens) return <Suspense fallback={null}><NotOpenLook look={brand.look} heading={notOpen === "paused" ? "Not live yet" : brand.heading || brand.opensSoon || "Not open yet"} sentence={sentence} /></Suspense>;
   return (
     <div style={{ ...base, justifyContent: "center", textAlign: "center" }}>
       <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />

@@ -374,17 +374,13 @@ const gift = async (tok, donor, amount, extra = {}) => {
     await q(`UPDATE giving_pages SET form_config = form_config || '{"amountsCents":[2500,50000,100000],"defaultFrequency":"monthly","showCoverFee":true}'::jsonb WHERE id = $1`, [globalThis.__f9page]);
     await q(`UPDATE orgs SET cover_fees_enabled = true WHERE id = $1`, [ORG]).catch(() => {});
     await pg.goto(`${APP}/portal-editor?page=${encodeURIComponent(globalThis.__f9page)}`, { waitUntil: "networkidle", timeout: 60000 });
-    const form = pg.locator(".give-steps").first();
+    // DONOR-4: the page is drawn in its look, with the one giving form (#give-form).
+    const form = pg.locator("#give-form").first();
     await form.waitFor({ timeout: 30000 }).catch(() => {});
-    const amounts = await form.locator(".give-amt button, button.give-amt").allInnerTexts().catch(() => []);
-    await form.locator("button", { hasText: /^\$500$/ }).first().click({ timeout: 5000 }).catch(() => {});
-    await form.locator("button.give-next").first().click({ timeout: 5000 }).catch(() => {});
-    await form.locator(".give-first").fill("Pat", { timeout: 5000 }).catch(() => {});
-    await form.locator(".give-last").fill("Preview", { timeout: 5000 }).catch(() => {});
-    await form.locator(".give-email").fill("pat@flows9.example", { timeout: 5000 }).catch(() => {});
-    await form.locator("button.give-next").last().click({ timeout: 5000 }).catch(() => {});
-    const cover = form.locator(".give-cover input[type=checkbox]").first();
-    const pay = form.locator("button.give-pay").first();
+    const amounts = await form.locator("button.lk-amt").allInnerTexts().catch(() => []);
+    await form.locator("button.lk-amt", { hasText: /^\$500\b/ }).first().click({ timeout: 5000 }).catch(() => {});
+    const cover = form.locator('[data-testid="look-fee"] input[type=checkbox]').first();
+    const pay = form.locator('[data-testid="look-give"]').first();
     await cover.waitFor({ timeout: 10000 }).catch(() => {});
     const t0 = await pay.innerText().catch(() => "");
     await cover.click({ timeout: 5000 }).catch(() => {});
@@ -395,7 +391,7 @@ const gift = async (tok, donor, amount, extra = {}) => {
     const t2 = await pay.innerText().catch(() => ""), on2 = await cover.isChecked().catch(() => null);
     await shot("b3-preview-cover");
     ok("§B the preview's Cover fees toggles on and off, and the total moves $500 → $515.25 → $500 a month",
-      /\$500(\.00)? a month/.test(t0) && /\$515\.25 a month/.test(t1) && on1 === true && on2 === false && /\$500(\.00)? a month/.test(t2),
+      /\$500(\.00)? monthly/.test(t0) && /\$515\.25 monthly/.test(t1) && on1 === true && on2 === false && /\$500(\.00)? monthly/.test(t2),
       JSON.stringify({ amounts, t0, t1, on1, t2, on2 }));
     ok("§B no page error on the way", errors.length === 0, errors.slice(0, 3));
   } finally { await browser.close(); }

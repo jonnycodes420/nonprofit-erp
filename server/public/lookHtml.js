@@ -112,13 +112,13 @@ html,body{margin:0}
 .lk p{margin:0}
 .lk a{color:inherit}
 .lk-in{max-width:1200px;margin:0 auto;padding:0 20px}
-.lk-eyebrow{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:var(--lk-acc);overflow-wrap:anywhere}
-.lk-label{display:block;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--lk-muted);margin:0 0 6px}
+.lk-eyebrow{font-size:.75rem;letter-spacing:.02em;font-weight:600;color:var(--lk-acc);overflow-wrap:anywhere}
+.lk-label{display:block;font-size:.72rem;letter-spacing:.02em;font-weight:600;color:var(--lk-muted);margin:0 0 6px}
 .lk-mark{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none}
 .lk-mark img{display:block;height:44px;width:auto;max-width:min(300px,62vw);object-fit:contain}
 .lk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .lk-word{font-family:var(--lk-serif);font-size:1.15rem;line-height:1.15;color:var(--lk-text);overflow-wrap:anywhere}
-.lk-word small{display:block;font-family:'DM Sans',sans-serif;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--lk-muted);margin-top:3px}
+.lk-word small{display:block;font-family:'DM Sans',sans-serif;font-size:.68rem;letter-spacing:.02em;font-weight:600;color:var(--lk-muted);margin-top:3px}
 .lk-onphoto .lk-word,.lk-onphoto .lk-word small{color:rgba(255,255,255,.94)}
 .lk-nav{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0}
 .lk-pill{display:inline-block;background:var(--lk-act);color:var(--lk-act-text);padding:10px 18px;border-radius:10px;font-weight:600;font-size:.9rem;text-decoration:none;white-space:nowrap}

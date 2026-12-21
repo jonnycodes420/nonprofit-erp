@@ -85,8 +85,10 @@ function mount(ctx) {
       want === "membership" && readers.membership ? readers.membership(orgId).catch(() => null) : null,
       query(`SELECT gp.id, ${PICTURE_COLS("gp")} FROM giving_pages gp WHERE gp.org_id = ? AND gp.status <> 'archived' AND COALESCE(gp.page_kind,'give') = ANY(?::text[])
               ORDER BY gp.created_at DESC, gp.id LIMIT 500`, [orgId, kinds])]);
-    const cards = rows.map(r => ({ id: r.id, kind: kindOf(r), title: r.title, ...stateOf(r, org, { today, levels: m ? m.forSale : null }),
-      picture: pictureOf(r), edit: `/portal-editor?page=${encodeURIComponent(r.id)}`, view: pathOf(r, slug) }));
+    // DONOR-4 item 5: View as a donor on a page that isn't live opens its Preview, never "Not live yet".
+    const cards = rows.map(r => { const st = stateOf(r, org, { today, levels: m ? m.forSale : null });
+      return { id: r.id, kind: kindOf(r), title: r.title, ...st, picture: pictureOf(r), edit: `/portal-editor?page=${encodeURIComponent(r.id)}`,
+        view: st.status === "live" || st.status === "ended" ? pathOf(r, slug) : `/portal-editor?page=${encodeURIComponent(r.id)}&preview=1` }; });
     if (want === "membership" && m && m.levels > 0 && !cards.some(c => c.status !== "draft")) {
       // Her levels' own page is what a supporter gets today; a page she is building (a draft) is what Edit page opens.
       const cover = obj(p.membership_cover), pic = cover.url ? cover : (await SPH.pickStartPhotos(orgId, orgId, 1, { base: `${req.protocol}://${req.get("host")}` }))[0] || null;

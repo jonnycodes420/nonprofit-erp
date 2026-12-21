@@ -12,6 +12,7 @@ import { useState } from "react";
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { PagePicture } from "./PagePicture";
+import OpenThumb from "./OpenThumb";
 import { inPageEditor, signedInAdmin } from "../../lib/pageEditor";
 
 const primary = { background: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, boxSizing: "border-box", fontFamily: "inherit", textDecoration: "none", display: "inline-flex", alignItems: "center" };
@@ -37,11 +38,14 @@ export default function PageCard({ card, brand, isReadOnly = false, back = null,
     try { const row = await make(); if (row && row.id) window.location.href = `/portal-editor?page=${encodeURIComponent(row.id)}${back ? "&back=" + encodeURIComponent(back) : ""}`; }
     catch (e) { setErr(errorMessage(e, "The page could not be opened. Try again in a moment.")); setBusy(false); }
   };
+  // DONOR-4 item 4: the picture opens the page in its editor, as Edit page does.
+  const mayEdit = !isReadOnly && (isAdmin || !(href ? inPageEditor(href) : !onEdit && make));
+  const openIt = !mayEdit ? null : onEdit ? onEdit : href ? () => { window.location.href = href; } : make ? () => { if (!busy) start(); } : null;
   return (
     <div data-testid={testid} data-page-id={card.id} style={{ minWidth: 0 }}>
       <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div style={{ flex: compact ? "1 1 100%" : "0 1 240px", minWidth: "min(100%, 200px)" }}>
-          <PagePicture picture={card.picture} brand={brand} ratio={compact ? "16 / 9" : "4 / 3"} label={`${card.title}, as donors see it`} />
+          <OpenThumb onOpen={openIt}><PagePicture picture={card.picture} brand={brand} ratio={compact ? "16 / 9" : "4 / 3"} label={`${card.title}, as donors see it`} /></OpenThumb>
         </div>
         <div style={{ flex: "1 1 210px", minWidth: 0, display: "grid", gap: 8, alignContent: "start" }}>
           {heading || <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25, overflowWrap: "anywhere" }}>{card.title}</div>}

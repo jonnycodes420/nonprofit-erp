@@ -54,6 +54,16 @@ export function normalizeLook(v) {
   return LOOK_KEYS.includes(v) ? v : DEFAULT_LOOK;
 }
 export const isNewLook = v => NEW_LOOKS.includes(v);
+// DONOR-4 item 2 · ONE GIVING FORM. A page drawn before DONOR-1 still has
+// "classic" stored; it is drawn in Evening, with the gift card every look
+// shares, keeping its address, amounts, fund, goal and gifts. Nothing is
+// written: the stored look stays as it was, so the page moves when the code
+// ships and a page she later puts in a look keeps her choice.
+export const ONE_FORM_LOOK = "evening";
+export function renderLook(v) {
+  const k = normalizeLook(v);
+  return k === "classic" ? ONE_FORM_LOOK : k;
+}
 
 // ── THE LOOK'S OWN WORDS ─────────────────────────────────────────────────
 // Optional lines a look has a place for beyond the headline and story. None
