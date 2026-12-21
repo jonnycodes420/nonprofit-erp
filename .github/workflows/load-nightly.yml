@@ -13,7 +13,9 @@
 # as the "load-summary" artifact, which `npm run status` reads for its load
 # line. A missed bar fails the run:
 #   SPEED-5, at 2,500 and at 30,000 people: saving a gift and the Donors list under 800 ms at p95, the Donors counts and
-#   Gifts by fund under 500 ms (BUDGETS in ten-orgs.js; a miss names the endpoint and by how much) ·
+#   Gifts by fund under 500 ms, and (SPEED-6) Donors sorted by Room to give under 800 ms at 30,000 (BUDGETS in
+#   ten-orgs.js; a miss names the endpoint and by how much). SPEED-7: a budget fails when it is over on two nights
+#   running (the night before's load-summary is read as PREVIOUS); over on one night only, it is a warning ·
 #   p95 under 1 s for every API route · a whole profile open under 1.5 s ·
 #   nothing over 10 s · no wait for a connection that gave up · no 5xx
 # Never prod: every address here is localhost, and ten-orgs.js refuses
@@ -110,6 +112,18 @@ jobs:
 
       - name: Seed ten orgs of made-up people
         run: node scripts/load/ten-orgs.js seed
+
+      # SPEED-7: a budget fails when it is over tonight AND was over the night before. The night before is the newest
+      # finished scheduled run on main; with none to read, a budget over tonight fails.
+      - name: The night before's summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow load-nightly.yml --branch main --event schedule --status completed --limit 5 \
+                   --json databaseId --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID)][0].databaseId // empty" || true)
+          if [ -n "$prev" ]; then gh run download "$prev" --repo "$GITHUB_REPOSITORY" -n load-summary -D prev || true; fi
+          if [ -f prev/load-summary.json ]; then echo "PREVIOUS=$PWD/prev/load-summary.json" >> "$GITHUB_ENV"; echo "The night before: run $prev."
+          else echo "::warning::No night before to read; a budget over tonight fails."; fi
 
       - name: Twenty users, seven minutes
         run: node scripts/load/ten-orgs.js run

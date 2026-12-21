@@ -936,6 +936,7 @@ function driftJsonExact(v) {
 // SPLIT-2 server.js piece 522
 // The gift-derived answer for `ids` (all of the org's donors when null), from
 // the store where it is current and from the gifts where it is not.
+const DRIFT_YIELD_EVERY = Number(process.env.DRIFT_YIELD_EVERY) || 500;   // a large number turns it off (the before, measured)
 async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true } = {}) {
   const idFilter = ids ? " AND d.id = ANY(?)" : "";
   const stored = DRIFT_STORE_OFF() ? [] : await query(
@@ -966,7 +967,11 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
             GROUP BY g.donor_id`, [today, orgId, need]);
   const giftsByDonor = new Map(giftAgg.map(r => [r.donor_id, r]));
   const vals = [], tuples = [];
+  let since = 0;
   for (const id of need) {
+    // SPEED-7: a whole org's first look of the day (29,236 people, 1.9 s at 30,000) held the server's one thread in one
+    // piece, and every request beside it waited. Every DRIFT_YIELD_EVERY people the loop lets them through.
+    if (++since >= DRIFT_YIELD_EVERY) { since = 0; await new Promise(r => setImmediate(r)); }
     const agg = giftsByDonor.get(id);
     const gifts = agg
       ? require("../../shared/numbers/giftCheck").atUsual(agg.dates.map((date, i) => ({ date: String(date).slice(0, 10), amount: parseFloat(agg.amounts[i]) || 0, unconfirmed: agg.unconfirmed[i] })))   // HONEST-16

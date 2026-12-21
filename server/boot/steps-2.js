@@ -352,13 +352,19 @@ ORG_SUMMARY.configure({ orgTz, orgToday, signInternalToken });
 require("../jobs/jobQueue").handle("orgSummaryRefresh", (payload) => ORG_SUMMARY.refreshOrg(payload && payload.orgId));
 // SPLIT-2 end
 // SPLIT-2 server.js piece 204
-require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 6 * 60 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
+// SPEED-7: every 15 minutes, not 6 hours. It skips an org whose answers are already for its today (two one-row reads), so
+// in practice it works an org out once, soon after the org's day turns, in the worker, and the first look at Drifting
+// that day (1.9 s at 30,000 people, on the request) reads stored answers instead.
+require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 15 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
 // SPLIT-2 end
 // SPLIT-2 server.js piece 205
 require("../jobs/jobQueue").define("orgSummaryCheck", { everyMs: 24 * 60 * 60 * 1000, firstMs: 20 * 60 * 1000, long: true, run: () => ORG_SUMMARY.checkAll() });   // SCALE-4: long
 // REPORTS-SPEED-1: every org's Retention, Annual and SYBUNT, compared with what was stored and stored fresh.
 require("../jobs/jobQueue").define("storedReportsNightly", { everyMs: 24 * 60 * 60 * 1000, firstMs: 30 * 60 * 1000, long: true, run: () => require("../reports/storedReports").nightly() });   // SCALE-4: long
 // SPEED-6: every org's gift summary recomputed from gifts; each drift fixed and logged (server/money/giftSummary.js).
+// SPEED-7: Room to give's ranks for every org of 5,000 people or more, kept in room_rank_store, so a web process that has
+// just started (and a new day) never counts the whole org on a request (server/wealth/roomCache.js warmAll).
+require("../jobs/jobQueue").define("roomRanksWarm", { everyMs: 10 * 60 * 1000, firstMs: 30 * 1000, long: true, run: () => require("../wealth/roomCache").warmAll() });
 require("../jobs/jobQueue").define("giftSummaryNightly", { everyMs: 24 * 60 * 60 * 1000, firstMs: 35 * 60 * 1000, long: true, run: () => require("../money/giftSummary").check() });
 // FLOWS-16 item 4: an Atlas "Which X?" nobody answered for a week closes itself, with a line in the bell.
 require("../jobs/jobQueue").define("atlasQuestionsExpire", { everyMs: 24 * 60 * 60 * 1000, firstMs: 40 * 60 * 1000, run: () => require("../atlas/resume").expireQuestions({ query, run, newId: require("../shared/newId").newId }) });
