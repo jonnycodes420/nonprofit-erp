@@ -1020,7 +1020,13 @@ ${INLINE_CSS}`;
           {isVolunteer && <VolunteerTabs tab={volTab} onTab={setVolTab} thankYou={volThanks} />}
           {isVolunteer && volTab === "hours" ? <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", display: "flex" }}><HoursPreview /></div> : (
           <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", display: "flex" }}
-            onClickCapture={e => { if (previewOnly) return; const id = layerAt(e.target); if (id) selectLayer(id); }}>
+            onClickCapture={e => {
+              if (previewOnly) return; const id = layerAt(e.target); if (!id) return;
+              // FLOWS-9 again (DONOR-4): selecting a layer re-renders the page in this capture phase, so a box's
+              // first click was undone. A control does its own work first; the section is selected after it.
+              if (e.target.closest && e.target.closest("input, label, select, textarea, button")) { setTimeout(() => selectLayer(id), 0); return; }
+              selectLayer(id);
+            }}>
             <DeviceFrame device={device} narrow={narrow}
               label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
               {canvasInner}

@@ -26,3 +26,9 @@ already chose looks.
 untouched and every photo slot filled; a moved page keeps its amounts, fund and goal; a LookForm-shaped gift is charged the
 button's total with the fee as the org set it, rides the page's fund to Stripe, and is recorded once by recordGift (twice
 fired). Planted: the payload's fund dropped for a moved page (red), Classic left un-renamed (red).
+
+## After the first CI run
+
+- **The gift form lost its address.** The look form had no `id="give-form"`, so every `#give-form` link (the peer-to-peer "give to the campaign" anchor, GiveOther's link) and every check that waits for `#give-form button` found nothing. The look form carries the id again.
+- **A receipt promised when none comes.** The look form's email error said "so your receipt has somewhere to go" for an org with receipts off, and it dropped the started-gift sentence under the email field. Both now come from `shared/giftStartWords.js` (MONEY-3 item 4), keyed on `pageTruth().receipts`.
+- **No all-caps on a public page.** The looks drew eyebrows, the wordmark's town, the quote's speaker and Editorial's org line in capitals, which the public pages' rule (SWEEP-6) forbids. They are now in their own case, a little heavier. This differs from the mockups, which draw them in capitals.

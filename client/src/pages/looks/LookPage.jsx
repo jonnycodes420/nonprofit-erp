@@ -216,7 +216,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
             <div style={{ margin: "22px 0 26px", maxWidth: "32rem" }}>{ledeEl}</div>
             <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>{ctaBtn}{truth.donorsLine && <span className="lk-meta" style={{ marginTop: 0 }}>{truth.donorsLine}</span>}</div>
           </div>
-          <Photo value={look.hero} className="lk-herophoto" testid="look-hero" width={1400} />
+          <Photo value={look.hero} className="lk-herophoto" testid="look-hero" width={1400} layer="hero" />
         </header>
       </div>
     </div>;
@@ -224,7 +224,7 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   } else if (look.key === "editorial") {
     hero = (
       <header className="lk-split" data-layer="hero">
-        <Photo value={look.hero} className="lk-splitphoto" testid="look-hero" width={1400}>
+        <Photo value={look.hero} className="lk-splitphoto" testid="look-hero" width={1400} layer="hero">
           {look.hero && <div className="lk-fade" />}
           {look.hero && <div className="lk-orgline">{mark.name}</div>}
         </Photo>
