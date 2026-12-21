@@ -1321,6 +1321,8 @@ async function runJob(req, body, importId, who) {
       .catch(e => console.error("[sheet-import] after change:", e.message));
     await require("../server/shared/raceHold").at(`import-done:${orgId}`);
     await finishJob(importId, "done", { status: out.status, body: out.body });
+    // FIX-77 item 6: one plain audit entry for the import, naming the file, who, and its people and gifts
+    if (out.status === 201) await require("../server/imports/importAudit").importCommitted(req, orgId, importId);
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
     console.error("[sheet-import] job failed, rolled back:", importId, e && (e.stack || e.message));

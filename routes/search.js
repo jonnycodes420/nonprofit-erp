@@ -195,19 +195,23 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     const checkNo = amt && amt.digits ? "yes" : null;
     // HONEST-11 item 5: the reference the confirmation gave the donor (G-…), the payment's Stripe id (pi_…), and a
     // bare number that is a receipt's number, each find their gift.
+    // FIX-77 item 5: and a receipt's number as it is printed ("2026-01105"), exactly, voided or not: the number still
+    // names the gift it was issued for. Read from this org's receipts only, like every kind here.
     const ref = read.ref || {};
     const wText = orOf([amtIs("g.amount"), dayText("g.date"), checkNo ? "g.check_number = ?" : null,
       checkNo ? "EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND rc.receipt_number::text = ?)" : null,
       ref.gift ? "UPPER(LEFT(regexp_replace(g.id, '^g_', ''), 8)) = ?" : null,
       ref.stripe ? "g.stripe_payment_id = ?" : null,
+      ref.receipt ? "EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND UPPER(rc.receipt_number) = ?)" : null,
       words ? `g.check_number ILIKE ? ${E}` : null, words ? `d.name ILIKE ? ${E}` : null]);
     const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, amt.digits] : []), ...(ref.gift ? [ref.gift] : []),
-      ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, nameP] : [])] };
-    T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name
+      ...(ref.stripe ? [ref.stripe] : []), ...(ref.receipt ? [ref.receipt] : []), ...(words ? [p, nameP] : [])] };
+    const rcCol = ref.receipt ? `, (SELECT rc.receipt_number FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND UPPER(rc.receipt_number) = ? LIMIT 1) AS receipt_number` : "";
+    T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name${rcCol}
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
         WHERE g.org_id = ? AND ${wText}
         ORDER BY ${amtFirst("g.amount")}g.date DESC NULLS LAST, g.created_at DESC, g.id LIMIT ${L}`;
-    A.gifts = [orgId, ...w.args, ...amtExact];
+    A.gifts = [...(ref.receipt ? [ref.receipt] : []), orgId, ...w.args, ...amtExact];
   }
   // Monthly plans: by amount or by who gives.
   {
@@ -379,7 +383,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const f of r.grantFiles) results.push({ kind: "grantDocument", id: f.id, title: f.file_name, grantId: f.grant_id, funder: f.funder || "" });
   for (const g of r.gifts) results.push({ kind: "gift", id: g.id, title: g.donor_name, amount: Number(g.amount) || 0, date: day10(g.date),
     // SWEEP-2: "Needs you" is recordGift's word for no method given; a search result says nothing then
-    checkNumber: g.check_number || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
+    checkNumber: g.check_number || "", receiptNumber: g.receipt_number || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
   for (const s of r.plans) results.push({ kind: "plan", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
     interval: s.interval || "month", status: s.status || null, donorId: s.donor_id });
   for (const s of r.pledges) results.push({ kind: "pledge", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,

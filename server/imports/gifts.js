@@ -605,6 +605,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
      actorInfo.id, actorInfo.name, JSON.stringify(summary)]);
     await require("../core/importSignals").landed(orgId, importId2, actorInfo); });
   require("../../routes/dataHealth").afterImport(orgId, importId2);   // CLEAN-1
+  await require("./importAudit").importCommitted(req, orgId, importId2);   // FIX-77 item 6
 
   // THE ARITHMETIC, READ BACK FROM THE DATABASE. The plan is a promise; this is
   // what landed. A disagreement is reported, never repaired.

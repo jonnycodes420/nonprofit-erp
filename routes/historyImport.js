@@ -274,6 +274,7 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
      VALUES (?,?,?,?,'history',NOW(),NOW(),?,?,?,?,?,?::jsonb)`,
     [runId, orgId, "Notes and history", fileName, rows.length, created.size, counts.refused + counts.ambiguous + counts.unmatched - [...create].length,
      actorId, actorName, JSON.stringify(summary)]);
+  await require("../server/imports/importAudit").importCommitted(req, orgId, runId);   // FIX-77 item 6
   res.json({ ok: true, importId: runId, ...summary.written, attachments, engagement: summary.engagement, counts,
     sentence: `Brought in ${ixWritten.length.toLocaleString()} history ${ixWritten.length === 1 ? "line" : "lines"} and ${tasksCreated} open ${tasksCreated === 1 ? "task" : "tasks"} for ${touched.length.toLocaleString()} ${touched.length === 1 ? "person" : "people"}.`
       + (flagsSet.length ? ` ${flagsSet.length} ${flagsSet.length === 1 ? "preference" : "preferences"} set, as you confirmed.` : "")

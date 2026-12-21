@@ -702,6 +702,7 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
      act.id, actorName, JSON.stringify(summary), migrationSource, thanksSaved]);
     await require("../core/importSignals").landed(orgId, id, { id: act.id, name: actorName }); });   // SIGNALS-1
   const [row] = await query("SELECT * FROM imports WHERE id=? AND org_id=?", [id, orgId]);
+  await require("./importAudit").importCommitted(req, orgId, id);   // FIX-77 item 6: this request's row is the import's one entry
   // MAIL-1: her first real donor file is what turns Steward's mail on for the org.
   await require("../mail/onboarded").stampOnboardedFromImport(query, orgId, id)
     .catch(e => console.error("[mail-1] onboarded stamp:", e.message));
