@@ -73,6 +73,11 @@ run(async () => {
   // The profile left open re-reads its next move right after the erasure; it was a 500 (nextMoveOf answers missing for an erased person).
   const ins = await api("GET", `/insights/donor/${wrenna}`, tok);
   ok("§1 the open profile's next-move read answers 404 after the erasure, never a 5xx", ins.status === 404, { status: ins.status, body: ins.body });
+  // Staging fleet F3, 21 Dec: the open profile's room-to-give read was a 500 (roomToGive leaves the erased out, the route read .word of nothing).
+  // Its prospect reads answer 404 for an erased person, as for one who isn't there; the writes keep SAFE-7's 410 (middleware/erasedGuard.js).
+  const prospect = [["GET", "room-to-give"], ["GET", "public-filing"], ["POST", "public-filing/refresh"], ["POST", "prospect-brief"], ["DELETE", "screening"]];
+  const pr = []; for (const [m, p] of prospect) pr.push([m, p, (await api(m, `/donors/${wrenna}/${p}`, tok, m === "GET" ? undefined : {})).status]);
+  ok("§1 the profile's prospect reads answer 404 for an erased person and its writes 410, never a 5xx or the person's facts", pr.every(x => x[2] === (x[0] === "GET" ? 404 : 410)), pr);
 
   // §2, the table: even a write that skipped the route can't store words in "who asked"
   let refused = null;

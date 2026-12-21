@@ -33,7 +33,7 @@ async function actor(req) {
   return { id: req.user.userId, name: (u && u.name) || null };
 }
 async function donorRow(orgId, id) {
-  const [d] = await query(`SELECT id, name, kind, funder_ein, person_types FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [id, orgId]);
+  const [d] = await query(`SELECT id, name, kind, funder_ein, person_types FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [id, orgId]);   // ERASE-3: an erased person has no prospect facts; the room-to-give read was a 500
   return d || null;
 }
 const isOrg = d => d && (d.kind === "organisation" || (Array.isArray(d.person_types) && d.person_types.includes("organization")));
