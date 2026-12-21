@@ -62,7 +62,7 @@ export function MorningEmailPreview({ onTurnOn, isOn } = {}) {
           )}
           <div style={{ fontSize: 13, color: T.ink, marginBottom: 6 }}><b>Subject:</b> {d.subject}</div>
           <iframe title="Today's morning email" data-testid="morning-frame" sandbox="" srcDoc={d.html}
-            style={{ width: "100%", height: 480, border: "1px solid " + T.bg3, borderRadius: 10, background: T.white }} />
+            style={{ width: "100%", height: 480, border: "1px solid " + T.bg3, borderRadius: 10, background: T.onFill }} />
         </div>
       )}
     </div>

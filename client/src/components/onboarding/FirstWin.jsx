@@ -20,7 +20,7 @@ const btn = primary => ({ background: primary ? T.greenDk : "none", color: prima
 
 function Tick({ done, n }) {
   return <span aria-hidden style={{ width: 24, height: 24, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700,
-    background: done ? T.green600 : "transparent", color: done ? T.onFill : T.ink, border: done ? 0 : "1.5px solid " + T.bg3 }}>{done ? "✓" : n}</span>;
+    background: done ? T.greenDk : "transparent", color: done ? T.onFill : T.ink, border: done ? 0 : "1.5px solid " + T.bg3 }}>{done ? "✓" : n}</span>;
 }
 function Step({ n, step, title, children }) {
   return <section data-testid="fs-step" data-step={step.id} data-done={step.done ? "1" : "0"} style={{ borderTop: "1px solid " + T.hair, padding: "14px 0", display: "flex", gap: 12, alignItems: "flex-start" }}>

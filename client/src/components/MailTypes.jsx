@@ -127,7 +127,7 @@ export function MailTypeSwitches({ keys, from }) {
 function PreviewSheet({ preview, onClose }) {
   return (
     <div role="dialog" aria-label="Preview" data-testid="mail-preview" onClick={onClose}
-      style={{ position: "fixed", inset: 0, background: "rgba(15,26,18,0.5)", zIndex: 400, display: "flex", justifyContent: "flex-end" }}>
+      style={{ position: "fixed", inset: 0, background: "rgba(var(--t-shade,15,26,18),0.5)", zIndex: 400, display: "flex", justifyContent: "flex-end" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(560px,100%)", height: "100%", overflowY: "auto", background: T.bg, padding: "24px 22px", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <span style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink }}>{preview.title || "Preview"}</span>
@@ -136,7 +136,7 @@ function PreviewSheet({ preview, onClose }) {
         {preview.note && <div style={{ ...help, marginBottom: 8 }}>{preview.note}</div>}
         <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, marginBottom: 8 }}>{preview.subject}</div>
         {preview.html == null ? <div style={help}>Loading…</div>
-          : <iframe title="The email" sandbox="" srcDoc={preview.html} style={{ width: "100%", height: "70vh", border: "1px solid " + T.bg3, borderRadius: 12, background: T.white }} />}
+          : <iframe title="The email" sandbox="" srcDoc={preview.html} style={{ width: "100%", height: "70vh", border: "1px solid " + T.bg3, borderRadius: 12, background: T.onFill }} />}
       </div>
     </div>
   );

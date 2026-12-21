@@ -34,7 +34,7 @@ const firstOf = n => String(n || "").trim().split(/\s+/)[0] || "them";
 export const BLURB = { why: "The reasons behind your numbers", what: "Results, and who to call next" };
 const RAIL_CSS = `
 .ask-rail { position: fixed; top: 0; right: 0; bottom: 0; width: 460px; max-width: 100vw; z-index: 1200; display: flex; flex-direction: column;
-  background: ${T.white}; border-left: 1px solid ${T.bg3}; box-shadow: -10px 0 32px rgba(15,26,18,0.12); }
+  background: ${T.white}; border-left: 1px solid ${T.bg3}; box-shadow: -10px 0 32px rgba(var(--t-shade,15,26,18),0.12); }
 @media (max-width: 640px) { .ask-rail { width: 100vw; border-left: none; box-shadow: none; } }
 .ask-q { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: ${T.white};
   border: none; border-top: 1px solid ${T.hair}; padding: 13px 4px; font: inherit; font-size: 15px; color: ${T.ink}; cursor: pointer; }
@@ -44,7 +44,7 @@ const RAIL_CSS = `
 
 const HERO_CSS = `
 .ask-hero-box { display: flex; gap: 10px; align-items: center; background: ${T.white}; border: 1px solid ${T.bg3}; border-radius: 999px;
-  padding: 6px 6px 6px 20px; box-shadow: 0 1px 2px rgba(15,26,18,0.05); }
+  padding: 6px 6px 6px 20px; box-shadow: 0 1px 2px rgba(var(--t-shade,15,26,18),0.05); }
 .ask-hero-box:focus-within { border-color: ${T.greenLine}; box-shadow: 0 0 0 3px rgba(201,168,76,0.28); }
 .ask-doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ask-doors[data-count="1"] { grid-template-columns: 1fr; }
@@ -164,7 +164,7 @@ export function AskHero({ isReadOnly, onStepTaken, agent, day, lead, doors: show
           wrap, and the agent's line ends in an ellipsis. */}
       {(!collapse || tries.length > 0) && <div data-testid="ask-tries" className="ask-tries" aria-hidden={tries.length ? undefined : true}
         style={{ display: "flex", flexWrap: "nowrap", alignItems: "center", gap: 8, height: 26, overflowX: "auto", overflowY: "hidden", fontSize: 13, color: T.ink3, marginTop: -2 }}>
-        {tries.length > 0 && <span style={{ padding: "0 2px", color: T.ink3, flexShrink: 0, lineHeight: "18px" }}>Try:</span>}
+        {tries.length > 0 && <span className="ask-try" style={{ padding: "0 2px", color: T.ink3, flexShrink: 0, lineHeight: "18px" }}>Try:</span>}
         {tries.map(t => <button key={t} type="button" data-testid="ask-try" onClick={() => ask(t)}
           style={{ flexShrink: 0, whiteSpace: "nowrap", border: "1px solid " + T.hair, borderRadius: 16, padding: "3px 12px", lineHeight: "18px", background: T.ground, color: T.ink2, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>{t}</button>)}
       </div>}

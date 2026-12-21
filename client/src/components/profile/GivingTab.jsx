@@ -197,7 +197,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 is surfaced on hover so this reads as informed, not magic. */}
             {donor.matchingGift&&(
               <div title={`${donor.matchingGift.sourceNote} List curated ${donor.matchingGift.lastVerified}.`}
-                style={{background:T.wash,border:"1px solid "+alpha(T.greenDk, "40"),borderRadius:12,padding:"10px 14px",fontSize:12,color:T.ink,display:"flex",alignItems:"flex-start",gap:8}}>
+                style={{background:T.wash,border:"1px solid "+T.greenLine,borderRadius:12,padding:"10px 14px",fontSize:12,color:T.ink,display:"flex",alignItems:"flex-start",gap:8}}>
                 <div>
                   <div><strong>{donor.matchingGift.companyName}</strong> matches employee gifts {donor.matchingGift.ratio}. Ask {donor.name.split(" ")[0]} to submit a match request.</div>
                   <div style={{fontSize:10,color:T.ink3,marginTop:2}}>Curated list, not a live feed. Verify current terms before outreach.</div>
@@ -338,9 +338,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               const meta=RS_META[recurringSub.status]||{label:recurringSub.status,color:T.ink3};
               const atRisk=["past_due","recovering"].includes(recurringSub.status);
               return(
-                <div id={`plan-${recurringSub.id}`} style={{background:T.white,border:"1px solid "+meta.color+"30",borderLeft:"3px solid "+meta.color,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+                <div id={`plan-${recurringSub.id}`} style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"3px solid "+meta.color,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-                    <span style={{background:meta.color+"15",color:meta.color,border:"1px solid "+meta.color+"40",borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:800}}>{meta.label}</span>
+                    <span style={{background:T.white,color:T.ink,border:"1px solid "+meta.color,borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:800}}>{meta.label}</span>
                     <span style={{fontSize:12,color:T.ink3}}>
                       Card on file · Stripe · Recurring gift{recurringSub.amount!=null?` · ${fmtFull(recurringSub.amount)}/${recurringSub.interval==="year"?"yr":"mo"}`:""}
                       {atRisk&&recurringSub.failure_count>0&&` · ${countLabel(recurringSub.failure_count, "failed attempt")}`}
@@ -501,7 +501,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             <span style={{fontSize:14,fontWeight:800,color:T.ink}}>{fmtFull(pl.amount)}</span>
                             {/* FIX-55: a pledge over years says this year's installments and what is open in all */}
                             {pl.status==="open"&&pl.years>1&&<span data-testid="pledge-money" style={{fontSize:12,color:T.ink2,fontWeight:600}}>{pledgeMoneyWords({dueThisYearCents:Math.round((pl.dueThisYear||0)*100),openCents:Math.round((pl.balance||0)*100),years:pl.years,yearLabel:pl.dueYearLabel},c=>fmtFull(c/100))}</span>}
-                            <span style={{background:meta.color+"15",color:meta.color,border:"1px solid "+meta.color+"40",borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:800}}>{meta.label}</span>
+                            <span style={{background:T.white,color:T.ink,border:"1px solid "+meta.color,borderRadius:99,padding:"2px 8px",fontSize:10,fontWeight:800}}>{meta.label}</span>
                             {isOverdue&&<span data-testid="dp-pledge-overdue" style={{fontSize:10,fontWeight:800,color:T.brassText}}>{daysOver}d overdue{pl.reminderWords?` · ${pl.reminderWords}`:""}</span>}{/* HONEST-11: what really went (server/pledges/reminderWords.js) */}
                           </div>
                           <div style={{fontSize:11,color:T.ink3,marginTop:2}}>{(()=>{const ins=pl.installments||[],nx=ins.length>1&&pl.status==="open"?ins.find(i=>!i.paid):null;   /* GIFTS-1: the next installment, not the first */

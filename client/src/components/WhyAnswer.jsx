@@ -316,9 +316,9 @@ export function WhyPanel({ payload, onClose, isReadOnly, onStepTaken }) {
   const title = (a && a.question && a.question.text) || payload.text || (payload.mode === "show" ? "Show me" : "Ask why");
   return (
     <div role="dialog" aria-modal="true" aria-label={title} data-testid="why-panel"
-      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(15,26,18,0.35)" }}
+      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width: "min(560px, 100vw)", height: "100%", overflowY: "auto", background: T.white, boxSizing: "border-box", padding: "20px 20px 32px", boxShadow: "-8px 0 30px rgba(15,26,18,0.15)" }}>
+      <div style={{ width: "min(560px, 100vw)", height: "100%", overflowY: "auto", background: T.white, boxSizing: "border-box", padding: "20px 20px 32px", boxShadow: "-8px 0 30px rgba(var(--t-shade,15,26,18),0.15)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3 }}>{title}</div>
           <button type="button" aria-label="Close" onClick={onClose} style={{ background: "none", border: "none", fontSize: 22, lineHeight: 1, cursor: "pointer", color: T.ink3 }}>×</button>

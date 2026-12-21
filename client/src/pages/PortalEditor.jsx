@@ -102,9 +102,9 @@ function varsForPs(ps) {
   const pairing = resolvePairing(ps.type_pairing);
   const cs = resolveCardStyle(ps.card_style);
   return {
-    "--pt-primary": ps.primary_color || E.preview, "--pt-primary-fg": E.white,
-    "--pt-accent": ps.accent_color || E.gold, "--pt-accent-fg": E.white,
-    "--pt-button": ps.button_color || ps.primary_color || E.preview, "--pt-button-fg": E.white,
+    "--pt-primary": ps.primary_color || E.preview, "--pt-primary-fg": E.onFill,
+    "--pt-accent": ps.accent_color || E.gold, "--pt-accent-fg": E.onFill,
+    "--pt-button": ps.button_color || ps.primary_color || E.preview, "--pt-button-fg": E.onFill,
     "--pt-bg": ps.background_tint || E.paper,
     "--pt-serif": pairing.serif, "--pt-sans": pairing.sans,
     "--pt-card-radius": cs.radius + "px",
@@ -631,7 +631,7 @@ export default function PortalEditor() {
   if (err && widgets === null) {
     return <div style={{ padding: 40, fontFamily: "system-ui" }}>
       <p>{err}</p>
-      <a href={backHref} style={{ color: E.green }}>{hasBack ? "← Back" : "← Back to Steward"}</a>
+      <a href={backHref} style={{ color: E.greenText }}>{hasBack ? "← Back" : "← Back to Steward"}</a>
     </div>;
   }
   if (widgets === null || !ps) return <div style={{ padding: 40, fontFamily: "system-ui", color: E.muted }}>Loading the editor…</div>;
@@ -735,11 +735,11 @@ export default function PortalEditor() {
 .se-block.se-on{outline:2px solid ${E.gold};cursor:default}
 .se-handles{position:absolute;top:-13px;right:6px;z-index:6;display:flex;gap:4px;opacity:0;transition:opacity .12s}
 .se-block:hover>.se-handles,.se-block.se-on>.se-handles,.se-block:focus-within>.se-handles{opacity:1}
-.se-handles button,.se-tag{background:${E.ink};color:${E.cream};border:none;border-radius:6px;height:22px;min-width:24px;font-size:11px;font-weight:700;cursor:pointer;padding:0 7px;font-family:var(--font-sans);line-height:22px}
+.se-handles button,.se-tag{background:${E.inkFill};color:${E.onFill};border:none;border-radius:6px;height:22px;min-width:24px;font-size:11px;font-weight:700;cursor:pointer;padding:0 7px;font-family:var(--font-sans);line-height:22px}
 .se-tag{cursor:default}
 .se-block>[data-editor-node]:empty{min-height:44px;border:1px dashed ${E.bg3};border-radius:8px}
 .se-block>[data-editor-node]:empty::after{content:"Empty block: click it to type, or remove it";display:block;padding:12px 14px;font-size:13px;color:${E.muted};font-family:var(--font-sans)}
-.se-add{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);z-index:6;width:26px;height:26px;border-radius:50%;border:none;background:${E.green};color:${E.white};font-size:17px;line-height:26px;cursor:pointer;opacity:0;padding:0}
+.se-add{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);z-index:6;width:26px;height:26px;border-radius:50%;border:none;background:${E.green};color:${E.onFill};font-size:17px;line-height:26px;cursor:pointer;opacity:0;padding:0}
 .se-block:hover>.se-add,.se-block:focus-within>.se-add{opacity:1}
 .se-menu{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 16px);z-index:9;background:${E.white};border:1px solid ${E.bg3};border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px;width:260px;max-height:320px;overflow:auto;cursor:default}
 .se-photo-tools{opacity:.0;transition:opacity .12s}
@@ -997,7 +997,7 @@ ${INLINE_CSS}`;
       <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
         <style>{`[data-layer-sel]{outline:2px solid ${E.green} !important;outline-offset:3px;position:relative}
-[data-layer-sel]::before{content:attr(data-layer-name);position:absolute;top:-22px;left:0;z-index:20;background:${E.green};color:${E.white};font:700 11px/20px var(--font-sans);padding:0 8px;border-radius:5px;white-space:nowrap;pointer-events:none}
+[data-layer-sel]::before{content:attr(data-layer-name);position:absolute;top:-22px;left:0;z-index:20;background:${E.green};color:${E.onFill};font:700 11px/20px var(--font-sans);padding:0 8px;border-radius:5px;white-space:nowrap;pointer-events:none}
 .pe-desktop .pt-widgets{display:block}
 ${PAGE_DARK_CSS}`}</style>
         <StewardEditor layout="builder" kind={surface} testid="portal-editor"
@@ -1024,7 +1024,7 @@ ${PAGE_DARK_CSS}`}</style>
             {previewOnly && (surface === "give" || isBlockPage) ? <div data-testid="preview-looks" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <span>See it as a donor would, in</span>
                 {NEW_LOOKS.map(k => <button key={k} type="button" data-testid={"preview-look-" + k} aria-pressed={(previewLook || lookKey) === k} onClick={() => setPreviewLook(k === lookKey ? "" : k)}
-                  style={{ border: "1px solid " + ((previewLook || lookKey) === k ? E.green : E.bg3), background: (previewLook || lookKey) === k ? E.green : E.white, color: (previewLook || lookKey) === k ? E.white : E.ink, borderRadius: 999, padding: "4px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{LOOKS[k].label}</button>)}
+                  style={{ border: "1px solid " + ((previewLook || lookKey) === k ? E.greenLine : E.bg3), background: (previewLook || lookKey) === k ? E.green : E.white, color: (previewLook || lookKey) === k ? E.onFill : E.ink, borderRadius: 999, padding: "4px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{LOOKS[k].label}</button>)}
                 <span style={{ color: E.muted }}>{previewLook && previewLook !== lookKey ? "Only a preview: your page keeps its own look." : ""}</span></div>
               : null}
             {pageDark || pageAs ? <div data-testid="editor-preview-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>
@@ -1034,7 +1034,7 @@ ${PAGE_DARK_CSS}`}</style>
               : null}
             {meta && meta.takesGifts === false ? <div data-testid="editor-no-gifts" style={{ background: E.cream, color: E.ink, borderBottom: "2px solid " + E.gold, fontSize: 13, padding: "8px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                 <span>{meta.notTakingWhy}</span>
-                <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.green, fontWeight: 700 }}>Connect Stripe</a></div>
+                <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.greenText, fontWeight: 700 }}>Connect Stripe</a></div>
             : null}</>}
           left={previewOnly ? null : left} leftTitle="Layers"
           right={previewOnly ? null : right} rightTitle="Settings"
@@ -1052,7 +1052,7 @@ ${PAGE_DARK_CSS}`}</style>
             }}>
             <DeviceFrame device={device} narrow={narrow}
               label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
-              <div data-testid="page-dark-frame" data-page-dark={pageDark && !lookIsDark(lookKey) ? "1" : "0"}>{canvasInner}</div>
+              <div data-testid="page-dark-frame" data-theme="light" data-page-dark={pageDark && !lookIsDark(lookKey) ? "1" : "0"}>{canvasInner}</div>
             </DeviceFrame>
           </div>)}
           </div>
@@ -1092,14 +1092,14 @@ ${PAGE_DARK_CSS}`}</style>
           // FLOWS-8 (W-1112-Fundraising-35): a page that can't take gifts says why, with the way to fix it.
           : meta && meta.takesGifts === false ? <div data-testid="editor-no-gifts" style={{ background: E.cream, color: E.ink, borderBottom: "2px solid " + E.gold, fontSize: 13, padding: "8px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
               <span>{meta.notTakingWhy}</span>
-              <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.green, fontWeight: 700 }}>Connect Stripe</a></div>
+              <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.greenText, fontWeight: 700 }}>Connect Stripe</a></div>
           : null}
         left={<div data-testid={surface === "give" || surface === "orgform" ? "details-rail" : "editor-rail"}>{sections}</div>}
         right={historyOpen && isPageEditor ? <div style={{ padding: "16px 16px 40px" }}><HistoryPanel apiBase={apiBase} onClose={() => setHistoryOpen(false)} onRestored={reloadMeta} /></div> : null}
         rightTitle="History">
         <DeviceFrame device={device} narrow={narrow}
           label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
-          {canvasInner}
+          <div data-theme="light">{canvasInner}</div>
         </DeviceFrame>
       </StewardEditor>
       {stockOpen && LazyStockPicker && (
@@ -1139,7 +1139,7 @@ function DesignRail({ ps, onSet, note }) {
   const headerSrc = ps.header_image_data || resolveAssetUrl(ps.header_image_url);
   return (
     <>
-      {note && <div style={{ fontSize: 12, color: E.green, fontWeight: 600, marginTop: 8, lineHeight: 1.4 }}>{note}</div>}
+      {note && <div style={{ fontSize: 12, color: E.greenText, fontWeight: 600, marginTop: 8, lineHeight: 1.4 }}>{note}</div>}
 
       {group("Identity")}
       <div style={lbl}>Display name</div>
@@ -1340,7 +1340,7 @@ function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, sa
     <RailSection key="layout" id="layout" title="Layout" focus={at("layout")}>
       <div data-field="layout" role="radiogroup" aria-label="Page layout" style={{ display: "grid", gap: 6 }}>
         {LAYOUTS.map(l => (
-          <label key={l.key} data-testid={"details-layout-" + l.key} style={{ ...checkRow, marginTop: 0, border: "1px solid " + (design.layout === l.key ? E.green : E.bg3), borderRadius: 8, padding: "7px 10px", background: design.layout === l.key ? E.white : "transparent" }}>
+          <label key={l.key} data-testid={"details-layout-" + l.key} style={{ ...checkRow, marginTop: 0, border: "1px solid " + (design.layout === l.key ? E.greenLine : E.bg3), borderRadius: 8, padding: "7px 10px", background: design.layout === l.key ? E.white : "transparent" }}>
             <input type="radio" name="page-layout" checked={design.layout === l.key} onChange={() => setDesign({ layout: l.key })} style={{ marginTop: 2 }} />
             <span><strong>{l.label}</strong><span style={{ display: "block", fontSize: 11.5, color: E.muted }}>{l.hint}</span></span>
           </label>
@@ -1391,7 +1391,7 @@ function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, sa
       <div style={lbl}>Opens on</div>
       <div role="radiogroup" aria-label="Which frequency is chosen first" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {["once", "monthly", "annual"].map(v => (
-          <label key={v} style={{ ...checkRow, marginTop: 0, border: "1px solid " + (freq === v ? E.green : E.bg3), borderRadius: 8, padding: "5px 10px", background: freq === v ? E.white : "transparent" }}>
+          <label key={v} style={{ ...checkRow, marginTop: 0, border: "1px solid " + (freq === v ? E.greenLine : E.bg3), borderRadius: 8, padding: "5px 10px", background: freq === v ? E.white : "transparent" }}>
             <input type="radio" name="opens-on" checked={freq === v} onChange={() => setFreq(v)} /> {FREQ_LABEL[v]}
           </label>
         ))}
@@ -1468,7 +1468,7 @@ function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, sa
         </label>
       ))}
       <div data-testid="details-connections" style={{ fontSize: 11.5, color: E.muted, lineHeight: 1.45, marginTop: 10 }}>
-        Take gifts on Zeffy, Givebutter or PayPal too? Keep them there: Steward reads those gifts in (Donorbox from its export file). <a href="/app/settings?section=connections" style={{ color: E.green }}>Connections</a>
+        Take gifts on Zeffy, Givebutter or PayPal too? Keep them there: Steward reads those gifts in (Donorbox from its export file). <a href="/app/settings?section=connections" style={{ color: E.greenText }}>Connections</a>
       </div>
     </RailSection>,
     <RailSection key="after" id="after" title="After they give" focus={at("after")} defaultOpen={false}>

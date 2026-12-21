@@ -205,7 +205,7 @@ export function retentionPipelineSection({ cPad, cardWrap, countsByStage, driftD
                   <div style={{fontSize:13,fontWeight:700,color:T.ink,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{nextGrant.funder}</div>
                   <div style={{fontSize:11,color:T.ink3,marginTop:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{nextGrant.program}</div>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:10}}>
-                    <span style={{background:urgColor+"15",border:"1px solid "+urgColor+"30",borderRadius:8,padding:"4px 10px",fontSize:12,fontWeight:800,color:urgColor}}>{d<0?"past due":d+"d"}</span>
+                    <span style={{background:T.white,border:"1px solid "+urgColor,borderRadius:8,padding:"4px 10px",fontSize:12,fontWeight:800,color:T.ink}}>{d<0?"past due":d+"d"}</span>
                     <span style={{fontSize:14,fontWeight:800,color:T.ink}}>{fmt(nextGrant.amount)}</span>
                   </div>
                 </div>

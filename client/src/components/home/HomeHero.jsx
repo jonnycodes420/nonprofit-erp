@@ -51,6 +51,7 @@ export const WALL_CSS = `
   .home-greet-line{font-size:14.5px;margin-top:6px;}
   .home-greet-act{position:static;margin-top:12px;flex-wrap:wrap;}
   .home-walled .home-rail{padding:0!important;}
+  .home-walled .ask-try{color:${T.inkInverse}!important;text-shadow:0 1px 6px rgba(15,26,18,0.6);}   /* on a phone the Ask box sits on the photo */
 }`;
 
 // The photo, behind everything on Home. `wait`: Home's own reads first, so on a slow phone the photo never takes

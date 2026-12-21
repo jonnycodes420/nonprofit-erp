@@ -79,7 +79,7 @@ function RailJourneys({addErr,addPick,addPreview,allJourneys,confirmAddToJourney
                   <button type="button" data-testid="dp-journey-more" aria-haspopup="menu" aria-expanded={journeyMenu} aria-label="Journey options"
                     onClick={()=>setJourneyMenu(o=>!o)}
                     style={{background:"none",border:"1px solid "+RAIL.line,borderRadius:7,padding:"2px 9px",color:RAIL.text,fontSize:14,lineHeight:1.2,cursor:"pointer",fontFamily:"inherit"}}>…</button>
-                  {journeyMenu&&<div role="menu" style={{position:"absolute",right:0,top:"calc(100% + 4px)",zIndex:30,background:T.white,border:"1px solid "+T.bg3,borderRadius:9,padding:4,minWidth:170,boxShadow:"0 10px 26px rgba(15,26,18,0.25)"}}>
+                  {journeyMenu&&<div role="menu" style={{position:"absolute",right:0,top:"calc(100% + 4px)",zIndex:30,background:T.white,border:"1px solid "+T.bg3,borderRadius:9,padding:4,minWidth:170,boxShadow:"0 10px 26px rgba(var(--t-shade,15,26,18),0.25)"}}>
                     {[["Change journey","change","dp-journey-change"],["Stop","stop","dp-journey-stop"]].map(([label,kind,tid])=>(
                       <button key={kind} role="menuitem" type="button" data-testid={tid} onClick={()=>{setJourneyMenu(false);setStopAsk(kind);}}
                         style={{display:"block",width:"100%",textAlign:"left",background:"none",border:"none",borderRadius:6,padding:"8px 10px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{label}</button>

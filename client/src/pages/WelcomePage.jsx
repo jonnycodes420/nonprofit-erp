@@ -420,7 +420,7 @@ export default function WelcomePage() {
     cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", transition: "all 0.15s",
   });
   // Errors ride terracotta (the locked attention color) — never red/pink.
-  const errBox = { background: T.wash, border: `1px solid ${T.terracotta}44`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.terraText, marginBottom: 16 };
+  const errBox = { background: T.wash, border: `1px solid ${T.terracotta}`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.terraText, marginBottom: 16 };
 
   return (
     <div style={{
@@ -645,7 +645,7 @@ export default function WelcomePage() {
               /* The import celebration — the product's one-gold-moment
                  pattern (see .gold-moment in shared.jsx GlobalStyles):
                  soft rise, one sheen on the accent bar, nothing louder. */
-              <div className="gold-moment" style={{ position: "relative", background: T.gold100, border: `1px solid ${T.gold500}55`, borderRadius: 12, padding: "18px 18px 18px 22px", marginBottom: 20, textAlign: "center", overflow: "hidden" }}>
+              <div className="gold-moment" style={{ position: "relative", background: T.gold100, border: `1px solid ${T.gold500}`, borderRadius: 12, padding: "18px 18px 18px 22px", marginBottom: 20, textAlign: "center", overflow: "hidden" }}>
                 {/* WelcomePage renders outside the app shell (no GlobalStyles), so the gold-moment animation is declared locally */}
                 <style>{`@keyframes goldRise{from{opacity:0;transform:translateY(8px) scale(0.985)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes goldSheen{0%{background-position:-200% 0}100%{background-position:200% 0}}.gold-moment{animation:goldRise 0.5s cubic-bezier(0.2,0.8,0.3,1) both}.gold-moment .gold-moment-bar{background:linear-gradient(100deg,${T.gold500} 40%,${T.gold300} 50%,${T.gold500} 60%);background-size:200% 100%;animation:goldSheen 1.8s ease-out 0.4s 1}@media (prefers-reduced-motion: reduce){.gold-moment,.gold-moment .gold-moment-bar{animation:none}}`}</style>
                 <div className="gold-moment-bar" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: T.gold500 }} />
@@ -814,7 +814,7 @@ export default function WelcomePage() {
               <div style={{ display: "flex", gap: 8 }}>
                 {[["total_raised", "Total raised"], ["lapsed_recovery", "Lapsed recovery"]].map(([v, l]) => (
                   <button key={v} onClick={() => setGoalForm(f => ({ ...f, goalType: v }))}
-                    style={{ flex: 1, background: goalForm.goalType === v ? greenDk + "18" : T.bg, border: `1px solid ${goalForm.goalType === v ? greenDk : T.bg3}`, borderRadius: 8, padding: "9px", color: goalForm.goalType === v ? greenDk : ink3, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                    style={{ flex: 1, background: goalForm.goalType === v ? T.bg2 : T.bg, border: `1px solid ${goalForm.goalType === v ? greenDk : T.bg3}`, borderRadius: 8, padding: "9px", color: goalForm.goalType === v ? T.ink : ink3, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                     {l}
                   </button>
                 ))}

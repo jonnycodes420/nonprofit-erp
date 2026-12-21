@@ -78,7 +78,7 @@ function StatusBadge({ event, small, onDark }) {
   const color = STATUS_COLORS[st.key] || T.ink3;
   // SWEEP-4: emerald on the dark header was a whisper; on dark it is cream
   const look = onDark ? { background: "rgba(240,237,230,0.14)", color: T.inkInverse, border: "1px solid rgba(240,237,230,0.4)" }
-    : { background: color + "22", color, border: `1px solid ${color}44` };
+    : { background: T.white, color: T.ink, border: "1px solid " + color };
   return (
     <span style={{
       ...look,
@@ -92,7 +92,7 @@ function AttBadge({ status }) {
   const color = ATT_COLORS[status] || T.ink3;
   return (
     <span style={{
-      background: color + "22", color, border: `1px solid ${color}44`,
+      background: T.white, color: T.ink, border: "1px solid " + color,
       borderRadius: 99, padding: "2px 8px", fontSize: 10, fontWeight: 700,
     }}>{ATT_LABELS[status] || status}</span>
   );
@@ -104,7 +104,7 @@ function TypeBadge({ type }) {
   const t = EVENT_TYPES[type];
   return (
     <span style={{
-      background: t.color + "22", color: t.color, border: `1px solid ${t.color}44`,
+      background: T.white, color: T.ink, border: "1px solid " + t.color,
       borderRadius: 99, padding: "2px 10px", fontSize: 10, fontWeight: 700,
     }}>{t.label}</span>
   );
@@ -770,7 +770,7 @@ function EventSeating({ eventId }) {
       {/* THE PLAN, BEFORE IT TOUCHES ANYTHING. A chart somebody has worked on
           for an hour is not a thing to rearrange without asking. */}
       {plan && (
-        <div data-testid="ev-plan" style={{ background: T.bg, border: "1px solid " + alpha(T.greenDk, "40"), borderRadius: 11, padding: "12px 14px", marginBottom: 12 }}>
+        <div data-testid="ev-plan" style={{ background: T.bg, border: "1px solid " + T.greenLine, borderRadius: 11, padding: "12px 14px", marginBottom: 12 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginBottom: 6 }}>{plan.sentence}</div>
           <div style={{ maxHeight: 160, overflowY: "auto", fontSize: 12.5, color: T.ink, lineHeight: 1.7, marginBottom: 8 }}>
             {plan.moves.map(m => <div key={m.attendeeId}>{m.name} to {m.table}</div>)}
@@ -1642,7 +1642,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
               <button onClick={async () => {
                 const confirmed = event.attendees.filter(a => a.status === "confirmed");
                 for (const a of confirmed) await patchAttendee(a.id, { status: "attended" });
-              }} style={{ background: T.wash, border: "1px solid "+alpha(T.greenDk, "44"), borderRadius: 8, padding: "6px 12px", color: T.greenText, fontSize: 11, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
+              }} style={{ background: T.wash, border: "1px solid "+T.greenLine, borderRadius: 8, padding: "6px 12px", color: T.greenText, fontSize: 11, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
                 ✓ Mark all confirmed as attended
               </button>
             )}

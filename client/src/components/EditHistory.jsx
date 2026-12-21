@@ -75,7 +75,7 @@ function UndoToastView({ state, onUndo, onHold, onDismiss }) {
   return (
     <div role="status" data-testid="undo-toast"
       onMouseEnter={() => onHold(true)} onMouseLeave={() => onHold(false)} onFocus={() => onHold(true)} onBlur={() => onHold(false)}
-      style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 400, background: T.inkFill, color: T.onFill, borderRadius: 12, padding: "12px 18px", display: "flex", gap: 14, alignItems: "center", fontSize: 13, boxShadow: "0 8px 24px rgba(15,26,18,0.25)", maxWidth: "calc(100vw - 32px)", boxSizing: "border-box" }}>
+      style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 400, background: T.inkFill, color: T.onFill, borderRadius: 12, padding: "12px 18px", display: "flex", gap: 14, alignItems: "center", fontSize: 13, boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.25)", maxWidth: "calc(100vw - 32px)", boxSizing: "border-box" }}>
       {/* FIX-45: on a phone the toast spans the width above the bottom bar,
           so the sentence wraps across it instead of down a narrow column. */}
       <style>{`@media (max-width: 768px) { [data-testid="undo-toast"] { width: calc(100vw - 32px); bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; } }`}</style>

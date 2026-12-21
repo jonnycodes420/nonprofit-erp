@@ -77,7 +77,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
       )}
       {confirm && (
         <Modal className="commit-screen" onClose={() => setConfirm(false)} width={440} zIndex={900}
-          backdrop="rgba(15,26,18,0.72)" blur={false} padding="36px 32px"
+          backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false} padding="36px 32px"
           ariaLabel="Move people to trash" dialogStyle={{ background: T.bg, borderRadius: 20 }}>
           <div data-testid="bulk-trash-confirm">
             <div style={{ fontSize: 24, fontWeight: 400, color: T.ink, fontFamily: SERIF, letterSpacing: "-0.02em", marginBottom: 12, lineHeight: 1.2 }}>

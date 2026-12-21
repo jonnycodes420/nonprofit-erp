@@ -30,7 +30,7 @@ const kindForCare = type => (TOUCH_KINDS.find(k => k.care.includes(type)) || {})
 
 const NEEDS_OUTCOME = new Set(["call", "meeting"]);
 const HEALTH_TINT = {
-  behind: { bg: T.gold100, fg: T.brassText }, on_track: { bg: T.wash, fg: T.greenText },
+  behind: { bg: T.gold500, fg: T.onBrass }, on_track: { bg: T.greenDk, fg: T.onFill },
   no_plan: { bg: T.bg2, fg: T.ink3 }, no_next: { bg: T.bg2, fg: T.ink2 },
 };
 export function HealthChip({ health }) {

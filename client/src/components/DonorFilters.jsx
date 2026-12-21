@@ -166,7 +166,7 @@ export function FilterBuilder({ setup, where, setWhere, error, total, onClearAll
             style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>Clear filters</button>
         </>}
         {open && (
-          <div data-testid="filter-panel" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 600, background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 10px 30px rgba(15,26,18,0.16)", padding: 14, width: "min(440px, calc(100vw - 32px))" }}>
+          <div data-testid="filter-panel" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 600, background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 10px 30px rgba(var(--t-shade,15,26,18),0.16)", padding: 14, width: "min(440px, calc(100vw - 32px))" }}>
             {!field ? <>
               <input autoFocus data-testid="filter-field-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by" aria-label="Filter by" style={{ ...ctl, width: "100%" }} />
               <div style={{ maxHeight: 320, overflowY: "auto", marginTop: 4 }}>

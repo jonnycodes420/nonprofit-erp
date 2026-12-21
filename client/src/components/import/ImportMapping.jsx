@@ -51,7 +51,7 @@ export function ImportMapping({ TX_ROLES, aiLoading, cfDefs, dateConvEvidence, d
                   Map columns <span style={{fontSize:11,color:T.ink3,fontWeight:400}}>({donorHeaders.length} donor columns{effectiveShape==="wide"?` · ${yearCols.length} year columns`:""} · {parsed.rows.length.toLocaleString()} rows)</span>
                 </div>
                 <button onClick={doAiMap} disabled={aiLoading}
-                  style={{background:aiLoading?T.green800:(headersUnrecognized?T.bg2:T.green600),border:headersUnrecognized?`1px solid ${T.gold500}`:"none",borderRadius:8,padding:"6px 14px",color:headersUnrecognized?T.brassText:T.onFill,fontSize:12,fontWeight:700,cursor:aiLoading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:aiLoading?0.7:1}}>
+                  style={{background:aiLoading?T.green800:(headersUnrecognized?T.bg2:T.greenDk),border:headersUnrecognized?`1px solid ${T.gold500}`:"none",borderRadius:8,padding:"6px 14px",color:headersUnrecognized?T.brassText:T.onFill,fontSize:12,fontWeight:700,cursor:aiLoading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:aiLoading?0.7:1}}>
                   {aiLoading?<><Spin/>Mapping…</>:headersUnrecognized?<>✦ Guess from contents</>:<>✦ Auto-map</>}
                 </button>
               </div>

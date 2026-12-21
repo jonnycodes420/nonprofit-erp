@@ -56,7 +56,7 @@ export function TimezoneCard({orgId,isAdmin,isReadOnly,focused}){
   return(
     <div ref={cardRef} id="settings-timezone"
       style={{background:T.white,border:"1px solid "+(ring?T.greenLine:T.bg3),borderRadius:16,padding:"24px 28px",marginBottom:20,
-              boxShadow:ring?`0 0 0 3px ${T.greenLine}33`:"none",transition:"box-shadow 0.4s, border-color 0.4s"}}>
+              boxShadow:ring?`0 0 0 3px ${T.mark}`:"none",transition:"box-shadow 0.4s, border-color 0.4s"}}>
       <SectionLabel>Time Zone</SectionLabel>
       <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginTop:6,marginBottom:14}}>
         Every date in Steward is calculated in your organization&rsquo;s time zone, what counts as

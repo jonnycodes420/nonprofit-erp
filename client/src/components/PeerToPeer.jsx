@@ -578,7 +578,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
           </div>}
           {d.fundraisers.map((f, i) => (
             <div key={f.id} data-testid="p2p-fundraiser-row" style={{ display: "flex", gap: 12, alignItems: "baseline", fontSize: 13,
-              color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg3, flexWrap: "wrap", opacity: f.status === "active" || openF === f.id ? 1 : 0.55 }}>
+              color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg3, flexWrap: "wrap", opacity: f.status === "active" || openF === f.id ? 1 : 0.9 }}>
               <span style={{ color: T.ink3, width: 22 }}>{i + 1}</span>
               <button type="button" data-testid="p2p-fundraiser-open" aria-expanded={openF === f.id}
                 onClick={() => setOpenF(x => (x === f.id ? "" : f.id))}

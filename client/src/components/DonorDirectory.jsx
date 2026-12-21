@@ -262,7 +262,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
               </div>
               <div className="re-col-score" style={{textAlign:"right"}}>
                 {!canStrength?null:sc!=null
-                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{fontSize:13,fontWeight:800,color:scColor,background:scColor+"18",borderRadius:7,padding:"3px 9px",display:"inline-block",cursor:"help"}}>{sc}</span>
+                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{fontSize:13,fontWeight:800,color:T.ink,background:T.white,border:"1px solid "+scColor,borderRadius:7,padding:"3px 9px",display:"inline-block",cursor:"help"}}>{sc}</span>
                   :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} style={{color:T.ink3,fontSize:11}}>{givingStrengthPending(d)?"Not yet":"No gifts yet"}</span>}
               </div>
               <div className="re-col-actions" style={{display:"flex",gap:6,justifyContent:"flex-end"}}>
@@ -806,7 +806,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
             return(
               <div key={o.id} style={{display:"flex",alignItems:"center",gap:7}}>
                 <label style={{position:"relative",display:"inline-flex",cursor:teamPortfolios&&isAdmin?"pointer":"default"}} title={teamPortfolios&&isAdmin?"Set portfolio color":undefined}>
-                  <span style={{width:14,height:14,borderRadius:"50%",background:col||T.bg3,border:"1px solid "+(col?col+"88":T.bg3),display:"inline-block"}}/>
+                  <span style={{width:14,height:14,borderRadius:"50%",background:col||T.bg3,border:"1px solid "+(col||T.bg3),display:"inline-block"}}/>
                   {teamPortfolios&&isAdmin&&<input type="color" value={col||T.greenDk} onChange={e=>saveOfficerColor(o.id,e.target.value)} style={{position:"absolute",inset:0,opacity:0,width:14,height:14,cursor:"pointer"}}/>}
                 </label>
                 <span style={{fontSize:12,color:T.ink,fontWeight:600}}>{o.name}</span>
@@ -1078,7 +1078,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                       :<span data-testid="dir-no-owner" style={{...oneLine,fontSize:12,color:T.ink3}}>{d.ownerLabel||"No owner"}</span>;
                     const name=<span style={{...oneLine,fontSize:12,color:T.ink}}>{label}{pending&&<span style={{color:T.brassText,fontWeight:600}}> · pending</span>}</span>;
                     return(<div data-testid="dir-owner" title={label+(pending?" (invite pending)":"")} style={{display:"flex",alignItems:"center",gap:6,minWidth:0,maxWidth:"100%"}}>
-                      <div style={{width:22,height:22,borderRadius:"50%",background:pending?(T.wash):(oc?oc:T.bg2),display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:pending?T.brassText:(oc?T.onFill:T.ink3),flexShrink:0,boxShadow:oc&&!pending?"0 0 0 2px "+oc+"33":"none"}}>{label[0]}</div>
+                      <div style={{width:22,height:22,borderRadius:"50%",background:pending?(T.wash):(oc?oc:T.bg2),display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:pending?T.brassText:(oc?T.onFill:T.ink3),flexShrink:0,boxShadow:oc&&!pending?"0 0 0 2px "+T.bg2:"none"}}>{label[0]}</div>
                       {canAssign&&teamPortfolios
                         ?<button type="button" data-testid="dir-owner-change" onClick={assign} title={`${label}. Click to change the owner.`}
                           style={{background:"transparent",border:"none",padding:0,minWidth:0,cursor:"pointer",textAlign:"left",fontFamily:"inherit"}}>{name}</button>
@@ -1105,7 +1105,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                     </span>);
                   },
                   generosity:()=>(sc!=null
-                    ?<span data-testid="dir-giving-strength" title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:scColor+"18",color:scColor,borderRadius:7,padding:"3px 8px",fontSize:12,fontWeight:800,cursor:"help"}}>{sc}</span>
+                    ?<span data-testid="dir-giving-strength" title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:T.white,color:T.ink,border:"1px solid "+scColor,borderRadius:7,padding:"3px 8px",fontSize:12,fontWeight:800,cursor:"help"}}>{sc}</span>
                     :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} aria-label={givingStrengthNone(d)} style={{color:T.ink3,fontSize:12}}>—</span>),
                   room_to_give:()=>(
                 /* FIX-33: the word rides on the row (GET /donors), from the same
@@ -1150,7 +1150,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                   </div>
                 </div>
                 {!canMajorGifts?null:sc!=null
-                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:scColor+"18",color:scColor,borderRadius:8,padding:"5px 10px",fontSize:13,fontWeight:800,flexShrink:0}}>{sc}</span>
+                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:T.white,color:T.ink,border:"1px solid "+scColor,borderRadius:8,padding:"5px 10px",fontSize:13,fontWeight:800,flexShrink:0}}>{sc}</span>
                   :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} style={{color:T.ink3,fontSize:11,flexShrink:0}}>{givingStrengthPending(d)?"Not yet":"No gifts yet"}</span>}
               </div>
             ];

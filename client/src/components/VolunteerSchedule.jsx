@@ -125,7 +125,7 @@ function ShiftChip({ s, onOpen, selected, onSelect, compact, isReadOnly }) {
         <div style={{ fontSize: 11.5, color: T.ink3, fontWeight: 500 }}>{t12(s.startTime)} to {t12(s.endTime)}{s.venue && !compact ? ` · ${s.venue}` : ""}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 3 }}>
           {!s.published && <span style={{ fontSize: 10.5, fontWeight: 800, color: T.ink3, border: "1px solid " + T.bg3, borderRadius: 999, padding: "0 6px" }}>Draft</span>}
-          {s.footer.short > 0 && <span data-testid="shift-short" style={{ fontSize: 10.5, fontWeight: 800, color: T.brassText, background: T.gold100, borderRadius: 999, padding: "0 6px" }}>{s.footer.short} short</span>}
+          {s.footer.short > 0 && <span data-testid="shift-short" style={{ fontSize: 10.5, fontWeight: 800, color: T.onBrass, background: T.gold500, borderRadius: 999, padding: "0 6px" }}>{s.footer.short} short</span>}
           {s.conflicts > 0 && <span data-testid="shift-conflict" style={{ fontSize: 10.5, fontWeight: 800, color: T.ink, background: T.bg2, borderRadius: 999, padding: "0 6px" }}>{s.conflicts} {s.conflicts === 1 ? "conflict" : "conflicts"}</span>}
           {compact && <span style={{ fontSize: 10.5, color: T.ink3 }}>{s.footer.scheduled}{s.footer.needed != null ? ` of ${s.footer.needed}` : ""}</span>}
         </div>

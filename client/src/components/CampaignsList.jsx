@@ -31,10 +31,10 @@ const listHref = () => tabHref("fundraising", { frSection: "campaigns" });
 
 // FIX-7 Part 5 — three states, and each one shows the two shares it compared.
 export const PACE_META = {
-  met:      { label: "Goal reached",  color: T.gold,       bg: T.gold50 },
-  ahead:    { label: "Ahead",         color: T.greenText,    bg: T.bg2 },
+  met:      { label: "Goal reached",  color: T.ink,        bg: T.white, edge: T.gold500 },
+  ahead:    { label: "Ahead",         color: T.ink,    bg: T.white, edge: T.greenLine },
   on_track: { label: "On pace",       color: T.ink,        bg: T.bg2 },
-  behind:   { label: "Behind pace",   color: T.brassText,    bg: T.gold100 },   // FIX-2 C: behind is brass, never red
+  behind:   { label: "Behind pace",   color: T.ink,    bg: T.white, edge: T.gold500 },   // FIX-2 C: behind is brass, never red
   // DEFINE-1: an ended goal short of its target shows its result, never a pace (shared/numbers/pace.js).
   ended:    { label: "Ended",         color: T.ink2,       bg: T.bg2 },
 };
@@ -101,7 +101,7 @@ function CampaignThermometer({ g, big }) {
             of <Figure variant="inline" kind="money" value={g.goalAmount} label={`Goal · ${g.name}`} definition={SENT.goal} source={s.goal} figureKey="campaign-goal" /> <span data-testid="campaign-goal-period">· {periodWords(g.startDate, g.endDate)}</span>
           </span>
         </div>
-        <span style={{ fontSize: big ? 15 : 13, fontWeight: 800, color: met ? T.gold : T.ink2 }}>
+        <span style={{ fontSize: big ? 15 : 13, fontWeight: 800, color: met ? T.brassText : T.ink2 }}>
           <Figure variant="inline" kind="percent" value={shown ?? 0} label={`Progress · ${g.name}`} definition={SENT.percent} source={s.percent} figureKey="campaign-percent" />
         </span>
       </div>
@@ -109,12 +109,12 @@ function CampaignThermometer({ g, big }) {
         <div style={{ width: barWidth, height: "100%", borderRadius: 99, background: met ? T.gold500 : T.brassDeep }} />
       </div>
       {paceState && PACE_META[paceState] && (
-        <div data-testid="pace-badge" style={{ marginTop: big ? 10 : 8, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: PACE_META[paceState].color, background: PACE_META[paceState].bg, borderRadius: 99, padding: "3px 11px", flexWrap: "wrap" }}>
+        <div data-testid="pace-badge" style={{ marginTop: big ? 10 : 8, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: PACE_META[paceState].color, background: PACE_META[paceState].bg, border: "1px solid " + (PACE_META[paceState].edge || T.bg3), borderRadius: 99, padding: "3px 11px", flexWrap: "wrap" }}>
           {paceState === "ended"
             ? <>Raised <Figure variant="inline" kind="percent" value={shown ?? 0} label={`Raised of goal · ${g.name}`} definition={SENT.percent} source={s.percent} figureKey="campaign-ended-percent" /> of goal</>
             : <>{paceBadgeIcon(paceState)} {paceBadgeLabel(paceState, g.paceLabel)}</>}
           {paceState === "met" && overBy > 0 && <span style={{ fontWeight: 400 }}>· past the goal</span>}
-          {paceSentence && paceState !== "met" && <span style={{ fontWeight: 400, color: T.ink3 }}>· {paceSentence}</span>}
+          {paceSentence && paceState !== "met" && <span style={{ fontWeight: 400, color: "inherit" }}>· {paceSentence}</span>}
         </div>
       )}
     </div>

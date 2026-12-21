@@ -60,7 +60,7 @@ export const PROBLEM_BOX = { background: T.gold50, border: "1px solid " + T.gold
 export function BrandSummary() {
   const [ps, setPs] = useState(null);
   useEffect(() => { apiFetch("/portal-settings").then(setPs).catch(() => setPs({})); }, []);
-  const sw = c => c ? <span title={c} style={{ display: "inline-block", width: 22, height: 22, borderRadius: 6, background: c, border: "1px solid " + T.bg3 }} /> : null;
+  const sw = c => c ? <span data-swatch="" title={c} style={{ display: "inline-block", width: 22, height: 22, borderRadius: 6, background: c, border: "1px solid " + T.bg3 }} /> : null;
   return (
     <div data-testid="email-brand">
       <div style={railNote}>Your logo, colors and type come from Brand, so every email and page look like yours. A change there reaches every email at once.</div>

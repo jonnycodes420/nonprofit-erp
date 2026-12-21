@@ -47,7 +47,7 @@ export default function GrantEmailPath() {
       {open && (
         <div role="dialog" aria-label="Log funder emails" data-testid="grant-email-path-popover"
           style={{ position: "absolute", top: "100%", left: 0, zIndex: 40, marginTop: 6, width: "min(360px, calc(100vw - 32px))", boxSizing: "border-box",
-            background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", boxShadow: "0 8px 24px rgba(15,26,18,0.12)",
+            background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.12)",
             fontSize: 13, color: T.ink, lineHeight: 1.5, display: "flex", flexDirection: "column", gap: 8 }}>
           <span>{info.sentence}</span>
           {info.path === "bcc" && info.bccAddress && (

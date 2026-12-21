@@ -156,7 +156,7 @@ export function AtlasBell({ onNavigate }) {
       </button>
       {open && <div data-testid="atlas-bell-list" role="dialog" aria-label={`What ${name} did`}
           style={{ position: "fixed", right: 16, top: 58, zIndex: 391, width: "min(380px, calc(100vw - 32px))", maxHeight: "70vh", overflowY: "auto",
-            background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 12px 32px rgba(15,26,18,0.18)", padding: "12px 14px" }}>
+            background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 12px 32px rgba(var(--t-shade,15,26,18),0.18)", padding: "12px 14px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{name}{n ? ` · ${n} waiting for you` : ""}</div>
             <button ref={closeRef} type="button" data-testid="atlas-bell-close" aria-label="Close" title="Close (Esc)" onClick={close}

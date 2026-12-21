@@ -316,7 +316,7 @@ function TaskRow({ t, today, picked, onPick, onTick, onOpen, onAbout, action, on
   const dayLine = t.due ? (t.due.slice(0, 10) === today ? "Today" : `${late ? "Was due " : ""}${fmtDayShort(t.due)}`) : "";
   return (
     <div data-testid="task-row" data-task-id={t.id} {...interactive(rowAct, { row: true, label: undefined })} style={{ display: "flex", alignItems: "flex-start", gap: 10, background: T.white, border: `1px solid ${T.hair}`,
-      borderLeft: `3px solid ${late ? T.gold500 : t.done ? T.bg3 : T.greenDk}`, borderRadius: 10, padding: "4px 8px", opacity: t.done ? 0.6 : 1 }}
+      borderLeft: `3px solid ${late ? T.gold500 : t.done ? T.bg3 : T.greenDk}`, borderRadius: 10, padding: "4px 8px", opacity: t.done ? 0.85 : 1 }}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={endPress} onTouchCancel={endPress}>
       {selecting && !t.done && !isReadOnly && (
         <label data-testid="task-select" style={tapBox} aria-label={`Select ${t.title}`}>

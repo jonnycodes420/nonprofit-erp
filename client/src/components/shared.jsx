@@ -292,8 +292,9 @@ export function GlobalStyles() {
     /* FIX-8 Part B.4, a figure says it opens when somebody reaches for it. */
     .figure-inline{text-decoration:none;}
     .figure-inline:hover,.figure-inline:focus-visible{text-decoration:underline;text-decoration-style:dotted;text-decoration-color:${T.ink3};text-underline-offset:4px;text-decoration-thickness:2px;}
-    ::selection{background:${T.greenDk}22;color:${T.ink};}
+    ::selection{background:${T.gold300};color:${T.ink};}
     input,textarea,select{background:${T.gold50};border:1.5px solid ${T.bg3};border-radius:8px;color:${T.ink};transition:border-color 0.15s,box-shadow 0.15s;}
+    input{accent-color:${T.greenDk};}
     input:focus,textarea:focus,select:focus{border-color:${T.greenLine}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.28)!important;outline:none!important;}
     button{transition:all 0.15s ease;touch-action:manipulation;}
     button:not(:disabled):active{transform:scale(0.97);}
@@ -357,7 +358,7 @@ export function GlobalStyles() {
        placeholder is the secondary ink, lighter and in italic, so an empty box
        never looks filled in. */
     input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1) brightness(0.6);}
-    input::placeholder,textarea::placeholder{color:${T.ink3};opacity:0.72;font-style:italic;}
+    input::placeholder,textarea::placeholder{color:${T.ink3};opacity:1;font-style:italic;}
     .topbar-search::placeholder{color:rgba(240,237,230,0.7);}
     .topbar-search:focus{border-color:${T.gold500}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.14)!important;}
     .side-nav-btn:not([aria-current]):hover{color:${T.inkInverse}!important;}
@@ -528,7 +529,7 @@ export function GlobalStyles() {
     .dash-action:hover{background:${T.bg}!important;border-color:${T.greenLine}!important;transform:translateY(-1px);}
 
     /* ── Mobile bottom nav (hidden on desktop) ─────────────────────────── */
-    .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenLine};background:${T.greenDk};color:${T.onFill};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(15,26,18,.25);}
+    .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenLine};background:${T.greenDk};color:${T.onFill};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(var(--t-shade,15,26,18),.25);}
     .tell-fab:focus-visible{outline:3px solid ${T.gold500||"#C9A84C"};outline-offset:2px;}
     @media(max-width:768px){.tell-fab{width:56px;height:56px;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;}}
     /* POLISH-4: the Directory's selects fold behind Filters on a phone; the view tabs scroll, never break a word */
@@ -537,7 +538,7 @@ export function GlobalStyles() {
     /* POLISH-4: a row whose action sits at the right edge keeps clear of the floating button on a phone */
     @media(max-width:768px){.fab-clear{padding-right:48px !important;}}
     @media print{.tell-fab{display:none;}}
-    .mobile-bottom-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:150;background:${T.white};border-top:1px solid ${T.hair};box-shadow:0 -4px 20px rgba(15,26,18,.06);padding-bottom:env(safe-area-inset-bottom,0px);}
+    .mobile-bottom-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:150;background:${T.white};border-top:1px solid ${T.hair};box-shadow:0 -4px 20px rgba(var(--t-shade,15,26,18),.06);padding-bottom:env(safe-area-inset-bottom,0px);}
     /* FIX-9 Part E, TITLE CASE. The bar shouted HOME DONORS GRANTS SETTINGS
        MORE in uppercase while every other label in the product is sentence
        case, and it is the first thing anybody sees on a phone. */
@@ -862,7 +863,7 @@ let scrollLocks = 0;
 export function Modal({
   onClose, title, subtitle, header, footer, children,
   width = 460, align = "center", zIndex = 400,
-  backdrop = alpha(T.onBrass, "cc"), blur = true,
+  backdrop = "rgba(var(--t-shade,15,26,18),0.8)", blur = true,
   padding = "24px 26px", dialogStyle, overlayStyle,
   className = "", dismissOnBackdrop = true, ariaLabel, dirty = false, draft, draftPerson,   // FIX-66: draft names the record (lib/formDraft.js)
 }) {
@@ -972,10 +973,10 @@ export function Modal({
 }
 
 export function Spin({dark}={}) {
-  return <span style={{display:"inline-block",width:11,height:11,border:"2px solid "+(dark?T.ink:T.white)+"30",borderTopColor:dark?T.ink:T.white,borderRadius:"50%",animation:"sp 0.7s linear infinite",flexShrink:0}}/>;
+  return <span style={{display:"inline-block",width:11,height:11,border:"2px solid "+alpha(dark?T.ink:T.onFill,"30"),borderTopColor:dark?T.ink:T.onFill,borderRadius:"50%",animation:"sp 0.7s linear infinite",flexShrink:0}}/>;
 }
 export function Pill({label,color}) {
-  return <span style={{fontSize:10,fontWeight:700,padding:"4px 10px",borderRadius:99,background:(color||T.greyFill)+"1a",color:color||T.ink3,whiteSpace:"nowrap",border:`1px solid ${(color||T.ink3)}28`}}>{label}</span>;
+  return <span style={{fontSize:10,fontWeight:700,padding:"4px 10px",borderRadius:99,background:T.white,color:T.ink,whiteSpace:"nowrap",border:`1px solid ${color||T.ink3}`}}>{label}</span>;
 }
 // FIX-9 Part A.7 — A CARD FORWARDS ITS data-* PROPS.
 // `<Card data-testid="connection-card">` silently dropped the attribute,
@@ -1079,7 +1080,7 @@ export function EmptyState({title,message,action,onAction}) {
     <div aria-hidden style={{width:32,height:3,borderRadius:2,background:T.gold500,opacity:0.9,marginBottom:6}}/>
     <div style={{fontSize:15,fontWeight:700,color:T.ink2}}>{title||"Nothing here yet"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:340,lineHeight:1.65}}>{message||"Nothing here yet. This is where it starts."}</div>
-    {action&&<button onClick={onAction} style={{marginTop:8,background:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 10px rgba(15,26,18,0.2)"}}>{action}</button>}
+    {action&&<button onClick={onAction} style={{marginTop:8,background:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 10px rgba(var(--t-shade,15,26,18),0.2)"}}>{action}</button>}
   </div>;
 }
 // ── DriftBadge (BUILD-76 Part 2) ───────────────────────────────────────────
@@ -1094,9 +1095,9 @@ export function DriftBadge({drift,style}) {
   return (
     <span title={drift.reason} style={{
       display:"inline-flex",alignItems:"center",gap:4,flexShrink:0,
-      background:T.gold100,border:"1px solid "+alpha(T.gold500, "55"),borderRadius:99,
+      background:T.gold500,border:"1px solid "+alpha(T.gold500, "55"),borderRadius:99,
       padding:"1px 8px",fontSize:9.5,fontWeight:800,
-      color:T.brassText,lineHeight:1.6,whiteSpace:"nowrap",...style,
+      color:T.onBrass,lineHeight:1.6,whiteSpace:"nowrap",...style,
     }}>
       <span aria-hidden style={{fontSize:8,lineHeight:1}}>◉</span>
       {/* FIX-10 Part A — the words come from shared/driftWords.js, the one
@@ -1323,7 +1324,7 @@ export function TouchpointTimeline({interactions,onDelete,renderActions}){
         return(
           <div key={int.id||i} className="tp-row" style={{display:"flex",gap:12,paddingBottom:16,position:"relative"}}>
             {i<sorted.length-1&&<div style={{position:"absolute",left:12,top:26,width:2,bottom:0,background:T.bg3}}/>}
-            <div style={{width:26,height:26,borderRadius:"50%",background:c+"28",border:`2px solid ${c}`,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",zIndex:1,marginTop:2}}>
+            <div style={{width:26,height:26,borderRadius:"50%",background:T.white,border:`2px solid ${c}`,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",zIndex:1,marginTop:2}}>
               {int.type==="email"
                 ?<span style={{fontSize:11,lineHeight:1,color:c}}>✉</span>
                 :<div style={{width:10,height:10,borderRadius:"50%",background:c}}/>}

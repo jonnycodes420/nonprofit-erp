@@ -40,7 +40,7 @@ const line = { fontSize: 14, color: T.ink, lineHeight: 1.55, padding: "6px 0", b
 function Btn({ children, onClick, disabled, secondary, testid, danger }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} data-testid={testid}
-      style={{ fontFamily: "inherit", background: secondary ? "transparent" : danger ? T.terracotta : T.green600, color: secondary ? T.greenText : T.onFill,
+      style={{ fontFamily: "inherit", background: secondary ? "transparent" : danger ? T.terracotta : T.greenDk, color: secondary ? T.greenText : T.onFill,
         border: secondary ? `1px solid ${T.greenLine}` : "none", borderRadius: 10, padding: "10px 16px", fontSize: 13.5, fontWeight: 700,
         cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1 }}>
       {children}
@@ -102,7 +102,7 @@ function Intake({ onMade }) {
       <div style={card}>
         <div style={kicker}>Your website</div>
         <input value={siteUrl} onChange={e => setSiteUrl(e.target.value)} placeholder="yourorganization.org" data-testid="setup-site"
-          style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "9px 11px", fontSize: 14 }} />
+          style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "9px 11px", fontSize: 14, background: T.white, color: T.ink }} />
         <p style={{ fontSize: 12, color: T.ink3, margin: "8px 0 0" }}>Steward reads a few public pages for your mission, logo, colors, address, EIN and team. Anything it is not sure of becomes a question.</p>
       </div>
       <div style={card}>
@@ -111,7 +111,7 @@ function Intake({ onMade }) {
           {TOOLS.map(([k, label]) => (
             <button key={k} type="button" onClick={() => toggle(k)} data-testid={`setup-tool-${k}`} aria-pressed={tools.includes(k)}
               style={{ borderRadius: 999, padding: "6px 13px", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                border: `1px solid ${tools.includes(k) ? T.greenLine : T.bg3}`, background: tools.includes(k) ? T.green600 : T.white, color: tools.includes(k) ? T.onFill : T.ink }}>
+                border: `1px solid ${tools.includes(k) ? T.greenLine : T.bg3}`, background: tools.includes(k) ? T.greenDk : T.white, color: tools.includes(k) ? T.onFill : T.ink }}>
               {label}
             </button>
           ))}

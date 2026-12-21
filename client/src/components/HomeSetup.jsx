@@ -91,7 +91,7 @@ export function SetupChecklist({ status, onNavigate, isAdmin, onSetCardState, ba
         if (item.done) {
           return (
             <div key={item.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.hair }}>
-              <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", background: T.green600, color: T.onFill, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, flexShrink: 0 }}>✓</span>
+              <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", background: T.greenDk, color: T.onFill, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, flexShrink: 0 }}>✓</span>
               <span style={{ fontSize: 13, fontWeight: 600, color: T.ink3 }}>{meta.label}</span>
             </div>
           );
@@ -225,7 +225,7 @@ export function SetupRailCard({ status, onNavigate, isAdmin, onSetCardState }) {
       {open && <div data-testid="setup-steps" style={{ display: "flex", flexDirection: "column" }}>
         {done.length > 0 && <div data-testid="setup-rail-done" title={done.map(i => SETUP_ITEM_META[i.key].label).join(", ")}
           style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid " + T.hair, fontSize: 12.5, color: T.ink3 }}>
-          <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", background: T.green600, color: T.onFill, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9, flexShrink: 0 }}>✓</span>
+          <span aria-hidden style={{ width: 16, height: 16, borderRadius: "50%", background: T.greenDk, color: T.onFill, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 9, flexShrink: 0 }}>✓</span>
           {done.length} done</div>}
         {todo.map(item => {
           const meta = SETUP_ITEM_META[item.key];

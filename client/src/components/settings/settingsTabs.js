@@ -4,12 +4,12 @@ import { T } from "../shared";
 // "cancelled" (2 l's) is included alongside "canceled" (1 l) because old
 // rows may have been written with either spelling (see server.js).
 export const BILLING_STATUS_META = {
-  active:        { label:"Active",        bg:T.wash, color:T.greenText, border:T.greenDk },
-  trialing:      { label:"Trialing",      bg:T.bgElevated, color:"rgba(240,237,230,0.7)", border:T.green650 },
-  past_due:      { label:"Past Due",      bg:T.terra100, color:T.terraText, border:T.terra200 },
-  trial_expired: { label:"Trial Expired", bg:T.terra100, color:T.terraText, border:T.terra200 },
-  canceled:      { label:"Canceled",      bg:T.bgElevated, color:"rgba(240,237,230,0.7)", border:T.green650 },
-  cancelled:     { label:"Canceled",      bg:T.bgElevated, color:"rgba(240,237,230,0.7)", border:T.green650 },
+  active:        { label:"Active",        bg:T.greenDk, color:T.onFill, border:T.greenDk },
+  trialing:      { label:"Trialing",      bg:T.white, color:T.ink, border:T.ink3 },
+  past_due:      { label:"Past Due",      bg:T.gold500, color:T.onBrass, border:T.gold500 },
+  trial_expired: { label:"Trial Expired", bg:T.gold500, color:T.onBrass, border:T.gold500 },
+  canceled:      { label:"Canceled",      bg:T.white, color:T.ink, border:T.ink3 },
+  cancelled:     { label:"Canceled",      bg:T.white, color:T.ink, border:T.ink3 },
 };
 
 export const SETTINGS_TABS=[

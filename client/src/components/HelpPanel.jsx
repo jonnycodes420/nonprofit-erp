@@ -86,7 +86,7 @@ export function HelpPanel({ screen, onClose }) {
   const openArticle = slug => setCurrent((help ? [...help.articles, ...help.docs] : []).find(a => a.slug === slug) || current);
   return (
     <div role="dialog" aria-label="Help" data-testid="help-panel" onClick={onClose}
-      style={{ position: "fixed", inset: 0, background: "rgba(15,26,18,0.35)", zIndex: 400, display: "flex", justifyContent: "flex-end" }}>
+      style={{ position: "fixed", inset: 0, background: "rgba(var(--t-shade,15,26,18),0.35)", zIndex: 400, display: "flex", justifyContent: "flex-end" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(460px,100%)", height: "100%", overflowY: "auto", background: T.bg, padding: "20px 16px 40px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={label}>Help</span>

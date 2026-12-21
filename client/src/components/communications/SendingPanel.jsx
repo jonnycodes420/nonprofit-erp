@@ -164,7 +164,7 @@ function CampaignLinkBtn({ campaignId, campaignName }) {
   };
   return (
     <button onClick={generate} disabled={loading}
-      style={{ background: copied ? T.greenDk : T.wash, border: "1px solid " + alpha(T.greenDk, "30"), borderRadius: 8, padding: "8px 14px", color: copied ? T.onFill : T.greenText, fontSize: 12, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+      style={{ background: copied ? T.greenDk : T.wash, border: "1px solid " + T.greenLine, borderRadius: 8, padding: "8px 14px", color: copied ? T.onFill : T.greenText, fontSize: 12, fontWeight: 700, cursor: loading ? "not-allowed" : "pointer", display: "flex", alignItems: "center", gap: 6 }}>
       {loading ? <><Spin /> Generating…</> : copied ? "✓ Link copied!" : "Copy Donation Link"}
     </button>
   );
@@ -345,7 +345,7 @@ export default function SendingPanel({ x, results }) {
                             style={{ ...S.btn("ghost"), padding: "5px 10px", fontSize: 12.5 }}>More</button>
                           {moreFor === c.id && (
                             <div role="menu" data-testid="camp-more-menu"
-                              style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 24px rgba(15,26,18,0.12)", padding: 4, minWidth: 150, display: "flex", flexDirection: "column" }}>
+                              style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.12)", padding: 4, minWidth: 150, display: "flex", flexDirection: "column" }}>
                               <button type="button" role="menuitem" disabled={isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : undefined} onClick={() => { setMoreFor(null); duplicateCampaign(c); }} style={menuItem}>Duplicate</button>
                               {(isAdmin ? c.status !== "sending" : (c.status === "draft" && !isReadOnly)) && (   /* HONEST-10: a draft is anyone's to delete */
                                 <button type="button" role="menuitem" data-testid="camp-delete" onClick={() => { setMoreFor(null); deleteCampaign(c); }} style={menuItem}>Delete</button>

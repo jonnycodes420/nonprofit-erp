@@ -85,7 +85,7 @@ function MoreMenu({groups,onPick,onClose}){
   );
   return (
     <div ref={ref} className="dph-more-menu" role="menu" aria-label="More" data-testid="dp-more-menu" data-opens={pos.up?"up":"down"} onKeyDown={onKeyDown}
-      style={{position:"absolute",...(pos.up?{bottom:`calc(100% + ${MENU_GAP}px)`}:{top:`calc(100% + ${MENU_GAP}px)`}),...(pos.left!=null?{left:pos.left,right:"auto"}:{right:0}),zIndex:250,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(15,26,18,0.18)",
+      style={{position:"absolute",...(pos.up?{bottom:`calc(100% + ${MENU_GAP}px)`}:{top:`calc(100% + ${MENU_GAP}px)`}),...(pos.left!=null?{left:pos.left,right:"auto"}:{right:0}),zIndex:250,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)",
         minWidth:220,width:cols.length>1?480:"auto",maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",maxHeight:pos.maxHeight,overflowY:"auto",overscrollBehavior:"contain",padding:6,
         display:"grid",gridTemplateColumns:cols.length>1?"1fr 1fr":"1fr",columnGap:8,alignItems:"start"}}>
       {cols.map((c,i)=><div key={i}>{c.map(group)}</div>)}
@@ -257,11 +257,11 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
             {prospectBriefOpen&&<ProspectBriefModal donorId={donor.id} name={donor.name} onClose={()=>setProspectBriefOpen(false)} onSaved={()=>{if(onInteractionAdded)onInteractionAdded();}}/>}
             {filingLookupOpen&&<PublicFilingLookupModal donorId={donor.id} onClose={()=>setFilingLookupOpen(false)} onLoaded={r=>setPublicFiling(r)}/>}
             {whyStopOpen&&<WhyPanel payload={{key:"stopped",donor:donor.id}} isReadOnly={isReadOnly} onClose={()=>setWhyStopOpen(false)}/>}
-            {volSt.from==="menu"&&(volSt.sentence||volSt.error)&&<div role="status" data-testid="dp-former-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:340,boxShadow:"0 12px 32px rgba(15,26,18,0.18)"}}>
+            {volSt.from==="menu"&&(volSt.sentence||volSt.error)&&<div role="status" data-testid="dp-former-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:340,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)"}}>
               {volSt.error||volSt.sentence}
               {volSt.undo&&!isReadOnly&&<> <button type="button" data-testid="dp-former-undo" disabled={!!volSt.busy} onClick={()=>undoFormer(donor.id)} style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}
             </div>}
-            {yourPageMsg&&<div role="status" data-testid="dp-your-page-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:320,boxShadow:"0 12px 32px rgba(15,26,18,0.18)"}}>{yourPageMsg}</div>}
+            {yourPageMsg&&<div role="status" data-testid="dp-your-page-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:320,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)"}}>{yourPageMsg}</div>}
             {editingInt&&(()=>{let m={};try{m=typeof editingInt.metadata==="string"?JSON.parse(editingInt.metadata||"{}"):(editingInt.metadata||{});}catch{m={};}
               return m.via==="thread_log"
                 ?<LogConversationModal donor={{id:donor.id,name:donor.name}} org={org} editing={editingInt} onSaved={onIntEdited} onClose={()=>setEditingInt(null)}/>

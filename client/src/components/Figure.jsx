@@ -68,7 +68,7 @@ export function FigureWhy({ definition, label, source, tile = false }) {
       {on && <span role="tooltip" data-testid="figure-why-text"
         style={{ position: "absolute", zIndex: 60, top: 20, right: tile ? 0 : "auto", left: tile ? "auto" : -8, width: 240, maxWidth: "70vw",
                  background: T.inkFill, color: T.onFill, fontSize: 12, fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8,
-                 textTransform: "none", letterSpacing: 0, whiteSpace: "normal", textAlign: "left", boxShadow: "0 6px 18px rgba(15,26,18,0.25)" }}>{text || "Reading how it is counted…"}</span>}
+                 textTransform: "none", letterSpacing: 0, whiteSpace: "normal", textAlign: "left", boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)" }}>{text || "Reading how it is counted…"}</span>}
     </span>
   );
 }

@@ -51,7 +51,7 @@ export function MergeDuplicatesModal({onClose,onMerged,isReadOnly}){
   ];
 
   return(
-    <Modal className="commit-screen" onClose={onClose} width={760} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal className="commit-screen" onClose={onClose} width={760} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding={28} ariaLabel={"Merge duplicates"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>

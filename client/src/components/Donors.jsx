@@ -981,7 +981,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
                 <button key={i} role="menuitem" data-testid={it.testid} onClick={()=>{setToolsOpen(false);it.act();}} className="click-card" style={{background:"none",border:"none",borderRadius:8,padding:"9px 10px",textAlign:"left",cursor:"pointer",display:"block",width:"100%"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8}}>
                     <span style={{fontSize:13,fontWeight:700,color:T.ink}}>{it.label}</span>
-                    {it.badge&&<span style={{background:T.gold100,color:T.brassText,border:"1px solid "+T.gold300,borderRadius:99,padding:"1px 8px",fontSize:10,fontWeight:800}}>{it.badge}</span>}
+                    {it.badge&&<span style={{background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500,borderRadius:99,padding:"1px 8px",fontSize:10,fontWeight:800}}>{it.badge}</span>}
                   </div>
                   <div style={{fontSize:11.5,color:T.ink3,marginTop:2}}>{it.hint}</div>
                 </button>

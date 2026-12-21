@@ -131,7 +131,7 @@ export function ColumnTargetSelect({
             <span style={{ fontSize: 11, color: T.terraText }}>a choice field needs its options, pick another type</span>
           )}
           <button onClick={create} disabled={busy || !draft.label.trim() || (/select/.test(draft.type) && !(draft.options || []).length)} data-testid="ct-create-field"
-            style={{ background: T.green600, color: T.onFill, border: "none", borderRadius: 7,
+            style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 7,
                      padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
             {busy ? "Creating…" : "Create field"}
           </button>

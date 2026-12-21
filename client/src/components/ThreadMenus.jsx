@@ -66,7 +66,7 @@ export function ThreadDismissMenu({ thread, onDone, label, extra, footer }) {
         {label ? label : <span aria-hidden>{"\u2026"}</span>}
       </button>
       {open && (
-        <div role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 28px rgba(15,26,18,0.14)", padding: 6, zIndex: 50, minWidth: 220 }}>
+        <div role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 28px rgba(var(--t-shade,15,26,18),0.14)", padding: 6, zIndex: 50, minWidth: 220 }}>
           {extra && extra.length > 0 && <>
             {extra.map(x => (
               <button key={x.label} type="button" role="menuitem" data-testid={x.testid} onClick={() => { setOpen(false); x.onClick(); }}

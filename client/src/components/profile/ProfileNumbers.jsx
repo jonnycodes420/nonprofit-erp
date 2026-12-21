@@ -35,7 +35,7 @@ function LabelDef({ label, def }) {
           letterSpacing: "0.01em", cursor: "help", whiteSpace: "nowrap", textAlign: "left" }}>{label}</button>
       {on && def && <span role="tooltip" data-testid="dp-tile-def"
         style={{ position: "absolute", zIndex: 60, top: 22, left: 0, width: 260, maxWidth: "70vw", background: T.inkFill, color: T.onFill, fontSize: 12,
-          fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8, whiteSpace: "normal", boxShadow: "0 6px 18px rgba(15,26,18,0.25)" }}>{def}</span>}
+          fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8, whiteSpace: "normal", boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)" }}>{def}</span>}
     </span>
   );
 }

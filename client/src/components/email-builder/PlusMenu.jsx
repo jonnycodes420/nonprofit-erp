@@ -33,7 +33,7 @@ export function PlusMenu({ rect, tiles, onPickElement, onPickBlock, onClose }) {
   return (
     <div ref={ref} role="dialog" aria-label="Add here" data-testid="plus-menu"
       style={{ position: "fixed", left, top, width: W, maxHeight: H, overflowY: "auto", zIndex: 650, background: T.white, borderRadius: 12,
-        border: "1px solid " + T.hair, boxShadow: "0 12px 40px rgba(15,26,18,.18)", padding: 8 }}>
+        border: "1px solid " + T.hair, boxShadow: "0 12px 40px rgba(var(--t-shade,15,26,18),.18)", padding: 8 }}>
       <div style={{ ...paneLabel, padding: "4px 10px" }}>Elements</div>
       {tiles.map(t => <button key={t.key} type="button" style={item} data-testid={"plus-element-" + t.key} onClick={() => onPickElement(t)}
         onMouseEnter={e => { e.currentTarget.style.background = T.bg; }} onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}>{t.name}</button>)}

@@ -947,7 +947,7 @@ function AppShell() {
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
     <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.shell,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
       <div style={{display:"flex",alignItems:"center",gap:12}}>
-        <span style={{fontSize:20,fontWeight:400,color:T.inkInverse,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
+        <span style={{fontSize:20,fontWeight:400,color:T.wordmark,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
       </div>
       <div style={{display:"flex",gap:8,alignItems:"center"}}>
         {/* FIX-26: the same search as the desktop bar, behind an icon. */}
@@ -977,14 +977,14 @@ function AppShell() {
       <a href="/status" target="_blank" rel="noreferrer" style={{color:T.inkInverse,textDecoration:"underline"}}>See status</a>
     </div>}
     {(data.org?.isDemoOrg||sampleStatus?.hasSampleData)&&(
-      <div data-testid="demo-data-banner" role="status" style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
+      <div data-testid="demo-data-banner" role="status" style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.onFill,flexWrap:"wrap"}}>
         <span style={{flex:1,minWidth:240}}>
           {data.org?.isDemoOrg?(
-            <><strong style={{color:T.inkInverse}}>This is a demonstration organization.</strong>{" "}
+            <><strong>This is a demonstration organization.</strong>{" "}
               Everything in it is invented, and Steward will not send email to anyone here: not a
               receipt, not a reminder, not a campaign.</>
           ):(
-            <><strong style={{color:T.inkInverse}}>
+            <><strong>
               {sampleStatus.sampleDonorCount} sample {sampleStatus.sampleDonorCount===1?"donor is":"donors are"} loaded.</strong>{" "}
               They are invented, they are counted in nothing you report, and Steward will not email
               them. Everyone else in this organization still receives mail as normal.</>
@@ -998,7 +998,7 @@ function AppShell() {
         )}
         {!sampleStatus?.hasSampleData&&(
           <button onClick={()=>navigateTo("settings",{section:"data"})}
-            style={{background:"none",border:"1px solid "+T.gold100,borderRadius:8,color:T.gold100,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>
+            style={{background:"none",border:"1px solid "+T.onFill,borderRadius:8,color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>
             Your data →
           </button>
         )}
@@ -1049,7 +1049,7 @@ function AppShell() {
           See the numbers →
         </button>
         <button data-testid="band-notice-dismiss" onClick={dismissBandNotice}
-          style={{background:"none",border:"1px solid "+T.gold100,borderRadius:8,color:T.gold100,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>
+          style={{background:"none",border:"1px solid "+T.onFill,borderRadius:8,color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>
           Got it
         </button>
       </div>
@@ -1065,7 +1065,7 @@ function AppShell() {
     </div>}
     {!showReadOnlyBanner&&showWarningBanner&&(subStatus==="canceled"||subStatus==="cancelled")&&<div style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}><strong style={{color:T.inkInverse}}>Your subscription is canceled.</strong> You have until {billing?.graceUntil?new Date(billing.graceUntil).toLocaleDateString("en-US",{month:"short",day:"numeric"}):"soon"} to export your data or reactivate.</span>
-      {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.gold100,borderRadius:8,color:T.gold100,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data"}</button>}
+      {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.onFill,borderRadius:8,color:T.onFill,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data"}</button>}
       <button onClick={()=>setShowPlanPicker(true)} style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
     </div>}
     {/* FIX-32: cancelled inside the free thirty days. Nothing was charged and
@@ -1200,14 +1200,14 @@ function AppShell() {
       <span>{navRefused.text}</span>
       <button onClick={()=>setNavRefused(null)} aria-label="Close" style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
-    {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(15,26,18,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
+    {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(var(--t-shade,15,26,18),0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
       <div>
         <div style={{fontWeight:700,marginBottom:2}}>Stripe connected!</div>
         <div style={{fontWeight:400,opacity:0.85}}>You can now accept online donations.</div>
       </div>
       <button onClick={()=>setStripeToast(false)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
-    {subscribedToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(15,26,18,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
+    {subscribedToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(var(--t-shade,15,26,18),0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
       <div>
         <div style={{fontWeight:700,marginBottom:2}}>Payment received, thank you!</div>
         <div style={{fontWeight:400,opacity:0.85}}>Finishing up… your new plan will be active in a moment.</div>

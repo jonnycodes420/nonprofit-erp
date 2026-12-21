@@ -48,7 +48,7 @@ function Frame({ stage, ratio, label, testid, style, children, ...data }) {
     return () => { if (ro) ro.disconnect(); };
   }, []);
   return (
-    <div ref={ref} role="img" aria-label={label} data-testid={testid} {...data}
+    <div ref={ref} role="img" data-theme="light" aria-label={label} data-testid={testid} {...data}
       style={{ position: "relative", width: "100%", aspectRatio: ratio, overflow: "hidden", borderRadius: 10, border: "1px solid " + T.hair, background: T.bg, ...style }}>
       {near && w > 0 && (
         <div aria-hidden="true" inert="" style={{ position: "absolute", top: 0, left: 0, width: stage, height: `${(100 * stage) / w}%`, overflow: "hidden", transform: `scale(${w / stage})`, transformOrigin: "0 0", pointerEvents: "none", userSelect: "none" }}>
@@ -86,7 +86,7 @@ export function EmailPicture({ starterKey, path = null, ratio = "4 / 3", label, 
     <Frame stage={EMAIL_W} ratio={ratio} label={label} testid="email-picture" style={style} data-email-picture={failed ? "failed" : html ? "ready" : "loading"}>
       <Mounted then={() => setSeen(true)} />
       {failed ? <div style={{ padding: 40, fontSize: 28, color: T.ink3, fontFamily: "inherit" }}>This picture didn't load. The email still opens.</div>
-        : html ? <iframe title={label} srcDoc={html} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" style={{ width: EMAIL_W, height: "100%", border: 0, display: "block", background: T.white }} /> : null}
+        : html ? <iframe title={label} srcDoc={html} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" style={{ width: EMAIL_W, height: "100%", border: 0, display: "block", background: T.onFill }} /> : null}
     </Frame>
   );
 }

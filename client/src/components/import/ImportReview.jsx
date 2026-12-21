@@ -54,7 +54,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
               <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginBottom:6}}>{stageBasis.hasGivingData ? "Smart Stage Assignment Preview" : "Starting stage"}</div>
               <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                 {Object.entries(stagePreview).map(([s,n])=>(
-                  <span key={s} style={{fontSize:12,fontWeight:600,padding:"3px 10px",borderRadius:99,background:(STAGE_COLORS[s]||T.greyFill)+"22",color:STAGE_COLORS[s]||T.ink3,border:`1px solid ${(STAGE_COLORS[s]||T.ink3)}30`}}>
+                  <span key={s} style={{fontSize:12,fontWeight:600,padding:"3px 10px",borderRadius:99,background:T.white,color:T.ink,border:`1px solid ${STAGE_COLORS[s]||T.bg3}`}}>
                     {s} × {n}
                   </span>
                 ))}
@@ -74,7 +74,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
             <div style={{marginBottom:12}}>
               <div style={{fontSize:12,color:T.ink,fontWeight:600,marginBottom:6}}>Importing {progress.done.toLocaleString()} of {progress.total.toLocaleString()}…</div>
               <div style={{height:8,background:T.bg3,borderRadius:99,overflow:"hidden"}}>
-                <div style={{height:"100%",width:`${progress.total?Math.round(progress.done/progress.total*100):0}%`,background:T.green600,transition:"width 0.2s"}}/>
+                <div style={{height:"100%",width:`${progress.total?Math.round(progress.done/progress.total*100):0}%`,background:T.greenDk,transition:"width 0.2s"}}/>
               </div>
             </div>
           )}
@@ -100,7 +100,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
             return <div aria-disabled={loading?"true":undefined} data-mapper-editable={loading?"0":"1"}
               style={{textAlign:"left",marginBottom:12,...(loading?{pointerEvents:"none",opacity:0.55}:null)}}>
               {flagCols.length>0 && (
-                <div style={{background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12,lineHeight:1.6}}>
+                <div style={{background:T.gold100,border:`1px solid ${T.gold500}`,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12,lineHeight:1.6}}>
                   <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:4}}>These columns set safety flags</div>
                   {flagCols.map(c=>{
                     const discarded = cfDecisions[c.index]?.action==="discard";
@@ -198,7 +198,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                       <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
                         {d.action!=="accept"&&d.action!=="discard"&&(
                           <button onClick={()=>setDecision(c.index,{...d,action:"accept"})}
-                            style={{background:T.green600,border:"none",borderRadius:7,padding:"4px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Store it</button>
+                            style={{background:T.greenDk,border:"none",borderRadius:7,padding:"4px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Store it</button>
                         )}
                         {d.action==="accept"&&<span style={{color:T.greenText,fontWeight:700}}>Will be stored ✓</span>}
                         {d.action==="discard"&&<span style={{color:T.ink3,fontWeight:600}}>Discarded (acknowledged)</span>}

@@ -68,7 +68,7 @@ export default function IdleGuard() {
     <div role="alertdialog" aria-live="polite" aria-label="Still there?" data-testid="idle-warning"
       style={{ position: "fixed", right: 16, bottom: 16, left: "auto", zIndex: 1000, maxWidth: "calc(100vw - 32px)", width: 340,
                background: T.white, color: T.ink, border: "1px solid " + T.gold500, borderRadius: 14, padding: "16px 18px",
-               boxShadow: "0 18px 40px -20px rgba(15,26,18,.45)", fontSize: 14, lineHeight: 1.5 }}>
+               boxShadow: "0 18px 40px -20px rgba(var(--t-shade,15,26,18),.45)", fontSize: 14, lineHeight: 1.5 }}>
       <div style={{ fontWeight: 700, marginBottom: 4 }}>Still there?</div>
       <div style={{ color: T.ink3, marginBottom: 12 }}>You'll be signed out in a minute to keep your donors' details safe. Anything you're typing is kept.</div>
       <button type="button" data-testid="idle-stay" onClick={stay}

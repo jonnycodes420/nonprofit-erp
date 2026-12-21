@@ -244,7 +244,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
         </div>
       </div>
       {narrow && !isReadOnly && <button type="button" data-testid="cal-add" aria-label="Add" onClick={() => setAdding({ date: anchor, time: null })}
-        style={{ position: "fixed", right: 18, bottom: "calc(148px + env(safe-area-inset-bottom, 0px))", width: 52, height: 52, borderRadius: 99, background: T.greenDk, color: T.onFill, border: "none", fontSize: 28, lineHeight: 1, boxShadow: "0 6px 18px rgba(15,26,18,0.25)", zIndex: 260 }}>+</button>}
+        style={{ position: "fixed", right: 18, bottom: "calc(148px + env(safe-area-inset-bottom, 0px))", width: 52, height: 52, borderRadius: 99, background: T.greenDk, color: T.onFill, border: "none", fontSize: 28, lineHeight: 1, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)", zIndex: 260 }}>+</button>}
       {card && <ItemCard card={card} today={today} onMove={move} isReadOnly={isReadOnly} onClose={() => setCard(null)} onNavigate={onNavigate} onChanged={m => { setCard(null); setNote(m || ""); load(); }}
         onEditShift={it => { setCard(null); setForm({ kind: "shift", item: it }); }} />}
       {adding && <AddMenu at={adding} onClose={() => setAdding(null)} onPick={kind => { setForm({ kind, date: adding.date, time: adding.time }); setAdding(null); }} />}
@@ -265,7 +265,7 @@ function Block({ item, onOpen, style, compact, children }) {
       <div style={{ fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         {item.conflict && <span data-testid="cal-conflict" aria-label={item.conflict} style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: T.gold, marginRight: 5, verticalAlign: "middle" }} />}
         {item.done && <span data-testid="cal-done-check" aria-label="Done" style={{ marginRight: 4 }}>✓</span>}
-        <span style={item.done ? { textDecoration: "line-through", opacity: 0.7 } : undefined}>{item.title}</span>
+        <span style={item.done ? { textDecoration: "line-through" } : undefined}>{item.title}</span>
       </div>
       {!compact && item.type === "shift" && item.detail && <div style={{ opacity: 0.85 }}>{item.detail}</div>}
       {children}
@@ -399,7 +399,7 @@ function MonthView({ items, range, anchor, today, onOpen, onAdd, onDay }) {
     <div data-testid="cal-month" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", border: "1px solid " + T.bg3, borderRadius: 12, overflow: "hidden", background: T.white }}>
       {WD.map(w => <div key={w} style={{ padding: "6px", fontSize: 11, fontWeight: 700, color: T.ink3, borderBottom: "1px solid " + T.hair }}>{w}</div>)}
       {days.map(d => (
-        <div key={d} onClick={() => onAdd(d)} style={{ minHeight: 96, borderTop: "1px solid " + T.hair, borderLeft: "1px solid " + T.hair, padding: 4, display: "flex", flexDirection: "column", gap: 2, minWidth: 0, opacity: d.slice(5, 7) === anchor.slice(5, 7) ? 1 : 0.55 }}>
+        <div key={d} onClick={() => onAdd(d)} style={{ minHeight: 96, borderTop: "1px solid " + T.hair, borderLeft: "1px solid " + T.hair, padding: 4, display: "flex", flexDirection: "column", gap: 2, minWidth: 0, opacity: d.slice(5, 7) === anchor.slice(5, 7) ? 1 : 0.85 }}>
           <button type="button" onClick={e => { e.stopPropagation(); onDay(d); }} style={{ alignSelf: "flex-start", background: d === today ? T.greenDk : "none", color: d === today ? T.onFill : T.ink, border: "none", borderRadius: 99, padding: "0 6px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{+d.slice(8, 10)}</button>
           {on(d).slice(0, 3).map(it => <Block key={it.id + d} item={it} onOpen={onOpen} compact />)}
           {on(d).length > 3 && <button type="button" onClick={e => { e.stopPropagation(); onDay(d); }} style={{ background: "none", border: "none", padding: 0, fontSize: 11, color: T.greenText, textAlign: "left", cursor: "pointer" }}>{on(d).length - 3} more</button>}
@@ -752,7 +752,7 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
           : `It goes on Steward's calendar${who ? `, with ${who.name}` : ""}. No invitation is sent.`}</div>}
         {err && <div role="alert" data-testid="cal-quick-why" style={{ fontSize: 13 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" data-testid="cal-quick-save" style={{ ...btn, opacity: ready ? 1 : 0.5 }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Add"}</button>
+          <button type="button" data-testid="cal-quick-save" style={{ ...btn, opacity: ready ? 1 : 0.5 }} aria-disabled={!ready || undefined} disabled={busy} onClick={save}>{busy ? "Saving…" : "Add"}</button>
           <button type="button" style={chip} onClick={onClose}>Cancel</button>
         </div>
       </div>

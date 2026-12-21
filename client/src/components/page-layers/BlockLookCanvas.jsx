@@ -11,6 +11,7 @@ import { Suspense, useRef } from "react";
 import { useLiveRead } from "../../lib/liveRead";
 import { apiFetch } from "../../api";
 import { VolunteerLook, MembershipLook } from "../../lib/pageEditorParts";
+import { T } from "../../theme/tokens.js";
 
 // draftKey: anything that changes when the saved draft does (the design, the blocks, the save state).
 export default function BlockLookCanvas({ pageId, kind, asLook = "", draftKey, volData, memData, orgSlug, pageSlug, widgets = [] }) {
@@ -23,9 +24,9 @@ export default function BlockLookCanvas({ pageId, kind, asLook = "", draftKey, v
   const look = last.current;
   const err = read.error ? "The page in its look did not load. Your edits are saved; try again in a moment." : "";
   if (err) return <div role="alert" style={{ padding: 24, fontSize: 13.5 }}>{err}</div>;
-  if (!look) return <div style={{ padding: 40, fontSize: 13.5 }}>Drawing the page in its look…</div>;
+  if (!look) return <div style={{ padding: 40, fontSize: 13.5, background: T.white, color: T.ink3 }}>Drawing the page in its look…</div>;
   return (
-    <Suspense fallback={<div style={{ padding: 40, fontSize: 13.5 }}>Drawing the page in its look…</div>}>
+    <Suspense fallback={<div style={{ padding: 40, fontSize: 13.5, background: T.white, color: T.ink3 }}>Drawing the page in its look…</div>}>
       <div data-testid="block-look-preview" data-look={look.key || ""}>
         {kind === "membership"
           ? <MembershipLook look={look} levels={(memData && memData.levels) || []} preview orgSlug={orgSlug}

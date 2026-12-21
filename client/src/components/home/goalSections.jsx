@@ -120,7 +120,7 @@ export function goalCardsSection({ activeTop, catMeta, catPaceColor, fgGoals, he
                     style={{background:T.white,border:"1px solid "+T.bg3,borderTop:`3px solid ${over?T.gold:m.color}`,borderRadius:14,padding:"14px 16px",boxShadow:T.shadow,display:"flex",flexDirection:"column",gap:7,minWidth:0}}>
                     {over
                       ?<span style={{alignSelf:"flex-start",fontSize:9,fontWeight:800,color:T.ink2,background:T.bg2,padding:"3px 8px",borderRadius:99}}>Overarching</span>
-                      :<span style={{alignSelf:"flex-start",fontSize:9,fontWeight:800,color:m.color,background:m.color+"1e",padding:"3px 8px",borderRadius:99}}>{m.label}</span>}
+                      :<span style={{alignSelf:"flex-start",fontSize:9,fontWeight:800,color:T.ink,background:T.white,border:"1px solid "+m.color,padding:"3px 8px",borderRadius:99}}>{m.label}</span>}
                     <span style={{fontSize:13.5,fontWeight:700,color:T.ink,lineHeight:1.25,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{g.name}</span>
                     <span style={{fontSize:12,color:T.ink3}}><b style={{color:T.ink,fontSize:14}}>{fmtFull(g.rolledRaised)}</b> of {fmtFull(g.goalAmount)} <span data-testid="goal-card-period">· {periodWords(g.startDate,g.endDate)}</span></span>
                     <div style={{background:T.bg2,borderRadius:99,height:7,overflow:"hidden"}}>

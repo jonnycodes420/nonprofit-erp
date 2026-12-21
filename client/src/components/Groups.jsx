@@ -30,7 +30,7 @@ import RenameGroup from "./groups/RenameGroup";   // FORMS-1 item 3
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 export { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup };
 
-const ACTION = T.greenDk;
+const ACTION = T.greenDk, ACTION_WORDS = T.greenText;
 const card = { background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px" };
 const field = { border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
 const primary = { background: ACTION, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
@@ -264,7 +264,7 @@ function Starters({ onAdded, onOpenGroup, isReadOnly }) {
             <span data-testid="starter-count" style={{ fontSize: 13, color: T.ink2, whiteSpace: "nowrap" }}>{st.count.toLocaleString("en-US")} {st.count === 1 ? "person" : "people"}</span>
             {st.addedGroupId
               ? <button type="button" style={{ ...quiet, minHeight: 44 }} onClick={() => onOpenGroup && onOpenGroup(st.addedGroupId)}>Added, open it</button>
-              : !isReadOnly && <button type="button" data-testid="starter-add" style={{ ...quiet, color: ACTION, borderColor: ACTION, fontWeight: 600, minHeight: 44, minWidth: 64 }} disabled={busyKey === st.key} onClick={() => add(st.key)}>{busyKey === st.key ? "Adding…" : "Add"}</button>}
+              : !isReadOnly && <button type="button" data-testid="starter-add" style={{ ...quiet, color: ACTION_WORDS, borderColor: T.greenLine, fontWeight: 600, minHeight: 44, minWidth: 64 }} disabled={busyKey === st.key} onClick={() => add(st.key)}>{busyKey === st.key ? "Adding…" : "Add"}</button>}
           </div>
           {st.asking && st.leftOut > 0 && (
             <div data-testid="starter-left-out" style={{ fontSize: 12, color: T.ink3 }}>Leaves out {st.leftOut.toLocaleString("en-US")} marked do not solicit, do not contact or deceased.</div>

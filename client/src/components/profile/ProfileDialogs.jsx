@@ -10,7 +10,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
           {/* Dialogs any tab can open (PROFILE-1 header). */}
               {hhModalOpen&&(
                 <Modal onClose={()=>setHhModalOpen(false)} width={440} zIndex={1000}
-                  backdrop="rgba(15,26,18,0.5)" blur={false} padding={20}
+                  backdrop="rgba(var(--t-shade,15,26,18),0.5)" blur={false} padding={20}
                   ariaLabel="Group into a household" dialogStyle={{background:T.bg,borderRadius:16,maxHeight:"80vh"}}>
                   <div style={{display:"flex",flexDirection:"column",gap:12}}>
                     <div style={{fontFamily:"var(--font-serif)",fontSize:19,color:T.ink}}>Group {donor.name} into a household</div>
@@ -24,7 +24,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
                         {hhLinked.map(({rel:r})=>{
                           const picked=hhPick.has(r.relatedDonorId);
                           return(
-                            <label key={"l:"+r.relatedDonorId} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:9,background:picked?T.wash:T.white,border:"1px solid "+(picked?alpha(T.greenDk, "55"):T.bg3),cursor:"pointer"}}>
+                            <label key={"l:"+r.relatedDonorId} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:9,background:picked?T.wash:T.white,border:"1px solid "+(picked?T.greenLine:T.bg3),cursor:"pointer"}}>
                               <input type="checkbox" checked={picked} onChange={()=>{const n=new Set(hhPick);n.has(r.relatedDonorId)?n.delete(r.relatedDonorId):n.add(r.relatedDonorId);setHhPick(n);}} style={{accentColor:T.greenLine}}/>
                               <span style={{fontSize:13,fontWeight:600,color:T.ink}}>{r.relatedDonorName}</span>
                               <span style={{fontSize:11,color:T.ink3}}>{String(r.relationshipType||"").replace(/_/g," ")}</span>
@@ -36,7 +36,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
                       {hhPeople.filter(x=>x.id!==donor.id&&!x.householdId&&!hhLinkedIds.has(x.id)).slice(0,40).map(x=>{
                         const picked=hhPick.has(x.id);
                         return(
-                          <label key={x.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:9,background:picked?T.wash:T.white,border:"1px solid "+(picked?alpha(T.greenDk, "55"):T.bg3),cursor:"pointer"}}>
+                          <label key={x.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:9,background:picked?T.wash:T.white,border:"1px solid "+(picked?T.greenLine:T.bg3),cursor:"pointer"}}>
                             <input type="checkbox" checked={picked} onChange={()=>{const n=new Set(hhPick);n.has(x.id)?n.delete(x.id):n.add(x.id);setHhPick(n);}} style={{accentColor:T.greenLine}}/>
                             <span style={{fontSize:13,fontWeight:600,color:T.ink}}>{x.name}</span>
                             <span style={{marginLeft:"auto",fontSize:11,color:T.ink3}}>{fmtFull(x.total||0)}</span>

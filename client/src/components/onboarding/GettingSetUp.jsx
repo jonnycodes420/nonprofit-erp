@@ -82,7 +82,7 @@ export default function GettingSetUp({ data, onNavigate, onHome = false, always 
       {data.steps.map(s => <div key={s.id} data-testid="onb-step" data-step={s.id} data-done={s.done ? "1" : "0"}
         style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
         <span aria-hidden style={{ width: 20, height: 20, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 11,
-          background: s.done ? T.green600 : "transparent", color: T.onFill, border: s.done ? 0 : "1.5px solid " + T.bg3 }}>{s.done ? "✓" : ""}</span>
+          background: s.done ? T.greenDk : "transparent", color: T.onFill, border: s.done ? 0 : "1.5px solid " + T.bg3 }}>{s.done ? "✓" : ""}</span>
         <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: s === next ? 700 : 600, color: s.done ? T.ink3 : T.ink }}>{withDates(s.words)}</span>
         {(!s.done || s.id === "kickoff") && <button type="button" data-testid={`onb-go-${s.id}`} onClick={() => go(s)}
           style={{ background: s === next ? T.greenDk : "none", color: s === next ? T.onFill : T.greenText, border: s === next ? 0 : "1px solid " + T.bg3,

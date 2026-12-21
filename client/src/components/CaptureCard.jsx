@@ -78,7 +78,7 @@ function DocumentPane({ card }) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <iframe title={card.fileName || "Document"} src={card.fileUrl} className="capture-doc-frame"
-          style={{ width: "100%", border: "1px solid " + T.hair, borderRadius: 10, background: T.white }} />
+          style={{ width: "100%", border: "1px solid " + T.hair, borderRadius: 10, background: T.onFill }} />
         <a href={card.fileUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700 }}>
           Open {card.fileName || "the document"}{card.page ? `, page ${card.page}` : ""}
         </a>

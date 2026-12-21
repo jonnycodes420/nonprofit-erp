@@ -318,7 +318,7 @@ export default function MetricBreakdownPanel({ open, onClose, title, explanation
     : null;
   return (
     <Modal onClose={onClose} width={660} ariaLabel={title || "Details"} {...(zIndex ? { zIndex } : {})}
-      backdrop="rgba(15,26,18,0.5)" blur={false} padding={0}
+      backdrop="rgba(var(--t-shade,15,26,18),0.5)" blur={false} padding={0}
       dialogStyle={{ borderRadius: T.radiusLg, maxHeight: "86vh" }}
       header={(
         <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid " + T.bg3 }}>

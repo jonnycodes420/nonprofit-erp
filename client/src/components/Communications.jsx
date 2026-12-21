@@ -94,8 +94,8 @@ function NotReviewedPill() {
   return (
     <span data-testid="starter-not-reviewed"
       title="This is Steward's starter copy. It counts as reviewed once someone here saves it with their own changes."
-      style={{ alignSelf: "flex-start", fontSize: 11, fontWeight: 700, color: T.brassText, background: T.gold100,
-               border: "1px solid " + T.gold300, borderRadius: 99, padding: "2px 9px", whiteSpace: "nowrap" }}>
+      style={{ alignSelf: "flex-start", fontSize: 11, fontWeight: 700, color: T.onBrass, background: T.gold500,
+               border: "1px solid " + T.gold500, borderRadius: 99, padding: "2px 9px", whiteSpace: "nowrap" }}>
       Not yet reviewed
     </span>
   );

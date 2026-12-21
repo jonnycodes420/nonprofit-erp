@@ -426,7 +426,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
 
   if (step === "result" && result) {
     return (
-      <Modal className="commit-screen" onClose={onClose} width={720} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+      <Modal className="commit-screen" onClose={onClose} width={720} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
         padding={28} ariaLabel={"Import result"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
         <div style={{textAlign:"center"}}>
           <div style={{fontSize:36,marginBottom:12}}>✓</div>
@@ -503,7 +503,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
   }
 
   return (
-    <Modal className="commit-screen" onClose={onClose} width={720} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal className="commit-screen" onClose={onClose} width={720} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding={28} ariaLabel={"Import gift history"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div>
 

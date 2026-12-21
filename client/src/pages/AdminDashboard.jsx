@@ -71,23 +71,23 @@ const A = {
   border:     "#e5e5e2",
   borderSub:  "#f0f0ee",
   green:      "#0d5c3a",
-  greenLight: "#10b981",
-  greenPale:  "#f0faf5",
-  greenChip:  "#d1fae5",
+  greenLight: "#0d5c3a",
+  greenPale:  "#f0ede6",
+  greenChip:  "#e8e4db",
   ink:        "#1a1a1a",
   secondary:  "#6b6b6b",
   muted:      "#a0a0a0",
   red:        "#dc2626",
   amber:      "#d97706",
-  blue:       "#1e40af",
-  purple:     "#6b21a8",
+  blue:       "#0f1a12",
+  purple:     "#3e2a1e",
 
   // FIX-2 C — named here once, where they were inline.
   amberWash: "#fef3c7",
   amberInk: "#92400e",
-  blueWash: "#eff6ff",
+  blueWash: "#f0ede6",
   greenInk: "#065f46",
-  violetWash: "#faf5ff",
+  violetWash: "#f0ede6",
   redWash: "#fee2e2",
   redInk: "#991b1b",
   cream3: "#d4cfc6",
@@ -95,11 +95,11 @@ const A = {
   redEdge: "#fecaca",
   redTint: "#fff5f5",
   amberEdge: "#fde68a",
-  blueEdge: "#bfdbfe",
+  blueEdge: "#d4cfc6",
   coral: "#e07a5f",
 };
 
-const PLAN_COLOR = { trial: "#d97706", seed: "#3b82f6", growth: "#10b981", impact: "#8b5cf6" };
+const PLAN_COLOR = { trial: "#d97706", seed: "#3e2a1e", growth: "#0d5c3a", impact: "#0f1a12" };
 // FIX-4 6 — the PLAN column names the tier, and says the size under it.
 // It printed the raw plan value, so a new org read as `t5000_monthly` in the
 // one place that is supposed to say what somebody is paying for.
@@ -1391,7 +1391,7 @@ function NetworkReview() {
   };
   const chip = (on, label) => (
     <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 20, marginRight: 6,
-      background: on ? "rgba(52,168,83,0.15)" : "rgba(234,67,53,0.12)", color: on ? A.green : A.coral }}>{label}</span>
+      background: on ? "#f0ede6" : "rgba(234,67,53,0.12)", color: on ? A.green : A.coral }}>{label}</span>
   );
   return (
     <div>

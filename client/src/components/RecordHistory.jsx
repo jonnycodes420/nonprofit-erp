@@ -36,7 +36,7 @@ export function ItemMenu({ onEdit, onDelete, label = "entry", disabled = false }
         data-testid="item-menu" onClick={() => setOpen(o => !o)}
         style={{ ...linkBtn, color: T.ink3, fontSize: 16, lineHeight: 1, padding: "2px 6px", borderRadius: 6 }}>⋯</button>
       {open && (
-        <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, minWidth: 120, boxShadow: "0 6px 18px rgba(15,26,18,0.12)", overflow: "hidden" }}>
+        <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, minWidth: 120, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.12)", overflow: "hidden" }}>
           {onEdit && <button type="button" role="menuitem" style={item} onClick={() => { setOpen(false); onEdit(); }}>Edit</button>}
           {onDelete && <button type="button" role="menuitem" style={item}
             onClick={() => { setOpen(false); onDelete(); }}>Delete</button>}
@@ -71,7 +71,7 @@ export function EditedMarker({ item }) {
         Edited by {who}
       </button>
       {open && (
-        <div style={{ position: "absolute", right: 0, top: "100%", zIndex: 20, marginTop: 4, width: 320, maxWidth: "80vw", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "10px 14px", boxShadow: "0 6px 18px rgba(15,26,18,0.12)", cursor: "default" }}>
+        <div style={{ position: "absolute", right: 0, top: "100%", zIndex: 20, marginTop: 4, width: 320, maxWidth: "80vw", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "10px 14px", boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.12)", cursor: "default" }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>Previous versions</div>
           {rows === null && <div style={{ fontSize: 12, color: T.ink3 }}>Loading…</div>}
           {rows && rows.length === 0 && <div style={{ fontSize: 12, color: T.ink3 }}>No earlier versions are on record.</div>}

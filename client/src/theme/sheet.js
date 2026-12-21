@@ -10,9 +10,9 @@ const vars = o => Object.entries(o).map(([k, v]) => `${cssName(k)}:${v}`).join("
 // `not print`: paper and a saved PDF are always light. A box marked data-theme="light" (a donor's page or
 // email inside a staff screen) drops back to every token's light value and is never dark.
 export const THEME_CSS =
-  `@media not print{:root[data-theme=dark]{color-scheme:dark;background:${DARK.bg};${vars(DARK)}}:root[data-theme=dark] body{background:${DARK.bg}!important}`
-  + `[data-theme=dark] [data-theme=light]{color-scheme:light;color:${LIGHT.ink};${Object.keys(DARK).map(k => cssName(k) + ":initial").join(";")}}}`
-  + `:root[data-text=smaller]{font-size:15px}:root[data-text=larger]{font-size:18px}`
+  `@media not print{:root[data-theme=dark]{color-scheme:dark;background:${DARK.bg};${vars(DARK)};--t-shade:10,8,7}:root[data-theme=dark] body{background:${DARK.bg}!important}:root[data-theme=dark] ::placeholder{color:${DARK.ink3}}`
+  + `[data-theme=dark] [data-theme=light]{color-scheme:light;color:${LIGHT.ink};${Object.keys(DARK).map(k => cssName(k) + ":initial").join(";")};--t-shade:initial}[data-theme=dark] [data-theme=light] ::placeholder{color:${LIGHT.ink3}}}`
+  + `:root[data-text=smaller]{font-size:93.75%}:root[data-text=larger]{font-size:112.5%}`
   + `:root[data-motion=reduce] *,:root[data-motion=reduce] ::before,:root[data-motion=reduce] ::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}`;
 
 // The staff pages a look applies to. A donor's page, sign-in and the marketing site are not here, so whatever a

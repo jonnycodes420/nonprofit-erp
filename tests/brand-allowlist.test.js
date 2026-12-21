@@ -1,13 +1,13 @@
 // BUILD-33 Part 4 — the HARD token allowlist. Every color literal in active
 // battery: skip — runs as the first step of every client build (client/package.json build and brand-guard) and in CI's guard step, so the battery would only run it twice.
-// client source must be a value from the T token set (shared.jsx), the public
+// client source must be a value from the token set (client/src/theme/tokens.js), the public
 // theme, or the explicit, documented EXTRAS list below. Anything else fails —
 // brand drift stops being "Jonathan notices it in a screenshot" and becomes
 // "the build fails."
 //
 // Pure source guard — no server needed. Run: node tests/brand-allowlist.test.js
 //
-// To add a color: add it to the T object in shared.jsx (preferred — that's the
+// To add a color: add it to LIGHT (and DARK) in theme/tokens.js (preferred — that's the
 // single source of truth) or, for a surface-specific one-off (a chart ramp
 // stop, a public-page neutral), add it to EXTRAS *with a comment saying where
 // and why*. Never inline a new raw color and ignore this test.
@@ -25,10 +25,10 @@ function ok(name, cond, extra) {
 const ROOT = path.join(__dirname, "..", "client");
 const read = p => readSource(path.join(ROOT, p));
 
-// ── 1) The token set — read live from shared.jsx's T object + publicTheme ──
+// ── 1) The token set — read live from theme/tokens.js (LIGHT and DARK, APPEAR-1) + publicTheme ──
 const shared = read("src/components/shared.jsx");
-const tObject = shared.match(/export const T = \{[\s\S]*?\n\};/);
-ok("shared.jsx exposes the T token object", !!tObject);
+const tObject = read("src/theme/tokens.js").match(/export const LIGHT = \{[\s\S]*?\n\};[\s\S]*?export const DARK = \{[\s\S]*?\n\};/);
+ok("theme/tokens.js holds the two themes' tokens, and shared.jsx hands on the same T", !!tObject && /export \{ T, alpha \};/.test(shared));
 const publicTheme = read("src/pages/publicTheme.js");
 const ALLOWED = new Set();
 for (const m of (tObject[0] + publicTheme).matchAll(/#[0-9a-fA-F]{6}/g)) ALLOWED.add(m[0].toLowerCase());
@@ -46,13 +46,13 @@ const EXTRAS = [
   // Warm neutrals / sage one-offs inside the authenticated app — same cream/
   // pine family as the palette, used for hairlines and muted chrome:
   "#f3f0eb", "#c9beac", "#b7ad9b", "#a1b5a8", "#f6f4ee", "#faf9f6", "#c9c3b8",
-  "#4a5e4f", "#c9c2b4", "#0a120c", "#3d5245", "#5a7566", "#e8f3ee", "#f6ece8",
+  "#4a5e4f", "#c9c2b4", "#0a120c", "#3d5245", "#5a7566", "#f6ece8",
   "#a9c3b2", "#faf5e6", "#e0dccf", "#5b6b60", "#faf6f3",
   // Public-surface extended neutrals (Landing/auth/legal/Pricing — the
   // art-directed BUILD-28/29 pages; all warm greys, sage, and gold tints):
-  "#ddd9d0", "#3a3a3a", "#030712", "#e9e5dc", "#152420", "#cfe8dc", "#d6ebe0",
+  "#ddd9d0", "#3a3a3a", "#030712", "#e9e5dc", "#152420",
   "#f5f5f0", "#6b7c72", "#f8f6f0", "#e8e4da", "#0f0f0f", "#d9c48a", "#5a4d29",
-  "#dfe8e2", "#e0a893", "#12241a", "#3d4a42", "#9ca896",
+  "#e0a893", "#12241a", "#3d4a42", "#9ca896",
   // InvitePage's deliberate dark-grey theme (kept in the 2026-07-30 emerald
   // sweep — gold accents on Tailwind greys; documented, not drift):
   "#111827", "#1f2937", "#0d1117", "#374151", "#f3f4f6", "#6b7280", "#f9fafb",
@@ -97,7 +97,7 @@ const EXTRAS = [
   //   #b5522e the reference's "late" text inside the drawn product screens.
   //   #000000 appears only as the opaque stop of the reel and marquee
   //   mask-image gradients: it is an alpha mask and is never painted.
-  "#18241b", "#faf8f3", "#ddd7cb", "#0a4a2e", "#dcebe2", "#5fb38c", "#b5522e", "#000000",
+  "#18241b", "#faf8f3", "#ddd7cb", "#0a4a2e", "#5fb38c", "#b5522e", "#000000",
 ];
 for (const v of EXTRAS) ALLOWED.add(v.toLowerCase());
 
@@ -169,6 +169,40 @@ for (const rel of files) {
 }
 ok("every color literal in active client source is an allowlisted token (0 violations)", violations.length === 0, violations.slice(0, 25));
 
+// ── 5b) APPEAR-1 · NO TINT OF EMERALD, AND NO BLUE, REACHES A SCREEN ──
+// Selected is cream or espresso with brass; status is emerald, brass, brown or white. Judged by the colour itself,
+// not by a list, so a mint nobody has thought of yet is caught too, in every file (the EXCLUDE list above is about
+// off-token neutrals; none of those surfaces may carry a mint either). Only marketing/ is out, as LANDING-6 says.
+// Three ways a tint gets in: written out, as emerald at part strength, or as a colour with an alpha pair glued on
+// (which a var() token turns into no colour at all).
+// Plant to see red: background: "#E5EFE8" on any screen; T.greenDk + "18"; rgba(13,92,58,0.08).
+const hsl = h => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2;
+  const hue = !d ? 0 : ((M === r ? ((g - b) / d) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + 360) % 360;
+  return [hue, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l];
+};
+const isMint = h => { const [H, S, l] = hsl(h); return H >= 80 && H <= 175 && l > 0.72 && S > 0.05; };
+const isBlue = h => { const [H, S, l] = hsl(h); return H > 175 && H < 330 && S > 0.15 && l > 0.12 && l < 0.98; };
+{
+  ok("APPEAR-1: the tint check knows a mint and a blue when it sees one, and leaves the palette alone",
+    ["#e5efe8", "#edf3ee", "#dce7df", "#d1fae5", "#cfe8dc"].every(isMint) && isBlue("#3b82f6") && isBlue("#eff6ff")
+    && !["#f0ede6", "#e8e4db", "#0d5c3a", "#2f8f62", "#c9a84c", "#ffffff", "#0f1a12"].some(h => isMint(h) || isBlue(h)));
+  // Settings › Branding's preset accents are colours an org picks for ITS pages, not Steward's screens.
+  const PICKED = new Set(["#3f5c8a", "#6b3f8a"]);
+  const all = [...files, ...EXCLUDE].filter(rel => fs.existsSync(path.join(ROOT, "src", rel)));
+  const tints = [];
+  for (const rel of all) {
+    fs.readFileSync(path.join(ROOT, "src", rel), "utf8").split("\n").forEach((line, i) => {
+      if (/^\s*(\/\/|\*)/.test(line)) return;
+      const at = `${rel}:${i + 1} `;
+      for (const m of line.matchAll(/#[0-9a-fA-F]{6}\b/g)) { const v = m[0].toLowerCase(); if (!PICKED.has(v) && (isMint(v) || isBlue(v))) tints.push(at + v); }
+      for (const m of line.matchAll(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(0?\.\d+)/g)) if (+m[2] > +m[1] + 30 && +m[2] > +m[3] + 15) tints.push(at + m[0]);
+      for (const m of line.matchAll(/T\.\w+ ?\+ ?["'][0-9a-fA-F]{2}["']|\$\{T\.\w+\}[0-9a-fA-F]{2}(?![0-9a-zA-Z%])|alpha\(T\.green\w*, ?["'][0-9a-fA-F]{2}["']\)/g)) tints.push(at + m[0]);
+    });
+  }
+  ok("APPEAR-1: no light green, no blue and no emerald at part strength on any screen", tints.length === 0, tints.slice(0, 25));
+}
+
 // index.html carries only the documented body bg + brand ink
 {
   const html = read("index.html");
@@ -224,7 +258,7 @@ ok("+ Add stepped down to a quiet outline", /setShowAdd\(!showAdd\)[^\n]*backgro
 
 // Communications (Part 4 known offenders): conventions applied.
 const comms = read("src/components/Communications.jsx");
-ok("Communications primary buttons are gold with ink text", comms.includes('primary: { background: T.gold500, border: "none", borderRadius: 8, padding: "9px 18px", color: T.ink'));
+ok("Communications primary buttons are gold with ink text", comms.includes('primary: { background: T.gold500, border: "none", borderRadius: 8, padding: "9px 18px", color: T.onBrass'));
 ok("Communications destructive buttons are quiet terracotta outlines", comms.includes('danger:  { background: "transparent", border: "1px solid " + T.terracotta'));
 ok("no giant-letter template thumbnails", !comms.includes("{t.name[0]}"));
 // BUILD-88c C.2 SUPERSEDES the BUILD-33 thumbnail. It was a serif name on a
@@ -247,7 +281,7 @@ const heroElsewhere = files.filter(rel => !HERO_HOME.has(rel) && /PhotoHero|phot
 ok("HUB-1: the photo header is drawn on Home only, never on a hub", !heroElsewhere.length && !/PhotoHero/.test(read("src/components/home/HomeHero.jsx")), heroElsewhere);
 
 // shared.jsx: the status/tier pill sets are on-palette by construction.
-ok("SC status colors reference T tokens", /export const SC = \{ major:T\.greenDk/.test(shared));
+ok("SC status colors reference T tokens", /export const SC = \{ major:T\.green\w+/.test(shared));
 ok("TIER_COLOR references T tokens", /export const TIER_COLOR = \{Micro:T\.ink3/.test(shared));
 
 console.log(`\n${pass} passed, ${fail} failed`);

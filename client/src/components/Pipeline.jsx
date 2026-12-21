@@ -46,7 +46,7 @@ function MoveModal({ card, onClose, onMoved }) {
   };
   const inp = { width: "100%", padding: "9px 11px", border: `1px solid ${T.bg3}`, borderRadius: T.radiusSm, fontSize: 14, fontFamily: "var(--font-sans)", boxSizing: "border-box" };
   return (
-    <Modal onClose={onClose} width={460} backdrop="rgba(15,26,18,.55)" blur={false} padding={24}
+    <Modal onClose={onClose} width={460} backdrop="rgba(var(--t-shade,15,26,18),.55)" blur={false} padding={24}
       ariaLabel={`Move ${card.name}`} dialogStyle={{ background: T.bgCard, borderRadius: T.radiusLg }}>
       <div>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink }}>Move {card.name}</div>
@@ -84,7 +84,7 @@ function DropNotePrompt({ card, fromStage, toStage, onSave, onCancel }) {
     onSave(desc.trim()); // parent owns the request + closes / rolls back
   };
   return (
-    <Modal onClose={onCancel} width={440} backdrop="rgba(15,26,18,.55)" blur={false} padding={22}
+    <Modal onClose={onCancel} width={440} backdrop="rgba(var(--t-shade,15,26,18),.55)" blur={false} padding={22}
       ariaLabel={`Move ${card.name}`} dialogStyle={{ background: T.bgCard, borderRadius: T.radiusLg }}>
       <div>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>{card.name}</div>

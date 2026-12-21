@@ -10,7 +10,7 @@ const PAL = {
   cream: "#f0ede6",
   pineMuted: "#3d5245",
   white: "#ffffff",
-  mist: "#edf3ee",
+  mist: "#f0ede6",
   emerald: "#0d5c3a",
   sageGrey: "#6b7c72",
   terra100: "#f6e3dd",

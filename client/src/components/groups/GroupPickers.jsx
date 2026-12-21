@@ -174,7 +174,7 @@ export function SaveAsGroup({ name, rules, donorIds = null, label = "Save as a g
   };
   if (saved) return (
     <span data-testid={testid + "-done"} style={{ fontSize: 12.5, color: (style && style.color) || T.ink2 }}>
-      Saved as a group. <RecordLink to={tabHref("groups", { groupId: saved.id })} style={{ color: (style && style.color) || ACTION, fontWeight: 600, textDecoration: "underline" }}>Open {saved.name}</RecordLink>
+      Saved as a group. <RecordLink to={tabHref("groups", { groupId: saved.id })} style={{ color: (style && style.color) || T.greenText, fontWeight: 600, textDecoration: "underline" }}>Open {saved.name}</RecordLink>
     </span>
   );
   return (

@@ -87,7 +87,7 @@ export default function FunnelChart({ counts, metric = "count", onStageClick, sh
             style={{
               cursor: onStageClick ? "pointer" : "default", borderRadius: 8,
               padding: "4px 6px", margin: "-4px -6px",
-              background: isHover ? s.color + "0d" : "transparent", transition: "background 0.15s ease",
+              background: isHover ? T.wash : "transparent", transition: "background 0.15s ease",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 5 }}>
@@ -143,7 +143,7 @@ export default function FunnelChart({ counts, metric = "count", onStageClick, sh
             marginTop: 2, paddingTop: rowGap, borderTop: "1px dashed " + T.bg3,
             cursor: onStageClick ? "pointer" : "default", borderRadius: 8,
             padding: `${rowGap}px 6px 4px`, margin: "2px -6px -4px",
-            background: hovered === "lapsed" ? lapsedStage.color + "0d" : "transparent", transition: "background 0.15s ease",
+            background: hovered === "lapsed" ? T.wash : "transparent", transition: "background 0.15s ease",
           }}
         >
           {/* Demoted whenever the drifting row leads (BUILD-76): lapsed is the

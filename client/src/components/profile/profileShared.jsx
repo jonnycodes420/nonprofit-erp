@@ -44,7 +44,7 @@ function UndatedGiftDate({ giftId, readOnly, onSaved }) {
   return (
     <span data-testid="dp-gift-undated" style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
       <span title="This gift came in with no date. It counts in Lifetime and the average, and in no figure for a span of time, because its year is not known."
-        style={{ background: T.gold50, color: T.brassText, border: "1px solid " + T.gold300, borderRadius: 99, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>No date</span>
+        style={{ background: T.gold500, color: T.onBrass, border: "1px solid " + T.gold500, borderRadius: 99, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>No date</span>
       {!readOnly && !open && <button data-testid="dp-gift-set-date" onClick={() => setOpen(true)}
         style={{ background: "none", border: "none", color: T.greenText, fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0 }}>Set date</button>}
       {open && <>
@@ -63,7 +63,7 @@ function ContactFlag({ flags, field }) {
   const f = (flags || []).find(x => x.field === field);
   if (!f) return null;
   return <span data-testid={"contact-flag-" + field} title={f.sentence}
-    style={{ display: "inline-block", marginLeft: 6, background: T.gold50, color: T.brassText, border: "1px solid " + T.gold300, borderRadius: 99, padding: "0 7px", fontSize: 10.5, fontWeight: 700 }}>{f.label}</span>;
+    style={{ display: "inline-block", marginLeft: 6, background: T.gold500, color: T.onBrass, border: "1px solid " + T.gold500, borderRadius: 99, padding: "0 7px", fontSize: 10.5, fontWeight: 700 }}>{f.label}</span>;
 }
 // POLISH-2: how late a step is, said one way ("2 days late"), against the org's today.
 const lateWords=due=>{const n=civilDays(String(due||"").slice(0,10),orgTodayCivil());return n>0?`${countLabel(n, "day")} late`:"Due today";};
@@ -306,7 +306,7 @@ function RoleLine({donor,isReadOnly,birthday="",noGifts=false}){
         </span>)}
       {openAdd&&(
         <div role="menu" data-testid="role-add-menu" style={{position:"absolute",top:"calc(100% + 6px)",left:0,zIndex:60,
-          background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(15,26,18,0.18)",
+          background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)",
           minWidth:190,padding:6}}>
           {missing.length>0&&<div style={{fontSize:11,fontWeight:700,color:T.ink3,padding:"4px 10px"}}>Add a role</div>}
           {missing.map(c=>(

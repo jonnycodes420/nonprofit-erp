@@ -77,13 +77,13 @@ function FollowUpTaskModal({donor,onSave,onClose}){
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:8}}>Priority</div>
             <div style={{display:"flex",gap:6}}>
               {["high","medium","low"].map(p=>(
-                <button key={p} onClick={()=>setPriority(p)} style={{flex:1,background:priority===p?SC[p]:T.bg,border:`1px solid ${priority===p?SC[p]:T.bg3}`,borderRadius:8,padding:"8px",color:priority===p?T.onFill:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textTransform:"capitalize"}}>{p}</button>
+                <button key={p} onClick={()=>setPriority(p)} style={{flex:1,background:priority===p?T.wash:T.white,border:`1px solid ${priority===p?T.greenLine:T.bg3}`,boxShadow:priority===p?`inset 0 -3px 0 ${T.mark}`:"none",borderRadius:8,padding:"8px",color:priority===p?T.markText:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textTransform:"capitalize"}}>{p}</button>
               ))}
             </div>
           </div>
         </div>
         <div style={{display:"flex",gap:8,marginTop:20}}>
-          <button onClick={save} disabled={loading||!title.trim()} style={{flex:1,background:title.trim()?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"12px",color:T.onFill,fontSize:14,fontWeight:700,cursor:title.trim()?"pointer":"not-allowed"}}>{loading?"Creating…":"Create Task"}</button>
+          <button onClick={save} disabled={loading||!title.trim()} style={{flex:1,background:title.trim()?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"12px",color:title.trim()?T.onFill:T.ink3,fontSize:14,fontWeight:700,cursor:title.trim()?"pointer":"not-allowed"}}>{loading?"Creating…":"Create Task"}</button>
           <button onClick={onClose} style={{background:T.bg,border:"none",borderRadius:10,padding:"12px 16px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Skip</button>
         </div>
       </div>
@@ -392,7 +392,7 @@ function EditDonorModal({donor,onSave,onClose}){
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
               {STAGES.map(s=>(
                 <button key={s.id} onClick={()=>setForm(p=>({...p,stage:s.id}))}
-                  style={{background:form.stage===s.id?stageTone(s)+"22":T.bg,border:`1px solid ${form.stage===s.id?stageTone(s):T.bg3}`,borderRadius:7,padding:"5px 11px",color:form.stage===s.id?stageTone(s):T.ink3,fontSize:12,fontWeight:600,cursor:"pointer"}}>
+                  style={{background:form.stage===s.id?T.bg2:T.bg,border:`1px solid ${form.stage===s.id?stageTone(s):T.bg3}`,borderRadius:7,padding:"5px 11px",color:form.stage===s.id?T.ink:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer"}}>
                   {s.label}
                 </button>
               ))}

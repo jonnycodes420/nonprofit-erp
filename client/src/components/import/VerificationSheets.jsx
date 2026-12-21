@@ -9,7 +9,7 @@ import { displayOrgDate } from "../../lib/orgDay";
 import { T, SectionLabel } from "../shared";
 
 export const signedPdf = (id, s) => downloadFile(`/migrations/${id}/signatures/${s.id}/pdf`, "verification-sheet.pdf", { named: true });
-const btn = { background: T.green600, color: T.onFill, border: 0, borderRadius: 10, padding: "9px 15px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, color: T.onFill, border: 0, borderRadius: 10, padding: "9px 15px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const link = { background: "none", border: 0, padding: 0, color: T.greenText, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 
 export function VerificationSheets({ isReadOnly, start = false }) {

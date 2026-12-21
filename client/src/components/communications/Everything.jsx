@@ -97,7 +97,7 @@ export function EmailPreview({ it, onClose }) {
         {!p ? <p style={{ fontSize: 14, color: T.ink3 }}>Loading…</p> : p.failed ? <p style={{ fontSize: 14, color: T.ink }}>The preview didn't load. Close this and try once more.</p> : <>
           {p.subject && <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{p.subject}</div>}
           {p.note && <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 8 }}>{p.note}</div>}
-          <iframe title={`${it.title}, as it arrives`} srcDoc={p.html} sandbox="" style={{ width: "100%", height: "62vh", border: "1px solid " + T.hair, borderRadius: 10, background: T.white }} />
+          <iframe title={`${it.title}, as it arrives`} srcDoc={p.html} sandbox="" style={{ width: "100%", height: "62vh", border: "1px solid " + T.hair, borderRadius: 10, background: T.onFill }} />
         </>}
       </div>
     </Modal>

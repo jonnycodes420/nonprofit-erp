@@ -47,7 +47,7 @@ let stockSeq = 0;   // which of Steward's photos a new photo block takes next
 const RAIL_W = 320;
 const ED = {
   bar: T.shell, barFg: T.inkInverse, barLine: T.green650, quietFg: T.inkInverse,
-  rail: T.ground, railLine: T.hair, canvas: T.green950, sheetScrim: "rgba(15,26,18,0.45)",
+  rail: T.ground, railLine: T.hair, canvas: T.green950, sheetScrim: "rgba(var(--t-shade,15,26,18),0.45)",
 };
 const quiet = on => ({ background: on ? T.green800 : "transparent", color: ED.quietFg, border: "1px solid " + (on ? T.gold : ED.barLine),
   borderRadius: 9, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
@@ -224,7 +224,7 @@ export function DeviceFrame({ device, narrow, children, label, testid = "editor-
   }
   return (
     <div data-testid={testid} data-device={device} style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", background: T.white,
-      ...(soft && !narrow ? { borderRadius: "10px 10px 0 0", boxShadow: "0 4px 24px rgba(15,26,18,0.10), 0 0 0 1px rgba(15,26,18,0.05)" } : {}) }}>
+      ...(soft && !narrow ? { borderRadius: "10px 10px 0 0", boxShadow: "0 4px 24px rgba(var(--t-shade,15,26,18),0.10), 0 0 0 1px rgba(var(--t-shade,15,26,18),0.05)" } : {}) }}>
       {whole}
     </div>
   );
@@ -397,7 +397,7 @@ function MoreMenu({ items, look = bQuiet }) {
     <div ref={ref} style={{ position: "relative" }}>
       <button type="button" data-testid="editor-more" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(o => !o)} style={look(open || active)}>More {"\u25BE"}</button>
       {open && <div role="menu" data-testid="editor-more-menu" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10,
-        boxShadow: "0 12px 32px rgba(15,26,18,0.16)", padding: 6, minWidth: 170 }}>
+        boxShadow: "0 12px 32px rgba(var(--t-shade,15,26,18),0.16)", padding: 6, minWidth: 170 }}>
         {items.map(a => (
           <button key={a.id} type="button" role="menuitem" data-testid={a.testid || "editor-" + a.id} disabled={a.disabled} onClick={() => { setOpen(false); a.onClick(); }}
             style={{ display: "block", width: "100%", textAlign: "left", background: a.active ? T.bg : "none", border: "none", borderRadius: 7, padding: "8px 10px", fontSize: 13, fontWeight: 600,
@@ -464,7 +464,7 @@ function BuilderLayout({
       <div ref={bar.ref} data-testid="editor-topbar" data-type-app="" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "9px 16px", background: T.white, borderBottom: "1px solid " + BL.line, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
         <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "var(--font-serif)", fontSize: 19, minWidth: 0, maxWidth: narrow ? "48vw" : "max(300px, 24vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-        {badge && <span data-testid="editor-badge" style={{ fontSize: 11.5, fontWeight: 700, background: T.gold50, border: "1px solid " + T.gold, color: T.ink, borderRadius: 99, padding: "1px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
+        {badge && <span data-testid="editor-badge" style={{ fontSize: 11.5, fontWeight: 700, background: T.gold500, border: "1px solid " + T.gold, color: T.onBrass, borderRadius: 99, padding: "1px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         <span style={{ flex: 1 }} />
         {!crumb && <span data-testid="editor-status" style={{ fontSize: 12, color: BL.dim, whiteSpace: "nowrap" }}>{status}</span>}
         {!narrow && seg}

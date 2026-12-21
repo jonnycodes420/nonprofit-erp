@@ -92,7 +92,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
   const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, display: "block", marginBottom: 5 };
 
   return (
-    <Modal onClose={onClose} width={480} backdrop="rgba(15,26,18,0.5)" blur={false} padding={22}
+    <Modal onClose={onClose} width={480} backdrop="rgba(var(--t-shade,15,26,18),0.5)" blur={false} padding={22}
       ariaLabel="Plan a follow-up" dialogStyle={{ background: T.bg, borderRadius: 14 }}>
       <div>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>Plan a follow-up</div>

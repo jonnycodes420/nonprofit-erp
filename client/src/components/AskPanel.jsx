@@ -97,9 +97,9 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
   return (
     <FigureContext.Provider value={{ openPerson, panelZ: 1260 }}>{/* ATLAS-28: an amount's rows open over this panel (1200), not under it */}
     <div role="dialog" aria-modal="true" aria-label="Ask" data-testid="ask-panel"
-      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(15,26,18,0.35)" }}
+      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width: "min(600px, 100vw)", height: "100%", display: "flex", flexDirection: "column", background: T.white, boxShadow: "-8px 0 30px rgba(15,26,18,0.15)" }}>
+      <div style={{ width: "min(600px, 100vw)", height: "100%", display: "flex", flexDirection: "column", background: T.white, boxShadow: "-8px 0 30px rgba(var(--t-shade,15,26,18),0.15)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 20px", borderBottom: "1px solid " + T.hair }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3 }}>Ask about your file</div>
           <button type="button" aria-label="Close" onClick={onClose} style={{ background: "none", border: "none", fontSize: 22, lineHeight: 1, cursor: "pointer", color: T.ink3 }}>×</button>

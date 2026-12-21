@@ -75,7 +75,7 @@ export function DonorImport(props) {
   if (gate === "open") return <DonorImportFile {...props} />;
   if (gate === "checking") return null;
   return (
-    <Modal className="commit-screen" onClose={props.onClose} width={520} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal className="commit-screen" onClose={props.onClose} width={520} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding={28} ariaLabel="Sample data is loaded" dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div data-testid="import-clear-sample">
         <div style={{fontFamily:"var(--font-serif)",fontSize:22,color:T.ink,marginBottom:8}}>Sample data is loaded</div>
@@ -1363,7 +1363,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
               <div style={{display:"flex",gap:6}}>
                 <input value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="officer@email.org" style={{...inp,flex:1}}/>
                 <button onClick={sendOfficerInvite} disabled={!inviteEmail.trim()||inviteBusy}
-                  style={{background:inviteEmail.trim()?T.green600:T.bg2,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:inviteEmail.trim()?"pointer":"not-allowed"}}>{inviteBusy?"Sending…":"Send invite"}</button>
+                  style={{background:inviteEmail.trim()?T.greenDk:T.bg2,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:inviteEmail.trim()?"pointer":"not-allowed"}}>{inviteBusy?"Sending…":"Send invite"}</button>
                 <button onClick={()=>{setInviteFor(null);setInviteEmail("");setInviteErr("");}} style={{background:"transparent",border:`1px solid ${T.bg3}`,borderRadius:8,padding:"8px 10px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
               </div>
               {inviteErr && <div style={{color:T.terraText,fontSize:11,marginTop:6}}>{inviteErr}</div>}
@@ -1427,7 +1427,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
   ].map(role => [role, txRoleLabel(role)]);
 
   return (
-    <Modal className="commit-screen" onClose={onClose} width={700} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal className="commit-screen" onClose={onClose} width={700} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding={28} ariaLabel={"Import donors"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div>
 
@@ -1470,7 +1470,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
             <button onClick={()=>{setParsed(null);setErr("");}} disabled={loading}
               style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:10,padding:"11px 18px",color:T.ink3,fontSize:13,cursor:loading?"not-allowed":"pointer",opacity:loading?0.5:1}}>← Back</button>
             <button type="button" data-commit data-testid="import-commit" onClick={doImport} disabled={loading||donorCount===0||cfUndecided>0||shapeBlocked}
-              style={{flex:1,background:loading||donorCount===0||cfUndecided>0||shapeBlocked?T.bg2:T.green600,border:"none",borderRadius:10,padding:"11px 20px",color:T.onFill,fontSize:14,fontWeight:700,cursor:loading||donorCount===0||cfUndecided>0||shapeBlocked?"not-allowed":"pointer",opacity:loading||donorCount===0||cfUndecided>0||shapeBlocked?0.6:1}}>
+              style={{flex:1,background:loading||donorCount===0||cfUndecided>0||shapeBlocked?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px 20px",color:T.onFill,fontSize:14,fontWeight:700,cursor:loading||donorCount===0||cfUndecided>0||shapeBlocked?"not-allowed":"pointer",opacity:loading||donorCount===0||cfUndecided>0||shapeBlocked?0.6:1}}>
               {loading?"Importing…":`Import ${countLabel(donorCount, "donor")}${giftCount>0?` + ${giftCount.toLocaleString()} gifts`:""} →`}
             </button>
           </div>

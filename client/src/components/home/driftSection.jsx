@@ -1,6 +1,6 @@
 import { countLabel, countWords } from "../../../../shared/countWords";
 import { driftCounts, earlySignsPhrase, EARLY_SIGNS_HEADING, driftSinceYesterday, EARLY_SIGNS_MEANING } from "../../../../shared/driftWords";
-import { T, fmtFull, PersonMark } from "../shared";
+import { alpha, T, fmtFull, PersonMark } from "../shared";
 import { apiFetch } from "../../api";
 import { OneLineEmpty } from "./homeParts";
 import { Fragment } from "react";

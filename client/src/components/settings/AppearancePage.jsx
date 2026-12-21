@@ -17,7 +17,7 @@ const SIZES = [["smaller", "Smaller"], ["standard", "Standard"], ["larger", "Lar
 
 // A drawing of the app in a theme's own colours, the same whichever theme she is in. Fixed sizes: it is a picture.
 function Drawing({ halves }) {
-  return <div aria-hidden="true" style={{ display: "flex", height: 170, borderRadius: "11px 11px 0 0", overflow: "hidden", borderBottom: "1px solid " + T.bg3 }}>
+  return <div aria-hidden="true" data-theme="light" style={{ display: "flex", height: 170, borderRadius: "11px 11px 0 0", overflow: "hidden", borderBottom: "1px solid " + T.bg3 }}>
     {halves.map((c, i) => {
       const dark = c === DARK, bar = dark ? c.inkFill : LIGHT.green650;
       const line = (w, col) => <span style={{ display: "block", height: 7, width: w, borderRadius: 4, background: col }}/>;

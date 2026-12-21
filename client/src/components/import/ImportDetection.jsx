@@ -80,7 +80,7 @@ export function ImportDetection({ aggregateCollapse, effectiveShape, parseReport
               <strong>{aggregateCollapse.collapsed.toLocaleString()} of {aggregateCollapse.keyedRows.toLocaleString()} rows collapse onto a donor already in this file.</strong>{" "}
               One row per donor would silently merge them, this file looks like one row per <em>gift</em>. Import as totals is disabled.
               <button onClick={()=>setShapeOverride("transaction")}
-                style={{display:"block",marginTop:8,background:T.green600,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
+                style={{display:"block",marginTop:8,background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>
                 Treat as individual gifts →
               </button>
             </div>

@@ -30,11 +30,11 @@ import { amountsOk } from "../lib/amountInput";
 
 const STAGE_TINT = {
   identified:  { bg: T.bg2, fg: T.ink2 },
-  cultivating: { bg: T.gold100, fg: T.brassText },
-  asked:       { bg: T.gold100, fg: T.brassText },
-  committed:   { bg: T.wash, fg: T.greenText },
-  declined:    { bg: T.terra100, fg: T.terraText },
-  stewarding:  { bg: T.wash, fg: T.greenText },
+  cultivating: { bg: T.gold500, fg: T.onBrass },
+  asked:       { bg: T.gold500, fg: T.onBrass },
+  committed:   { bg: T.greenDk, fg: T.onFill },
+  declined:    { bg: T.white, fg: T.ink },
+  stewarding:  { bg: T.greenDk, fg: T.onFill },
 };
 
 function StageChip({ stage, label }) {
@@ -665,8 +665,8 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
 // difference between a plan and a sequence.
 const PLAN_STEP_TINT = {
   pending: { bg: T.bg2, fg: T.ink3, word: "Waiting for the step before" },   // FIX-76 item 6: which waiting
-  open:    { bg: T.gold100, fg: T.brassText, word: "Open" },
-  done:    { bg: T.wash, fg: T.greenText, word: "Done" },
+  open:    { bg: T.gold500, fg: T.onBrass, word: "Open" },
+  done:    { bg: T.greenDk, fg: T.onFill, word: "Done" },
   skipped: { bg: T.bg2, fg: T.ink3, word: "Skipped" },
 };
 

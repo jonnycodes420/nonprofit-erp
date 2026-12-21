@@ -580,7 +580,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           <div style={{fontSize:14.5,fontWeight:700,color:T.ink}}>Set up Steward for me</div>
           <div style={{fontSize:12.5,color:T.ink3,marginTop:3,lineHeight:1.5}}>Hand Steward your donor files and your website. It shows its plan first, and every step can be undone.</div>
         </div>
-        <a href="/setup" style={{background:T.green600,color:T.onFill,borderRadius:10,padding:"9px 15px",fontSize:13,fontWeight:700,textDecoration:"none"}}>Open setup</a>
+        <a href="/setup" style={{background:T.greenDk,color:T.onFill,borderRadius:10,padding:"9px 15px",fontSize:13,fontWeight:700,textDecoration:"none"}}>Open setup</a>
       </div>}
 
       {/* REPORTS-3 — who gets the board pack, directly under the staff and
@@ -896,7 +896,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         <div style={{fontSize:12,color:T.ink3,marginBottom:18}}>{isAdmin?"CSV opens anywhere; JSON is the machine-readable copy of the same data.":"Exporting all of your organization's data is something your admins do. Ask one of them for a copy."}</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
           {isAdmin&&<button onClick={exportCsv} disabled={exportingCsv}
-            style={{background:T.gold500,color:T.onFill,border:"none",borderRadius:8,padding:"10px 22px",fontSize:13,fontWeight:700,cursor:exportingCsv?"not-allowed":"pointer",opacity:exportingCsv?0.7:1}}>
+            style={{background:T.gold500,color:T.onBrass,border:"none",borderRadius:8,padding:"10px 22px",fontSize:13,fontWeight:700,cursor:exportingCsv?"not-allowed":"pointer",opacity:exportingCsv?0.7:1}}>
             {exportingCsv?"Building export…":"Export all data (CSV)"}
           </button>}
           {isAdmin&&<button onClick={exportData} disabled={exporting}
@@ -983,7 +983,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             </div>
           ):(
             <button onClick={loadSampleData} disabled={sampleLoading}
-              style={{background:T.gold500,color:T.onFill,border:"none",borderRadius:8,padding:"10px 20px",fontSize:13,fontWeight:700,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1}}>
+              style={{background:T.gold500,color:T.onBrass,border:"none",borderRadius:8,padding:"10px 20px",fontSize:13,fontWeight:700,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1}}>
               {sampleLoading?"Loading sample data…":"Load sample data"}
             </button>
           )}
@@ -1218,7 +1218,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   {sd.verified
                     ?<span data-testid="sd-verified" style={{fontSize:11,fontWeight:800,background:T.bg2,color:T.ink3,border:"1px solid "+T.bg3,borderRadius:99,padding:"2px 9px"}}>
                        Verified {displayOrgDate(sd.verifiedAt)}</span>
-                    :<span style={{fontSize:11,fontWeight:800,background:T.gold100,color:T.brassText,border:"1px solid "+T.gold300,borderRadius:99,padding:"2px 9px"}}>
+                    :<span style={{fontSize:11,fontWeight:800,background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500,borderRadius:99,padding:"2px 9px"}}>
                        Waiting for DNS</span>}
                   {!sd.verified&&(
                     <button onClick={checkDomain} disabled={sdBusy} data-testid="sd-check"

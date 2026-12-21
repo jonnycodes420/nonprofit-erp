@@ -265,7 +265,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
         rightTitle="Before you publish">
         <DeviceFrame device={device} narrow={narrow}>
           <iframe ref={frameRef} title="The event page" data-testid="event-page-preview" sandbox="allow-same-origin" srcDoc={html} onLoad={onLoad}
-            style={{ display: "block", width: "100%", flex: 1, minHeight: 520, border: 0, background: T.white }} />
+            style={{ display: "block", width: "100%", flex: 1, minHeight: 520, border: 0, background: T.onFill }} />
         </DeviceFrame>
       </StewardEditor>
       {stockOpen && <StockPhotoPicker current={cover} onClose={() => setStockOpen(false)} onPick={p => { setStockOpen(false); setCover(p); }} />}

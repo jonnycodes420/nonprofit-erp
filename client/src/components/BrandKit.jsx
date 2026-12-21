@@ -25,7 +25,7 @@ function Swatches({ palette, value, onPick, label, disabled }) {
       <div style={{ ...LABEL, marginBottom: 6 }}>{label}</div>
       <div role="radiogroup" aria-label={label} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {palette.map(p => (
-          <button key={p.hex} type="button" role="radio" aria-checked={value === p.hex} aria-label={p.name} title={p.name} disabled={disabled}
+          <button data-swatch="" key={p.hex} type="button" role="radio" aria-checked={value === p.hex} aria-label={p.name} title={p.name} disabled={disabled}
             onClick={() => onPick(p.hex)}
             style={{ width: 34, height: 34, borderRadius: 8, background: p.hex, cursor: disabled ? "default" : "pointer",
               border: value === p.hex ? "3px solid " + T.ink : "1px solid " + T.bg3, outline: value === p.hex ? "2px solid " + T.white : "none", outlineOffset: -5 }} />
@@ -77,7 +77,7 @@ export function BrandKitManager({ isAdmin, isReadOnly }) {
         <Swatches label="Second color" palette={k.palette} value={k.secondary} onPick={v => set("secondary", v)} disabled={!can} />
         <div style={{ fontSize: 12, color: T.ink3 }}>Only colors that stay readable on paper and on screen are offered.</div>
         {/* A small letterhead, the way a printed letter will open. */}
-        <div aria-hidden="true" style={{ border: "1px solid " + T.bg3, borderRadius: 8, overflow: "hidden" }}>
+        <div aria-hidden="true" data-theme="light" style={{ border: "1px solid " + T.bg3, borderRadius: 8, overflow: "hidden", background: T.white }}>
           <div style={{ height: 8, background: k.primary }} />
           <div style={{ padding: "10px 14px" }}>
             {k.logo && <img src={k.logo} alt="" style={{ height: 34, maxWidth: 170, objectFit: "contain", display: "block", marginBottom: 6 }} />}

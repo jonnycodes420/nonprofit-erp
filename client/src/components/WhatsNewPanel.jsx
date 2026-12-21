@@ -12,7 +12,7 @@ export default function WhatsNewPanel({ hidden, onClose, onSeen }) {
   const newest = entries[0] ? entries[0].id : "";
   useEffect(() => { if (newest) onSeen(newest); }, [newest]);   // eslint-disable-line react-hooks/exhaustive-deps
   return <div role="dialog" aria-label="What's new" data-testid="whats-new-panel" onClick={onClose}
-    style={{position:"fixed",inset:0,background:"rgba(15,26,18,0.5)",zIndex:400,display:"flex",justifyContent:"flex-end"}}>
+    style={{position:"fixed",inset:0,background:"rgba(var(--t-shade,15,26,18),0.5)",zIndex:400,display:"flex",justifyContent:"flex-end"}}>
     <div onClick={e=>e.stopPropagation()} style={{width:"min(440px,100%)",height:"100%",overflowY:"auto",background:T.bg,padding:"24px 22px",boxSizing:"border-box"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
         <span style={{fontFamily:"var(--font-serif)",fontSize:26,color:T.ink}}>What's new</span>

@@ -341,7 +341,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
             </div>
           )}
           {sugsOpen && !linked && (
-            <div style={{ position:"absolute", top:"100%", left:0, right:0, zIndex:10, background:T.white, border:"1px solid "+T.bg3, borderRadius:10, boxShadow:"0 8px 24px rgba(15,26,18,0.14)", overflow:"hidden", marginTop:2 }}>
+            <div style={{ position:"absolute", top:"100%", left:0, right:0, zIndex:10, background:T.white, border:"1px solid "+T.bg3, borderRadius:10, boxShadow:"0 8px 24px rgba(var(--t-shade,15,26,18),0.14)", overflow:"hidden", marginTop:2 }}>
               {form.type === "income" && sugs.grants.length > 0 && (
                 <>
                   <div style={{ fontSize:10, color:T.ink3, padding:"7px 11px 2px" }}>Open grant asks</div>
@@ -1312,10 +1312,10 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                       </div>
                     </div>
                     <div style={{ height:5, background:T.bg2, borderRadius:99, overflow:"hidden", marginBottom:3 }}>
-                      <div style={{ height:"100%", width:`${(m.income/maxBar)*100}%`, background:IN, borderRadius:99 }}/>
+                      <div style={{ height:"100%", width:`${(m.income/maxBar)*100}%`, background:T.greenDk, borderRadius:99 }}/>
                     </div>
                     <div style={{ height:4, background:T.bg2, borderRadius:99, overflow:"hidden" }}>
-                      <div style={{ height:"100%", width:`${(m.expense/maxBar)*100}%`, background:OUT, borderRadius:99, opacity:0.85 }}/>
+                      <div style={{ height:"100%", width:`${(m.expense/maxBar)*100}%`, background:T.gold500, borderRadius:99 }}/>
                     </div>
                   </div>
                 );
@@ -1378,7 +1378,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             <option value="all">All years</option>
             {[0,1,2,3,4].map(k => new Date().getFullYear() - k).map(y => <option key={y} value={y}>{y}</option>)}
           </select>
-          <button style={writeBtn(isReadOnly, btn(IN))} onClick={addBtnHandler(() => setShowTxnModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add transaction</button>
+          <button style={writeBtn(isReadOnly, btn(T.inkFill))} onClick={addBtnHandler(() => setShowTxnModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add transaction</button>
         </div>
         {/* SCOPE-1 item 1: what the list counts, and the step from its total to Posted and to lifetime, every cent named */}
         <TxnCompare scope={txnScopeSentence(txnYear)} cmp={txnCompare(transactions, summary && summary.ledgerStatus, txnYear)}/>
@@ -1428,7 +1428,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                         </td>
                         <td style={{ padding:"10px 14px" }}>
                           {t.account_name && (
-                            <span style={{ background:(TYPE_COLOR[t.account_type]||T.greyFill)+"1e", color:TYPE_COLOR[t.account_type]||T.ink3, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
+                            <span style={{ background:T.white, color:T.ink, border:"1px solid "+(TYPE_COLOR[t.account_type]||T.bg3), borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
                               {t.account_code} {t.account_name}
                             </span>
                           )}
@@ -1475,7 +1475,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
             below is unchanged. */}
         <FinFundCards basis={yearMode}/>
         <div style={{ display:"flex", justifyContent:"flex-end" }}>
-          <button style={writeBtn(isReadOnly, btn(IN))} onClick={addBtnHandler(() => setShowFundModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add fund</button>
+          <button style={writeBtn(isReadOnly, btn(T.inkFill))} onClick={addBtnHandler(() => setShowFundModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add fund</button>
         </div>
         <Card>
           {/* SWEEP-5: this list drew every fund a second time with a second

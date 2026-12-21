@@ -268,7 +268,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
                 {p.label}
                 {PART_BADGE[p.id] != null && (p.id === "toconfirm"
                   ? <span data-testid="toconfirm-badge" style={{ fontSize: 10.5, fontWeight: 800, background: T.gold, color: T.onBrass, borderRadius: 99, padding: "1px 7px", lineHeight: "15px" }}>{PART_BADGE[p.id]}</span>
-                  : <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.75 }}>{PART_BADGE[p.id]}</span>)}
+                  : <span style={{ fontSize: 11, fontWeight: 700 }}>{PART_BADGE[p.id]}</span>)}
               </button>
             );
           })}
@@ -1052,7 +1052,7 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
           <div style={{ display: "flex", gap: 8 }}>
             {[["annual", "Annual"], ["project", "Project"], ["capital", "Capital"]].map(([v, l]) => (
               <button key={v} type="button" onClick={() => setCategory(v)}
-                style={{ flex: 1, background: category === v ? (CATEGORY_META[v].color + "18") : T.bg, border: `1px solid ${category === v ? CATEGORY_META[v].color : T.bg3}`, borderRadius: 10, padding: "9px", fontSize: 13, fontWeight: 700, color: category === v ? CATEGORY_META[v].color : T.ink3, cursor: "pointer" }}>{l}</button>
+                style={{ flex: 1, background: category === v ? T.bg2 : T.bg, border: `1px solid ${category === v ? CATEGORY_META[v].color : T.bg3}`, borderRadius: 10, padding: "9px", fontSize: 13, fontWeight: 700, color: category === v ? T.ink : T.ink3, cursor: "pointer" }}>{l}</button>
             ))}
           </div>
         </div>
@@ -1261,7 +1261,7 @@ function NewGivingPage({ onClose }) {
 }
 
 // HONEST-9 item 1 (fleet: "The page card still reads 'Draft waiting' even though the page took the gift"): saved edits are edits waiting; a page taking gifts says Live.
-const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold100, color: T.brassText, border: "1px solid " + T.gold300 }}>Edits not published yet</span>;
+const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold500, color: T.onBrass, border: "1px solid " + T.gold500 }}>Edits not published yet</span>;
 
 // ── Giving Pages ────────────────────────────────────────────────────────────
 function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, takesGifts = true }) {

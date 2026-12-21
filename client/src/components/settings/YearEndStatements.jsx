@@ -100,7 +100,7 @@ function Preview({ year, hours, onFill, wait }) {
           <div style={{ margin: "10px 0" }}><button type="button" data-testid="year-end-preview-pdf" disabled={!!wait || p.missing.length > 0} title={wait || (p.missing.length ? "Fill in what is missing first. The PDF is the paper as it would go." : undefined)} onClick={() => downloadFile(`/receipts/year-end/preview.pdf?${qs(p.donorId)}`, `${year} statement preview.pdf`, { open: true })} style={btn("plain", !!wait || p.missing.length > 0)}>Open the PDF</button></div>
           <div style={{ fontSize: 12, color: T.ink2 }}>{p.email.to ? `The email, to ${p.email.to}` : "No email on file, so theirs would be printed. The email would read:"}</div>
           <div data-testid="year-end-preview-subject" style={{ fontWeight: 700, margin: "2px 0 6px" }}>{p.email.subject}</div>
-          <iframe title={`The email to ${p.name}`} data-testid="year-end-preview-email" sandbox="" srcDoc={p.email.html} style={{ width: "100%", height: 340, border: "1px solid " + T.bg3, borderRadius: 8, background: T.white }} />
+          <iframe title={`The email to ${p.name}`} data-testid="year-end-preview-email" sandbox="" srcDoc={p.email.html} style={{ width: "100%", height: 340, border: "1px solid " + T.bg3, borderRadius: 8, background: T.onFill }} />
         </div>)}
     </div>
   );

@@ -408,7 +408,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   const btn = (label, onClick, opts = {}) => (
     <button type="button" onClick={onClick} disabled={opts.disabled}
       data-testid={opts.testid} data-commit={opts.commit ? "" : undefined}
-      style={{ background: opts.secondary ? "transparent" : T.green600, color: opts.secondary ? T.ink3 : T.onFill,
+      style={{ background: opts.secondary ? "transparent" : T.greenDk, color: opts.secondary ? T.ink3 : T.onFill,
                border: opts.secondary ? `1px solid ${T.bg3}` : "none", borderRadius: 10, padding: "11px 18px",
                fontSize: 13.5, fontWeight: 700, cursor: opts.disabled ? "default" : "pointer", opacity: opts.disabled ? 0.5 : 1 }}>
       {label}
@@ -777,7 +777,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {building && writeStep > 0 && (
           <div data-testid="wb-progress" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={writeStep - 1}
                style={{ height: 6, background: T.bg3, borderRadius: 3, marginTop: 10, overflow: "hidden" }}>
-            <div style={{ width: `${((writeStep - 1) / 3) * 100}%`, height: "100%", background: T.green600, transition: "width .3s" }} />
+            <div style={{ width: `${((writeStep - 1) / 3) * 100}%`, height: "100%", background: T.greenDk, transition: "width .3s" }} />
           </div>
         )}
         <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 8 }}>One transaction: if anything fails mid-way, nothing lands, never a half-imported org.</div>

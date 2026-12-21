@@ -34,9 +34,9 @@ export const MEM_TEMPLATES=[
   ["simple","Simple","your logo and the levels, nothing else"],
 ];
 export const GP_STATUS_META={
-  active:   {label:"Active",   bg:T.wash, color:T.greenText, border:T.greenDk},
-  archived: {label:"Archived", bg:T.bg2, color:T.ink3, border:T.bg3},
-  draft:    {label:"Draft",    bg:T.bg,  color:T.ink2, border:T.bg3},   // POLISH-8: unpublished
+  active:   {label:"Active",   bg:T.greenDk, color:T.onFill, border:T.greenDk},
+  archived: {label:"Archived", bg:T.white, color:T.ink, border:T.ink3},
+  draft:    {label:"Draft",    bg:T.gold500, color:T.onBrass, border:T.gold500},   // POLISH-8: unpublished
 };
 
 // A shareable URL renders as labeled actions — open + copy — never bare
@@ -181,7 +181,7 @@ export function FormEmbedBlock({pageId,status}){
           What a visitor sees{status!=="active"?" this form is archived, so it shows a closed line":""}
         </div>
         <iframe className="embed-live-preview" src={snip.previewUrl} title="Donation form preview"
-          style={{width:"100%",maxWidth:480,height:560,border:"1px solid "+T.bg3,borderRadius:10,background:T.white}}/>
+          style={{width:"100%",maxWidth:480,height:560,border:"1px solid "+T.bg3,borderRadius:10,background:T.onFill}}/>
       </div>
     </div>
   );
@@ -457,7 +457,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                   <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:meta.bg,color:meta.color,border:"1px solid "+meta.border}}>{isVol?(p.status==="active"?(p.published_at?"Published":"Not published yet"):"Unpublished"):meta.label}</span>
                   {isVol&&<span data-testid={isMem?"membership-page-label":"volunteer-page-label"} style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:T.bg,color:T.ink2,border:"1px solid "+T.bg3}}>{isMem?"Membership page":"Volunteer page"}</span>}
                   {p.fund_name&&<span style={{fontSize:11,color:T.ink3}}>→ {p.fund_name}</span>}
-                  {p.campaign_name&&<span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:T.gold100,color:T.brassText,border:"1px solid "+T.gold300}}>Counts toward {p.campaign_name}</span>}
+                  {p.campaign_name&&<span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500}}>Counts toward {p.campaign_name}</span>}
                 </div>
                 {isMem?(
                   <div style={{fontSize:12,color:T.ink3,marginTop:4}}>Joins go through Memberships, with their gifts and receipts.</div>

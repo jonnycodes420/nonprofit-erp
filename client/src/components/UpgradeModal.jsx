@@ -13,7 +13,7 @@ export default function UpgradeModal({ open, onClose, reason, current, limit, pl
   const planName = planDisplayName(plan) || ""   /* HONEST-16: Billing's own name for it, never a second list */;
 
   return (
-    <Modal onClose={onClose} width={440} zIndex={900} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal onClose={onClose} width={440} zIndex={900} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding="36px 32px" dialogStyle={{ background:T.bg,borderRadius:20,border:"1px solid "+T.bg3 }}
       ariaLabel="Upgrade your plan">
       <div>

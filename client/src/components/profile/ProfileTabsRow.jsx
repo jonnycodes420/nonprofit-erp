@@ -17,7 +17,7 @@ export function ProfileTabsRow({ stuckTabs, donor, photoUrl, headName, isVolunte
     {/* PROFILE-4 · THE TABS STICK, WITH THE NAME: once the header has scrolled
         away, the tab row sits at the top of the middle column with the
         small face and the name at its left and a light shadow. */}
-    <div className={"dp3-pin dp4-pin"+(stuckTabs.stuck?" dp4-stuck":"")} data-testid="dp-pin" data-stuck={stuckTabs.stuck?"1":"0"} style={{position:"sticky",top:0,zIndex:6,background:T.white,borderBottom:"1px solid "+T.bg3,boxShadow:stuckTabs.stuck?"0 6px 16px rgba(15,26,18,0.08)":"none",transition:"box-shadow .2s"}}>
+    <div className={"dp3-pin dp4-pin"+(stuckTabs.stuck?" dp4-stuck":"")} data-testid="dp-pin" data-stuck={stuckTabs.stuck?"1":"0"} style={{position:"sticky",top:0,zIndex:6,background:T.white,borderBottom:"1px solid "+T.bg3,boxShadow:stuckTabs.stuck?"0 6px 16px rgba(var(--t-shade,15,26,18),0.08)":"none",transition:"box-shadow .2s"}}>
     <div className="dp-tabs-row" style={{display:"flex",alignItems:"stretch",columnGap:0,background:T.white,padding:"0 var(--dp-gutter,40px)"}}>
     {stuckTabs.stuck&&<div data-testid="dp-stuck-name" title={headName} style={{display:"flex",alignItems:"center",gap:8,marginRight:18,flex:"0 10000 auto",minWidth:26,maxWidth:220,fontWeight:700,fontSize:14,color:T.ink}}>
       <PersonMark id={donor.id} name={donor.name} kind={donor.kind} url={photoUrl} size={26}/>

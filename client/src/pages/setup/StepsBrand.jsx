@@ -3,6 +3,7 @@
 // PATCH /orgs/:id, /letters/signatures/org, /acknowledgments/templates).
 import { useEffect, useState, lazy, Suspense } from "react";
 import { apiFetch } from "../../api";
+import { T } from "../../components/shared";
 import { C, MONTHS, Card, Choices, Drop, Message, readFile, label, side, input, why, btn, link, usd, chip } from "./ui";
 
 const SignatureField = lazy(() => import("../../components/letters/SignatureField"));

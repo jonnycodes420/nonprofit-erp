@@ -34,16 +34,16 @@ const notified = (r, name) => (r && r.donorNotified === false
 // never blocked by read-only state — a donor asking to stop is honored.
 
 const STATUS_META = {
-  past_due: { label: "Past due", color: T.terraText, bg: T.terra100, border: T.terra200 },
-  pending: { label: "Pending donor action", color: T.brassText, bg: T.gold100, border: T.gold300 },
-  paused: { label: "Paused", color: T.ink3, bg: T.bg2, border: T.bg3 },
-  active: { label: "Active", color: T.greenText, bg: T.wash, border: T.bg3 },
+  past_due: { label: "Past due", color: T.onBrass, bg: T.gold500, border: T.gold500 },
+  pending: { label: "Pending donor action", color: T.onBrass, bg: T.gold500, border: T.gold500 },
+  paused: { label: "Paused", color: T.ink, bg: T.white, border: T.ink3 },
+  active: { label: "Active", color: T.onFill, bg: T.greenDk, border: T.greenDk },
   // NUMBERS-13 item 2: an offline plan 7+ days late is Past due (the same word and filter as a failed card); inside
   // the 7 days it is Waiting, and its sentence (the pill's title) says a person has that long to record the gift.
-  waiting: { label: "Waiting on a gift", color: T.brassText, bg: T.gold100, border: T.gold300 },
-  canceled: { label: "Canceled", color: T.ink3, bg: T.bg2, border: T.bg3 },
+  waiting: { label: "Waiting on a gift", color: T.onBrass, bg: T.gold500, border: T.gold500 },
+  canceled: { label: "Canceled", color: T.ink, bg: T.white, border: T.ink3 },
   // MONEY-3 item 1: the first card payment was declined, so the plan never started and nothing is in Stripe.
-  declined: { label: "Card declined, never started", color: T.brassText, bg: T.gold100, border: T.gold300 },
+  declined: { label: "Card declined, never started", color: T.onBrass, bg: T.gold500, border: T.gold500 },
 };
 
 // FIX-2 finding 10 — the one formatter, never a Date in some timezone.

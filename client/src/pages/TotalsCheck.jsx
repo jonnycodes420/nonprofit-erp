@@ -51,7 +51,7 @@ function Year({ y, always, typed, onType, result, onBlur, onAsk, asked }) {
         What does your old system say? <span style={{ fontWeight: 400, color: C.muted }}>Optional</span>
         <AmountInput data-testid="totals-typed" value={typed || ""} onChange={e => onType(e.target.value)} onBlur={onBlur}
           placeholder="$0" aria-label={`What your old system says for ${y.label}`}
-          style={{ padding: "9px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit", maxWidth: 220 }} />
+          style={{ padding: "9px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit", maxWidth: 220, background: C.white, color: C.ink }} />
       </label>
       {result ? (result.matches
         ? <div data-testid="totals-result" data-matches="1" style={{ marginTop: 8, fontWeight: 700, color: C.greenText }}>Matches ✓</div>

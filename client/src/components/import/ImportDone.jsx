@@ -10,7 +10,7 @@ import { anyFieldLabel } from "./fields";
 
 export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, result, setErr, setFlaggedPage, setResult, setUndoBusy, undoBusy }) {
   return (
-      <Modal className="commit-screen" onClose={onClose} width={700} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+      <Modal className="commit-screen" onClose={onClose} width={700} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
         padding={28} ariaLabel={"Import result"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
         <div style={{textAlign:"center"}}>
           {/* BUILD-79 Part 3.3 — the check mark is EARNED: amount + date
@@ -339,7 +339,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                           doNotEmail: e.flags.doNotEmail||f.flags.doNotEmail };
             }
             const shown = byDonor.slice(0, flaggedPage * 50);
-            return <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.7}}>
+            return <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold500}`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.7}}>
               <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:6}}>
                 We flagged these, {byDonor.length.toLocaleString()} {byDonor.length===1?"person":"people"} from the notes column, please confirm
               </div>
@@ -365,7 +365,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
               and the human is told which homes disagreed before an ask can
               go out on a column's say-so. */}
           {result.exclusionConflicts?.length > 0 && (
-            <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.7}}>
+            <div style={{textAlign:"left",background:T.gold100,border:`1px solid ${T.gold500}`,borderRadius:10,padding:"12px 16px",marginBottom:16,fontSize:12,lineHeight:1.7}}>
               <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:6}}>
                 Columns that disagree, we kept the most restrictive
               </div>

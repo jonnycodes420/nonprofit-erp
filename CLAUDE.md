@@ -69,6 +69,7 @@ Every future build is checked against this (WHY-1, `docs/decisions/why.md`).
 - **Four colours reach a screen:** ink `#0F1A12`, white `#FFFFFF` (cream `#F0EDE6` is its
   shade), emerald `#0D5C3A` (the one action colour), brass `#C9A84C`. Overdue is brass,
   not red. Red is only for a destructive confirm.
+- Dark mode (APPEAR-1): warm black ground, espresso surfaces, brass for selection and the wordmark; emerald stays the one action colour. No tint of emerald reaches a screen: selected is cream or espresso with brass; status is emerald, brass, brown or white. Tokens: `docs/decisions/design-system.md`.
 - **Photos:** Home shows the org's own photo. No other screen gets a photo header unless Jonathan approved a mockup of that exact screen. Pages, emails and templates a donor sees always carry a real photo. (HUB-1: the second photo or colour change that reached screens without a mockup.)
 - **The TDZ rule.** A module-scope or component-scope `const` is declared above every line
   that reads it. Shared consts go in one block under the imports. Run `scripts/ci/tdz-scan.js`.

@@ -160,7 +160,7 @@ function Chain({ steps, sel, onSelect, editable, dragFrom, onDragStart, onDrop, 
                          cursor: editable ? "grab" : "pointer",
                          background: done ? T.inkFill : T.white,
                          border: "2px solid " + (on ? T.ink : today ? T.greenLine : done ? T.ink : T.bg3),
-                         boxShadow: on ? "0 6px 16px rgba(15,26,18,0.22)"
+                         boxShadow: on ? "0 6px 16px rgba(var(--t-shade,15,26,18),0.22)"
                                    : today ? "0 0 0 4px rgba(201,168,76,0.35)" : "none" }} />
               <div onClick={() => onSelect(i)} data-testid={"jb-node-label-" + i}
                 style={{ gridRow: 3, gridColumn: i + 1, textAlign: "center", cursor: "pointer",
@@ -978,7 +978,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
         {(data.journeys || []).map(j => (
           <div key={j.id} data-testid="journey-row" className="jb-card"
             style={{ background: T.white, border: "1px solid " + (j.id === openId ? T.greenLine : T.bg3), borderRadius: 12,
-                     boxShadow: j.id === openId ? "0 6px 26px rgba(15,26,18,0.08)" : "none" }}>
+                     boxShadow: j.id === openId ? "0 6px 26px rgba(var(--t-shade,15,26,18),0.08)" : "none" }}>
             <RecordLink to={tabHref("journeys", { journeyId: j.id })} onOpen={() => (j.id === openId ? setOpenId(null) : openJourney(j))}
               data-testid={"journey-open-" + j.id} data-record-link="journey" aria-expanded={j.id === openId}
               style={{ width: "100%", boxSizing: "border-box", textAlign: "left", background: "none", border: "none", padding: "14px 16px",
