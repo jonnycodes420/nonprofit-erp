@@ -70,6 +70,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   const [copied, setCopied] = useState(null);
   const [err, setErr] = useState("");
   const [gone, setGone] = useState(() => new Set());   // taken away here; kept away until Undo
+  const [sendAnyway, setSendAnyway] = useState(() => new Set());   // FIX-75 item 1: the one extra click past "Merge first?"
   const refs = useRef({});
   // NUMBERS-9 item 6: the gifts waiting to be thanked behind these drafts (shared/numbers/thankBacklog.js),
   // said only org-wide and only when the two counts differ.
@@ -171,12 +172,22 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
               style={{ width: "100%", minHeight: 150, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "10px 12px", color: T.ink, fontSize: 13, lineHeight: 1.55, fontFamily: "inherit", resize: "vertical", boxSizing: "border-box" }} />
             {!mail && <div data-testid="ty-draft-no-email" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginTop: 6 }}>
               There is no email address on file for {who}. Copy the words and send them however you reach {who}.</div>}
-            <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {/* FIX-75 item 3: no Brand kit signer, so it is signed with the org's name only, and Send waits. */}
+            {d.signer && d.signer.missing && <div data-testid="ty-draft-no-signer" role="note" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginTop: 6 }}>
+              No signer set. <a href="/app/settings?section=brandkit" style={{ color: T.greenDk, fontWeight: 700 }}>Add one in Brand kit</a>.</div>}
+            {/* FIX-75 item 1: while the person may be on file twice, Send waits behind one more click (Merge is first, above). */}
+            {d.sameAs && !sendAnyway.has(d.id) && !(d.signer && d.signer.missing) ? <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" data-testid="ty-draft-send-anyway" onClick={() => setSendAnyway(prev => new Set(prev).add(d.id))} style={plain}>Send anyway</button>
+              <button type="button" data-testid="ty-draft-not-sending" onClick={() => notSending(d)} style={{ ...quiet, marginLeft: "auto" }}>Not sending this</button>
+            </div> : d.signer && d.signer.missing ? <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" data-testid="ty-draft-copy" onClick={() => copy(d)} style={plain}>{copied === d.id ? "Copied" : "Copy"}</button>
+              <button type="button" data-testid="ty-draft-not-sending" onClick={() => notSending(d)} style={{ ...quiet, marginLeft: "auto" }}>Not sending this</button>
+            </div> : <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
               {mail && <a href={mail} data-testid="ty-draft-mailto" onClick={() => track("draft_opened_in_email", { draft: "thank_you", on_profile: !!donorId })} style={primary}>Open in my email</a>}
               <button type="button" data-testid="ty-draft-copy" onClick={() => copy(d)} style={mail ? plain : { ...primary, border: "none" }}>{copied === d.id ? "Copied" : "Copy"}</button>
               <button type="button" data-testid="ty-draft-sent" onClick={() => sent(d)} style={plain}>I sent it</button>
               <button type="button" data-testid="ty-draft-not-sending" onClick={() => notSending(d)} style={{ ...quiet, marginLeft: "auto" }}>Not sending this</button>
-            </div>
+            </div>}
             <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 6 }}>Steward does not send it. It goes from your own email, then you mark it sent.</div>
           </div>
         )}

@@ -202,9 +202,27 @@ async function dismissedKeys(orgId, kind) {
 // health (shared/nearNames.js). It is an ES module, so it is loaded once here
 // and handed to the pure rules.
 const NN = () => import("../shared/nearNames.js");
+// FIX-75 item 1: records of one name that each hold the same gift (amount, day, method) are a likely duplicate, and a
+// "Not a duplicate" given before the gift was in front of her does not hide them (shared/numbers/sameThanks.js).
+async function sameGiftPairs(orgId) {
+  const ST = require("../shared/numbers/sameThanks");
+  const rows = await query(
+    `SELECT DISTINCT ON (k) k, ga.amount::float AS amount, LEFT(ga.date, 10) AS date, NULLIF(TRIM(COALESCE(ga.payment_method, '')), '') AS method
+       FROM (SELECT ${ST.PAIR_KEY("a", "b")} AS k, a.id AS aid, b.id AS bid FROM donors a
+               JOIN donors b ON b.org_id = a.org_id AND b.id > a.id AND b.deleted_at IS NULL AND b.erased_at IS NULL
+                AND LOWER(TRIM(COALESCE(b.name, ''))) = LOWER(TRIM(COALESCE(a.name, '')))
+              WHERE a.org_id = ? AND a.deleted_at IS NULL AND a.erased_at IS NULL AND TRIM(COALESCE(a.name, '')) <> ''
+                AND COALESCE(a.kind, 'person') <> 'anonymous') p
+       JOIN gifts ga ON ga.org_id = ? AND ga.donor_id = p.aid AND ga.refund_of IS NULL AND ga.amount > 0
+       JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = p.bid AND gb.amount = ga.amount AND LEFT(gb.date, 10) = LEFT(ga.date, 10)
+        AND COALESCE(gb.payment_method, '') = COALESCE(ga.payment_method, '') AND gb.refund_of IS NULL
+      ORDER BY k, ga.date DESC`, [orgId, orgId]);
+  return new Map(rows.map(r => [r.k, { amount: r.amount, date: r.date, method: r.method }]));
+}
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
   const { nearDuplicate } = await NN();
   return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
+    sameGift: sure ? new Map() : await sameGiftPairs(orgId), giftDismissed: await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
     linked: new Set((await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id = ? AND relationship_type IN ('spouse', 'partner')`, [orgId]))
       .map(r => (r.donor_id_a < r.donor_id_b ? `${r.donor_id_a}|${r.donor_id_b}` : `${r.donor_id_b}|${r.donor_id_a}`))) });
@@ -585,6 +603,11 @@ app.post("/data-health/pairs/dismiss", requireAuth, checkWriteAccess, wrap(async
   await run(`INSERT INTO data_health_dismissals (id, org_id, kind, key, created_by, created_by_name) VALUES (?,?,?,?,?,?)
              ON CONFLICT (org_id, kind, key) DO NOTHING`,
     [newId("dhd"), req.user.orgId, "pair", DH.pairKey(a, b), me.id, me.name]);
+  // FIX-75 item 1: said while both records hold the same gift, the answer covers the gift too (shared/numbers/sameThanks.js).
+  const ST = require("../shared/numbers/sameThanks");
+  const [both] = await query(`SELECT ${ST.SAME_GIFT_ON_BOTH("a", "b")} AS yes FROM donors a, donors b WHERE a.org_id=? AND a.id=? AND b.org_id=a.org_id AND b.id=?`, [req.user.orgId, String(a), String(b)]);
+  if (both && both.yes) await run(`INSERT INTO data_health_dismissals (id, org_id, kind, key, created_by, created_by_name) VALUES (?,?,?,?,?,?)
+             ON CONFLICT (org_id, kind, key) DO NOTHING`, [newId("dhd"), req.user.orgId, "pair_gift", DH.pairKey(a, b), me.id, me.name]);
   res.status(201).json({ ok: true, key: DH.pairKey(a, b) });
 }));
 
@@ -1272,7 +1295,7 @@ app.post("/data-health/event-pairs/answer", requireAuth, checkWriteAccess, wrap(
 app.post("/data-health/pairs/undismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { a, b } = req.body || {};
   if (!a || !b || a === b) return res.status(400).json({ error: "Two different people are needed." });
-  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind='pair' AND key=?", [req.user.orgId, DH.pairKey(String(a), String(b))]);
+  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind IN ('pair','pair_gift') AND key=?", [req.user.orgId, DH.pairKey(String(a), String(b))]);   // FIX-75: and its gift answer
   if (!r.changes) return res.status(404).json({ error: "Nothing to undo." });
   res.json({ ok: true });
 }));

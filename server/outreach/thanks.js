@@ -58,8 +58,9 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const rows = open.filter(r => !isBefore(r)), old = open.filter(isBefore);
   const refundLines = await require("../donors/refundDraft").linesFor({ query }, orgId, open);   // MONEY-3 item 2: every refund says why
   const [org] = await query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]);
-  const BKq = await import("../../shared/brandKit.js");
-  const [me] = await query(`SELECT ${BKq.SIGN_COLUMNS} FROM users WHERE id=? AND org_id=?`, [req.user.userId, orgId]);
+  // FIX-75 item 3: signed by the Brand kit signer, for the org's current name, read now (server/drafts/signedBy.js).
+  const SB = require("../drafts/signedBy");
+  const signer = await SB.signerFor(query, orgId);
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
   const draftMod = await import("../../shared/draftNote.js");
@@ -110,10 +111,11 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
       fundName: r.fund_name || null, voiceUsed: r.voice, opened: !!r.opened_at,
       amountNote: r.amount_note || (refundLines.get(r.id) || {}).note || null, amountNoteKind: r.amount_note_kind || (refundLines.get(r.id) || {}).kind || null,   // MONEY-2 item 3 / MONEY-3 item 2: what a refund changed
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
-      // POLISH-2: signed by whoever is reading the queue, since she sends it.
+      // FIX-75 item 3: signed by the Brand kit's signer (never the reader's account), for the org's name today.
       sameAs: twins.get(r.donor_id) || null,
-      body: draftMod.signThankYou(GT.restateGift(GT.restateFirst(r.body, earlier.get(r.gift_id)), giftNow(r)), { donorName: r.donor_name, senderName: (me && (BKq.personSignature(me) || me.name)), orgName: org && org.name, voiceUsed: r.voice,
-        person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }) };
+      signer: { name: signer ? signer.name : "", title: signer ? signer.title : "", missing: !signer || signer.missing, sentence: signer ? signer.sentence : SB.NO_SIGNER },
+      body: SB.restate(draftMod.signThankYou(GT.restateGift(GT.restateFirst(r.body, earlier.get(r.gift_id)), giftNow(r)), { donorName: r.donor_name, senderName: signer ? signer.lines.join("\n") : "", orgName: signer ? signer.orgName : org && org.name, voiceUsed: r.voice,
+        person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }), signer) };
   }
 }));
 

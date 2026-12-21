@@ -150,13 +150,16 @@ export function personSignature(user) {
   if (!name) return "";
   return [name, u.sign_title, u.sign_phone].map(s => String(s || "").trim()).filter(Boolean).join("\n");
 }
+// FIX-75 item 3 (fleet: drafts signed "Walk Account" though the Brand kit signer was Rowena Hartsfield): the Brand kit's
+// signer signs every draft and template, the same one receipts carry, whoever opens it. `user` is no longer read; with no
+// signer saved it is the org's name and `missing: true`, and the screen says "No signer set. Add one in Brand kit."
+// (server/drafts/signedBy.js). Never the account's name.
+// eslint-disable-next-line no-unused-vars
 export function senderSignature(org, user = null) {
   const o = org || {};
-  const mine = personSignature(user);
-  if (mine) return { text: mine, fromBrand: true, from: "person" };
   const brand = [o.receipt_signature_name, o.receipt_signature_title, o.brand_signature_extra]
     .map(s => String(s || "").trim()).filter(Boolean).join("\n");
-  return { text: brand || String(o.name || "").trim(), fromBrand: !!brand, from: brand ? "brand" : "org" };
+  return { text: brand || String(o.name || "").trim(), fromBrand: !!brand, from: brand ? "brand" : "org", missing: !String(o.receipt_signature_name || "").trim() };
 }
 // The columns personSignature reads, for a SELECT.
 export const SIGN_COLUMNS = "id, name, sign_name, sign_title, sign_phone, sign_photo, sign_block";
