@@ -15,6 +15,7 @@
 //     and the footer's tax line can be hidden; the order is the page's own.
 // The gift goes through Donate.jsx's postDonation, the same checkout as every
 // page (the server re-prices everything). Show my name is off unless ticked.
+import { FontSheet } from "../../lib/publicFonts";   // FIX-74 item 4
 import { useState } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
@@ -48,11 +49,12 @@ const money = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigi
 
 function Photo({ value, className = "", children, width = 1600, testid }) {
   const p = readPicture(value);
+  const top = /hero/.test(testid || "");   // FIX-74 item 4: the first screen's photo is asked for at once, first
   const [broken, setBroken] = useState(false);
   const has = !!p && !broken;
   return (
     <div className={"lk-ph " + className + (has ? "" : " lk-nophoto")} data-testid={testid} data-photo={has ? "yes" : "gradient"}>
-      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading="lazy" style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
+      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading={top ? "eager" : "lazy"} fetchpriority={top ? "high" : undefined} style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
       {children}
     </div>
   );
@@ -143,7 +145,7 @@ export default function P2PLook({ givingPage, org, fundraiser, impactFor, submit
 
   return (
     <div className={"lk lk-p2p lk-" + look.key} data-testid="giving-page" data-look={look.key} data-p2p-look="" style={vars}>
-      <link href={LOOK_FONTS_HREF} rel="stylesheet" />
+      <FontSheet href={LOOK_FONTS_HREF} />
       <style>{LOOK_CSS + P2P_CSS}</style>
       {sections.hero}
       <section className="lk-band">

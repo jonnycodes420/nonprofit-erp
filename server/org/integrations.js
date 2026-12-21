@@ -348,6 +348,10 @@ app.post("/webhooks", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
     [id, req.user.orgId, v.value.url, v.value.description, JSON.stringify(v.value.events), secret, who.id, who.name]);
   await writeAuditLog(req.user.orgId, who.id, who.name, "webhook_endpoint_created", "webhook", id,
     { url: v.value.url, events: v.value.events }).catch(() => {});
+  // FIX-74 item 5: Zapier connects by adding a zapier.com address through an API key, with no staff screen
+  // open. The first one is marked here and shown the next time somebody opens Connections (the claim).
+  if (/(^|\.)zapier\.com$/i.test((() => { try { return new URL(v.value.url).hostname; } catch { return ""; } })()))
+    await require("../connections/firstConnection").markFirst(query, req.user.orgId, "zapier", who);
   res.status(201).json({ id, url: v.value.url, events: v.value.events, secret,
     sentence: "This is the only time the signing secret is shown. Copy it now: Steward signs every delivery with it, and cannot show it again." });
 }));

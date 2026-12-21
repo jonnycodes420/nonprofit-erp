@@ -40,7 +40,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
   const ORG = "org_books1", { A, B, CONTRIB, FEES, BANK, CLASS, state } = C;
   const is = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
   const wipe = async () => {
-    for (const t of ["books_check_rows", "books_checks", "qbo_read_lines", "qbo_read_gifts", "qbo_read_runs", "oauth_states", "thank_you_drafts", "fin_transactions", "receipts", "gift_bookkeeping_syncs", "bookkeeping_entries", "gift_refund_facts",
+    for (const t of ["books_check_rows", "books_checks", "qbo_read_lines", "qbo_read_gifts", "qbo_read_runs", "oauth_states", "connection_firsts", "thank_you_drafts", "fin_transactions", "receipts", "gift_bookkeeping_syncs", "bookkeeping_entries", "gift_refund_facts",
       "bookkeeping_customers", "bookkeeping_connections", "interactions", "threads", "tasks", "gifts", "donors", "budgets", "accounts", "fin_funds", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     await q("DELETE FROM orgs WHERE id=$1", [ORG]).catch(() => {});
   };
@@ -101,6 +101,9 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     is("§1 with nothing connected there is no card", (await card()).state, "none");
     const c1 = await connect(A);
     ok("§1 QuickBooks connects through its own sign-in", c1.status === 200, c1.body);
+    // FIX-74 item 5: the org's first QuickBooks connection is its moment, said by what is now possible.
+    is("§1 FIX-74: the first connection's answer is a first, in QuickBooks's own words", [c1.body.moment?.first, c1.body.moment?.title, c1.body.moment?.line],
+      [true, "QuickBooks is connected.", "Your gifts can post to your books now."]);
     is("§1 no account chosen: the card says what is missing, and no check runs", [(await card()).state, (await morning()).orgs.length], ["needs_accounts", 0]);
     const map = { mode: "salesreceipt", startDate: day(-20), depositAccount: { id: BANK, name: "Checking" },
       funds: { fnd_bk_gen: { accountId: CONTRIB, accountName: "Contributed income" }, fnd_bk_camp: { accountId: CONTRIB, accountName: "Contributed income", classId: CLASS, className: "Camp" } } };
@@ -219,7 +222,8 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const off = await card(), had = (await checks()).length;
     is("§6 the check has stopped, and the card says so", [off.state, /has stopped/.test(off.sentence), off.figures === undefined, (await morning(2)).orgs, (await checks()).length], ["disconnected", true, true, [], had]);
     C.receipt(B, "901", day(-1), 7, 11, old); C.receipt(B, "907", day(-1), 5, 22, old);   // another company reuses the same ids
-    await connect(B);
+    const cB = await connect(B);
+    is("§6 FIX-74: another company is a reconnect, never a second first", [cB.body.moment?.first, cB.body.moment?.title], [false, "QuickBooks reconnected."]);
     const b0 = await card();
     is("§6 another company has no mapping, no check and no figure of the first one's", [b0.state, b0.figures === undefined], ["needs_accounts", true]);
     await api("PUT", "/qbo/mapping", tok, map);
@@ -229,7 +233,9 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const b1 = await card();
     is("§6 entries with the old company's ids are judged on their own", [b1.figures.agree.cents, b1.qboOnly.map(r => [r.name, r.cents]).sort()], [0, [["Ed Park", 2200], ["Gil Reyes", 1100]]]);
     ok("§6 no row claims Steward sent them", !JSON.stringify(b1).includes("Steward sent this"), b1.qboOnly);
-    await api("POST", "/oauth/intuit/disconnect", tok, {}); await connect(A);
+    await api("POST", "/oauth/intuit/disconnect", tok, {}); const cA = await connect(A);
+    is("§6 FIX-74: disconnected and connected again is a reconnect; the first stays one stored row",
+      [cA.body.moment?.first, (await q("SELECT COUNT(*)::int AS n FROM connection_firsts WHERE org_id=$1 AND tool='quickbooks'", [ORG]))[0].n], [false, 1]);
     const a2 = await card();
     is("§6 the first company again: its accounts, its last check, and the same gifts waiting", [a2.state, cents(a2), await pendingIds()], ["ok", cents(d3), waiting]);
 

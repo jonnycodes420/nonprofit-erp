@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense, Fragment } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense, Fragment } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
 import { fromPublicPages } from "./lib/fromPublicPages";   // COMMS-4
@@ -484,7 +484,9 @@ function AppShell() {
   // FIX-13 Part 6 — read the URL on load, on Back/Forward, and when a plain
   // <Link> anywhere in the app changes it. Pushes the app made itself are
   // marked `internal` and already on screen.
-  useEffect(()=>{
+  // FIX-74 item 1: read before the browser paints (a layout effect), so Back, Forward and a typed address never
+  // draw one frame of the screen that was there under the new address.
+  useLayoutEffect(()=>{
     const here=location.pathname+location.search;
     if(location.state?.internal&&navType!=="POP"){shownHref.current=here;return;}
     const r=parseAppUrl(location.pathname,location.search,location.hash);
@@ -509,9 +511,13 @@ function AppShell() {
     // by the URL reader above (lib/appUrls.js parseAppUrl), with every tab.
     const params=new URLSearchParams(window.location.search);
     if(params.get("stripe_connected")==="true"){
-      setStripeToast(true);
       window.history.replaceState({},"","/dashboard");
-      setTimeout(()=>setStripeToast(false),6000);
+      // FIX-74 item 5: Stripe is asked whether the account takes cards; the first time it does, the org's
+      // moment (toast and confetti), and a reconnect, the toast alone. Not live yet: the old toast.
+      const old=()=>{setStripeToast(true);setTimeout(()=>setStripeToast(false),6000);};
+      apiFetch("/connections/moments/claim",{method:"POST",body:JSON.stringify({stripe:true})})
+        .then(r=>(r&&r.moments&&r.moments.length?import("./lib/firstMoment").then(m=>m.showMoments(r.moments)):old()))
+        .catch(old);
     }
     // Returned from a successful platform-subscription checkout (BUILD-24 →
     // this FIX). The org's tier flips via the billing webhook, which may not

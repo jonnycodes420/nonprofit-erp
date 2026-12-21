@@ -5,6 +5,7 @@ import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the rail hears a 
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, StartHere, activeMark } from "./shared";
+import { SkeletonPage } from "./Skeleton";
 import { ReportTable, ReportRunView, BuilderView } from "./ReportBuilder";
 import { resolveReportId, railGroups, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, filterRail, groupOfReport, collapseKey, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID, DEFAULT_REPORT } from "../lib/reportsRail";
 import { YourDashboard } from "./reports/YourDashboard";   // REPORTS-6 item 4
@@ -314,16 +315,22 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   const setYearMode = v => { localStorage.setItem("steward_reports_yearmode", v); setYearModeState(v); setYear(null); };
 
+  const [askedFor] = useState(() => !!(initialSavedReport || initialReport));
+  const [picked, setPicked] = useState(false);
+  // FIX-74 item 1: with nothing asked for, which report opens depends on the saved list, so Reports
+  // waits for it rather than drawing Giving summary for a moment and then jumping to Your dashboard.
+  const startWaiting = !askedFor && !picked && (!list || (!(list.saved || []).length && active === DEFAULT_REPORT));   // …and until the move to Your dashboard below has landed
   // FIX-13 Part 6 — the open report is in the URL (/app/reports?report=lybunt),
   // so a report opens, reloads and shares as itself.
   const routerNavigate = useNavigate();
   useEffect(() => {
+    if (startWaiting) return;   // FIX-74 item 1: the address names the report that opens, not the one before it
     if (!active || !/^\/app\/reports\/?$/.test(window.location.pathname)) return;
     // FIX-14 Part 5: the URL already on this report keeps its ?sort=.
     if (new URLSearchParams(window.location.search).get("report") === active) return;
     const href = tabHref("reports", { report: active });
     if (href !== window.location.pathname + window.location.search) routerNavigate(href, { replace: true, state: { internal: true } });
-  }, [active]);
+  }, [active, startWaiting]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const isTab = isTabReport(active);
   // NAV-1 §2 — a dashboard is neither a tab report, a standard one nor a saved
@@ -362,8 +369,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   const loadList = () => apiFetch("/saved-reports").then(setList).catch(() => setList({ standard: [], saved: [] }));
   // REPORTS-6 item 4: with nothing asked for and no saved reports, Reports opens on Your dashboard.
-  const [askedFor] = useState(() => !!(initialSavedReport || initialReport));
-  const [picked, setPicked] = useState(false);
   useEffect(() => {
     if (askedFor || picked || !list || (list.saved || []).length) return;
     if (active === DEFAULT_REPORT) setActive(YOUR_DASH_ID);
@@ -831,6 +836,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const label = reportLabel(active, REPORT_DEFS, standard, saved, dashboards, savedDashboards);
   const stdMeta = [...standard, ...saved].find(r => r.id === active) || null;
 
+  if (startWaiting) return <SkeletonPage label="Loading your reports" />;
   return <FigureContext.Provider value={{ openPerson }}><div className="fade-in">
     <style>{REPORTS_CSS}</style>
     <PageTitle main="Your" accent="reports." />

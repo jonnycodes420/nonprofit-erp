@@ -10,11 +10,12 @@ import { downloadFile } from "./downloadFile";   // HOUSE-2: it always says what
 
 // The one GET /me read lives in lib/majorGiftsAccess.js (ASKS-1: the shell
 // imports it, and this module stays off Home's first look).
-import { loadCanMajorGifts, useMajorGiftsAccess } from "./majorGiftsAccess";
+import { loadCanMajorGifts, knownCanMajorGifts, useMajorGiftsAccess } from "./majorGiftsAccess";
 export { loadCanMajorGifts, useMajorGiftsAccess };
 
+// null while GET /me has not said (falsy, so every "if (can)" reads it as no), then true or false.
 export function useCanMajorGifts() {
-  const [can, setCan] = useState(false);
+  const [can, setCan] = useState(knownCanMajorGifts);
   useEffect(() => { let live = true; loadCanMajorGifts().then(v => live && setCan(v)); return () => { live = false; }; }, []);
   return can;
 }
@@ -51,5 +52,7 @@ export function dateWords(d) {
 // is for admins and staff with the Major gifts tick; the server refuses it to anyone else (server/auth/roleRules.js).
 export function useMajorGiftsSections(sections) {
   const can = useCanMajorGifts();
-  return sections.filter(x => x.id !== "majorgifts" || can);
+  const shown = sections.filter(x => x.id !== "majorgifts" || can);
+  shown.waiting = can === null;   // FIX-74 item 1: a screen opened on Major gifts waits for the answer, not on the first section
+  return shown;
 }
