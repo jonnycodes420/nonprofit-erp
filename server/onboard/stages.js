@@ -22,6 +22,7 @@
 // has its own check: day 14 from data in with no first gift is flagged, and a
 // failed payment is flagged; neither goes to the customer.
 "use strict";
+const { PAYING_BY_CHECK } = require("../../shared/billing/payByCheck");
 const { agoWords } = require("../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 
 const DAY = 86400000;
@@ -49,12 +50,15 @@ const words = v => { const d = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.te
 // `checks` needs no connection (a cheque is recorded by hand); `other` names nothing.
 const SOURCE_NAMES = { stripe: "Stripe", paypal: "PayPal", zeffy: "Zeffy", givebutter: "Givebutter", square: "Square", quickbooks: "QuickBooks" };
 
+// PAYCHECK-1: she signed and pays by check, so there is no card to chase.
+const byCheck = f => !!(f.startLink && f.startLink.payBy === "check" && f.startLink.signedAt);
+
 // One org's facts (signals.js) -> each gate with its evidence.
 function gates(f) {
   const g = {};
   g.paper = { met: !!f.paperDoneAt, at: iso(f.paperDoneAt),
     evidence: f.signature ? `Signed by ${f.signature.name}${f.signature.title ? `, ${f.signature.title}` : ""}, ${words(f.signature.at)}` : (f.paperDoneAt ? "Signed and a card on file" : null),
-    card: f.cardOnFile ? `Card on file${f.cardLast4 ? ` ending ${f.cardLast4}` : ""}` : null };
+    card: byCheck(f) ? PAYING_BY_CHECK : f.cardOnFile ? `Card on file${f.cardLast4 ? ` ending ${f.cardLast4}` : ""}` : null };
   g.data = { met: !!f.dataInAt, at: iso(f.dataInAt),
     evidence: f.dataInAt ? `Import accepted ${words(f.dataInAt)}${f.importFooting ? `: ${f.importFooting}` : ""}` : (f.stagedAt ? `Import staged ${words(f.stagedAt)}, not accepted yet` : null) };
 
@@ -125,7 +129,7 @@ function compute(f, now, manual = {}) {
   const flags = [];
   const dayN = daysSince(f.dataInAt, now);
   if (f.dataInAt && !f.firstGiftAt && dayN >= FIRST_GIFT_DAY) flags.push({ key: "no_first_gift", says: `Day ${dayN} since data in and no first gift through Steward.` });
-  if (f.paymentFailed) flags.push({ key: "payment_failed", says: "The Steward payment failed. Settings shows her the update-card link; nothing is locked." });
+  if (f.paymentFailed) flags.push({ key: "payment_failed", says: byCheck(f) ? "The Steward invoice is past due and she pays by check; nothing is locked." : "The Steward payment failed. Settings shows her the update-card link; nothing is locked." });
   if (flags.length && stage !== "billing") red = true;
   if (flags.length && !redWhy) redWhy = flags[0].says;
 
@@ -144,6 +148,7 @@ function compute(f, now, manual = {}) {
 // The next action, in Jonathan's words.
 function nextAction(stage, g, f, days, manual, now) {
   if (stage === "paper") {
+    if (byCheck(f)) return "Signed, paying by check, and the invoice isn't set up in Stripe yet: see Stuck";
     // SALES-3: a signed quote is a signature with no start link; what's missing is the card.
     if (f.signature && !f.cardOnFile && (!f.startLink || f.startLink.signedAt)) return "Signed, no card yet: chase the card";
     if (!f.startLink) return "Send start link";
@@ -167,7 +172,7 @@ function nextAction(stage, g, f, days, manual, now) {
     return "Kickoff: make the first call from her list together";
   }
   if (stage === "first_month") {
-    if (f.paymentFailed) return "Payment failed: send the update-card link";
+    if (f.paymentFailed) return byCheck(f) ? "Invoice past due: ask whether the check is in the mail" : "Payment failed: send the update-card link";
     if (!f.firstGiftAt) return `No first gift yet: day ${daysSince(f.dataInAt, now)}, call her`;
     return f.firstChargeOn ? `Waiting on the first charge, ${words(f.firstChargeOn)}` : "No charge scheduled: check the price";
   }

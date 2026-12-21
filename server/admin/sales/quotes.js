@@ -352,7 +352,7 @@ async function scheduleBilling(ctx, q, billing) {
   try {
     let customer = o.customer;
     if (!customer) {
-      const c = await stripe.customers.create({ name: o.name, ...(q.signer_email ? { email: q.signer_email } : {}), metadata: { orgId: o.id } });
+      const c = await stripe.customers.create(require("../../../shared/billing/invoiceFooter").withFooter({ name: o.name, ...(q.signer_email ? { email: q.signer_email } : {}), metadata: { orgId: o.id } }));   // PAYCHECK-1
       customer = c.id;
       await ctx.run(`UPDATE orgs SET ${col} = ? WHERE id = ? AND ${col} IS NULL`, [customer, o.id]);
     }

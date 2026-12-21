@@ -273,7 +273,7 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   ok("paid: one payment of $1,490.00, and Next charges moves to next January 1", (await q(`SELECT amount_paid_cents FROM platform_payments WHERE org_id=$1`, [YEAR])).map(x => Number(x.amount_paid_cents)).join() === "149000" && row.state === "renews" && row.problems.length === 0 && row.on === NEXT_JAN1 && row.lastPaid.cents === 149000, row);
   ok("…Billing says paid, and when the next is", b.chargeLine === `Paid $1,490 on ${long(testNow())}. Next charge ${long(end)}: $1,490.`, b.chargeLine);
   const receipts = mail.slice(mailBefore).filter(m => /^Receipt/.test(m.subject || ""));
-  ok("…and one receipt, to the signer, for $1,490.00 with the same next charge, though Stripe said it three times", receipts.length === 1 && [].concat(receipts[0].to).join() === SIGNER && /\$1,490\.00/.test(receipts[0].html) && receipts[0].html.includes(long(end)), receipts.map(r => [r.to, r.subject]));
+  ok("…and one receipt, to the signer, for $1,490.00 with the same next charge, though Stripe said it three times, with the check line (PAYCHECK-1)", receipts.length === 1 && [].concat(receipts[0].to).join() === SIGNER && /\$1,490\.00/.test(receipts[0].html) && receipts[0].html.includes(long(end)) && receipts[0].html.includes(require("../shared/billing/payByCheck").CHECK_LINE), receipts.map(r => [r.to, r.subject]));
 
   console.log("\n— §5 · HubSpot follows on the stages it has —");
   deal("d_bill1_won", "Tamarack Food Shelf"); deal("d_bill1_a", "Wrenfield Clinic"); deal("d_bill1_b", "Wrenfield Clinic"); deal("d_bill1_exp", "Saltmarsh Players");

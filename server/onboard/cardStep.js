@@ -21,6 +21,8 @@ const { rateLimit } = require("../auth/rateLimitStore");
 const SL = require("./startLink");
 
 const CARD_FAILED = "Your signature is saved. We couldn't open the card step just now. Try again, or Steward will follow up today.";
+// PAYCHECK-1: the same failure for a signer paying by check.
+const CHECK_FAILED = "Your signature is saved. We couldn't finish setting up your invoice just now. Try again, or Steward will follow up today.";
 const PER_ORDER_PER_HOUR = 20;
 const plant = () => (process.env.TEST_MODE === "1" ? process.env.ORDER3_PLANT || "" : "");
 // The battery turns limits off; a suite that tests one asks for it with this header (as /why/ask's does).
@@ -71,19 +73,19 @@ function reasonOf(err) {
 
 // She signed and the card step failed. Mark the order, tell Jonathan, answer her page.
 async function failed({ run, opsAlert, req, res, link, orgName, err, body = {} }) {
-  const reason = reasonOf(err);
-  console.error(`[order] ${link.order_number || link.id}: the card step failed: ${reason}`);
+  const reason = reasonOf(err), byCheck = link.pay_by === "check", said = byCheck ? CHECK_FAILED : CARD_FAILED, step = byCheck ? "check step" : "card step";
+  console.error(`[order] ${link.order_number || link.id}: the ${step} failed: ${reason}`);
   await run(`UPDATE start_links SET card_step_failed_at = NOW(), card_step_error = ? WHERE id = ?`, [reason, link.id]).catch(e => console.error("[order] could not mark the card step:", e.message));
   if (opsAlert) {
     const what = link.order_number ? `Order ${link.order_number}` : "A start link";
-    opsAlert(`card_step:${link.id}`, `${what} for ${orgName || "an org"}: the card step failed`,
-      `${what} for ${orgName || link.org_id} is signed, and the card step failed: ${reason}\n\nHer page told her: "${CARD_FAILED}"\nHer signature is saved; she can press Try again. /ops → Onboarding lists it under Stuck.`).catch(() => {});
+    opsAlert(`card_step:${link.id}`, `${what} for ${orgName || "an org"}: the ${step} failed`,
+      `${what} for ${orgName || link.org_id} is signed, and the ${step} failed: ${reason}\n\nHer page told her: "${said}"\nHer signature is saved; she can press Try again. /ops → Onboarding lists it under Stuck.`).catch(() => {});
   }
-  if (req.audit) req.audit.summary = `${link.order_number ? `Order ${link.order_number}` : "Start link"}: the card step failed after signing (${reason.slice(0, 120)})`;
-  return res.status(503).json({ error: "card_step_failed", message: CARD_FAILED, retry: true, state: "signed", ...body });
+  if (req.audit) req.audit.summary = `${link.order_number ? `Order ${link.order_number}` : "Start link"}: the ${step} failed after signing (${reason.slice(0, 120)})`;
+  return res.status(503).json({ error: "card_step_failed", message: said, retry: true, state: "signed", ...body });
 }
 
 // Stripe answered: the card step works again for this order.
 const cleared = (run, linkId) => run(`UPDATE start_links SET card_step_failed_at = NULL, card_step_error = NULL WHERE id = ? AND card_step_failed_at IS NOT NULL`, [linkId]).catch(() => {});
 
-module.exports = { limiters, failed, cleared, reasonOf, limitSentence, CARD_FAILED, PER_ORDER_PER_HOUR };
+module.exports = { limiters, failed, cleared, reasonOf, limitSentence, CARD_FAILED, CHECK_FAILED, PER_ORDER_PER_HOUR };

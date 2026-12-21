@@ -56,7 +56,7 @@ async function ensureStripeCustomer(orgId, email) {
     }
   }
 
-  const customer = await billingStripe.customers.create({ email, name: orgs[0].name, metadata: { orgId } });
+  const customer = await billingStripe.customers.create(require("../../shared/billing/invoiceFooter").withFooter({ email, name: orgs[0].name, metadata: { orgId } }));   // PAYCHECK-1
   await run(`UPDATE orgs SET ${col}=? WHERE id=?`, [customer.id, orgId]);
   return customer.id;
 }
@@ -96,7 +96,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   const NC = require("./nextCharges");
   const side = await NC.stewardNext(query, req.user.orgId);
   const firstUsd = side && side.state === "scheduled" && side.recurringCents != null ? side.recurringCents / 100 : chargeUsd;
-  const firstChargeSentenceText = isTrial && trialEndsAt && chargeUsd != null && price.source !== "free_until"
+  const firstChargeSentenceText = isTrial && trialEndsAt && chargeUsd != null && price.source !== "free_until" && !(side && side.payBy)   // PAYCHECK-1: the charge line says it
     ? firstChargeSentence({ monthlyUsd: firstUsd, firstChargeAt: trialEndsAt, tz, priceWords: price.source === "order" && price.interval === "yearly" ? price.priceWords : null, setupUsd: price.source === "order" ? price.setupUsd : null })
     : null;
 
@@ -177,6 +177,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     plan,
     ...pricing1,
     chargeLine,
+    payBy: side ? side.payBy : null,   // PAYCHECK-1: "check" when she pays by mailed check
     subscriptionStatus: org.subscription_status || "trialing",
     trialEndsAt: org.trial_ends_at,
     trialDaysLeft,

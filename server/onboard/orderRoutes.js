@@ -17,6 +17,7 @@ const { newId } = require("../shared/newId");
 const { usMobile } = require("../shared/phoneNormal");
 const O = require("./order");
 const DEAL = require("../admin/sales/orderDeal");
+const PAY = require("../../shared/billing/payByCheck");
 
 const routers = { r1: express.Router() };
 const ACTOR = "system:onboard/order";
@@ -69,6 +70,7 @@ async function page(link, state) {
       updatedOn: !sig && Number(link.order_version) > 1 && link.order_updated_at ? O.updatedWords(link.order_updated_at) : null,
       signed: sig ? { stamp: O.signedStamp(sig.signer_name, sig.signed_at), name: sig.signer_name, title: sig.signer_title, email: sig.signer_email,
         copySent: !!link.copy_sent_at } : null,
+      ways: PAY.WAYS, payBy: link.pay_by || null,   // PAYCHECK-1
     },
     state,
   };
@@ -85,11 +87,12 @@ async function sign(req, link, b) {
   if (name.length < 2) return { status: 400, body: { error: "name_required", message: "Type your full name to sign." } };
   if (!title) return { status: 400, body: { error: "title_required", message: "Type your title." } };
   // ORDER-5 item 2: three boxes, each required: the Agreement, auto-renewal, and the charge to the card.
-  const boxes = b.boxes || {};
-  const agreed = { agreement: boxes.agreement === true, renewal: boxes.renewal === true, charge: boxes.charge === true };
+  // PAYCHECK-1: paying by check, the third box says so and authorizes no charge.
+  const boxes = b.boxes || {}, payBy = PAY.isWay(b.payBy) ? b.payBy : "card";
+  const agreed = { agreement: boxes.agreement === true, renewal: boxes.renewal === true, [payBy === "check" ? "check" : "charge"]: boxes[payBy === "check" ? "check" : "charge"] === true };
   const missing = Object.keys(agreed).filter(k => !agreed[k] && !(PLANT5 === "onebox" && k === "agreement"));
   if (missing.length) return { status: 400, body: { error: "agree_required", missing,
-    message: missing.includes("agreement") ? "Tick the box to say you've read the Customer Agreement." : missing.includes("renewal") ? "Tick the box about renewal." : "Tick the box that lets Steward charge the card you add next." } };
+    message: missing.includes("agreement") ? "Tick the box to say you've read the Customer Agreement." : missing.includes("renewal") ? "Tick the box about renewal." : payBy === "check" ? "Tick the box to say you'll pay by check." : "Tick the box that lets Steward charge the card or bank account you add next." } };
   // The order form's fields, kept on her signature. The organization's name is the order's; a correction she
   // types is kept as she typed it beside it.
   // ONBOARD-6 item 7: the signer's mobile is required, a 10-digit US number. The billing contact's stays optional.
@@ -115,14 +118,14 @@ async function sign(req, link, b) {
   // the boxes she ticked, and (ORDER-5) the Agreement's text, so her signed copy is complete.
   const billingEmail = customer.billingEmail || shown.signer.email;
   const snapshot = O.withAgreementText({ ...shown, signer: { ...shown.signer, name, title, phone: customer.phone || "" },
-    billingEmail, customer: { ...customer, orgName: customer.orgName || shown.orgName }, agreed });
+    billingEmail, customer: { ...customer, orgName: customer.orgName || shown.orgName }, agreed, payment: { ...shown.payment, payBy } });
   const snapshotSha256 = O.snapshotSha(snapshot);
   const firstChargeAt = new Date(snapshot.figures.firstChargeAt);
   const sigId = newId("sig"), osgId = newId("osg");
   const signedAt = new Date(now).toISOString();
-  const claimed = await query(`UPDATE start_links SET status='signed', signed_at=?, signature_id=?, first_charge_at=?
+  const claimed = await query(`UPDATE start_links SET status='signed', signed_at=?, signature_id=?, first_charge_at=?, pay_by=?
                                 WHERE id=? AND status='open' AND COALESCE(order_version,1)=? RETURNING id`,
-    [signedAt, sigId, firstChargeAt.toISOString(), link.id, Number(link.order_version) || 1]);
+    [signedAt, sigId, firstChargeAt.toISOString(), payBy, link.id, Number(link.order_version) || 1]);
   if (!claimed.length) return { status: 409, body: { error: "already_signed", message: "This order has already been signed, or it changed a moment ago. Reload the page." } };
   const email = link.order_json.signerEmail;
   await run(`INSERT INTO order_signatures (id, org_id, start_link_id, order_number, order_version, snapshot, snapshot_sha256, terms_version,
@@ -146,7 +149,7 @@ async function sign(req, link, b) {
   try {
     await DEAL.moveTo(deps, link.deal_id, "signed", who);
     await DEAL.quoteSigned(deps, link, { signedAt, name, title });   // SALES-6: a quote sent to sign is now signed
-    await DEAL.note(deps, link.deal_id, `Order ${link.order_number} signed. ${O.signedStamp(name, signedAt)}, ${title}. ${snapshot.total.label}: ${snapshot.total.amount}. The signed PDF is under Orders.`, who);
+    await DEAL.note(deps, link.deal_id, `Order ${link.order_number} signed. ${O.signedStamp(name, signedAt)}, ${title}. ${snapshot.total.label}: ${snapshot.total.amount}. ${payBy === "check" ? `${PAY.PAYING_BY_CHECK}. ` : ""}The signed PDF is under Orders.`, who);
   } catch (e) { console.error(`[order] ${link.order_number}: the deal did not move:`, e.message); }
   // ORDER-5 item 5: no mail here. The one signed copy goes when the signature AND the card exist
   // (orgs.paper_done_at, signedCopy.sendOnce, called from the card step and from an already-paying org's signing).
@@ -170,8 +173,9 @@ function checkoutPieces(link, product) {
     setupFeeCents: o.setupFeeCents || 0,
   };
 }
-function confirmation(sig) {
+function confirmation(sig, payBy = (sig.snapshot.payment || {}).payBy) {
   const s = sig.snapshot;
+  if (payBy === "check") return `Signed. ${PAY.PAYING_BY_CHECK}. ${s.total.label.replace(/^First charge/, "First invoice")}: ${s.total.amount}, emailed that day. Cancel any time before ${s.figures.firstChargeOn} in Settings and you pay nothing.`;
   return `Signed. Nothing is charged today. ${s.total.label}: ${s.total.amount}. Cancel any time before ${s.figures.firstChargeOn} in Settings and you pay nothing.`;
 }
 

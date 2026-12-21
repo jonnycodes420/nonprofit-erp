@@ -23,6 +23,7 @@ const YEARLY_TERM = "Twelve months, renews yearly";
 const termWordsFor = (term, interval) => (interval === "year" || interval === "yearly" ? YEARLY_TERM : TERM_WORDS[term] || TERM_WORDS.month_to_month);
 const PRICING = require("../billing/pricing");
 const TERMS = require("../../shared/terms.json");
+const PAY = require("../../shared/billing/payByCheck");   // PAYCHECK-1
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -158,7 +159,8 @@ function buildSnapshot({ order, orderNumber: number, version, orgName, preparedB
     // ORDER-5 item 2: the one-page order form, as words. Every figure is orderFigures'.
     plan: planTable(order, f, first, termWords),
     charges: { today: usdCents(0), firstOn: first, first: usdCents(f.firstChargeCents),
-      reminder: `You get a reminder email seven days before ${first} with the amount, the card, and a one-click cancel link.` },
+      reminder: `You get a reminder email seven days before ${first} with the amount, how you're paying, and a one-click cancel link.` },
+    payment: { ways: PAY.WAYS },   // PAYCHECK-1: card, bank account and the check line, together
     boxes: boxesFor(f, first, monthDay(f.firstChargeAt, tz)),
     stewardSigns: `Steward Software LLC, signed when this order was issued, ${dateWords(preparedAt, tz)}`,
   };
@@ -193,7 +195,9 @@ function boxesFor(f, first, day) {
     renewal: yearly
       ? `I understand this plan renews every ${day} at the price above unless I cancel. I can cancel any time before ${first} and pay nothing.`
       : `I understand this plan renews every month from ${first} at the price above unless I cancel. I can cancel any time before ${first} and pay nothing.`,
-    charge: "I authorize Steward to charge the card I add next for the amounts on this order, on the dates shown.",
+    charge: "I authorize Steward to charge the card or bank account I add next for the amounts on this order, on the dates shown.",
+    // PAYCHECK-1: the third box when she pays by check. She authorizes no charge.
+    check: "I'll pay the amounts on this order by mailed check. Steward emails an invoice on each date shown, and charges no card or bank account.",
   };
 }
 // AGREE-1 item 3: the Agreement as it is NOW, not as it was when the quote was made. An order opened
@@ -245,7 +249,8 @@ function snapshotText(s) {
     ...(s.note ? [s.note] : []),
     `## The short version of the terms`,
     ...s.shortTerms.map(t => `- ${t}`),
-    ...(s.agreed && s.boxes ? [`## What was agreed`, ...["agreement", "renewal", "charge"].filter(k => s.agreed[k]).map(k => `- [x] ${k === "agreement" ? `I've read the Steward Customer Agreement (version ${s.agreement ? s.agreement.version : ""}). ${s.boxes.agreement}` : s.boxes[k]}`)] : []),
+    ...(s.agreed && s.boxes ? [`## What was agreed`, ...["agreement", "renewal", "charge", "check"].filter(k => s.agreed[k]).map(k => `- [x] ${k === "agreement" ? `I've read the Steward Customer Agreement (version ${s.agreement ? s.agreement.version : ""}). ${s.boxes.agreement}` : s.boxes[k]}`)] : []),
+    ...(s.payment ? [`## How you're paying`, s.payment.payBy === "check" ? `${PAY.PAYING_BY_CHECK}. ${PAY.CHECK_LINE}` : s.payment.ways.map(w => `- ${w.label}`).join("\n")] : []),
     `This order and the Terms of Service (version ${s.termsVersion}) at stewardapp.dev/terms.`,
     ...(s.agreement ? ["---", s.agreement.text.trim()] : []),
   ];

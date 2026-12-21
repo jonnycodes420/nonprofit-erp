@@ -11,6 +11,8 @@
 const express = require("express");
 const STRIPE_DATES = require("../billing/stripeDates");   // BILL-1: the period and card, wherever Stripe keeps them
 const CLOSE = require("../billing/closeDone");   // BILL-1: the one door to close links, HubSpot and the receipt
+const FOOTER = require("../../shared/billing/invoiceFooter");   // PAYCHECK-1: the check line on her invoices
+const { CHECK_LINE } = require("../../shared/billing/payByCheck");
 const ORG_KIND = require("../orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -69,6 +71,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
   // donation flow.
   const HANDLED = new Set([
     "checkout.session.completed", "invoice.payment_succeeded",
+    "invoice.paid",   // PAYCHECK-1: a check marked paid out of band
     "invoice.payment_failed", "customer.subscription.updated",
     "customer.subscription.deleted",
     "checkout.session.expired",   // CLOSE-1: a close link that expired unpaid, for its HubSpot deal
@@ -76,6 +79,9 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
   if (!HANDLED.has(event.type)) return res.json({ received: true, ignored: event.type });
 
   const obj = event.data.object;
+  // PAYCHECK-1: a card invoice paid says so with payment_succeeded, as it always has; invoice.paid is only for one
+  // paid by check (sent, not charged), which can be marked paid with no payment behind it.
+  if (event.type === "invoice.paid" && obj.collection_method !== "send_invoice") return res.json({ received: true, ignored: event.type });
   const orgId = await resolveBillingOrgId(obj);
 
   // Idempotency gate — redelivered/retried events no-op.
@@ -145,7 +151,8 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       // CLOSE-1: an unpaid close link expired. Marked on the row; a HubSpot
       // deal gets a note and stays where it is.
       if (obj.metadata?.closeLinkId) await CLOSE.onCheckoutExpired(obj);
-    } else if (event.type === "invoice.payment_succeeded") {
+    } else if (event.type === "invoice.payment_succeeded" || event.type === "invoice.paid") {
+      if (event.type === "invoice.paid" && !obj.amount_paid) obj.amount_paid = obj.amount_due;   // paid out of band
       // FIX-32: the $0 invoice Stripe issues when a trial STARTS is not a
       // payment. Reading it as one flipped a brand-new org from trialing to
       // active a quarter of a second after it was born.
@@ -214,6 +221,8 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
     } else if (event.type === "customer.subscription.deleted") {
       if (orgId) await markSubscriptionEnded(orgId);
     }
+    // PAYCHECK-1: a customer Checkout made, or one from before this build, carries the check line from here on.
+    if (["checkout.session.completed", "invoice.payment_succeeded"].includes(event.type)) await FOOTER.ensure(billingStripe, obj.customer);
   } catch (err) {
     console.error("Billing webhook error:", err);
   }
@@ -303,6 +312,7 @@ async function sendCloseWelcomeEmail({ userId, email, orgName, plan, trialEndsAt
           <a href="${link}" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:700;color:#0f1a12;text-decoration:none;letter-spacing:-0.01em;">Set your password &rarr;</a>
         </td></tr></table>
         <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;"><strong>${charge}</strong> Cancel any time before then and you pay nothing. After that it is month to month, and you can cancel any time from Settings.</p>
+        <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;">${CHECK_LINE}</p>
         <p style="margin:0;font-size:12px;color:#8a857f;">Or copy this link: <span style="color:#0f1a12;word-break:break-all;">${link}</span></p>
       </td></tr>
       <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
@@ -348,6 +358,7 @@ async function sendExistingOrgCloseEmail({ email, orgName, plan, trialEndsAt, tz
         <h1 style="font-family:'Besley',Georgia,serif;margin:0 0 12px;font-size:26px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.2;">${displayNameCase(orgName)} is on ${plan.tierName || plan.name}</h1>\n        ${plan.band ? `<p style="margin:0 0 12px;font-size:14px;color:#5A554F;">${plan.band}</p>` : ""}
         <p style="margin:0 0 24px;font-size:15px;color:#5A554F;line-height:1.6;">Your card is on file. Nothing has been charged, and you sign in exactly as you always have.</p>
         <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;"><strong>${charge}</strong> Cancel any time before then and you pay nothing. After that it is month to month, and you can cancel any time from Settings.</p>
+        <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;">${CHECK_LINE}</p>
         <p style="margin:0;font-size:12px;color:#8a857f;">Billing lives in <span style="color:#0f1a12;word-break:break-all;">${settings}</span></p>
       </td></tr>
       <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
