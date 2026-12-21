@@ -511,9 +511,13 @@ function AppShell() {
     // by the URL reader above (lib/appUrls.js parseAppUrl), with every tab.
     const params=new URLSearchParams(window.location.search);
     if(params.get("stripe_connected")==="true"){
-      setStripeToast(true);
       window.history.replaceState({},"","/dashboard");
-      setTimeout(()=>setStripeToast(false),6000);
+      // FIX-74 item 5: Stripe is asked whether the account takes cards; the first time it does, the org's
+      // moment (toast and confetti), and a reconnect, the toast alone. Not live yet: the old toast.
+      const old=()=>{setStripeToast(true);setTimeout(()=>setStripeToast(false),6000);};
+      apiFetch("/connections/moments/claim",{method:"POST",body:JSON.stringify({stripe:true})})
+        .then(r=>(r&&r.moments&&r.moments.length?import("./lib/firstMoment").then(m=>m.showMoments(r.moments)):old()))
+        .catch(old);
     }
     // Returned from a successful platform-subscription checkout (BUILD-24 →
     // this FIX). The org's tier flips via the billing webhook, which may not
