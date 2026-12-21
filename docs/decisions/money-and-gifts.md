@@ -3,6 +3,7 @@
 Read this when you touch gifts, `recordGift`, funds and methods, attribution, campaigns, the finance ledger, soft credits, tributes, matching gifts, deposits, cheques, pledges, giving sources, fees or refunds.
 
 ## Rules
+- **`donor_gift_summary` is a cache of the gifts table, written only by the gift writers (through the gifts triggers, in the gift's own transaction), and the gifts table always wins (SPEED-6, `server/money/giftSummary.js`).**
 - **A gift counts in a total only when it is confirmed, received and not undone (FIX-66, `shared/numbers/countsInTotals.js`).**
   Four parts, one function (`countsInTotals(gift, asOf)`, SQL `COUNTS_ROW` / `PERSON_COUNTS`), and money.js `MONEY`, `GIFT`,
   `LIVE` and `LEDGER_LIVE` are built from it, so every total that reads them reads it: confirmed (a gift saved through

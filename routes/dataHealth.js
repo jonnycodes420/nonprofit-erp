@@ -130,6 +130,8 @@ function refMatch(t, c) {
 // Columns whose names look like a person pointer but are not one.
 const NOT_MOVED = {
   "donor_drift.donor_id": "SCALE-2: a stored Drift answer worked out from the person's gifts; the merge moves the gifts, which makes the gifts trigger forget both people's answers, and the next read works out the kept person's again",
+  "donor_gift_summary.donor_id": "SPEED-6: a cache of the person's gifts, kept by the gifts triggers; the merge moves the gifts, and the triggers add both people up again in the same transaction",
+  "gift_summary_fixes.donor_id": "SPEED-6: the nightly check's record of a summary row it fixed, at the time; history is never rewritten",
   "mail_reply_steps.donor_id": "THREAD-3: a claim that one logged email already opened its reply step; the email (interactions) and the step (threads, tasks) move, and the claim only stops a second step for that email",
   "donors.external_donor_id": "the person's id in the system they came from, a value not a pointer; it is a field the merge screen offers",
   "donors.external_donor_ids": "the person's ids in other systems, values not pointers; the merge unites both lists onto the kept record",

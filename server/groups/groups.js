@@ -562,12 +562,16 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   // its rank rides along as a column joined from two arrays, so the page is
   // still one statement and page two continues page one. Strong, then Some,
   // then Not yet known (anyone not in the arrays), then total given.
+  let roomJson = null;   // SPEED-6: listPage.js chooses the page by it first, then works the columns out for 50 rows
   if (q.sort === "room_to_give" && Array.isArray(opts.roomRanks)) {
-    selectCols += `, COALESCE((SELECT rr.rank FROM unnest(?::text[], ?::int[]) AS rr(id, rank) WHERE rr.id = donors.id), 0) AS room_rank`;
-    selectArgs.push(opts.roomRanks.map(r => r[0]), opts.roomRanks.map(r => r[1]));
+    // SPEED-6: one object of id -> rank, looked up by key, not two arrays scanned for each person (at 30,000 people that
+    // was 30,000 x 30,000 comparisons, over 10 s, and the sort was refused).
+    selectCols += `, COALESCE((?::jsonb ->> donors.id)::int, 0) AS room_rank`;
+    roomJson = JSON.stringify(Object.fromEntries(opts.roomRanks));
+    selectArgs.push(roomJson);
     orderBy = "room_rank DESC, total_giving DESC, id";
   }
-  return { whereSql: where.join(" AND "), params, orderBy, selectCols, selectArgs };
+  return { whereSql: where.join(" AND "), params, orderBy, selectCols, selectArgs, roomJson };
 }
 
 // ── JOURNEYS-4 · EVENT GUESTS, ONE DEFINITION ─────────────────────────────
