@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { useLiveRead } from "../../lib/liveRead";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginBottom: 20 };
 const rowStyle = { display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.bg2, cursor: "pointer" };
@@ -20,16 +21,20 @@ const ROWS = [
 ];
 
 export function BellNotices() {
-  const [s, setS] = useState(null);
+  // Read live: the big-gift size is an org setting, so a change to it (or to her switches from another tab) re-reads.
+  const { data, error } = useLiveRead("settings.bell-prefs", ["org"], () => apiFetch("/me/bell-prefs"));
+  const [mine, setMine] = useState(null);   // what she just switched, shown until the next read lands
   const [saving, setSaving] = useState(null);
   const [err, setErr] = useState("");
-  useEffect(() => { apiFetch("/me/bell-prefs").then(setS).catch(e => setErr(errorMessage(e, "Your notifications could not be read."))); }, []);
+  useEffect(() => { setMine(null); }, [data]);
+  const s = mine || data || null;
+  useEffect(() => { if (error) setErr(errorMessage(error, "Your notifications could not be read.")); }, [error]);
   const flip = async key => {
     const was = s;
     setSaving(key); setErr("");
-    setS({ ...s, kinds: { ...s.kinds, [key]: !s.kinds[key] } });
-    try { setS(await apiFetch("/me/bell-prefs", { method: "PUT", body: JSON.stringify({ [key]: !was.kinds[key] }) })); }
-    catch (e) { setS(was); setErr(errorMessage(e, "That did not save. Try again.")); }
+    setMine({ ...s, kinds: { ...s.kinds, [key]: !s.kinds[key] } });
+    try { setMine(await apiFetch("/me/bell-prefs", { method: "PUT", body: JSON.stringify({ [key]: !was.kinds[key] }) })); }
+    catch (e) { setMine(was); setErr(errorMessage(e, "That did not save. Try again.")); }
     setSaving(null);
   };
   return (

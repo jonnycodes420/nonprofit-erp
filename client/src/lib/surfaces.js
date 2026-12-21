@@ -79,6 +79,7 @@ export const SURFACES = [
   { name: "profile.merged-from", file: "components/profile/MergedFromBanner.jsx", read: "The profile's \"merged from\" line", shows: ["donor_merges"] },
   { name: "reports.your-dashboard", file: "components/reports/YourDashboard.jsx", read: "Your dashboard: every tile's figure", shows: ["gifts", "donors", "pledges"] },
   { name: "settings.erasures", file: "components/settings/ErasedRecords.jsx", read: "Settings, Privacy and Trash: the people erased, the money they gave, and one record per erasure", shows: ["donors", "gifts"] },   // ERASE-3
+  { name: "settings.bell-prefs", file: "components/settings/BellNotices.jsx", read: "Settings, Notifications: which money notices ring her bell, and the big-gift size (the org's); her own switches show as she sets them", shows: ["orgs"] },   // FIX-77
   { name: "settings.issued-receipts", file: "components/settings/IssuedReceipts.jsx", read: "Settings: the receipts issued and voided", shows: ["receipts", "gifts"] },
   { name: "settings.staff-board", file: "components/settings/StaffBoardList.jsx", read: "Settings: the people marked staff or board", shows: ["donors"] },
   { name: "ask.pins", file: "components/AskPanel.jsx", read: "Pinned answers: which are pinned, and each one's number", shows: ["gifts", "donors", "ask_pins"] },
