@@ -24,12 +24,12 @@ export const LOOK_CSS = `
 .lk a.lk-btn,.lk a.lk-pill{color:var(--lk-act-text)}
 .lk button,.lk input,.lk select{font-family:inherit}
 .lk-in{max-width:1200px;margin:0 auto;padding:0 20px}
-.lk-eyebrow{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:var(--lk-acc);overflow-wrap:anywhere}
+.lk-eyebrow{font-size:.75rem;letter-spacing:.02em;font-weight:600;color:var(--lk-acc);overflow-wrap:anywhere}
 /* the mark: the org's logo, or its name as a wordmark in the display serif */
 .lk-mark{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none}
 .lk-mark img{display:block;height:44px;width:auto;max-width:min(300px,62vw);object-fit:contain}
 .lk-word{font-family:var(--lk-serif);font-size:1.2rem;line-height:1.1;color:var(--lk-text);overflow-wrap:anywhere}
-.lk-word small{display:block;font-family:'DM Sans',sans-serif;font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--lk-muted);margin-top:3px}
+.lk-word small{display:block;font-family:'DM Sans',sans-serif;font-size:.7rem;letter-spacing:.02em;font-weight:600;color:var(--lk-muted);margin-top:3px}
 .lk-onphoto .lk-word,.lk-onphoto .lk-word small{color:rgba(255,255,255,.94)}
 .lk-nav{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 20px;position:relative;z-index:3}
 .lk-pill{display:inline-block;background:var(--lk-act);color:var(--lk-act-text);padding:10px 18px;border-radius:10px;font-weight:600;font-size:.9rem;text-decoration:none;white-space:nowrap}
@@ -92,7 +92,7 @@ export const LOOK_CSS = `
 .lk-quote .lk-q{position:relative;z-index:2;max-width:38rem;padding:64px 24px}
 .lk-quote blockquote{margin:0;font-family:var(--lk-serif);font-style:italic;font-size:1.65rem;line-height:1.3;color:white}
 .lk-quote.lk-nophoto blockquote{color:var(--lk-text)}
-.lk-quote .lk-who{margin-top:20px;font-size:.8rem;letter-spacing:.16em;text-transform:uppercase;color:var(--lk-acc)}
+.lk-quote .lk-who{margin-top:20px;font-size:.8rem;letter-spacing:.02em;font-weight:600;color:var(--lk-acc)}
 .lk-foot{padding:40px 0}
 .lk-foot .lk-in{display:flex;flex-direction:column;gap:22px}
 .lk-facts{display:flex;flex-wrap:wrap;gap:20px 40px;font-size:.875rem;color:var(--lk-muted)}
@@ -111,7 +111,7 @@ export const LOOK_CSS = `
 .lk-morning .lk-herophoto{border-radius:28px;min-height:200px}
 .lk-editorial .lk-split{display:grid;grid-template-columns:1fr}
 .lk-editorial .lk-splitphoto{min-height:240px;display:flex;align-items:flex-end}
-.lk-editorial .lk-splitphoto .lk-orgline{position:relative;z-index:2;padding:22px;color:white;font-size:.75rem;letter-spacing:.2em;text-transform:uppercase}
+.lk-editorial .lk-splitphoto .lk-orgline{position:relative;z-index:2;padding:22px;color:white;font-size:.75rem;letter-spacing:.02em;font-weight:600}
 .lk-editorial .lk-splittext{padding:8px 20px 40px}
 .lk-editorial h1{font-size:min(2.6rem,15cqi);line-height:1.02}
 .lk-editorial .lk-rule{height:1px;background:var(--lk-line);margin:24px 0}

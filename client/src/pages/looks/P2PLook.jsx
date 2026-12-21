@@ -97,7 +97,7 @@ export default function P2PLook({ givingPage, org, fundraiser, impactFor, submit
 
   const sections = {
     hero: (
-      <Photo key="hero" value={cover} className="lk-hero" testid="look-hero" width={2000}>
+      <Photo key="hero" value={cover} className="lk-hero" testid="look-hero" width={2000} layer="hero">
         <div className="lk-scrim" />
         <div className="lk-nav"><Mark mark={mark} onPhoto={!!cover} dark={t.dark} /><a className="lk-pill" href="#look-give-form" onClick={toForm}>Give</a></div>
         <div className="lk-herotext">

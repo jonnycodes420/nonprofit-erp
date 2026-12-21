@@ -168,7 +168,10 @@ app.get("/mail-types/:key/preview", requireAuth, wrap(async (req, res) => {
   const s = GOING.sampleFor(t.key, d ? (String(d.name || "").split(/\s+/)[0]) : "");
   const name = await donorFacingOrgName(orgId, o && o.name).catch(() => null) || (o && o.name) || "your organization";
   const header = await brandEmailHeaderHtml(orgId).catch(() => "");
-  res.json({ subject: s.subject.replace(/\{org\}/g, name), html: header + s.html.replace(/\{org\}/g, name), note: "A sample. The real one uses the donor's name and gift." });
+  // DONOR-4 item 3: the ticket's sample shows the photo the real one carries (named, never stored, on a GET).
+  const [pic] = t.key === "event_ticket" ? await require("../server/shared/startPhotos").pickStartPhotos(orgId, orgId, 1, { base: `${req.protocol}://${req.get("host")}` }).catch(() => []) : [];
+  const photo = pic ? `<img data-email-photo="top" src="${String(pic.url).replace(/"/g, "&quot;")}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;border:0;">` : "";
+  res.json({ subject: s.subject.replace(/\{org\}/g, name), html: header + photo + s.html.replace(/\{org\}/g, name), note: "A sample. The real one uses the donor's name and gift." });
 }));
 
 // THE SWITCH. On needs `confirm: true` and who gets it; off is one click.

@@ -87,8 +87,12 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
   // does) is drawn by server/events/lookEventPage.js; one with no look draws
   // below exactly as it always has.
   const draft = editable && e.draft_design && typeof e.draft_design === "object" ? e.draft_design : null;
-  const look = draft && draft.look !== undefined ? draft.look : e.look;
-  if (look && await require("../public/lookHtml").isLook(look)) {
+  // DONOR-4: every event page wears a look. Preview may ask for one (?look=bold, nothing
+  // saved); an event that never chose one, or chose Classic, is drawn in Evening, the one form's look.
+  const LHk = require("../public/lookHtml");
+  const chosen = draft && draft.look !== undefined ? draft.look : e.look;
+  const look = q && typeof q.look === "string" && await LHk.isLook(q.look) ? q.look : await LHk.isLook(chosen) ? chosen : "evening";
+  if (look && await LHk.isLook(look)) {
     const layers = draft && draft.layers !== undefined ? draft.layers : (e.design && e.design.layers) || null;
     return require("./lookEventPage").lookEventHtml(e, q, { editable, look, layers, example },
       { query, orgToday, orgTz, publicAppUrl, EPG, evDayWords, evMoney, evSeatsLeft, NOT_ON_SALE: require("./freeTickets").NOT_ON_SALE });

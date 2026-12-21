@@ -88,7 +88,7 @@ const CSS = `
 .vh{max-width:480px;margin:0 auto;padding:0 18px 36px}
 .vh-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0}
 .vh-top .lk-mark img{height:36px}
-.vh-kicker{font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--lk-muted);text-align:right}
+.vh-kicker{font-size:.8rem;letter-spacing:.02em;font-weight:600;color:var(--lk-muted);text-align:right}
 .vh-hello{border-radius:22px;min-height:190px;display:flex;align-items:flex-end;margin:0 0 22px}
 .vh-hello .vh-words{position:relative;padding:22px;width:100%}
 .vh-hello h1{font-size:2rem;line-height:1.1;color:#fff}

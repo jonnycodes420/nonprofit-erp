@@ -447,6 +447,8 @@ const PROD_READONLY = [
   "integrity3-find-person",
   // INTEGRITY-3: counts, by org, people sent back to the trash on a new row instead of their own; READ ONLY, no --apply.
   "integrity3-trash-rows",
+  // DONOR-4: lists, by org, live pages and events that never chose a look and move onto the one form on Ship; ids and kinds only, one READ ONLY transaction, no --apply.
+  "donor4-pages-that-move",
   // BILL-1: each org's next charge, Steward beside Stripe; a READ ONLY session, Stripe reads only, no --apply.
   "bill1-next-charges",
   // HOTFIX-FEE: counts gifts that carried a covered fee since the Ship; counts and totals only, in a read-only session.

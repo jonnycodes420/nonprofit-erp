@@ -45,7 +45,7 @@ export const LOOK_PAGES_CSS = `
 .lkp-shift{background:var(--lk-surf);border:1px solid var(--lk-line);border-radius:18px;padding:18px;display:grid;grid-template-columns:3.6rem minmax(0,1fr);gap:12px 16px;align-items:center}
 .lkp-shift.lkp-on{border-color:var(--lk-acc)}
 .lkp-day{font-family:var(--lk-serif);font-size:1.5rem;color:var(--lk-text);line-height:1}
-.lkp-day small{display:block;font-family:'DM Sans',sans-serif;font-size:.62rem;letter-spacing:.16em;text-transform:uppercase;color:var(--lk-muted);margin-top:6px}
+.lkp-day small{display:block;font-family:'DM Sans',sans-serif;font-size:.62rem;letter-spacing:.02em;font-weight:600;color:var(--lk-muted);margin-top:6px}
 .lkp-shift h3{font-family:'DM Sans',sans-serif;font-size:1rem;font-weight:700}
 .lkp-shift p{font-size:.88rem;line-height:1.45;color:var(--lk-muted);margin-top:4px}
 .lkp-when{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}

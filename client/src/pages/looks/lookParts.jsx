@@ -46,13 +46,14 @@ export function LookShell({ look, kind, children, onClickCapture }) {
   );
 }
 
-export function Photo({ value, className = "", children, width = 1600, testid, style }) {
+export function Photo({ value, className = "", children, width = 1600, testid, style, layer }) {
+  const top = layer === "hero";   // the hero is the page's largest paint: fetched first, never lazily
   const p = readPicture(value);
   const [broken, setBroken] = useState(false);
   const has = !!p && !broken;
   return (
     <div className={"lk-ph " + className + (has ? "" : " lk-nophoto")} data-testid={testid} data-photo={has ? "yes" : "gradient"} style={style}>
-      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading="lazy" style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
+      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading={top ? "eager" : "lazy"} fetchpriority={top ? "high" : undefined} style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
       {children}
     </div>
   );
