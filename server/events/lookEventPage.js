@@ -106,7 +106,9 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   const times = EPG.timeRangeWords(e.start_time, e.end_time);
   const today = deps.orgToday(await deps.orgTz(e.org_id));   // ORG_TZ_SEAM_OK
   const isOver = EPG.galleryShows({ date: day, endDate: lastDay, today });
-  const mapHref = e.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}` : "";
+  // FIX-69 item 4: the address, or "Address coming"; never a bare name with a map of nowhere.
+  const ES = await import("../../shared/eventShape.js");
+  const venue = ES.venueOf(e.location);
   const money = c => evMoney(c / 100);
 
   // ── THE SECTIONS ─────────────────────────────────────────────────────
@@ -118,18 +120,26 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
     ${LH.headlineHtml(kit, e.name, { attrs: editable ? ` data-st-edit="name"` : "" })}</div>`;
   sec.when = `<div class="ev-sec ev-when" data-layer="when" data-testid="event-when">
     <div><span class="lk-label">When</span><b>${esc(dateWords)}${times ? `, ${esc(times)}` : ""}</b>${isOver ? "" : `<br><a href="${slugPath}/calendar.ics" data-testid="event-ics">Add to my calendar</a>`}</div>
-    ${e.location ? `<div><span class="lk-label">Where</span><b>${esc(e.location)}</b><br><a href="${esc(mapHref)}" target="_blank" rel="noopener">Map and directions</a></div>` : ""}</div>`;
+    <div data-testid="event-where"><span class="lk-label">Where</span>${venue.address
+      ? `<b>${esc(venue.address)}</b><br><a href="${esc(venue.map)}" target="_blank" rel="noopener">Map and directions</a>`
+      : `${venue.name ? `<b>${esc(venue.name)}</b><br>` : ""}<span data-testid="event-address-coming">${esc(ES.ADDRESS_COMING)}</span>`}</div></div>`;
   sec.about = e.description || editable
     ? `<div class="ev-sec" data-layer="about"><p class="ev-about"${editable ? ` data-st-edit="description" data-st-multi="1"` : ""}>${esc(e.description || "")}</p></div>` : "";
 
   const ticketsLevels = levels.filter(l => l.kind === "ticket" || l.kind === "sponsor");
   const seats = new Map();
   for (const l of ticketsLevels) seats.set(l.id, await evSeatsLeft(l));
+  // FIX-69 item 4: the event's own limit counts too, so "How many" never offers a place it hasn't got.
+  const CAP = require("./capacity");
+  const evSeats = CAP.seats(e.capacity, e.capacity == null ? 0 : await CAP.placesTaken(query, e.org_id, e.id));
+  const eventLeft = evSeats ? evSeats.left : null;
+  // A ticket's places left: its own or the event's, whichever is fewer (null: no limit at all).
+  const leftOf = l => { const own = seats.get(l.id); return own == null && eventLeft == null ? null : Math.min(...[own, eventLeft].filter(n => n != null)); };
   const rowsHtml = [];
   let buyable = 0;
   for (const l of ticketsLevels) {
     const f = facts.get(l.id);
-    const left = seats.get(l.id);
+    const left = leftOf(l);
     const soldOut = left === 0;
     const free = f.priceCents === 0 && l.kind === "ticket";
     const notOnSale = !free && !canTakeACard;
@@ -148,7 +158,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
     else if (soldOut) buy = `<span class="ev-pill-shut">Sold out</span>`;
     else {
       buyable++;
-      const max = Math.min(50, left == null ? 50 : left);
+      const max = ES.placesOffered(left, null);
       buy = `<span class="ev-price">${free ? "Free" : esc(money(f.priceCents))}</span>
         <span class="ev-step"><button type="button" data-step="-1" aria-label="One fewer ${esc(l.name)}">−</button><input type="number" name="q_${esc(l.id)}" min="0" max="${max}" value="0" inputmode="numeric" aria-label="How many ${esc(l.name)}"${editable ? " readonly" : ""}><button type="button" data-step="1" aria-label="One more ${esc(l.name)}">+</button></span>`;
     }
@@ -158,7 +168,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
       <div class="ev-buy">${buy}</div></div>`);
   }
   // A sold-out row's waiting list is its own small form, after the ticket form (forms never nest).
-  const soldOutLevels = ticketsLevels.filter(l => seats.get(l.id) === 0 && (facts.get(l.id).priceCents === 0 || canTakeACard));
+  const soldOutLevels = ticketsLevels.filter(l => leftOf(l) === 0 && (facts.get(l.id).priceCents === 0 || canTakeACard));
   const waitHtml = soldOutLevels.map(l => `<details class="ev-wait" style="margin-top:14px"><summary>Join the waiting list for ${esc(l.name)}</summary>
     <form method="post" action="${slugPath}/waitlist"><input type="hidden" name="levelId" value="${esc(l.id)}"><input class="lk-hp" name="website" tabindex="-1" autocomplete="off">
     <p class="lk-small">Leave your name and ${esc(kit.mark.name || "the organization")} will be in touch if a place comes free. Nothing is charged.</p>

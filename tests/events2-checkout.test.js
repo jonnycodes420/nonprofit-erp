@@ -189,6 +189,19 @@ async function events4FreeNoStripe() {
   ok("§EVENTS-4 the public page opens with a free ticket and no payments", pageRes.status === 200 && !/Opens soon|Not open yet|isn('|&#39;)t published yet/.test(html), pageRes.status);
   ok("§EVENTS-4 the paid ticket alone says it goes on sale once payments are connected",
     (html.match(/Tickets go on sale once payments are connected\./g) || []).length === 1 && /Supper seat/.test(html), html.length);
+  // FIX-69 item 4: "How many" offers every number up to the event's own limit, and a place with no
+  // address says "Address coming" (never "Hall" alone with a map of nowhere). RED on main: the stepper's
+  // max was the ticket's 5 whatever the event held, and "Hall" printed with Map and directions.
+  await q(`UPDATE events SET capacity=3, location='Hall' WHERE id=$1`, [E4]);
+  const capHtml = await (await fetch(`${BASE}/e/${SLUG4}`)).text();
+  const seatRow = capHtml.split('data-level-kind="ticket"').find(x => /Supper seat/.test(x)) || "";
+  ok("§FIX-69 an event with 3 places left offers 1 to 3 of a ticket that has 5", /name="q_[^"]+" min="0" max="3"/.test(seatRow), (seatRow.match(/max="\d+"/) || [])[0]);
+  ok("§FIX-69 a place with no address says Address coming, with no map",
+    /data-testid="event-address-coming">Address coming</.test(capHtml) && !/Map and directions/.test(capHtml.split('data-testid="event-where"')[1] || ""), (capHtml.match(/data-testid="event-where"[\s\S]{0,200}/) || [])[0]);
+  await q(`UPDATE events SET capacity=NULL, location='12 Pier Road, Salem, MA' WHERE id=$1`, [E4]);
+  const addrHtml = await (await fetch(`${BASE}/e/${SLUG4}`)).text();
+  ok("§FIX-69 an address prints in full with its map link, and the ticket's own 5 is the limit again",
+    /<b>12 Pier Road, Salem, MA<\/b><br><a href="https:\/\/www\.google\.com\/maps/.test(addrHtml) && /name="q_[^"]+" min="0" max="5"/.test(addrHtml.split('data-level-kind="ticket"').find(x => /Supper seat/.test(x)) || ""), addrHtml.length);
   const reg = await fetch(`${BASE}/e/${SLUG4}/register`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ levelId: free.body?.id, name: "Ida Free", email: "ida.free@example.test", quantity: "2" }).toString() });
   const regHtml = await reg.text();
