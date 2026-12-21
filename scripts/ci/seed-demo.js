@@ -1250,31 +1250,7 @@ async function main() {
     [entered(4,  2),    4, 3,    "Talked at the spring showcase instead of a separate visit."],
     [entered(null, 0),  null, 5, "He said to skip the check-in and just make the ask."],
   ];
-  // FIX-74 item 3: one line per step per person (DONE_NOTES[step][person]), so no two
-  // people in the journey share a call, a card or a visit word for word.
-  const DONE_NOTES = [
-    ["Caught her at home. Genuinely surprised anyone called.", "Reached him on the second try. Said the gift was in memory of his mother.",
-     "Short call between her meetings. Glad to hear the money went to the studio.", "Talked with both of them on speaker. They want to come see a class.",
-     "Left a message, and she called back the same evening to say thanks for thanking her."],
-    ["Card posted with a photo from the showcase.", "Card went out with a drawing from the Saturday art class.",
-     "Mailed a card signed by three of the teen media lab students.", "Card posted with the group photo from the paddling program.",
-     "Sent a card with a note from the youth choir director."],
-    ["Sent the spring report with the scholarship pages marked.", "Sent the spring report with the robotics club page folded down.",
-     "Emailed the spring report and pointed to the homework club numbers.", "Sent the spring report with a sticky note on the mentoring page.",
-     "Sent the spring report and a short note about the poetry circle."],
-    ["Came by the studio on a Thursday afternoon.", "Visited the teen media lab and watched the students edit a short film.",
-     "Sat in on the youth choir rehearsal for half an hour.", "Toured the homework club and met two of the tutors.",
-     "Stopped by the boathouse during a paddling session."],
-    ["Invited to the fall open studio; said yes.", "Invited to the winter showcase; bringing a friend.",
-     "Invited to the robotics club demo night; will try to make it.", "Invited to the poetry circle reading; said yes right away.",
-     "Invited to the photography club exhibit; asked if parking is free."],
-    ["Quick call, nothing asked for.", "Five-minute call to say how the term went. No ask.",
-     "Called to share a student's college letter. Nothing asked for.", "Checked in by phone after the holidays. Just listened.",
-     "Quick hello by phone; she wanted to hear about the summer plans."],
-    ["Asked for $2,500 toward the summer intensive.", "Asked for $2,000 toward a robotics club kit.",
-     "Asked for $3,000 to cover two scholarships in the after-school studio.", "Asked for $1,500 toward a new canoe for the paddling program.",
-     "Asked for $2,500 toward the teen media lab's cameras."],
-  ];
+  const { DONE_NOTES } = require("../seed/fix74-own-words");   // FIX-74 item 3: DONE_NOTES[step][person], no two people share a line
   const SKIP_REASONS = [null, null, null, "Already done another way", null, "They asked us not to", null];
 
   // Single-gift donors — genuine first-time givers, so a FIRST-GIFT journey
@@ -2215,20 +2191,7 @@ async function main() {
   // shows VISITS 0 / MOVES 0 on a file with a decade of giving.
   const fy = orgTime.orgFiscalYearStart({ timezone: TZ });
   let ic = 0;
-  // FIX-74 item 3: each of the eleven has their own last word (it was one of two lines, six times over).
-  const DRIFT_WORDS = [
-    "Left a voicemail about the spring showcase. Mentioned their old seats are saved.",
-    "Coffee near the harbor. Talked about the studio program and their grandson's paintings.",
-    "Left a voicemail asking if they would like the scholarship report by mail this year.",
-    "Lunch downtown. Talked about the paddling program and their summers on the water.",
-    "Left a voicemail thanking them for years of December gifts. No call back yet.",
-    "Coffee at the bakery near the studio. Asked about the robotics club's competition.",
-    "Called to invite them to the teen media lab screening. Said they would think about it.",
-    "Met at the library annex. Talked about the homework club and their late husband's tutoring.",
-    "Left a voicemail about the youth choir concert. Their niece used to sing in it.",
-    "Coffee after church. Talked about the college-prep workshop and their own first-generation story.",
-    "Called about the summer intensive. They were travelling and asked us to try again in the fall.",
-  ];
+  const { DRIFT_WORDS } = require("../seed/fix74-own-words");   // FIX-74 item 3: each of the eleven has their own last word
   for (const [i, did] of driftedIds.entries()) {
     await q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name)
              VALUES ($1,$2,$3,$4,$5,$6,'u_b72demo','Dana Reyes')`,
