@@ -87,7 +87,8 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // ternary from the code's own strings and its values go in a list beside it,
   // so nothing typed into the box is ever part of the SQL text.
   const dayMode = day ? (day.iso ? "iso" : "md") : null;
-  const words = !amt && !day ? "yes" : null;
+  const rcNo = read.ref && read.ref.receipt ? read.ref.receipt : null;   // FIX-77 item 5: a receipt's number is not words
+  const words = !amt && !day && !rcNo ? "yes" : null;
   // A day, on a YYYY-MM-DD text column: that exact day, or with no year that
   // month and day in any year. OR of the conditions that apply; FALSE when none do.
   const dayText = col => dayMode === "iso" ? `${col} = ?` : dayMode === "md" ? `SUBSTRING(${col} FROM 6 FOR 5) = ?` : null;
@@ -199,19 +200,17 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     // names the gift it was issued for. Read from this org's receipts only, like every kind here.
     const ref = read.ref || {};
     const wText = orOf([amtIs("g.amount"), dayText("g.date"), checkNo ? "g.check_number = ?" : null,
-      checkNo ? "EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND rc.receipt_number::text = ?)" : null,
+      checkNo || rcNo ? `EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND UPPER(rc.receipt_number::text) = ?)` : null,
       ref.gift ? "UPPER(LEFT(regexp_replace(g.id, '^g_', ''), 8)) = ?" : null,
       ref.stripe ? "g.stripe_payment_id = ?" : null,
-      ref.receipt ? "EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND UPPER(rc.receipt_number) = ?)" : null,
       words ? `g.check_number ILIKE ? ${E}` : null, words ? `d.name ILIKE ? ${E}` : null]);
-    const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, amt.digits] : []), ...(ref.gift ? [ref.gift] : []),
-      ...(ref.stripe ? [ref.stripe] : []), ...(ref.receipt ? [ref.receipt] : []), ...(words ? [p, nameP] : [])] };
-    const rcCol = ref.receipt ? `, (SELECT rc.receipt_number FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND UPPER(rc.receipt_number) = ? LIMIT 1) AS receipt_number` : "";
-    T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name${rcCol}
+    const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, amt.digits] : rcNo ? [rcNo] : []), ...(ref.gift ? [ref.gift] : []),
+      ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, nameP] : [])] };
+    T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
         WHERE g.org_id = ? AND ${wText}
         ORDER BY ${amtFirst("g.amount")}g.date DESC NULLS LAST, g.created_at DESC, g.id LIMIT ${L}`;
-    A.gifts = [...(ref.receipt ? [ref.receipt] : []), orgId, ...w.args, ...amtExact];
+    A.gifts = [orgId, ...w.args, ...amtExact];
   }
   // Monthly plans: by amount or by who gives.
   {
@@ -293,7 +292,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   }
 
   // The words-only kinds have nothing to say about an amount or a day.
-  if (amt?.explicit || day) {
+  if (amt?.explicit || day || rcNo) {
     for (const k of ["households", "campaigns", "pages", "p2p", "grants", "auctions", "levels", "tasks",
       "reports", "dashboards", "boardFiles", "files", "grantFiles", "journeys"]) { delete T[k]; delete A[k]; }
   }
@@ -383,7 +382,8 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const f of r.grantFiles) results.push({ kind: "grantDocument", id: f.id, title: f.file_name, grantId: f.grant_id, funder: f.funder || "" });
   for (const g of r.gifts) results.push({ kind: "gift", id: g.id, title: g.donor_name, amount: Number(g.amount) || 0, date: day10(g.date),
     // SWEEP-2: "Needs you" is recordGift's word for no method given; a search result says nothing then
-    checkNumber: g.check_number || "", receiptNumber: g.receipt_number || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
+    // FIX-77: a gift found by its receipt's number carries that number, which is the one typed
+    checkNumber: g.check_number || "", receiptNumber: rcNo || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
   for (const s of r.plans) results.push({ kind: "plan", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
     interval: s.interval || "month", status: s.status || null, donorId: s.donor_id });
   for (const s of r.pledges) results.push({ kind: "pledge", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
