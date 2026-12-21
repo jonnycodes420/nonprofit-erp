@@ -346,6 +346,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   donor marketing carries both.** An all-zero digest shows a nudge or is suppressed, period still reserved. (BUILD-35, BUILD-36)
 - **One email per person per event: `notifyUserOnce` keys on (org, event_key, recipient) without channel;
   an opted-out pref reserves nothing.** (BUILD-36)
+- **The bell rings for money, and sends nothing (FIX-77).** A gift of the org's Calls to make size or more (not from a
+  file, not an old history read), a refund, a declined monthly card, an import finished and an import undone are each a
+  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). The lines
+  are read off their own rows each time, never stored, so an undone or erased row leaves the bell with it. Each person turns
+  each kind off in Settings > Notifications (`users.bell_prefs`, a kind not named is on). A big import keeps its FIX-71
+  job line and gets no second one. Someone who sees only their own people sees only their people's money and no imports.
 - **Pass every org or person name entering mail through `displayNameCase`; donor mail names the org via
   `donorFacingOrgName`.** (BUILD-35, BUILD-58)
 - **Build every emailed link from `publicAppUrl()`; server.js never reads `FRONTEND_URL` or a request host.**

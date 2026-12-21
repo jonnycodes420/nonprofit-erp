@@ -7,6 +7,7 @@
 //   bellLines(query, orgId)            one line for each that ended this week
 //   runningNow(query, orgId)           "import", "undo" or null, of any size
 //   fileNames(query, orgId, ids)       Map: an import's id -> its file's name
+//   noticeLines(query, orgId, opts)    FIX-77: every import that ended, and every undo, lately (server/core/bell.js)
 "use strict";
 let answers = null;
 const register = a => { answers = a; };
@@ -19,4 +20,4 @@ const starter = async (query, orgId, userId) => {
   return { org, user };
 };
 
-module.exports = { register, bigJobs: ask("bigJobs"), bellLines: ask("bellLines"), runningNow: ask("runningNow"), fileNames: ask("fileNames"), queued, starter };
+module.exports = { register, bigJobs: ask("bigJobs"), bellLines: ask("bellLines"), runningNow: ask("runningNow"), fileNames: ask("fileNames"), noticeLines: ask("noticeLines"), queued, starter };

@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1988 routes · 311 screens · 0 Two sources rows
+1990 routes · 312 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -255,7 +255,7 @@ None.
 | `POST /atlas/actions/:id/separate` | `server/atlas/giftConfirm.js` | the handler itself |
 | `POST /atlas/actions/:id/undo` | `routes/atlas.js` | the handler itself |
 | `POST /atlas/actions/:id/yes` | `routes/atlas.js` | `server/atlas/cardToken.js`<br>`server/atlas/giftConfirm.js` readConfirm(), sheet()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js` |
-| `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/erasedQuestions.js` dropErasedLines()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/auth/portfolio.js` isScoped()<br>`server/core/bigJobs.js` bellLines()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/defaultFund.js`, `shared/numbers/giftPerson.js` |
+| `GET /atlas/activity` | `routes/atlas.js` | `server/atlas/bellUndo.js` withUndo()<br>`server/atlas/erasedQuestions.js` dropErasedLines()<br>`server/atlas/giftConfirm.js` foldLines()<br>`server/atlas/waiting.js` openQuestions()<br>`server/auth/portfolio.js` isScoped()<br>`server/core/bell.js` bellNotices()<br>`server/core/bigJobs.js` bellLines()<br>`server/mail/emailTogether.js` openMentions()<br>→ `shared/numbers/amount.js`, `shared/numbers/bellMoney.js`, `shared/numbers/defaultFund.js`, `shared/numbers/giftPerson.js`, `shared/numbers/orgTime.js` |
 | `GET /atlas/agent/budget` | `server/atlas/agent/settingsRoutes.js` | `server/org/aiBudget.js` budget() |
 | `POST /atlas/agent/setting` | `server/atlas/agent/settingsRoutes.js` | `server/org/atlasAgent.js` agentSetting(), setAgent() |
 | `GET /atlas/agent/terms` | `server/atlas/agent/settingsRoutes.js` | `server/org/atlasAgent.js` agentSetting() |
@@ -1614,6 +1614,8 @@ None.
 | `POST /gmail/sync` | `server/org/integrations.js` | the handler itself |
 | `GET /gmail/thread/:donorId` | `server/org/integrations.js` | `server/mail/sealedMail.js` openInteractions() |
 | `GET /me` | `server/org/me.js` | `server/auth/portfolio.js` isScoped()<br>`server/wealth/access.js` maySee()<br>`server/wealth/prospect.js` canSee()<br>→ `shared/numbers/amount.js`, `shared/numbers/giftCount.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/served.js` |
+| `GET /me/bell-prefs` | `server/org/me.js` | `server/core/bell.js` bellSettings()<br>→ `shared/numbers/bellMoney.js`, `shared/numbers/orgTime.js` |
+| `PUT /me/bell-prefs` | `server/org/me.js` | `server/core/bell.js` saveBellSettings()<br>→ `shared/numbers/bellMoney.js`, `shared/numbers/orgTime.js` |
 | `DELETE /me/home-layout` | `server/org/me.js` | the handler itself |
 | `GET /me/home-layout` | `server/org/me.js` | the handler itself |
 | `PUT /me/home-layout` | `server/org/me.js` | the handler itself |
@@ -2627,6 +2629,7 @@ None.
 | `client/src/components/settings/AddPhotos.jsx` | `DELETE /donors/:id/photo`, `GET /people/:id`, `GET /people/photos`, `POST /donors/:id/photo`, `POST /photos/bulk` |
 | `client/src/components/settings/AuditLog.jsx` | `GET /audit/log` |
 | `client/src/components/settings/BccAddressCard.jsx` | `GET /settings/inbound-email` |
+| `client/src/components/settings/BellNotices.jsx` | `GET /me/bell-prefs`, `PUT /me/bell-prefs` |
 | `client/src/components/settings/BillingMore.jsx` | `GET /billing/invoices` |
 | `client/src/components/settings/BoardPackRecipientsCard.jsx` | `GET /org`, `PATCH /orgs/:id` |
 | `client/src/components/settings/BrandingManager.jsx` | `GET /org`, `PATCH /orgs/:id`, `PUT /orgs/branding` |

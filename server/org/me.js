@@ -257,6 +257,15 @@ app.put("/me/notification-prefs", requireAuth, wrap(async (req, res) => {
   res.json({ notifications: mapNotifyPrefs(rows[0]), ...(weeklyTurnedOff ? { weeklyTurnedOff: true } : {}) });
 }));
 
+// FIX-77 item 4 · WHAT RINGS MY BELL. Each person's own switches for the money notices (server/core/bell.js). In the app
+// only: nothing here sends an email.
+app.get("/me/bell-prefs", requireAuth, wrap(async (req, res) => res.json(await require("../core/bell").bellSettings(query, req.user))));
+app.put("/me/bell-prefs", requireAuth, wrap(async (req, res) => {
+  const out = await require("../core/bell").saveBellSettings(query, req.user, req.body);
+  if (!out) return res.status(400).json({ error: "Say which notices to turn on or off." });
+  res.json(out);
+}));
+
 // ── FIX-57 · MY PROFILE: A SIGNATURE FOR EACH PERSON ──────────────────────
 // The name she signs with, title, phone, an optional photo from the org's
 // media library, and the block (blank: those lines). What is drafted for her

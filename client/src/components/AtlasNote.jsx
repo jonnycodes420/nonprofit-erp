@@ -128,6 +128,7 @@ export function AtlasBell({ onNavigate }) {
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
   useStewardTold(() => load());
   useChanged(["draft"], c => { if (c.source !== "worker") load(); });   // COMMS-1: the count drops at once
+  useChanged(["gift", "import"], () => load());   // FIX-77 item 4: a gift, a refund or an import rings it without waiting a minute
   // ATLAS-5 (W-1108-Atlas-08): the panel closes with Escape, its ×, and a click
   // anywhere outside it (the header included), and focus goes back to the bell.
   const close = () => { setOpen(false); setTimeout(() => { if (bellRef.current) bellRef.current.focus(); }, 0); };
@@ -147,7 +148,7 @@ export function AtlasBell({ onNavigate }) {
   const n = data.waiting || 0;
   return (
     <div style={{ position: "relative" }}>
-      <button ref={bellRef} type="button" data-testid="atlas-bell" aria-label={n ? `${name}: ${n} waiting for you` : `What ${name} did`} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}
+      <button ref={bellRef} type="button" data-testid="atlas-bell" aria-label={n ? `${name}: ${n} waiting for you` : `What ${name} did`} aria-expanded={open} onClick={() => { if (open) close(); else { setOpen(true); load(); } }}
         style={{ position: "relative", background: "none", border: "none", cursor: "pointer", padding: 6, color: T.inkInverse, display: "inline-flex" }}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
