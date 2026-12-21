@@ -130,6 +130,7 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
     const el=h==="gifts"?null:document.getElementById(h);
     if(!el){
       const way=`${anchorAsked}|${h}|${wantTab}`;   // SIGNALS-1: led there once; after that the tab is hers to change
+      if(dpTab===wantTab&&led.current===null){led.current=way;return undefined;}   // FIX-74: opened on it already (tabOfAnchor)
       if(dpTab!==wantTab&&led.current!==way&&(dpTab==="activity"||part||anchorAsked)){led.current=way;setDpTab(wantTab);}
       return undefined;
     }

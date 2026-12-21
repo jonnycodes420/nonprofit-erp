@@ -319,7 +319,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const [picked, setPicked] = useState(false);
   // FIX-74 item 1: with nothing asked for, which report opens depends on the saved list, so Reports
   // waits for it rather than drawing Giving summary for a moment and then jumping to Your dashboard.
-  const startWaiting = !askedFor && !picked && !list;
+  const startWaiting = !askedFor && !picked && (!list || (!(list.saved || []).length && active === DEFAULT_REPORT));   // …and until the move to Your dashboard below has landed
   // FIX-13 Part 6 — the open report is in the URL (/app/reports?report=lybunt),
   // so a report opens, reloads and shares as itself.
   const routerNavigate = useNavigate();

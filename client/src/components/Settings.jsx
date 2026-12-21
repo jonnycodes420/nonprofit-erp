@@ -93,12 +93,16 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   // FIX-14 Part 5: the section on screen is in the address bar, replaced
   // (a section switch is not a step Back should undo). A URL that already
   // names this section keeps its #focus card.
+  // FIX-74 item 1: a click on a section is a step, so Back and Forward move between sections; only the
+  // address the screen opened on is replaced (an alias or a missing section becomes the one on screen).
   const goUrl=useUrlWriter();
+  const urlFirst=useRef(true);
   useEffect(()=>{
+    const first=urlFirst.current; urlFirst.current=false;
     if(!/^\/app\/settings\/?$/.test(window.location.pathname))return;
     const at=new URLSearchParams(window.location.search).get("section");
     if(at===section||(!at&&section==="org"))return;
-    goUrl(tabHref("settings",{section}),true);
+    goUrl(tabHref("settings",{section}),first);
   },[section]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const [team,setTeam]=useState([]);

@@ -196,18 +196,20 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   const openCampaign = id => { goUrl(campaignHref(id)); goto("campaigns"); };
   const closeCampaign = () => goUrl(tabHref("fundraising", { frSection: "campaigns" }));
 
-  // FIX-14 Part 5: the part on screen is in the address bar. A switch
-  // replaces the entry (it is not a step Back should undo); a record opened
+  // FIX-14 Part 5: the part on screen is in the address bar; a record opened
   // inside the part pushes its own URL, which this leaves alone.
   // FIX-74 item 1: an address that names Major gifts draws nothing until access is known, rather than
   // Overview for one frame (and rewriting the address to it) before jumping.
   const mgWaiting = !!FR_SECTIONS.waiting && section === "majorgifts";
+  // FIX-74 item 1: a click on a section is a step Back undoes; only the address it opened on is replaced.
+  const urlFirst = useRef(true);
   useEffect(() => {
     if (mgWaiting) return;
+    const first = urlFirst.current; urlFirst.current = false;
     if (!/^\/app\/fundraising\/?$/.test(window.location.pathname)) return;
     const fr = new URLSearchParams(window.location.search).get("fr");
     if (fr === subtab || (!fr && subtab === "overview")) return;
-    goUrl(tabHref("fundraising", { frSection: subtab }), true);
+    goUrl(tabHref("fundraising", { frSection: subtab }), first);
   }, [subtab, mgWaiting]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // CAPTURE-1: how many cards wait in To confirm, refreshed whenever a card
