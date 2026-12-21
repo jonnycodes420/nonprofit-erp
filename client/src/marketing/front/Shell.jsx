@@ -34,10 +34,6 @@ export const useShell = () => useContext(ShellCtx);
 
 export const Wordmark = ({ className = "", ...rest }) => <span className={"sf mark " + className} {...rest}>Steward</span>;
 
-// When the cover lifts (performance.now() time), so Home's opening circle shoots in after it, not under it.
-let openAt = 0;
-export const opensAt = () => openAt;
-
 function Nav({ front, solidAt }) {
   const { pathname } = useLocation();
   const [solid, setSolid] = useState(!front);
@@ -154,7 +150,6 @@ function useFade(navigate, pathname) {
     if (!cover) return undefined;
     // Covered on arrival only mid page change: clear after FADE_OUT_MS.
     const wait = FADE_OUT_MS;
-    openAt = performance.now() + wait;
     const t = window.setTimeout(() => { midFade = false; busy.current = false; setCover(false); }, wait);
     return () => window.clearTimeout(t);
     // Only on arrival at a page: a cover started by a click here is cleared by the next page.
@@ -208,13 +203,9 @@ export default function FrontShell({ page, front, children }) {
   const { cover, onClickCapture } = useFade(navigate, pathname);
   const magnet = useMagnet();
   useMotion(pathname);
-  // Home's nav stays clear until the opening circle has opened (or, once it has played this
-  // session, like any page); an inner page's until its hero is mostly behind you.
-  const solidAt = useCallback(() => {
-    const H = window.innerHeight;
-    const hero = document.querySelector(".fd .hero");
-    return pathname === "/" && hero && !hero.classList.contains("open") ? hero.offsetHeight - H * 1.1 : 40;
-  }, [pathname]);
+  // The nav stays clear over a page's photo until you scroll (LANDING-7: Home's hero is one
+  // still photo now, so Home is like every page).
+  const solidAt = useCallback(() => 40, []);
   return <ShellCtx.Provider value={{ front }}>
     <div className="fd-root" data-marketing={page} onClickCapture={onClickCapture} {...magnet}>
       <Nav front={front} solidAt={solidAt} />

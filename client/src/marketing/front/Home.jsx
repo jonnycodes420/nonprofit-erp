@@ -1,99 +1,77 @@
 // LANDING-6 item 2 · HOME (/). Word for word from the approved prototype.
 //
-// The opening circle: a circle of photos shoots in and cycles through them fast. Each photo is
-// drawn whole inside the circle and centred on it (scaled about the circle's centre, never a slice
-// of a full-screen photo). On scroll the circle grows to fill the screen and the cycling slows;
-// the headline's last word rotates, and the subline and buttons fade in as the circle opens.
-// It plays once per page load. Once it has opened, or the visitor has left Home, Home opens on
-// the full photo with the headline and buttons showing, until the page is reloaded.
+// LANDING-7 (sunrise) · the hero is one still photo, chosen at random from the hero set once per
+// page load, before the first render (a refresh may show another; it never changes while the page
+// is open). The prerender draws no photo: its first frame is the ink the sunrise starts from, and
+// only the photo the browser picks is ever requested. On the first Home of a page load it opens
+// like a sunrise (front.css, about 4.5 s, CSS only): black, through deep amber into gold, then the
+// photo; the headline, subline, buttons and nav rise in after it. prefers-reduced-motion shows the
+// finished screen at once. The headline's last word turns in gold, on the same line, its box
+// easing to the new word's width while the word fades out and in (the mockup's code).
 // Then the scroll-lit line, "You can't steward what you can't see.", In their words, the
 // thousand hats and three doors into How we help. No prices (Jonathan's rule).
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Pic } from "./pics";
 import Voices from "./Voices";
-import { BOOK_HREF, reduce, opensAt } from "./Shell";
+import { BOOK_HREF, reduce } from "./Shell";
 
-const CIRCLE = ["paint", "sort", "service", "signin", "swing", "first"];
+// The hero set (the photos the opening circle cycled through before LANDING-7), each with its words.
+const HERO = {
+  paint: "Volunteers painting a wall",
+  sort: "Hands sorting donations",
+  service: "A Sunday gathering",
+  signin: "A volunteer with a sign-in sheet",
+  swing: "A child on a swing",
+  first: "A child painting",
+};
 const WORDS = ["relationships", "resources", "time"];
 const FILL = "Generosity is a #relationship. Most tools treat it like a transaction.";
-// Once per page load (WORDMASK-1): a refresh plays it again; clicking around inside the site does not.
-let openedThisLoad = false;
-const wasOpened = () => openedThisLoad;
-const markOpened = () => { openedThisLoad = true; };
-const ease = t => 1 - Math.pow(1 - t, 3);
-const back = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+// One pick and one sunrise per page load: clicking around inside the site keeps both.
+let pick = null, rose = false;
+const heroPick = () => {
+  if (typeof window === "undefined") return null;   // the prerender: no photo, the sunrise's ink
+  if (!pick) { const keys = Object.keys(HERO); pick = keys[Math.floor(Math.random() * keys.length)]; }
+  return pick;
+};
 
-function Opening() {
-  const hero = useRef(null), pin = useRef(null), stage = useRef(null);
+// The turning word: the mockup's timing. Out (fade, blur), the box eases to the next word's width,
+// then the next word fades in.
+function useTurningWord(rot, meas) {
   const [wi, setWi] = useState(0), [out, setOut] = useState(false);
-  const [opened] = useState(wasOpened);
-
   useEffect(() => {
-    if (reduce()) return undefined;
-    let t2 = 0;
-    const t = setInterval(() => { setOut(true); t2 = setTimeout(() => { setWi(i => (i + 1) % WORDS.length); setOut(false); }, 450); }, 2600);
-    return () => { clearInterval(t); clearTimeout(t2); };
-  }, []);
+    const wd = t => { meas.current.textContent = t; return meas.current.getBoundingClientRect().width; };
+    const fit = i => { if (rot.current) rot.current.style.width = wd(WORDS[i]) + "px"; };
+    let i = 0;
+    fit(0);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fit(i));
+    const onResize = () => fit(i);
+    window.addEventListener("resize", onResize);
+    const timers = [];
+    const t = reduce() ? 0 : setInterval(() => {
+      i = (i + 1) % WORDS.length;
+      setOut(true);
+      timers.push(setTimeout(() => fit(i), 250));
+      timers.push(setTimeout(() => { setWi(i); setOut(false); }, 700));
+    }, 3200);
+    return () => { clearInterval(t); timers.forEach(clearTimeout); window.removeEventListener("resize", onResize); };
+  }, [rot, meas]);
+  return [wi, out];
+}
 
-  useEffect(() => {
-    const still = reduce();
-    const born = performance.now();
-    const imgs = [...stage.current.querySelectorAll("img")];
-    let start = null, cur = 0, last = 0, prog = 0, raf = 0;
-    const onScroll = () => {
-      const H = window.innerHeight;
-      prog = opened ? 1 : still ? 0 : Math.min(1, Math.max(0, window.scrollY / Math.max(1, hero.current.offsetHeight - H * 1.2)));
-      if (prog > 0.97) markOpened();
-    };
-    const frame = now => {
-      // Under the first-visit moment or a page change's cover, the circle waits to shoot in.
-      if (!opened && now < opensAt()) { start = null; stage.current.style.clipPath = "circle(0px at 50% 33%)"; raf = requestAnimationFrame(frame); return; }
-      if (start === null) start = now;
-      const W = window.innerWidth, H = window.innerHeight, m = Math.min(W, H);
-      const intro = still || opened ? 1 : Math.min(1, (now - start) / 1100);
-      const rest = 0.13 * m, full = Math.hypot(W, H) * 0.62;
-      // Reduced motion: no shooting in, no cycling, no growing. The circle is simply open.
-      const e = still ? 1 : ease(prog);
-      const r = intro < 1 ? rest * back(intro) : rest + (full - rest) * e;
-      const oy = 33 + 17 * e;
-      stage.current.style.clipPath = `circle(${Math.max(0, r).toFixed(1)}px at 50% ${oy.toFixed(2)}%)`;
-      if (!still && now - last > 380 + prog * 2600) { imgs[cur].classList.remove("on"); cur = (cur + 1) % imgs.length; imgs[cur].classList.add("on"); last = now; }
-      // Each photo is scaled about its own centre so the whole picture sits inside the circle, and
-      // moved so that centre is the circle's centre. It grows with the circle until it fills the screen.
-      const s0 = Math.min(1, (rest * 2.15) / m);
-      const sc = Math.min(1, Math.max(s0 + (1 - s0) * e, (r * 2.15) / m));
-      const dy = ((oy - 50) / 100) * H;
-      const tf = `translateY(${dy.toFixed(1)}px) scale(${sc.toFixed(4)})`;
-      for (const im of imgs) im.style.transform = tf;
-      stage.current.style.setProperty("--shade", e.toFixed(3));
-      pin.current.style.setProperty("--sub", (still ? 1 : Math.max(0, (prog - 0.55) / 0.35)).toFixed(3));
-      pin.current.style.setProperty("--cue", (still ? 0 : Math.max(0, 1 - prog * 6)).toFixed(3));
-      if (!still) raf = requestAnimationFrame(frame);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    raf = requestAnimationFrame(frame);
-    const redraw = () => { if (still) requestAnimationFrame(frame); };
-    window.addEventListener("resize", redraw);
-    return () => {
-      // Leaving Home counts as having seen the opening (a remount within a moment is React's dev check, not a visit).
-      if (performance.now() - born > 800) markOpened();
-      cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); window.removeEventListener("resize", redraw); };
-  }, [opened]);
-
-  return <section className={"hero" + (opened ? " open" : "")} ref={hero} aria-label="Opening">
-    <div className="pin" ref={pin}>
-      <div className="stage" ref={stage} role="img" aria-label="Photos of people serving: volunteers painting a wall, hands sorting donations, a Sunday gathering, a volunteer with a sign-in sheet, a child on a swing, a child painting">
-        {CIRCLE.map((k, i) => <Pic key={k} k={k} className={i === 0 ? "on" : undefined} eager={i < 2} style={{ transformOrigin: "50% 50%" }} />)}
-      </div>
-      <span className="cue" aria-hidden="true">Scroll to open</span>
-      <div className="hcopy">
-        <h1 className="sf">Steward your <em className={"rot mark" + (out ? " out" : "")} data-rot>{WORDS[wi]}</em></h1>
-        <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship and an Executive Partner in your corner.</p>
-        <div className="hcta"><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link><Link className="btn ghost" to="/how-we-help">See how we help</Link></div>
-      </div>
+function Hero() {
+  const [k] = useState(heroPick);
+  const [rising] = useState(() => !rose);
+  const rot = useRef(null), meas = useRef(null);
+  const [wi, out] = useTurningWord(rot, meas);
+  useEffect(() => { rose = true; }, []);
+  return <section className={"hero" + (rising ? " rising" : "")} aria-label="Opening">
+    {k && <Pic k={k} eager alt={HERO[k]} />}
+    <div className="dawn" aria-hidden="true" /><div className="sun" aria-hidden="true" />
+    <div className="hcopy">
+      <h1 className="sf">Steward your <em className={"rot" + (out ? " out" : "")} ref={rot} data-rot>{WORDS[wi]}</em><span className="meas" ref={meas} aria-hidden="true" /></h1>
+      <p className="hsub">so your mission can thrive. We serve the nonprofits that serve others, with a CRM, stewardship and an Executive Partner in your corner.</p>
+      <div className="hcta"><Link className="btn" to={BOOK_HREF} data-mag>Book a conversation</Link><Link className="btn ghost" to="/how-we-help">See how we help</Link></div>
     </div>
   </section>;
 }
@@ -121,7 +99,7 @@ function Fill() {
 
 export default function FrontHome() {
   return <>
-    <Opening />
+    <Hero />
     <section className="who"><div className="wrap" data-rv>
       <span className="lbl">The problem</span>
       <Fill />
