@@ -17,12 +17,13 @@ function signOf(l, wrongKind, system) {
   if (wrongKind) return { ok: false, why: l.wrong, fix: `Choose the report from ${system} that covers these files, change what it counts under Your old system's own reports, or take it off the sheet.` };
   if (l.diff == null) return { ok: true, why: "Can be signed: your old system's report doesn't print this one, so there is nothing to compare." };
   if (!l.diff) return { ok: true, why: "Can be signed: it ties to the cent." };
-  if (l.unexplained) return { ok: true, why: `Can be signed: ${l.kind === "money" ? usd(Math.abs(l.unexplained)) : Math.abs(l.unexplained).toLocaleString("en-US")} of it is not explained, and the signed copy says so.` };
+  if (l.unexplained) { const n = Math.abs(l.unexplained), one = { gifts: "gift", donors: "donor" }[l.kind] || "";
+    return { ok: true, why: `Can be signed: ${l.kind === "money" ? `${usd(n)} of it is` : `${n.toLocaleString("en-US")} ${n === 1 ? `${one} is` : `${l.kind} are`}`} not explained, and the signed copy says so.` }; }
   if (l.reasons.every(r => r.key === "changed")) return { ok: true, why: "Can be signed: the difference is edits made in Steward since the import." };
   return { ok: true, why: "Can be signed: every part of the difference is named." };
 }
 // What changed in Steward after the import, in one sentence: apart from the import, never a fault in it.
-const sinceImportSentence = (n, cents) => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} edited in Steward since the import, ${signed(cents, "money")} in all. They are shown apart from the import: changes made in Steward, not a fault in what came in.`;
+const sinceImportSentence = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} edited in Steward since the import. ${n === 1 ? "It is" : "They are"} shown apart from the import: changes made in Steward, not a fault in what came in.`;
 // Sign off waits only while an import is not finished, or when what was imported doesn't add up to its own files.
 const cantSignImport = l => `What you imported doesn't add up to your files yet, so this sheet can't be signed off. ${l.wrong} ${l.sign.fix}`;
 // The one sentence over the sheet.

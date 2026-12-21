@@ -161,7 +161,7 @@ function sinceImport(B, mid) {
     gifts += c.r.kind === "since" ? Number(c.r.n) || 0 : 1; cents += d;
   }
   if (!gifts && !cents) return null;
-  return { gifts, cents, sentence: W.sinceImportSentence(gifts, cents), source: figure(mid, x.line.key, "changed", "money") };
+  return { gifts, cents, sentence: W.sinceImportSentence(gifts), source: figure(mid, x.line.key, "changed", "money") };
 }
 
 // The sheet as the screen, the PDF and the signed copy read it. No SQL, no adding up.

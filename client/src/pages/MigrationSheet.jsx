@@ -101,7 +101,7 @@ export default function MigrationSheet() {
       {d.frozen && off && <p data-testid="sheet-frozen" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>Signed off by {off.name}, {off.title}, on {off.stamp}{off.by && off.by !== off.name ? ` (signed in as ${off.by})` : ""}. The sheet is frozen as signed: if a gift, a file or a report on it changes, it says so here.</p>}
       {d.changed && <p data-testid="sheet-changed" style={{ margin: "8px 0 0", fontSize: 14 }}>
         {d.changedGifts ? <>Gifts edited in Steward since it was signed: <Figure variant="inline" why={false} kind="count" value={d.changedGifts} label="Gifts changed since signed" source={d.changedSource} />.</> : d.changedSentence} The signed PDF still says what it said. Read the sheet as it is now, and sign off a fresh one below.</p>}
-      {d.sinceImport && <p data-testid="sheet-since-import" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>{d.sinceImport.sentence} <Figure variant="inline" why={false} cents kind="money" value={d.sinceImport.cents / 100} label="Edited in Steward since the import" source={d.sinceImport.source} /></p>}
+      {d.sinceImport && <p data-testid="sheet-since-import" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>{d.sinceImport.sentence} In all: <Num l={{ kind: "money" }} value={d.sinceImport.cents} source={d.sinceImport.source} label="Edited in Steward since the import" signed />.</p>}
       {d.hint && <div data-testid="sheet-hint" style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5 }}>{d.hint.sentence}</div>}
     </div>
 
@@ -159,7 +159,7 @@ export default function MigrationSheet() {
       {d.frozen && d.canEdit && !reopened && <button type="button" data-testid="sheet-reopen" style={quiet} onClick={() => setReopened(true)}>Change its reports or files</button>}
       {d.state === "signed" ? null : d.signBlocked ? <p data-testid="sheet-sign-blocked" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{d.signBlocked}</p>
         : !d.canSign ? <p data-testid="sheet-cannot-sign" style={{ margin: 0, fontSize: 14 }}>You can read this sheet. An admin signs it, or names you as someone who can.</p>
-        : <form onSubmit={e => { e.preventDefault(); act("/sign", "POST", { ...who, stateKey: d.stateKey }).then(ok => ok && setWho({ name: "", title: "" })); }}>
+        : <form onSubmit={e => { e.preventDefault(); act("/sign", "POST", { ...who, stateKey: d.stateKey }).then(ok => { if (ok) { setWho({ name: "", title: "" }); setReopened(false); } }); }}>
           {notSigned.length > 0 && <p data-testid="sheet-not-signed" style={{ margin: "0 0 10px", fontSize: 14, lineHeight: 1.5, borderLeft: `3px solid ${C.brass}`, paddingLeft: 10 }}>{notSigned.length === 1 ? "1 line can't be signed yet" : `${notSigned.length.toLocaleString("en-US")} lines can't be signed yet`}: {notSigned.slice(0, 3).map(l => l.label).join(", ")}{notSigned.length > 3 ? `, and ${notSigned.length - 3} more` : ""}. Each says why above, and what fixes it. Sign off now and the signed copy names them as not signed, or fix them first.</p>}
           <p style={{ margin: "0 0 10px", fontSize: 14, lineHeight: 1.5 }}>{d.unexplained ? "Some of this is not explained, and the signed copy will say so. " : ""}Typing your name and title and pressing Sign off says you have read this sheet. Steward keeps a PDF of it exactly as it reads now, with who signed and when.</p>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
