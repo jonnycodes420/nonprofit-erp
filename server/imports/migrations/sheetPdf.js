@@ -48,7 +48,9 @@ function render({ sheet, sig, tz }) {
     label("Your old system's reports");
     if (!sheet.reports.length) small("None. The old numbers are the export file's own totals.");
     for (const r of sheet.reports) small(`${r.title} (${r.fileName})${r.span ? `, for ${r.span}` : ""}, added ${W.dayYear(r.savedOn, tz)}. Taken to count: ${Object.entries(sheet.countLabels).map(([k, l]) => `${l}: ${r.counts[k] ? "yes" : "no"}`).join("; ")}.`);
-    room(90); label("Signed");
+    // FIX-77: Sign off covers every line but these, and the copy says so with what would fix each
+    if ((sheet.notSigned || []).length) { label("Lines not signed"); small("These lines can't be signed yet, so this sign-off does not cover them."); for (const l of sheet.notSigned) small(`${l.label}: ${l.why} To fix: ${l.fix}`); }
+    room(90); label("Signed off");
     doc.font("Helvetica-Bold").fontSize(12).fillColor(INK).text(`${W.signerPlain(sig)}`, X, doc.y, { width: WIDE });
     doc.font("Helvetica").fontSize(10).text(`For ${sheet.orgName}, on ${W.stamp(sig.signed_at, tz)}.`, { width: WIDE });
     doc.moveDown(0.3).fontSize(8.5).fillColor(GREY).text(`Steward build ${sig.build_sha}. State ${sig.state_key}.`, { width: WIDE });
