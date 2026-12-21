@@ -31,11 +31,16 @@ function figureReader(orgId) {
 
 // One draft row ({ donor_id, subject, body }) with its figures filled, plus
 // the header line. `read` is a figureReader for the org.
-async function renderDraft(orgId, row, read = figureReader(orgId)) {
+// FIX-75 item 3: and signed by the Brand kit's signer, for the org's name today (server/core/signedBy.js), read once per call.
+const SB = require("../core/signedBy");
+async function renderDraft(orgId, row, read = figureReader(orgId), signerP = null) {
   if (!row) return row;
+  const signer = await (signerP || SB.signerFor(query, orgId)).catch(() => null);
+  const signed = { ...row, body: SB.restate(row.body, signer), subject: SB.restate(row.subject, signer),
+    signer: { name: signer ? signer.name : "", title: signer ? signer.title : "", missing: !signer || signer.missing, sentence: signer ? signer.sentence : SB.NO_SIGNER } };
   const F = await read(row.donor_id);
-  if (!F) return row;
-  return { ...row, subject: R.render(row.subject, F), body: R.render(row.body, F),
+  if (!F) return signed;
+  return { ...signed, subject: R.render(signed.subject, F), body: R.render(signed.body, F),
     donor_total_giving: F.lifetime, donor_before_steward: F.beforeStewardCents / 100,
     lifetime_header: R.lifetimeHeader(F) };
 }
@@ -43,7 +48,8 @@ async function renderDraft(orgId, row, read = figureReader(orgId)) {
 async function renderDrafts(orgId, rows) {
   const read = figureReader(orgId);
   const out = [];
-  for (const r of rows || []) out.push(await renderDraft(orgId, r, read));
+  const signerP = (rows || []).length ? SB.signerFor(query, orgId) : null;
+  for (const r of rows || []) out.push(await renderDraft(orgId, r, read, signerP));
   return out;
 }
 

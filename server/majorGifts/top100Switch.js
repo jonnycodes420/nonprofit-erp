@@ -7,11 +7,13 @@
 // routes still answer, so turning it back on brings the list back as it was.
 "use strict";
 
-const OFF_LINE = "The Top 100 isn't turned on for your organization. An admin can turn it on in Settings, under Major gifts.";
+// FIX-75 item 6: the words the brief gave, and where the switch actually is (Settings, Major gifts: OrgMenuEditor.jsx).
+const OFF_LINE = "The Top 100 list is turned off for your org. An admin can turn it on in Settings, under Major gifts.";
+const OFF_LINK = Object.freeze({ tab: "settings", section: "majorgifts" });
 
 async function top100On(query, orgId) {
   const [o] = await query("SELECT top100_enabled FROM orgs WHERE id=?", [orgId]);
   return !!(o && o.top100_enabled === true);
 }
 
-module.exports = { top100On, OFF_LINE };
+module.exports = { top100On, OFF_LINE, OFF_LINK };

@@ -114,7 +114,8 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // that sends neither is asked only far outside, as before.
   {
     const ask = await GA.askBeforeGift(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, date: normalizeGiftDate(date),
-      answers: GA.answersOf(req.body), replayKey: req.body.idempotencyKey, ask: { onFile: req.body.askIfOnFile === true } });
+      answers: GA.answersOf(req.body), replayKey: req.body.idempotencyKey, ask: { onFile: req.body.askIfOnFile === true },
+      method: paymentMethodIn, userId: req.user.userId });   // FIX-75 item 2: the exact copy is asked of every caller
     if (ask) return res.status(409).json(ask); }
   // FIX-66 item 2: an admin's "Mark as unconfirmed" (More, on Record a gift) saves the gift outside every total.
   const unconfirm = await require("./giftUnconfirm").markFromForm(req);

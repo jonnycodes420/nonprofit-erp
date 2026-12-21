@@ -107,7 +107,7 @@ async function n11Moves({ ok, api, q, freshOrg, surfaces }) {
   const ORG = "org_n11moves";
   const tok = await freshOrg(ORG, "N11 moves (test)");
   const person = async (name, extra = {}) => { const r = await api("POST", "/donors", tok, { name, email: name.split(" ")[0].toLowerCase() + "@example.org", ...extra }); return r.body.id || (r.body.donor && r.body.donor.id); };
-  const gift = (id, amount, date) => api("POST", `/donors/${id}/gifts`, tok, { amount, date, paymentMethod: "check" });
+  const gift = (id, amount, date) => api("POST", `/donors/${id}/gifts`, tok, { amount, date, paymentMethod: "check", secondGift: true });   // FIX-75: two real $7,500 gifts on one day
   const { dayOffset } = require("../clock");
   const day = n => dayOffset(n);
   // Tidemark: $5,000 two years running, then two $7,500 gifts on one day

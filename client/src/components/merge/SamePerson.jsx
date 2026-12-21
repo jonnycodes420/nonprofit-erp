@@ -26,11 +26,13 @@ export function SamePerson({ donorId, sameAs, onChanged }) {
     } catch (e) { setSaid(errorMessage(e, "That could not be saved.")); }
     setBusy(false);
   };
+  // FIX-75 item 1: the question at the top, Merge first; the longer why under it.
   return (
     <div data-testid="ty-same-person" role="note" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginTop: 6 }}>
-      {sameAs.sentence}
+      {sameAs.question && <div data-testid="ty-same-question" style={{ fontWeight: 700 }}>{sameAs.question}</div>}
+      <div style={{ color: T.ink2 }}>{sameAs.sentence}</div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-        <button type="button" data-testid="ty-same-compare" style={link} onClick={() => setComparing(true)}>Compare and merge</button>
+        <button type="button" data-testid="ty-same-compare" style={link} onClick={() => setComparing(true)}>Merge</button>
         <button type="button" data-testid="ty-same-different" style={{ ...link, color: T.ink3 }} disabled={busy} onClick={different}>They are different people</button>
       </div>
       {said && <div role="status">{said}</div>}

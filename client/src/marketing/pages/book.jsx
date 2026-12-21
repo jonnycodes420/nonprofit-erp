@@ -146,7 +146,7 @@ function Card({ code, partner }) {
       {day && day.slots.length ? <div className="bk-slots" role="radiogroup" aria-label="Time">
         {day.slots.map(s => <button type="button" key={s.start} role="radio" aria-checked={!!slot && slot.start === s.start} data-book-slot={s.start}
           aria-label={`${s.time} ${s.ampm}`} className={slot && slot.start === s.start ? "on" : ""} onClick={() => { setSlot(s); setErr(""); track("book_time_picked", { day_index: dayI }); }}>{s.time}</button>)}
-      </div> : <p className="bk-none" data-book-day-none>{day ? `No open times on ${day.dow}, ${day.mon} ${day.day}. Pick another day or Later dates.` : "No open times in these three weeks."} Or email jonathan@stewardapp.dev and he will find one.</p>}
+      </div> : <p className="bk-none" data-book-day-none>{day ? `No open times on ${day.dow}, ${day.mon} ${day.day}${day.closed && day.closed !== "Blocked" ? ` (${day.closed})` : ""}. Pick another day or Later dates.` : "No open times in these three weeks."} Or email jonathan@stewardapp.dev and he will find one.</p>}
     </div>}
     {err && <p className="err" role="alert">{err}</p>}
     <button className="pick" type="submit" data-book-button data-mag disabled={state === "sending" || (picking && live && !slot)}>

@@ -226,7 +226,15 @@ function joinReasons(reasons) {
 // a row from another org is refused here as well, so a mistake upstream can
 // never pair two organisations' people.
 function findDuplicatePairs(rows, opts = {}) { return findPairs(rows, opts).pairs; }
-function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDismissed = new Set(), linked = new Set(), sure = false } = {}) {
+// FIX-75 item 1: `sameGift` (pair key -> { amount, date, method }) are records of one name that each hold the same gift;
+// `giftDismissed` the pairs answered "Not a duplicate" with that gift in front of her (routes/dataHealth.js).
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function sameGiftWords(g) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(g.date || ""));
+  const amt = require("../connections/sameGift").dollarsOf(g.cents);
+  return `same name, and both hold the same ${amt}${g.method ? ` ${String(g.method).toLowerCase()}` : ""} gift${m ? ` on ${MON3[+m[2] - 1]} ${+m[3]}` : ""}`;
+}
+function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDismissed = new Set(), linked = new Set(), sure = false, sameGift = new Map(), giftDismissed = new Set() } = {}) {
   const live = rows.filter(d => !d.deleted_at && !d.erased_at && (!orgId || d.org_id === orgId));
   if (orgId && live.length !== rows.filter(d => !d.deleted_at && !d.erased_at).length) {
     throw new Error("findDuplicatePairs: rows from another org");
@@ -266,13 +274,17 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDi
   }
 
   const byId = new Map(live.map(d => [d.id, d]));
+  for (const key of sameGift.keys()) { const [x, y] = key.split("|"); if (byId.has(x) && byId.has(y)) candidates.add(key); }
   const pairs = [], families = [];
   for (const key of candidates) {
-    if (dismissed.has(key)) continue;
+    const gift = sameGift.get(key) && !giftDismissed.has(key) ? sameGift.get(key) : null;
+    if (giftDismissed.has(key) || (dismissed.has(key) && !gift)) continue;
     const [x, y] = key.split("|");
     const a = byId.get(x), b = byId.get(y);
-    const j = judgePair(a, b, { near, shared });
+    let j = judgePair(a, b, { near, shared });
+    if (gift && (!j || j.family)) j = { confidence: "medium", reasons: [] };
     if (!j) continue;
+    if (gift) j = { ...j, confidence: RANK[j.confidence] >= RANK.medium ? j.confidence : "medium", reasons: [sameGiftWords(gift), ...j.reasons.filter(r => !/^name only/.test(r))] };
     // PEOPLE-1: two people linked as spouse or partner are family, never a duplicate.
     if (linked.has(key)) { if (!familiesDismissed.has(key)) families.push({ key, a: a.id, b: b.id, reasons: ["Linked as spouse or partner"] }); continue; }
     if (j.family) { if (!familiesDismissed.has(key)) families.push({ key, a: a.id, b: b.id, reasons: j.reasons }); continue; }

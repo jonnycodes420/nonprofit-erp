@@ -6,6 +6,12 @@
    "cause": "Timing: two two-suite batteries run side by side, and whether their databases overlap mid-run (or worktree B finishes inside the outer battery's lock) depends on load. Red on origin/main 26a0acc95 locally 2/2 ('existed side by side mid-run'); red in FIX-66's CI shard 5 ('worktree B's battery passed'). No FIX-66 change touches run-all or the worktree scripts.",
    "added": "2026-12-18",
    "until": "2027-01-01"
+  },
+  {
+   "suite": "ci-speed1-affected",
+   "cause": "Timing: a third `affected` run with AFFECTED_WAIT_S=1 must exit inside 5 s, and on a loaded CI runner node's start-up plus the slot check took 5.1 s (FIX-75's CI shard 3, run 50856355391). The run did skip to the push as it should; only the wall clock was over. No FIX-75 change touches scripts/ci/affected*.",
+   "added": "2026-12-21",
+   "until": "2027-01-04"
   }
  ]
 }

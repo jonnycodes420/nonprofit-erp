@@ -45,8 +45,9 @@ async function freshOrg() {
   const a = await person("Marlowe Fenwick"); await gift(a, 100); await gift(a, 40);
   const folded = await rowsOf(a);
   ok("§1 two gifts in a day are one draft that covers both", folded.length === 1 && (folded[0].also_gift_ids || []).length === 1, folded);
-  const b = await person("Marlowe Fenwick"); await gift(b, 100);
-  const c = await person("Marlowe Fenwick"); await gift(c, 100);
+  // FIX-75 item 2: the same $100 on another record of the same name asks first; "It's a second gift" (secondGift) saves it.
+  const b = await person("Marlowe Fenwick"); await api("POST", `/donors/${b}/gifts`, tok, { amount: 100, date: day, type: "cash", secondGift: true });
+  const c = await person("Marlowe Fenwick"); await api("POST", `/donors/${c}/gifts`, tok, { amount: 100, date: day, type: "cash", secondGift: true });
   ok("§1 the three records are three people on file", new Set([a, b, c]).size === 3 && [a, b, c].every(Boolean), [a, b, c]);
   let list = open(await queue()), mine = list.filter(d => [a, b, c].includes(d.donor_id || d.donorId));
   ok("§1 one draft is in the queue, the one that covers both gifts", mine.length === 1 && (mine[0].donor_id || mine[0].donorId) === a, mine);
