@@ -105,6 +105,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
        FROM event_levels WHERE org_id=? AND event_id=? AND retired_at IS NULL ORDER BY kind DESC, position, price`, [e.org_id, e.id]);
   const esc = PPG.escapeHtml;
 
+  const ES = await import("../../shared/eventShape.js");   // FIX-69 item 4: how many, and where
   const seats = new Map();
   for (const l of levels) seats.set(l.id, await evSeatsLeft(l));
   const slugPath = e.public_slug ? `/e/${esc(e.public_slug)}` : "#";
@@ -139,7 +140,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         ${l.kind === "ticket"
-          ? `<label>How many<select name="quantity">${[1,2,3,4,5,6,8,10].filter(n => left == null || n <= left).map(n => `<option value="${n}">${n}</option>`).join("")}</select></label>
+          ? `<label>How many<select name="quantity">${Array.from({ length: ES.placesOffered(left, null) }, (x, i) => i + 1).map(n => `<option value="${n}">${n}</option>`).join("")}</select></label>
              <label>Who is coming, one name per line<textarea name="guests" placeholder="So we can put a name at every seat"></textarea></label>
              <label>Anything we should know about food<input name="dietary" placeholder="Vegetarian, an allergy, anything"></label>`
           : ""}
@@ -182,7 +183,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
   const day = EPG.civil(e.date), lastDay = EPG.civil(e.end_date);
   const dateWords = lastDay && lastDay !== day ? `${evDayWords(day)} to ${evDayWords(lastDay)}` : evDayWords(day);
   const times = EPG.timeRangeWords(e.start_time, e.end_time);
-  const mapHref = e.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.location)}` : "";
+  const venue = ES.venueOf(e.location);
 
   // THE SHARE ROW. Plain links built on the one public address (publicAppUrl),
   // and a copy button that is the only script on the page and is not needed
@@ -253,7 +254,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
     <div class="card when" data-testid="event-when">
       <h1${editable ? ` data-st-edit="name"` : ""}>${esc(e.name)}</h1>
       <p><strong>${esc(dateWords)}</strong>${times ? `<br>${esc(times)}` : ""}</p>
-      ${e.location ? `<p>${esc(e.location)} · <a href="${esc(mapHref)}" target="_blank" rel="noopener">Map and directions</a></p>` : ""}
+      <p data-testid="event-where">${venue.address ? `${esc(venue.address)} · <a href="${esc(venue.map)}" target="_blank" rel="noopener">Map and directions</a>` : `${venue.name ? `${esc(venue.name)} · ` : ""}${esc(ES.ADDRESS_COMING)}`}</p>
       ${isOver ? "" : `<p class="small"><a href="${slugPath}/calendar.ics" data-testid="event-ics">Add to my calendar</a></p>`}
       ${e.description || editable ? `<p style="margin-top:10px"${editable ? ` data-st-edit="description" data-st-multi="1"` : ""}>${esc(e.description || "")}</p>` : ""}
     </div>

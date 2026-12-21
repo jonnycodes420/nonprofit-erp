@@ -34,6 +34,30 @@ export function missedYouTaskTitle(eventName, n, drafted) {
 }
 export const MAX_QTY = 50;
 
+// FIX-69 item 4 · HOW MANY ONE PERSON MAY CHOOSE. Every number from 1 up to the
+// smallest of: the ticket's places left, the event's places left, and MAX_QTY.
+// Never a hand-picked list (the old one went 1 to 6, then 8, and 7 was missing).
+// `levelLeft` / `eventLeft`: places left, or null when there is no limit.
+export function placesOffered(levelLeft, eventLeft) {
+  const lim = [levelLeft, eventLeft].filter(n => n != null && Number.isFinite(Number(n))).map(n => Math.max(0, Math.floor(Number(n))));
+  return Math.min(MAX_QTY, ...lim);
+}
+
+// FIX-69 item 4 · WHERE IT IS. An event's place is shown as its address, or the
+// page says the address is coming. A name with no street or town ("Hall") is
+// never printed alone as if it were the address, and gets no map link (a map of
+// "Hall" finds nothing). An address has a number in it (a street or a ZIP) or
+// a comma (a place and its town).
+export const ADDRESS_COMING = "Address coming";
+export function venueOf(location) {
+  const where = String(location == null ? "" : location).replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+  if (!where) return { name: "", address: "", coming: true, map: "" };
+  const isAddress = /\d/.test(where) || /,\s*\S/.test(where);
+  return isAddress
+    ? { name: "", address: where, coming: false, map: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}` }
+    : { name: where, address: "", coming: true, map: "" };
+}
+
 const toCents = v => Math.round(Number(v) * 100);
 
 // EVENTS-4: a free ticket is a ticket at $0. It needs no payments connected:

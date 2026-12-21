@@ -283,6 +283,9 @@ const RETENTION_BAR_MS = 800;
 // waits for while saving checks one by one (a save, the list, its counts, gifts by fund). docs/decisions/tests-and-ci.md.
 const BUDGETS = { "POST /donors/:id/gifts": 800, "GET /donors": 800, "GET /donors/counts": 500, "GET /reports/by-group": 500 };
 const BUDGET_SIZES = [2500, 30000];
+// SPEED-6: Donors sorted by Room to give, at the largest size (it was over 10 s and refused there), after a save like the rest.
+const ROOM_ASK = "/donors?role=auto&limit=50&offset=0&sort=room_to_give", ROOM_ROUTE = "GET /donors (Room to give)", ROOM_SIZES = [30000];
+BUDGETS[ROOM_ROUTE] = 800;
 // The Donors page's own first ask: 50 rows and the view's counts, on the view it opens on (client/src/components/Donors.jsx dirQuery).
 const LIST_ASK = "/donors?role=auto&limit=50&offset=0&roleCounts=1";
 const over = (route, p95, budget, n, where) => `${route}${where} p95 ${p95} ms is ${p95 - budget} ms over its ${budget} ms budget, n=${n}`;
@@ -293,14 +296,14 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
   const out = [];
   const today = new Date().toISOString().slice(0, 10);
   await Promise.all(ORGS.filter(o => BUDGET_SIZES.includes(o.donors)).map(async o => {
-    const ms = new Map(Object.keys(BUDGETS).map(k => [k, []])), bad = [];
+    const ms = new Map(Object.keys(BUDGETS).filter(k => k !== ROOM_ROUTE || ROOM_SIZES.includes(o.donors)).map(k => [k, []])), bad = [];
     const tok = await tokOf(o);
-    const call = async (method, path, body) => {
+    const call = async (method, path, body, label = null) => {
       const t0 = performance.now();
       const r = await fetch(BASE + path, { method, headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" },
         body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) }).catch(() => null);
       if (r) await r.arrayBuffer();
-      const route = `${method} ${routeOf(path)}`;
+      const route = label || `${method} ${routeOf(path)}`;
       ms.get(route).push(performance.now() - t0);
       if (!r || r.status >= 400) bad.push(`${route} answered ${r ? r.status : "nothing"}`);
     };
@@ -308,6 +311,7 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
       await call("POST", `/donors/${o.id}_d${1 + (i * 7919) % o.donors}/gifts`, { amount: 31 + i, date: today, type: "cash", payment_method: "check", askIfOnFile: true, confirmOnFile: true });
       await Promise.all([call("GET", LIST_ASK), call("GET", "/donors/counts")]);
       await call("GET", "/reports/by-group?groupBy=funds&yearMode=fiscal");
+      if (ms.has(ROOM_ROUTE)) await call("GET", ROOM_ASK, null, ROOM_ROUTE);
     }
     for (const [route, a] of ms) out.push({ donors: o.donors, route, count: a.length, p50: Math.round(pct(a, 50)), p95: Math.round(pct(a, 95)), max: Math.round(Math.max(...a)), budget: BUDGETS[route], bad: bad.filter(b => b.startsWith(route)).length });
   }));
@@ -370,7 +374,7 @@ async function budgetsOnly() {
   return report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: BUDGET_SIZES.length, DURATION: 0, budgets });
 }
 
-module.exports = { BUDGETS, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, extras };
+module.exports = { BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, extras };
 if (require.main === module) {
   (MODE === "seed" ? seed() : MODE === "run" || MODE === "budgets" ? (MODE === "run" ? run() : budgetsOnly()).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|run|budgets")))
     .catch(e => { console.error(e.stack || e.message); process.exit(1); });

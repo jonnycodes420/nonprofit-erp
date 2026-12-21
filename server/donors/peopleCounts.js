@@ -24,13 +24,14 @@ const { query } = require("../../db");
 const DS = require("./donorStatus");
 const L = require("../../shared/numbers/lapse");
 const { NOT_CREDIT } = require("../money/creditTypes");
+const GS = require("../money/giftSummary");
 
 // POLISH-13 item 1 (W-1126-Donors-09): the people these counts are of are Everyone, by the one
 // rule (shared/numbers/everyone.js EVERYONE: not in the trash, not erased, not archived), so the
 // Directory's total, Home's and Re-engage's badge count the same people. TRUTH-2: never an erased one.
 const SET = `donors.org_id = ? AND ${require("../../shared/numbers/everyone").EVERYONE("donors")}`;
 
-function countsSql(orgId, today, visible) {
+function countsSql(orgId, today, visible, summary = false) {
   const v = visible && visible.sql ? visible : { sql: "", args: [] };   // ACCESS-2: a portfolio's people
   // statusSql's LAST, for its rows only: people with a positive gift on file.
   const LAST = "GREATEST(a.last_date, a.imp_last)";
@@ -54,9 +55,9 @@ function countsSql(orgId, today, visible) {
       -- The person is joined by id inside the org, so the planner knows how many there are and reads the rhythm and the
       -- scores as sets; joined on both columns it expected 232 people, and looked 24,374 up one at a time.
       SELECT x.donor_id, x.org_id, x.last_date, LEFT(NULLIF(d.imported_last_gift_date, ''), 10) AS imp_last
-        FROM (SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10) COLLATE "C") AS last_date
+        FROM ${summary ? `(SELECT * FROM ${GS.KEPT_LAST_SET} y WHERE y.last_date IS NOT NULL)` : `(SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10) COLLATE "C") AS last_date
                 FROM gifts g WHERE g.org_id = ? AND ${require("../../shared/numbers/money").KEPT("g")} AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}
-               GROUP BY g.org_id, g.donor_id) x
+               GROUP BY g.org_id, g.donor_id)`} x
         JOIN donors d ON d.id = x.donor_id AND d.org_id = ? AND d.deleted_at IS NULL),
     s AS MATERIALIZED (
       SELECT a.donor_id,
@@ -70,7 +71,8 @@ function countsSql(orgId, today, visible) {
       COUNT(*) FILTER (WHERE s.lapsing)::int AS lapsing,
       COUNT(*) FILTER (WHERE ${own(L.LAST_ON_RECORD("donors"))} ${re.sql} ELSE false END)::int AS reengage
     FROM donors LEFT JOIN s ON s.donor_id = donors.id LEFT JOIN unit ud ON ud.donor_id = donors.id WHERE ${SET}${v.sql}`;
-  return { sql, args: [...U.args, orgId, today, orgId, b.lapsedOnOrBefore, ...lapsed.args, b.lapsingOnOrBefore, ...lapsing.args, b.lapsedOnOrBefore, ...re.args, orgId, ...v.args] };
+  // SPEED-6: from the summary, each person's last kept gift is the same day (giftSummary.js KEPT_LAST_SET: today x3, the org).
+  return { sql, args: [...U.args, ...(summary ? [today, today, today, orgId] : [orgId, today]), orgId, b.lapsedOnOrBefore, ...lapsed.args, b.lapsingOnOrBefore, ...lapsing.args, b.lapsedOnOrBefore, ...re.args, orgId, ...v.args] };
 }
 
 // FLOWS-19 item 5: WHO Re-engage holds, by the very condition its count reads above (lapse.js
@@ -92,11 +94,11 @@ function reengageRowsSql(orgId, today, visible) {
 
 // SPEED-5: every table countsSql reads (its FROMs and JOINs, and the org's own row for today). The stored answer is kept
 // until one of these changes; a table this query gains belongs here too (tests/counts1.test.js holds the two together).
-const READS = ["orgs", "gifts", "donors.people", "pledges", "pledge_installments", "donor_relationships", "donor_rhythm", "donor_scores"];
+const READS = ["orgs", "gifts", "donor_gift_summary", "donors.people", "pledges", "pledge_installments", "donor_relationships", "donor_rhythm", "donor_scores"];
 
 async function peopleCounts(orgId, visible) {
   const today = await DS.todayFor(orgId);
-  const { sql, args } = countsSql(orgId, today, visible);
+  const { sql, args } = countsSql(orgId, today, visible, await GS.ready(orgId));
   const [r] = await query(sql, args);
   return r;
 }

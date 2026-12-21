@@ -23,9 +23,11 @@ import { apiFetch } from "../api";
 import { T, Spin } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import StewardEditor, { useNarrow, railNote, useShellTop, shellStyle } from "./StewardEditor";
-import { BrandSummary, PreviewAs, EmailHistory, FromLine, Checks, setPageBackground } from "./EmailEditor";
+import { BrandSummary, EmailHistory, FromLine, Checks, setPageBackground } from "./EmailEditor";
+import PreviewAs from "./PreviewAs";   // FIX-69: the one Preview as
 import { useBuilderWorkspace } from "./email-builder/useBuilderWorkspace";
 import StarterNote from "./email-builder/StarterNote";   // HUB-1: the starter-words note, with its X
+import { StylesTab } from "./email-builder/together";   // FIX-69: Styles, as the template editor has it
 import { stripKeys } from "./email-builder/useEmailBuilder";
 import { PageBackground } from "./email-builder/Panes";
 import { Sec, paneInput, paneBtn, paneNote } from "./email-builder/controls";
@@ -105,6 +107,7 @@ export default function CampaignEditor({
     fetchPreview: blocks => apiFetch("/email-preview", { method: "POST", body: JSON.stringify({ blocks, subject: formNow.current.subject, preheader: formNow.current.preheader || "", dark,
       editable: !locked, as: previewAsParam(as, firstId), campaignName: formNow.current.name, starterKey: formNow.current.starterKey || undefined,   // DONOR-3: the starter-words banner
       audienceNoGift: !!(segPreview && segPreview.audienceNoGift), campaign: true, includeNeverGiven }) }),   // POLISH-9; FLOWS-15 item 1
+    stylesTab: <StylesTab onChanged={() => wsRef.current && wsRef.current.force()} say={m => wsRef.current && wsRef.current.say(m)} />,   // FIX-69: the same four tabs as every editor
   });
   wsRef.current = ws;
   // CAMPAIGN-2 item 4: "Start a campaign from this" pressed again opens the same draft; the
@@ -224,8 +227,8 @@ export default function CampaignEditor({
     <div data-testid="campaign-builder" className="fullscreen-takeover no-caps" style={shellStyle(shellTop)}>
       <StewardEditor kind="campaign" testid="steward-editor" layout="builder" back={{ onClick: goBack, label: "Back" }}
         name={title} badge={statusBadge || "Campaign"} device={device} onDevice={setDevice}
-        toggles={[{ id: "dark", label: "Dark mode", on: dark, onClick: () => setDark(v => !v) }]}
-        tools={<><PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />{ws.tools}</>}
+        dark={{ on: dark, onToggle: () => setDark(v => !v) }} undo={ws.undo}
+        tools={<PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />}
         status={readOnlySent ? "Sent, so it can't change" : form.status === "awaiting_approval" ? "Waiting for approval" : "Draft"}
         actions={[
           !readOnlySent && { id: "test", label: testState && testState.state === "sending" ? "Sending…" : "Send me a test", onClick: () => onTest(email(), previewAsParam(as, firstId)), testid: "send-me-a-test", disabled: isReadOnly },

@@ -58,6 +58,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
   if (filter.badStatus) return res.status(400).json(UNKNOWN_STATUS);
   if (req.query.assignedTo !== "none" && !(await OU.orgUser(req.user.orgId, req.query.assignedTo, { allowInactive: true })).ok) return OU.refuse(res, "assignedTo");   // FLOWS-14: "none" is Unassigned
   let { whereSql, params, orderBy, selectCols, selectArgs } = filter;
+  const { roomJson } = filter;   // SPEED-6 (listPage.js)
   // TRUTH-5 (W-1109-Finance-35X): each row's gift count is giftCount.js's, the profile's, never the stored rollup.
   selectCols = `${selectCols}, ${require("../../shared/numbers/giftCount").DONOR_GIFT_COUNT("donors")} AS gift_count_live`;
   // NUMBERS-9 item 3 (W-1126-Finance-01): what was refunded on the last gift, so a row says "$35 · $50 less a $15 refund".
@@ -126,7 +127,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
     counted != null ? [{ c: counted }] :
     query(`SELECT COUNT(*) AS c FROM donors WHERE ${whereSql}`, params),
   ]);
-  const donors = await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c) }));
+  const donors = await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c), roomJson, summary: await require("../money/giftSummary").ready(req.user.orgId) }));
   await require("./ownerName").withLiveOwnerNames(query, donors);   // INTEGRITY-1: one owner field
   lap("page");
   // Touchpoints + drift only for the page's donors — not the org-wide GROUP BY
