@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
 import { TrashList } from "./TrashList";
 import { useChanged } from "../../lib/changes";
-import { ErasedLine, useErasures } from "./ErasedRecords";   // ERASE-3
+// ERASE-3: the erased line is its own chunk, loaded when Trash opens.
+const TrashErased = lazy(() => import("./ErasedRecords").then(m => ({ default: m.TrashErased })));
 
 // FIX-55 · EMPTY TRASH. People deleted from this org stay matchable (an import
 // asks about them) until the trash is emptied. The count comes first, then a
@@ -21,7 +22,6 @@ export function EmptyTrash({isAdmin,isReadOnly}){
   const [seen,setSeen]=useState(0);   // INTEGRITY-2: a Restore above recounts what Empty trash would delete
   useChanged(["person"],()=>setSeen(k=>k+1));   // FRESH-1 item 1: a delete or restore anywhere recounts what Empty trash would delete
   const qs=d=>d==="all"?"":`?olderThanDays=${encodeURIComponent(d)}`;
-  const erasures=useErasures();   // ERASE-3: an erased person is not in the trash; the one line says where they are
   useEffect(()=>{
     if(!isAdmin) return undefined;
     let live=true; setCheck(null); setSure(false);
@@ -43,10 +43,7 @@ export function EmptyTrash({isAdmin,isReadOnly}){
       <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginBottom:10}}>
         People you delete stay in the trash, so an import can ask whether someone in a file is the person you deleted. Emptying the trash deletes them for good: they never match an import again. The audit log keeps that a delete happened, not who.
       </div>
-      {erasures&&erasures.line&&erasures.line.people>0&&<div data-testid="trash-erased" style={{marginBottom:10}}>
-        <ErasedLine line={erasures.line}/>
-        <div style={{fontSize:12.5,color:T.ink3,marginTop:2}}>Erased people are not in the trash and can't be restored. Each has a record in Settings, Privacy.</div>
-      </div>}
+      <Suspense fallback={null}><TrashErased/></Suspense>
       {!isAdmin ? <div style={{fontSize:13,color:T.ink3}}>An admin can empty the trash.</div> : (
         <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
           <label style={{fontSize:13,display:"flex",gap:6,alignItems:"center"}}>Deleted

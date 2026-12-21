@@ -1,14 +1,15 @@
 // CLIENT-SAFE-1 · Settings → Privacy, the line on the Connections card, and
 // the client flag on a person. The rules and every sentence live in
 // shared/clientSafe.js; the server decides, these only show and ask.
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { T } from "./shared";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import { PrivacyAi } from "./settings/PrivacyAi";   // HONEST-13 item 6
 import { privacyLineParts } from "../../../shared/clientSafe";
-import { ErasedRecords } from "./settings/ErasedRecords";   // ERASE-3
+// ERASE-3: the erasure records and certificate code are their own chunk, loaded when Privacy opens.
+const ErasedRecords = lazy(() => import("./settings/ErasedRecords").then(m => ({ default: m.ErasedRecords })));
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
 const primary = { background: T.green, color: T.white, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
@@ -166,7 +167,7 @@ export function PrivacyPanel({ isAdmin, isReadOnly, onNavigate, aiStatus }) {
 
       <PrivacyAi status={aiStatus} isAdmin={isAdmin} onNavigate={onNavigate} />
 
-      <ErasedRecords isAdmin={isAdmin} />
+      <Suspense fallback={null}><ErasedRecords isAdmin={isAdmin} /></Suspense>
 
       <div style={card}>
         <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Mark people as clients</div>

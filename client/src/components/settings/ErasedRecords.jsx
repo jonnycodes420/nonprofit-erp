@@ -71,3 +71,15 @@ export function ErasedRecords({ isAdmin }) {
     </div>
   );
 }
+
+// Trash's line: an erased person is not in the trash; the one line says where they are. (Loaded when Trash opens.)
+export function TrashErased() {
+  const erasures = useErasures();
+  if (!(erasures && erasures.line && erasures.line.people > 0)) return null;
+  return (
+    <div data-testid="trash-erased" style={{ marginBottom: 10 }}>
+      <ErasedLine line={erasures.line} />
+      <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>Erased people are not in the trash and can't be restored. Each has a record in Settings, Privacy.</div>
+    </div>
+  );
+}
