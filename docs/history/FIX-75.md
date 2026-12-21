@@ -20,7 +20,7 @@ Top 100 turned off.
    second gift"). The words: "Same gift? You recorded $100 by check on Dec 17."
 3. **The Brand kit signs.** Two causes: a draft's words carry the org's name of the day it was written (383 of 406 open drafts on
    staging named the old one), and the queue signed each draft with whoever opened it (POLISH-2, FIX-57's person-first rule).
-   `server/drafts/signedBy.js` reads the signer, title and the donor-facing name once per read and restates every draft when it
+   `server/core/signedBy.js` reads the signer, title and the donor-facing name once per read and restates every draft when it
    is drawn (thank-yous, milestone and Atlas drafts through `render.js`, the review list, templates' signature blocks). Former
    names come from `orgs.former_names`, kept by a trigger on every rename (DDL `2026-12-21-fix75.js`), and from the closing line
    of drafts written before it existed. `shared/brandKit.js` senderSignature is Brand only now: a rule reversal, and fix37 §9 and

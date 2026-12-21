@@ -13,7 +13,7 @@
 // HOW IT GOES RED (planted defects, each run and seen red, 21 Dec):
 //   §1 drop the askExactCopy call in server/donors/giftAsks.js: the second $100 check is written (201).
 //   §2 take SAME_GIFT_ON_BOTH out of LOOKALIKE (shared/numbers/sameThanks.js): three drafts, $340 thanked.
-//   §3 return `text` unchanged from restate() (server/drafts/signedBy.js): the draft keeps "Old Name Trust" and "Wren Tester".
+//   §3 return `text` unchanged from restate() (server/core/signedBy.js): the draft keeps "Old Name Trust" and "Wren Tester".
 "use strict";
 const bcrypt = require("bcryptjs");
 const { dayOffset } = require("./clock");

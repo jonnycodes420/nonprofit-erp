@@ -231,7 +231,7 @@ function findDuplicatePairs(rows, opts = {}) { return findPairs(rows, opts).pair
 const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function sameGiftWords(g) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(g.date || ""));
-  const amt = `$${Number(g.amount).toLocaleString("en-US", { minimumFractionDigits: Number(g.amount) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  const amt = require("../connections/sameGift").dollarsOf(g.cents);
   return `same name, and both hold the same ${amt}${g.method ? ` ${String(g.method).toLowerCase()}` : ""} gift${m ? ` on ${MON3[+m[2] - 1]} ${+m[3]}` : ""}`;
 }
 function findPairs(rows, { orgId, dismissed = new Set(), near = null, familiesDismissed = new Set(), linked = new Set(), sure = false, sameGift = new Map(), giftDismissed = new Set() } = {}) {

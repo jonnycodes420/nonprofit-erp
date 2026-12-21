@@ -58,8 +58,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const rows = open.filter(r => !isBefore(r)), old = open.filter(isBefore);
   const refundLines = await require("../donors/refundDraft").linesFor({ query }, orgId, open);   // MONEY-3 item 2: every refund says why
   const [org] = await query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]);
-  // FIX-75 item 3: signed by the Brand kit signer, for the org's current name, read now (server/drafts/signedBy.js).
-  const SB = require("../drafts/signedBy");
+  // FIX-75 item 3: signed by the Brand kit signer, for the org's current name, read now (server/core/signedBy.js).
+  const SB = require("../core/signedBy");
   const signer = await SB.signerFor(query, orgId);
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);

@@ -153,7 +153,7 @@ export function personSignature(user) {
 // FIX-75 item 3 (fleet: drafts signed "Walk Account" though the Brand kit signer was Rowena Hartsfield): the Brand kit's
 // signer signs every draft and template, the same one receipts carry, whoever opens it. `user` is no longer read; with no
 // signer saved it is the org's name and `missing: true`, and the screen says "No signer set. Add one in Brand kit."
-// (server/drafts/signedBy.js). Never the account's name.
+// (server/core/signedBy.js). Never the account's name.
 // eslint-disable-next-line no-unused-vars
 export function senderSignature(org, user = null) {
   const o = org || {};

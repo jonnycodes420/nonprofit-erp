@@ -111,4 +111,4 @@ function formSentence(amountCents, other, day, typedFor = null) {
   return `${/^\$(8|11\b|11,|18\b|18,)/.test(dollars) ? "An" : "A"} ${dollars} gift${whose}${from}${when} already exists. Same gift?`;
 }
 
-module.exports = { CROSS_SOURCE_DAY_WINDOW, FORM_DAY_WINDOW, formSentence, findSameGifts, newPlanMemo, sourcesRideTogether, enteredByHand, sameGiftSentence };
+module.exports = { CROSS_SOURCE_DAY_WINDOW, FORM_DAY_WINDOW, formSentence, dollarsOf, findSameGifts, newPlanMemo, sourcesRideTogether, enteredByHand, sameGiftSentence };

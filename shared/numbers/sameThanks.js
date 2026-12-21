@@ -21,6 +21,23 @@ const ANSWERED = (a, b, kind) => `EXISTS (SELECT 1 FROM data_health_dismissals n
 const SAME_GIFT_ON_BOTH = (a, b) => `EXISTS (SELECT 1 FROM gifts sga JOIN gifts sgb ON sgb.org_id = sga.org_id AND sgb.donor_id = ${b}.id AND sgb.amount = sga.amount
     AND LEFT(sgb.date, 10) = LEFT(sga.date, 10) AND COALESCE(sgb.payment_method, '') = COALESCE(sga.payment_method, '') AND sgb.refund_of IS NULL
    WHERE sga.org_id = ${a}.org_id AND sga.donor_id = ${a}.id AND sga.refund_of IS NULL AND sga.amount > 0)`;
+// FIX-75 item 1: records of one name that each hold the same gift (amount, day, method) are a likely duplicate (Data health,
+// routes/dataHealth.js), and a "Not a duplicate" given before the gift was in front of her does not hide them.
+// pair key -> { cents, date, method }.
+async function sameGiftPairs(query, orgId) {
+  const rows = await query(
+    `SELECT DISTINCT ON (k) k, ROUND(ga.amount * 100)::int AS cents, LEFT(ga.date, 10) AS date, NULLIF(TRIM(COALESCE(ga.payment_method, '')), '') AS method
+       FROM (SELECT ${PAIR_KEY("a", "b")} AS k, a.id AS aid, b.id AS bid FROM donors a
+               JOIN donors b ON b.org_id = a.org_id AND b.id > a.id AND b.deleted_at IS NULL AND b.erased_at IS NULL
+                AND LOWER(TRIM(COALESCE(b.name, ''))) = LOWER(TRIM(COALESCE(a.name, '')))
+              WHERE a.org_id = ? AND a.deleted_at IS NULL AND a.erased_at IS NULL AND TRIM(COALESCE(a.name, '')) <> ''
+                AND COALESCE(a.kind, 'person') <> 'anonymous') p
+       JOIN gifts ga ON ga.org_id = ? AND ga.donor_id = p.aid AND ga.refund_of IS NULL AND ga.amount > 0
+       JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = p.bid AND gb.amount = ga.amount AND LEFT(gb.date, 10) = LEFT(ga.date, 10)
+        AND COALESCE(gb.payment_method, '') = COALESCE(ga.payment_method, '') AND gb.refund_of IS NULL
+      ORDER BY k, ga.date DESC`, [orgId, orgId]);
+  return new Map(rows.map(r => [r.k, { cents: r.cents, date: r.date, method: r.method }]));
+}
 // SQL: donor rows `a` and `b` look like one person. (COLLATE "C": server/dataHealth/dataHealth.js pairKey sorts by code unit.)
 const LOOKALIKE = (a, b) => `(${b}.org_id = ${a}.org_id AND ${b}.id <> ${a}.id AND ${b}.deleted_at IS NULL AND ${b}.erased_at IS NULL
     AND COALESCE(${a}.kind, 'person') <> 'anonymous' AND COALESCE(${b}.kind, 'person') <> 'anonymous'
@@ -73,4 +90,4 @@ function sentence(n, name, hasEmail) {
     + "If they are one person, merge them first. Until then a gift that is on both records gets one thank-you, not two.";
 }
 
-module.exports = { LOOKALIKE, HELD, lookalikes, sentence, question, SAME_GIFT_ON_BOTH, PAIR_KEY };
+module.exports = { LOOKALIKE, HELD, lookalikes, sentence, question, SAME_GIFT_ON_BOTH, PAIR_KEY, sameGiftPairs };

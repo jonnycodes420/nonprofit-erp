@@ -233,7 +233,7 @@ async function templateFor(orgId, templateId) {
     `SELECT * FROM email_templates WHERE id=? AND org_id=? AND archived_at IS NULL
         AND COALESCE(starter_key, '') NOT LIKE 'person\\_%'`, [String(templateId), orgId]);
   if (!t) return null;
-  const SB = require("../drafts/signedBy");   // FIX-75 item 3: signed by the Brand kit's signer when it is drawn
+  const SB = require("../core/signedBy");   // FIX-75 item 3: signed by the Brand kit's signer when it is drawn
   return { ...t, blocks: SB.signBlocks(t.blocks, await SB.signerFor(query, orgId)) };
 }
 

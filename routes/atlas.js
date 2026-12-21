@@ -294,7 +294,7 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
   const T100 = require("../server/majorGifts/top100Atlas"), t100 = T100.readInCode(text);
   // POLISH-15 (W-1127-Settings-03): off, any question that names the Top 100 is told so, and where to turn it on.
   const t100Named = T100.namesTop100(text) || !!(t100 && t100.how === "plan" && /^(#|number\b)/i.test(t100.target));   // "#4" is a Top 100 rank
-  const t100On = (t100 || t100Named) ? await require("../server/majorGifts/top100Switch").top100On(query, orgId) : false;
+  const t100On = (t100 || t100Named) ? await T100.top100On(query, orgId) : false;
   if (t100 && t100On) return { ai: gate.ok ? "on" : "off", steps: [t100], code: true };
   if (!t100On && t100Named) return { ai: gate.ok ? "on" : "off", steps: [T100.offStep(text)], code: true };
   // ATLAS-5: a known shape skips the model's read (each clause read in code, all of them known).

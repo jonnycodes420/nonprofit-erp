@@ -1,4 +1,4 @@
-// server/drafts/signedBy.js · FIX-75 item 3. EVERY DRAFT IS SIGNED BY THE BRAND KIT SIGNER, FOR THE ORG'S CURRENT NAME.
+// server/core/signedBy.js · FIX-75 item 3. EVERY DRAFT IS SIGNED BY THE BRAND KIT SIGNER, FOR THE ORG'S CURRENT NAME.
 //
 // Fleet (d0065f2e, 52fc2fc2): the Brand kit signer was Rowena Hartsfield, yet every thank-you draft (gift, milestone,
 // Atlas) thanked the gift "to Staging walk (made-up people)" and signed "Walk Account", and templates printed "Walk
@@ -29,22 +29,18 @@ const variants = name => { const n = clean(name); const core = n.replace(/\s*\([
 
 // The org's signer and names, read once. `query` takes ? placeholders.
 async function signerFor(query, orgId) {
-  const [o] = await query(`SELECT o.name, o.legal_name, o.receipt_signature_name, o.receipt_signature_title, o.brand_signature_extra,
-                                  COALESCE(o.former_names, ARRAY[]::text[]) AS former_names, p.display_name
-                             FROM orgs o LEFT JOIN portal_settings p ON p.org_id = o.id WHERE o.id = ?`, [orgId]);
+  const [o] = await query(`SELECT name, legal_name, receipt_signature_name, receipt_signature_title, brand_signature_extra,
+                                  COALESCE(former_names, ARRAY[]::text[]) AS former_names FROM orgs WHERE id = ?`, [orgId]);
   if (!o) return null;
+  // The name a donor sees: the one rule every receipt and letter reads (server/boot/helpers-3.js donorFacingOrgName).
+  const facing = require("../boot/share").ctx.donorFacingOrgName;
+  o.display_name = facing ? await facing(orgId, o.name).catch(() => "") : "";
   const users = await query("SELECT name, sign_name, sign_title, sign_phone, sign_block FROM users WHERE org_id = ?", [orgId]);
-  // A rename before orgs.former_names existed (DDL 2026-12-21-fix75.js) is read from the drafts it left: the line a plain
-  // thank-you was closed with ("With thanks,\n<org name>", shared/draftNote.js), when it is nobody on staff.
-  const tails = await query(`SELECT DISTINCT TRIM(SPLIT_PART(body, E'With thanks,\\n', 2)) AS was FROM thank_you_drafts
-                              WHERE org_id = ? AND voice = 'default' AND sent_at IS NULL AND body LIKE E'%With thanks,\\n%' LIMIT 50`, [orgId]);
-  const staff = new Set(users.flatMap(u => [u.name, u.sign_name]).map(x => clean(x).toLowerCase()).filter(Boolean));
-  const harvested = tails.map(t => clean(t.was)).filter(w => w && !w.includes("\n") && w.length <= 200 && !staff.has(w.toLowerCase()));
   const orgName = clean(o.display_name) || clean(o.name);
   const name = clean(o.receipt_signature_name), title = clean(o.receipt_signature_title), extra = clean(o.brand_signature_extra);
   const current = new Set([orgName, clean(o.name), clean(o.legal_name)].filter(Boolean).map(s => s.toLowerCase()));
   // Former names: never one the org still goes by, and never one the current name contains ("Alder" in "Alderwick").
-  const former = [...new Set([...(o.former_names || []), ...harvested].flatMap(variants))]
+  const former = [...new Set((o.former_names || []).flatMap(variants))]
     .filter(v => !current.has(v.toLowerCase()) && ![...current].some(c => c.includes(v.toLowerCase())))
     .sort((a, b) => b.length - a.length);
   const known = new Set([...PLACEHOLDERS, ...current, ...former.map(f => f.toLowerCase()), name, title, extra,
@@ -83,4 +79,10 @@ function signBlocks(blocks, s) {
   });
 }
 
-module.exports = { signerFor, restate, signBlocks, NO_SIGNER, SIGNOFF };
+// The signature as lines under a sign-off: the Brand kit's signer, title and extra line, else the org's name.
+async function signatureText(query, orgId) {
+  const s = await signerFor(query, orgId);
+  return s ? (s.lines.length ? s.lines.join("\n") : s.orgName) : "";
+}
+
+module.exports = { signerFor, restate, signBlocks, signatureText, NO_SIGNER, SIGNOFF };

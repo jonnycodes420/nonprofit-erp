@@ -187,12 +187,12 @@ async function campaignStarter(orgId, key) {
 const starterShape = s => ({ starterKey: s.key, name: s.name, purpose: s.purpose, subject: s.subject, preheader: s.preheader, blocks: s.blocks, starter: true });
 
 // FIX-75 item 3: a template's signature block is drawn with the Brand kit's signer, never the name stored when it was
-// started (server/drafts/signedBy.js signBlocks): "Walk Account" over a "Your title" placeholder was the fleet's read.
+// started (server/core/signedBy.js signBlocks): "Walk Account" over a "Your title" placeholder was the fleet's read.
 async function templateRow(orgId, id) {
   if (!ID_RE.test(String(id || ""))) return null;
   const [r] = await query(`SELECT * FROM email_templates WHERE id=? AND org_id=?`, [id, orgId]);
   if (!r) return null;
-  const SB = require("../server/drafts/signedBy"), signer = await SB.signerFor(query, orgId);
+  const SB = require("../server/core/signedBy"), signer = await SB.signerFor(query, orgId);
   return { ...r, blocks: SB.signBlocks(r.blocks, signer), ...(Array.isArray(r.draft_blocks) ? { draft_blocks: SB.signBlocks(r.draft_blocks, signer) } : {}) };
 }
 // FIX-57: the starter's signature block is the sender's, as she signs in My
@@ -300,7 +300,7 @@ async function starterBase(req, key, { store = false, base = "" } = {}) {
   } else {
     const s = LIB.starterByKey(key);
     if (s) out = { starter_key: s.key, name: s.name, purpose: s.purpose, subject: s.subject, preheader: s.preheader,
-      blocks: fillStarterLinks(require("../server/drafts/signedBy").signBlocks(LIB.signStarterBlocks(s.blocks, signLines(await me(req))), await require("../server/drafts/signedBy").signerFor(query, orgId)), await buildEmailContext(orgId)) };
+      blocks: fillStarterLinks(require("../server/core/signedBy").signBlocks(LIB.signStarterBlocks(s.blocks, signLines(await me(req))), await require("../server/core/signedBy").signerFor(query, orgId)), await buildEmailContext(orgId)) };
   }
   if (out) out.blocks = await SPH.fillEmailPhotos(LIB.withPhotoSlot(out.blocks), orgId, key, { store, base });
   return out;

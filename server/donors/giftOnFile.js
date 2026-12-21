@@ -34,7 +34,7 @@ const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 function copySentence(g, { userId = null, donorId = null } = {}) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(g.date || ""));
   const day = m ? `${MON3[+m[2] - 1]} ${+m[3]}` : String(g.date || "");
-  const dollars = SAME.formSentence(g.cents, { date: g.date, src_id: "x", src_name: "" }, g.date).match(/\$[\d,]+(\.\d\d)?/)[0];
+  const dollars = SAME.dollarsOf(g.cents);
   const who = userId && g.created_by === userId ? "You" : g.created_by_name && !/^system:/.test(String(g.created_by || "")) ? g.created_by_name : "You";
   const how = methodWords(g.payment_method);
   const whose = donorId && g.donor_id !== donorId ? ` for ${g.donor_name}` : "";
@@ -43,7 +43,7 @@ function copySentence(g, { userId = null, donorId = null } = {}) {
 async function askExactCopy(query, { orgId, donorId, cents, date, method = null, userId = null }) {
   if (!donorId || !(cents > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return null;
   const [g] = await query(
-    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, ROUND(g.amount * 100)::bigint AS cents, g.payment_method, g.created_by, g.created_by_name, d.name AS donor_name
+    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, ROUND(g.amount * 100)::int AS cents, g.payment_method, g.created_by, g.created_by_name, d.name AS donor_name
        FROM donors p
        JOIN donors d ON d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND (d.id = p.id OR (TRIM(COALESCE(p.name, '')) <> '' AND LOWER(TRIM(d.name)) = LOWER(TRIM(p.name)) AND COALESCE(d.kind, 'person') <> 'anonymous'))
@@ -53,7 +53,7 @@ async function askExactCopy(query, { orgId, donorId, cents, date, method = null,
       ORDER BY (g.donor_id = p.id) DESC, g.created_at DESC LIMIT 1`, [cents, date, method || "", orgId, donorId]);
   if (!g) return null;
   return { error: "already_on_file", code: "already_on_file", same: "exact", giftId: g.id, donorId: g.donor_id,
-    sentence: copySentence({ ...g, cents: Number(g.cents) }, { userId, donorId }), answers: SECOND_GIFT_ANSWERS };
+    sentence: copySentence(g, { userId, donorId }), answers: SECOND_GIFT_ANSWERS };
 }
 const SECOND_GIFT_ANSWERS = { yes: "It's a second gift", no: "Don't add it" };
 

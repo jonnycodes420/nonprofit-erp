@@ -202,27 +202,11 @@ async function dismissedKeys(orgId, kind) {
 // health (shared/nearNames.js). It is an ES module, so it is loaded once here
 // and handed to the pure rules.
 const NN = () => import("../shared/nearNames.js");
-// FIX-75 item 1: records of one name that each hold the same gift (amount, day, method) are a likely duplicate, and a
-// "Not a duplicate" given before the gift was in front of her does not hide them (shared/numbers/sameThanks.js).
-async function sameGiftPairs(orgId) {
-  const ST = require("../shared/numbers/sameThanks");
-  const rows = await query(
-    `SELECT DISTINCT ON (k) k, ga.amount::float AS amount, LEFT(ga.date, 10) AS date, NULLIF(TRIM(COALESCE(ga.payment_method, '')), '') AS method
-       FROM (SELECT ${ST.PAIR_KEY("a", "b")} AS k, a.id AS aid, b.id AS bid FROM donors a
-               JOIN donors b ON b.org_id = a.org_id AND b.id > a.id AND b.deleted_at IS NULL AND b.erased_at IS NULL
-                AND LOWER(TRIM(COALESCE(b.name, ''))) = LOWER(TRIM(COALESCE(a.name, '')))
-              WHERE a.org_id = ? AND a.deleted_at IS NULL AND a.erased_at IS NULL AND TRIM(COALESCE(a.name, '')) <> ''
-                AND COALESCE(a.kind, 'person') <> 'anonymous') p
-       JOIN gifts ga ON ga.org_id = ? AND ga.donor_id = p.aid AND ga.refund_of IS NULL AND ga.amount > 0
-       JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = p.bid AND gb.amount = ga.amount AND LEFT(gb.date, 10) = LEFT(ga.date, 10)
-        AND COALESCE(gb.payment_method, '') = COALESCE(ga.payment_method, '') AND gb.refund_of IS NULL
-      ORDER BY k, ga.date DESC`, [orgId, orgId]);
-  return new Map(rows.map(r => [r.k, { amount: r.amount, date: r.date, method: r.method }]));
-}
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
   const { nearDuplicate } = await NN();
   return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
-    sameGift: sure ? new Map() : await sameGiftPairs(orgId), giftDismissed: await dismissedKeys(orgId, "pair_gift"),
+    sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(query, orgId), giftDismissed:   // FIX-75 item 1
+    await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
     linked: new Set((await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id = ? AND relationship_type IN ('spouse', 'partner')`, [orgId]))
       .map(r => (r.donor_id_a < r.donor_id_b ? `${r.donor_id_a}|${r.donor_id_b}` : `${r.donor_id_b}|${r.donor_id_a}`))) });

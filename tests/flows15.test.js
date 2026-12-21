@@ -97,8 +97,9 @@ const mock = http.createServer((req, res) => {
   require("../server.js");
   await require("./helpers").untilReady();
   const today = civilToday();
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled,onboarded_at,receipt_address,legal_name,ein)
-           VALUES ($1,'Flows Fifteen Saltmarsh Arts',$1,1,'active','team','America/New_York',NOW(),true,NOW(),'12 Quay Street, Saltmarsh, ME 04101','Saltmarsh Arts Inc','12-3456781')`, [ORG]);
+  // FIX-75 item 3: an email's signature is the Brand kit's signer; with none, Send waits ("No signer set").
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled,onboarded_at,receipt_address,legal_name,ein,receipt_signature_name,receipt_signature_title)
+           VALUES ($1,'Flows Fifteen Saltmarsh Arts',$1,1,'active','team','America/New_York',NOW(),true,NOW(),'12 Quay Street, Saltmarsh, ME 04101','Saltmarsh Arts Inc','12-3456781','Wren Halloway','Director')`, [ORG]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Wren Halloway','admin')`, [ME, ORG, EMAIL, bcrypt.hashSync(PASSWORD, 4)]);
   const tok = await login(EMAIL, PASSWORD);
   ok("fixture owner signed in", !!tok, tok);

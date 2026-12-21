@@ -333,7 +333,7 @@ function families(S) {
     const llc = (await q(`SELECT id FROM donors WHERE org_id=$1 AND name='Fenwick Holdings LLC'`, [ORG]))[0];
     if (llc) await api("DELETE", `/donors/${llc.id}`, F.tok);
     const today = CLOCK.civilDay(), dec5 = `${Number(today.slice(0, 4)) - (today.slice(5) >= "12-05" ? 0 : 1)}-12-05`;
-    for (let k = 0; k < 6; k++) await api("POST", `/donors/${F.P.Fenwick}/gifts`, F.tok, { type: "one-time", amount: 25, date: dec5, method: "check" });
+    for (let k = 0; k < 6; k++) await api("POST", `/donors/${F.P.Fenwick}/gifts`, F.tok, { type: "one-time", amount: 25, date: dec5, method: "check", secondGift: true });   // FIX-75: six real gifts
     // The fixture's $500 may fall on that day too (it is dated yesterday): the day's truth is read, not assumed.
     const [day5] = await q(`SELECT COALESCE(SUM(ROUND(amount*100)),0)::bigint c, COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2 AND LEFT(date,10)=$3 AND amount > 0`, [ORG, F.P.Fenwick, dec5]);
     const fd = await ask(F.tok, "How much did Fenwick Holdings give on December 5?");
@@ -416,7 +416,8 @@ function families(S) {
     for (let k = 0; k < 3; k++) {
       const r = await api("POST", "/donors", F.tok, { name: "Quentin Ledgerwood", email: "quentin.ledgerwood@fixture.invalid" });
       const id = r.body && (r.body.id || (r.body.donor && r.body.donor.id));
-      await api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount: 2686.20, date: CLOCK.dayOffset(-8), method: "check" });
+      // FIX-75 item 2: the same check on a record of the same name asks first; this fixture answers "It's a second gift".
+      await api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount: 2686.20, date: CLOCK.dayOffset(-8), method: "check", secondGift: true });
     }
     const LIFE = require("../shared/numbers/lifetime").LIFETIME("d");
     const over1k = (await q(`SELECT d.id FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND ROUND(${LIFE} * 100) > 100000`, [ORG])).length;
@@ -861,7 +862,7 @@ function families(S) {
     const bad = [];
     const box = async (body, tok = F.tok) => (await api("POST", "/ask", tok, typeof body === "string" ? { text: body } : body)).body || {};
     const made = async (name, extra = {}) => { const r = await api("POST", "/donors", F.tok, { name, ...extra }); const id = r.body && (r.body.id || (r.body.donor && r.body.donor.id)); if (!id) throw new Error("§12 person: " + JSON.stringify(r.body).slice(0, 200)); return id; };
-    const gift = async (id, amount, date) => api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount, date, method: "check" });
+    const gift = async (id, amount, date) => api("POST", `/donors/${id}/gifts`, F.tok, { type: "one-time", amount, date, method: "check", secondGift: true });   // FIX-75: she said it is a second gift
     // The walk org's Ledger pair: one name, one email, one $2,686.20 gift each on one day, and the pair dismissed in
     // Data Health ("Not a duplicate"), the way the walk account dismissed its pairs each day.
     const day = CLOCK.dayOffset(-6);

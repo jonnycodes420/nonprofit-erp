@@ -31,8 +31,8 @@ function figureReader(orgId) {
 
 // One draft row ({ donor_id, subject, body }) with its figures filled, plus
 // the header line. `read` is a figureReader for the org.
-// FIX-75 item 3: and signed by the Brand kit's signer, for the org's name today (server/drafts/signedBy.js), read once per call.
-const SB = require("./signedBy");
+// FIX-75 item 3: and signed by the Brand kit's signer, for the org's name today (server/core/signedBy.js), read once per call.
+const SB = require("../core/signedBy");
 async function renderDraft(orgId, row, read = figureReader(orgId), signerP = null) {
   if (!row) return row;
   const signer = await (signerP || SB.signerFor(query, orgId)).catch(() => null);

@@ -101,4 +101,7 @@ async function offFor(text, { query, orgId }) {
 }
 const offStep = text => ({ kind: "top100", how: "off", target: "", amountWords: "", who: "", whenWords: "", words: String(text || "").trim() });
 
-module.exports = { answer, readInCode, namesTop100, asksBigRankedList, rankedListSize, BIG_LIST, offFor, offStep };
+// The switch, read through this module so a caller imports the Top 100 once.
+const top100On = (...a) => SW.top100On(...a);
+
+module.exports = { answer, readInCode, namesTop100, asksBigRankedList, rankedListSize, BIG_LIST, offFor, offStep, top100On };

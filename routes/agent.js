@@ -2487,10 +2487,10 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
   const GT = require("../shared/numbers/giftText");
   const earlier = await require("../shared/numbers/giftCount").giftsBefore(query, orgId, ty.filter(t => GT.saysFirst(t.body)).map(t => t.gift_id));
-  const signer = ty.length ? await require("../server/drafts/signedBy").signerFor(query, orgId) : null;   // FIX-75 item 3
+  const signer = ty.length ? await require("../server/core/signedBy").signerFor(query, orgId) : null;   // FIX-75 item 3
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id, sameAs: twins.get(t.donor_id) || null,
     signerMissing: !!signer && signer.missing,
-    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(require("../server/drafts/signedBy").restate(GT.restateFirst(t.body, earlier.get(t.gift_id)), signer)) });
+    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(require("../server/core/signedBy").restate(GT.restateFirst(t.body, earlier.get(t.gift_id)), signer)) });
   const tn = await query(
     `SELECT t.id, t.donor_id, t.tribute_type, t.honouree_name, t.notify_name, t.body, t.created_at, d.name
        FROM tribute_notices t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
