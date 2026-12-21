@@ -9,8 +9,8 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1166 | 149 |
-| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 373 | 101 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1168 | 149 |
+| **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 371 | 101 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 324 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 195 | 59 |
 | **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 195 | 18 |
@@ -453,7 +453,6 @@ product, and the reader goes through Core.
 | `client/src/components/profile/RailJourneys.jsx` | Outreach | Core | stays in Outreach |
 | `client/src/components/profile/ReceiptsAndStatements.jsx` | Money | Core, Programs | stays in Money |
 | `client/src/components/profile/useProfilePipeline.jsx` | Programs | Core | stays in Programs |
-| `client/src/components/publicPages/OpenThumb.jsx` | Money | Core, Outreach | stays in Money |
 | `client/src/components/settings/BccAddressCard.jsx` | Outreach | Core | stays in Outreach |
 | `client/src/components/settings/BillingMore.jsx` | Money | Core | stays in Money |
 | `client/src/components/settings/BringInAFile.jsx` | Imports | Core | stays in Imports |
@@ -510,7 +509,6 @@ product, and the reader goes through Core.
 | `client/src/pages/StartPage.jsx` | Money | Core | stays in Money |
 | `client/src/pages/TotalsCheck.jsx` | Imports | Core | stays in Imports |
 | `client/src/pages/VolunteerPage.jsx` | Programs | Money | stays in Programs |
-| `client/src/pages/looks/NotOpenLook.jsx` | Money | Core | stays in Money |
 | `client/src/pages/ops/PricingView.jsx` | Money | Core | stays in Money |
 | `client/src/pages/ops/sales/SalesView.jsx` | Money | Core | stays in Money |
 | `routes/atlas.js` | Atlas | Core | stays in Atlas |
@@ -816,7 +814,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/components/profile/useProfileGiving.jsx` | Imports, Atlas |
 | `client/src/components/profile/useProfileRail.jsx` | Money, Outreach |
 | `client/src/components/profile/useProfileRecord.jsx` | Outreach, Programs |
-| `client/src/components/publicPages/PageCard.jsx` | Money |
 | `client/src/components/reports/ReportActions.jsx` | Outreach |
 | `client/src/components/settings/AddPhotos.jsx` | Imports |
 | `client/src/components/settings/ImpactUpdatesManager.jsx` | Money |
@@ -829,7 +826,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/pages/AdminDashboard.jsx` | Money, Outreach |
 | `client/src/pages/OnboardPages.jsx` | Money, Outreach, Imports |
 | `client/src/pages/OpsPage.jsx` | Money |
-| `client/src/pages/OrgBrandHeader.jsx` | Money |
 | `client/src/pages/SetupPage.jsx` | Imports |
 | `client/src/pages/WelcomePage.jsx` | Money, Imports |
 | `client/src/pages/ops/OnboardStuck.jsx` | Imports |
@@ -1060,12 +1056,12 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/merge/`: CompareGroup.jsx, KeptHeads.jsx, SameGifts.jsx, SamePerson.jsx
 - `client/src/components/onboarding/`: DayThirty.jsx, FirstWin.jsx, GettingSetUp.jsx, GuidedSetup.jsx, HomeOnboarding.jsx, SettingsSetup.jsx, useOnboarding.js
 - `client/src/components/profile/`: ByYear.jsx, ContactTab.jsx, DeceasedDialog.jsx, DeletePersonConfirm.jsx, ErasedBanner.jsx, ErasedProfile.jsx, FieldTools.jsx, GivingTab.jsx, HouseholdShared.jsx, ListTabs.jsx, MaterialName.jsx, MergeWith.jsx, MergedFromBanner.jsx, MoreActions.jsx, NotesBanner.jsx, ProfileDialogs.jsx, ProfileFinish.jsx, ProfileHeader.jsx, ProfileNumbers.jsx, ProfilePhoto.jsx, ProfileTabsRow.jsx, RailAbout.jsx, RailCards.jsx, RailFacts.jsx, RelatedModal.jsx, StartCard.jsx, TagChip.jsx, columns.js, donorSince.js, headerParts.jsx, modals.jsx, profileShared.jsx, stageTone.js, useProfileActions.jsx, useProfileFiles.jsx, useProfileGiving.jsx, useProfileRail.jsx, useProfileRecord.jsx, useStuckTabs.js
-- `client/src/components/publicPages/`: BrandPhotos.jsx, PageCard.jsx, PagePicture.jsx, ppParts.jsx
+- `client/src/components/publicPages/`: BrandPhotos.jsx, OpenThumb.jsx, PageCard.jsx, PagePicture.jsx, ppParts.jsx
 - `client/src/components/reports/`: PagedReportHead.jsx, ReportActions.jsx, ReportFiles.jsx, ScheduleDialog.jsx, YourDashboard.jsx
 - `client/src/components/settings/`: AddPhotos.jsx, AuditLog.jsx, BoardPackRecipientsCard.jsx, BrandingManager.jsx, CfTypeHelp.jsx, DpaDownload.jsx, EmptyTrash.jsx, GiftCheckCard.jsx, GivingLevelsCard.jsx, ImpactUpdatesManager.jsx, InvitedList.jsx, OrgMenuEditor.jsx, OrgNameCard.jsx, RoleTable.jsx, SourceFirstRead.jsx, StaffBoardList.jsx, StatementLedger.jsx, StatementList.jsx, TeamAccess.jsx, TimezoneCard.jsx, TouchTypesCard.jsx, TrashLink.jsx, TrashList.jsx, settingsTabs.js
 - `client/src/lib/`: ago.js, amountCheck.js, amountInput.js, analytics.js, analyticsDoor.js, apiBase.js, appUrls.js, assetUrl.js, attributionMatch.js, auditWords.js, bootReads.js, bootSlices.js, busyPage.js, busyRetry.js, candidateLine.js, catchUp.js, changelog.js, changes.js, chunkReload.js, commitGuard.js, commsParts.js, commsTabs.js, copyFallback.js, dirtyGuard.js, domainError.js, downloadFile.js, downloadLater.js, entitlement.js, entryKey.js, errorCodes.js, exportAccess.js, figureFoot.js, formDirty.js, formDraft.js, formLeave.js, fromPublicPages.js, fundChoice.js, fundraisingSections.js, giftDateCheck.js, giftDeleteWords.js, giftForm.js, greeting.js, idleDraft.js, imageResize.js, impactExample.js, internalLabels.js, justMade.js, keepTyped.js, latestSearch.js, lazyRetry.js, leaving.js, lengthWords.js, linkedPeople.js, listFilters.js, listReports.js, liveRead.js, modalGuard.js, money.js, myOrgs.js, navGroups.js, navMoves.js, navPurpose.js, numberWheel.js, openEventPage.js, openRecentChanges.js, openTarget.js, orgBinding.js, orgDay.js, orgPhoto.js, orgToday.js, pageEditor.js, pageEditorParts.js, pageReads.js, pageReady.js, pages.js, people.js, periodRead.js, personOnFile.js, pickerFocus.js, portfolioAccess.js, portfolioRoutes.js, profileAnchor.js, profileFiles.js, profileReads.js, profileRefresh.js, publicPageParts.js, recentUndo.js, redactEvent.js, relationshipOptions.js, removeThrough.js, reportFormat.js, reportsRail.js, requestKey.js, required.js, rowOpen.js, saveFile.js, sentHome.js, shipWatch.js, signOutClear.js, signedOutTab.js, stagingStrip.js, stickyGift.js, stickyRail.js, storedAsk.js, supportSession.js, surfaces.js, tabCount.js, tabRegistry.js, useModalGuard.js, vercelBeacons.jsx, viewEdited.js, viewOnly.js, viewOnlyGate.js, writeRev.js, writeToRead.js
 - `client/src/pages/`: AdminDashboard.jsx, ClosePage.jsx, ForgotPasswordPage.jsx, InvitePage.jsx, JoinedWelcome.jsx, LoginPage.jsx, NotFoundPage.jsx, OAuthCallback.jsx, OnboardPages.jsx, OpsPage.jsx, OrgBrandHeader.jsx, PrivacyPage.jsx, ResetPasswordPage.jsx, SetupPage.jsx, SignedUpPage.jsx, TermsPage.jsx, WelcomePage.jsx, publicTheme.js
-- `client/src/pages/looks/`: lookPagesCss.js, lookParts.jsx, looksCss.js
+- `client/src/pages/looks/`: NotOpenLook.jsx, lookPagesCss.js, lookParts.jsx, looksCss.js
 - `client/src/pages/ops/`: AdminOpsNav.jsx, CapacityCard.jsx, FlowView.jsx, GateCards.jsx, ImportCard.jsx, JanuaryCard.jsx, JourneyView.jsx, MapView.jsx, MorningCard.jsx, NumbersCard.jsx, OnboardReadouts.jsx, OnboardStuck.jsx, OnboardingView.jsx, OpsView.jsx, ShipCard.jsx, leadBits.jsx
 - `client/src/pages/setup/`: FirstPassword.jsx, SetupPage.jsx, StepsBrand.jsx, StepsConnect.jsx, StepsPeople.jsx, StepsTeam.jsx, ui.jsx
 - `middleware/`: auditTrail.js, erasedGuard.js, fieldCaps.js, noStore.js, orgBound.js, staffNames.js
@@ -1119,12 +1115,12 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `client/src/components/finance/`: BooksMorning.jsx, FundBooks.jsx, FundCards.jsx, LedgerFoot.jsx, MergeFunds.jsx, PayoutLineWho.jsx, PostToBooks.jsx, TxnSplit.jsx, WaitingAge.jsx, WaitingToConfirm.jsx
 - `client/src/components/page-layers/`: BlockLookCanvas.jsx, LayerSettingsPane.jsx, PageLayersTab.jsx, PrePublishList.jsx, pageCheck.js, pageTest.js, usePageLayers.js
 - `client/src/components/profile/`: OfflinePlans.jsx, ReceiptsAndStatements.jsx
-- `client/src/components/publicPages/`: OpenThumb.jsx, PagePictureDraw.jsx, PublicPages.jsx, TemplatesView.jsx, YourPages.jsx
+- `client/src/components/publicPages/`: PagePictureDraw.jsx, PublicPages.jsx, TemplatesView.jsx, YourPages.jsx
 - `client/src/components/qbo/`: QboAlsoPending.jsx, QboChecklist.jsx, SyncPreview.jsx
 - `client/src/components/settings/`: BillingMore.jsx, CoverFeesCard.jsx, GivingPagesManager.jsx, GivingSourcesManager.jsx, IssuedReceipts.jsx, MatchingEmployersCard.jsx, PortalWebsiteSnippet.jsx, ProcessingRatesCard.jsx, TaxReceiptsManager.jsx, YearEndStatements.jsx
 - `client/src/lib/`: abVariant.js, bookkeeperCell.js, budgetWords.js, feeBox.js, financeMatch.js, givePrefetch.js, pagePublish.js, planNames.js, portalCrop.js, portalHint.js, portalScale.js, portalScrim.js, portalTheme.js, previewForm.js, receiptBadge.js, storyBlocks.js
 - `client/src/pages/`: AgreementPage.jsx, Donate.jsx, EmbeddedForm.jsx, GiftConfirmation.jsx, GiveOther.jsx, GiveSteps.jsx, GivingDashboard.jsx, JoinNetwork.jsx, ManageFundraiser.jsx, Portal.jsx, PortalEditor.jsx, PortalEditorBlockOptions.jsx, QuotePage.jsx, ReferralPage.jsx, ShareRow.jsx, StartPage.jsx, giveParts.jsx
-- `client/src/pages/looks/`: LookForm.jsx, LookPage.jsx, LookRail.jsx, NotOpenLook.jsx, P2PLook.jsx
+- `client/src/pages/looks/`: LookForm.jsx, LookPage.jsx, LookRail.jsx, P2PLook.jsx
 - `client/src/pages/ops/`: PricingView.jsx
 - `client/src/pages/ops/sales/`: Board.jsx, Cadences.jsx, CallMode.jsx, CustomersView.jsx, DealBooking.jsx, DealHeader.jsx, DealOrders.jsx, DealPartners.jsx, EmailDraft.jsx, HealthSettings.jsx, ImportPanel.jsx, ListView.jsx, MailboxSettings.jsx, MakeOrg.jsx, MeetingForm.jsx, NewRecord.jsx, NowView.jsx, PartnerCodes.jsx, PartnerReferrals.jsx, PartnersView.jsx, PipelineView.jsx, PlanSettings.jsx, ProspectSettings.jsx, ProspectsPanel.jsx, QuotePanel.jsx, RecordPage.jsx, SalesView.jsx, Scoreboard.jsx, SendToSign.jsx, SettingsPanel.jsx, TasksView.jsx, Timeline.jsx, salesBits.jsx
 - `client/src/pages/order/`: OrderView.jsx
