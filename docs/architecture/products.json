@@ -2066,6 +2066,7 @@
     "core": [
       "automerge-workflows.test.js",
       "connect2/fix64.js",
+      "connect2/fix74.js",
       "devboard1-ops.test.js",
       "devboard2-map.test.js",
       "devboard3-journey.test.js",
@@ -2642,6 +2643,7 @@
       "lib/dupFixture.js",
       "lib/equivalenceSnap.js",
       "lib/erase2Fixture.js",
+      "lib/firstFrameLeg.js",
       "lib/fix64Checks.js",
       "lib/fix66Checks.js",
       "lib/fix66Section.js",
