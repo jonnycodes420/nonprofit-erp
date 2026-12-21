@@ -216,7 +216,7 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
     r.body.unrecordedCharges === 1 && line2.state === "degraded" && /^1 charge of \$10\.00 reached Stripe with no gift in Steward/.test(line2.detail) && !/found no charge/.test(line2.detail), line2);
   mockCharges = [];
 
-  // ── Scenario 10 — FIX-75 item 4 (staging /health: guardsOk false, orphanGifts 3, then 8). Each was a Stripe gift
+  // ── Scenario 10 · FIX-75 item 4 (staging /health: guardsOk false, orphanGifts 3, then 8). Each was a Stripe gift
   //     refunded through Steward's own Refund: the card refunded in full at Stripe, and the gift carries its negative
   //     refund row (MONEY-4). The guard counted the original row as a live gift. Red on main: named as refunded_charge_with_live_gift. ────────
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,stripe_payment_id,notes)

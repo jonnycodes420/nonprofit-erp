@@ -306,32 +306,30 @@ const file = (tag, n, perDonor = 1) => ({
     ok("§8 the email editor's preview is never signed by the brand kit's sample person", !/Dana Reyes/.test(html) && html.includes(orgRow.name), html.slice(0, 200));
   }
 
-  // ── §9 · FIX-57: A SIGNATURE FOR EACH PERSON. My profile signs what is
-  // drafted for her, ahead of Brand's: the user who opens a draft, and the
-  // assignee of a thank-you task (not whoever opened it). Never the donor's
-  // name. Red on main (78e156e): /me/profile is a 404 and every preview is
-  // signed with Brand's signature.
+  // ── §9 · FIX-57, reversed by FIX-75 item 3: THE BRAND KIT SIGNS. My profile still saves her own lines, but every
+  // draft, the one she opens and a task's alike, is signed by the Brand kit's signer for the org (fleet: drafts signed
+  // "Walk Account" though the Brand kit named Rowena Hartsfield). Never the donor's name, never the account's.
   await api("PUT", "/brand-kit", tok, { signatureName: "Brand Signer", signatureTitle: "Board Chair" });
   const prof = await api("PUT", "/me/profile", tok, { signName: "Sam Ortiz-Bell", title: "Executive Director", phone: "555-0100" });
-  ok("§9 My profile saves the name as signed, title and phone", prof.status === 200 && prof.body?.from === "person"
-     && prof.body?.signature === "Sam Ortiz-Bell\nExecutive Director\n555-0100", prof.body);
+  ok("§9 My profile saves her lines, and says drafts are signed by the Brand kit", prof.status === 200 && prof.body?.from === "brand"
+     && prof.body?.signature === "Brand Signer\nBoard Chair" && prof.body?.signName === "Sam Ortiz-Bell", prof.body);
   const p9 = await api("POST", "/templates/thanks_first/preview", tok, { donorId: fdn.id, subject: "Thanks", body: thanks });
-  ok("§9 a draft she opens is signed with her own signature, ahead of Brand's",
-     (p9.body?.body || "").endsWith("With thanks,\nSam Ortiz-Bell\nExecutive Director\n555-0100") && !(p9.body?.body || "").includes("Brand Signer")
-     && p9.body?.signatureFrom === "person", p9.body?.body);
+  ok("§9 a draft she opens is signed by the Brand kit, not by her account",
+     (p9.body?.body || "").endsWith("With thanks,\nBrand Signer\nBoard Chair") && !(p9.body?.body || "").includes("Sam Ortiz-Bell")
+     && p9.body?.signatureFrom === "brand", p9.body?.body);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,sign_block) VALUES ('u_fix37_b',$1,$2,$3,'Robin Lee','staff',$4)`,
     [ORG, "robin-fix37@" + DOMAIN, bcrypt.hashSync("loadtest1234", 4), "Robin Lee\nVolunteer Lead"]);
   await q(`INSERT INTO tasks (id,org_id,title,donor_id,assigned_to,assigned_to_name,created_by,created_by_name)
            VALUES ('t_fix37_ty',$1,'Thank Alder & Birch',$2,'u_fix37_b','Robin Lee','u_fix37','Sam Admin')`, [ORG, fdn.id]);
   const p9t = await api("POST", "/templates/thanks_first/preview", tok, { donorId: fdn.id, taskId: "t_fix37_ty", subject: "Thanks", body: thanks });
-  ok("§9 a thank-you task's email is signed by its assignee, not by whoever opened it",
-     (p9t.body?.body || "").endsWith("With thanks,\nRobin Lee\nVolunteer Lead") && !(p9t.body?.body || "").includes("Sam Ortiz-Bell"), p9t.body?.body);
+  ok("§9 a thank-you task's email is signed by the Brand kit too, not its assignee or whoever opened it",
+     (p9t.body?.body || "").endsWith("With thanks,\nBrand Signer\nBoard Chair") && !/Robin Lee|Sam Ortiz-Bell/.test(p9t.body?.body || ""), p9t.body?.body);
   ok("§9 the signature is never the donor's name", !/With thanks,\n[^]*Alder & Birch/.test(p9t.body?.body || "") && !/With thanks,\n[^]*Alder & Birch/.test(p9.body?.body || ""),
      [p9.body?.body, p9t.body?.body]);
   if (et.body?.template?.id) {
     const pe9 = await api("POST", `/email-templates/${et.body.template.id}/preview`, tok, {});
     const h9 = JSON.stringify(pe9.body || {});
-    ok("§9 the email editor's preview is signed with her signature", h9.includes("Sam Ortiz-Bell") && !h9.includes("Brand Signer"), h9.slice(0, 200));
+    ok("§9 the email editor's preview is signed by the Brand kit", h9.includes("Brand Signer") && !h9.includes("Sam Ortiz-Bell"), h9.slice(0, 200));
   }
   // ── §9b · FIX-57 item 3: NAMES, NOT EMAILS. "Reviewed by robin@fix56.test"
   // was the actor stamp writing the email. Red on main: the stamp is the
