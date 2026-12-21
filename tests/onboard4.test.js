@@ -199,7 +199,10 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
         if (z - a > 7 * 86400000) return send(400, { message: "date range can be no greater than 1 week" });
         const all = [{ status: "available", start_time: "2026-12-01T15:30:00Z", scheduling_url: "https://calendly.com/jonathan-stewardapp/steward-intro-call/2026-12-01T15:30:00Z" },
           { status: "available", start_time: "2026-12-16T19:00:00Z", scheduling_url: "https://calendly.com/jonathan-stewardapp/steward-intro-call/2026-12-16T19:00:00Z" },
-          { status: "available", start_time: "2027-01-06T16:00:00Z", scheduling_url: "https://calendly.com/jonathan-stewardapp/steward-intro-call/2027-01-06T16:00:00Z" }];
+          { status: "available", start_time: "2027-01-06T16:00:00Z", scheduling_url: "https://calendly.com/jonathan-stewardapp/steward-intro-call/2027-01-06T16:00:00Z" },
+          // FIX-75 item 5: Calendly offered New Year's Day (staging, 11:00 AM to 1:30 PM) and Dec 25 none of its own.
+          { status: "available", start_time: "2027-01-01T16:00:00Z", scheduling_url: "https://calendly.com/jonathan-stewardapp/steward-intro-call/2027-01-01T16:00:00Z" },
+          { status: "available", start_time: "2026-12-25T16:00:00Z", scheduling_url: "https://calendly.com/jonathan-stewardapp/steward-intro-call/2026-12-25T16:00:00Z" }];
         return send(200, { collection: all.filter(x => Date.parse(x.start_time) >= a && Date.parse(x.start_time) < z) });
       }
       if (u.pathname === "/invitees") { stub.posted = (stub.posted || 0) + 1; return send(201, { resource: {} }); }
@@ -223,6 +226,16 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
     const later = await TIMES.times(at, { page: 1 });
     ok("§4 Later dates: the next three weeks (Dec 21 to Jan 8), with the Jan 6 time on it", later.source === "calendly" && later.days[0].date === "2026-12-21"
       && later.days[14].date === "2027-01-08" && later.days.find(d => d.date === "2027-01-06").slots.length === 1, later.days && later.days.map(d => d.date));
+    // FIX-75 item 5 (fleet: /book offered Fri Jan 1, 2027). HOW IT GOES RED: on main Jan 1 carried the time Calendly offered.
+    const jan1 = later.days && later.days.find(d => d.date === "2027-01-01"), dec25 = later.days && later.days.find(d => d.date === "2026-12-25");
+    ok("§4 FIX-75: no times on New Year's Day or Christmas, though Calendly offered both, and each says why",
+      !!jan1 && jan1.slots.length === 0 && jan1.closed === "New Year's Day" && !!dec25 && dec25.slots.length === 0 && dec25.closed === "Christmas Day", { jan1, dec25 });
+    const hol = await TIMES.book({ start: "2027-01-01T16:00:00Z", name: "Rowan Pike", email: "rowan@x.onb4.example.org" }, at);
+    ok("§4 FIX-75: a holiday time is refused, never booked", hol.error === "taken" && !stub.posted, hol);
+    const NC = await import("../shared/noCallDays.js");
+    ok("§4 FIX-75: the one list has every federal holiday, observed (Jul 4, 2026 is a Saturday: Fri Jul 3; Jan 1, 2028 is a Saturday: Fri Dec 31, 2027)",
+      NC.isNoCallDay("2026-07-03") && !NC.isNoCallDay("2026-07-06") && NC.noCallReason("2027-12-31") === "New Year's Day" && NC.noCallReason("2026-11-26") === "Thanksgiving"
+      && NC.noCallReason("2027-01-18") === "Martin Luther King Jr. Day" && !NC.isNoCallDay("2027-01-04"), NC.federalHolidays(2027));
     const open = await TIMES.book({ start: "2026-12-01T15:30:00Z", name: "Rowan Pike", email: "rowan@cedar-hollow.onb4.example.org" }, at);
     ok("§4 booking that time opens Calendly's own page for it, her name and email filled in, and books nothing itself", !!open.open && !stub.posted
       && open.open.startsWith("https://calendly.com/jonathan-stewardapp/steward-intro-call/2026-12-01T15:30:00Z?") && /name=Rowan\+Pike/.test(open.open) && /email=rowan%40/.test(open.open), open);

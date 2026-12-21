@@ -205,6 +205,8 @@ const NN = () => import("../shared/nearNames.js");
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
   const { nearDuplicate } = await NN();
   return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
+    sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(query, orgId), giftDismissed:   // FIX-75 item 1
+    await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
     linked: new Set((await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id = ? AND relationship_type IN ('spouse', 'partner')`, [orgId]))
       .map(r => (r.donor_id_a < r.donor_id_b ? `${r.donor_id_a}|${r.donor_id_b}` : `${r.donor_id_b}|${r.donor_id_a}`))) });
@@ -585,6 +587,11 @@ app.post("/data-health/pairs/dismiss", requireAuth, checkWriteAccess, wrap(async
   await run(`INSERT INTO data_health_dismissals (id, org_id, kind, key, created_by, created_by_name) VALUES (?,?,?,?,?,?)
              ON CONFLICT (org_id, kind, key) DO NOTHING`,
     [newId("dhd"), req.user.orgId, "pair", DH.pairKey(a, b), me.id, me.name]);
+  // FIX-75 item 1: said while both records hold the same gift, the answer covers the gift too (shared/numbers/sameThanks.js).
+  const ST = require("../shared/numbers/sameThanks");
+  const [both] = await query(`SELECT ${ST.SAME_GIFT_ON_BOTH("a", "b")} AS yes FROM donors a, donors b WHERE a.org_id=? AND a.id=? AND b.org_id=a.org_id AND b.id=?`, [req.user.orgId, String(a), String(b)]);
+  if (both && both.yes) await run(`INSERT INTO data_health_dismissals (id, org_id, kind, key, created_by, created_by_name) VALUES (?,?,?,?,?,?)
+             ON CONFLICT (org_id, kind, key) DO NOTHING`, [newId("dhd"), req.user.orgId, "pair_gift", DH.pairKey(a, b), me.id, me.name]);
   res.status(201).json({ ok: true, key: DH.pairKey(a, b) });
 }));
 
@@ -1272,7 +1279,7 @@ app.post("/data-health/event-pairs/answer", requireAuth, checkWriteAccess, wrap(
 app.post("/data-health/pairs/undismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { a, b } = req.body || {};
   if (!a || !b || a === b) return res.status(400).json({ error: "Two different people are needed." });
-  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind='pair' AND key=?", [req.user.orgId, DH.pairKey(String(a), String(b))]);
+  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind IN ('pair','pair_gift') AND key=?", [req.user.orgId, DH.pairKey(String(a), String(b))]);   // FIX-75: and its gift answer
   if (!r.changes) return res.status(404).json({ error: "Nothing to undo." });
   res.json({ ok: true });
 }));

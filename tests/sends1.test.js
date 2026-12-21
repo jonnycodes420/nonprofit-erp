@@ -88,8 +88,9 @@ const ten = fn => Promise.all(Array.from({ length: 10 }, () => fn()));
   await reset();
   const pw = bcrypt.hashSync(PW, 4);
   // Donor mail (the master) is OFF. Everything under it is on.
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,onboarded_at,subscription_status,plan,timezone,timezone_confirmed_at,receipt_address,emails_enabled,staff_mail_enabled)
-           VALUES ($1,'Sends One Choir','sends-one-t',1,NOW(),'active','team','America/New_York',NOW(),'9 Linden Row, Portsmouth, NH 03801',false,NULL)`, [ORG]);
+  // FIX-75 item 3: the Brand kit's signer signs every draft (receipt_signature_name / _title), never an account's own lines.
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,onboarded_at,subscription_status,plan,timezone,timezone_confirmed_at,receipt_address,emails_enabled,staff_mail_enabled,receipt_signature_name,receipt_signature_title)
+           VALUES ($1,'Sends One Choir','sends-one-t',1,NOW(),'active','team','America/New_York',NOW(),'9 Linden Row, Portsmouth, NH 03801',false,NULL,'Marisol Venn','Executive Director')`, [ORG]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,sign_name,sign_title) VALUES ('u_s1_admin',$1,'s1-admin@sends1.example',$2,'Marisol Venn','admin','Marisol Venn','Executive Director')`, [ORG, pw]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_s1_other',$1,'s1-other@sends1.example',$2,'Teodor Lisk','admin')`, [ORG, pw]);
   const tok = await login("s1-admin@sends1.example");
@@ -177,7 +178,7 @@ const ten = fn => Promise.all(Array.from({ length: 10 }, () => fn()));
   const w1 = await before();
   ok("§2 nothing is written before Save", w1.ints === w0.ints && w1.tasks === w0.tasks && w1.drafts === w0.drafts, { w0, w1 });
   const draftItem = items.find(i => i.kind === "draft") || {};
-  ok("§2 the draft carries her signature block", /Marisol Venn\nExecutive Director/.test(draftItem.body || ""), draftItem.body);
+  ok("§2 the draft carries the Brand kit signature block", /Marisol Venn\nExecutive Director/.test(draftItem.body || ""), draftItem.body);
   const saves = await ten(() => api("POST", `/atlas/${rq && rq.id}/save`, tok, { proposalId: rq && rq.proposal && rq.proposal.id }));
   ok("§2 ten Saves at once: one writes, the rest say already saved", saves.filter(s => s.status === 201).length === 1 && saves.filter(s => s.status === 200 && s.body.already).length === 9, saves.map(s => s.status));
   const w2 = await before();

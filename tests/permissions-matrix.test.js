@@ -65,7 +65,7 @@ async function mkOrg(id, plan, status) {
     // ── core CRM writes: role-free, but read_only orgs get 402 ──
     { name: "create donor", m: "POST", p: () => "/donors", b: () => ({ name: "Mx", email: "mx@x.org" }),
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
-    { name: "log gift", m: "POST", p: o => `/donors/${donor(o)}/gifts`, b: () => ({ amount: 50, date: TODAY, type: "one-time" }),
+    { name: "log gift", m: "POST", p: o => `/donors/${donor(o)}/gifts`, b: () => ({ amount: 50, date: TODAY, type: "one-time", secondGift: true }),   // FIX-75: each role logs its own gift
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
     { name: "create task", m: "POST", p: () => "/tasks", b: () => ({ title: "pm44", due: TODAY, priority: "low" }),
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },

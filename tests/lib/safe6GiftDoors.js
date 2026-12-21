@@ -65,8 +65,9 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
   // 2. + New person, "Use that record": the gift goes on someone on file, and asks like the form.
   const uer = await api("POST", "/gifts/new-person", tok, { useExistingId: fen, person: { firstName: "Fenwright", lastName: "Holdings" },
     amount: "25", date: dec5, type: "cash", payment_method: "Check", askIfOnFile: true, idempotencyKey: "s6-uer" });
-  ok("§S6.2 + New person's \"Use that record\" with the $25 already on file asks \"… already exists. Same gift?\" and writes nothing (main: written)",
-    uer.status === 409 && uer.body.code === "already_on_file" && /^A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?$/.test(uer.body.sentence || "")
+  ok("§S6.2 + New person's \"Use that record\" with the $25 already on file asks \"Same gift?\" and writes nothing (main: written)",
+    uer.status === 409 && uer.body.code === "already_on_file" && (/^A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?$/.test(uer.body.sentence || "")
+      || /^Same gift\? You recorded \$25 by check on [A-Z][a-z]{2} \d{1,2}\.$/.test(uer.body.sentence || ""))   // FIX-75 item 2: the exact copy's words
     && (await giftsOf(fen)) === g0, { status: uer.status, body: uer.body });
 
   // 4. To confirm (POST /capture/:id/confirm).

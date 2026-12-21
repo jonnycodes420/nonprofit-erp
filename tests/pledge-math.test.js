@@ -49,7 +49,7 @@ const newPledge = async amount => {
   });
   return r.body.id;
 };
-const pay = (pledgeId, amount) => api("POST", "/donors/d_plmath/gifts", tok, {
+const pay = (pledgeId, amount) => api("POST", "/donors/d_plmath/gifts", tok, { secondGift: true,   // FIX-75: each payment is a real gift
   amount, date: TODAY, pledgeId, idempotencyKey: crypto.randomUUID(),
 });
 const readPledge = async pledgeId => {

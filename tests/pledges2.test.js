@@ -218,7 +218,7 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   // that pays an installment is one payment, not one for the gift and one for the installment. Red on main: "6 payments".
   const TRIO = await person("d_pl2_trio", "Tamsin Rookwood");
   const PL7 = (await api("POST", `/donors/${TRIO}/pledges`, tok, { amount: 400, dueDate: TODAY, installments: sched })).body.id;
-  for (let k = 0; k < 3; k++) await api("POST", `/donors/${TRIO}/gifts`, tok, { amount: 100, date: TODAY, pledgeId: PL7, idempotencyKey: crypto.randomUUID() });
+  for (let k = 0; k < 3; k++) await api("POST", `/donors/${TRIO}/gifts`, tok, { amount: 100, date: TODAY, pledgeId: PL7, idempotencyKey: crypto.randomUUID(), secondGift: true });   // FIX-75: three real payments
   const trioGifts = Number((await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND pledge_id=$2`, [ORG, PL7]))[0].n);
   const trioPaid = Number((await q(`SELECT COUNT(*)::int n FROM pledge_installments WHERE pledge_id=$1 AND paid_gift_id IS NOT NULL`, [PL7]))[0].n);
   const trioRow = await pledgeOf(tok, TRIO, PL7);

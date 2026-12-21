@@ -18,7 +18,8 @@ async function freshOrg(id, name, { slug, timezone = "America/New_York", sql = n
     for (const t of TABLES) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [id]).catch(() => {});
     if (await q(`DELETE FROM orgs WHERE id=$1`, [id]).then(() => true).catch(() => false)) break;
   }
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,'active','team',$4)`,
+  // FIX-75 item 3: drafts are signed by the Brand kit's signer; a fleet org has one, as a set-up org does.
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,receipt_signature_name,receipt_signature_title) VALUES ($1,$2,$3,1,'active','team',$4,'Fenna Fleetwood','Director')`,
     [id, name, slug || id.replace(/_/g, "-"), timezone]);
   if (sql) await q(sql, [id]);
   const email = `${id}@fleet.test`;

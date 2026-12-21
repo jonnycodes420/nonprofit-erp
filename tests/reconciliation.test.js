@@ -216,6 +216,25 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
     r.body.unrecordedCharges === 1 && line2.state === "degraded" && /^1 charge of \$10\.00 reached Stripe with no gift in Steward/.test(line2.detail) && !/found no charge/.test(line2.detail), line2);
   mockCharges = [];
 
+  // ── Scenario 10 · FIX-75 item 4 (staging /health: guardsOk false, orphanGifts 3, then 8). Each was a Stripe gift
+  //     refunded through Steward's own Refund: the card refunded in full at Stripe, and the gift carries its negative
+  //     refund row (MONEY-4). The guard counted the original row as a live gift. Red on main: named as refunded_charge_with_live_gift. ────────
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,stripe_payment_id,notes)
+           VALUES ('g_recon_refd',$1,'d_recon',25,$2,'pi_refd_here','Online payment via Stripe')`, [ORG, today()]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,refund_of,refund_reason,notes)
+           VALUES ('g_recon_refd_r',$1,'d_recon',-25,$2,'g_recon_refd','Refunded in Steward','refund')`, [ORG, today()]);
+  mockCharges = [{ id: "ch_recon_refd", status: "succeeded", amount: 2500, amount_refunded: 2500, payment_intent: "pi_refd_here", created: nowSec() - 20 * 60 }];
+  r = await runReconcile(token);
+  ok("Scenario 10: a refunded charge whose gift its refund row nets to zero is accounted for, not an orphan",
+    !(r.body.divergences || []).some(d => d.paymentIntent === "pi_refd_here"), r.body.divergences);
+  // The guard can still fail: half refunded in Steward while Stripe refunded all of it leaves $12.50 live.
+  await q(`UPDATE gifts SET amount=-12.5 WHERE id='g_recon_refd_r'`);
+  r = await runReconcile(token);
+  ok("…while a gift its refunds leave money on is still a refunded charge with a live gift",
+    (r.body.divergences || []).some(d => d.kind === "refunded_charge_with_live_gift" && d.paymentIntent === "pi_refd_here"), r.body.divergences);
+  await q(`DELETE FROM gifts WHERE id IN ('g_recon_refd_r','g_recon_refd')`);
+  mockCharges = [];
+
   if (smock) smock.close();
   await closeDb();
   summary();

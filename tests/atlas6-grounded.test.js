@@ -503,6 +503,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const t of ["Who is on my Top 100?", "Who on my Top 100 hasn't been touched in 60 days?", "Make a plan of care for #4"]) t100.push(...said12(await ask10(t)));
   ok("§10 with the Top 100 off, a Top 100 question says it is off and where to turn it on (Settings, under Major gifts)",
     t100.length === 3 && t100.every(l => l === require("../server/majorGifts/top100Switch").OFF_LINE), t100);
+  // FIX-75 item 6 (fleet: "Give me the top 100 donors by lifetime giving" answered a top 50 by name). HOW IT GOES RED: on main
+  // both answered with names. A list of 50 or more is the Top 100's question while it is off; a top 5 keeps its names.
+  const big = [];
+  for (const t of ["Give me the top 100 donors by lifetime giving", "Who are our top 50 donors?"]) big.push(...said12(await ask10(t)));
+  ok("§10 FIX-75: with the Top 100 off, the top 100 and the top 50 by giving say it is off and where, with no names",
+    big.length === 2 && big.every(l => l === require("../server/majorGifts/top100Switch").OFF_LINE), big);
+  const small = said12(await ask10("Who are our top 5 donors?"));
+  ok("§10 FIX-75: …while a top 5 still answers (the guard can still fail the other way)",
+    small.length >= 1 && !small.some(l => l === require("../server/majorGifts/top100Switch").OFF_LINE), small);
   await q(`DELETE FROM cultivation_plan_steps WHERE org_id = $1 AND id LIKE 'cps_p15%'`, [F9.ORG]);
   await q(`DELETE FROM cultivation_plans WHERE org_id = $1 AND id LIKE 'cp_p15%'`, [F9.ORG]);
   await q(`INSERT INTO cultivation_plans (id,org_id,donor_id,template_name,applied_on,created_by,created_by_name) VALUES ('cp_p15',$1,'d_atl12_mo','Welcome series',$2,'system:test','polish15 fixture')`, [F9.ORG, today]);

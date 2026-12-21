@@ -84,7 +84,8 @@ async function counts(donorId) {
   ok("donor total moved ONCE ($250)", c.donorTotal === 250 && c.donorCount === 1, c);
 
   // Different key → a deliberate second identical gift is a new gift.
-  const r3 = await api("POST", "/donors/d_gi_a1/gifts", tok, { amount: 250, date: TODAY, idempotencyKey: crypto.randomUUID() });
+  // FIX-75 item 2: an exact copy is asked first ("Same gift?"); "It's a second gift" (secondGift) writes it.
+  const r3 = await api("POST", "/donors/d_gi_a1/gifts", tok, { amount: 250, date: TODAY, idempotencyKey: crypto.randomUUID(), secondGift: true });
   ok("different key → second gift created", r3.status === 201 && r3.body.gift.id !== r1.body.gift.id, r3.body);
   c = await counts("d_gi_a1");
   ok("2 gifts / 2 stamps / total $500", c.gifts === 2 && c.ledger === 2 && c.donorTotal === 500, c);
