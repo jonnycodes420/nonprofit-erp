@@ -148,7 +148,8 @@ const qboGifts = () => q(`SELECT g.id, g.donor_id, ROUND(g.amount::numeric*100):
   ben.TotalAmt = 0; ben.PrivateNote = "Voided"; ben.Line[0].Amount = 0;
   const p3 = await api("POST", "/qbo/read/preview", tok, {});
   ok("§7 the refund receipt is found against Ada's check", p3.body?.figures?.refund?.count === 1, p3.body?.refunds);
-  ok("§7 …and the one Steward sent itself is left alone", !JSON.stringify(p3.body?.refunds || []).includes("602"), p3.body?.refunds);
+  // By its own txnId: a substring search of the JSON also hit "602" inside random realm keys and row ids (1 run in ~70).
+  ok("§7 …and the one Steward sent itself is left alone", Array.isArray(p3.body?.refunds) && !p3.body.refunds.some(r => String(r.txnId) === "602"), p3.body?.refunds);
   ok("§7 the voided receipt is found against Ben's gift", p3.body?.figures?.removed?.count === 1, p3.body?.refunds);
   const s3 = await api("POST", "/qbo/read/save", tok, { runId: p3.body.runId, picks: {} });
   ok("§7 saving applies both", s3.status === 200 && s3.body?.refunded === 1 && s3.body?.removed === 1, s3.body);
