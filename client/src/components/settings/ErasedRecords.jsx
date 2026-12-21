@@ -2,20 +2,21 @@
 // AND A CERTIFICATE STAFF SEND THEMSELVES.
 // Every word and figure comes from GET /privacy/erasures (server/erasure/records.js). The money is Finance's erased line,
 // from its one function, and opens its gifts. Steward never sends the certificate; the screen says so.
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { Figure } from "../Figure";
 import { downloadFile } from "../../lib/downloadFile";
 import { errorMessage } from "../../lib/domainError";
+import { useLiveRead } from "../../lib/liveRead";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 9, padding: "6px 11px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
+// An erasure writes donors (topic "person"), and Finance's erased money moves with gifts: either re-reads the line and rows.
 export function useErasures() {
-  const [d, setD] = useState(null);
-  useEffect(() => { let live = true; apiFetch("/privacy/erasures").then(r => { if (live) setD(r); }).catch(() => { if (live) setD({ failed: true }); }); return () => { live = false; }; }, []);
-  return d;
+  const { data } = useLiveRead("settings.erasures", ["person", "gift"], () => apiFetch("/privacy/erasures").catch(() => ({ failed: true })));
+  return data ?? null;
 }
 
 // "14 people erased. $233.00 they gave stays on file with no name, on Finance's erased line and in no total."

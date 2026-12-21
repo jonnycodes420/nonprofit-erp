@@ -99,12 +99,16 @@ async function write(client, orgId, donorId, { who = {}, asked = "not_recorded",
   const kept = await giftsKept(async (sql, args) => { let i = 0; return (await client.query(sql.replace(/\?/g, () => `$${++i}`), args)).rows; }, orgId, donorId);
   const id = require("../shared/newId").newId("er");
   const by = who.id || "system:erase-3";
-  const cols = { id, org_id: orgId, person_id: donorId, number: nb.number, year: nb.year, seq: nb.seq, erased_at: when, erased_on: nb.day,
-    erased_by: by, erased_by_name: who.name || "Steward", erased_by_role: roleWords(who.role) || null, asked_by: key,
-    ...kept, ...Object.fromEntries([...REMOVED, ...TAKEN_OUT].map(([c]) => [c, before[c] == null ? null : num(before[c])])),
-    after_the_fact: !!afterTheFact, created_by: by, created_by_name: who.name || "Steward" };
-  const names = Object.keys(cols);
-  await client.query(`INSERT INTO erasure_records (${names.join(", ")}) VALUES (${names.map((_, i) => `$${i + 1}`).join(", ")})`, names.map(k => cols[k]));
+  const c = k => (before[k] == null ? null : num(before[k]));   // null: not counted (an after-the-fact record)
+  // One fixed column list, one fixed placeholder list (semgrep: no SQL text built from values).
+  await client.query(
+    `INSERT INTO erasure_records (id, org_id, person_id, number, year, seq, erased_at, erased_on, erased_by, erased_by_name,
+       erased_by_role, asked_by, gifts_kept, gifts_kept_cents, notes_removed, activity_removed, tasks_removed, drafts_removed,
+       files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_by, created_by_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+    [id, orgId, donorId, nb.number, nb.year, nb.seq, when, nb.day, by, who.name || "Steward",
+      roleWords(who.role) || null, key, kept.gifts_kept, kept.gifts_kept_cents, c("notes_removed"), c("activity_removed"), c("tasks_removed"), c("drafts_removed"),
+      c("files_removed"), c("tags_removed"), c("mailings_left"), c("journeys_left"), !!afterTheFact, by, who.name || "Steward"]);
   return { id, number: nb.number };
 }
 

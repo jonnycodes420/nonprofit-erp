@@ -28,6 +28,7 @@ import * as EmptyTrash from "../../client/src/components/settings/EmptyTrash.jsx
 import * as TrashList from "../../client/src/components/settings/TrashList.jsx";
 import * as ExportManifest from "../../client/src/components/settings/ExportManifest.jsx";   // HONEST-13
 import * as PrivacyAi from "../../client/src/components/settings/PrivacyAi.jsx";   // HONEST-13
+import * as ErasedRecords from "../../client/src/components/settings/ErasedRecords.jsx";   // ERASE-3
 import * as TrashLink from "../../client/src/components/settings/TrashLink.jsx";   // FLOWS-4
 import * as DataSectionTop from "../../client/src/components/settings/DataSectionTop.jsx";   // FLOWS-4
 import * as GiftCheckCard from "../../client/src/components/settings/GiftCheckCard.jsx";   // HONEST-16
@@ -148,6 +149,7 @@ export const CASES = [
   ["settings/DpaDownload", () => <DpaDownload.DpaDownload/>, /Download the DPA/],
   ["settings/EmptyTrash", () => <EmptyTrash.EmptyTrash isAdmin isReadOnly={false}/>, /Empty trash/],
   ["settings/ExportManifest", () => <ExportManifest.ExportManifest manifest={{ files: [{ name: "gifts.csv", rows: 2 }, { name: "README.txt", rows: null }], leftOut: "1 person was left out because they were erased." }}/>, /gifts\.csv: 2 rows[\s\S]*README\.txt[\s\S]*1 person was left out/],
+  ["settings/ErasedRecords", () => <ErasedRecords.ErasedRecords isAdmin/>, /Erased at a person.s request[\s\S]*1 person erased\.[\s\S]*ER-2026-0001[\s\S]*Download certificate[\s\S]*Copy as text/],
   ["settings/PrivacyAi", () => <PrivacyAi.PrivacyAiCard status={{ configured: true, enabled: true }} isAdmin name="Atlas" onNavigate={() => {}}/>, /Atlas and AI[\s\S]*Anthropic[\s\S]*OpenAI[\s\S]*Turn it off in Your Data/],
   ["settings/TrashList", () => <TrashList.TrashList isAdmin isReadOnly={false}/>, /Fiona Faketon[\s\S]*Import undo of fixture\.csv, 8 Nov[\s\S]*Restore/],
   ["settings/TrashLink", () => <TrashLink.TrashLink isAdmin lead="People you deleted are in the "/>, /People you deleted are in the Trash \(1\)/],

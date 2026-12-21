@@ -36,6 +36,10 @@ async function seed(q, o, tag) {
   const mark = tag === "b" ? "ZZMARKB" : "Plain";
   const today = civilDay();
   const d = `d_${o}`, admin = `u_${o}_admin`;
+  // ERASE-3 — one erasure record (no name in it, by design), so /privacy/erasures/:ref probes aim at org B's real record.
+  await ins(q, "erasure_records", { id: `er_${o}`, org_id: o, person_id: `d_er_${o}`, number: `ER-2026-${tag === "b" ? "0902" : "0901"}`, year: 2026,
+    seq: tag === "b" ? 902 : 901, erased_at: new Date(`${today}T12:00:00Z`), erased_on: today, erased_by: admin, erased_by_name: "test",
+    erased_by_role: "Admin", asked_by: "donor_email", gifts_kept: 0, gifts_kept_cents: 0, after_the_fact: false });
   // MAIL-TYPES — one automatic email sent, and one held for a person to send.
   await ins(q, "auto_mail_sent", { id: `ams_${o}`, org_id: o, type_key: "thank_you", kind: "supporter", donor_id: d,
     subject: `${mark} sent subject`, html: `<p>${mark} sent body</p>` });
@@ -148,6 +152,7 @@ async function seed(q, o, tag) {
 function resolve(p, n, B) {
   const R = [
     [/^\/going-out\/sent\//, { id: `ams_${B}` }],
+    [/^\/privacy\/erasures\/:ref\//, { ref: `er_${B}` }],   // ERASE-3: org B's erasure record (its certificate, JSON and PDF)
     [/^\/report-schedules\/:id/, { id: `rsc_${B}` }],   // REPORTS-6: org B's schedule
     [/^\/public-pages\/folders\/:id/, { id: `tpf_${B}` }],   // DONOR-1: org B's saved template folder
     [/^\/report-people\/batches\//, { id: `rpb_${B}` }],   // REPORTS-6: org B's mailing-draft press
