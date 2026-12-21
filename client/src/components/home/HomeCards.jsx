@@ -32,7 +32,7 @@ const statementSeason = () => ["12", "01"].includes(String(orgTodayCivil()).slic
 const DEF = { fontSize: 12.5, lineHeight: 1.45, color: T.ink3, margin: "4px 0 0" };
 const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
 const NAME = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 14, color: T.ink, fontWeight: 700, cursor: "pointer", textAlign: "left" };
-const BIG = { fontFamily: "'DM Serif Display', Georgia, serif", fontSize: 28, lineHeight: 1.1, color: T.ink };
+const BIG = { fontFamily: "var(--font-serif)", fontSize: 28, lineHeight: 1.1, color: T.ink };
 const LI = { padding: "10px 0", borderTop: "1px solid " + T.bg2, fontSize: 14 };
 const EYEBROW = { fontSize: 12, fontWeight: 700, color: T.ink2, marginBottom: 6 };
 const RAIL = { border: "1px solid " + T.bg3, borderRadius: 14, padding: "12px 16px", background: T.white };
@@ -73,7 +73,7 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
   return (
     <div className="home-pair" data-testid="home-major-planned">
       {mj && <section className="home-card" data-testid="home-major">
-        <Head title={<>Major gifts <span data-testid="home-major-scope" style={{ fontSize: 13, fontWeight: 500, color: T.ink2 }}>· All portfolios</span></>} link="Open the pipeline" onLink={toMg} />
+        <Head title={<>Major gifts <span data-testid="home-major-scope" style={{ fontSize: 13, fontFamily: "var(--font-sans)", fontWeight: 500, color: T.ink2 }}>· All portfolios</span></>} link="Open the pipeline" onLink={toMg} />
         <div style={{ display: "flex", gap: 28, flexWrap: "wrap", marginTop: 12 }}>
           <div><button type="button" style={{ ...NAME, ...BIG, fontWeight: 400 }} onClick={toMg} title={mj.open.definition || undefined} data-testid="home-major-open" data-cents={mj.open.cents}>{money(mj.open.cents)}</button>
             <div style={DEF}>{mj.open.cents > 0 ? `in open asks${mj.open.people ? ` across ${plural(mj.open.people, "person", "people")}` : ""}` : "in open asks"}</div></div>

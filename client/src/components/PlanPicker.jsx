@@ -57,7 +57,7 @@ export default function PlanPicker({ open, onClose }) {
         </button>
 
         <div style={{ textAlign:"center",marginBottom:24 }}>
-          <div style={{ fontSize:28,fontWeight:400,color:T.ink,fontFamily:"'DM Serif Display',Georgia,serif",letterSpacing:"-0.02em",marginBottom:8,lineHeight:1.2 }}>
+          <div style={{ fontSize:28,fontWeight:400,color:T.ink,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em",marginBottom:8,lineHeight:1.2 }}>
             Start Steward again
           </div>
           <div style={{ fontSize:14,color:T.ink3,maxWidth:480,margin:"0 auto",lineHeight:1.5 }}>
@@ -85,7 +85,7 @@ export default function PlanPicker({ open, onClose }) {
               }}>
                 <div style={{ fontSize:13,fontWeight:700,color:T.ink2,marginBottom:8 }}>{tier.band}</div>
                 <div style={{ display:"flex",alignItems:"baseline",gap:4,marginBottom:20 }}>
-                  <span style={{ fontSize:32,fontWeight:800,color:T.ink,fontFamily:"'DM Serif Display',Georgia,serif" }}>
+                  <span style={{ fontSize:32,fontWeight:800,color:T.ink,fontFamily:"var(--font-serif)" }}>
                     ${(yearly ? tier.yearlyUsd : tier.monthlyUsd).toLocaleString("en-US")}
                   </span>
                   <span style={{ fontSize:13,color:T.ink3 }}>{yearly ? "/year" : "/month"}</span>

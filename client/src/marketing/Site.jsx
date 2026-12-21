@@ -3,7 +3,7 @@
 // pages (Home, Who we are, How we help, The Steward way, Talk with us) draw on the dark ground
 // (front/front.css); the older pages (/platform, /crm, /pricing and the rest) left the nav but stay
 // live and in the sitemap, on their own white .mk ground (site.css) under the same nav.
-// Type is self-hosted (public/fonts/app-fonts.css): no Google Fonts.
+// Type is self-hosted (marketing/fonts and, for the older pages' DM Sans, public/fonts/app-fonts.css): no Google Fonts.
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import "./site.css";

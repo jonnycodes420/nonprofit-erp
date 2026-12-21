@@ -26,7 +26,7 @@ export function sayOnScreen(r) {
   host.setAttribute("role", r.ok ? "status" : "alert");
   // Above the Undo toast, so neither covers the other.
   host.style.cssText = "position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom, 0px));transform:translateX(-50%);z-index:10000;display:flex;gap:14px;"
-    + "align-items:center;background:#0F1A12;color:#FFFFFF;border-radius:12px;padding:12px 18px;font:500 13px/1.5 'DM Sans',system-ui,sans-serif;"
+    + "align-items:center;background:#0F1A12;color:#FFFFFF;border-radius:12px;padding:12px 18px;font:500 13px/1.5 var(--font-sans,'DM Sans',system-ui,sans-serif);"
     + "max-width:min(560px, calc(100vw - 32px));width:max-content;box-sizing:border-box;box-shadow:0 8px 24px rgba(15,26,18,0.25)";
   const words = document.createElement("span");
   words.textContent = r.sentence;

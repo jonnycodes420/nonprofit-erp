@@ -60,7 +60,7 @@ export function QrCodeBlock({url,filenameBase}){
     w.document.write(`<!DOCTYPE html><html><head><title>Donation QR</title>
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
-  body{background:${PAL.white};font-family:'DM Sans',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:40px}
+  body{background:${PAL.white};font-family:var(--font-sans);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:40px}
   img{width:280px;height:280px}
   p{font-size:16px;color:${PAL.ink3};text-align:center;margin-top:16px}
   @media print{@page{margin:0.5in}body{padding:20px}}

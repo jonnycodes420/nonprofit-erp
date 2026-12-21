@@ -828,7 +828,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {/* IMPORT-13: a figure that differs is the headline, never fine print */}
         {receiptDiffHeadline(mismatches, fmtVal) && <div role="alert" data-testid="wb-not-finished" style={{ fontSize: 19, lineHeight: 1.5, fontWeight: 700, color: T.terra700, marginBottom: 12, maxWidth: "52ch" }}>
           {receiptDiffHeadline(mismatches, fmtVal)}</div>}
-        <div data-testid="wb-lead-sentence" style={{ fontSize: 19, lineHeight: 1.55, color: T.ink, marginBottom: 16, maxWidth: "46ch" }}>
+        <div data-testid="wb-lead-sentence" style={{ fontSize: 19, fontWeight: 300, lineHeight: 1.55, color: T.ink, marginBottom: 16, maxWidth: "46ch" }}>
           {leadSentence}
         </div>
 

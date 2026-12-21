@@ -378,10 +378,10 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                     </svg>
                   </div>
-                  <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:20,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:8}}>No gifts recorded yet.</div>
+                  <div style={{fontFamily:"var(--font-serif)",fontSize:20,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:8}}>No gifts recorded yet.</div>
                   <div style={{fontSize:13,color:T.ink3,maxWidth:260,lineHeight:1.65,marginBottom:20}}>Log your first gift to start tracking acknowledgments and giving history.</div>
                   <button onClick={()=>setAddGiftOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined}
-                    style={{background:T.greenDk,color:T.white,border:"none",borderRadius:10,padding:"10px 22px",fontSize:13,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1,fontFamily:"'DM Sans',system-ui,sans-serif"}}>
+                    style={{background:T.greenDk,color:T.white,border:"none",borderRadius:10,padding:"10px 22px",fontSize:13,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1,fontFamily:"var(--font-sans)"}}>
                     Record a gift →
                   </button>
                 </div>

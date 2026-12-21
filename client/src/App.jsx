@@ -630,7 +630,7 @@ function AppShell() {
   // HOME-4: clip, not hidden, where the browser has it. Both stop a sideways
   // bleed; hidden also makes this a scroll container that never scrolls, which
   // pins every position:sticky inside it (Home's rail) to nothing.
-  const BASE = {minHeight:"100vh",background:T.bg,fontFamily:"'DM Sans',system-ui,sans-serif",overflowX:CLIP_X,maxWidth:"100vw"};
+  const BASE = {minHeight:"100vh",background:T.bg,fontFamily:"var(--font-sans)",overflowX:CLIP_X,maxWidth:"100vw"};
 
   const navPortfolio=usePortfolio(auth?.user?.role||null);   // ACCESS-2: only their people, so only the pages that answer (a hook: above the early returns)
   if(loading) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16}}>
@@ -639,7 +639,7 @@ function AppShell() {
     {/* Splash mark = the OG badge: Emerald badge + Cream serif S (was the retired
         off-brand green #0d5c3a badge with a white S). Spinner accent = Emerald. */}
     <div style={{width:40,height:40,background:T.greenDk,borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
-      <span style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:24,fontWeight:400,color:T.inkInverse,lineHeight:1}}>S</span>
+      <span style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.inkInverse,lineHeight:1}}>S</span>
     </div>
     <div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.greenDk,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading your workspace…</div>
   </div>;
@@ -653,14 +653,14 @@ function AppShell() {
   if(leavingForLogin()) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
     <GlobalStyles/>
     <AppFonts/>
-    <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
+    <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
     <div style={{fontSize:13,color:T.ink3}}>Taking you to the login page.</div>
   </div>;
 
   if(loadErr||!data) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
     <GlobalStyles/>
     <AppFonts/>
-    <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
+    <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
     <div style={{fontSize:15,fontWeight:700,color:T.terracotta}}>{loadLimited?"One moment":"Failed to connect"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:300,textAlign:"center"}}>{loadErr||"Could not load your workspace. Check your connection and try again."}</div>
     <button onClick={()=>window.location.reload()} style={{marginTop:4,background:T.green,border:"none",borderRadius:10,padding:"9px 20px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>Retry</button>
@@ -945,7 +945,7 @@ function AppShell() {
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
     <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.ink,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
       <div style={{display:"flex",alignItems:"center",gap:12}}>
-        <span style={{fontSize:20,fontWeight:400,color:T.inkInverse,fontFamily:"'DM Serif Display',Georgia,serif",letterSpacing:"-0.02em"}}>Steward</span>
+        <span style={{fontSize:20,fontWeight:400,color:T.inkInverse,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
       </div>
       <div style={{display:"flex",gap:8,alignItems:"center"}}>
         {/* FIX-26: the same search as the desktop bar, behind an icon. */}
@@ -1156,7 +1156,7 @@ function AppShell() {
       {tab==="journeys"&&<AtlasNote place="journey" onNavigate={navigateTo}/>}
       {tab==="journeys"&&(
         <div>
-          <h1 style={{fontFamily:"'DM Serif Display',Georgia,serif",fontWeight:400,fontSize:32,margin:"0 0 6px",color:T.ink}}>Journeys</h1>
+          <h1 style={{fontFamily:"var(--font-serif)",fontWeight:400,fontSize:32,margin:"0 0 6px",color:T.ink}}>Journeys</h1>
           <p style={{fontSize:14,color:T.ink3,lineHeight:1.6,margin:"0 0 20px",maxWidth:680}}>
             How you look after somebody, written down once and then remembered for you.
           </p>

@@ -32,7 +32,7 @@ function Figure({ k, value, def, big }) {
   return (
     <div title={def || ""} data-testid={"restricted-" + k} style={{ minWidth: 0 }}>
       <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>{LABELS[k]}</div>
-      <div style={{ fontSize: big ? 22 : 15, fontWeight: 700, color: neg ? T.terracotta : T.ink, fontFamily: big ? "'DM Serif Display', Georgia, serif" : undefined }}>
+      <div style={{ fontSize: big ? 22 : 15, fontWeight: 700, color: neg ? T.terracotta : T.ink, fontFamily: big ? "var(--font-serif)" : undefined }}>
         {fmtFull(Number(value))}
       </div>
     </div>
@@ -96,7 +96,7 @@ export function RestrictedView({ isReadOnly, onNavigate }) {
   const defs = data.definitions || {};
   return (
     <div data-testid="restricted-view" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      {data.sentence && <div data-testid="restricted-sentence" style={{ fontSize: 15, color: T.ink, lineHeight: 1.5 }}>{data.sentence}</div>}
+      {data.sentence && <div data-testid="restricted-sentence" style={{ fontSize: 15, fontWeight: 300, color: T.ink, lineHeight: 1.5 }}>{data.sentence}</div>}
       {data.grants.length > 0 && (
         <div data-testid="restricted-totals" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 14, background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "14px 16px" }}>
           {KEYS.map(k => <Figure key={k} k={k} value={data.totals[k]} def={defs[k]} big />)}

@@ -41,7 +41,7 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
     <div data-testid="settings-atlas">
       <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", borderLeft: "4px solid " + (paused ? "#C9A84C" : T.greenDk) }}>
         <div style={{ flex: "1 1 260px" }}>
-          <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 22, color: T.ink, marginBottom: 4 }}>{paused ? `${name} is paused.` : `${name} is on.`}</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 4 }}>{paused ? `${name} is paused.` : `${name} is on.`}</div>
           <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.55 }}>
             {paused ? `${name} does nothing for anyone here until you turn it back on.`
               : `${name} logs, adds to journeys and groups, sets reminders and drafts emails when you ask, each with Undo. Money and sending wait for your tap.`}

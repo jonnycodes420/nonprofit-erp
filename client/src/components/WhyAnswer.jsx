@@ -168,9 +168,9 @@ function ShowMeAnswer({ answer, isReadOnly }) {
     <div data-testid="show-me-answer" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
         <div style={LABEL}>Filters</div>
-        <div data-testid="show-me-words" style={{ fontSize: 15, color: T.ink, lineHeight: 1.5, marginTop: 2 }}>{(answer.words || []).join(" · ")}</div>
+        <div data-testid="show-me-words" style={{ fontSize: 15, fontWeight: 300, color: T.ink, lineHeight: 1.5, marginTop: 2 }}>{(answer.words || []).join(" · ")}</div>
       </div>
-      <div data-testid="show-me-count" style={{ fontSize: 17, lineHeight: 1.5, color: T.ink, fontFamily: "'Fraunces', Georgia, serif" }}>
+      <div data-testid="show-me-count" style={{ fontSize: 17, lineHeight: 1.5, color: T.ink, fontFamily: "var(--font-serif)" }}>
         {answer.count === 0 && answer.sentence ? answer.sentence : <><Figure value={answer.count} kind="count" label="People who match" definition={answer.countDefinition} source={answer.countSource} variant="inline" unit={answer.count === 1 ? "person matches" : "people match"} />.</>}
       </div>
       {rows.length > 0 && <div>
@@ -212,7 +212,7 @@ export function WhyAnswerBody({ answer, isReadOnly, onStepTaken }) {
   const [logFor, setLogFor] = useState(null);
   useEffect(() => { setDone(""); setErr(""); }, [answer]);
   if (!answer) return null;
-  if (!answer.answered) return <div data-testid="why-cant" data-refused={answer.refused ? "1" : undefined} style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}</div>;
+  if (!answer.answered) return <div data-testid="why-cant" data-refused={answer.refused ? "1" : undefined} style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}</div>;
   if (answer.kind === "list") return <ShowMeAnswer answer={answer} isReadOnly={isReadOnly} />;
   const step = answer.step;
   const take = async (st = step) => {
@@ -227,7 +227,7 @@ export function WhyAnswerBody({ answer, isReadOnly, onStepTaken }) {
   return (
     <div data-testid="why-answer" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
-        <div data-testid="why-sentence" data-sentence-source={answer.sentenceSource} style={{ fontSize: 17, lineHeight: 1.5, color: T.ink, fontFamily: "'Fraunces', Georgia, serif" }}>{answer.sentence}</div>
+        <div data-testid="why-sentence" data-sentence-source={answer.sentenceSource} style={{ fontSize: 17, lineHeight: 1.5, color: T.ink, fontFamily: "var(--font-serif)" }}>{answer.sentence}</div>
         {answer.aiOff && <div style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>AI is turned off for your organization, so this is Steward's own wording.</div>}
       </div>
 

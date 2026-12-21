@@ -196,7 +196,7 @@ function ErrorFallback({ label, onReload, onHome, onRetry }) {
   return (
     <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div style={{ maxWidth: 440, textAlign: "center", background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "28px 26px", boxShadow: T.shadow }}>
-        <div style={{ fontSize: 22, color: T.terracotta, fontFamily: "'DM Serif Display',serif", marginBottom: 6 }}>Something went wrong</div>
+        <div style={{ fontSize: 22, color: T.terracotta, fontFamily: "var(--font-serif)", marginBottom: 6 }}>Something went wrong</div>
         <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.6, marginBottom: 18 }}>
           This view hit an unexpected error{label ? ` while loading ${label}` : ""}. Your data is safe. The issue has been reported. Try reloading, or head back Home.
         </div>
@@ -367,8 +367,8 @@ export function GlobalStyles() {
   return <style>{`
     html,body{margin:0;padding:0;overflow-x:hidden;overflow-x:clip;max-width:100vw;background:${T.bg};-webkit-font-smoothing:antialiased;overscroll-behavior:none;}
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
-    body{font-family:'DM Sans',system-ui,sans-serif;color:${T.ink};}
-    h1,h2,h3{font-family:'DM Serif Display',Georgia,serif;letter-spacing:-0.02em;}
+    body{font-family:var(--font-sans);color:${T.ink};}
+    h1,h2,h3{font-family:var(--font-serif);letter-spacing:-0.02em;}
     /* FIX-60 + SWEEP-6 · EVERY LABEL IN SENTENCE CASE. No label, column
        head, badge, tile or section title sets text-transform (FIX-60 took
        the inline uppercase out), and the app root wears .no-caps (SWEEP-6),
@@ -386,6 +386,8 @@ export function GlobalStyles() {
        Brass is one of the four colors and it MEANS something (overdue, needs
        a look). Spending it on chrome is what made those bars unreadable.
        A scrollbar is now a quiet warm grey, and wide enough to grab. */
+    td{font-variant-numeric:tabular-nums;}
+    :where(button,input,select,textarea){font-family:inherit;}
     ::-webkit-scrollbar{width:9px;height:9px;}
     ::-webkit-scrollbar-track{background:transparent;}
     ::-webkit-scrollbar-thumb{background:${T.bg3};border-radius:99px;border:2px solid transparent;background-clip:padding-box;}
@@ -643,7 +645,7 @@ export function GlobalStyles() {
     /* FIX-9 Part E, TITLE CASE. The bar shouted HOME DONORS GRANTS SETTINGS
        MORE in uppercase while every other label in the product is sentence
        case, and it is the first thing anybody sees on a phone. */
-    .mobile-bottom-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;border:none;cursor:pointer;padding:8px 4px;color:${T.ink3};font-family:'DM Sans',system-ui,sans-serif;font-size:10px;font-weight:600;letter-spacing:.01em;min-height:60px;transition:color .15s;}
+    .mobile-bottom-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;border:none;cursor:pointer;padding:8px 4px;color:${T.ink3};font-family:var(--font-sans);font-size:10px;font-weight:600;letter-spacing:.01em;min-height:60px;transition:color .15s;}
     .mobile-bottom-tab .mob-icon{font-size:18px;line-height:1.2;margin-bottom:1px;display:block;}
     /* FIX-2 C, the light active treatment (activeMark's, in CSS): cream's
        shade, ink, 700, a 3px emerald rule on the edge that meets the page. */
@@ -651,10 +653,10 @@ export function GlobalStyles() {
     .mobile-more-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.6);align-items:flex-end;}
     .mobile-more-drawer{background:${T.white};border-radius:20px 20px 0 0;width:100%;padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden;}
     .mobile-more-handle{width:36px;height:4px;border-radius:2px;background:${T.bg3};margin:12px auto 4px;}
-    .mobile-more-row{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;border-bottom:1px solid ${T.bg2};padding:16px 24px;color:${T.ink};font-family:'DM Sans',system-ui,sans-serif;font-size:16px;font-weight:500;cursor:pointer;text-align:left;}
+    .mobile-more-row{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;border-bottom:1px solid ${T.bg2};padding:16px 24px;color:${T.ink};font-family:var(--font-sans);font-size:16px;font-weight:500;cursor:pointer;text-align:left;}
     .mobile-more-row .mob-icon{font-size:20px;width:28px;text-align:center;flex-shrink:0;}
     .mobile-more-row.active{background:${T.bg2};color:${T.ink};font-weight:700;box-shadow:inset 3px 0 0 ${T.greenDk};}
-    .mobile-more-signout{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;padding:16px 24px;color:${T.ink3};font-family:'DM Sans',system-ui,sans-serif;font-size:16px;font-weight:400;cursor:pointer;text-align:left;}
+    .mobile-more-signout{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;padding:16px 24px;color:${T.ink3};font-family:var(--font-sans);font-size:16px;font-weight:400;cursor:pointer;text-align:left;}
     .dir-stage-mobile{display:none;}
     /* BUILD-41 mobile donor rows + Select toggle, desktop never shows them */
     .dir-row-mobile{display:none;}
@@ -1053,7 +1055,7 @@ export function Modal({
         {title && (
           <div style={{ flexShrink: 0, padding: "22px 26px 0", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, fontWeight: 400, color: T.ink, lineHeight: 1.2 }}>{title}</div>
+              <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, fontWeight: 400, color: T.ink, lineHeight: 1.2 }}>{title}</div>
               {subtitle && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 5, lineHeight: 1.5 }}>{subtitle}</div>}
             </div>
             <button onClick={() => guard.current.requestClose()} aria-label="Close" style={{ background: "none", border: "none", fontSize: 19, lineHeight: 1, color: T.ink3, cursor: "pointer", padding: 4, flexShrink: 0 }}>✕</button>
@@ -1164,7 +1166,7 @@ export function AIPanel({text,onClose}) {
 export function MetricCard({label,value,sub,color,trend}) {
   return <div className="fade-in" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:14,padding:"16px 20px",display:"flex",flexDirection:"column",gap:5,borderLeft:`3px solid ${color||T.bg3}`,boxShadow:T.shadow}}>
     <span style={{fontSize:10,fontWeight:800,color:T.ink3}}>{label}</span>
-    <span style={{fontSize:28,fontWeight:800,color:color||T.ink,fontFamily:"'DM Serif Display',serif",lineHeight:1.05,letterSpacing:"-0.02em"}}>{value}</span>
+    <span style={{fontSize:28,fontWeight:800,color:color||T.ink,fontFamily:"var(--font-serif)",lineHeight:1.05,letterSpacing:"-0.02em"}}>{value}</span>
     {sub&&<span style={{fontSize:11,color:T.ink3}}>{sub}</span>}
     {trend!==undefined&&(
       trend===0
@@ -1225,7 +1227,7 @@ export function GoldMoment({moment,title,line,onDismiss}) {
       <div className="gold-moment-bar" style={{position:"absolute",left:0,top:0,bottom:0,width:4,background:T.gold}}/>
       <div style={{width:34,height:34,borderRadius:"50%",background:T.gold,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:T.ink,fontSize:15}}>✦</div>
       <div style={{minWidth:0}}>
-        <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:17,color:T.ink,lineHeight:1.3}}>{title}</div>
+        <div style={{fontFamily:"var(--font-serif)",fontSize:17,color:T.ink,lineHeight:1.3}}>{title}</div>
         {line&&<div style={{fontSize:13,color:T.ink2,marginTop:3,lineHeight:1.55}}>{line}</div>}
       </div>
       <button onClick={()=>{setShow(false);onDismiss&&onDismiss();}} aria-label="Dismiss"
@@ -1261,10 +1263,10 @@ export function StartHere({line,actionLabel,onAction,dismissKey}) {
 export function PageTitle({main,accent,sub}) {
   return (
     <div style={{marginBottom:16}}>
-      <h1 style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:32,fontWeight:400,letterSpacing:"-0.02em",margin:0,lineHeight:1.15}}>
+      <h1 style={{fontFamily:"var(--font-serif)",fontSize:32,fontWeight:400,letterSpacing:"-0.02em",margin:0,lineHeight:1.15}}>
         <span style={{color:T.ink}}>{`${main} `}</span><span style={{color:T.ink,borderBottom:"3px solid "+T.gold500,paddingBottom:2}}>{accent}</span>
       </h1>
-      {sub&&<div style={{fontSize:14,color:T.ink3,marginTop:12,fontFamily:"'DM Sans',sans-serif"}}>{sub}</div>}
+      {sub&&<div style={{fontSize:14,color:T.ink3,marginTop:12,fontFamily:"var(--font-sans)"}}>{sub}</div>}
     </div>
   );
 }
@@ -1634,7 +1636,7 @@ export function VoiceMemoModal({donor,donors,onClose,onSaved}){
             {phase==="recording"&&(
               <div style={{textAlign:"center",padding:"24px 0"}}>
                 <button onClick={stopRecording} style={{width:64,height:64,borderRadius:12,background:T.terracotta,border:"none",color:T.white,fontSize:20,cursor:"pointer",boxShadow:"0 4px 16px rgba(184,89,63,0.35)"}}>■</button>
-                <div style={{fontSize:18,fontWeight:700,color:T.ink,marginTop:12,fontFamily:"monospace"}}>{mm}:{ss}</div>
+                <div style={{fontSize:18,fontWeight:700,color:T.ink,marginTop:12,fontVariantNumeric:"tabular-nums"}}>{mm}:{ss}</div>
                 <div style={{fontSize:12,color:T.ink3,marginTop:4}}>Recording. Tap to stop</div>
               </div>
             )}
@@ -1877,7 +1879,7 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
           }}>{orgName}</div>
         )}
         <div className="fr-title" style={{
-          fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 54, lineHeight: 1.08,
+          fontFamily: "var(--font-serif)", fontSize: 54, lineHeight: 1.08,
           color: T.bg, letterSpacing: "-0.02em", marginBottom: 6,
         }}>
           Welcome, {firstName || "and hello"}.
@@ -1894,12 +1896,12 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
             application. With no line of its own, the mission still speaks. */}
         {line ? (
           <div className="fr-line" style={{
-            fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, lineHeight: 1.45,
+            fontFamily: "var(--font-serif)", fontSize: 26, lineHeight: 1.45,
             color: T.bg, marginBottom: 26, maxWidth: 440, marginLeft: "auto", marginRight: "auto",
           }}>{line}</div>
         ) : mission ? (
           <div className="fr-line" style={{
-            fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, lineHeight: 1.5,
+            fontFamily: "var(--font-serif)", fontSize: 21, lineHeight: 1.5,
             color: T.sage400, marginBottom: 18, fontStyle: "italic",
           }}>&ldquo;{mission}&rdquo;</div>
         ) : null}

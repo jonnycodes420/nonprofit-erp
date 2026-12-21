@@ -47,7 +47,7 @@ export function ScheduleDialog({ target, onClose }) {
   return (
     <Modal onClose={onClose} width={560} ariaLabel="Send on a schedule" dialogStyle={{ background: T.bg, borderRadius: 14 }}>
       <div data-testid="schedule-dialog">
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, color: T.ink }}>Send on a schedule</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>Send on a schedule</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3, lineHeight: 1.55 }}>
           Each email carries the report as a PDF, dated and with what every number means. Nothing in it needs a login, so it can go to your board, a funder contact or your bookkeeper. Staff and board only, never a donor.
         </div>

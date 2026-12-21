@@ -39,7 +39,7 @@ export default function PlanSettings() {
     <p style={says}>A quote names one plan and any add-ons; their list prices add up to the list price the quote compares against. A price below it needs a reason on the quote.</p>
     {v.plans.map((p, i) => <Row key={i} p={p} onChange={x => put("plans", i, x)} onRemove={() => setV(s => ({ ...s, plans: s.plans.filter((_, j) => j !== i) }))} />)}
     <button type="button" style={quiet} onClick={() => setV(s => ({ ...s, plans: [...s.plans, blank(false)] }))}>Add a plan</button>
-    <h3 style={{ fontSize: 14, margin: "14px 0 6px" }}>Add-ons</h3>
+    <h3 style={{ fontSize: 14, fontFamily: "var(--font-sans)", margin: "14px 0 6px" }}>Add-ons</h3>
     {v.addons.length === 0 ? <p style={says}>None yet.</p> : v.addons.map((p, i) => <Row key={i} addon p={p} onChange={x => put("addons", i, x)} onRemove={() => setV(s => ({ ...s, addons: s.addons.filter((_, j) => j !== i) }))} />)}
     <button type="button" style={quiet} onClick={() => setV(s => ({ ...s, addons: [...s.addons, blank(true)] }))} data-plan-addon-add="1">Add an add-on</button>
     <div style={{ marginTop: 10 }}><button type="button" style={btn} onClick={save} data-plans-save="1">Save plans</button>

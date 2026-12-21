@@ -571,26 +571,26 @@ app.post("/billing/cancel", requireAuth, requireAdmin, wrap(async (req, res) => 
 // subscription — and the POST behind it does the work. Same server-rendered,
 // no-login shape as /unsubscribe.
 function cancelPageHtml({ state, orgName, sentence, token, periodEnd }) {
-  const shell = inner => `<!DOCTYPE html><html><head><meta charset="UTF-8"/>
+  const shell = inner => require("../mail/staffType").withFaces(`<!DOCTYPE html><html><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/><title>Steward</title></head>
-<body style="margin:0;background:#f0ede6;font-family:-apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif;">
+<body style="margin:0;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
 <div style="max-width:520px;margin:0 auto;padding:56px 20px;">
-  <div style="text-align:center;margin-bottom:24px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</div>
+  <div style="text-align:center;margin-bottom:24px;font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</div>
   <div style="background:#fff;border-radius:16px;padding:36px 32px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">${inner}</div>
-</div></body></html>`;
+</div></body></html>`);
   if (state === "invalid") {
-    return shell(`<h1 style="margin:0 0 10px;font-size:22px;color:#0f1a12;">This link is no longer valid</h1>
+    return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">This link is no longer valid</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">Cancel from Settings &rarr; Billing inside Steward, or reply to the email and we will take care of it.</p>`);
   }
   if (state === "done_now") {
-    return shell(`<h1 style="margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled. You were never charged.</h1>
+    return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled. You were never charged.</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">${orgName ? displayNameCase(orgName) + "&rsquo;s" : "Your"} subscription has ended before its first charge, so nothing was billed and nothing will be. Your data is still here if you change your mind.</p>`);
   }
   if (state === "done_period_end") {
-    return shell(`<h1 style="margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled</h1>
+    return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">You will not be charged again. You keep full access until ${periodEnd ? formatChargeDate(periodEnd) : "the end of the month you have paid for"}.</p>`);
   }
-  return shell(`<h1 style="margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancel your Steward subscription?</h1>
+  return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancel your Steward subscription?</h1>
     <p style="margin:0 0 22px;font-size:15px;color:#5A554F;line-height:1.6;">${sentence || ""} Cancel now and you pay nothing.</p>
     <form method="POST" action="/billing/cancel/${token}">
       <button type="submit" style="background:#0D5C3A;border:none;border-radius:10px;padding:13px 26px;color:#fff;font-size:15px;font-weight:700;cursor:pointer;">Cancel my subscription</button>

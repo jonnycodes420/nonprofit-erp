@@ -148,7 +148,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
   const [allPeople, setAllPeople] = useState(false);
   if (!answer) return null;
   if (answer.kind !== "answer") return <WhyAnswerBody answer={answer} isReadOnly={isReadOnly} onStepTaken={onStepTaken} />;
-  if (!answer.answered) return <div data-testid="ask-refused" style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}{answer.page&&<> <a href={answer.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {answer.page.label}</a></>}</div>;
+  if (!answer.answered) return <div data-testid="ask-refused" style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}{answer.page&&<> <a href={answer.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {answer.page.label}</a></>}</div>;
   const figs = answer.figures || {};
   const plan = answer.plan;
   const pin = async () => {
@@ -186,7 +186,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
   const maxBar = t ? Math.max(1, ...t.rows.map(r => Math.abs(Number(r.value.value) || 0))) : 1;
   return (
     <div data-testid="ask-answer" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div data-testid="ask-sentence" style={{ fontSize: compact ? 15 : 17, lineHeight: 1.5, color: T.ink, fontFamily: "'Fraunces', Georgia, serif" }}>
+      <div data-testid="ask-sentence" style={{ fontSize: compact ? 15 : 17, lineHeight: 1.5, color: T.ink, fontFamily: "var(--font-serif)" }}>
         {/* ATLAS-23 item 1: an answer Atlas's readers wrote comes as one sentence; it is drawn as written. */}
         {Array.isArray(answer.sentenceParts) && answer.sentenceParts.length
           ? answer.sentenceParts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <F key={i} fig={figs[p.fig]} />))

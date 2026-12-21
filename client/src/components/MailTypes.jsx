@@ -130,7 +130,7 @@ function PreviewSheet({ preview, onClose }) {
       style={{ position: "fixed", inset: 0, background: "rgba(15,26,18,0.5)", zIndex: 400, display: "flex", justifyContent: "flex-end" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(560px,100%)", height: "100%", overflowY: "auto", background: T.bg, padding: "24px 22px", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-          <span style={{ fontFamily: "'DM Serif Display',serif", fontSize: 22, color: T.ink }}>{preview.title || "Preview"}</span>
+          <span style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink }}>{preview.title || "Preview"}</span>
           <button onClick={onClose} aria-label="Close" style={{ background: "none", border: "none", fontSize: 20, color: T.ink3, cursor: "pointer" }}>×</button>
         </div>
         {preview.note && <div style={{ ...help, marginBottom: 8 }}>{preview.note}</div>}

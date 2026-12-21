@@ -95,7 +95,7 @@ function renderMorningBriefBody({ threads, more, tasks, org, user, today, team, 
     </td></tr>`;
   };
   const threadBlock = threads.length ? `
-    <div style="font-family:'DM Serif Display',Georgia,serif;font-size:19px;color:${INK};margin-top:4px;">These are waiting on you.</div>
+    <div style="font-family:'Besley',Georgia,serif;font-size:19px;color:${INK};margin-top:4px;">These are waiting on you.</div>
     <div style="font-size:12.5px;color:${SAGE};margin-top:2px;">Each name opens the donor's record. Log what happened there, and the next step comes back when it is due.</div>
     <table style="margin-top:10px;border-collapse:collapse;width:100%;">${threads.map(row).join("")}</table>
     ${more > 0 ? `<div style="font-size:12px;color:${SAGE};margin-top:8px;">and ${more} more open · <a href="${publicAppUrl()}/dashboard" style="color:${EMERALD};">see the whole list</a></div>` : ""}` : "";
@@ -118,7 +118,7 @@ function renderMorningBriefBody({ threads, more, tasks, org, user, today, team, 
   const taskList = tasks.ordered || [...tasks.dueToday, ...tasks.overdue];
   const taskBlock = tasks.count ? `
     <div style="margin-top:22px;padding-top:14px;border-top:2px solid ${BRASS};">
-      <div style="font-family:'DM Serif Display',Georgia,serif;font-size:17px;color:${INK};">Your tasks</div>
+      <div style="font-family:'Besley',Georgia,serif;font-size:17px;color:${INK};">Your tasks</div>
       <table style="margin-top:6px;border-collapse:collapse;width:100%;">${taskList.slice(0, TASKS_SHOWN).map(taskLi).join("")}</table>
       ${taskList.length > TASKS_SHOWN ? `<div style="font-size:12px;color:${SAGE};margin-top:6px;">and ${taskList.length - TASKS_SHOWN} more · <a href="${base}/app/tasks?view=overdue" style="color:${EMERALD};">open them in Tasks</a></div>` : ""}
     </div>` : "";
@@ -129,7 +129,7 @@ function renderMorningBriefBody({ threads, more, tasks, org, user, today, team, 
   const at = iso => { try { return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }); } catch { return ""; } };
   const meetingBlock = meetings.length ? `
     <div style="margin-top:22px;padding-top:14px;border-top:2px solid ${BRASS};" data-section="meetings">
-      <div style="font-family:'DM Serif Display',Georgia,serif;font-size:17px;color:${INK};">Your meetings today</div>
+      <div style="font-family:'Besley',Georgia,serif;font-size:17px;color:${INK};">Your meetings today</div>
       <table style="margin-top:6px;border-collapse:collapse;width:100%;">${meetings.map(m => `<tr><td style="padding:7px 0;font-size:13.5px;color:${INK};">
         <strong>${digestEsc(m.startsAt ? at(m.startsAt) : "Today")}</strong> · ${digestEsc(m.title || "Meeting")}${(m.people || []).length ? `<span style="color:${SAGE};"> with ${m.people.map(p => p.id ? L.refLinkHtml({ kind: "person", id: p.id, name: p.name, email: p.email }, base, { style: QUIET }) : digestEsc(L.nameOrFallback(p.name, p.email))).join(", ")}</span>` : ""}</td></tr>`).join("")}</table>
     </div>` : "";
@@ -137,7 +137,7 @@ function renderMorningBriefBody({ threads, more, tasks, org, user, today, team, 
   // opening "What changed" where every line has its rows and its action.
   const readoutBlock = readouts.length ? `
     <div style="margin-top:22px;padding-top:14px;border-top:2px solid ${BRASS};" data-section="readouts">
-      <div style="font-family:'DM Serif Display',Georgia,serif;font-size:17px;color:${INK};">What yesterday told us</div>
+      <div style="font-family:'Besley',Georgia,serif;font-size:17px;color:${INK};">What yesterday told us</div>
       <table style="margin-top:6px;border-collapse:collapse;width:100%;">${readouts.map(r => `<tr><td style="padding:7px 0;font-size:13.5px;color:${INK};">
         <a href="${publicAppUrl()}/app/agent?view=changed" style="color:${EMERALD};text-decoration:underline;">${digestEsc(r.headline)}</a></td></tr>`).join("")}</table>
     </div>` : "";
@@ -161,7 +161,7 @@ function renderMorningBriefBody({ threads, more, tasks, org, user, today, team, 
     ? L.buttonHtml(`Open ${L.nameOrFallback(threads[0].donorName)}`, `${base}/donors/${encodeURIComponent(threads[0].donorId)}?conversation=1`)
     : tasks.count ? L.buttonHtml(`Review ${tasks.count} ${tasks.count === 1 ? "task" : "tasks"}`, `${base}/app/tasks`)
     : L.buttonHtml("Open Steward", `${base}/dashboard`);
-  return `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
+  return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
       <div style="font-size:11.5px;letter-spacing:0.1em;text-transform:uppercase;color:${SAGE};">${digestEsc(displayNameCase(user?.name || ""))} · ${digestEsc(orgTime.civilLocale(today, { month: "long", day: "numeric", year: "numeric" }))}</div>
       ${threadBlock}${readoutBlock}${taskBlock}${meetingBlock}${teamBlock}${button}${footer}
       ${user && user.id && user.email ? (emailOn
@@ -413,7 +413,7 @@ function renderWeeklyBody(w, org, user) {
   const person = (id, name, email) => L.refLinkHtml({ kind: "person", id, name, email }, base, { style: `color:${EMERALD};text-decoration:underline;` });
   const list = items => `<ul style="margin:6px 0 0;padding-left:18px;">${items.map(i => `<li style="margin:4px 0;font-size:13.5px;color:${INK};">${i}</li>`).join("")}</ul>`;
   const more = (shown, total) => total > shown ? `<div style="font-size:12px;color:${SAGE};margin-top:4px;">and ${total - shown} more in Steward.</div>` : "";
-  const head = t => `<div style="font-family:'DM Serif Display',Georgia,serif;font-size:17px;color:${INK};margin-top:20px;">${t}</div>`;
+  const head = t => `<div style="font-family:'Besley',Georgia,serif;font-size:17px;color:${INK};margin-top:20px;">${t}</div>`;
   // POLISH-4: the one greeting rule (greeting.js), never "Good morning, Dr."
   const first = displayNameCase(GREET ? GREET.greetingName({ name: String(user?.name || "") }) : String(user?.name || "").split(/\s+/)[0] || "");
   const empty = weeklyIsEmpty(w);
@@ -453,7 +453,7 @@ function renderWeeklyBody(w, org, user) {
     : "";
   // A GET never changes state: the link opens My email, and the switch there is the one click.
   const settings = `${base}/app/settings?section=myemail&daily=1`;
-  return `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
+  return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
       <div style="font-size:11.5px;letter-spacing:0.1em;text-transform:uppercase;color:${SAGE};">Your week · ${digestEsc(weeklyDay(w.monday))} to ${digestEsc(weeklyDay(w.sunday))}</div>
       ${opening}${ahead}${lastWeek}
       <div style="margin-top:22px;padding-top:14px;border-top:2px solid ${BRASS};">${L.buttonHtml("Open Home", `${base}/dashboard`)}</div>
@@ -562,8 +562,8 @@ function renderStepReminderBody(t, org, timeLabel) {
   const footer = addr
     ? `<div style="margin-top:22px;padding-top:12px;border-top:1px solid #dcd8cd;font-size:11px;color:#6b7d70;">${digestEsc(displayNameCase(org.legal_name || org.name || ""))} · ${digestEsc(addr)}</div>`
     : "";
-  return `<div style="padding:22px;background:#f0ede6;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
-      <div style="font-family:'DM Serif Display',Georgia,serif;font-size:20px;color:#0f1a12;">${digestEsc(timeLabel)}. ${digestEsc(t.next_step_label)}.</div>
+  return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
+      <div style="font-family:'Besley',Georgia,serif;font-size:20px;color:#0f1a12;">${digestEsc(timeLabel)}. ${digestEsc(t.next_step_label)}.</div>
       <div style="font-size:14px;color:#0f1a12;margin-top:6px;">${staffLinks().refLinkHtml({ kind: "person", id: t.donor_id, name: displayNameCase(t.donor_name || ""), email: t.donor_email }, publicAppUrl())}</div>
       <div style="font-size:12.5px;color:#6b7d70;margin-top:2px;">This is the time you set for it.</div>
       ${staffLinks().buttonHtml(`Open ${staffLinks().nameOrFallback(displayNameCase(t.donor_name || ""), t.donor_email)}`, url)}

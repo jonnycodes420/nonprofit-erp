@@ -410,7 +410,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
     <Modal className="commit-screen" onClose={finish} title="Import a spreadsheet" width={900} ariaLabel="Import a spreadsheet"
       subtitle="Steward reads your file the way you would, shows you what it understood, and asks only what it cannot tell.">
       <div data-testid="sheet-import" style={{ display: "flex", flexDirection: "column", gap: 12, color: T.ink }}>
-        {intoOrg && <div data-testid="sheet-import-org" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, fontFamily: "'DM Serif Display',Georgia,serif" }}>
+        {intoOrg && <div data-testid="sheet-import-org" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2, fontFamily: "var(--font-serif)" }}>
           <span style={{ ...small, display: "block", fontFamily: "inherit", fontWeight: 400 }}>Importing into</span>{intoOrg}</div>}
         {readOnly && !result && (
           <div role="alert" data-testid="sheet-read-only" style={{ ...box, fontSize: 14 }}>

@@ -11,7 +11,7 @@ const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A"
 const STATES = ["open", "reopened", "fixed", "verified"];
 const SOURCES = ["walk", "jonathan", "customer", "build follow-up"];   // DEVBOARD-2: "jonathan" is a Fail marked on the Map tab
 
-const page = { background: CREAM, minHeight: "100vh", color: INK, fontFamily: "Inter, system-ui, sans-serif", padding: "24px 16px 48px" };
+const page = { background: CREAM, minHeight: "100vh", color: INK, fontFamily: "var(--font-sans)", padding: "24px 16px 48px" };
 const sheet = { maxWidth: 1100, margin: "0 auto" };
 const card = { background: WHITE, borderRadius: 10, padding: "18px 20px", marginBottom: 18, border: `1px solid rgba(15,26,18,0.08)` };
 const h2 = { fontSize: 17, fontWeight: 700, margin: "0 0 4px" };

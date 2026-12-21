@@ -35,7 +35,7 @@ function Nav() {
   return (
     <nav style={{ background: INK, padding: "16px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: "var(--steward-strip-h, 0px)", zIndex: 10 }}>
       <Link to="/" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
-        <span style={{ fontSize: 20, fontWeight: 400, color: GROUND, fontFamily: "'DM Serif Display',Georgia,serif", letterSpacing: "-0.02em" }}>Steward</span>
+        <span style={{ fontSize: 20, fontWeight: 400, color: GROUND, fontFamily: "var(--font-serif)", letterSpacing: "-0.02em" }}>Steward</span>
       </Link>
       <Link to="/" style={{ fontSize: 13, color: "rgba(240,237,230,0.7)", textDecoration: "none" }}>← Back to home</Link>
     </nav>
@@ -43,11 +43,11 @@ function Nav() {
 }
 
 const S = {
-  page: { background: GROUND, minHeight: "100vh", fontFamily: "'DM Sans',system-ui,sans-serif" },
+  page: { background: GROUND, minHeight: "100vh", fontFamily: "var(--font-sans)" },
   body: { maxWidth: 720, margin: "0 auto", padding: "56px 32px 80px" },
-  h1: { fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 40, fontWeight: 400, color: INK, letterSpacing: "-0.02em", lineHeight: 1.15, margin: "0 0 8px" },
+  h1: { fontFamily: "var(--font-serif)", fontSize: 40, fontWeight: 400, color: INK, letterSpacing: "-0.02em", lineHeight: 1.15, margin: "0 0 8px" },
   meta: { fontSize: 13, color: "rgba(240,237,230,0.7)", marginBottom: 48 },
-  h2: { fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 22, fontWeight: 400, color: INK, letterSpacing: "-0.01em", margin: "40px 0 12px", paddingTop: 8, borderTop: "1px solid " + RULE },
+  h2: { fontFamily: "var(--font-serif)", fontSize: 22, fontWeight: 400, color: INK, letterSpacing: "-0.01em", margin: "40px 0 12px", paddingTop: 8, borderTop: "1px solid " + RULE },
   p: { fontSize: 15, color: BODY, lineHeight: 1.75, margin: "0 0 16px" },
   li: { fontSize: 15, color: BODY, lineHeight: 1.75, marginBottom: 6 },
   ul: { paddingLeft: 20, margin: "0 0 16px" },
@@ -67,7 +67,6 @@ const S = {
 export default function TermsPage() {
   return (
     <div style={S.page}>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet"/>
       <Nav />
       <div style={S.body}>
         <h1 style={S.h1}>Terms of Service</h1>

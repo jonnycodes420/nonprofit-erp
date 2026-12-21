@@ -98,7 +98,7 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
     <Card title="Mailing address" testid="dp-contact-tab-address">
       {lines.address ? <>
         <div style={{ display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div data-testid="dp-contact-tab-block" style={{ flex: "1 1 240px", fontSize: 15.5, lineHeight: 1.55, color: T.ink, background: "#F0EDE6", borderRadius: 8, padding: "14px 16px", whiteSpace: "pre-line", textDecoration: cx.addressBad ? "line-through" : undefined }}>
+          <div data-testid="dp-contact-tab-block" style={{ flex: "1 1 240px", fontSize: 15.5, fontWeight: 300, lineHeight: 1.55, color: T.ink, background: "#F0EDE6", borderRadius: 8, padding: "14px 16px", whiteSpace: "pre-line", textDecoration: cx.addressBad ? "line-through" : undefined }}>
             {block ? block.join("\n") : `${addressee}\n${lines.address}`}
           </div>
           <div style={{ flex: "0 1 220px", display: "flex", flexDirection: "column", gap: 8 }}>

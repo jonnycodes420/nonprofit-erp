@@ -33,7 +33,7 @@ import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one mone
 import { amountsOk } from "../lib/amountInput";
 import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
-const SERIF = "'DM Serif Display', Georgia, serif";
+const SERIF = "var(--font-serif)";
 const money = c => {
   const v = Math.abs(Number(c) || 0) / 100;
   return (c < 0 ? "-$" : "$") + (v % 1 ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toLocaleString("en-US"));
@@ -479,7 +479,7 @@ function NoDonorsCard({ onNavigate, sample, importAbove = false }) {
   };
   return (
     <div data-testid="moves-no-donors" style={{ background: T.bg, borderRadius: 18, padding: "26px 28px", display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ fontSize: 17, lineHeight: 1.5, color: T.ink }}>{importAbove ? "Once your donors are in (the step above), Steward shows you who to call first." : "Bring in your donors and Steward will show you who to call first."}</div>
+      <div style={{ fontSize: 17, fontWeight: 300, lineHeight: 1.5, color: T.ink }}>{importAbove ? "Once your donors are in (the step above), Steward shows you who to call first." : "Bring in your donors and Steward will show you who to call first."}</div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         {!importAbove && <button type="button" className="moves-btn" data-testid="moves-import" style={BTN_PRIMARY} onClick={() => onNavigate && onNavigate("donors", { openImport: true })}>Import a spreadsheet</button>}
         {sample && <button type="button" className="moves-btn" data-testid="moves-sample" style={BTN_QUIET} disabled={busy} onClick={load}>{busy ? "Loading sample data…" : "Explore with sample data"}</button>}
@@ -648,7 +648,7 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
             <h3 className="moves-name" style={{ margin: 0, fontFamily: SERIF, fontSize: 34, fontWeight: 400, lineHeight: 1.12, color: T.ink }}>
               <DonorLink id={m.lead} onOpen={() => onNavigate && onNavigate("donors", { selectDonorId: m.lead })} style={{ color: T.ink, textDecoration: "none" }}>{m.name}</DonorLink>
             </h3>
-            <p data-testid="move-what" style={{ margin: 0, fontSize: 16.5, lineHeight: 1.55, color: T.ink }}>{m.what}</p>
+            <p data-testid="move-what" style={{ margin: 0, fontSize: 16.5, fontWeight: 300, lineHeight: 1.55, color: T.ink }}>{m.what}</p>
             <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.55, color: T.ink3 }}><b style={{ color: T.ink }}>Why:</b>{" " + m.why}</p>
             {m.say && <blockquote style={{ margin: 0, background: T.white, borderRadius: 12, padding: "14px 16px", fontSize: 15.5, lineHeight: 1.55, fontStyle: "italic", color: T.ink }}>“{m.say}”</blockquote>}
             <div className="moves-facts">
@@ -829,7 +829,7 @@ export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn,
     <section data-testid="profile-next-move" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "18px 22px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontSize: 10.5, fontWeight: 800, color: T.gold700 }}>{m.household ? "Household move" : "Next move"} · {m.title}</div>
       {m.household && <div data-testid="dp-next-move-household" style={{ fontSize: 12.5, color: T.ink3 }}>{m.household.sentence}</div>}
-      <div data-testid="dp-next-move-sentence" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, lineHeight: 1.3, color: T.ink }}>{sentence}</div>
+      <div data-testid="dp-next-move-sentence" style={{ fontFamily: "var(--font-serif)", fontSize: 21, lineHeight: 1.3, color: T.ink }}>{sentence}</div>
       {m.why && <div data-testid="dp-next-move-why" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}><b>Why:</b>{" " + m.why}</div>}
       {how.say && <div data-testid="dp-next-move-draft" style={{ background: T.bg, borderRadius: 10, padding: "10px 14px", fontSize: 14, lineHeight: 1.55, color: T.ink }}>“{how.say}”</div>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>

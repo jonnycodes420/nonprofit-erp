@@ -18,7 +18,7 @@ import { Figure } from "../Figure";
 import { PagePicture } from "./PagePicture";
 import { resolveAssetUrl } from "../../lib/assetUrl";
 import { brandCheck, BRAND_SLOTS, LOOKS, NEW_LOOKS } from "../../../../shared/looks.js";
-import { card, DISPLAY, eyebrow, inp, linkBtn, primaryBtn, quietBtn, put, said, SERIF, textBtn } from "./ppParts";
+import { card, DISPLAY, eyebrow, inp, linkBtn, primaryBtn, quietBtn, put, said, textBtn } from "./ppParts";
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 // Donor pages take no SVG (it can carry script) and no GIF.
@@ -27,7 +27,7 @@ const LOGO_ACCEPT = ["image/png", "image/jpeg", "image/webp"];
 function Wordmark({ name, dark }) {
   return (
     <div style={{ height: 72, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 12px",
-      background: dark ? T.ink : T.bg, color: dark ? T.white : T.ink, fontFamily: SERIF, fontSize: 20, fontWeight: 600, textAlign: "center" }}>{name || "Your name"}</div>
+      background: dark ? T.ink : T.bg, color: dark ? T.white : T.ink, fontFamily: "'Lora', Georgia, serif", fontSize: 20, fontWeight: 600, textAlign: "center" }}>{name || "Your name"}</div>
   );
 }
 

@@ -199,7 +199,7 @@ export function ScheduleView({ isReadOnly, narrow, onOpenPerson, initialSlot }) 
           <button key={k} data-testid={`sched-${k}`} onClick={() => openProblems(k)} title={def} aria-label={`${label}: ${v}. ${def}`}
             style={{ ...card, padding: "10px 14px", textAlign: "left", cursor: "pointer", fontFamily: "inherit", minWidth: 170 }}>
             <div style={eyebrow}>{label}</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: v > 0 ? T.gold700 : T.ink }}>{v}</div>
+            <div style={{ fontSize: 22, fontFamily: "var(--font-serif)", fontWeight: 800, color: v > 0 ? T.gold700 : T.ink }}>{v}</div>
           </button>
         ))}
       </div>

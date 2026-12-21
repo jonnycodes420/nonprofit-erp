@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { T } from "../components/shared";
 
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 
 function inline(t) {
   return t.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : <span key={i}>{p.replace(/`/g, "")}</span>));
@@ -47,7 +47,7 @@ export default function AgreementPage() {
     apiFetch("/public/agreement").then(setDoc).catch(e => setErr((e && e.message) || "The Customer Agreement could not be loaded. Try again in a minute."));
   }, []);
   return (
-    <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 15.5, lineHeight: 1.6 }}>
+    <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15.5, lineHeight: 1.6 }}>
       <div style={{ background: T.ink, color: T.white, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
       <main style={{ maxWidth: 760, margin: "0 auto", padding: "28px 16px 64px" }}>
         {err ? <p role="alert" data-testid="agreement-error">{err}</p> : !doc ? <p>Opening the Customer Agreement…</p> : (

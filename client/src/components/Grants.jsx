@@ -296,7 +296,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
               :(t.key==="deadline"||t.key==="report")&&t.days!=null&&t.days<14?T.gold600:T.ink]).map(([l,v,c])=>(
               <div key={l} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
                 <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>{l}</div>
-                <div style={{fontSize:20,fontWeight:800,color:c,fontFamily:"'DM Serif Display',serif",lineHeight:1.1}}>{v}</div>
+                <div style={{fontSize:20,fontWeight:800,color:c,fontFamily:"var(--font-serif)",lineHeight:1.1}}>{v}</div>
               </div>
             ))}
           </div>

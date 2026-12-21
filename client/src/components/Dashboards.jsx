@@ -62,7 +62,7 @@ const DASH_CSS = `
 .dash-tiles>.fig-tile{flex:1 1 150px}
 .dash-tiles.wide>.fig-tile{flex-basis:200px}
 .dash-card{background:${T.bgCard};border:1px solid ${T.bg2};border-radius:14px;padding:18px 20px;min-width:0}
-.dash-answer{font-family:'DM Serif Display',Georgia,serif;font-size:32px;line-height:1.2;color:${T.ink};margin:4px 0 8px;overflow-wrap:anywhere}
+.dash-answer{font-family:var(--font-serif);font-size:32px;line-height:1.2;color:${T.ink};margin:4px 0 8px;overflow-wrap:anywhere}
 @media (max-width:1100px){.dash-two,.dash-two.even{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.dash-page{flex-direction:column;gap:14px}.dash-rail{flex:none;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:6px}.dash-answer{font-size:25px}.dash-card{padding:14px 14px}}
 `;

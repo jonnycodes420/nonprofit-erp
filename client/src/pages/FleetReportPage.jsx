@@ -70,7 +70,7 @@ export default function FleetReportPage() {
 
   const b = answer && answer.body;
   // Its own ground: the app shell's body is not this page's, so the page sets cream and ink itself.
-  return <div style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "'DM Sans', system-ui, sans-serif" }}><main style={{ maxWidth: 760, margin: "0 auto", padding: "32px 20px 64px", color: INK }} data-testid="fleet-report">
+  return <div style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "var(--font-sans)" }}><main style={{ maxWidth: 760, margin: "0 auto", padding: "32px 20px 64px", color: INK }} data-testid="fleet-report">
     <h1 style={{ fontSize: 24, margin: "0 0 6px" }}>Post a walk report</h1>
     <p style={{ fontSize: 14, opacity: 0.75, margin: 0 }}>For the fleet. The report goes to the Ship card on /ops for the commit you walked, and onto the board, exactly as an import does.</p>
 

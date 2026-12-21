@@ -112,10 +112,10 @@ export function InboxNudge({ firstName, onNavigate }) {
 }
 
 const MAIN = {
-  serif: "'DM Serif Display',Georgia,serif",
+  serif: "var(--font-serif)",
   label: { fontSize: 12 },
   big: { display: "flex", alignItems: "center", gap: 14, padding: "16px 20px", minHeight: 56, borderRadius: 12,
-    font: "600 16px 'DM Sans',sans-serif", cursor: "pointer", textAlign: "left", width: "100%" },
+    font: "600 16px var(--font-sans)", cursor: "pointer", textAlign: "left", width: "100%" },
 };
 const PROVIDER_BUTTON = { google: "Connect Gmail and Google Calendar", microsoft: "Connect Outlook and Microsoft 365" };
 const ICON_MAIL = <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>;
@@ -192,7 +192,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
       <section className="inbox-promise" style={{ background: T.white, borderRadius: 20, padding: "clamp(22px, 4vw, 44px) clamp(18px, 4vw, 48px)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", gap: 56 }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
           <h3 style={{ margin: 0, fontFamily: MAIN.serif, fontWeight: 400, fontSize: 38, lineHeight: 1.12, color: T.ink }}>Let your inbox and calendar keep the record.</h3>
-          <p style={{ margin: 0, fontSize: 17, lineHeight: 1.6, color: T.ink3, maxWidth: 520 }}>Connect once. Every email and meeting with someone already in Steward lands on their profile by itself, replies included. Nobody forwards anything, nobody types up a lunch.</p>
+          <p style={{ margin: 0, fontSize: 17, fontWeight: 300, lineHeight: 1.6, color: T.ink3, maxWidth: 520 }}>Connect once. Every email and meeting with someone already in Steward lands on their profile by itself, replies included. Nobody forwards anything, nobody types up a lunch.</p>
           {d.demo && <div data-testid="inbox-demo-note" style={{ background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 10, padding: "10px 14px", fontSize: 14, color: T.ink, lineHeight: 1.55, maxWidth: 520 }}>{d.demoSentence}</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 440, marginTop: 6 }}>
             {providers.map((p, i) => {
@@ -245,7 +245,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
           </div>
           <div style={{ gridColumn: "1 / -1", border: "1px solid " + T.bg2, borderRadius: 16, padding: "22px 26px", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>You stay in charge</div>
-            <div style={{ fontSize: 15, lineHeight: 1.55, color: T.ink3 }}>Keep a never-log list for family, your doctor, your own church. Hide any one email with a click. Pause whenever you like. Disconnect and everything already logged stays, or remove it all.</div>
+            <div style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.55, color: T.ink3 }}>Keep a never-log list for family, your doctor, your own church. Hide any one email with a click. Pause whenever you like. Disconnect and everything already logged stays, or remove it all.</div>
           </div>
         </div>
       </section>

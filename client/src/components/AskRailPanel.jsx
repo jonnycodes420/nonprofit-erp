@@ -177,7 +177,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
                     ? <Suspense fallback={null}><AskAnswer answer={a} isReadOnly={isReadOnly} onAsk={x => ask({ text: x, go: { via: "ask", text: x, thread: true } })} onStepTaken={onStepTaken} inRail /></Suspense>
                     : a.kind === "choose"
                       ? <div data-testid="ask-choose" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                          <div style={{ fontSize: 15, color: T.ink, lineHeight: 1.55 }}>{a.sentence}</div>
+                          <div style={{ fontSize: 15, fontWeight: 300, color: T.ink, lineHeight: 1.55 }}>{a.sentence}</div>
                           {(a.candidates || []).map(c => (
                             <button key={c.donorId} type="button" data-testid="ask-candidate" disabled={busy || !isLast} title={busy ? "Wait for this answer first" : !isLast ? "You have already chosen here" : undefined} onClick={() => ask({ text: c.name, go: c.go })}
                               style={{ ...CHIP, borderRadius: 10, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -187,7 +187,7 @@ export function AskRailPanel({ mode: startMode, replay, scope, isReadOnly, onSte
                             </button>))}
                         </div>
                     : a.answered === false
-                      ? <div data-testid="ask-refused" style={{ fontSize: 15, color: T.ink2, lineHeight: 1.55 }}>{a.sentence}{a.page&&<> <a href={a.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {a.page.label}</a></>}</div>
+                      ? <div data-testid="ask-refused" style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{a.sentence}{a.page&&<> <a href={a.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {a.page.label}</a></>}</div>
                       : <Suspense fallback={null}><WhyAnswerBody answer={a} isReadOnly={isReadOnly} onStepTaken={onStepTaken} /></Suspense>)}
                   {isLast && a && (a.followUps || []).length > 0 && (
                     <div data-testid="ask-followups" style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 4 }}>

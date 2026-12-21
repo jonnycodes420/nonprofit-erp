@@ -1134,7 +1134,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                           style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 11, padding: "10px 13px",
                                    cursor: "pointer", fontFamily: "inherit", textAlign: "left", minWidth: 128 }}>
                           <div style={{ ...CAP, fontSize: 9.5 }}>{f.label}</div>
-                          <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 22, color: T.ink, lineHeight: 1.15 }}>{f.value}</div>
+                          <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, lineHeight: 1.15 }}>{f.value}</div>
                         </button>
                       ))}
                     </div>

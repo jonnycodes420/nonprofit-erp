@@ -19,7 +19,7 @@ import { displayDateShort } from "../../../shared/displayDate";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 // ── Shared consts, above everything that reads them (the TDZ rule) ─────────
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const CARD = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "18px 20px", marginBottom: 16 };
 const BTN = { background: T.white, border: "1.5px solid " + T.ink, borderRadius: 8, padding: "6px 12px", color: T.ink,
               fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit" };

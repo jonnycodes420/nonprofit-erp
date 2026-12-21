@@ -74,7 +74,7 @@ export default function StoredReports({ onNavigate }) {
       {msg && <div role="status" style={{ fontSize: 13 }}>{msg}</div>}
       {years.map(g => (
         <section key={g.year} data-testid="stored-year" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink }}>{g.year}</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink }}>{g.year}</div>
           {g.kinds.map(k => (
             <div key={k.kind} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ fontSize: 11, color: T.ink3, fontWeight: 800 }}>{k.kind}</div>

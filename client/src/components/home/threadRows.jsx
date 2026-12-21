@@ -36,7 +36,7 @@ export function threadReadoutRow({ ro }) {
             </div>
           </div>
           <div className="attn-row-next" style={{textAlign:"right",whiteSpace:"nowrap",paddingTop:2,flexShrink:0,minWidth:78}}>
-            <div style={{fontSize:14,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.ink}}>{displayDateShort(ro.forDate,orgTodayCivil())}</div>
+            <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:T.ink}}>{displayDateShort(ro.forDate,orgTodayCivil())}</div>
             <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginTop:1}}>readout</div>
           </div>
         </a>
@@ -71,7 +71,7 @@ export function threadStoppedRow({ age, f, failedOn, onNavigate, openRailDonor }
               </div>
             </div>
             <div className="attn-row-next" style={{textAlign:"right",whiteSpace:"nowrap",paddingTop:2,flexShrink:0,minWidth:78}}>
-              <div style={{fontSize:14,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:T.gold700}}>
+              <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:T.gold700}}>
                 {age>=1?`${countLabel(age, "day")}`:age===0?"Today":""}
               </div>
               <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginTop:1}}>
@@ -170,7 +170,7 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
             money there; a queue's fact is how late it is. It is not repeated
             in the sentence any more. */}
         <div className="attn-row-next" style={{textAlign:"right",whiteSpace:"nowrap",paddingTop:2,flexShrink:0,minWidth:78}}>
-          <div style={{fontSize:14,fontWeight:800,fontFamily:"'DM Serif Display',serif",color:t.overdue?T.gold700:T.ink}}>
+          <div style={{fontSize:14,fontVariantNumeric:"tabular-nums",fontWeight:800,fontFamily:"var(--font-serif)",color:t.overdue?T.gold700:T.ink}}>
             {/* FIX-1 §9 — the badge, the header's "oldest" and the Home
                 sentence read ONE figure (shared/threadFigures.js). When the
                 row has been open longer than it has been late, the figure is

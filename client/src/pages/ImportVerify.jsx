@@ -11,7 +11,7 @@ import { Figure } from "../components/Figure";
 import { RowChecksCounted } from "../components/import/RowChecks";   // IMPORT-11
 
 const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 const money = c => (c == null ? "—" : (c < 0 ? "-" : "") + "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const num = n => (n == null ? "—" : Number(n).toLocaleString("en-US"));
 const mark = ok => <span aria-label={ok ? "matches" : "differs"} style={{ color: ok ? C.emerald : C.brass, fontWeight: 700 }}>{ok ? "✓" : "≠"}</span>;
@@ -97,7 +97,7 @@ function ImportVerify() {
 
   const card = { background: C.white, borderRadius: 12, padding: 20, marginTop: 14 };
   const shell = children => (
-    <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       <div style={{ maxWidth: 920, margin: "0 auto", padding: "24px 16px 64px" }}>
         <a href="/app/settings" style={{ color: C.emerald, fontSize: 13 }}>← Back to Steward</a>
         {children}

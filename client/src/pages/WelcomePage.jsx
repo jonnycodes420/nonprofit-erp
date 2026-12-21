@@ -424,14 +424,13 @@ export default function WelcomePage() {
     <div style={{
       minHeight: "100vh", background: T.bg,
       display: "flex", alignItems: "center", justifyContent: "center",
-      fontFamily: "'DM Sans',system-ui,sans-serif", padding: "32px 16px",
+      fontFamily: "var(--font-sans)", padding: "32px 16px",
     }}>
-      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet" />
       <div style={{ width: "100%", maxWidth: 500 }}>
 
         {/* Wordmark — the serif "Steward" only, no glyph (matches the landing) */}
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <span style={{ fontSize: 26, fontWeight: 400, color: ink, letterSpacing: "-0.02em", fontFamily: "'DM Serif Display',Georgia,serif" }}>
+          <span style={{ fontSize: 26, fontWeight: 400, color: ink, letterSpacing: "-0.02em", fontFamily: "var(--font-serif)" }}>
             Steward
           </span>
         </div>
@@ -459,7 +458,7 @@ export default function WelcomePage() {
         {stepKey === "start" && (
           <div style={card}>
             <div style={{ textAlign: "center", marginBottom: 26 }}>
-              <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 30, fontWeight: 400, color: ink, margin: "0 0 10px", letterSpacing: "-0.01em" }}>
+              <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 30, fontWeight: 400, color: ink, margin: "0 0 10px", letterSpacing: "-0.01em" }}>
                 Welcome to Steward.
               </h1>
               <p style={{ fontSize: 14.5, color: ink3, margin: 0, lineHeight: 1.6 }}>
@@ -505,7 +504,7 @@ export default function WelcomePage() {
 
         {stepKey === "basics" && (
           <div style={card}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
               Tell us about your organization
             </h1>
             <p style={{ fontSize: 14, color: ink3, margin: "0 0 24px" }}>Just the basics. It takes a minute.</p>
@@ -540,7 +539,7 @@ export default function WelcomePage() {
         {/* Step — Invite your team (Team plan only) */}
         {stepKey === "invite" && (
           <div style={card}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
               Invite your team
             </h1>
             <p style={{ fontSize: 14, color: ink3, margin: "0 0 20px", lineHeight: 1.6 }}>
@@ -598,7 +597,7 @@ export default function WelcomePage() {
         {/* Step — Import donors */}
         {stepKey === "import" && (
           <div style={card}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
               Import your donors
             </h1>
             <p style={{ fontSize: 14, color: ink3, margin: "0 0 22px", lineHeight: 1.6 }}>
@@ -648,7 +647,7 @@ export default function WelcomePage() {
                 {/* WelcomePage renders outside the app shell (no GlobalStyles), so the gold-moment animation is declared locally */}
                 <style>{`@keyframes goldRise{from{opacity:0;transform:translateY(8px) scale(0.985)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes goldSheen{0%{background-position:-200% 0}100%{background-position:200% 0}}.gold-moment{animation:goldRise 0.5s cubic-bezier(0.2,0.8,0.3,1) both}.gold-moment .gold-moment-bar{background:linear-gradient(100deg,${T.gold500} 40%,${T.gold300} 50%,${T.gold500} 60%);background-size:200% 100%;animation:goldSheen 1.8s ease-out 0.4s 1}@media (prefers-reduced-motion: reduce){.gold-moment,.gold-moment .gold-moment-bar{animation:none}}`}</style>
                 <div className="gold-moment-bar" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: T.gold500 }} />
-                <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 18, color: ink, marginBottom: 3 }}>
+                <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: ink, marginBottom: 3 }}>
                   {countLabel(realDonorCount, "donor")}, safely home.
                 </div>
                 <div style={{ fontSize: 12.5, color: ink3 }}>That was the hard part. You can import more anytime from Donors → Import.</div>
@@ -678,7 +677,7 @@ export default function WelcomePage() {
             is shown in the onboarding hour is exactly what she finds later. */}
         {stepKey === "sources" && (
           <div style={{ ...card, maxWidth: 860 }}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
               Where do gifts come in today?
             </h1>
             <p style={{ fontSize: 14, color: ink3, margin: "0 0 18px", lineHeight: 1.6 }}>
@@ -708,7 +707,7 @@ export default function WelcomePage() {
         {stepKey === "journey" && (
           <div style={card}>
             <div style={{ marginBottom: 18 }}>
-              <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 27, fontWeight: 400, color: ink, margin: "0 0 8px", letterSpacing: "-0.01em" }}>
+              <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 27, fontWeight: 400, color: ink, margin: "0 0 8px", letterSpacing: "-0.01em" }}>
                 How do you look after a new donor?
               </h1>
               <p style={{ fontSize: 14, color: ink3, margin: 0, lineHeight: 1.6 }}>
@@ -791,7 +790,7 @@ export default function WelcomePage() {
 
         {stepKey === "goal" && (
           <div style={card}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
               Set your first goal
             </h1>
             <p style={{ fontSize: 14, color: ink3, margin: "0 0 22px", lineHeight: 1.6 }}>
@@ -841,7 +840,7 @@ export default function WelcomePage() {
         {/* Step — First impact metric */}
         {stepKey === "metric" && (
           <div style={card}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em" }}>
               Define your first impact metric
             </h1>
             <p style={{ fontSize: 14, color: ink3, margin: "0 0 20px", lineHeight: 1.6 }}>
@@ -894,7 +893,7 @@ export default function WelcomePage() {
         {/* Step — Finishing animation, then ready */}
         {stepKey === "launch" && phase === "finishing" && (
           <div style={card}>
-            <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em", textAlign: "center" }}>
+            <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 400, color: ink, margin: "0 0 6px", letterSpacing: "-0.01em", textAlign: "center" }}>
               Finishing setup…
             </h1>
             <p style={{ fontSize: 13, color: ink3, margin: "0 0 28px", textAlign: "center" }}>Just a moment.</p>
@@ -919,7 +918,7 @@ export default function WelcomePage() {
           <div style={card}>
             <div style={{ textAlign: "center", marginBottom: 30 }}>
               <div style={{ width: 56, height: 56, background: T.green100, border: `2px solid ${green}`, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 18px", fontSize: 22, color: green }}>✓</div>
-              <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 30, fontWeight: 400, color: ink, margin: "0 0 8px", letterSpacing: "-0.01em" }}>You're ready.</h1>
+              <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 30, fontWeight: 400, color: ink, margin: "0 0 8px", letterSpacing: "-0.01em" }}>You're ready.</h1>
               <p style={{ fontSize: 14, fontStyle: "italic", color: T.gold600, margin: 0 }}>Every great organization starts here.</p>
               <div style={{ fontSize: 13, color: ink3, marginTop: 14, lineHeight: 1.7 }}>
                 {realDonorCount > 0

@@ -5,8 +5,8 @@
  * (docs/decisions/design-system.md, "Marketing site (LANDING-6)"); the app keeps its four colours.
  * Type (LANDING-7 sunrise) is Besley for headlines and Jost for everything else, self-hosted from
  * marketing/fonts/ (latin only, OFL 1.1, weight axes cut to what the site draws): no Google Fonts.
- * The faces live here, in the marketing CSS, never in the app's main chunk; the login page, the app
- * and emails keep DM Sans and DM Serif Display. */
+ * The faces live here, in the marketing CSS, never in the app's main chunk; the app and
+ * the login page draw the same two from their own cuts (public/fonts/app-fonts.css, TYPE-1). */
 @font-face{font-family:"Besley";font-style:normal;font-weight:400 500;font-display:swap;src:url(../fonts/besley-latin.woff2) format("woff2");
   unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Besley";font-style:italic;font-weight:400 500;font-display:swap;src:url(../fonts/besley-italic-latin.woff2) format("woff2");

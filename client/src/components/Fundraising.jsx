@@ -81,7 +81,7 @@ function Thermometer({ raised, goal, percent, rawPercent, over, paceState, paceL
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
           {/* REPORTS-4: the raised figure opens the gifts behind it when the
               caller names its source. */}
-          <span style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: big ? 30 : 20, color: T.ink, lineHeight: 1 }}>{raisedSource
+          <span style={{ fontFamily: "var(--font-serif)", fontSize: big ? 30 : 20, color: T.ink, lineHeight: 1 }}>{raisedSource
             ? <Figure variant="inline" kind="money" whole={!exact} value={raised} label={raisedLabel || "Raised"} source={raisedSource} />
             : fmtTotal(raised)}</span>
           <span style={{ fontSize: big ? 14 : 12, color: T.ink3 }}>of {fmtTotal(goal)}</span>
@@ -109,7 +109,7 @@ export function StatTile({ label, value, sub, accent, onClick: go, ariaLabel, so
     <div {...interactive(onClick, { label: ariaLabel || label })} data-source-key={source && source.key ? source.key : undefined}
       style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", borderLeft: `3px solid ${accent || T.bg3}`, boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
       <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>{label}{definition && !(source && source.key) && <span tabIndex={0} data-testid="fr-tile-def" title={definition} aria-label={definition} onClick={e => e.stopPropagation()} style={{ marginLeft: 5, fontSize: 9, fontWeight: 700, border: `1px solid ${T.bg3}`, borderRadius: 99, width: 13, height: 13, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "help" }}>?</span>}</span>{/* HONEST-10b: a tile with no rows panel shows its sentence here */}
-      <span style={{ fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.05, letterSpacing: "-0.02em" }}>{value}</span>
+      <span style={{ fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.05, letterSpacing: "-0.02em" }}>{value}</span>
       {sub && <span style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{sub}</span>}
       {period && <MoneyPeriod {...period} />}
       {rowsOpen && <RowsPanel source={source} title={label} definition={definition} value={figure ? figure.value : value}
@@ -461,7 +461,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
       {orgGoal && (
         <div style={{ background: T.white, border: "1px solid " + T.bg2, borderLeft: "4px solid " + T.greenDk, borderRadius: 18, padding: "22px 26px" }}>
           <div style={{ ...label, letterSpacing: "0.14em", marginBottom: 10 }}>Your goal</div>
-          {orgGoal.label && <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, marginBottom: 4 }}>{orgGoal.label}</div>}
+          {orgGoal.label && <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, marginBottom: 4 }}>{orgGoal.label}</div>}
           <MoneyPeriod name={orgGoal.label || "Your goal"} start={orgGoal.periodStart} end={orgGoal.periodEnd} style={{ display: "block", marginBottom: 12 }} />
           <Thermometer raised={orgGoal.currentAmount} goal={orgGoal.goalAmount} percent={orgGoal.percent}
             rawPercent={orgGoal.rawPercent} over={orgGoal.over}
@@ -588,7 +588,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
                       <div style={{ fontSize: 13, fontWeight: 600, color: T.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.donorId ? <DonorLink id={g.donorId} onOpen={go}>{g.donorName}</DonorLink> : g.donorName}</div>
                       <div data-testid="fr-recent-for" style={{ fontSize: 11, color: T.ink3 }}>{[g.campaign, g.date ? displayDate(g.date) : "No date", g.method].filter(Boolean).join(" · ")}</div>
                     </div>
-                    <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{Number(g.amount) === 0 ? <span data-testid="gift-zero-label" style={{ fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: T.ink3 }}>{ZERO_LABEL}</span> : fmtFull(g.amount)}</div>
+                    <div style={{ fontSize: 14, fontVariantNumeric: "tabular-nums", fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{Number(g.amount) === 0 ? <span data-testid="gift-zero-label" style={{ fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: T.ink3 }}>{ZERO_LABEL}</span> : fmtFull(g.amount)}</div>
                   </div>
                 );
               })}
@@ -626,7 +626,7 @@ function PledgeTile({ p, onOpen }) {
   return (
     <div data-testid="fr-pledges" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", borderLeft: "3px solid " + T.bg3, boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
       <span style={{ fontSize: 10, fontWeight: 800, color: T.ink3 }}>Pledged, still to come</span>
-      <span style={{ fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif", lineHeight: 1.05, letterSpacing: "-0.02em" }}>{fig("open", "Pledged, still to come")}</span>
+      <span style={{ fontSize: 26, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)", lineHeight: 1.05, letterSpacing: "-0.02em" }}>{fig("open", "Pledged, still to come")}</span>
       <span style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>
         {fig("dueThisYear", `Pledged, due in ${p.yearLabel || "this fiscal year"}`)}{` due in ${p.yearLabel || "this fiscal year"} · `}{fig("overdue", "Pledged, overdue")}{" overdue"}
       </span>
@@ -645,7 +645,7 @@ function LeadCampaign({ top, onOpen, onNavigate, card, label }) {
         <span style={label}>Leading campaign</span>
         <button onClick={onOpen} style={{ background: "none", border: "none", padding: 0, fontSize: 12, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Open →</button>
       </div>
-      <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, marginBottom: 4 }}>{top.name}</div>
+      <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, marginBottom: 4 }}>{top.name}</div>
       <MoneyPeriod name={top.name} start={top.startDate} end={top.endDate} style={{ display: "block", marginBottom: 12 }} />
       <Thermometer raised={top.raised} goal={top.goalAmount} percent={top.percent} rawPercent={top.rawPercent} over={top.over} paceState={top.paceState} paceLabel={top.paceLabel} paceSentence={top.paceSentence} paceMath={top.paceMath} />
       <div style={{ marginTop: 12, fontSize: 13, color: T.ink2, lineHeight: 1.6 }}>
@@ -678,7 +678,7 @@ function LeadEvent({ e, onNavigate, card, label }) {
         <span style={label}>Your biggest event this year</span>
         <button onClick={open} style={{ background: "none", border: "none", padding: 0, fontSize: 12, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Open the event →</button>
       </div>
-      <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, marginBottom: 4 }}>
+      <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, marginBottom: 4 }}>
         <RecordLink to={tabHref("events", { eventId: e.id })} onOpen={open} data-record-link="event">{e.name}</RecordLink>
       </div>
       <div style={{ fontSize: 12, color: T.ink3, marginBottom: 12 }}>{e.date ? displayDate(e.date) : "Date not known"}</div>
@@ -717,7 +717,7 @@ function GoalCard({ g, allGoals, onClick }) {
     <div {...interactive(onClick, { label: `View ${g.name}` })}
       style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: `3px solid ${accent}`, borderRadius: 16, padding: "18px 20px", boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-        <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 17, color: T.ink, lineHeight: 1.25, minWidth: 0 }}>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 17, color: T.ink, lineHeight: 1.25, minWidth: 0 }}>
           <RecordLink to={campaignHref(g.id)} onOpen={onClick} data-record-link="campaign">{g.name}</RecordLink>
         </div>
         <CategoryBadge g={g} />
@@ -727,7 +727,7 @@ function GoalCard({ g, allGoals, onClick }) {
         // FUNDRAISING-2: not started, so no bar and no pace: when it starts,
         // its goal, and what came in early.
         <div data-testid="goal-starts" style={{ fontSize: 13, color: T.ink2, lineHeight: 1.6 }}>
-          <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 20, color: T.ink, lineHeight: 1.2 }}>Starts {displayDate(g.startsOn)}</div>
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink, lineHeight: 1.2 }}>Starts {displayDate(g.startsOn)}</div>
           <div>Goal {fmtTotal(g.goalAmount)}{g.endDate ? `, through ${displayDate(String(g.endDate).slice(0, 10))}` : ""}.</div>
           <div style={{ color: T.ink3 }}>{(g.pledged || 0) > 0 || (g.earlyGiven || 0) > 0
             ? [(g.pledged || 0) > 0 ? `${fmtTotal(g.pledged)} already pledged` : null, (g.earlyGiven || 0) > 0 ? `${fmtTotal(g.earlyGiven)} given early` : null].filter(Boolean).join(" · ") + "."
@@ -765,7 +765,7 @@ function GoalThermometerDark({ goal }) {
     <div>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8, gap: 12, flexWrap: "wrap" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-          <span style={{ fontFamily: "'DM Serif Display',serif", fontSize: 30, color: T.ink, lineHeight: 1 }}>{fmtFull(goal.currentAmount)}</span>
+          <span style={{ fontFamily: "var(--font-serif)", fontSize: 30, color: T.ink, lineHeight: 1 }}>{fmtFull(goal.currentAmount)}</span>
           <span style={{ fontSize: 14, color: T.ink3 }}>of {fmtFull(goal.goalAmount)}{over > 0 ? ` · ${fmtFull(over)} over` : ""}</span>
         </div>
         <span style={{ fontSize: 16, fontWeight: 800, color: T.gold700 }}>{shown}%</span>
@@ -1321,7 +1321,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
             <div key={p.id} data-testid="volunteer-page-card" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 22px", boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 14 }}>
               {top(p)}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                {!cardOf(p.id) && <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>}
+                {!cardOf(p.id) && <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>}
                 <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Volunteer page</span>
                 {p.published_at && p.has_draft && draftBadge}
                 {/* FIX-45: a page can be removed. The server decides: archived when
@@ -1357,7 +1357,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
             <div key={p.id} data-testid="page-card" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 22px", boxShadow: T.shadow, display: "flex", flexDirection: "column", gap: 14 }}>
               {top(p)}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                {!cardOf(p.id) && <div style={{ fontFamily: "'DM Serif Display',serif", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>}
+                {!cardOf(p.id) && <div style={{ fontFamily: "var(--font-serif)", fontSize: 18, color: T.ink, lineHeight: 1.25 }}>{p.title}</div>}
                 {linked && p.campaign_name && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Counts toward {p.campaign_name}</span>}
                 {p.has_draft && draftBadge}{/* FIX-68: the page's state is said by its card above, server/give/pageCards.js */}
                 {p.status === "archived" && <span data-testid="page-archived" title="An archived page tells a visitor the form is closed and takes no gift." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Archived · closed</span>}{isDraftPage(p) && <span data-testid="page-draft" style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.bg, color: T.ink2, border: "1px solid " + T.bg3 }}>Draft · not taking gifts</span>}<span style={{ marginLeft: "auto" }}><RemoveMenu kind="giving_page" id={p.id} disabled={isReadOnly} onDone={onChanged} items={publishItems(p, onChanged, { takesGifts })} /></span>
@@ -1406,7 +1406,7 @@ function FundsView({ data, onNavigate }) {
               <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginBottom: 4 }}>
                 {f.id ? <RecordLink to={fundHref(f.id)} onOpen={onNavigate ? () => onNavigate("finance", { subtab: "funds", fundId: f.id }) : undefined} data-record-link="fund">{f.name}</RecordLink> : f.name}
               </div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{fmt(parseFloat(f.balance) || 0)}</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{fmt(parseFloat(f.balance) || 0)}</div>
               <div style={{ fontSize: 11, color: T.ink3, marginTop: 2 }}>{f.restricted ? "Restricted" : "Unrestricted"}</div>
             </div>
           ))}

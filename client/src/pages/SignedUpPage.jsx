@@ -74,9 +74,9 @@ export default function SignedUpPage() {
 
   const name = state.orgName || "your organization";
   return (
-    <div style={{ minHeight: "100vh", background: T.cream || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <div data-type-app="" style={{ minHeight: "100vh", fontFamily: "var(--font-sans)", background: T.cream || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div data-testid="signed-up" style={{ background: T.white || "#fff", borderRadius: 16, padding: "36px 32px", maxWidth: 460, width: "100%", textAlign: "center", color: T.ink }}>
-        <div style={{ fontFamily: "'DM Serif Display', Georgia, serif", fontSize: 26, marginBottom: 18 }}>Steward</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 26, marginBottom: 18 }}>Steward</div>
         {state.phase === "waiting" && (
           <>
             <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Setting up {name}...</h1>

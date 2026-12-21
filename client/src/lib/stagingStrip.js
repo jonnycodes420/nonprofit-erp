@@ -49,7 +49,7 @@ export function showStagingStrip() {
   Object.assign(strip.style, {
     position: "sticky", top: "0", zIndex: "2147483647",
     background: "#0F1A12", color: "#C9A84C", borderBottom: "2px solid #C9A84C",
-    font: "600 12px/22px 'DM Sans', system-ui, sans-serif", letterSpacing: "0.04em",
+    font: "600 12px/22px var(--font-sans,'DM Sans',system-ui,sans-serif)", letterSpacing: "0.04em",
     textAlign: "center", height: "24px", boxSizing: "border-box", margin: "0", padding: "0 16px",
     whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none",
   });

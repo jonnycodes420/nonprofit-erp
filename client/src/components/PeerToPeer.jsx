@@ -424,9 +424,9 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
                 {label === "Raised"
                   ? <button data-testid="p2p-raised" aria-expanded={openRaised} onClick={() => setOpenRaised(x => !x)}
                       title="What this is made of" style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                        fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif",
+                        fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)",
                         borderBottom: "1px dashed " + T.bg3 }}>{value}</button>
-                  : <div style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "'DM Serif Display',serif" }}>{value}</div>}
+                  : <div style={{ fontSize: 22, fontWeight: 800, color: T.ink, fontFamily: "var(--font-serif)" }}>{value}</div>}
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>{label}</div>
               </div>))}
           </div>

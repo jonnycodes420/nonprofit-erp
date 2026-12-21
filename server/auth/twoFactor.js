@@ -211,9 +211,9 @@ async function mailUser(user, resend, subject, sentenceHtml) {
     const out = await resend.emails.send({
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
       to: user.email, subject,
-      html: `<!DOCTYPE html><html><body style="margin:0;padding:32px 16px;background:#f0ede6;font-family:Helvetica,Arial,sans-serif;color:#0f1a12">
+      html: `<!DOCTYPE html><html><body style="margin:0;padding:32px 16px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;color:#0f1a12">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table width="100%" style="max-width:520px">
-<tr><td style="padding-bottom:20px;text-align:center;font-family:Georgia,serif;font-size:24px;font-weight:700">Steward</td></tr>
+<tr><td style="padding-bottom:20px;text-align:center;font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700">Steward</td></tr>
 <tr><td style="background:#ffffff;border-radius:16px;padding:32px;font-size:15px;line-height:1.6">${sentenceHtml}</td></tr>
 <tr><td style="padding-top:16px;text-align:center;font-size:12px;color:#5a554f">Sent to ${user.email} because it is the sign-in address for this Steward account.</td></tr>
 </table></td></tr></table></body></html>`,

@@ -294,7 +294,7 @@ function scanFile(rel) {
 // uppercase label, or an explicit `label` prop. Everything else is counted by
 // family and named as data in the census.
 const CLAIM_MARKS = [
-  /DM Serif Display/,
+  /--font-serif/,
   /fontSize:\s*(?:2[0-9]|[3-9][0-9])/,          // 20px and up — a headline figure
   /textTransform:\s*"uppercase"/,
   /\blabel[:=]/,

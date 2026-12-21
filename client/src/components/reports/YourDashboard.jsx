@@ -21,7 +21,7 @@ function TileFigures({ t, onOpen }) {
     {(t.figures || []).map((f, i) => (
       <div key={i}>
         <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>{f.label}</div>
-        <div style={{ fontSize: i === 0 ? 22 : 15, fontWeight: 800, color: T.ink }}>
+        <div style={{ fontSize: i === 0 ? 22 : 15, fontFamily: "var(--font-serif)", fontWeight: 800, color: T.ink }}>
           {f.source
             ? <Figure variant="inline" kind={f.kind} value={f.value} label={f.label} definition={f.definition} source={f.source} blank={f.blank} />
             : <button type="button" style={{ ...LINK, color: T.ink, fontSize: "inherit", fontWeight: "inherit", textDecoration: "underline dotted" }}
@@ -52,7 +52,7 @@ export function YourDashboard({ onPick }) {
     <div data-testid="your-dashboard">
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <h1 style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 26, fontWeight: 400, color: T.ink, margin: 0 }}>Your dashboard</h1>
+          <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: T.ink, margin: 0 }}>Your dashboard</h1>
           <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>{data ? data.sentence : "Each tile is a report Steward already has."}</div>
         </div>
         <button type="button" data-testid="yd-add" style={GHOST} onClick={() => setGallery(true)}>Add a report</button>
@@ -110,7 +110,7 @@ function Gallery({ onClose }) {
   return (
     <Modal onClose={onClose} width={720} ariaLabel="Add a report" dialogStyle={{ background: T.bg, borderRadius: 14 }}>
       <div data-testid="yd-gallery">
-        <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 21, color: T.ink }}>Add a report</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>Add a report</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>Every report Steward has. One click puts it on your dashboard; one click takes it off.</div>
         {err && <div style={{ fontSize: 13, color: T.ink, marginTop: 8 }}>{err}</div>}
         {!list && <div style={{ fontSize: 13, color: T.ink3, marginTop: 12 }}>Loading…</div>}

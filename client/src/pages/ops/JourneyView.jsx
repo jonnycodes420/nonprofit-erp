@@ -9,7 +9,7 @@ import { useState } from "react";
 import { countLabel, countWords, plural, spell } from "../../../../shared/countWords.js";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
-const SERIF = "'DM Serif Display', Georgia, serif";
+const SERIF = "var(--font-serif)";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // "Nov 5": an instant, read in this browser's day; a step reached on an unknown day says so.
 const onDay = at => { if (!at) return null; const d = new Date(at); return Number.isNaN(d.getTime()) ? null : `${MONTHS[d.getMonth()]} ${d.getDate()}`; };

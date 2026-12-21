@@ -66,9 +66,9 @@ async function sendInvite({ query, run, resend }, { orgId, inviteId, email, role
       from: stewardFrom(),
       to,
       subject: `You've been invited to join ${orgName} on Steward`,
-      html: `<p>You've been invited to join <strong>${esc(orgName)}</strong> on Steward. Your role: <strong>${esc(word)}</strong>.</p>
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif"><p>You've been invited to join <strong>${esc(orgName)}</strong> on Steward. Your role: <strong>${esc(word)}</strong>.</p>
              <p><a href="${esc(link)}" style="background:#C9A84C;color:#0F1A12;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;margin:16px 0">Accept Invitation</a></p>
-             <p>This link expires in 7 days.</p>`,
+             <p>This link expires in 7 days.</p></div>`,
       text: `You've been invited to join ${orgName} on Steward. Your role: ${word}.\n\nAccept the invitation: ${link}\n\nThis link expires in 7 days.`,
     });
   } catch (e) { out = { error: { message: e && e.message } }; }

@@ -3,7 +3,7 @@
 // Ten steps on their own full page (Jonathan approved the mockup on 24 Nov,
 // _briefs/ONBOARD-5-mockup.html, with no step for an email-marketing tool): thin progress bars
 // across the top (click any to jump), "Step N of 10 · <name>" and "About N
-// minutes left", then one step per page: kicker, a Fraunces headline that says
+// minutes left", then one step per page: kicker, a serif headline that says
 // what she gets, one lead line, the content, and Back · Skip for now · Continue.
 // The page she is on is stored (server/onboard/guided.js), so she leaves and
 // comes back to the same step on any device. Each step's done-state is read
@@ -12,14 +12,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api";
 import { BOOKING_URL } from "../../marketing/booking/config";
-import { C, SERIF, FONT_CSS, btn, count } from "./ui";
+import { C, SERIF, btn, count } from "./ui";
 import { MakeItYours, ReceiptsAndLetters } from "./StepsBrand";
 import { BringDonors, FundsCampaigns, HowYouTalk } from "./StepsPeople";
 import { WhereGiftsComeIn, QuickBooks, Email } from "./StepsConnect";
 import { InviteTeam, YoureSet } from "./StepsTeam";
 
-const PAGE_CSS = `${FONT_CSS}
-.setup-wrap{max-width:820px;margin:0 auto;padding:26px 16px 64px}
+const PAGE_CSS = `.setup-wrap{max-width:820px;margin:0 auto;padding:26px 16px 64px}
 .setup-wrap button:disabled{opacity:.45;cursor:default}
 .setup-wrap button:focus-visible,.setup-wrap a:focus-visible{outline:2px solid ${"#0d5c3a"};outline-offset:2px}
 @media (max-width:640px){.setup-three,.setup-gets,.setup-overview{grid-template-columns:1fr!important}.setup-act{width:100%}.setup-act>*{width:100%;justify-content:center}.setup-h1{font-size:27px!important}}`;
@@ -129,7 +128,7 @@ export default function SetupPage() {
     <section data-testid="setup-step" data-step={s.id} aria-labelledby="setup-h1">
       <div style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 700, color: C.emerald }}>{head.k || s.title}</div>
       <h1 id="setup-h1" className="setup-h1" style={{ fontFamily: SERIF, fontSize: 34, fontWeight: 600, lineHeight: 1.15, margin: "6px 0 8px", color: C.ink }}>{head.t(org.name)}</h1>
-      <p style={{ color: C.dim, margin: "0 0 22px", fontSize: 16.5, lineHeight: 1.5 }}>{head.l}</p>
+      <p style={{ color: C.dim, margin: "0 0 22px", fontSize: 16.5, fontWeight: 300, lineHeight: 1.5 }}>{head.l}</p>
       {body}
     </section>
     <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 24, flexWrap: "wrap" }}>
@@ -144,7 +143,7 @@ export default function SetupPage() {
 }
 
 function Shell({ org, children }) {
-  return <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 15, lineHeight: 1.55 }}>
+  return <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }}>
     <style>{PAGE_CSS}</style>
     <header style={{ background: C.ink, color: C.white, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <a href="/app/dashboard" style={{ fontFamily: SERIF, fontSize: 22, color: C.white, textDecoration: "none" }}>Steward</a>

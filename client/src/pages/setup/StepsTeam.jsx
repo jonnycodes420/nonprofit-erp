@@ -93,7 +93,7 @@ export function YoureSet() {
   const t = d.totals;
   // Every number opens its rows (a <Figure> with its source) and carries its sentence.
   const tile = (value, kind, words, sentence, source, testid) => <div data-testid={testid} style={{ background: C.cream, borderRadius: 10, padding: 14, fontSize: 13 }}>
-    <b style={{ display: "block", fontSize: 22, fontFamily: "'Fraunces',Georgia,serif" }}>{source && value != null
+    <b style={{ display: "block", fontSize: 22, fontFamily: "var(--font-serif)" }}>{source && value != null
       ? <Figure variant="inline" kind={kind} value={value} label={words} definition={sentence} source={source} why={false} whole /> : value == null ? "–" : String(value)}</b>{words}
     <div style={{ fontSize: 11.5, color: C.dim, marginTop: 4, lineHeight: 1.4 }}>{sentence}</div></div>;
   return <Card testid="setup-call">

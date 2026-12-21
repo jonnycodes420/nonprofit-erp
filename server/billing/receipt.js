@@ -39,8 +39,8 @@ async function sendOnce({ query, run, resend, publicAppUrl }, orgId, invoiceId) 
     const line = (k, v) => `<tr><td style="padding:6px 0;color:#5a5f5a">${esc(k)}</td><td style="padding:6px 0;text-align:right;font-weight:bold">${esc(v)}</td></tr>`;
     const { error } = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to, _stewardOrgId: orgId, _stewardKind: "billing_receipt",
       subject: `Receipt: ${amount} paid to Steward on ${on}`,
-      html: `<div style="font-family:Georgia,serif;font-size:15px;color:#0F1A12;line-height:1.7"><p>Thank you. ${esc(org.name)}'s Steward payment went through.</p>`
-        + `<table style="width:100%;max-width:420px;border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">${line("Paid", amount)}${line("Date", on)}${s.card.last4 ? line("Card", `ending ${s.card.last4}`) : ""}`
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7"><p>Thank you. ${esc(org.name)}'s Steward payment went through.</p>`
+        + `<table style="width:100%;max-width:420px;border-collapse:collapse;font-family:'Jost',Helvetica,Arial,sans-serif;font-size:14px">${line("Paid", amount)}${line("Date", on)}${s.card.last4 ? line("Card", `ending ${s.card.last4}`) : ""}`
         + `${s.state === "renews" && s.at ? line("Next charge", `${F.usd(s.amountCents)} on ${formatChargeDate(s.at, s.tz)}`) : ""}</table>`
         + `<p>The invoice is in <a href="${esc(publicAppUrl())}/app/settings?section=billing" style="color:#0D5C3A">Settings, Billing</a>.</p><p style="font-size:12px;color:#5a5f5a">Steward Software LLC · Wilmore, Kentucky</p></div>` });
     if (error) return release(error.message);

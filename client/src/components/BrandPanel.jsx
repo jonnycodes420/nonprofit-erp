@@ -98,7 +98,7 @@ export default function BrandPanel({ onChanged, socialNetworks: SOCIAL_NETWORKS 
 
   return (
     <div data-testid="brand-panel" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", maxWidth: 560 }}>
-      <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 20, color: T.ink }}>Your brand</div>
+      <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Your brand</div>
       <div style={{ fontSize: 13, color: T.ink, marginTop: 4, lineHeight: 1.5 }}>Your giving pages and your emails use this brand.</div>
 
       <div style={lbl}>Logo</div>

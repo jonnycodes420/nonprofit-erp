@@ -17,7 +17,7 @@ import { T, Modal } from "./shared";
 import Uploader from "./Uploader";
 import { useMediaList, MediaThumb, mediaInp, mediaQuietBtn, mediaPrimaryBtn, mediaError, PHOTO_ACCEPT, PHOTO_MAX_BYTES } from "./MediaPicker";
 
-const PICKER_FONT = "'DM Sans', system-ui, -apple-system, sans-serif";
+const PICKER_FONT = "var(--font-sans)";
 const TABS = [["stock", "Steward's photos"], ["library", "Your library"], ["upload", "Upload"]];
 const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 150px), 1fr))", gap: 10 };
 const tile = on => ({ textAlign: "left", background: T.white, border: "1px solid " + (on ? T.greenDk : T.bg2), borderRadius: 12, padding: 6,

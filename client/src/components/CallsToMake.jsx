@@ -82,7 +82,7 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
         {showList && (
           <>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-              <span data-testid="home-calls-title" style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 20, color: T.ink }}>{title}</span>
+              <span data-testid="home-calls-title" style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>{title}</span>
               <span style={{ fontSize: 14, color: T.ink }}>
                 <Figure variant="cell" figureKey="calls-to-make" value={data.count.value} kind="count" label={data.count.label}
                   definition={data.count.definition} source={data.count.source} />

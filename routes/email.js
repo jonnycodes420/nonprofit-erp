@@ -173,7 +173,8 @@ async function donorFromAddress(orgId) {
 // Steward's typographic frame. Falls back to a plain org-name band (the
 // designed-neutral portal default) when no theme is set, and to nothing if the
 // org can't be resolved. async (a DB lookup) — every caller awaits.
-async function brandEmailHeaderHtml(orgId) {
+// TYPE-1: `staff` is for Steward's own mail to a team member, set in Jost; a donor's keeps its type.
+async function brandEmailHeaderHtml(orgId, { staff = false } = {}) {
   const theme = await resolveOrgBrandTheme(orgId).catch(() => null);
   if (!theme) return "";
   // FIX-2 F — the name also lands inside alt="…", so quotes are escaped too
@@ -186,7 +187,7 @@ async function brandEmailHeaderHtml(orgId) {
   const logo = src
     ? `<img src="${src}" alt="${name}" height="34" style="height:34px;max-width:150px;vertical-align:middle;border:0;display:inline-block;margin-right:10px;" />`
     : "";
-  return `<div style="background:${theme.band};padding:16px 22px;border-radius:12px 12px 0 0;font-family:'DM Sans',Helvetica,Arial,sans-serif;">
+  return `<div style="background:${theme.band};padding:16px 22px;border-radius:12px 12px 0 0;font-family:${staff ? "'Jost'" : "'DM Sans'"},Helvetica,Arial,sans-serif;">
     <span style="display:inline-block;vertical-align:middle;">${logo}</span><span style="color:${theme.bandFg};font-size:17px;font-weight:700;vertical-align:middle;">${name}</span>
   </div>`;
 }
@@ -584,7 +585,7 @@ async function sendDigestEmail(org, toEmail, subject, bodyHtml) {
     console.log(`[digest] not sending to ${toEmail} (${digestGate.reason})`);
     return false;
   }
-  const html = await brandEmailHeaderHtml(org.id) + bodyHtml; // internal staff mail — no donor unsubscribe footer
+  const html = await brandEmailHeaderHtml(org.id, { staff: true }) + bodyHtml; // internal staff mail — no donor unsubscribe footer
   const from = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
   // FIX-15 Part 3 — HONEST "SENT". This returned true after logging the
   // provider's refusal, so every caller reported a digest as sent that the
@@ -668,7 +669,7 @@ async function sendWorkflowEmail(org, donor, subject, bodyHtml) {
 // to deliver" is a success (don't queue retries in an env with no email).
 async function sendGiftAlertEmail(org, toEmail, subject, bodyHtml) {
   if (!toEmail) return false;
-  const html = await brandEmailHeaderHtml(org.id) + bodyHtml;
+  const html = await brandEmailHeaderHtml(org.id, { staff: true }) + bodyHtml;
   const from = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
   if (!process.env.RESEND_API_KEY) return true; // email not configured — no failure to record
   try {
@@ -698,7 +699,7 @@ async function sendBoardPackEmail(org, toEmail, subject, bodyHtml, pdf, filename
   // mailBlock.js, from any org, for any reason — the same wall every other
   // send in this file is behind.
   if (isBlockedAddress(toEmail)) { console.error("[board-pack] refused a blocked address"); return false; }
-  const html = await brandEmailHeaderHtml(org.id) + bodyHtml;
+  const html = await brandEmailHeaderHtml(org.id, { staff: true }) + bodyHtml;
   const from = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
   if (!process.env.RESEND_API_KEY) return true; // email not configured — nothing to deliver
   try {

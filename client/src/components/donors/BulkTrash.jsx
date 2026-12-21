@@ -13,7 +13,7 @@ import { offerUndo } from "../EditHistory";
 import { errorMessage } from "../../lib/domainError";
 
 const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
-const SERIF = "'DM Serif Display',Georgia,serif";
+const SERIF = "var(--font-serif)";
 
 export function BulkTrash({ ids, disabled, onDone, flash }) {
   const [open, setOpen] = useState(false);

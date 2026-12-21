@@ -10,7 +10,7 @@ import { countLabel, countWords } from "../../../../shared/countWords.js";
 import { agoWords } from "../../lib/ago";
 
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C";
-const SERIF = "'DM Serif Display', Georgia, serif";
+const SERIF = "var(--font-serif)";
 const BOX_W = { wide: 132, narrow: 104 }, BOX_H = 58;
 
 const CSS = `
@@ -179,7 +179,7 @@ export default function FlowView({ data, error, initialSelected = null, now = Da
 
     <div style={{ background: WHITE, borderRadius: 16, border: `1px solid ${INK}0f`, padding: mode === "wide" ? "22px 18px" : "16px 8px" }}>
       <svg viewBox={`0 0 ${L.width} ${L.height}`} width="100%" role="group" aria-label="How a gift flows through Steward"
-        style={{ display: "block", maxWidth: mode === "wide" ? L.width : 420, margin: "0 auto", fontFamily: "'DM Sans', system-ui, sans-serif" }}>
+        style={{ display: "block", maxWidth: mode === "wide" ? L.width : 420, margin: "0 auto", fontFamily: "var(--font-sans)" }}>
         {L.labels.map((l, i) => <text key={i} x={l.x} y={l.y} textAnchor="middle" fontSize="10.5" fontWeight="700" letterSpacing=".06em"
           fill={INK} fillOpacity=".5" stroke={WHITE} strokeWidth="5" strokeLinejoin="round" paintOrder="stroke">{l.t.toUpperCase()}</text>)}
         {data.edges.map((e, i) => { const k = e.join(">"), on = focus && focus.lit.has(k);

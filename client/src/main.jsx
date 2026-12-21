@@ -270,11 +270,11 @@ function RequireSuperAdmin({ children }) {
 function RootErrorFallback({ error }) {
   // FRESH-1 item 2: a lazy route's chunk gone with a deploy reopens the page once.
   const [reopening] = useState(() => reopenAfterUpdate(error));
-  if (reopening) return <div role="status" data-testid="steward-reopening-view" style={{ minHeight: "100vh", background: PAL.cream, display: "flex", alignItems: "center", justifyContent: "center", color: PAL.ink, fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 16, fontWeight: 600 }}>{REOPENING_WORDS}</div>;
+  if (reopening) return <div role="status" data-testid="steward-reopening-view" style={{ minHeight: "100vh", background: PAL.cream, display: "flex", alignItems: "center", justifyContent: "center", color: PAL.ink, fontFamily: "var(--font-sans)", fontSize: 16, fontWeight: 600 }}>{REOPENING_WORDS}</div>;
   return (
-    <div style={{ minHeight: "100vh", background: PAL.cream, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "'DM Sans',system-ui,sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: PAL.cream, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "var(--font-sans)" }}>
       <div style={{ maxWidth: 420, textAlign: "center", background: PAL.white, border: "1px solid "+PAL.cardEdge, borderRadius: 16, padding: "30px 26px" }}>
-        <div style={{ fontSize: 22, color: PAL.terracotta, fontFamily: "'DM Serif Display',Georgia,serif", marginBottom: 8 }}>Something went wrong</div>
+        <div style={{ fontSize: 22, color: PAL.terracotta, fontFamily: "var(--font-serif)", marginBottom: 8 }}>Something went wrong</div>
         <div style={{ fontSize: 13.5, color: PAL.bodyMuted, lineHeight: 1.6, marginBottom: 18 }}>The app hit an unexpected error and it's been reported. Reloading usually clears it.</div>
         <button onClick={() => window.location.reload()} style={{ background: PAL.emerald, border: "none", borderRadius: 10, padding: "10px 20px", color: PAL.white, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Reload</button>
       </div>
@@ -293,7 +293,7 @@ function OrgChangedBanner() {
     <div role="alert" data-testid="org-changed-banner"
       style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 1000, background: PAL.brass, color: PAL.ink,
                display: "flex", alignItems: "center", justifyContent: "center", gap: 14, flexWrap: "wrap",
-               padding: "10px 16px", fontFamily: "'DM Sans',system-ui,sans-serif", fontSize: 14, fontWeight: 600 }}>
+               padding: "10px 16px", fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: 600 }}>
       <span>{changed.message}</span>
       <button type="button" onClick={() => window.location.reload()}
         style={{ background: PAL.emerald, color: PAL.white, border: "none", borderRadius: 8, padding: "7px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{changed.canStay ? "Reload to follow" : "Reload"}</button>

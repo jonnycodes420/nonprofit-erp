@@ -24,7 +24,7 @@ const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 
 const Num = ({ n, label, testid }) => (
   <div data-testid={testid} style={{ minWidth: 0 }}>
-    <div style={{ fontSize: 24, fontFamily: "'DM Serif Display', Georgia, serif", color: T.ink, lineHeight: 1.1 }}>{n}</div>
+    <div style={{ fontSize: 24, fontFamily: "var(--font-serif)", color: T.ink, lineHeight: 1.1 }}>{n}</div>
     <div style={{ fontSize: 12, color: T.ink3 }}>{label}</div>
   </div>);
 

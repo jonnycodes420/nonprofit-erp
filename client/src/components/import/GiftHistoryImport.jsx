@@ -430,7 +430,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
         padding={28} ariaLabel={"Import result"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
         <div style={{textAlign:"center"}}>
           <div style={{fontSize:36,marginBottom:12}}>✓</div>
-          <div style={{fontFamily:"'DM Serif Display',Georgia,serif",fontSize:22,fontWeight:400,color:T.ink,marginBottom:12,letterSpacing:"-0.01em"}}>
+          <div style={{fontFamily:"var(--font-serif)",fontSize:22,fontWeight:400,color:T.ink,marginBottom:12,letterSpacing:"-0.01em"}}>
             Import complete.
           </div>
           {result.working&&!result.readout&&(
