@@ -38,8 +38,8 @@ function start() {
 function middleware(req, res, next) {
   const id = ++state.seq;
   state.live.set(id, { route: `${req.method} ${shapeOf(req.originalUrl || req.url)}` });
-  const done = () => state.live.delete(id);
-  res.on("finish", done); res.on("close", done);
+  // "close" only: it follows "finish" on every response, and a route that already has ten "finish" listeners would warn.
+  res.on("close", () => state.live.delete(id));
   next();
 }
 
