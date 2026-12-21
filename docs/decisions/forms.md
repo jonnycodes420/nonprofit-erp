@@ -194,6 +194,10 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 - **A peer-to-peer campaign is a giving page with `p2p_enabled`.** There is no second kind of
   page and no second campaign attribution: the thermometer is the one Fundraising already shows.
   A page that already had fundraisers had the switch turned on by the migration. (BUILD-103)
+- **Peer-to-peer admin reads the page's one state (FIX-76).** `GET /giving-pages/:id/p2p` carries `page.state` from
+  `pageCards.stateOf`, the rule Settings' page cards use. A Draft says Draft and offers Publish, and no state but Live
+  shows the public address or Copy link. Taken-down teams sit under "Taken down (N)", not in the active list, and each
+  team or fundraiser row has one More (its status change above Remove).
 - **Peer-to-peer turns off from the card that turned it on** (`server/give/p2pSwitch.js`): refused while a supporter
   page has a gift (it says how many), otherwise its supporter pages are unpublished, with Undo. Turn on asks once. (SAFE-4)
 - **A team is a `p2p_teams` row under that page, and its total is a live SUM over the same gift

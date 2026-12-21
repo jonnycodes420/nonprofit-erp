@@ -114,7 +114,7 @@ export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, fol
             {threadsData&&threadsData.failed&&threadList.length===0&&<OneLineEmpty flush={onPanel} testId="thread-load-failed" line="The Thread could not be loaded just now." detail="Reload the page to try again."/>}
             {threadsData&&!threadsData.failed&&threadList.length===0&&!unfinished&&(
               threadsData.hasAny
-                ?<OneLineEmpty flush={onPanel} testId="thread-empty-state" line="Nothing waiting."
+                ?<OneLineEmpty flush={onPanel} testId="thread-empty-state" line="Nothing waiting on you."
                     detail={`Every conversation has its next step scheduled${threadStat?.snoozed>0?`, and ${threadStat.snoozed} are set aside to revisit later`:""}.`}/>
                 :<OneLineEmpty flush={onPanel} testId="thread-empty-state" line="No conversations logged yet."
                     detail="Log your first call from a donor's record, and its next step comes back to you here on the day it's due."/>

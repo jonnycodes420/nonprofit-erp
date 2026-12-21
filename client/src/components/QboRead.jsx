@@ -220,7 +220,7 @@ export default function QboRead({ can, demo }) {
               {reviewing && can ? <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12.5 }}>
                 <input type="checkbox" checked={picks[l.id] === "create"} onChange={e => setPicks({ ...picks, [l.id]: e.target.checked ? "create" : "" })} />
                 {l.business ? "Create this organization" : "Create this person"}</label>
-                : <span style={{ color: T.ink3, fontSize: 12.5 }}>{l.giftId ? "Created and saved" : "Waiting"}</span>}
+                : <span style={{ color: T.ink3, fontSize: 12.5 }}>{l.giftId ? "Created and saved" : "Waiting for you to choose"}</span>}
             </div>))}
         </>}
 

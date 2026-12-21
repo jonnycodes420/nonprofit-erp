@@ -9,7 +9,7 @@ export function syncDepositQuestion(u) {
   if (!u || !Array.isArray(u.questions)) return u;
   const at = u.questions.findIndex(q => q && q.id === "giftsDeposited");
   if (at < 0) return u;
-  const gifts = (u.gifts || []).length;
+  const gifts = (u.gifts || []).filter(g => !g.alreadyHere).length;   // FIX-76 item 3: a gift already here is not deposited again
   if (!gifts) { u.questions.splice(at, 1); return u; }   // nothing left to deposit: nothing to ask
   const q = u.questions[at];
   q.count = gifts;

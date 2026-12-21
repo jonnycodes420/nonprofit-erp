@@ -275,18 +275,54 @@ async function ownPages() {
   ok("§9 every screen agrees on the money", r.ok, r.diffs.slice(0, 4));
 }
 
+// §11 FIX-76 item 2: ONE CARD, ONE LAST ACTIVITY. A gift taken on the pages this morning, dated five days ago (the
+// fleet's Stripe card: "4 gifts taken Dec 21" beside "The last gift came through 5 days ago. Usually about 5.6 a week").
+// Every line on the card reads the one fact; the usual rhythm is said only when the gap is real. And QuickBooks and Xero,
+// not set up, say what waits and what is missing by the same lines a connected one does, with Connect as the step.
+async function oneLastActivity() {
+  const o = await fresh("last"), acct = "acct_c5_last";
+  await q("UPDATE orgs SET stripe_account_id=$2, stripe_connected=true, qbo_sync_enabled=true WHERE id=$1", [o.org, acct]);
+  await q("INSERT INTO giving_pages (id,org_id,slug,title,status) VALUES ('gp_c5_last',$1,'c5-last','Give','active')", [o.org]);
+  await q(`INSERT INTO donors (id,org_id,name,email,status,stage,created_by,created_by_name) VALUES ('d_last_g',$1,'Gil Hart','gil@last.c5-fixture.org','active','steward','system:test','test')`, [o.org]);
+  const gift = (i, daysBack, takenNow) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,stripe_payment_id,created_at,created_by,created_by_name)
+      VALUES ($1,$2,'d_last_g',15,$3::text,'online',$4,$5,${takenNow ? "NOW()" : "($3::text)::date + time '12:00'"},'system:stripe-webhook','Stripe')`,
+    [`g_last_${i}`, o.org, back(daysBack), `ff_${o.org}`, `pi_c5_last_${i}`]);
+  for (let i = 0; i < 12; i++) await gift(i, 6 + i, false);     // about one a day for twelve days
+  await gift("now", 5, true);                                     // taken this morning, dated five days ago
+  const c = await o.card("stripe"); const lastAt = c.proof && c.proof.last && c.proof.last.at;
+  const stampDay = lastAt ? new Date(lastAt).toISOString().slice(0, 10) : null;   // the org keeps UTC
+  const flowDay = c.flow && c.flow.lastFlow && String(c.flow.lastFlow.at).slice(0, 10);
+  ok("§11 FIX-76 the Stripe card's lines read one last-activity day: the flow's day is the stamp's day",
+    !!stampDay && flowDay === stampDay && c.flow.lastFlow.days === 0 && c.silentDays === 0, { stampDay, flow: c.flow, silentDays: c.silentDays, shape: c.shape && c.shape.last });
+  ok("§11 FIX-76 it says the gift came through today, and no usual rhythm when the gap is not real",
+    /came through today/.test(c.flow.sentence) && !/Usually/.test(c.flow.sentence) && !/\d+ days ago/.test(c.word ? c.word.sentence : ""), { flow: c.flow.sentence, word: c.word });
+  // The card's flow comes from the same code on every deployment; a laptop holds no Intuit or Xero sign-in app, so its card
+  // reads "Not available yet" there, and the lines are read with connecting on (oauthReady), as staging and prod have it.
+  const BF = require("../server/finance/booksFacts"), ST = require("../server/connections/status"), dbq = require("../db").query;
+  const [orgRow] = await q("SELECT org_kind, qbo_auto_sync, qbo_sync_enabled, xero_auto_sync, timezone FROM orgs WHERE id=$1", [o.org]);
+  for (const key of ["quickbooks", "xero"]) {
+    const card = await o.card(key), books = await (key === "xero" ? BF.xeroFacts : BF.qboFacts)(dbq, o.org, orgRow);
+    const b = { ...card, flow: ST.flowOf({ ...card, heldForOrg: false }, { books, oauthReady: true, today: back(0), tz: "UTC" }) }, f = b.flow || {};
+    ok(`§11 FIX-76 ${key} not set up says what waits and what is missing, with Connect as its step`,
+      !b.connected && /waiting\./.test(f.head || "") && (f.fixes || []).some(x => /General/.test(x.words)) && !!f.step && /^Connect /.test(f.step.label) && f.sentence.startsWith(f.head),
+      { connected: b.connected, flow: f });
+  }
+}
+
 (async () => {
   const ports = [...new Set([Number(process.env.CALENDAR_MOCK_PORT || 5618), Number(process.env.STRIPE_MOCK_PORT || 5603)])];
   const servers = [];
   for (const p of ports) { const s = http.createServer(handler(world, seen)); await new Promise((r, j) => s.once("error", j).listen(p, r)); servers.push(s); }
-  const part = async (name, f) => { console.log(`\n── ${name} ──`); try { await f(); } catch (e) { ok(`${name}: ran to the end`, false, e.stack || e.message); } };
+  const only = process.env.C5_PART || "";   // a local run of one part; CI sets nothing and runs every part
+  const part = async (name, f) => { if (only && name !== only) return; console.log(`\n── ${name} ──`); try { await f(); } catch (e) { ok(`${name}: ran to the end`, false, e.stack || e.message); } };
   try {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
     await part("a file and the form", otherDoors);
     await part("match them all", matchAll);
     await part("Steward's own giving pages", ownPages);
+    await part("one card, one last activity", oneLastActivity);
     await part("which connections are offered", async () => require("./connect5/onTheList")({ ok, api, o: await fresh("list") }));
-    ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
+    if (!only) ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));
     for (const o of orgs) await wipe(o);

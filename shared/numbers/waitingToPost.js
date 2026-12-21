@@ -45,6 +45,31 @@ async function waitingGifts(query, orgId, fyFrom, keys) {
       ORDER BY g.date, g.id`, keys ? [fyFrom, orgId, keys] : [fyFrom, orgId]);
 }
 
+// FIX-76 item 1: one deposit's gifts, the same read its row is counted from (waitingGifts, one group), with each gift's
+// method and fund, so the rows foot to the row's total to the cent. `askedCents`: the total the row showed, or null.
+async function depositGifts(query, orgId, key, askedCents = null) {
+  const fyFrom = await fyFromOf(query, orgId);
+  const gifts = await waitingGifts(query, orgId, fyFrom, [key]);
+  const ids = gifts.map(g => g.id);
+  const more = ids.length ? await query(
+    `SELECT g.id, g.payment_method AS method, f.name AS fund FROM gifts g LEFT JOIN funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+      WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]) : [];
+  const by = new Map(more.map(r => [r.id, r]));
+  const { methodLabel } = await import("../giftMethods.js");
+  const rows = gifts.map(g => {
+    const m = by.get(g.id) || {}, cents = Math.round(Number(g.amount) * 100);
+    return { id: g.id, donorId: g.donor_id, donorName: g.donor_name, date: g.date, method: methodLabel(m.method),
+      fund: m.fund || "No fund (posts to the default fund)", cents, amount: cents / 100, refund: !g.counted };
+  });
+  const cents = rows.reduce((a, r) => a + r.cents, 0), n = gifts.filter(g => g.counted).length;
+  const matches = askedCents == null || askedCents === cents;
+  const usd = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return { key, label: groupLabel(key), rows, n, cents, amount: cents / 100, matches,
+    sentence: rows.length
+      ? `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} in this deposit, ${usd(cents)}${matches ? "" : `. This deposit changed since the list was read: it now holds ${usd(cents)}`}.`
+      : "Nothing in this deposit is waiting to post any more." };
+}
+
 // `oldest`: the day of the gift that has waited longest, or null (ATLAS-29).
 async function groupsFor(query, orgId) {
   const fyFrom = await fyFromOf(query, orgId);
@@ -69,4 +94,4 @@ async function groupsFor(query, orgId) {
   return { fyFrom, groups, oldest: rows.length ? rows[0].date : null, undated: { n: Number(undated && undated.n) || 0, cents: Number(undated && undated.cents) || 0 } };
 }
 
-module.exports = { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor };
+module.exports = { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, depositGifts };

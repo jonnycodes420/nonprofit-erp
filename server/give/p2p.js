@@ -305,6 +305,8 @@ app.get("/giving-pages/:id/p2p", requireAuth, wrap(async (req, res) => {
   await P2P_READY;
   const [pg] = await query(
     `SELECT gp.id, gp.title, gp.slug, gp.goal_amount, gp.p2p_enabled, gp.p2p_requires_approval, gp.campaign_id,
+            gp.status, gp.page_kind, gp.published_at,
+            o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
             to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on, to_char(c.end_date,'YYYY-MM-DD') AS campaign_end_date, o.name AS org_name
        FROM giving_pages gp JOIN orgs o ON o.id = gp.org_id
        LEFT JOIN campaigns c ON c.id = gp.campaign_id AND c.org_id = gp.org_id
@@ -361,7 +363,10 @@ app.get("/giving-pages/:id/p2p", requireAuth, wrap(async (req, res) => {
             goalCents: pg.goal_amount != null ? cents(pg.goal_amount) : null,
             requiresApproval: pg.p2p_requires_approval === true,
             endsOn: pg.ends_on || null, campaignEndDate: pg.campaign_end_date || null, endDate, daysLeft,
-            orgName: pg.org_name },
+            orgName: pg.org_name,
+            // FIX-76 item 5: the page's one state, the same read Settings' page list says (server/give/pageCards.js
+            // stateOf): Draft, Waiting, Live or Ended. A Draft offers Publish, never a link to "Not live yet".
+            state: require("./pageCards").stateOf(pg, pg, { today }) },
     totals: {
       pageCents: cents(tot?.all_gifts), throughPeopleCents: cents(tot?.through_people),
       directCents: cents(tot?.direct), teamCents: teamCentsTotal, soloCents,
