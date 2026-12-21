@@ -168,6 +168,7 @@
       "client/src/components/SecurityPanel.jsx",
       "client/src/components/Settings.jsx",
       "client/src/components/Skeleton.jsx",
+      "client/src/components/SkeletonShell.jsx",
       "client/src/components/StewardEditor.jsx",
       "client/src/components/StockPhotoPicker.jsx",
       "client/src/components/StoredReports.jsx",
