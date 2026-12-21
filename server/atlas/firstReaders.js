@@ -27,10 +27,10 @@ function read(text, { prior = null, all = [], orgName = null } = {}) {
   const sc = require("./screenCount").read(t);
   if (sc && sc.family === "unthanked" && sc.which === "drafts") return sc;
   if (BRIEF_WORDS.test(t)) {
-    // FIX-77 item 2: a briefing on an area ("planned giving", "lapsed donors") is that area's lines, read in code, never a
-    // person looked up or a meaning the model asks about.
+    // FIX-77 item 2: a briefing on planned giving is read in code before the model, which has no tool for it and asked what
+    // it meant. Other topics (retention, lapsed) go the usual way, so a spent budget still says its sentence first.
     const topic = require("./briefing").read(t);
-    if (topic && topic.topic) return topic;
+    if (topic && topic.topic && (topic.facets || []).includes("planned")) return topic;
     const b = require("./briefAsk").read(t, all);
     if (b && b.length === 1 && b[0].exactId) return b[0];
     if (b && b.length === 1) { const p = (all || []).find(x => x && x.name === b[0].who); if (p) return { ...b[0], exactId: p.id }; }

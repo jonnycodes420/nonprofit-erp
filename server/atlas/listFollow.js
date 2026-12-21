@@ -49,8 +49,9 @@ function read(text, prior) {
     const st = prior ? shape(t, prior) : null;
     if (st) return st.words ? { ...st, words: String(text).trim() } : st;
   }
-  // The same words with no list in the conversation: a list follow-up all the same, so it is said, never searched afresh.
-  if (!hasList(prior) && candidates(text).some(t => PF.read(t, fake) || WHERE.test(norm(t)) || ((FS.read(t, fake) || {}).kind === "list_head" && BACK_HEAD.test(norm(t)))))
+  // A place on a list or "the first three" with no list in the conversation is still a follow-up, so it is said, never
+  // searched afresh. "Only the ones in Lexington" with no list is a fresh question about everyone, and goes on.
+  if (!hasList(prior) && candidates(text).some(t => PF.read(t, fake) || ((FS.read(t, fake) || {}).kind === "list_head" && BACK_HEAD.test(norm(t)))))
     return { kind: "cant_know", line: "I don't have a list from earlier in this conversation to count along. Ask for the list again, then ask me for the one you want from it.", words: String(text).trim() };
   return null;
 }
