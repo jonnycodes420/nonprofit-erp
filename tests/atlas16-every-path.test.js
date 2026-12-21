@@ -201,6 +201,10 @@ function families(S) {
   // Drafts are their own figure.
   const dr = await ask(F.tok, "How many thank-you drafts are waiting?");
   ok("§1 thank-you drafts asked for are their own figure, beside the queue's", nIn(dr.lines[0], /^([\d,]+) thank-you drafts? (?:is|are) ready/) === (S.waiting.ready || 0) && dr.lines[0].includes(usd(S.waiting.cents)), dr.lines);   // ATLAS-17: the drafts listed, not the gifts in them
+  // FIX-76 item 6: the drafts question is answered in code before the agent, AI on or off. Red on main: firstReaders let it
+  // through, and staging's agent (AI on) answered with the 269 gifts in the queue, "so I can't give a separate count of drafts".
+  const fr = require("../server/atlas/firstReaders").read("how many thank-you drafts are waiting");
+  ok("§1 FIX-76 the thank-you drafts question is read in code before any model, as the drafts count", !!fr && fr.kind === "screen_count" && fr.which === "drafts", fr);
   // Every LYBUNT and lapsed answer says its period in words.
   const lyl = (await ask(F.tok, "How many lapsed donors do we have?")).lines[0] || "";
   ok("§1 lapsed says its fiscal year in words (July to June), and names the rolling list apart", /fiscal year \d{4}–\d{2}, July to June/.test(lyl) && /The Donors list's Lapsed filter is a different list/.test(lyl), lyl);

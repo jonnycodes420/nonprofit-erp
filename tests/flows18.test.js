@@ -210,6 +210,20 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   const unfooted = (p2p.teams || []).filter(t => t.members !== (p2p.fundraisers || []).filter(f => f.teamId === t.id && f.status === "active").length);
   ok("§4 each team card counts exactly the rows that carry its name", unfooted.length === 0 && cardOf(tA) && cardOf(tA).members === 1, (p2p.teams || []).map(t => `${t.name} ${t.members}`));
   void fa;
+  // FIX-76 item 5: peer-to-peer admin reads the page's one state, the one Settings' page cards say. While the page is a
+  // Draft, admin says Draft (and offers Publish, never a link that leads to "Not live yet"); live, both say the same.
+  // Red on main: the p2p read carried no state, and admin showed the public link and Copy link on a Draft.
+  const cardsOf = async () => ((await api("GET", "/public-pages/cards?kind=giving", tok)).body.cards || []).find(c => c.id === P1) || {};
+  const stateOf = async () => ((await api("GET", `/giving-pages/${P1}/p2p`, tok)).body.page || {}).state || null;
+  await q(`UPDATE giving_pages SET status='draft' WHERE id=$1`, [P1]);
+  const [draftAdmin, draftCard] = [await stateOf(), await cardsOf()];
+  ok("§4 FIX-76 a Draft peer-to-peer campaign reads Draft in admin and in Settings, from the one rule",
+    !!draftAdmin && draftAdmin.status === "draft" && draftAdmin.statusWords === "Draft" && draftCard.status === "draft" && draftCard.statusWords === "Draft",
+    { admin: draftAdmin, settings: [draftCard.status, draftCard.statusWords] });
+  await q(`UPDATE giving_pages SET status='active' WHERE id=$1`, [P1]);
+  const [liveAdmin, liveCard] = [await stateOf(), await cardsOf()];
+  ok("§4 FIX-76 published, admin and Settings say the same state and the same why",
+    !!liveAdmin && liveAdmin.status !== "draft" && liveAdmin.status === liveCard.status && liveAdmin.why === liveCard.why, { admin: liveAdmin, settings: [liveCard.status, liveCard.why] });
   // MONEY-5 item 2: a peer-to-peer campaign is a campaign everywhere, and a Draft one takes fundraisers.
   // Fleet (11 Dec): "'That campaign could not be found.' 10 times tonight … P2P campaigns never appear in
   // the goal campaigns list." Every campaign made from the tab is born a Draft (SAFE-2) and the route read

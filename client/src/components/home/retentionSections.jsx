@@ -156,7 +156,7 @@ export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, fi
               {stewardMetrics.firstTouchDelay.newestUntouched?.length>0&&(
                 <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:6,marginTop:10}}>
                   {stewardMetrics.firstTouchDelay.newestUntouched.map(d=>(
-                    <DonorChip key={d.donorId} id={d.donorId} name={d.donorName} detail={`waiting ${daysDiff(d.firstGiftDate)}d`} onClick={()=>onNavigate("donors",{selectDonorId:d.donorId})}/>
+                    <DonorChip key={d.donorId} id={d.donorId} name={d.donorName} detail={`waiting ${daysDiff(d.firstGiftDate)}d to hear from you`} onClick={()=>onNavigate("donors",{selectDonorId:d.donorId})}/>
                   ))}
                   {stewardMetrics.firstTouchDelay.untouchedCount>stewardMetrics.firstTouchDelay.newestUntouched.length&&(
                     <span style={{fontSize:11,color:T.ink3}}>+{stewardMetrics.firstTouchDelay.untouchedCount-stewardMetrics.firstTouchDelay.newestUntouched.length} more waiting</span>

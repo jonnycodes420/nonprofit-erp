@@ -8,10 +8,41 @@ import { T, fmtFull, Card, SectionLabel } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { useLive } from "../../lib/liveRead";   // FRESH-3: the census holds it
+import { RecordLink } from "../RecordLink";
+import { giftHref } from "../../lib/appUrls";
+import { displayDate } from "../../../../shared/displayDate";
 
 const btn = (primary, off) => ({ background: primary ? T.green : "transparent", color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
   borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.5 : 1 });
 const SHOW = 12;
+const cell = { fontSize: 12.5, color: "inherit", padding: "5px 8px 5px 0", textAlign: "left", verticalAlign: "top" };
+
+// FIX-76 item 1: a deposit's gifts, each opening the gift, footing to the row's total to the cent.
+function DepositGifts({ got }) {
+  if (got.loading) return <div style={{ fontSize: 12.5, color: T.ink3, padding: "4px 0 10px 26px" }}>Reading this deposit's gifts…</div>;
+  if (got.error) return <div role="alert" style={{ fontSize: 12.5, color: T.ink, padding: "4px 0 10px 26px" }}>{got.error}</div>;
+  return (
+    <div data-testid="post-group-gifts" style={{ padding: "2px 0 10px 26px", color: T.ink }}>
+      {got.rows.length > 0 && (
+        <table style={{ borderCollapse: "collapse", width: "100%" }}>
+          <thead><tr style={{ color: T.ink3 }}>{["Donor", "Date", "Method", "Fund", "Amount"].map(h => <th key={h} style={{ ...cell, fontWeight: 700, fontSize: 11.5, textAlign: h === "Amount" ? "right" : "left" }}>{h}</th>)}</tr></thead>
+          <tbody>
+            {got.rows.map(r => (
+              <tr key={r.id} data-testid="post-group-gift" style={{ borderTop: "1px solid " + T.bg2 }}>
+                <td style={cell}>{r.donorId ? <RecordLink to={giftHref(r.donorId, r.id)} data-record-link="gift" title="Open the gift">{r.donorName}</RecordLink> : r.donorName}</td>
+                <td style={cell}>{displayDate(r.date)}</td>
+                <td style={cell}>{r.method}</td>
+                <td style={cell}>{r.fund}</td>
+                <td style={{ ...cell, textAlign: "right", fontWeight: 700, paddingRight: 0, whiteSpace: "nowrap" }}>{r.refund ? `Refund ${fmtFull(r.amount)}` : fmtFull(r.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div data-testid="post-group-foot" style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>{got.sentence}</div>
+    </div>
+  );
+}
 
 export default function PostToBooks({ isReadOnly, onChanged }) {
   const [d, setD] = useState(null);
@@ -20,6 +51,7 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   const [err, setErr] = useState("");
+  const [open, setOpen] = useState({});   // FIX-76 item 1: group key → { loading } | the deposit's gifts
   const load = () => apiFetch("/finance/ledger-post").then(r => { setD(r); setPick({}); }).catch(e => setErr(errorMessage(e, "The waiting gifts did not load.")));
   useEffect(() => { load(); }, []);
   useLive("finance.post-to-books", ["gift", "fund"], () => { if (!busy) load(); });
@@ -29,6 +61,13 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
   const chosen = d.groups.filter(g => pick[g.key]);
   const n = chosen.reduce((a, g) => a + g.n, 0), cents = chosen.reduce((a, g) => a + g.cents, 0);
   const shown = all ? d.groups : d.groups.slice(0, SHOW);
+  const toggleOpen = g => {
+    if (open[g.key]) { setOpen(o => { const x = { ...o }; delete x[g.key]; return x; }); return; }
+    setOpen(o => ({ ...o, [g.key]: { loading: true } }));
+    apiFetch(`/finance/ledger-post/gifts?key=${encodeURIComponent(g.key)}&cents=${g.cents}`)
+      .then(r => setOpen(o => o[g.key] ? { ...o, [g.key]: r } : o))
+      .catch(e => setOpen(o => o[g.key] ? { ...o, [g.key]: { error: errorMessage(e, "This deposit's gifts did not load.") } } : o));
+  };
   const toggleAll = on => setPick(on ? Object.fromEntries(d.groups.map(g => [g.key, true])) : {});
 
   async function post() {
@@ -64,14 +103,25 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
             </label>
             <div>{/* no inner scrollbar (smoke-walk §scroll): 12 deposits, then Show all */}
               {shown.map(g => (
-                <label key={g.key} data-testid="post-group" style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", fontSize: 13, padding: "7px 0", borderBottom: "1px solid " + T.bg2 }}>
-                  <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
-                    <input type="checkbox" disabled={isReadOnly} checked={!!pick[g.key]} onChange={e => setPick(p => ({ ...p, [g.key]: e.target.checked }))} />
-                    <span style={{ color: T.ink }}>{g.label}</span>
-                    <span style={{ color: T.ink3, fontSize: 12 }}>{g.n === 1 ? "1 gift" : `${g.n.toLocaleString("en-US")} gifts`}</span>
-                  </span>
-                  <span style={{ fontWeight: 700, color: T.ink, whiteSpace: "nowrap" }}>{fmtFull(g.amount)}</span>
-                </label>
+                <div key={g.key} data-testid="post-group" style={{ borderBottom: "1px solid " + T.bg2 }}>
+                  {/* FIX-76 item 1: the row opens the deposit to its gifts; the checkbox is its own target */}
+                  <div role="button" tabIndex={0} data-testid="post-group-open" aria-expanded={!!open[g.key]}
+                    onClick={() => toggleOpen(g)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(g); } }}
+                    style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "space-between", fontSize: 13, padding: "7px 0", cursor: "pointer" }}>
+                    <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
+                      <input type="checkbox" data-testid="post-group-pick" aria-label={`Post ${g.label}`} disabled={isReadOnly} checked={!!pick[g.key]}
+                        onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+                        onChange={e => setPick(p => ({ ...p, [g.key]: e.target.checked }))} />
+                      <span style={{ color: T.ink }}>{g.label}</span>
+                      <span style={{ color: T.ink3, fontSize: 12 }}>{g.n === 1 ? "1 gift" : `${g.n.toLocaleString("en-US")} gifts`}</span>
+                    </span>
+                    <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                      <span style={{ fontWeight: 700, color: T.ink, whiteSpace: "nowrap" }}>{fmtFull(g.amount)}</span>
+                      <span aria-hidden="true" style={{ color: T.ink3, fontSize: 11 }}>{open[g.key] ? "Hide" : "See gifts"}</span>
+                    </span>
+                  </div>
+                  {open[g.key] && <DepositGifts got={open[g.key]} />}
+                </div>
               ))}
             </div>
             {d.groups.length > SHOW && (

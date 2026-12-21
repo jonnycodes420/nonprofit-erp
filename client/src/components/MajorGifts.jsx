@@ -664,7 +664,7 @@ export function PortfolioView({ isReadOnly, onNavigate }) {
 // step is a human action that ends in a logged line. That is the whole
 // difference between a plan and a sequence.
 const PLAN_STEP_TINT = {
-  pending: { bg: T.bg2, fg: T.ink3, word: "Waiting" },
+  pending: { bg: T.bg2, fg: T.ink3, word: "Waiting for the step before" },   // FIX-76 item 6: which waiting
   open:    { bg: T.gold100, fg: T.gold700, word: "Open" },
   done:    { bg: T.green100, fg: T.greenDk, word: "Done" },
   skipped: { bg: T.bg2, fg: T.ink3, word: "Skipped" },

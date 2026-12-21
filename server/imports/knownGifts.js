@@ -88,6 +88,12 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
       hint: "Set aside, the gift in Steward stays as it is and nothing new is added. Updated, the one gift takes the file's amount and date; Undo puts it back.",
       options: [{ key: "aside", label: "Set them aside" }, ...(canUpdate ? [{ key: "update", label: "Update to the file's amount" }] : [])] });
   }
+  // ── 1b. FIX-76 item 3: identical rows with no ID IN ONE FILE are asked about, never silently doubled or dropped.
+  // "2 rows look identical: $30 from Rufus Bell on Dec 3, 2026. Two gifts, or one?" One answer for every group
+  // (answers.identicalRows: "each" keeps every row as its own gift; "one" keeps one gift per group and sets the
+  // others aside, each naming the row it repeats). The suggestion is "each" (IMPORT-13: twins are each a gift), shown
+  // on the preview and standing unless she chooses, the way every file question here works.
+  identicalRowsAsk(u, answers);
   // ── 2. twins with no ID, counted against what the org holds from earlier imports
   const noId = u.gifts.filter(g => g.kind === "gift" && !g.externalId && g.date && idOf(g.personKey));
   if (noId.length) {
@@ -138,9 +144,51 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
       if (u.counts) u.counts.aside = Math.max(0, (u.counts.aside || 0) - matched.length);
     }
   }
+  // FIX-76 item 3: the preview says what the commit will do. A row already here (its ID, or a twin the org holds) is
+  // not counted as a gift to add: the button and the counts say "1 gift already here" and the commit skips it.
+  const here = u.gifts.filter(g => g.alreadyHere && g.kind !== "refund");
+  if (u.counts) {
+    const c = u.counts, n = here.length, cents = require("../../shared/numbers/money").sumCents(here);   // the one money sum
+    c.gifts = Math.max(0, (c.gifts || 0) - n); c.giftCents = Math.max(0, (c.giftCents || 0) - cents);
+    c.undatedGifts = Math.max(0, (c.undatedGifts || 0) - here.filter(g => !g.date).length);
+    c.giftsAlreadyHere = n; c.giftsAlreadyHereCents = cents;
+  }
   u.knownGifts = out;
   if (u.rowChecks && out.changed.length) u.rowChecks.changed = { count: out.changed.length, updated: out.changed.some(x => x.updated), rows: out.changed.slice(0, 50) };
   return out;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1]}` : "no date"; };
+
+// FIX-76 item 3: gift rows with no gift or person ID that say the same person, amount and day, in one file.
+function identicalRowsAsk(u, answers = {}) {
+  const groups = new Map();
+  for (const g of u.gifts) {
+    if (g.kind !== "gift" || g.externalId || !g.personKey || !(g.cents > 0)) continue;
+    const k = `${g.personKey}|${g.cents}|${day(g.date) || ""}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(g);
+  }
+  const twins = [...groups.values()].filter(x => x.length > 1);
+  if (!twins.length) return null;
+  const answer = answers.identicalRows === "one" || answers.identicalRows === "each" ? answers.identicalRows : null;
+  const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  const say = x => `${x.length} rows look identical: ${usd(x[0].cents)} from ${x[0].who || "the same person"} on ${dayWords(x[0].date)}`;
+  const rows = twins.map(x => ({ count: x.length, cents: x[0].cents, who: x[0].who || null, date: day(x[0].date), sheet: x[0].sheet, lines: x.map(g => g.line), sentence: say(x) }));
+  const extra = twins.reduce((a, x) => a + x.length - 1, 0);
+  const text = twins.length === 1
+    ? `${say(twins[0])}. ${twins[0].length === 2 ? "Two gifts, or one?" : `${twins[0].length} gifts, or one?`}`
+    : `${plural(twins.length, "set of rows looks", "sets of rows look")} identical, the same person, amount and day with no gift ID: ${rows.slice(0, 3).map(r => r.sentence.replace(/ rows look identical:/, " rows,")).join("; ")}${twins.length > 3 ? " …" : ""}. Each row its own gift, or one gift for each set?`;
+  u.questions.push({ id: "identicalRows", kind: "identicalRows", optional: true, default: "each", answer: answer || "each", chosen: !!answer, count: twins.length, extra, rows,
+    text, hint: "Steward can't tell two real gifts from a row copied twice, so it asks. \"One gift\" keeps one and sets the others aside, each named.",
+    options: [{ key: "each", label: twins.length === 1 && twins[0].length === 2 ? "Two gifts" : "Each row is a gift" }, { key: "one", label: twins.length === 1 ? "One gift" : "One gift for each set" }] });
+  if (u.rowChecks) u.rowChecks.identical = { count: twins.length, extra, answer, rows: rows.slice(0, 50) };
+  if (answer !== "one") return answer;
+  const drop = [], first = new Map();
+  for (const x of twins) { for (const g of x.slice(1)) { drop.push(g); first.set(g, x[0]); } }
+  moveAside(u, drop, g => ({ reason: `identical to line ${first.get(g).line} (${fmt$(g.cents)} from ${g.who || "the same person"} on ${dayWords(g.date)}), kept once as you said`, identical: true }));
+  return answer;
 }
 
 // After the gifts are written: her "Update to the file's amount", the one gift

@@ -86,6 +86,17 @@ function mount(ctx) {
     });
   }));
 
+  // FIX-76 item 1: a deposit opens to its gifts before she posts it. The same read
+  // the POST checks against (waitingGifts, one group), so the rows foot to the
+  // group's total to the cent: `cents` is their sum and `matches` says it equals
+  // the row she clicked (the list may have moved since; then it says so).
+  app.get("/finance/ledger-post/gifts", requireAuth, wrap(async (req, res) => {
+    const orgId = req.user.orgId, key = String(req.query.key || "");
+    if (!key) return res.status(400).json({ error: "pick_group", sentence: "Pick a deposit to open." });
+    const asked = /^-?\d+$/.test(String(req.query.cents || "")) ? Math.trunc(+req.query.cents) : null;   // the row's own cents, as the list sent them
+    res.json(await require("../../shared/numbers/waitingToPost").depositGifts(query, orgId, key, asked));
+  }));
+
   app.post("/finance/ledger-post", requireAuth, gate, wrap(async (req, res) => {
     const orgId = req.user.orgId, who = actor(req);
     const every = req.body && req.body.all && typeof req.body.all === "object" ? { rows: Number(req.body.all.rows), cents: Number(req.body.all.cents) } : null;

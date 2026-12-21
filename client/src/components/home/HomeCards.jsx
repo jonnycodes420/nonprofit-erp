@@ -196,6 +196,9 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
           </div>
         );
       })}
+      {/* FIX-76 item 2: the card's own action opens Connections. The automatic-email line below is its own card. */}
+      <button type="button" data-testid="home-connections-open" style={{ ...LNK, fontSize: 13, marginTop: 8 }}
+        onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>Open Connections</button>
     </div>}
   </>;
 }

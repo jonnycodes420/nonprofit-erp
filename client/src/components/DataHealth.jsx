@@ -878,7 +878,7 @@ function MovedPanel({ onDone, isReadOnly, note, demo = false }) {
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink, marginTop: 8 }}>{msg}</div>}
       {moves && moves.length > 0 && <>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{plural(moves.length, "move")} waiting</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{plural(moves.length, "move")} waiting for your yes</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button style={btn(false, busy || isReadOnly || !sel.size)} disabled={busy || isReadOnly || !sel.size} onClick={() => apply([...sel])}>Approve selected ({sel.size})</button>
             <button style={btn(true, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={() => apply(moves.map(m => m.id))}>Approve all {moves.length}</button>

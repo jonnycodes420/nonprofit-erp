@@ -100,7 +100,7 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
         </div>
         {flash && <div role="status" style={{ fontSize: 13, color: T.ink, background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px" }}>{flash}</div>}
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "6px 18px" }}>
-          {open.length === 0 && <div style={{ fontSize: 13, color: T.ink3, padding: "12px 0" }}>Nobody is waiting. Every gift started in the last {m.days} days either came in or was set aside.</div>}
+          {open.length === 0 && <div style={{ fontSize: 13, color: T.ink3, padding: "12px 0" }}>No gift is waiting to be finished. Every gift started in the last {m.days} days either came in or was set aside.</div>}
           {open.map(r => (
             <div key={r.id} id={"unfinished-" + r.id} data-testid="unfinished-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.bg2, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
               <div style={{ flex: "1 1 260px", minWidth: 0 }}>

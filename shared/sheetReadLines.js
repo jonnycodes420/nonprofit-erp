@@ -56,7 +56,7 @@ export function countLines(u) {
   const depQ = (u.questions || []).find(q => q.id === "giftsDeposited");
   // TRUST-3 item 5: a count is never negative. The question is re-counted after every step that holds gifts back
   // (shared/importDepositQuestion.js), so it never asks about more than the plan; if it ever did, the line says so in words.
-  const unasked = depQ ? gifts - depQ.count : 0;
+  const unasked = depQ ? (u.gifts || []).filter(g => !g.alreadyHere).length - depQ.count : 0;   // FIX-76 item 3: a gift already here is never asked
   if (depQ && unasked > 0) out.push({ kind: "deposit", sentence: `The deposit question asks about ${plural(depQ.count, "gift")} of the ${N(gifts)}: ${plural(unasked, "gift")} ${unasked === 1 ? "is" : "are"} not asked about` });
   else if (depQ && unasked < 0) out.push({ kind: "deposit", sentence: `The deposit question was counted before ${plural(-unasked, "gift")} ${unasked === -1 ? "was" : "were"} held back; it asks about the ${plural(gifts, "gift")} this import will write` });
   const listed = (L.setAside || []).length, asideRows = new Set((u.aside || []).map(a => `${a.sheet}:${a.line}`));
@@ -251,6 +251,7 @@ export function importButtonSentence(u, extra = {}) {
   const onList = c.records != null && c.persons != null && c.records !== c.persons ? `, ${(c.records || 0).toLocaleString("en-US")} on the list` : "";
   parts.push(`${plural(c.persons || 0, "person", "people")}${onList}${sub.length ? ` (${sub.join(", ")})` : ""}`);
   if (c.gifts) parts.push(`${plural(c.gifts, "gift")} ${fmt$(c.giftCents)}${c.undatedGifts ? ` (${c.undatedGifts.toLocaleString("en-US")} undated)` : ""}`);
+  if (c.giftsAlreadyHere) parts.push(`${plural(c.giftsAlreadyHere, "gift")} ${fmt$(c.giftsAlreadyHereCents || 0)} already here, not added again`);   // FIX-76 item 3: what the commit will skip
   if (c.pledges) parts.push(`${plural(c.pledges, "pledge")} ${pledgeMoneyWords({ dueThisYearCents: c.pledgeDueThisYearCents, openCents: c.pledgeOpenCents, years: c.pledgeYears, undatedCents: c.pledgeUndatedCents }, fmt$)}`);
   if (u.event && u.event.name && u.event.fromEngagement) {
     const rows = c.attendedRecords ?? c.attended;
