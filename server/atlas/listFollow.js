@@ -70,7 +70,7 @@ async function runPick(st, deps) {
   if (!L) return { line: "My last answer had no list of people, so there is no place on it to name. Ask for the list first." };
   if (st.k > L.ids.length) return { line: `I kept the first ${L.ids.length.toLocaleString("en-US")} of that list's ${L.total.toLocaleString("en-US")} in order, so I can't say who is number ${st.k}. Open list has them all.` };
   const id = L.ids[st.k - 1];
-  const [d] = await deps.query("SELECT id, name FROM donors WHERE org_id=? AND id=? AND deleted_at IS NULL AND erased_at IS NULL", [deps.orgId, id]);
+  const [d] = await require("../donors/peopleByIds").namesByIds(deps.query, deps.orgId, [id]);
   if (!d) return { line: `Number ${st.k} on that list is no longer on file.` };
   const p = (L.ans.people || []).find(x => x.donorId === id) || { donorId: d.id, name: d.name };
   return {
@@ -84,7 +84,7 @@ async function runPick(st, deps) {
 async function runWhere(st, deps) {
   const L = await listFound(st, deps);
   if (!L) return { line: "My last answer had no list of people to narrow. Ask for the list first." };
-  const rows = await deps.query("SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL AND lower(trim(city)) = lower(?)", [deps.orgId, L.ids, st.city]);
+  const rows = await require("../donors/peopleByIds").inCityByIds(deps.query, deps.orgId, L.ids, st.city);
   const hit = new Map(rows.map(r => [r.id, r]));
   const ids = L.ids.filter(id => hit.has(id));
   const n = ids.length;

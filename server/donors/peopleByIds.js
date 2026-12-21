@@ -42,4 +42,18 @@ async function textablesByIds(query, orgId, ids, req) {
     [orgId, ids, ...v.args]);
 }
 
-module.exports = { textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };
+// FIX-77 item 3: of these ids, the people in one city (her words, any case), for "just the ones in Lexington".
+async function inCityByIds(query, orgId, ids, city, req) {
+  if (!ids.length) return [];
+  const v = visibleSql(req);
+  return query(`SELECT id, name FROM donors WHERE ${HERE} AND id = ANY(?::text[]) AND lower(trim(city)) = lower(trim(?))${v.sql}`, [orgId, ids, String(city || ""), ...v.args]);
+}
+// FIX-77 item 2: id -> the pipeline stage's words, for people on a pipeline board only (shared/numbers/pipeline.js).
+async function stagesByIds(query, orgId, ids) {
+  if (!ids.length) return new Map();
+  const P = require("../../shared/numbers/pipeline");
+  const rows = await query(`SELECT d.id, ${P.STAGE_OF("d")} AS stage FROM donors d WHERE d.org_id=? AND d.id = ANY(?::text[]) AND ${P.ON_A_BOARD("d")}`, [orgId, ids]);
+  return new Map(rows.map(r => [r.id, P.label(r.stage)]));
+}
+
+module.exports = { inCityByIds, stagesByIds, textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };

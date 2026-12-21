@@ -38,7 +38,7 @@ async function facetLine(key, { get, query, orgId }) {
     const o = await require("./retentionAsk").run({ kind: "retention", why: true }, { get, query, orgId });
     return o && o.answer ? { label, line: o.line, link: o.link, answer: o.answer } : cant;
   }
-  if (key === "planned" || key === "planned_people" || key === "planned_open") return plannedLine(key, label, { get, query, orgId });
+  if (key === "planned" || key === "planned_people" || key === "planned_open") return plannedLine(key, label, { get });
   if (key === "planned_cant") return { label, line: `${label}: a planned gift nobody has told you about, and what a will or trust actually says. Steward knows only what is recorded on each person's record.` };
   if (key === "lapsed_list") {
     const o = await require("./populations").populationAnswer("lapsed", { get, query, orgId });
@@ -84,17 +84,20 @@ async function facetLine(key, { get, query, orgId }) {
   return { label, line: next ? `${label}: ${next.donor_name}, ${next.level_name}, ${next.status === "grace" ? "ran out" : "runs out"} ${day(next.expires_on)}.` : `${label}: no current membership has an end date.`, link: next ? { tab: "donor", donorId: next.donor_id } : { tab: "fundraising", section: "members" } };
 }
 
-// FIX-77 item 2: the Home card's Planned giving, each expectancy with its stage, and the open conversations with their next step.
-async function plannedLine(key, label, { get, query, orgId }) {
-  const B = await require("../majorGifts/plannedOnFile").plannedBriefing(query, orgId);
-  const n = B.total, ppl = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
+// FIX-77 item 2: the Home card's Planned giving, each expectancy with its stage, and the open conversations with their next
+// step. Read as her through the routes that show them: Home's card, GET /planned-giving/people, each person's Thread.
+async function plannedLine(key, label, { get }) {
+  const ppl = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
+  const pr = await get("/planned-giving/people");
+  const B = pr.status < 300 && pr.body && Array.isArray(pr.body.people) ? pr.body : null;
+  if (!B) return { label, line: `${label}: I can't read that one here just now; ask it on its own.`, cant: true };
+  const n = B.total;
   if (key === "planned") {
     const r = await get("/home/five").catch(() => null);
     const card = r && r.status < 300 && r.body ? r.body.planned : null;
-    const po = await require("../majorGifts/plannedOnFile").plannedForOrg(query, orgId);
     const signs = card ? Number(card.count) || 0 : null;
     const top = card && Array.isArray(card.top) ? card.top : [];
-    const onFile = `${ppl(po.people)} ${po.people === 1 ? "has" : "have"} a planned gift on file${po.bequests ? `, ${po.bequests.toLocaleString("en-US")} of them a bequest` : ""}`;
+    const onFile = `${ppl(n)} ${n === 1 ? "has" : "have"} a planned gift on file${B.bequests ? `, ${B.bequests.toLocaleString("en-US")} of them a bequest` : ""}`;
     const sign = signs == null ? "" : signs ? ` ${ppl(signs)} more ${signs === 1 ? "shows" : "show"} a sign worth a conversation${top.length ? `: ${top.map(p => p.name).join(", ")}` : ""}.` : " No one else shows a sign worth a conversation yet.";
     return { label, line: `${label}: ${onFile}, the Home card's Planned giving.${sign}`, link: { tab: "home" } };
   }
@@ -103,13 +106,20 @@ async function plannedLine(key, label, { get, query, orgId }) {
     const each = B.people.map(p => `${p.name} (${[...p.expectancies, ...p.designations].join("; ") || "marked on the profile"}${p.stage ? `; stage ${p.stage}` : "; not on a pipeline board"})`);
     return { label, line: `${label}: ${each.join(", ")}${n > B.people.length ? `, and ${n - B.people.length} more` : ""}.`, link: { tab: "donor", donorId: B.people[0].donorId },
       answer: { type: "list", unit: "people", question: "Planned giving", count: n, more: Math.max(0, n - B.people.length), people: B.people.map(p => ({ donorId: p.donorId, name: p.name, reason: [...p.expectancies, ...p.designations].join("; ") || "Marked on the profile" })),
-        ids: B.people.map(p => p.donorId), offset: 0, countSentence: `${ppl(n)} with a planned gift on file.`, definition: require("../majorGifts/plannedOnFile").ON_FILE_SENTENCE } };
+        ids: B.people.map(p => p.donorId), offset: 0, countSentence: `${ppl(n)} with a planned gift on file.`, definition: B.sentence || null } };
   }
-  const open = B.people.filter(p => p.nextStep);
-  if (!B.open) return { label, line: `${label}: none. No one with a planned gift on file has an open conversation, so the next step is to start one with ${B.people[0].name}.`, link: { tab: "donor", donorId: B.people[0].donorId } };
-  const soon = open.slice().sort((a, b) => String(a.nextDue || "").localeCompare(String(b.nextDue || "")))[0];
-  return { label, line: `${label}: ${ppl(B.open)} with a planned gift on file ${B.open === 1 ? "has" : "have"} one open. ${open.map(p => `${p.name}: ${p.nextStep}${p.nextDue ? `, due ${p.nextDue}` : ""}`).join("; ")}.${soon ? ` Next step: ${soon.nextStep} with ${soon.name}.` : ""}`,
-    link: soon ? { tab: "donor", donorId: soon.donorId } : null };
+  // Each one's open conversation: the Thread's open thread, its next step and when it is due.
+  const open = [];
+  for (const p of B.people) {
+    const t = await get(`/threads?donorId=${encodeURIComponent(p.donorId)}&scope=all`);
+    const th = t.status < 300 && t.body && Array.isArray(t.body.list) ? t.body.list.filter(x => x.kind === "thread" && x.nextStep) : [];
+    if (th.length) open.push({ ...p, step: th[0].nextStep.label, due: th[0].nextStep.due || null });
+  }
+  const day = d => require("../../shared/numbers/orgTime").formatCivil(String(d).slice(0, 10));
+  if (!open.length) return { label, line: `${label}: none. ${n > B.people.length ? `Of the ${B.people.length} named here, no one` : "No one"} with a planned gift on file has an open conversation, so the next step is to start one with ${B.people[0].name}.`, link: { tab: "donor", donorId: B.people[0].donorId } };
+  const soon = open.slice().sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")))[0];
+  return { label, line: `${label}: ${ppl(open.length)} with a planned gift on file ${open.length === 1 ? "has" : "have"} one open. ${open.map(p => `${p.name}: ${p.step}${p.due ? `, due ${day(p.due)}` : ""}`).join("; ")}. Next step: ${soon.step} with ${soon.name}.`,
+    link: { tab: "donor", donorId: soon.donorId } };
 }
 
 module.exports = { TOPICS, FOR_US, facetLine };
