@@ -3,6 +3,11 @@
 Read this when you touch anything a model or an automation does: drafts, the Anthropic gate, `askClaude`, workflows, or system actors.
 
 ## Rules
+- **A follow-up works on the list just given, read before any model (FIX-77, 21 Dec 2026).** "Name the sixth", "the first
+  three", "just the ones in Lexington" are read in code (`server/atlas/listFollow.js`, from `firstReaders`) on the stored
+  list's ids in their order, never a new search; with no list in the conversation Atlas says so. A briefing on an area
+  ("planned giving", "lapsed donors") is a topic (`briefing.js` TOPICS), never a name. An answer naming a ranking's head
+  carries `head`, so its footer reads "The top N of M people".
 - **Atlas never denies what Home shows (ATLAS-11, 25 Nov 2026).** "How is the Annual Fund doing" names a campaign,
   appeal or fund by any part of its name (whole words, a prefix, one letter off, the year left out;
   `server/atlas/campaignAsk.js`), read before any model. One match answers with Home's own goal card
