@@ -946,7 +946,7 @@ ${INLINE_CSS}`;
         {railBy.details}
       </>;
       if (key === "cta") return L.look ? lookWord("cta", "Button words") : null;
-      if (key === "gift") return <>{L.look ? lookWord("formTitle", "A line above the form (optional)") : null}{railBy.gift}</>;
+      if (key === "gift") return [L.look ? lookWord("formTitle", "A line above the form (optional)") : null, railBy.gift].filter(Boolean);   // a list, so the pane opens The gift
       if (key === "story") return L.look ? <>{lookWord("portraitEyebrow", "Small line above")}{lookWord("portraitTitle", "Who a gift reaches")}{lookWord("portraitText", "A sentence or two about them", true)}</> : null;
       if (key === "quote") return L.look ? <>{lookWord("quote", "The words", true)}{lookWord("quoteWho", "Who said it")}</> : null;
       if (key === "impact") return <>{railBy.gift}{L.look ? lookWord("tilesIntro", "A sentence beside them", true) : null}</>;
