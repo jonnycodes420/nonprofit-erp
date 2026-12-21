@@ -2,6 +2,8 @@
 // walked there; prod moves only when a super-admin presses Ship here. Reads
 // GET /ops/ship (every 2 minutes, every 20 s while a ship runs). The confirm
 // names the builds going out; the server re-checks everything before it ships.
+// SHIP-2: the fleet's newest verdict on staging's commit, and a typed reason
+// before shipping a commit the fleet hasn't walked or has failed.
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 
@@ -23,9 +25,34 @@ const runWord = r => (!r ? "none yet" : r.status !== "completed" ? "running" : r
 // GATE-1 item 4: what the fleet has not verified yet, by its check ID.
 const stateWord = { "not walked yet": "not walked yet", failed: "failed", partly: "partly", "no checks": "no fleet checks", unknown: "could not be read" };
 
+// SHIP-2: the fleet's newest verdict on staging's commit, posted by the fleet or imported here.
+const verdictGood = v => (!v ? null : v.verdict === "PASS" ? true : false);
+const timeWords = iso => { try { return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; } catch { return iso; } };
+const REASON_MIN = 10;
+
+function FleetVerdict({ v, commit }) {
+  const [report, setReport] = useState(null);   // null | "loading" | { report } | { error }
+  const open = () => { setReport("loading"); apiFetch(`/ops/walk-results/${encodeURIComponent(v.id)}`).then(setReport).catch(() => setReport({ error: "The report could not be read." })); };
+  if (!v) return <span data-testid="ship-fleet-none"><span style={pill(null)}>Not walked yet</span> <span style={{ opacity: 0.7 }}>The fleet has posted no verdict on {short(commit)}.</span></span>;
+  return <div data-testid="ship-fleet-verdict">
+    <span style={pill(verdictGood(v))}>{v.verdict}</span> {v.counts.pass} pass · {v.counts.partly} partly · {v.counts.fail} fail
+    <span style={{ opacity: 0.7 }}> · posted {timeWords(v.postedAt)} by {v.by}</span>{" "}
+    <button type="button" data-testid="ship-fleet-report" onClick={report && report !== "loading" ? () => setReport(null) : open}
+      style={{ background: "none", border: 0, padding: 0, color: EMERALD, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>
+      {report && report !== "loading" ? "Hide the report" : "Read the full report"}</button>
+    {v.topFails && v.topFails.length ? <ol style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+      {v.topFails.map((f, i) => <li key={i} style={{ margin: "2px 0" }}><b>{f.id}</b> {f.verdict === "PARTLY" ? "(partly) " : ""}{f.words}</li>)}
+    </ol> : null}
+    {v.failCount > v.topFails.length ? <div style={{ opacity: 0.7 }}>and {v.failCount - v.topFails.length} more in the report</div> : null}
+    {report === "loading" ? <p style={says}>Reading…</p> : report && report.error ? <p style={says}>{report.error}</p>
+      : report ? <pre style={{ whiteSpace: "pre-wrap", background: CREAM, borderRadius: 6, padding: "8px 10px", margin: "8px 0 0", fontSize: 12, maxHeight: 360, overflow: "auto" }}>{report.report}</pre> : null}
+  </div>;
+}
+
 export function ShipView({ data, error, busy, onShip, onRollback, result }) {
   const [confirm, setConfirm] = useState(null);   // "ship" | "rollback"
   const [unverifiedOk, setUnverifiedOk] = useState(false);
+  const [reason, setReason] = useState("");
   if (error) return <section style={card} data-testid="ops-ship"><h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Ship to customers</h2><p style={says}>{error}</p></section>;
   if (!data) return <section style={card} data-testid="ops-ship"><h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Ship to customers</h2><p style={says}>Loading…</p></section>;
   const st = data.staging || {};
@@ -33,6 +60,9 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
   const names = builds.map(b => b.build || b.title);
   const unverified = (data.verification && data.verification.unverified) || [];
   const verifiedOf = b => ((data.verification && data.verification.builds) || []).find(v => v.build === b.build) || null;
+  const need = data.fleetNeedsReason || null;
+  const needReason = confirm === "ship" && !!need;
+  const blocked = confirm === "ship" && (needReason ? reason.trim().length < REASON_MIN : unverified.length > 0 && !unverifiedOk);
   const fleetWord = v => !v ? "" : v.done ? "fleet: verified" : `fleet: ${v.checks.filter(c => c.state === "verified").length} of ${v.checks.length} verified`;
   return <section style={card} data-testid="ops-ship">
     <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 4px" }}>Ship to customers</h2>
@@ -45,6 +75,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <tr data-testid="ship-atlas"><td style={{ ...cell, fontWeight: 600 }}>Atlas's answers</td><td style={cell}><span style={pill(walkGood(data.atlas))}>{atlasWord(data.atlas)}</span>
         {data.atlas && data.atlas.says ? <> {data.atlas.says}</> : null}
         {data.atlas && data.atlas.url ? <> <a href={data.atlas.url} style={{ color: EMERALD }}>the run</a></> : null}</td></tr>
+      {st.configured && st.web ? <tr><td style={{ ...cell, fontWeight: 600 }}>Fleet verdict</td><td style={cell}><FleetVerdict v={data.fleetVerdict} commit={st.web} /></td></tr> : null}
       <tr><td style={{ ...cell, fontWeight: 600 }}>Muse on staging</td><td style={cell}>{data.muse ? `${data.muse.date}: ${data.muse.fail} fail · ${data.muse.pass} pass · ${data.muse.skip} skip` : "no staging walk imported yet"}</td></tr>
       <tr><td style={{ ...cell, fontWeight: 600 }}>Last ship</td><td style={cell}>{data.lastShip ? <><span style={pill(data.lastShip.status !== "completed" ? null : data.lastShip.conclusion === "success")}>{runWord(data.lastShip)}</span> {data.lastShip.title} · <a href={data.lastShip.url} style={{ color: EMERALD }}>the run</a></> : "none yet"}</td></tr>
     </tbody></table>
@@ -85,15 +116,23 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <p style={{ margin: "0 0 10px", fontSize: 14 }}>{confirm === "ship"
         ? <>Ship {short(st.web)} to customers? Going out: <b>{names.join(", ") || "one commit"}</b>.</>
         : <>Roll prod back from {short(data.prodSha)} to {short(data.previousSha)}? Customers lose what shipped since.</>}</p>
-      {confirm === "ship" && unverified.length ? <label style={{ display: "block", fontSize: 14, margin: "0 0 10px" }}>
+      {needReason ? <div data-testid="ship-reason" style={{ margin: "0 0 10px", fontSize: 14 }}>
+        <p style={{ margin: "0 0 6px", fontWeight: 600 }}>{need.says}</p>
+        {need.fails && need.fails.length ? <ol style={{ margin: "0 0 6px", paddingLeft: 18, fontSize: 13 }}>{need.fails.map((f, i) => <li key={i}><b>{f.id}</b> {f.words}</li>)}</ol> : null}
+        {unverified.length ? <p style={{ margin: "0 0 6px", fontSize: 13 }}>Also not verified by the fleet: {unverified.map(u => u.id || u.build).join(", ")}.</p> : null}
+        <label style={{ display: "block", fontSize: 13, margin: "0 0 4px" }} htmlFor="ship-reason-input">Why does it ship anyway? One line, kept with this ship.</label>
+        <input id="ship-reason-input" data-testid="ship-reason-input" type="text" maxLength={300} value={reason} onChange={e => setReason(e.target.value.replace(/[\r\n]+/g, " "))}
+          style={{ width: "100%", boxSizing: "border-box", minHeight: 38, padding: "6px 10px", borderRadius: 6, border: `1px solid ${INK}40`, fontFamily: "inherit", fontSize: 14 }} />
+      </div> : null}
+      {confirm === "ship" && unverified.length && !needReason ? <label style={{ display: "block", fontSize: 14, margin: "0 0 10px" }}>
         <input type="checkbox" data-testid="ship-unverified-ok" checked={unverifiedOk} onChange={e => setUnverifiedOk(e.target.checked)} />{" "}
         I'm shipping {unverified.length === 1 ? "this item" : `these ${unverified.length} items`} unverified.</label> : null}
-      <button type="button" disabled={busy || (confirm === "ship" && unverified.length > 0 && !unverifiedOk)}
-        title={confirm === "ship" && unverified.length > 0 && !unverifiedOk ? "Tick the box to say you are shipping what the fleet has not verified." : ""}
-        style={btn(true, busy || (confirm === "ship" && unverified.length > 0 && !unverifiedOk))}
-        onClick={() => { setConfirm(null); setUnverifiedOk(false); (confirm === "ship" ? () => onShip(unverified.length > 0) : onRollback)(); }}>
+      <button type="button" disabled={busy || blocked}
+        title={blocked ? (needReason ? `Write the reason (at least ${REASON_MIN} characters).` : "Tick the box to say you are shipping what the fleet has not verified.") : ""}
+        style={btn(true, busy || blocked)}
+        onClick={() => { const why = reason.trim(); setConfirm(null); setUnverifiedOk(false); setReason(""); (confirm === "ship" ? () => onShip(unverified.length > 0, needReason ? why : null) : onRollback)(); }}>
         {confirm === "ship" ? `Ship ${names.length || 1} to customers` : "Roll back"}</button>{" "}
-      <button type="button" style={btn(false, false)} onClick={() => { setConfirm(null); setUnverifiedOk(false); }}>Cancel</button>
+      <button type="button" style={btn(false, false)} onClick={() => { setConfirm(null); setUnverifiedOk(false); setReason(""); }}>Cancel</button>
     </div> : null}
     {data.billing && data.billing.ok === false ? <div data-testid="ship-billing" role="alert" style={{ borderLeft: `4px solid ${BRASS}`, background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
       {/* ORDER-3 item 1: billing can't take a card. Brass, not red: red is only for a destructive confirm (CLAUDE.md). */}
@@ -126,5 +165,5 @@ export default function ShipCard() {
     finally { setBusy(false); load(); }
   };
   return <ShipView data={data} error={error} busy={busy} result={result}
-    onShip={unverifiedOk => send("/ops/ship", data.staging.web, unverifiedOk ? { unverifiedOk: true } : {})} onRollback={() => send("/ops/rollback", data.previousSha)} />;
+    onShip={(unverifiedOk, reason) => send("/ops/ship", data.staging.web, { ...(unverifiedOk ? { unverifiedOk: true } : {}), ...(reason ? { reason } : {}) })} onRollback={() => send("/ops/rollback", data.previousSha)} />;
 }

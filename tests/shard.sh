@@ -132,6 +132,7 @@ start_server() {
   STRIPE_PRICE_CORE=price_test_core STRIPE_PRICE_TEAM=price_test_team \
   INBOUND_EMAIL_ENABLED=1 INBOUND_EMAIL_DOMAIN=log.stewardapp.dev \
   INBOUND_EMAIL_SECRET=local-inbound-secret \
+  FLEET_WALK_KEY_SHA256=dab1ab2996b2c252ae832c9c2bbd0002d7395caf1b2d294f530321f1404170d0 \
   RESEND_RECEIVING_BASE_URL="http://localhost:$recv" \
   GOOGLE_CALENDAR_API_BASE="http://localhost:$cal" \
   GMAIL_API_BASE="http://localhost:$cal" GRAPH_API_BASE="http://localhost:$cal" \

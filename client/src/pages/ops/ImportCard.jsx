@@ -15,13 +15,14 @@ const row = { padding: "7px 0", borderTop: `1px solid ${CREAM}` };
 const btn = primary => ({ fontSize: 13, fontWeight: 600, padding: "7px 14px", borderRadius: 6, cursor: "pointer", fontFamily: "inherit", minHeight: 36,
   border: `1px solid ${primary ? EMERALD : INK + "33"}`, background: primary ? EMERALD : WHITE, color: primary ? WHITE : INK });
 
-export function PreviewView({ p, onConfirm, onCancel, busy }) {
+const SHA_RE = /^[0-9a-f]{40}$/;
+export function PreviewView({ p, onConfirm, onCancel, busy, commit, setCommit }) {
   const c = p.changes;
   const fails = p.items.filter(i => i.verdict === "FAIL"), passes = p.items.filter(i => i.verdict === "PASS");
   return <div data-testid="import-preview">
     <p style={{ fontSize: 14, margin: "4px 0 8px" }}>
       <b>{p.file}</b> · {p.shape === "lead" ? "the lead's summary" : "a walk report"} for {dayWords(p.date)}.{" "}
-      {p.duplicate ? <span data-testid="import-duplicate">This file was already imported{p.duplicate.by ? ` by ${p.duplicate.by}` : ""}; importing it again changes nothing.</span>
+      {p.duplicate ? <span data-testid="import-duplicate">This file was already imported{p.duplicate.by ? ` by ${p.duplicate.by}` : ""}, so the board stays as it is. Confirming keeps its verdict for the commit below; the same commit twice changes nothing.</span>
         : <>It would add {countLabel(c.added.length, "item")}, verify {c.verified.length}, reopen {c.reopened.length}; {c.stillOpen.length} already open.</>}
     </p>
     {/* Stacked rows, not a table: they read the same at 390 wide. */}
@@ -43,9 +44,14 @@ export function PreviewView({ p, onConfirm, onCancel, busy }) {
       <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{countLabel(p.unread.length, "line")} not read</div>
       {p.unread.map(u => <div key={u.line} style={{ fontSize: 12, margin: "2px 0" }}>Line {u.line}: {u.text} <span style={{ opacity: 0.7 }}>({u.why})</span></div>)}
     </div>}
+    {/* SHIP-2 item 5: a pasted report lands as the fleet's posted one does, kept against the commit it walked. */}
+    <label style={{ display: "block", fontSize: 13, fontWeight: 600, margin: "12px 0 4px" }} htmlFor="import-commit">The commit this report walked</label>
+    <input id="import-commit" data-testid="import-commit" value={commit} onChange={e => setCommit(e.target.value.trim().toLowerCase())} spellCheck={false}
+      placeholder="40-character commit" style={{ width: "100%", maxWidth: 440, boxSizing: "border-box", minHeight: 36, padding: "6px 10px", borderRadius: 6, border: `1px solid ${INK}33`, fontFamily: "ui-monospace, monospace", fontSize: 12 }} />
+    <div style={{ fontSize: 12, opacity: 0.7, marginTop: 2 }}>{p.stagingCommit && commit === p.stagingCommit ? "Staging's commit now." : p.stagingCommit ? `Staging serves ${p.stagingCommit.slice(0, 7)}.` : "Staging's commit could not be read; paste it from staging's /health."}</div>
     <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-      {!p.duplicate && <button type="button" style={btn(true)} disabled={busy} onClick={onConfirm}>{busy ? "Importing…" : "Confirm import"}</button>}
-      <button type="button" style={btn(false)} disabled={busy} onClick={onCancel}>{p.duplicate ? "Close" : "Cancel"}</button>
+      <button type="button" style={btn(true)} disabled={busy || !SHA_RE.test(commit)} title={!SHA_RE.test(commit) ? "Name the full 40-character commit this report walked." : ""} onClick={onConfirm}>{busy ? "Importing…" : p.duplicate ? "Keep the verdict for this commit" : "Confirm import"}</button>
+      <button type="button" style={btn(false)} disabled={busy} onClick={onCancel}>Cancel</button>
     </div>
   </div>;
 }
@@ -57,6 +63,7 @@ export default function ImportCard({ onImported }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   const [over, setOver] = useState(false);
+  const [commit, setCommit] = useState("");
   const input = useRef(null);
 
   const take = async f => {
@@ -65,15 +72,16 @@ export default function ImportCard({ onImported }) {
     if (!/\.md$/i.test(f.name)) { setError("Pick the report as a .md file."); return; }
     const text = await f.text();
     setFile({ name: f.name, text }); setBusy(true);
-    try { setPreview(await apiFetch("/ops/imports/preview", { method: "POST", body: JSON.stringify({ fileName: f.name, text }) })); }
+    try { const pv = await apiFetch("/ops/imports/preview", { method: "POST", body: JSON.stringify({ fileName: f.name, text }) }); setCommit(pv.stagingCommit || ""); setPreview(pv); }
     catch (e) { setError(e && e.status === 404 ? "This is for Steward's super-admins." : (e && e.message) || "The file could not be read."); }
     finally { setBusy(false); }
   };
   const confirm = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await apiFetch("/ops/imports", { method: "POST", body: JSON.stringify({ fileName: file.name, text: file.text }) });
-      setDone(r.unchanged ? `${file.name} was already imported; nothing changed.` : `Imported ${file.name}: ${countLabel(r.changes.added.length, "new item")}, ${r.changes.verified.length} verified, ${r.changes.reopened.length} reopened.`);
+      const r = await apiFetch("/ops/imports", { method: "POST", body: JSON.stringify({ fileName: file.name, text: file.text, commit }) });
+      setDone(r.unchanged ? `${file.name} was already imported for ${commit.slice(0, 7)}; nothing changed.`
+        : `Imported ${file.name} for ${commit.slice(0, 7)}: ${r.verdict}. ${r.duplicate ? "The board already had it." : `${countLabel(r.changes.added.length, "new item")}, ${r.changes.verified.length} verified, ${r.changes.reopened.length} reopened.`}`);
       setPreview(null); setFile(null);
       if (onImported) onImported();
     } catch (e) { setError((e && e.message) || "The import did not go through. Try again."); }
@@ -93,6 +101,6 @@ export default function ImportCard({ onImported }) {
     </div>}
     {error && <p role="alert" style={{ fontSize: 13, margin: "10px 0 0", background: CREAM, padding: "8px 10px", borderRadius: 6 }}>{error}</p>}
     {done && <p role="status" style={{ fontSize: 13, margin: "10px 0 0", color: EMERALD, fontWeight: 600 }}>{done}</p>}
-    {preview && <PreviewView p={preview} busy={busy} onConfirm={confirm} onCancel={() => { setPreview(null); setFile(null); }} />}
+    {preview && <PreviewView p={preview} busy={busy} commit={commit} setCommit={setCommit} onConfirm={confirm} onCancel={() => { setPreview(null); setFile(null); }} />}
   </section>;
 }

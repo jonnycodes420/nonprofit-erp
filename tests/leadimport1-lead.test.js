@@ -30,12 +30,17 @@ const PW = "loadtest1234";
 const SUPER = "li1-super@t.local", ADMIN = "li1-admin@t.local", STAFF = "li1-staff@t.local";
 const read = f => fs.readFileSync(path.join(FIX, f), "utf8");
 const L7 = "lead-2026-11-07.md", L8 = "lead-2026-11-08.md";
+const COMMIT = "1" + "a".repeat(39);   // SHIP-2 item 5: a pasted report names the commit it walked
 
 let LEAD = null, IMPORTS = null;
 try { LEAD = require("../server/admin/leadImport"); IMPORTS = require("../server/admin/opsImports"); } catch (e) { /* RED ON MAIN: no such modules */ }
 
 async function reset() {
   await q(`DELETE FROM ops_imports WHERE created_by LIKE 'u_li1_%'`).catch(() => {});
+  // fleet_verdicts is append-only to the application; the suite clears its own rows as the table's owner.
+  await q(`ALTER TABLE fleet_verdicts DISABLE TRIGGER fleet_verdicts_append_only`).catch(() => {});
+  await q(`DELETE FROM fleet_verdicts WHERE created_by LIKE 'u_li1_%'`).catch(() => {});
+  await q(`ALTER TABLE fleet_verdicts ENABLE TRIGGER fleet_verdicts_append_only`).catch(() => {});
   await q(`DELETE FROM user_sessions WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
   await q(`DELETE FROM users WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id = ANY($1)`, [ORGS]).catch(() => {});
@@ -55,7 +60,7 @@ const boardItems = o => ((o.body && o.body.board && o.body.board.builds) || []).
   await user("u_li1_admin", CUST, ADMIN, "admin", false);
   await user("u_li1_staff", CUST, STAFF, "staff", false);
   const sup = await login(SUPER), admin = await login(ADMIN), staff = await login(STAFF);
-  const body7 = { fileName: L7, text: read(L7) };
+  const body7 = { fileName: L7, text: read(L7), commit: COMMIT };
   const base0 = await importRows();   // rows anyone else left: every count below is relative
 
   console.log("\n§1 · the door: 404 on both new routes for anyone but a live super-admin");
@@ -93,6 +98,11 @@ const boardItems = o => ((o.body && o.body.board && o.body.board.builds) || []).
   ok("Confirm writes it: 201, one row", c1.status === 201 && (await importRows()) === base0 + 1, c1.status);
   const [row] = await q(`SELECT created_by, created_by_name, shape, report_date, file_name FROM ops_imports WHERE created_by = 'u_li1_super'`).catch(() => [null]);
   ok("the row is stamped with the super-admin who uploaded it", row && row.created_by === "u_li1_super" && row.created_by_name && row.shape === "lead" && row.report_date === "2026-11-07" && row.file_name === L7, row);
+  // SHIP-2 item 5: the import lands through the fleet's own function, so a verdict row is kept for the commit.
+  const [fv] = await q(`SELECT commit_sha, verdict, fail_count, created_by FROM fleet_verdicts WHERE created_by = 'u_li1_super'`).catch(() => [null]);
+  ok("…and one fleet_verdicts row for the commit it walked, as a posted report makes (SHIP-2)", fv && fv.commit_sha === COMMIT && fv.verdict === "FAIL" && fv.fail_count === 7, fv);
+  const noCommit = await api("POST", "/ops/imports", sup, { fileName: L7, text: read(L7) });
+  ok("a confirm with no commit is refused (400 bad_commit)", noCommit.status === 400 && noCommit.body.error === "bad_commit", noCommit.status);
   let ops = await api("GET", "/ops", sup);
   const items = boardItems(ops);
   const got = want.map(w => items.find(i => i.id === w[0]));

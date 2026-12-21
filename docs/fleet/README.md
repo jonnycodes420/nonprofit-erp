@@ -12,6 +12,15 @@ Staging takes every green merge until **1:00 AM ET**, holds still from **1:00 to
 4. **Call an item fixed only if it failed on the old SHA and passes on the new one.** Write both SHAs beside it. If you never saw it fail on the old SHA, the verdict is "passes on <new SHA>", not "fixed".
 5. A failure seen while staging was restarting (a 502, a page that would not load) is tried again on the new SHA before it is written down as a FAIL.
 
+## The standing rule: post the report when the walk ends (SHIP-2)
+
+At the end of every walk, post the report to https://www.stewardapp.dev/fleet/report with the fleet
+key (or let the runner post it: `docs/needs-jonathan/SHIP-2.md`), for the commit staging served
+while you walked. It lands on /ops's Ship card for that commit and on the board, as an import
+does. Check the commit and the counts it reads back, and fix or re-post anything in "not read".
+Ship asks Jonathan for a reason before shipping a commit with no verdict or a FAIL, so a walk
+that isn't posted holds him up. "Import a walk report" on /ops still works as a fallback.
+
 ## A build's file
 
 Surfaces changed, the exact steps and what is right, at least one step off the happy path, what could have broken nearby, and which checks need a write (org_stagewalk, never Harborlight). Give each check an ID at the start of its line, `<BRIEF>-F1`, so a report's verdict reaches /ops. No secrets, no customer names: the repo is public.
