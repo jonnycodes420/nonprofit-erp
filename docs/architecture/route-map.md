@@ -1622,7 +1622,7 @@ None.
 | `POST /me/mfa/enable` | `server/org/me.js` | `server/auth/portfolio.js` flagFor()<br>`server/auth/totp.js` verify()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), makeRecoveryCodes(), useEmailCode()<br>`server/org/booksSwitch.js` orgOf() |
 | `POST /me/mfa/recovery-codes` | `server/org/me.js` | `server/auth/twoFactor.js` makeRecoveryCodes() |
 | `POST /me/mfa/setup` | `server/org/me.js` | `server/auth/totp.js` newSecret(), otpauthUrl()<br>`server/auth/twoFactor.js` isDemoOrg(), sendEmailCode()<br>`server/org/booksSwitch.js` orgOf() |
-| `GET /me/morning-email` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>→ `shared/numbers/taskDue.js` |
+| `GET /me/morning-email` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>`server/shared/staffType.js` withFaces()<br>→ `shared/numbers/taskDue.js` |
 | `POST /me/morning-email/test` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>→ `shared/numbers/taskDue.js` |
 | `DELETE /me/nav-layout` | `server/org/me.js` | the handler itself |
 | `GET /me/nav-layout` | `server/org/me.js` | `server/org/menu.js` orgMenu() |
