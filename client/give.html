@@ -83,7 +83,7 @@
       var w = !f && (lk.key === "morning" || lk.key === "editorial") ? 1400 : 2000;
       if (!/^https?:\/\//.test(u)) u = (u.indexOf("/portal-assets/") === 0 ? asset : "") + u + "?w=" + w;
       var l = document.createElement("link");
-      l.rel = "preload"; l.as = "image"; l.href = u; l.setAttribute("fetchpriority", "high"); l.setAttribute("data-hero-preload", "");
+      l.rel = "preload"; l.as = "image"; l.href = encodeURI(decodeURI(u)); l.setAttribute("fetchpriority", "high"); l.setAttribute("data-hero-preload", "");
       document.head.appendChild(l);
     }).catch(function () {});
     if (!seg[1] && /[?&]memberships(=|&|$)/.test(location.search)) ask(api + "/org/" + seg[0] + "/memberships/public");
