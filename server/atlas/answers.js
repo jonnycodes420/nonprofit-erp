@@ -283,7 +283,7 @@ const recordFirstLine = (amount, name) => `I don't see a ${amount} gift from ${n
 function publicAnswer(a) {
   if (!a || typeof a !== "object") return null;
   if (a.type === "list") return { type: "list", question: a.question, count: a.count, unit: a.unit || null, reason: a.reason, more: a.more, people: a.people, countSentence: a.countSentence, groupId: a.groupId || null };
-  if (a.type === "agent") return { type: "agent", question: a.question, count: a.count, more: a.more, people: a.people, figures: a.figures || [], choices: a.choices || [], leftOut: a.leftOut || null, basis: a.basis || null, groupId: a.groupId || null };   // AGENT-6
+  if (a.type === "agent") return { type: "agent", question: a.question, count: a.count, ...(a.head ? { head: a.head } : {}), more: a.more, people: a.people, figures: a.figures || [], choices: a.choices || [], leftOut: a.leftOut || null, basis: a.basis || null, groupId: a.groupId || null };   // AGENT-6
   if (a.type === "person") return { type: "person", donorId: a.donorId, name: a.name, about: a.about, facts: a.facts };
   // ATLAS-8: a why answer's people, each with their reason and what is at stake, and the total of what is drawn.
   if (a.type === "why") return { type: "why", count: a.count, more: a.more, total: a.total, totalCents: a.totalCents, definition: a.definition, stakeWord: a.stakeWord || null,   // ATLAS-9: "lifetime" on a population's call list
@@ -316,12 +316,12 @@ async function priorContext({ query, orgId, userId, followsId, parse }) {
   // against the newest list in the conversation (listBack.js walks the chain back), not only the answer just above.
   const withPeriod = answers.find(a => a && a.period && a.period.from && a.period.to);
   const period = withPeriod ? { from: withPeriod.period.from, to: withPeriod.period.to, words: withPeriod.period.words || null } : null;
-  let lastList = null;
+  let lastList = null, lastCount = null;
   if (!list) {
     const found = await require("./listBack").latestWithPeople(query, orgId, (read.atlas || {}).follows, parse).catch(() => null);
-    if (found && Array.isArray(found.answer.people)) lastList = found.answer.people.map(p => ({ donorId: p.donorId, name: p.name }));
+    if (found && Array.isArray(found.answer.people)) { lastList = found.answer.people.map(p => ({ donorId: p.donorId, name: p.name })); lastCount = Number(found.answer.count) || null; }
   }
-  return { id: m.id, onPage: last, topic, ...(period ? { period } : {}), context: { ...(last ? { lastPerson: last } : {}), people, ...(list ? { list: list.people.map(p => ({ donorId: p.donorId, name: p.name })) } : {}), ...(lastList ? { lastList } : {}) } };
+  return { id: m.id, onPage: last, topic, ...(period ? { period } : {}), context: { ...(last ? { lastPerson: last } : {}), people, ...(list ? { list: list.people.map(p => ({ donorId: p.donorId, name: p.name })), listCount: Number(list.count) || null } : {}), ...(lastList ? { lastList, listCount: lastCount } : {}) } };
 }
 
 module.exports = { periodTotalWords, matchWindow, LINK_CHOICES, recordFirstLine, publicAnswer, priorContext, listAnswer, answerPeople, groupName, personAnswer, unrecordedAmount, linkKind, LINK_WORD, MAX_IDS, SHOWN };

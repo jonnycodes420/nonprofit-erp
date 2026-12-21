@@ -81,4 +81,26 @@ const onFileRowsSql = orgId => ({
   args: [orgId], order: "name, id",
 });
 
-module.exports = { ON_FILE_DESIGNATIONS, ON_FILE_SENTENCE, HAS_PLANNED, plannedFor, plannedForOrg, onFileRowsSql, giftWords, dayWords };
+// FIX-77 item 2: what a briefing on planned giving reads. Each person with a planned gift on file (this file's rule), their
+// expectancies in their words, their stage when they are on a pipeline board, and their open conversation (the Thread's
+// open thread: its next step and when it is due). Largest expectancy first; a person with none valued, after, by name.
+async function plannedBriefing(query, orgId, limit = 5) {
+  const P = require("../../shared/numbers/pipeline");
+  const rows = await query(
+    `SELECT d.id, d.name, CASE WHEN ${P.ON_A_BOARD("d")} THEN ${P.STAGE_OF("d")} END AS stage,
+            (SELECT MAX(pg.estimated_value) FROM planned_gifts pg WHERE pg.donor_id = d.id AND pg.org_id = d.org_id) AS top_value,
+            (SELECT t.next_step_label FROM threads t WHERE t.donor_id = d.id AND t.org_id = d.org_id AND t.closed_at IS NULL ORDER BY t.due_date, t.id LIMIT 1) AS next_step,
+            (SELECT t.due_date FROM threads t WHERE t.donor_id = d.id AND t.org_id = d.org_id AND t.closed_at IS NULL ORDER BY t.due_date, t.id LIMIT 1) AS next_due,
+            (SELECT COUNT(*) FROM threads t WHERE t.donor_id = d.id AND t.org_id = d.org_id AND t.closed_at IS NULL)::int AS open_threads
+       FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${HAS_PLANNED("d")}
+      ORDER BY top_value DESC NULLS LAST, d.name, d.id`, [orgId]);
+  const people = [];
+  for (const r of rows.slice(0, limit)) {
+    const p = await plannedFor(query, orgId, r.id);
+    people.push({ donorId: r.id, name: r.name, expectancies: p.gifts.map(g => g.words), designations: p.designations.filter(x => ON_FILE_DESIGNATIONS.includes(x.kind)).map(x => x.words),
+      stage: r.stage ? P.label(r.stage) : null, nextStep: r.next_step || null, nextDue: r.next_due ? dayWords(String(r.next_due).slice(0, 10)) : null, openThreads: Number(r.open_threads) || 0 });
+  }
+  return { total: rows.length, open: rows.filter(r => Number(r.open_threads) > 0).length, people };
+}
+
+module.exports = { plannedBriefing, ON_FILE_DESIGNATIONS, ON_FILE_SENTENCE, HAS_PLANNED, plannedFor, plannedForOrg, onFileRowsSql, giftWords, dayWords };

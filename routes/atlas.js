@@ -792,7 +792,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
       case "about": {
         // ATLAS-3: what Steward knows about them, not only their numbers.
         const pa = await (st.news ? require("../server/atlas/whatsNew").answer : AN.personAnswer)({ query, orgId, donorId: id, name: nm(id), today });   // SIGNALS-1: "what's new with ..."
-        const aid = await log({ kind: "answer", state: "done", line: pa ? pa.spoke : `I couldn't read ${nm(id)}'s record just now.`, ...person(id) });
+        const aid = await log({ kind: "answer", state: "done", line: pa ? `${st.lead ? st.lead + " " : ""}${pa.spoke}` : `I couldn't read ${nm(id)}'s record just now.`, ...person(id) });   // FIX-77 item 3: "The sixth on that list is …"
         if (pa) await saveAnswer(orgId, m.id, aid, { type: "person", ...pa });
         break;
       }

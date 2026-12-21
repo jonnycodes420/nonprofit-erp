@@ -18,9 +18,13 @@ const TOPICS = [
   { re: /^(?:our |the |my )?major (?:donors?|givers|supporters|gifts?(?: donors| program)?)$/, facets: ["major", "major_asks"] },
   { re: /^(?:our |the |my )?(?:donor |overall )?retention(?: rate| figures?| numbers?)?(?: .*)?$/, facets: ["retention", "lapsed", "lapsed_call"] },   // FIX-63 item 3
   { re: /^(?:our |the |my )?(?:memberships?|members|membership program)$/, facets: ["members", "members_next"] },
+  // FIX-77 item 2: "Brief me on planned giving" said "I couldn't find planned giving" (AI off) or asked what it meant (AI on).
+  { re: /^(?:our |the |my )?(?:planned giving|planned gifts?|legacy giving|legacy gifts?|legacy society|bequests?|estate gifts?|estate giving|planned giving (?:program|donors|prospects|pipeline))$/, facets: ["planned", "planned_people", "planned_open", "planned_cant"] },
 ];
+// FIX-77 item 2: "… for our organization", "… for us" name no one: the topic is the words before them.
+const FOR_US = /\s+(?:for|at|in|of) (?:our|my|the) (?:org|organi[sz]ation|nonprofit|team|charity|church|ministry|board|shop)$|\s+for us$/;
 
-const LABEL = { retention: "Retention",  lapsed_list: "Lapsed 12+ months", lapsed_call: "Who to call first", major: "Major donors", major_asks: "Open asks", members: "Memberships", members_next: "Next to run out" };
+const LABEL = { planned: "Planned giving", planned_people: "Expectancies", planned_open: "Open conversations", planned_cant: "What I can't see", retention: "Retention",  lapsed_list: "Lapsed 12+ months", lapsed_call: "Who to call first", major: "Major donors", major_asks: "Open asks", members: "Memberships", members_next: "Next to run out" };
 const first = s => { const m = /^(.+?[.!?])(?:\s|$)/.exec(String(s || "")); return (m ? m[1] : String(s || "")).trim(); };
 const usd = c => require("../money/cents").formatCentsPlain(Math.round(Number(c) || 0));
 
@@ -34,6 +38,8 @@ async function facetLine(key, { get, query, orgId }) {
     const o = await require("./retentionAsk").run({ kind: "retention", why: true }, { get, query, orgId });
     return o && o.answer ? { label, line: o.line, link: o.link, answer: o.answer } : cant;
   }
+  if (key === "planned" || key === "planned_people" || key === "planned_open") return plannedLine(key, label, { get, query, orgId });
+  if (key === "planned_cant") return { label, line: `${label}: a planned gift nobody has told you about, and what a will or trust actually says. Steward knows only what is recorded on each person's record.` };
   if (key === "lapsed_list") {
     const o = await require("./populations").populationAnswer("lapsed", { get, query, orgId });
     return o && o.line ? { label, line: `${label}: ${first(o.line)} No gift in the last 12 months, the Donors list's Lapsed filter.`, link: { tab: "people" } } : cant;
@@ -78,4 +84,32 @@ async function facetLine(key, { get, query, orgId }) {
   return { label, line: next ? `${label}: ${next.donor_name}, ${next.level_name}, ${next.status === "grace" ? "ran out" : "runs out"} ${day(next.expires_on)}.` : `${label}: no current membership has an end date.`, link: next ? { tab: "donor", donorId: next.donor_id } : { tab: "fundraising", section: "members" } };
 }
 
-module.exports = { TOPICS, facetLine };
+// FIX-77 item 2: the Home card's Planned giving, each expectancy with its stage, and the open conversations with their next step.
+async function plannedLine(key, label, { get, query, orgId }) {
+  const B = await require("../majorGifts/plannedOnFile").plannedBriefing(query, orgId);
+  const n = B.total, ppl = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
+  if (key === "planned") {
+    const r = await get("/home/five").catch(() => null);
+    const card = r && r.status < 300 && r.body ? r.body.planned : null;
+    const po = await require("../majorGifts/plannedOnFile").plannedForOrg(query, orgId);
+    const signs = card ? Number(card.count) || 0 : null;
+    const top = card && Array.isArray(card.top) ? card.top : [];
+    const onFile = `${ppl(po.people)} ${po.people === 1 ? "has" : "have"} a planned gift on file${po.bequests ? `, ${po.bequests.toLocaleString("en-US")} of them a bequest` : ""}`;
+    const sign = signs == null ? "" : signs ? ` ${ppl(signs)} more ${signs === 1 ? "shows" : "show"} a sign worth a conversation${top.length ? `: ${top.map(p => p.name).join(", ")}` : ""}.` : " No one else shows a sign worth a conversation yet.";
+    return { label, line: `${label}: ${onFile}, the Home card's Planned giving.${sign}`, link: { tab: "home" } };
+  }
+  if (!n) return key === "planned_people" ? { label, line: `${label}: none on file. When someone tells you about a bequest, a trust or an annuity, add it on their profile's Planned giving.` } : { skip: true };
+  if (key === "planned_people") {
+    const each = B.people.map(p => `${p.name} (${[...p.expectancies, ...p.designations].join("; ") || "marked on the profile"}${p.stage ? `; stage ${p.stage}` : "; not on a pipeline board"})`);
+    return { label, line: `${label}: ${each.join(", ")}${n > B.people.length ? `, and ${n - B.people.length} more` : ""}.`, link: { tab: "donor", donorId: B.people[0].donorId },
+      answer: { type: "list", unit: "people", question: "Planned giving", count: n, more: Math.max(0, n - B.people.length), people: B.people.map(p => ({ donorId: p.donorId, name: p.name, reason: [...p.expectancies, ...p.designations].join("; ") || "Marked on the profile" })),
+        ids: B.people.map(p => p.donorId), offset: 0, countSentence: `${ppl(n)} with a planned gift on file.`, definition: require("../majorGifts/plannedOnFile").ON_FILE_SENTENCE } };
+  }
+  const open = B.people.filter(p => p.nextStep);
+  if (!B.open) return { label, line: `${label}: none. No one with a planned gift on file has an open conversation, so the next step is to start one with ${B.people[0].name}.`, link: { tab: "donor", donorId: B.people[0].donorId } };
+  const soon = open.slice().sort((a, b) => String(a.nextDue || "").localeCompare(String(b.nextDue || "")))[0];
+  return { label, line: `${label}: ${ppl(B.open)} with a planned gift on file ${B.open === 1 ? "has" : "have"} one open. ${open.map(p => `${p.name}: ${p.nextStep}${p.nextDue ? `, due ${p.nextDue}` : ""}`).join("; ")}.${soon ? ` Next step: ${soon.nextStep} with ${soon.name}.` : ""}`,
+    link: soon ? { tab: "donor", donorId: soon.donorId } : null };
+}
+
+module.exports = { TOPICS, FOR_US, facetLine };
