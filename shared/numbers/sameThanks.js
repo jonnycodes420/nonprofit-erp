@@ -25,17 +25,21 @@ const SAME_GIFT_ON_BOTH = (a, b) => `EXISTS (SELECT 1 FROM gifts sga JOIN gifts 
 // routes/dataHealth.js), and a "Not a duplicate" given before the gift was in front of her does not hide them.
 // pair key -> { cents, date, method }.
 async function sameGiftPairs(query, orgId) {
+  // Names held by more than one record first, then their gifts matched by equality (hash joins): a pair-by-pair join on
+  // the name ran for most of an hour on a 15,000-gift import (CI, FIX-75).
   const rows = await query(
-    `SELECT DISTINCT ON (k) k, ROUND(ga.amount * 100)::int AS cents, LEFT(ga.date, 10) AS date, NULLIF(TRIM(COALESCE(ga.payment_method, '')), '') AS method
-       FROM (SELECT ${PAIR_KEY("a", "b")} AS k, a.id AS aid, b.id AS bid FROM donors a
-               JOIN donors b ON b.org_id = a.org_id AND b.id > a.id AND b.deleted_at IS NULL AND b.erased_at IS NULL
-                AND LOWER(TRIM(COALESCE(b.name, ''))) = LOWER(TRIM(COALESCE(a.name, '')))
-              WHERE a.org_id = ? AND a.deleted_at IS NULL AND a.erased_at IS NULL AND TRIM(COALESCE(a.name, '')) <> ''
-                AND COALESCE(a.kind, 'person') <> 'anonymous') p
-       JOIN gifts ga ON ga.org_id = ? AND ga.donor_id = p.aid AND ga.refund_of IS NULL AND ga.amount > 0
-       JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = p.bid AND gb.amount = ga.amount AND LEFT(gb.date, 10) = LEFT(ga.date, 10)
-        AND COALESCE(gb.payment_method, '') = COALESCE(ga.payment_method, '') AND gb.refund_of IS NULL
-      ORDER BY k, ga.date DESC`, [orgId, orgId]);
+    `WITH named AS (SELECT id, LOWER(TRIM(name)) AS n FROM donors
+                     WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND TRIM(COALESCE(name, '')) <> ''
+                       AND COALESCE(kind, 'person') <> 'anonymous'),
+          shared AS (SELECT n FROM named GROUP BY n HAVING COUNT(*) BETWEEN 2 AND 10),   -- a name on more than 10 records is no one person
+          held AS (SELECT p.n, p.id AS did, ROUND(g.amount * 100)::int AS cents, LEFT(g.date, 10) AS d, COALESCE(g.payment_method, '') AS m
+                     FROM named p JOIN shared USING (n)
+                     JOIN gifts g ON g.org_id = ? AND g.donor_id = p.id AND g.refund_of IS NULL AND g.amount > 0)
+     SELECT DISTINCT ON (k) k, cents, date, method FROM (
+       SELECT LEAST(a.did COLLATE "C", b.did COLLATE "C") || '|' || GREATEST(a.did COLLATE "C", b.did COLLATE "C") AS k,
+              a.cents, a.d AS date, NULLIF(TRIM(a.m), '') AS method
+         FROM held a JOIN held b ON b.n = a.n AND b.cents = a.cents AND b.d = a.d AND b.m = a.m AND b.did <> a.did) x
+      ORDER BY k, date DESC`, [orgId, orgId]);
   return new Map(rows.map(r => [r.k, { cents: r.cents, date: r.date, method: r.method }]));
 }
 // SQL: donor rows `a` and `b` look like one person. (COLLATE "C": server/dataHealth/dataHealth.js pairKey sorts by code unit.)
