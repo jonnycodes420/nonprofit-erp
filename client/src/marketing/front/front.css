@@ -353,6 +353,8 @@
 .fd .wmask{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:110px 0 5vh;overflow:hidden}
 .fd .wmask .glow{position:absolute;inset:0;background:radial-gradient(60% 50% at 50% 55%,rgba(201,168,76,.10),transparent 70%)}
 .fd .wmask .big{position:relative;margin:0;text-align:center;font-family:var(--serif);font-weight:400;font-size:25.5vw;line-height:.8;letter-spacing:-.025em;color:transparent;
+  /* Besley's letters reach past a .8 line box; with background-clip:text anything outside the box is cut off. Pad the box to hold the whole letters and take the same space back with margin, so the layout doesn't move. */
+  padding:.06em 0 .16em;margin:-.06em 0 -.16em;
   background:linear-gradient(90deg,rgba(240,226,190,.55),rgba(240,226,190,.18) 30%,rgba(240,226,190,.08)),var(--wimg) 50% 45%/cover;-webkit-background-clip:text;background-clip:text;animation:fd-wm 1.6s cubic-bezier(.2,.8,.2,1) both}
 @keyframes fd-wm{from{opacity:0;letter-spacing:.04em;filter:blur(8px)}}
 .fd .wmask .strip{position:relative;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,4vw,64px);align-items:start;border-top:1px solid rgba(240,237,230,.16);margin-top:5vh;padding-top:26px;animation:fd-rise 1.1s .5s cubic-bezier(.2,.8,.2,1) both}
