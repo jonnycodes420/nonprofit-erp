@@ -20,7 +20,7 @@ const PAIR_KEY = (a, b) => `LEAST(${a}.id COLLATE "C", ${b}.id COLLATE "C") || '
 const ANSWERED = (a, b, kind) => `EXISTS (SELECT 1 FROM data_health_dismissals nd WHERE nd.org_id = ${a}.org_id AND nd.kind = '${kind}' AND nd.key = ${PAIR_KEY(a, b)})`;
 const SAME_GIFT_ON_BOTH = (a, b) => `EXISTS (SELECT 1 FROM gifts sga JOIN gifts sgb ON sgb.org_id = sga.org_id AND sgb.donor_id = ${b}.id AND sgb.amount = sga.amount
     AND LEFT(sgb.date, 10) = LEFT(sga.date, 10) AND COALESCE(sgb.payment_method, '') = COALESCE(sga.payment_method, '') AND sgb.refund_of IS NULL
-   WHERE sga.org_id = ${a}.org_id AND sga.donor_id = ${a}.id AND sga.refund_of IS NULL AND sga.amount > 0)`;
+   WHERE sga.org_id = ${a}.org_id AND sga.donor_id = ${a}.id AND sga.refund_of IS NULL AND ${require("./money").KEPT("sga")})`;
 // FIX-75 item 1: records of one name that each hold the same gift (amount, day, method) are a likely duplicate (Data health,
 // routes/dataHealth.js), and a "Not a duplicate" given before the gift was in front of her does not hide them.
 // pair key -> { cents, date, method }.
@@ -34,7 +34,7 @@ async function sameGiftPairs(query, orgId) {
           shared AS (SELECT n FROM named GROUP BY n HAVING COUNT(*) BETWEEN 2 AND 10),   -- a name on more than 10 records is no one person
           held AS (SELECT p.n, p.id AS did, ROUND(g.amount * 100)::int AS cents, LEFT(g.date, 10) AS d, COALESCE(g.payment_method, '') AS m
                      FROM named p JOIN shared USING (n)
-                     JOIN gifts g ON g.org_id = ? AND g.donor_id = p.id AND g.refund_of IS NULL AND g.amount > 0)
+                     JOIN gifts g ON g.org_id = ? AND g.donor_id = p.id AND g.refund_of IS NULL AND ${require("./money").KEPT("g")})
      SELECT DISTINCT ON (k) k, cents, date, method FROM (
        SELECT LEAST(a.did COLLATE "C", b.did COLLATE "C") || '|' || GREATEST(a.did COLLATE "C", b.did COLLATE "C") AS k,
               a.cents, a.d AS date, NULLIF(TRIM(a.m), '') AS method
