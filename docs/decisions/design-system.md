@@ -210,8 +210,12 @@ Read this when you touch `client/src/marketing/` or `/login`.
   only (`SCOPED_OUT`), and asserts that the app's components and pages are still scanned. `/login` is
   covered because its look lives in `marketing/front/LoginLook.jsx` and `login.css`; `LoginPage.jsx`
   itself holds no colour.
-- **Type:** DM Serif Display (italics carry the gold emphasis) and DM Sans, self-hosted from
-  `client/public/fonts/`. No Google Fonts, on any page.
+- **Type (LANDING-7 sunrise, 21 Dec 2026):** Besley for headlines (400/500, its italic carries the gold
+  emphasis) and Jost for everything else (300 body, 400/500 nav, buttons and labels), self-hosted from
+  `client/src/marketing/fonts/` with their faces in `front/front.css`, never the main chunk. The login
+  page, the app and emails keep DM Serif Display and DM Sans (`client/public/fonts/`). No Google Fonts, on any page.
+- **Home's hero is one still photo** picked at random per page load (never in the prerender), opening
+  like a sunrise once per load; reduced motion shows the finished screen.
 - **The wordmark is the word "Steward"**, and it cycles white → gold → deep green.
 - **One shell:** `marketing/front/Shell.jsx` draws the nav (Who we are, How we help, The Steward way;
   then Book a conversation and, at the far right, Log in), the page fade (a 460px circle of three

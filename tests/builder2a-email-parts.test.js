@@ -52,7 +52,9 @@ const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward
 // Checks grew, as every [bracketed blank] is now listed (impact_report's 90-character
 // story blank and grant_funder_update's were past the old 60). html+text, on main and here:
 // 074b88cae8712a865da68caae7583281a5e5191c82b2b82f497b3d870e5b75d3.
-const STARTERS_ON_MAIN = "cc92ec55a3f5faffdfa10ff7015b9056ae7d50f139364fb3e0f63bcf5143171d";
+// FIX-69 item 3 changed three starters on purpose: volunteer_thank_you, impact_report and grant_funder_update
+// lost their [brackets] for finished words (impact_report's quote became a closing line). Main was cc92ec55….
+const STARTERS_ON_MAIN = "5b2944c2b753b702697d36f69a94da30737cf4053f465d859f640802135d8d84";
 
 async function wipe(org) {
   const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
@@ -159,7 +161,8 @@ const NEW_BLOCKS = {
       const r2 = EB.renderEmail({ blocks: v.blocks, brand, fields, links, subject: s.subject, preheader: s.preheader, mode: "preview", editable });
       if (r2.html !== r.html) sameWithDefaults = false;
     }
-    ok("§3 every starter renders byte-identical to main", h.digest("hex") === STARTERS_ON_MAIN);
+    const startersNow = h.digest("hex");
+    ok("§3 every starter renders byte-identical to main", startersNow === STARTERS_ON_MAIN, startersNow);
     // POLISH-15 item 2 (W-1127-Fundraising-02): "the Checks list does not flag bracketed blanks in
     // an Event invite block". Its third blank is 68 characters, past the old 60, and only the
     // first blank of a field was listed. RED ON MAIN: 2 of the 3 blanks, and 1 of the 2 below.

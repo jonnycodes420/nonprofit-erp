@@ -14,7 +14,7 @@ import { apiFetch } from "../../api";
 import { T, Spin } from "../shared";
 import MediaPicker from "../MediaPicker";
 import StockPhotoPicker from "../StockPhotoPicker";
-import { DeviceFrame, builderQuiet } from "../StewardEditor";
+import { DeviceFrame, builderQuiet } from "../StewardEditor";   // FIX-69: Undo / Redo are drawn by the shell (StewardEditor `undo`)
 import { EmailFrame, insertChip } from "./EmailFrame";
 import { useEmailBuilder, stripKeys } from "./useEmailBuilder";
 import { LeftPane, RightPane, blockName, fieldName, tilesFor } from "./Panes";
@@ -30,14 +30,6 @@ const noIds = list => JSON.parse(JSON.stringify(list || [], (k, v) => (k === "id
 
 const isTextTarget = el => !!el && (el.tagName === "TEXTAREA" || el.isContentEditable || (el.tagName === "INPUT" && !/^(range|checkbox|radio|button|submit|color)$/i.test(el.type || "")));
 const PART = { header: "Header", footer: "Footer" };
-// Undo and Redo, as a curved arrow (a glyph draws differently on every machine).
-const Arrow = ({ redo }) => (
-  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: redo ? "scaleX(-1)" : "none" }}>
-    <path d="M5.5 3.5 2.5 6.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M3 6.5h6.5a4 4 0 0 1 0 8H7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-);
-
 // initialBlocks, blockTypes, mergeFields: as the server gives them.
 // meta: { get(), set(m) } for undo over the email's own settings.
 // fetchPreview(blocks): the owner's preview call, resolving to the server's answer.
@@ -366,14 +358,8 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
       {narrow && sel && <button type="button" style={{ ...builderQuiet(false), padding: "3px 10px", fontSize: 12 }} onClick={() => setSheet({ side: "right", n: Date.now() })}>Settings</button>}
     </>
   );
-  const tools = !readOnly && (
-    <div role="group" aria-label="Undo and redo" style={{ display: "inline-flex", gap: 4 }}>
-      <button type="button" data-testid="editor-undo" aria-label="Undo" title="Undo (Cmd or Ctrl + Z)" disabled={!b.canUndo} onClick={() => b.undo()}
-        style={{ ...builderQuiet(false), padding: "5px 9px", lineHeight: 0, opacity: b.canUndo ? 1 : 0.45, cursor: b.canUndo ? "pointer" : "not-allowed" }}><Arrow /></button>
-      <button type="button" data-testid="editor-redo" aria-label="Redo" title="Redo (Shift + Cmd or Ctrl + Z)" disabled={!b.canRedo} onClick={() => b.redo()}
-        style={{ ...builderQuiet(false), padding: "5px 9px", lineHeight: 0, opacity: b.canRedo ? 1 : 0.45, cursor: b.canRedo ? "pointer" : "not-allowed" }}><Arrow redo /></button>
-    </div>
-  );
+  // FIX-69: the shell draws Undo and Redo (StewardEditor `undo`), the same buttons the page editor wears.
+  const undo = readOnly ? null : { canUndo: b.canUndo, canRedo: b.canRedo, onUndo: () => b.undo(), onRedo: () => b.redo() };
   const canvas = (device, above = null, override = null) => (
     <div onClick={e => { if (e.target === e.currentTarget) clear(); }} style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 }}>
       {above}
@@ -398,7 +384,7 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
     </>
   );
   const workspace = {
-    b, preview, setPreview, redraw, force, frameRef, typing, lastInput, labels, sel, say, left, right, crumb, tools, canvas, overlays, clear, insertField,
+    b, preview, setPreview, redraw, force, frameRef, typing, lastInput, labels, sel, say, left, right, crumb, undo, canvas, overlays, clear, insertField,
     sheet, setLeftTab, selPart,
     starterBanner: preview.starterBanner || "", starterLeft: preview.starterLeft || [],   // DONOR-3 item 3
     openSheet: side => setSheet({ side, n: Date.now() }),   // BUILDER-3: a panel opened from the bar shows on a phone too

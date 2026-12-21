@@ -23,10 +23,10 @@ import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
 import { installChunkReload, reopenAfterUpdate, quietly, REOPENING_WORDS } from "./lib/chunkReload.js";   // FRESH-1 item 2
-import { safeNext } from "./lib/appUrls";
+import { safeNext } from "./lib/safeNext.js";
 import { sentHome } from "./lib/sentHome.js";   // FIX-68
 import { start as startAnalytics, identifyFrom, forget as forgetAnalytics } from "./lib/analyticsDoor";   // ANALYTICS-1
-import { SkeletonAppShell, SkeletonPublic } from "./components/Skeleton";
+import { SkeletonAppShell, SkeletonPublic } from "./components/SkeletonShell";   // main-fix: only the entry's skeletons, not every screen's
 // The marketing site (LANDING-2) is route-split too since HARDEN-2: main.jsx
 // holds only its paths (computed from marketing/routes.js at build time), and
 // a marketing page waits for its chunk before the first render (see the

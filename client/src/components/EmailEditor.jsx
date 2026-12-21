@@ -22,12 +22,12 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { apiFetch } from "../api";
 import { usePeoplePicker } from "../lib/people";
-import { useLatestSearch, personStillMatches } from "../lib/latestSearch";   // POLISH-9: the never-given half, kept off the shell's people.js
 import { T, Spin } from "./shared";
 import { offerUndo } from "./EditHistory";
 import { askConfirm } from "./ConfirmDialog";
 import { errorMessage } from "../lib/domainError";
-import StewardEditor, { useNarrow, railInput, railQuietBtn, railNote, builderQuiet, useShellTop, shellStyle } from "./StewardEditor";
+import StewardEditor, { useNarrow, railQuietBtn, railNote, useShellTop, shellStyle } from "./StewardEditor";
+import PreviewAs from "./PreviewAs";   // FIX-69: one Preview as, worn by the email and the page editor
 import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: one rule for who a preview is drawn for
 import { pastGivingFlag } from "../../../shared/pastGiving.js";   // FLOWS-12 item 1
 import { useBuilderWorkspace } from "./email-builder/useBuilderWorkspace";
@@ -55,49 +55,6 @@ export function emailBadge(template) {
   return "Email template";
 }
 export const PROBLEM_BOX = { background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, color: T.ink, lineHeight: 1.5 };
-
-// ── PREVIEW AS ─────────────────────────────────────────────────────────────
-export function PreviewAs({ as, onPick, bar = false }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [givers, loading1] = usePeoplePicker(q, { match: "name", limit: 8, emptyToo: true });
-  // POLISH-9: people who never gave, on their own (the no-gift version of the email), never crowded out by givers
-  const term = q.trim();
-  const [never, loading2] = useLatestSearch(term, `${term}|never`, t => apiFetch(`/donors/pick?${new URLSearchParams({ q: t, match: "name", limit: "5", gave: "0" })}`).then(r => (Array.isArray(r) ? r : [])),
-    { narrow: personStillMatches });
-  const loading = loading1 || loading2;
-  const people = [...givers, ...never.filter(n => !givers.some(g => g.id === n.id)).map(n => ({ ...n, neverGave: true }))];
-  // CAMPAIGN-2 item 6: the editors' menu closes on Escape and on a click outside it (BUILDER-1's
-  // Fields tab replaced the "+ Field" menu Jarvis found open; this is the menu left in the top bar).
-  const boxRef = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const esc = e => { if (e.key === "Escape") setOpen(false); };
-    const away = e => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
-    window.addEventListener("keydown", esc); window.addEventListener("mousedown", away);
-    return () => { window.removeEventListener("keydown", esc); window.removeEventListener("mousedown", away); };
-  }, [open]);
-  return (
-    <div ref={boxRef} style={{ position: "relative" }}>
-      <button type="button" data-testid="preview-as" onClick={() => setOpen(o => !o)} aria-expanded={open}
-        style={bar ? builderQuiet(open) : { ...railQuietBtn, padding: "5px 10px" }}>Preview as {as && as.name ? as.name.split(/\s+/)[0] : "you"} {"▾"}</button>
-      {open && (
-        <div data-testid="preview-as-menu" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 30, width: 280, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 10px 30px rgba(0,0,0,.15)", padding: 8 }}>
-          <input autoFocus style={railInput} placeholder="Find one of your people" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a person to preview as" />
-          <div style={{ maxHeight: 260, overflowY: "auto", marginTop: 6 }}>
-            {loading && <div style={{ padding: 6 }}><Spin /></div>}
-            {people.map(p => (
-              <button key={p.id} type="button" data-testid="preview-as-person" onClick={() => { onPick(p); setOpen(false); setQ(""); }}
-                style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg2, padding: "7px 8px", cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: T.ink }}>{p.name}{p.neverGave ? <span style={{ color: T.ink3 }}> · never given</span> : null}</button>
-            ))}
-            {!loading && !people.length && <div style={{ ...railNote, padding: 6 }}>Nobody by that name.</div>}
-          </div>
-          <button type="button" onClick={() => { onPick(null); setOpen(false); }} style={{ ...railQuietBtn, marginTop: 6, width: "100%" }}>Preview as yourself</button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function BrandSummary() {
   const [ps, setPs] = useState(null);
@@ -490,7 +447,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         back={{ onClick: goBack, label: backLabel, short: /templates/i.test(backLabel) ? "Templates" : "Back" }}
         name={title || name} badge={emailBadge(template)}
         device={device} onDevice={setDevice}
-        toggles={[{ id: "dark", label: "Dark mode", on: dark, onClick: () => setDark(v => !v) }]}
+        dark={{ on: dark, onToggle: () => setDark(v => !v) }} undo={ws.undo}
         tools={<><Faces people={together.people} me={together.me} /><PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />
           {/* NUMBERS-8 item 6: a gift template previewed as someone who has never given offers the newest giver */}
           {preview.noGift && <span data-testid="preview-no-gift" style={{ fontSize: 12.5, color: T.ink }}>{preview.noGift.sentence}{preview.noGift.lastGiver && <> <button type="button" data-testid="preview-no-gift-giver" onClick={() => setAs({ id: preview.noGift.lastGiver.id, name: preview.noGift.lastGiver.name })} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{`Preview as ${preview.noGift.lastGiver.name}`}</button></>}</span>}
@@ -507,7 +464,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         primary={hasDraft && !dirty
           ? { label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: isReadOnly || publishing, testid: "template-publish" }
           : { label: saving ? "Saving…" : usage && usage.live ? "Save as draft" : "Save", onClick: save, disabled: isReadOnly || saving || !dirty, testid: "email-save" }}
-        crumb={<>{ws.crumb}{ws.tools}</>} left={ws.left} leftTitle="Layers" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}>
+        crumb={ws.crumb} left={ws.left} leftTitle="Layers" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}>
         {ws.canvas(device, above)}
       </StewardEditor>
       {ws.overlays}

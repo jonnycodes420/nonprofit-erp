@@ -346,6 +346,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/ledgerStatus.js": "where every gift stands with the books",
   "shared/numbers/ledgerTotals.js": "the transactions totals row: its rows, added",
   "shared/numbers/amountQuery.js": "a search typed as an amount or a range, in cents (Transactions)",
+  "shared/numbers/giftSummarySql.js": "each person's gift summary (money, gift count, last kept gift) added up from their gifts, and read back while its day holds",
   "shared/numbers/lifetime.js": "a person's lifetime giving",
   "shared/numbers/money.js": "which rows count as money: MONEY, GIFT, LIVE and their parts, defined nowhere else",
   "shared/numbers/neverGave.js": "who in an audience has never given",

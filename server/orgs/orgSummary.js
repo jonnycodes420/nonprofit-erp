@@ -54,6 +54,8 @@ const UNWATCHED = new Set([
   "org_changes", "org_summary",
   // Each person's stored Drift answer: derived from gifts, which are watched.
   "donor_drift",
+  // SPEED-6: each person's gift summary, kept by the gifts triggers in the gift's own transaction (gifts are watched), and its check's log.
+  "donor_gift_summary", "gift_summary_pending", "gift_summary_checks", "gift_summary_fixes",
   // INSIGHTS-2: the org's stored Insights, derived from watched rows too.
   "stored_insights", "stored_insights_parts",
   // NUMBERS-6: the nightly check's counts, a log no screen's figure reads.
@@ -317,6 +319,14 @@ async function changedSince(r) {
   return (await query(`SELECT 1 FROM (SELECT ?::text[] AS deps) d, org_changes WHERE org_key = ? AND xid >= ?::xid8 AND ${READS_TBL("d.deps", "tbl")} LIMIT 1`,
     [r.deps || null, r.org_key, r.snap_xmin])).length > 0;
 }
+// SPEED-6 (server/wealth/roomCache.js): of the tables named, those with a change row for the org at or above xmin, and
+// whether the org's change rows were trimmed above xmin (then nothing can be said: below is true).
+async function tablesChangedSince(orgKey, xmin, tables) {
+  const [r] = await query(`SELECT COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = ?), '0'::xid8) > ?::xid8 AS below,
+      ARRAY(SELECT DISTINCT c.tbl FROM org_changes c WHERE c.org_key = ? AND c.xid >= ?::xid8 AND c.tbl = ANY(?)) AS tbls`,
+    [orgKey, xmin, orgKey, xmin, tables]);
+  return { below: !!r.below, tbls: r.tbls || [] };
+}
 async function checkAll({ log = console, orgId = null } = {}) {
   const rows = await query(`SELECT s.org_key, s.key, s.path, s.user_id, s.body, s.snap_xmin::text AS snap_xmin, s.computed_for, s.valid_until, s.deps,
                                     s.snap_xmin < COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = s.org_key), '0'::xid8) AS below_floor
@@ -364,4 +374,4 @@ async function housekeep(orgId) {
 }
 function addDaysUtc(n) { const d = new Date(Date.now() + n * 86400000); return d.toISOString().slice(0, 10); }
 
-module.exports = { configure, cached, storedNow, installTriggers, refreshOrg, scheduleRefresh, checkAll, housekeep, computeFresh, changedSince, stats, FRESH, UNWATCHED };
+module.exports = { configure, cached, storedNow, installTriggers, refreshOrg, scheduleRefresh, checkAll, housekeep, computeFresh, changedSince, tablesChangedSince, stats, FRESH, UNWATCHED };

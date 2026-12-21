@@ -145,6 +145,10 @@ async function initSchema() {
   // LIST-5: the Donors list's index, built in the background; boot never waits for it.
   require("./list5Indexes").ensureList5Indexes(pool)
     .catch(err => console.error("[list5-indexes] not built (server continues):", err.message));
+  // SPEED-6: the orgs on file before the gift-summary triggers are added up, in batches; boot never waits for it, and
+  // until an org is done every read of it asks the gifts (server/money/giftSummary.js).
+  require("../money/giftSummary").backfill()
+    .catch(err => console.error("[gift-summary] backfill not finished (server continues; reads ask the gifts):", err.message));
   // SCALE-4: a gift's day (LEFT(date, 10)) indexed for retention's windows; boot never waits for it.
   require("./scale4Indexes").ensureScale4Indexes(pool)
     .catch(err => console.error("[scale4-indexes] not built (server continues):", err.message));

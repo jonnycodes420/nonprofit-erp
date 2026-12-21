@@ -121,3 +121,23 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
     </div>
   );
 }
+
+// The Add tab. A Classic or block page adds blocks (`blocks`, the editor's own
+// list); a look draws its own sections, so Add brings back a section she hid.
+// (Moved out of PortalEditor.jsx by FIX-69, for its size.)
+export function PageAddPane({ look, tree, blocks, onShow }) {
+  if (!look) return <div data-testid="page-add" style={{ padding: "4px 2px" }}>{blocks}</div>;
+  const hidden = (tree || []).filter(x => x.hidden);
+  return (
+    <div data-testid="page-add" style={{ padding: "12px 14px" }}>
+      <div style={paneNote}>This look draws its own sections. A section you hid comes back from here; to add blocks of your own, wear Classic under Look.</div>
+      {hidden.map(x => (
+        <button key={x.id} type="button" data-testid={"page-add-" + x.id} onClick={() => onShow(x.id)}
+          style={{ display: "block", width: "100%", textAlign: "left", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "8px 12px", marginTop: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: T.ink }}>
+          + {x.name}
+        </button>
+      ))}
+      {!hidden.length && <div style={{ ...paneNote, marginTop: 8 }}>Every section is on the page.</div>}
+    </div>
+  );
+}

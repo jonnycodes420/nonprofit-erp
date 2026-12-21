@@ -69,6 +69,14 @@ const GIFT_FUND_ROWS = (g) => `LATERAL (
      WHERE NOT EXISTS (SELECT 1 FROM gift_fund_lines l2 WHERE l2.gift_id = ${g}.id AND l2.org_id = ${g}.org_id)
   )`;
 
+// SPEED-6: the same rows as GIFT_FUND_ROWS, as a plain LEFT JOIN, for a query that reads every gift in a period (Gifts
+// by fund): a gift with lines is one row per line, any other gift is itself. LATERAL made Postgres visit the lines twice
+// for each gift; joined, it reads them once (30,000 gifts: 290 ms -> 100 ms). Use the alias `fl` and read FUND_OF and
+// AMOUNT_OF in place of gf.fund_id and gf.amount.
+const FUND_LINE_JOIN = (g) => `LEFT JOIN gift_fund_lines fl ON fl.gift_id = ${g}.id AND fl.org_id = ${g}.org_id`;
+const FUND_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.fund_id ELSE fl.fund_id END)`;
+const AMOUNT_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.amount ELSE fl.amount END)`;
+
 // fin_transactions with a split gift's row cut by its lines. Same columns as
 // fin_transactions (`id` stays the row's own id, so a cut row is still that
 // row), `fund_id` and `amount` replaced. `$ORG` is the caller's org param.
@@ -127,4 +135,4 @@ async function giftCentsOnFunds(query, orgId, fundIds) {
   return Number(r && r.c) || 0;
 }
 
-module.exports = { giftCentsOnFunds, linesRefusal, normalLines, GIFT_FUND_ROWS, LINES_CENTS, LEDGER_FUND_ROWS, linesFor, MAX_LINES, cents, FUND_HIT, FUND_CENTS };
+module.exports = { FUND_LINE_JOIN, FUND_OF, AMOUNT_OF, giftCentsOnFunds, linesRefusal, normalLines, GIFT_FUND_ROWS, LINES_CENTS, LEDGER_FUND_ROWS, linesFor, MAX_LINES, cents, FUND_HIT, FUND_CENTS };
