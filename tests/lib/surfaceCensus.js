@@ -78,6 +78,7 @@ const READS_ALLOWED = {
   "components/admin/OrdersToSign.jsx": "Steward's own admin console (super admin): no org screen, it re-reads after its own writes",
   "components/admin/StartLinkPanel.jsx": "Steward's own admin console (super admin): no org screen, it re-reads after its own writes",
   "components/IdleGuard.jsx": "reads the session's idle limit once; it shows no org data",
+  "components/PreviewAs.jsx": "a type-ahead search: it reads again on every keystroke and keeps nothing, so no copy goes stale (FIX-69 moved it out of EmailEditor.jsx, which is on the baseline)",
   "components/page-layers/pageTest.js": "not a component: helpers for Send me a test, read at the press; the editor holds the answer through useLiveRead (PortalEditor editor.vol-thanks)",
 };
 function argsAt(text, at) {

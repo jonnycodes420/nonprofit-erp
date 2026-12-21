@@ -40,6 +40,7 @@ import { T } from "./shared";
 import { apiFetch } from "../api";
 import { readPicture, pictureSrc, focusOf } from "./Picture";
 import { uploadPicture, PHOTO_ACCEPT } from "./PhotoField";
+import { PaneTabs } from "./email-builder/controls";   // FIX-69: the one left-pane tab row both editors wear
 
 export const NARROW_AT = 900;
 let stockSeq = 0;   // which of Steward's photos a new photo block takes next
@@ -349,6 +350,34 @@ const bPrimary = disabled => ({ background: T.green, color: T.white, border: "1.
   cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.5 : 1 });
 export const builderQuiet = bQuiet;
 
+// ── FIX-69 item 1 · WHAT EVERY BUILDER EDITOR HAS, OWNED BY THE SHELL ─────────
+// The email editor and the page editor are one shell with two kinds of document.
+// The left pane's tabs, Dark mode and Undo / Redo are drawn here, from props the
+// editor passes, so a fix to one editor's controls is a fix to both. Every
+// toggle reads the same state the preview is drawn from: the canvas carries
+// `data-device` and `data-dark` from the very props the buttons show (item 2).
+export const EDITOR_TABS = [{ id: "layers", label: "Layers" }, { id: "elements", label: "Add" }, { id: "fields", label: "Fields" }, { id: "styles", label: "Styles" }];
+// before: tabs a document adds in front (a volunteer page's Shifts).
+export function EditorTabs({ on, onPick, before = [], testid = "builder-left-tabs" }) {
+  return <PaneTabs testid={testid} on={on} onPick={onPick} tabs={[...before, ...EDITOR_TABS]} />;
+}
+// Undo and Redo, as a curved arrow (a glyph draws differently on every machine).
+const Arrow = ({ redo }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ transform: redo ? "scaleX(-1)" : "none" }}>
+    <path d="M5.5 3.5 2.5 6.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M3 6.5h6.5a4 4 0 0 1 0 8H7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+function UndoRedo({ undo }) {
+  const btn = on => ({ ...bQuiet(false), padding: "5px 9px", lineHeight: 0, opacity: on ? 1 : 0.45, cursor: on ? "pointer" : "not-allowed" });
+  return (
+    <div role="group" aria-label="Undo and redo" style={{ display: "inline-flex", gap: 4 }}>
+      <button type="button" data-testid="editor-undo" aria-label="Undo" title="Undo (Cmd or Ctrl + Z)" disabled={!undo.canUndo} onClick={undo.onUndo} style={btn(undo.canUndo)}><Arrow /></button>
+      <button type="button" data-testid="editor-redo" aria-label="Redo" title="Redo (Shift + Cmd or Ctrl + Z)" disabled={!undo.canRedo} onClick={undo.onRedo} style={btn(undo.canRedo)}><Arrow redo /></button>
+    </div>
+  );
+}
+
 // leftTabs / rightTabs are not the shell's: each pane is whatever the editor
 // passes. `tools` sit after Desktop / Phone (Preview as, Undo, Redo); `crumb`
 // is the path line; `onCanvasClick` hears a click on the cream around the thing.
@@ -382,8 +411,10 @@ function MoreMenu({ items, look = bQuiet }) {
 function BuilderLayout({
   testid = "steward-editor", kind, back, name, badge, devices = ["desktop", "phone"], device, onDevice,
   toggles = [], tools = null, status, actions = [], primary, notice, crumb, left, leftTitle = "Elements", right, rightTitle = "Settings",
-  children, onCanvasClick, sheet: sheetAsk,
+  children, onCanvasClick, sheet: sheetAsk, dark = null, undo = null,
 }) {
+  // FIX-69: Dark mode is the shell's toggle, drawn from the one `dark` the preview reads.
+  const allToggles = dark ? [...toggles, { id: "dark", label: "Dark mode", on: !!dark.on, onClick: dark.onToggle }] : toggles;
   const narrow = useNarrow();
   const [sheet, setSheet] = useState(null);
   // CAMPAIGN-2: the shell, and the fixed box around it, never scroll (only the panes and the email do).
@@ -404,7 +435,7 @@ function BuilderLayout({
           {d === "phone" ? "Phone" : d === "desktop" ? "Desktop" : d}
         </button>
       ))}
-      {toggles.map(t => (
+      {allToggles.map(t => (
         <button key={t.id} type="button" data-testid={"editor-toggle-" + t.id} aria-pressed={!!t.on} onClick={t.onClick}
           style={{ border: 0, borderLeft: "1px solid " + T.bg3, background: t.on ? T.ink : T.white, color: t.on ? T.white : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
       ))}
@@ -438,6 +469,7 @@ function BuilderLayout({
         {!crumb && <span data-testid="editor-status" style={{ fontSize: 12, color: BL.dim, whiteSpace: "nowrap" }}>{status}</span>}
         {!narrow && seg}
         {!narrow && tools}
+        {!narrow && undo && <UndoRedo undo={undo} />}
         {!narrow && quietActions}
         {!narrow && moreEl}
         {primaryEl}
@@ -445,8 +477,9 @@ function BuilderLayout({
           <div style={{ display: "flex", gap: 6, width: "100%", flexWrap: "wrap", alignItems: "center" }}>
             {left && <button type="button" data-testid="editor-open-settings" onClick={() => setSheet("left")} style={bQuiet(sheet === "left")}>{leftTitle}</button>}
             {right && <button type="button" data-testid="editor-open-status" onClick={() => setSheet("right")} style={bQuiet(sheet === "right")}>{rightTitle}</button>}
-            {toggles.length > 0 && seg}
+            {allToggles.length > 0 && seg}
             {tools}
+            {undo && <UndoRedo undo={undo} />}
             {quietActions}
             {moreEl}
           </div>
@@ -459,7 +492,7 @@ function BuilderLayout({
       </div>}
       <div data-shell-pin="" style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
         {left && !narrow && pane("left", left)}
-        <main data-testid="editor-canvas" data-shell-pin="" onClick={e => { if (onCanvasClick && e.target === e.currentTarget) onCanvasClick(); }}
+        <main data-testid="editor-canvas" data-shell-pin="" data-device={device} data-dark={dark && dark.on ? "1" : "0"} onClick={e => { if (onCanvasClick && e.target === e.currentTarget) onCanvasClick(); }}
           style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden", background: BL.canvas }}>{children}</main>
         {right && !narrow && pane("right", right)}
       </div>
