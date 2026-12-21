@@ -981,7 +981,7 @@ function EmailToolPanel({ onNavigate }) {
           </div>
           {onNavigate && (
             <button onClick={() => onNavigate("settings", { section: "connections" })}
-              style={{ marginTop: 14, background: T.green, color: "#fff", border: "none", borderRadius: 8,
+              style={{ marginTop: 14, background: T.green, color: T.onFill, border: "none", borderRadius: 8,
                        padding: "9px 16px", fontWeight: 600, cursor: "pointer" }}>
               Open Connections
             </button>
@@ -990,7 +990,7 @@ function EmailToolPanel({ onNavigate }) {
       )}
 
       {!!rows.length && (
-        <div style={{ border: `1px solid ${T.bg3}`, borderRadius: 10, overflowX: "auto", background: "#fff" }}>
+        <div style={{ border: `1px solid ${T.bg3}`, borderRadius: 10, overflowX: "auto", background: T.white }}>
           <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr style={{ background: T.bg, textAlign: "left" }}>

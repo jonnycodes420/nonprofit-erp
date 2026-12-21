@@ -123,12 +123,12 @@ function MovementSummary({ movement, listSentence }) {
                      borderRadius: 99, width: 13, height: 13, display: "inline-flex", alignItems: "center",
                      justifyContent: "center", cursor: "help", verticalAlign: "middle" }}>?</span>}
         </div>
-        {row("New", w.new, "+", T.greenDk)}
-        {row("Upgraded", w.upgraded, "+", T.greenDk)}
-        {row("Resumed", w.resumed, "+", T.greenDk)}
+        {row("New", w.new, "+", T.greenText)}
+        {row("Upgraded", w.upgraded, "+", T.greenText)}
+        {row("Resumed", w.resumed, "+", T.greenText)}
         {row("Downgraded", w.downgraded, "−", T.ink2)}
         {row("Paused", w.paused, "−", T.ink2)}
-        {row("Lost to card failure", w.involuntaryChurn, "−", T.terracotta)}
+        {row("Lost to card failure", w.involuntaryChurn, "−", T.terraText)}
         {row("Canceled by donor", w.voluntaryChurn, "−", T.ink2)}
         <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${T.bg3}`, marginTop: 6, paddingTop: 6 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, color: T.ink }}>Net</span>
@@ -199,7 +199,7 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
                 title={disabled ? "Reactivate your subscription to make changes." : undefined}
                 onClick={() => { setOpen(false); onAction(it.key, sub); }}
                 style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderRadius: 7, padding: "8px 10px", fontSize: 12.5, fontWeight: 600, color: disabled ? T.ink3 : it.danger ? T.terraText : T.ink2, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1 }}
-                onMouseEnter={e => { if (!disabled) e.currentTarget.style.background = it.danger ? T.terra100 : T.green100; }}
+                onMouseEnter={e => { if (!disabled) e.currentTarget.style.background = it.danger ? T.terra100 : T.bg; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}>
                 {it.label}
               </button>
@@ -524,7 +524,7 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
         {!isReadOnly && !providerDunning && sendable.length > 0 && (
           <button onClick={send} disabled={busy || sendTargets.length === 0}
             title={sendTargets.length === 0 ? "Select sustainers below (those with an email on file)" : undefined}
-            style={{ background: sendTargets.length ? T.gold500 : T.bg2, border: "none", borderRadius: 9, padding: "9px 16px", color: sendTargets.length ? T.ink : T.ink3, fontSize: 12.5, fontWeight: 700, cursor: sendTargets.length && !busy ? "pointer" : "not-allowed" }}>
+            style={{ background: sendTargets.length ? T.gold500 : T.bg2, border: "none", borderRadius: 9, padding: "9px 16px", color: sendTargets.length ? T.onBrass : T.ink3, fontSize: 12.5, fontWeight: 700, cursor: sendTargets.length && !busy ? "pointer" : "not-allowed" }}>
             {busy ? "Sending…" : `Send reconnect ${plural(sendTargets.length, "link")}${sendTargets.length ? ` (${sendTargets.length})` : ""}`}
           </button>
         )}

@@ -39,18 +39,18 @@ const HOUR_PX = 48, DAY_START = 7, DAY_END = 21, SNAP = 15;
 const VIEWS = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["agenda", "Agenda"]];
 // The tints: the four colours and their shades, one per type.
 const TYPE_META = {
-  meeting: { label: "Meetings", bg: "rgba(13,92,58,0.14)", bar: T.greenDk, ink: T.ink },
-  step:    { label: "Next steps and tasks", bg: "rgba(201,168,76,0.22)", bar: T.gold, ink: T.ink },
-  deadline:{ label: "Grant deadlines", bg: "rgba(13,92,58,0.06)", bar: T.greenDk, ink: T.ink, outline: true },
-  shift:   { label: "Volunteer shifts", bg: "rgba(15,26,18,0.10)", bar: T.ink, ink: T.ink },
-  event:   { label: "Events", bg: T.greenDk, bar: T.greenDk, ink: T.white },
+  meeting: { label: "Meetings", bg: T.wash, bar: T.greenDk, ink: T.ink },
+  step:    { label: "Next steps and tasks", bg: T.gold100, bar: T.gold, ink: T.ink },
+  deadline:{ label: "Grant deadlines", bg: T.wash, bar: T.greenDk, ink: T.ink, outline: true },
+  shift:   { label: "Volunteer shifts", bg: T.bg2, bar: T.ink, ink: T.ink },
+  event:   { label: "Events", bg: T.greenDk, bar: T.greenDk, ink: T.onFill },
   journey: { label: "Journey steps", bg: T.white, bar: T.gold, ink: T.ink, outline: true },
   send:    { label: "Campaign sends", bg: T.white, bar: T.ink, ink: T.ink, outline: true },
-  pledge:  { label: "Pledge installments", bg: "rgba(201,168,76,0.12)", bar: T.gold, ink: T.ink },
-  membership:{ label: "Memberships ending", bg: "rgba(201,168,76,0.12)", bar: T.greenDk, ink: T.ink },
-  auction: { label: "Auctions closing", bg: "rgba(15,26,18,0.10)", bar: T.gold, ink: T.ink },
+  pledge:  { label: "Pledge installments", bg: T.gold100, bar: T.gold, ink: T.ink },
+  membership:{ label: "Memberships ending", bg: T.gold100, bar: T.greenDk, ink: T.ink },
+  auction: { label: "Auctions closing", bg: T.bg2, bar: T.gold, ink: T.ink },
   campaign:{ label: "Campaign and page end dates", bg: T.white, bar: T.greenDk, ink: T.ink, outline: true },
-  recurring:{ label: "Monthly gifts", bg: "rgba(13,92,58,0.06)", bar: T.gold, ink: T.ink, outline: true },
+  recurring:{ label: "Monthly gifts", bg: T.wash, bar: T.gold, ink: T.ink, outline: true },
   birthday:{ label: "Birthdays", bg: T.bg, bar: T.bg3, ink: T.ink },
 };
 const TYPE_ORDER = ["meeting", "step", "deadline", "shift", "event", "journey", "send", "pledge", "membership", "auction", "campaign", "recurring", "birthday"];
@@ -350,7 +350,7 @@ function TimeGrid({ days, items, today, isReadOnly, onOpen, onAdd, onMove }) {
       <div ref={gridRef} style={{ position: "relative", display: "grid", gridTemplateColumns: `52px repeat(${days.length}, minmax(0,1fr))`, maxHeight: 620, overflowY: "auto" }}>
         <div>{hours.map(h => <div key={h} style={{ height: HOUR_PX, fontSize: 10.5, color: T.ink3, textAlign: "right", paddingRight: 6, boxSizing: "border-box" }}>{t12(`${h}:00`)}</div>)}</div>
         {days.map((d, di) => (
-          <div key={d} data-testid="cal-col" data-day={d} style={{ position: "relative", borderLeft: "1px solid " + T.hair, background: d === today ? "rgba(13,92,58,0.03)" : T.white }}>
+          <div key={d} data-testid="cal-col" data-day={d} style={{ position: "relative", borderLeft: "1px solid " + T.hair, background: d === today ? T.wash : T.white }}>
             {hours.map(h => <div key={h} data-testid="cal-slot" onClick={() => onAdd(d, `${pad(h)}:00`)} style={{ height: HOUR_PX, borderTop: "1px solid " + T.hair, boxSizing: "border-box", cursor: "pointer" }} />)}
             {d === today && nowMins >= DAY_START * 60 && nowMins <= DAY_END * 60 && (
               <div data-testid="cal-now" aria-hidden style={{ position: "absolute", left: 0, right: 0, top: ((nowMins - DAY_START * 60) / 60) * HOUR_PX, borderTop: `2px solid ${T.greenLine}`, zIndex: 3 }} />)}

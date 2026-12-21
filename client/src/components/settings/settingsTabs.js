@@ -69,6 +69,8 @@ export const SETTINGS_TABS=[
   {id:"data",label:"Your Data"},
   // FIX-57 — how each person signs what is drafted for them.
   {id:"profile",label:"My profile"},
+  // APPEAR-1 — how Steward looks for this person: Light, Dark or Match my computer.
+  {id:"appearance",label:"Appearance"},
   {id:"account",label:"Account"},
   // HONEST-2 item 3 — the plan, its price, the next charge, the card and the invoices. Every
   // "Choose a plan" or "Upgrade" in the app lands here, never on the public pricing page.

@@ -108,7 +108,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
 
         <div style={lbl}>EIN</div>
         <input id="receipt-ein" value={form.ein} onChange={e=>setForm(f=>({...f,ein:e.target.value}))} placeholder="XX-XXXXXXX" style={inp} disabled={!isAdmin||isReadOnly}/>
-        {isPlaceholderEin(form.ein)&&<div data-testid="ein-placeholder-warning" style={{fontSize:12.5,color:T.ink,background:"#F0EDE6",borderLeft:"3px solid #C9A84C",padding:"6px 10px",margin:"-4px 0 10px",lineHeight:1.5}}>{PLACEHOLDER_EIN_WARNING}</div>}
+        {isPlaceholderEin(form.ein)&&<div data-testid="ein-placeholder-warning" style={{fontSize:12.5,color:T.ink,background:T.bg,borderLeft:"3px solid " + T.gold,padding:"6px 10px",margin:"-4px 0 10px",lineHeight:1.5}}>{PLACEHOLDER_EIN_WARNING}</div>}
 
         <div style={lbl}>Receipt address</div>
         <textarea id="receipt-receiptAddress" value={form.receiptAddress} onChange={e=>setForm(f=>({...f,receiptAddress:e.target.value}))} placeholder={"123 Main St\nAnytown, ST 00000"} rows={2} style={{...inp,resize:"vertical"}} disabled={!isAdmin||isReadOnly}/>

@@ -32,7 +32,7 @@ export function GroupUndoBar({ onChanged, styles }) {
     catch (e) { setLast({ ...done, sentence: `${done.sentence} ${e.message || "Undo didn't work."}` }); }
     setBusy(false);
   };
-  return <div role="status" data-testid="review-group-done" style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "4px solid " + T.greenLine, borderRadius: 10, padding: "10px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>
+  return <div role="status" data-testid="review-group-done" style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "4px solid " + T.mark, borderRadius: 10, padding: "10px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>
     {done.sentence} {done.undo && <button type="button" style={styles.LNK} disabled={busy} onClick={undo}>Undo</button>}
     {" "}<button type="button" style={{ ...styles.LNK, color: T.ink3 }} onClick={() => setLast(null)}>Close</button>
   </div>;

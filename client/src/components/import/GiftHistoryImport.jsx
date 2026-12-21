@@ -567,7 +567,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
             style={{...inp,resize:"vertical",lineHeight:1.5,marginBottom:12}}/>
           {err&&<div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
           <button onClick={doPaste} disabled={!csvText.trim()}
-            style={{background:csvText.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"11px 20px",color:csvText.trim()?T.ink:T.ink3,fontSize:14,fontWeight:700,cursor:csvText.trim()?"pointer":"not-allowed",opacity:csvText.trim()?1:0.5}}>
+            style={{background:csvText.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"11px 20px",color:csvText.trim()?T.onBrass:T.ink3,fontSize:14,fontWeight:700,cursor:csvText.trim()?"pointer":"not-allowed",opacity:csvText.trim()?1:0.5}}>
             Parse →
           </button>
         </>)}
@@ -734,7 +734,7 @@ export function GiftHistoryImport({ donors: donorsProp, onClose, onImported, org
               {stats.unmatched>0&&<> · <span style={{color:T.ink}}>{stats.unmatched} for {wouldCreate.donors.length} {wouldCreate.donors.length===1?"person":"people"} not on file yet</span></>}
             </div>
             <div style={{display:"flex",gap:16,flexWrap:"wrap"}}>
-              {[[stats.high,T.greenMid,"matched by email"],[stats.medium,T.green500,"matched by name"],[stats.low,T.gold600,"needs your confirmation"],[stats.unmatched,T.ink,"not on file yet"]].filter(([n])=>n>0).map(([n,color,label])=>(
+              {[[stats.high,T.greenText,"matched by email"],[stats.medium,T.greenText,"matched by name"],[stats.low,T.brassText,"needs your confirmation"],[stats.unmatched,T.ink,"not on file yet"]].filter(([n])=>n>0).map(([n,color,label])=>(
                 <span key={label} style={{fontSize:12}}><span style={{color,fontWeight:700}}>{n}</span> <span style={{color:T.ink3}}>{label}</span></span>
               ))}
             </div>

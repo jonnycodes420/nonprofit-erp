@@ -111,7 +111,7 @@ export function WhatChanged({ isReadOnly, onNavigate, wide, only = null }) {
       </div>}
 
       {!only && whatWorked && whatWorked.sentence && (
-        <section style={{ ...CARD, borderLeft: "3px solid " + T.greenLine }} data-testid="what-worked">
+        <section style={{ ...CARD, borderLeft: "3px solid " + T.mark }} data-testid="what-worked">
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>What worked</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline", marginTop: 6 }}>
             <div style={{ fontFamily: SERIF, fontSize: wide ? 20 : 18, color: T.ink, flex: "1 1 280px" }}>{whatWorked.sentence}</div>

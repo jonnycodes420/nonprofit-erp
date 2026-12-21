@@ -363,7 +363,7 @@ export default function SendingPanel({ x, results }) {
                           {/* Stats */}
                           {c.status === "sent" && sentCt > 0 && (
                             <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
-                              {[["Sent", sentCt, T.ink], ["Opened", openCt, T.greenMid], ["Open rate", openRate + "%", openRate >= 25 ? T.greenMid : T.gold600], ["Unsubscribed", sr ? sr.unsubscribed : 0, T.ink], ["Failed", sr ? sr.failed : recs.filter(r => r.failure_reason).length, T.ink]].map(([lbl, val, col]) => (
+                              {[["Sent", sentCt, T.ink], ["Opened", openCt, T.greenText], ["Open rate", openRate + "%", openRate >= 25 ? T.greenText : T.brassText], ["Unsubscribed", sr ? sr.unsubscribed : 0, T.ink], ["Failed", sr ? sr.failed : recs.filter(r => r.failure_reason).length, T.ink]].map(([lbl, val, col]) => (
                                 <div key={lbl} style={{ background: T.bg2, borderRadius: 8, padding: "10px 14px", flex: 1 }}>
                                   <div style={{ fontSize: 10, color: T.ink3 }}>{lbl}</div>
                                   <div style={{ fontSize: 20, fontWeight: 800, color: col, marginTop: 2 }}>{val}</div>

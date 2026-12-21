@@ -102,7 +102,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
       <div role="tablist" style={{ display: "flex", gap: 20, borderBottom: "1px solid " + T.hair, overflowX: "auto" }}>
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} data-testid={"panel-tab-" + k} data-count={counts[k] ?? ""} onClick={() => pick(k)}
-            style={{ font: "600 14px inherit", fontFamily: "inherit", background: "none", border: "none", borderBottom: "2px solid " + (tab === k ? T.greenLine : "transparent"), color: tab === k ? T.ink : T.ink2, padding: "14px 2px", cursor: "pointer", minHeight: 44, whiteSpace: "nowrap" }}>
+            style={{ font: "600 14px inherit", fontFamily: "inherit", background: "none", border: "none", borderBottom: "2px solid " + (tab === k ? T.mark : "transparent"), color: tab === k ? T.ink : T.ink2, padding: "14px 2px", cursor: "pointer", minHeight: 44, whiteSpace: "nowrap" }}>
             {label}{counts[k] != null ? ` · ${Number(counts[k]).toLocaleString("en-US")}${COUNT_NOUN[k] ? " " + COUNT_NOUN[k](Number(counts[k])) : ""}` : ""}</button>
         ))}
       </div>

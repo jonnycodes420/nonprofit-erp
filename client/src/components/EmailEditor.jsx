@@ -26,6 +26,7 @@ import { T, Spin } from "./shared";
 import { offerUndo } from "./EditHistory";
 import { askConfirm } from "./ConfirmDialog";
 import { errorMessage } from "../lib/domainError";
+import { useLook } from "../theme/theme";   // APPEAR-1
 import StewardEditor, { useNarrow, railQuietBtn, railNote, useShellTop, shellStyle } from "./StewardEditor";
 import PreviewAs from "./PreviewAs";   // FIX-69: one Preview as, worn by the email and the page editor
 import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: one rule for who a preview is drawn for
@@ -118,7 +119,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
   const [usage, setUsage] = useState(null);
   const [publishing, setPublishing] = useState(false);
   const [device, setDevice] = useState(narrow ? "phone" : "desktop");
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(useLook().darkEmailPreview);   // APPEAR-1: Settings › Appearance says how a preview opens
   // SWEEP-3: undefined is one of her donors (the server picks the newest
   // giver); null is "Preview as yourself", sent as "me".
   const [as, setAs] = useState(undefined);

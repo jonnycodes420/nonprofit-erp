@@ -1027,7 +1027,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
             return[
               <div key={d.id} {...interactive(()=>onSelectDonor(d),{row:true,href:donorHref(d.id),role:"link"})} className="dir-donor-row click-row-focus"
                 style={{display:"grid",gridTemplateColumns:colGrid,minWidth:gridMin,gap:0,padding:compact?"4px 0":"11px 0",background:rowBg,borderBottom:isLast?"none":"1px solid "+T.bg3,cursor:"pointer",alignItems:"stretch",transition:"background 0.1s, padding 0.12s"}}
-                onMouseEnter={e=>e.currentTarget.style.background=checked?T.green100:T.bg}
+                onMouseEnter={e=>e.currentTarget.style.background=checked?T.wash:T.bg}
                 onMouseLeave={e=>e.currentTarget.style.background=rowBg}>
                 <div onClick={e=>toggleOne(d.id,e)} style={{display:"flex",alignItems:"center",justifyContent:"center",padding:"4px",...pinned(0)}}>
                   <input type="checkbox" checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}}

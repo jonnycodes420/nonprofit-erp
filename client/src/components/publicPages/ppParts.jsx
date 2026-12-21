@@ -45,7 +45,7 @@ export function Segments({ items, value, onChange, label, testid }) {
         const on = it.key === value;
         return (
           <button key={it.key} type="button" role="tab" aria-selected={on} data-seg={it.key} onClick={() => onChange(it.key)}
-            style={{ background: on ? T.bg2 : "transparent", border: "none", borderBottom: "3px solid " + (on ? T.greenLine : "transparent"),
+            style={{ background: on ? T.bg2 : "transparent", border: "none", borderBottom: "3px solid " + (on ? T.mark : "transparent"),
               padding: "9px 14px", fontSize: 14, fontWeight: on ? 700 : 600, color: T.ink, cursor: "pointer", fontFamily: "inherit", minHeight: 40 }}>
             {it.label}{it.count != null && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 700, color: T.ink3 }}>{it.count}</span>}
           </button>

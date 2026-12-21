@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { T } from "../shared";
 
-const INK60 = "rgba(15,26,18,0.6)";
+const INK60 = T.ink3;
 
 // Note, Email and Task: an outline button with an icon; the word shows when
 // the header has room for it (a container query in shared.jsx hides it below).

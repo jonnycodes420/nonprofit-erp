@@ -227,7 +227,7 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
               <div key={inst.donorId} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:12.5,color:T.ink2,padding:"3px 0"}}>
                 <DonorLink id={inst.donorId} onOpen={()=>onNavigate("donors",{selectDonorId:inst.donorId})} data-testid="institution-link"
                   style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:T.brassText,fontWeight:600,textDecoration:"underline",
-                    textDecorationColor:"rgba(138,109,31,0.4)",textUnderlineOffset:3,background:"none",border:"none",padding:0,font:"inherit",cursor:"pointer",textAlign:"left"}}>{inst.name}</DonorLink>
+                    textDecorationColor:alpha(T.brassText, "66"),textUnderlineOffset:3,background:"none",border:"none",padding:0,font:"inherit",cursor:"pointer",textAlign:"left"}}>{inst.name}</DonorLink>
                 <span style={{flexShrink:0,fontVariantNumeric:"tabular-nums",color:T.ink3}}>
                   {/* FIX-1 — the server's word (a grant only from a foundation or DAF) and the date as it reads */}
                   {fmtFull(inst.totalGiving)}{inst.lastGiftLabel?` · ${inst.lastWord||"last gift"} ${inst.lastGiftLabel}`:""}

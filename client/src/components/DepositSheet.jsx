@@ -34,8 +34,8 @@ import { amountsOk } from "../lib/amountInput";
 
 const STATE_META = {
   placed:           { label: "Placed",     colour: T.ink,      note: "" },
-  placed_new_donor: { label: "New donor",  colour: T.greenDk,  note: "Nobody on file answers to this name. Steward will add them." },
-  needs_you:        { label: "Needs you",  colour: T.gold600, note: "" },
+  placed_new_donor: { label: "New donor",  colour: T.greenText,  note: "Nobody on file answers to this name. Steward will add them." },
+  needs_you:        { label: "Needs you",  colour: T.brassText, note: "" },
   not_a_gift:       { label: "Not a gift", colour: T.ink3,     note: "Recorded on the record as a payment, out of every giving total." },
   on_file:          { label: "On file",    colour: T.ink3,     note: "Left out: Steward already holds this gift. It still counts toward the slip total." },   // SAFE-4 item 4
 };

@@ -15,13 +15,11 @@ import { lazy, Suspense, useState } from "react";
 import { apiFetch } from "../../api";
 import { retryImport } from "../../lib/lazyRetry";
 import { setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
-import { T } from "../shared";
+import { T, alpha } from "../shared";
 
 const MediaPicker = lazy(() => retryImport(() => import("../MediaPicker")));
 const FONT = "var(--font-serif)";
 const act = { background: "transparent", border: "none", padding: 0, color: T.inkInverse, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3, textShadow: "0 1px 2px rgba(15,26,18,0.45)" };
-const rgb = hex => [1, 3, 5].map(i => parseInt(String(hex).slice(i, i + 2), 16)).join(",");
-const GROUND = rgb(T.ground);
 let seen = null;   // the photo already drawn this visit: coming back to Home neither waits nor fades
 
 // The wallpaper, and the cards that sit on it. `.home-walled` is Home's dash-root.
@@ -33,7 +31,7 @@ export const WALL_CSS = `
 .home-walled>:not(.home-wall){position:relative;z-index:1;}
 .home-wall{position:absolute;top:0;left:0;right:0;height:max(720px,100vh);z-index:0;overflow:hidden;background:${T.ground};pointer-events:none;}
 .home-wall img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;}
-.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,26,18,0.64) 0%,rgba(15,26,18,0.6) 27%,rgba(15,26,18,0.3) 36%,rgba(15,26,18,0.06) 42%,rgba(15,26,18,0) 47%),linear-gradient(180deg,rgba(${GROUND},0) 46%,rgba(${GROUND},0.55) 57%,rgba(${GROUND},0.9) 65%,rgb(${GROUND}) 71%);}
+.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,26,18,0.64) 0%,rgba(15,26,18,0.6) 27%,rgba(15,26,18,0.3) 36%,rgba(15,26,18,0.06) 42%,rgba(15,26,18,0) 47%),linear-gradient(180deg,${alpha(T.ground, "00")} 46%,${alpha(T.ground, "8c")} 57%,${alpha(T.ground, "e6")} 65%,${T.ground} 71%);}
 .home-wall img[data-lift]{top:-26%;height:126%;}   /* a landscape: its sky is the top half, so the land rises into the gap between the greeting and the cards */
 .home-greet{width:100%;max-width:1152px;margin:0 auto;box-sizing:border-box;padding:56px 0 min(124px,14vh);position:relative;}
 .home-greet h1{font-family:${FONT};font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-0.015em;margin:0;color:${T.inkInverse};text-shadow:0 1px 12px rgba(15,26,18,0.35);overflow-wrap:anywhere;text-wrap:balance;}

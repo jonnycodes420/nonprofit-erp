@@ -51,7 +51,7 @@ const MAY_POST_EXACT = new Set([
   "/donors/list-layout",   // her own columns on People, kept per person like the nav layout
 ]);
 const MAY_POST_PATTERNS = [
-  /^\/me\/(password|profile|notification-prefs|home-layout|nav-layout|mfa(\/[a-z-]+)?|sessions\/[^/]+\/sign-out|sessions\/sign-out-others)$/,
+  /^\/me\/(password|profile|notification-prefs|home-layout|nav-layout|appearance|mfa(\/[a-z-]+)?|sessions\/[^/]+\/sign-out|sessions\/sign-out-others)$/,
   /^\/atlas\/[^/]+\/answer$/,   // her answer to Atlas's question; the steps it runs are read-only for a viewer
 ];
 

@@ -45,7 +45,7 @@ const RAIL_CSS = `
 const HERO_CSS = `
 .ask-hero-box { display: flex; gap: 10px; align-items: center; background: ${T.white}; border: 1px solid ${T.bg3}; border-radius: 999px;
   padding: 6px 6px 6px 20px; box-shadow: 0 1px 2px rgba(15,26,18,0.05); }
-.ask-hero-box:focus-within { border-color: ${T.greenLine}; box-shadow: 0 0 0 3px rgba(13,92,58,0.12); }
+.ask-hero-box:focus-within { border-color: ${T.greenLine}; box-shadow: 0 0 0 3px rgba(201,168,76,0.28); }
 .ask-doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ask-doors[data-count="1"] { grid-template-columns: 1fr; }
 .ask-tries { scrollbar-width: none; }

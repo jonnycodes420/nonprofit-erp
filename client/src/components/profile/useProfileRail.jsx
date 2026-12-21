@@ -33,7 +33,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                   Next (thank first, shared/numbers/nextMove.js); the rail's open step comes after it and says so. */}
               <h4 style={RAIL_LABEL} data-testid="dp-next-label">{afterMove&&afterMove.thank&&dpItems.length>0?(dpItems.every(thankStep)?"The thank-you":"After the thank-you"):"Next step"}</h4>
               {dpItems.length>0?(
-                <div data-testid="dp-open-items" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+(dpItems.some(x=>x.overdue)?T.gold500:T.greenLine),borderRadius:10,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
+                <div data-testid="dp-open-items" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+(dpItems.some(x=>x.overdue)?T.gold500:T.greenDk),borderRadius:10,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
                   {dpThread?.snoozedUntil&&<div style={{fontSize:11,color:T.ink3}}>Set aside until {displayDateShort(dpThread.snoozedUntil,new Date())}</div>}
                   {dpItems.map(it=>(
                     <div key={it.id} data-open-item={it.kind} style={{display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>

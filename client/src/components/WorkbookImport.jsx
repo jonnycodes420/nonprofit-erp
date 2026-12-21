@@ -29,7 +29,7 @@ import { countLabel } from "../../../shared/countWords.js";
 import ImportUndo from "./ImportUndo";
 
 const ROLE_LABEL = { donors: "Donors", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring", chrome: "Not data", decoy: "Superseded copy", empty: "Empty", unknown: "Unknown" };
-const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.green600 : r === "pledges" || r === "recurring" ? T.gold600 : T.ink3;
+const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.greenText : r === "pledges" || r === "recurring" ? T.brassText : T.ink3;
 const fmtN = n => Number(n || 0).toLocaleString();
 // Part 2.5 — a review list shows the NORMALISED id; the raw cell rides the tooltip.
 const normalisedId = v => { const s = String(v ?? "").trim().replace(/\.0+$/, "").replace(/^0+(?=[0-9])/, ""); return s || String(v ?? ""); };

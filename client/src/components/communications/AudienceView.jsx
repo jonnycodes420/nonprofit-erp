@@ -21,7 +21,7 @@ import { errorMessage } from "../../lib/domainError";
 import { useLiveRead } from "../../lib/liveRead";
 
 const SERIF = "var(--font-serif)";
-const BRASS_SOFT = "rgba(201,168,76,.18)", EM_SOFT = "rgba(13,92,58,.08)";
+const BRASS_SOFT = T.gold100, EM_SOFT = T.wash;
 const PART = { email: { word: "have an email", color: T.greenText }, mail: { word: "mail only", color: T.gold }, none: { word: "no way to reach", color: T.bg3 } };
 const PILL = { lap: { background: BRASS_SOFT, color: T.brassText }, cur: { background: EM_SOFT, color: T.greenText }, new: { background: T.bg, color: T.ink }, none: { background: T.bg, color: T.ink3 } };
 const btn = { border: "1px solid " + T.bg3, background: T.white, borderRadius: 9, padding: "8px 14px", fontWeight: 600, fontSize: 13, color: T.ink, cursor: "pointer", fontFamily: "inherit" };

@@ -10,6 +10,7 @@
 // be read, and this screen says so in a sentence per colour.
 // No logo: the org's name as a wordmark in the display serif. No photos: a
 // new page starts with Steward's, marked so. Never a broken image or Steward's logo.
+import { LIGHT } from "../../theme/tokens";
 import { useState } from "react";
 import { T } from "../shared";
 import Uploader, { IMAGE_MAX_BYTES } from "../Uploader";
@@ -150,7 +151,7 @@ function Colours({ data, isAdmin, onSave }) {
               <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{s.label}</div>
               <div style={{ fontSize: 12, color: T.ink3, margin: "2px 0 6px", lineHeight: 1.4 }}>{s.says}</div>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input type="color" aria-label={`${s.label} color picker`} disabled={!isAdmin} value={HEX.test(v) ? v : T.white}
+                <input type="color" aria-label={`${s.label} color picker`} disabled={!isAdmin} value={HEX.test(v) ? v : LIGHT.white}
                   onChange={e => setDraft(d => ({ ...d, [s.key]: e.target.value.toUpperCase() }))}
                   style={{ width: 40, height: 36, padding: 0, border: "1px solid " + T.bg3, borderRadius: 8, background: T.white }}/>
                 <input style={{ ...inp, fontFamily: "ui-monospace, Menlo, monospace" }} value={v} disabled={!isAdmin} placeholder="The look's own" aria-label={s.label}

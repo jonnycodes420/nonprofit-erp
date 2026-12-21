@@ -341,7 +341,7 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
 
   return (
     <div ref={rootRef} style={style}>
-      <span style={{position:"absolute",left:11,top:"50%",transform:"translateY(-50%)",color:"rgba(240,237,230,0.55)",fontSize:13,pointerEvents:"none"}}>⌕</span>
+      <span style={{position:"absolute",left:11,top:"50%",transform:"translateY(-50%)",color:"rgba(240,237,230,0.62)",fontSize:13,pointerEvents:"none"}}>⌕</span>
       <input
         ref={inputRef}
         className="topbar-search"
@@ -361,11 +361,11 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
         {empty && <div data-testid="search-hint" style={{padding:"8px 14px 4px",fontSize:12.5,color:"rgba(240,237,230,0.7)"}}>Type a name, a gift, a note or a meeting.</div>}
         {!empty && !searching && failed && <div data-testid="search-failed" role="alert" style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)"}}>The search for “{failed}” did not finish, so nobody is ruled out.{" "}
           <button type="button" data-testid="search-again" onMouseDown={e=>e.preventDefault()} onClick={()=>setAgain(n=>n+1)} style={{background:"none",border:"none",padding:0,color:T.inkInverse,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>Try again</button></div>}
-        {!empty && !searching && !failed && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.55)"}}>No matches for “{q.trim()}”</div>}
+        {!empty && !searching && !failed && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.62)"}}>No matches for “{q.trim()}”</div>}
         {/* HONEST-16: somebody who can't be found may be in the Trash, so that is said */}
         {!empty && !searching && inTrash>0 && <RecordLink to={tabHref("settings",{section:"trash"})} data-testid="search-in-trash" style={{display:"block",padding:"8px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)",textDecoration:"underline"}}>{inTrash===1?"1 person in the Trash matches":`${inTrash} people in the Trash match`}. Open Trash</RecordLink>}
         {groups.map(gr=><div key={gr.name}>
-          <div className="eyebrow" style={{padding:"6px 14px 3px",color:"rgba(240,237,230,0.55)"}}>{gr.name}</div>
+          <div className="eyebrow" style={{padding:"6px 14px 3px",color:"rgba(240,237,230,0.62)"}}>{gr.name}</div>
           {gr.items.map(item=>{
             flatIdx++;
             const active = flatIdx===sel && (!empty || movedRef.current);
@@ -409,7 +409,7 @@ export function MobileSearch({ onNavigate }) {
       style={{width:36,height:36,borderRadius:10,background:"transparent",border:"1px solid "+T.green650,color:T.inkInverse,fontSize:17,lineHeight:1,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>⌕</button>
     {on && <div data-testid="mobile-search" role="search"
       onKeyDown={e=>{ if (e.key==="Escape") setOn(false); }}
-      style={{position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:300,background:T.inkFill,borderBottom:"1px solid "+T.bgElevated,padding:"calc(8px + env(safe-area-inset-top,0px)) 12px 8px",display:"flex",gap:8,alignItems:"flex-start",boxSizing:"border-box"}}>
+      style={{position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:300,background:T.shell,borderBottom:"1px solid "+T.bgElevated,padding:"calc(8px + env(safe-area-inset-top,0px)) 12px 8px",display:"flex",gap:8,alignItems:"flex-start",boxSizing:"border-box"}}>
       <GlobalSearch onNavigate={onNavigate} inputRef={inputRef} autoFocus onPicked={()=>setOn(false)}
         placeholder="Search people, gifts, notes"
         style={{position:"relative",flex:1,minWidth:0}}/>
@@ -486,13 +486,13 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
   useEffect(() => { if (viewer) quietly(() => import("../lib/viewOnlyGate.js")).then(m => m.installViewOnlyGate()).catch(() => {}); }, [viewer]);
   const orgLabel = (auth?.user?.isSuperAdmin || manyOrgs || orgsSeenCount() > 1) ? (auth?.org?.name || "") : "";
 
-  return <div className="app-topbar" style={{height:52,background:T.inkFill,borderBottom:"1px solid "+T.bgElevated,display:"flex",alignItems:"center",gap:14,padding:"0 20px 0 0",position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:250,boxSizing:"border-box"}}>
+  return <div className="app-topbar" style={{height:52,background:T.shell,borderBottom:"1px solid "+T.bgElevated,display:"flex",alignItems:"center",gap:14,padding:"0 20px 0 0",position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:250,boxSizing:"border-box"}}>
 
     {/* Wordmark — over the 240px sidebar rail zone (20px inset matches the
         old sidebar wordmark), links to Home */}
     <button data-testid="topbar-wordmark" onClick={()=>onNavigate("dashboard")} title="Steward: Home"
       style={{width:240,flexShrink:0,textAlign:"left",padding:"0 20px",background:"transparent",border:"none",cursor:"pointer",boxSizing:"border-box"}}>
-      <span style={{fontSize:21,fontWeight:400,color:T.inkInverse,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
+      <span style={{fontSize:21,fontWeight:400,color:T.wordmark,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
     </button>
 
     {/* Global search */}

@@ -17,7 +17,7 @@ import { shownTags } from "../../lib/internalLabels";
 import { useLiveRev } from "../../lib/liveRead";
 
 const BUILT_IN = { all: "All", mine: "Mine", no_owner: "No owner" };
-const tab = on => ({ background: "none", border: "none", borderBottom: "2px solid " + (on ? T.greenLine : "transparent"), padding: "8px 2px", marginRight: 14,
+const tab = on => ({ background: "none", border: "none", borderBottom: "2px solid " + (on ? T.mark : "transparent"), padding: "8px 2px", marginRight: 14,
   fontSize: 13.5, fontWeight: on ? 800 : 600, color: on ? T.ink : T.ink2, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
 const small = { background: "none", border: "1px solid " + T.bg3, borderRadius: 6, padding: "0 5px", fontSize: 11, color: T.ink3, cursor: "pointer", fontFamily: "inherit", lineHeight: 1.6 };
 const chipSel = on => ({ appearance: "none", WebkitAppearance: "none", background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink2,

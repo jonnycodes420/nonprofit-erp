@@ -39,7 +39,7 @@ export function AtlasSettings({ isReadOnly, isAdmin, onNavigate }) {
   const label = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 10 };
   return (
     <div data-testid="settings-atlas">
-      <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", borderLeft: "4px solid " + (paused ? "#C9A84C" : T.greenLine) }}>
+      <div style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", borderLeft: "4px solid " + (paused ? T.gold : T.greenDk) }}>
         <div style={{ flex: "1 1 260px" }}>
           <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 4 }}>{paused ? `${name} is paused.` : `${name} is on.`}</div>
           <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.55 }}>

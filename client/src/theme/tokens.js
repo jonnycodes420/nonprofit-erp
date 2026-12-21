@@ -12,7 +12,8 @@
 //   · text on a fill: onFill (on emerald, ink or brown) and onBrass (on brass). They never change.
 //   · fills: white (a card), bg/ground (the page), bg2 (raised), wash (selected, a quiet notice), inkFill (an
 //     ink block with light text), greenDk (THE action colour), gold500 (needs you), espresso (scheduled).
-//   · lines: bg3 (a border), hair (a quieter one), greenLine (the edge of something selected or active).
+//   · lines: bg3 (a border), hair (a quieter one), greenLine (the edge of a chosen card or radio),
+//     mark (the brass bar on a selected row, tab or layer, with markText on it).
 // No tint of emerald reaches a screen: selected is cream or espresso with brass.
 export const LIGHT = {
   // Backgrounds
@@ -27,6 +28,10 @@ export const LIGHT = {
   white:      "#ffffff",
   wash:       "#f0ede6",   // selected rows, quiet notices: cream, never mint
   hair:       "#e8e4db",
+  wordmark:   "#f0ede6",
+  mark:       "#c9a84c",   // the bar on a selected row, tab or layer
+  markText:   "#0f1a12",   // its words
+  skeleton:   "#e8e4db",
   inkFill:    "#0f1a12",
   greyFill:   "#5a554f",
   shell:      "#0f1a12",   // the rail and the top bar
@@ -92,6 +97,9 @@ export const DARK = {
   white:      "#211710",
   wash:       "#2b1e15",
   hair:       "#3e2a1e",
+  wordmark:   "#e8d49a",
+  markText:   "#e8d49a",
+  skeleton:   "#2b1e15",
   inkFill:    "#3e2a1e",
   shell:      "#0a0807",
   ink:        "#f0ede6",

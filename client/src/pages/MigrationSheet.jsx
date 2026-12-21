@@ -2,6 +2,7 @@
 // Her old system beside Steward, the difference, and every difference in named parts. Each number opens its rows. Then
 // the person an admin allows types a name and a title and signs; the PDF never changes after that. Nothing is added up
 // here: every figure is the server's (server/imports/migrations/model.js).
+import { T } from "../theme/tokens";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../api";
@@ -12,12 +13,12 @@ import { Figure } from "../components/Figure";
 import { signedPdf } from "../components/import/VerificationSheets";
 const OldReportsImport = lazy(() => import("../components/OldReportsImport"));
 
-const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
+const C = { ink: T.ink, inkFill: T.inkFill, white: T.white, onFill: T.onFill, onBrass: T.onBrass, cream: T.bg, emerald: T.greenDk, greenText: T.greenText, greenLine: T.greenLine, brass: T.gold, brassText: T.brassText, muted: T.ink3, line: T.bg3 };
 const SERIF = "var(--font-serif)";
 const card = { background: C.white, borderRadius: 12, padding: 20, marginTop: 14 };
-const main = { background: C.emerald, color: C.white, border: 0, borderRadius: 8, padding: "11px 16px", fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
+const main = { background: C.emerald, color: C.onFill, border: 0, borderRadius: 8, padding: "11px 16px", fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: "transparent", color: C.ink, border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 13px", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" };
-const link = { background: "none", border: 0, padding: 0, color: C.emerald, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
+const link = { background: "none", border: 0, padding: 0, color: C.greenText, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 const field = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 5, padding: "10px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit" };
 
 // FIX-65: a difference is In Steward minus your file, and says its sign: +$1.00 means Steward holds a dollar more.
@@ -42,7 +43,7 @@ function Section({ s, diffSentence }) {
                 <td style={{ ...td(0), fontWeight: s.key === "totals" ? 700 : 500 }}>{l.label}{l.note && <div style={{ fontSize: 12.5, fontWeight: 400, color: C.muted }}>{l.note}</div>}{l.wrong && <div data-testid="sheet-line-wrong" style={{ fontSize: 12.5, fontWeight: 600, borderLeft: `3px solid ${C.brass}`, paddingLeft: 8, marginTop: 4, maxWidth: 420 }}>{l.wrong}</div>}</td>
                 <td style={td(1)} data-part="old"><Num l={l} value={l.old} source={l.sources.old} label={`${l.label}, your old system`} /></td>
                 <td style={td(1)} data-part="steward"><Num l={l} value={l.steward} source={l.sources.steward} label={`${l.label}, Steward`} /></td>
-                <td style={{ ...td(1), fontWeight: 700 }} data-part="diff">{l.diff == null ? "" : l.diff === 0 ? <span style={{ color: C.emerald }}>✓ Same</span> : signedText(l.diff, l.kind)}</td>
+                <td style={{ ...td(1), fontWeight: 700 }} data-part="diff">{l.diff == null ? "" : l.diff === 0 ? <span style={{ color: C.greenText }}>✓ Same</span> : signedText(l.diff, l.kind)}</td>
               </tr>
               {[...l.reasons, ...(l.unexplained ? [{ key: "unexplained", label: "Not explained", value: l.unexplained }] : [])].map(r => (
                 <tr key={r.key} data-testid="sheet-reason" data-reason={r.key}>
@@ -79,7 +80,7 @@ export default function MigrationSheet() {
       {/* the windows this page opens sit outside this block, so the page's type is set on the body */}
       <style>{"body{font-family:var(--font-sans)}"}</style>
       <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px 64px" }}>
-        <a href="/app/settings?section=imports" style={{ color: C.emerald, fontSize: 13 }}>← Back to imports</a>
+        <a href="/app/settings?section=imports" style={{ color: C.greenText, fontSize: 13 }}>← Back to imports</a>
         {children}
       </div>
     </div>
@@ -135,7 +136,7 @@ export default function MigrationSheet() {
       {d.runs.map(r => (
         <div key={r.id} style={{ borderTop: `1px solid ${C.line}`, padding: "10px 0", fontSize: 13.5 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-            <span><strong>{r.fileName}</strong>, imported {displayOrgDate(r.on)} by {r.by}. <a href={`/imports/${r.id}/verify`} style={{ color: C.emerald }}>Open its check page</a></span>
+            <span><strong>{r.fileName}</strong>, imported {displayOrgDate(r.on)} by {r.by}. <a href={`/imports/${r.id}/verify`} style={{ color: C.greenText }}>Open its check page</a></span>
             {d.canEdit && d.runs.length > 1 && <button type="button" style={link} disabled={busy} onClick={() => act("", "PATCH", { importIds: runIds.filter(x => x !== r.id) })}>Take it out</button>}
           </div>
           {r.files.length ? r.files.map(f => <div key={f.sha256 + f.name} style={{ fontSize: 12, color: C.muted, overflowWrap: "anywhere", marginTop: 2 }}>{f.name}: SHA-256 {f.sha256}</div>) : <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>This file's SHA-256 was not kept.</div>}

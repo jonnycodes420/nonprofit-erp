@@ -42,7 +42,7 @@ import { CentsInput } from "./inputs/AmountInput";   // FIX-70 item 4: the one m
 // NOTHING HERE SENDS. Every sentence on this screen says so, and the engine
 // cannot (shared/journeyShape.js, tests/thread2a-no-send.test.js).
 
-const RAIL = { bg: T.inkFill, panel: T.bgElevated, line: T.green650, text: T.inkInverse, dim: T.sage400 };
+const RAIL = { bg: T.shell, panel: T.bgElevated, line: T.green650, text: T.inkInverse, dim: T.sage400 };
 
 // The narrowest CARD a multi-node chain reads at. Below it the chain becomes a
 // vertical list, which is the same answer 390 always got, reached earlier.
@@ -161,7 +161,7 @@ function Chain({ steps, sel, onSelect, editable, dragFrom, onDragStart, onDrop, 
                          background: done ? T.inkFill : T.white,
                          border: "2px solid " + (on ? T.ink : today ? T.greenLine : done ? T.ink : T.bg3),
                          boxShadow: on ? "0 6px 16px rgba(15,26,18,0.22)"
-                                   : today ? "0 0 0 4px rgba(13,92,58,0.16)" : "none" }} />
+                                   : today ? "0 0 0 4px rgba(201,168,76,0.35)" : "none" }} />
               <div onClick={() => onSelect(i)} data-testid={"jb-node-label-" + i}
                 style={{ gridRow: 3, gridColumn: i + 1, textAlign: "center", cursor: "pointer",
                          fontSize: 11.5, fontWeight: 600, lineHeight: 1.35, paddingTop: 10,

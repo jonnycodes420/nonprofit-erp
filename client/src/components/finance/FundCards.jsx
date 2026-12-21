@@ -12,7 +12,7 @@ import { tabHref, urlParam } from "../../lib/appUrls";
 import { FundDefaultChip, FundBooksLines, NoFundLine, FundGapLines, FUND_DEF_WORDS } from "./FundBooks";
 
 const IN = T.ink;
-const OUT = T.terracotta;
+const OUT = T.terraText;
 
 // FIN-1 — one card per fund. Balance, in and out this period, the
 // restriction, and WHO restricted it.
@@ -60,7 +60,7 @@ export function FinFundCards({ basis = "fiscal", onEditFund }) {   // SCOPE-1 it
           <RecordLink key={f.id} to={fundHref(f.id)} data-testid="fin-fund-card" data-record-link="fund" onOpen={() => openFund(f)}
             style={{ display:"block", color:"inherit", background:T.white, border:"1px solid "+T.hair, borderRadius:12, padding:"16px 17px",
                      textAlign:"left", cursor:"pointer", fontFamily:"inherit",
-                     borderLeft:"3px solid "+(f.restricted ? T.gold500 : T.greenLine) }}>
+                     borderLeft:"3px solid "+(f.restricted ? T.gold500 : T.greenDk) }}>
             <div style={{ display:"flex", justifyContent:"space-between", gap:10, alignItems:"baseline", flexWrap:"wrap" }}>
               <span data-testid="fund-name" style={{ fontSize:14.5, fontWeight:700, color:T.ink }}>{f.displayName || f.name}</span>
               <span style={{ display:"flex", gap:6 }}><FundDefaultChip f={f}/>

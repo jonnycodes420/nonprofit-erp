@@ -152,7 +152,7 @@ export function PauseAllSending({ isAdmin }) {
     setBusy(false);
   };
   return (
-    <div data-testid="pause-all-sending" style={{ border: "1px solid " + (d.paused ? "#C9A84C" : T.bg3), borderRadius: 12, padding: "12px 14px", margin: "0 0 16px", background: T.white }}>
+    <div data-testid="pause-all-sending" style={{ border: "1px solid " + (d.paused ? T.gold : T.bg3), borderRadius: 12, padding: "12px 14px", margin: "0 0 16px", background: T.white }}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 240px", fontSize: 13.5, color: T.ink2, lineHeight: 1.5 }}>
           {d.paused ? `All automatic sending is paused${d.pausedByName ? ` (by ${d.pausedByName})` : ""}. Nothing sends on its own until it is turned back on.`

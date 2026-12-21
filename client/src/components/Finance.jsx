@@ -27,7 +27,7 @@ import { fyLabelFromEnd } from "../../../shared/fiscalPeriod.js";
 import { budgetVarianceText, budgetMonthsElapsed } from "../lib/budgetWords";
 // POLISH-4: a budget line that needs her eye is brass, as overdue is; red is
 // only for a destructive confirm (the four-colour rule).
-const BEHIND = T.gold700;
+const BEHIND = T.brassText;
 import { orgTodayCivil } from "../lib/orgToday";
 import { RecurringView } from "./RecurringGiving";   // GIFTS-2: recurring giving is findable from Finance
 import MergeFunds from "./finance/MergeFunds"; import WaitingToConfirm from "./finance/WaitingToConfirm";   // TRUTH-3: funds are a managed list; FIX-66 item 1
@@ -52,7 +52,7 @@ import { amountsOk, amountReads } from "../lib/amountInput";
 // POLISH-5: the empty ledger's second sentence, one text node with its first.
 const FIN_CONNECT = "Connect Stripe and online gifts post here on their own, or log a transaction by hand.";
 // Account-type accents for the ledger's account badge, palette tokens only.
-const TYPE_COLOR = { asset:T.ink, liability:T.gold700, net_asset:T.ink, revenue:T.ink, expense:T.ink3 };   // FIX-2 C: a category is a word, not a green or a red
+const TYPE_COLOR = { asset:T.ink, liability:T.brassText, net_asset:T.ink, revenue:T.ink, expense:T.ink3 };   // FIX-2 C: a category is a word, not a green or a red
 
 // FIX-1 E — every number on screen has a sentence. Cash on hand is the
 // ledger's, not the bank's and not Stripe's, and it says so: the sentence is
@@ -68,7 +68,7 @@ const TYPE_COLOR = { asset:T.ink, liability:T.gold700, net_asset:T.ink, revenue:
 // Money in = income (gold, positive/primary); money out = expense (terracotta,
 // needs-attention). One convention used everywhere in this tab.
 const IN = T.ink;   // FIX-2 C — money in reads ink; emerald is the one action
-const OUT = T.terracotta;
+const OUT = T.terraText;
 
 // Where a ledger row came from — badged in the unified Transactions ledger.
 const SOURCE_META = {
@@ -84,7 +84,7 @@ const sourceMeta = (s, grantId) => (grantId ? SOURCE_META.grant : (SOURCE_META[s
 
 // ── Shared style helpers ───────────────────────────────────────────────────
 const inp = { background:T.bg, border:"1px solid "+T.bg3, borderRadius:8, padding:"8px 11px", color:T.ink, fontSize:13, outline:"none", width:"100%", boxSizing:"border-box" };
-const btn = (bg=T.greenDk,fg=T.white) => ({ background:bg, border:"none", borderRadius:8, padding:"9px 16px", color:fg, fontSize:13, fontWeight:700, cursor:"pointer" });
+const btn = (bg=T.greenDk,fg=T.onFill) => ({ background:bg, border:"none", borderRadius:8, padding:"9px 16px", color:fg, fontSize:13, fontWeight:700, cursor:"pointer" });
 const ghostBtn = { background:T.bg, border:"1px solid "+T.bg3, borderRadius:8, padding:"8px 14px", color:T.ink3, fontSize:12, cursor:"pointer" };
 
 // Read-only gate for write buttons — matches the app-wide isReadOnly pattern.
@@ -286,7 +286,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
             <button style={ghostBtn} disabled={busy} onClick={decline}>
               {isGrant ? "No, different money, log as typed" : "No, keep as a ledger entry"}
             </button>
-            <button style={btn(T.gold, T.ink)} disabled={busy} onClick={isGrant ? acceptGrant : acceptGift}>
+            <button style={btn(T.gold, T.onBrass)} disabled={busy} onClick={isGrant ? acceptGrant : acceptGift}>
               {busy ? "Working…" : isGrant ? "Yes, mark awarded" : "Log as a gift"}
             </button>
           </div>
@@ -303,7 +303,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
         <div style={{ display:"flex", gap:6 }}>
           {["income","expense"].map(t => (
             <button key={t} onClick={() => setForm(p => ({ ...p, type:t, accountId:"" }))}
-              style={{ flex:1, ...btn(form.type===t ? (t==="income"?IN:OUT) : T.bg, form.type===t?T.white:T.ink3), border:"1px solid "+(form.type===t?"transparent":T.bg3) }}>
+              style={{ flex:1, ...btn(form.type===t ? (t==="income"?T.inkFill:T.terracotta) : T.bg, form.type===t?T.onFill:T.ink3), border:"1px solid "+(form.type===t?"transparent":T.bg3) }}>
               {t === "income" ? "↑ Money in" : "↓ Money out"}
             </button>
           ))}
@@ -395,7 +395,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
 }
 
 // ── Money in — Stripe status/balance/payouts strip (Overview) ───────────────
-const PAYOUT_STATUS = { paid:IN, in_transit:T.gold, pending:T.gold, canceled:OUT, failed:OUT };
+const PAYOUT_STATUS = { paid:IN, in_transit:T.brassText, pending:T.brassText, canceled:OUT, failed:OUT };
 // FIX-2 finding 10 — the one formatter, never a Date in some timezone.
 const fmtDate = (iso, year) => iso ? ((year ? displayDate(iso) : displayDateShort(iso, new Date())) || "Not set") : "Not set";
 const useStripeSummary = () => {
@@ -420,7 +420,7 @@ function ConnectStripeCard({ onNavigate }) {
           <div style={{ fontSize:14, color:T.ink, fontWeight:600, marginBottom:3 }}>Connect Stripe to accept donations online.</div>
           <div style={{ fontSize:12, color:T.ink3, lineHeight:1.6 }}>Once you connect, every online gift lands here, and in your ledger, automatically, with 0% platform fees.</div>
         </div>
-        {onNavigate && <button style={btn(T.gold, T.ink)} onClick={() => onNavigate("settings", { section:"connections", focus:"stripe" })}>Connect Stripe →</button>}
+        {onNavigate && <button style={btn(T.gold, T.onBrass)} onClick={() => onNavigate("settings", { section:"connections", focus:"stripe" })}>Connect Stripe →</button>}
       </div>
     </Card>
   );
@@ -1233,12 +1233,12 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 // the other three are the selected period. The captions make the scope
                 // explicit so a treasurer never reads cash and period revenue as the
                 // same kind of number.
-                ["Cash on hand", fmt(summary.cashOnHand), summary.cashOnHand >= 0 ? IN : T.gold700, CASH_ON_HAND_SENTENCE, () => gotoTxns({ type: "" })],
+                ["Cash on hand", fmt(summary.cashOnHand), summary.cashOnHand >= 0 ? IN : T.brassText, CASH_ON_HAND_SENTENCE, () => gotoTxns({ type: "" })],
                 [yearMode==="fiscal" ? "FY revenue" : "YTD revenue", basisReady ? fmt(summary.ytdRevenue) : "–", IN, basisReady ? revDeltaCaption || summary.periodLabel : "Reading…", () => gotoTxns({ type: "income" }), summary.basis && summary.basis.revenue],
                 // SWEEP-5: spending is not an error. Expenses read ink; a
                 // negative surplus is brass, the "look here" colour, not red.
                 [yearMode==="fiscal" ? "FY expenses" : "YTD expenses", basisReady ? fmt(summary.ytdExpenses) : "–", IN, basisReady ? summary.periodLabel : "Reading…", () => gotoTxns({ type: "expense" })],
-                ["Net surplus", basisReady ? fmt(summary.netSurplus) : "–", !basisReady || summary.netSurplus >= 0 ? IN : T.gold700, basisReady ? summary.periodLabel : "Reading…", () => gotoTxns({ type: "" })],
+                ["Net surplus", basisReady ? fmt(summary.netSurplus) : "–", !basisReady || summary.netSurplus >= 0 ? IN : T.brassText, basisReady ? summary.periodLabel : "Reading…", () => gotoTxns({ type: "" })],
               ].map(([label, value, color, caption, onClick, basis]) => (
                 <div key={label} {...interactive(onClick, { label: `View ${label} in transactions` })} title={basis || undefined}
                   style={{ background:T.white, border:"1px solid "+T.bg3, borderRadius:12, padding:"14px 16px" }}>

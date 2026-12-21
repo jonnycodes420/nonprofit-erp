@@ -47,9 +47,9 @@ const money = cents => {
 // Brass for what needs a look, ink for what is fine, quiet grey for what is
 // not connected. Never red: nothing here is destructive, and red on a screen
 // somebody opens every morning stops meaning anything by Thursday.
-const DOT = { broken: T.gold700, quiet: T.gold600, healthy: T.greenDk, not_connected: T.ink3 };
+const DOT = { broken: T.brassText, quiet: T.brassText, healthy: T.greenText, not_connected: T.ink3 };
 // HONEST-1: the detail's badge is the card's one flow, the same as the Settings card above it.
-const FLOW_DOT = { working: T.greenDk, waiting: T.ink, needs_you: T.gold700, not_connected: T.ink3, unavailable: T.ink3 };
+const FLOW_DOT = { working: T.greenText, waiting: T.ink, needs_you: T.brassText, not_connected: T.ink3, unavailable: T.ink3 };
 // HONEST-4 item 2: a reason's link lands on the control that fixes it, once the panel has drawn.
 const goTo = anchor => setTimeout(() => {
   const el = typeof document !== "undefined" ? document.getElementById(anchor) : null;
@@ -377,7 +377,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
       ) : (
         <select data-testid="email-audience" value={audienceId} onChange={e => setAudienceId(e.target.value)}
           style={{ marginTop: 8, width: "100%", maxWidth: 380, padding: "8px 10px", fontFamily: "inherit",
-                   fontSize: 13, border: "1px solid " + T.bg3, borderRadius: 8, background: "#fff", color: T.ink }}>
+                   fontSize: 13, border: "1px solid " + T.bg3, borderRadius: 8, background: T.white, color: T.ink }}>
           <option value="">Choose one</option>
           {card.audienceId && !audiences.some(a => a.id === card.audienceId) && <option value={card.audienceId}>{card.audienceName || card.audienceId} (not listed there now)</option>}
           {audiences.map(a => (
@@ -427,7 +427,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
                 onChange={e => setGroups(prev => ({ ...prev, [g.id]: e.target.value }))}
                 placeholder="Tag in the email tool"
                 style={{ flex: "0 1 200px", padding: "6px 9px", fontFamily: "inherit", fontSize: 12.5,
-                         border: "1px solid " + T.bg3, borderRadius: 7, background: "#fff", color: T.ink }} />
+                         border: "1px solid " + T.bg3, borderRadius: 7, background: T.white, color: T.ink }} />
             )}
           </div>
         ))}
@@ -438,14 +438,14 @@ function EmailToolMapping({ card, onSaved, onError }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {push && <button data-testid="email-preview" disabled={!chosen.length || busy === "preview"}
           onClick={runPreview}
-          style={{ background: "#fff", color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8,
+          style={{ background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8,
                    padding: "8px 14px", fontWeight: 600, fontSize: 12.5,
                    cursor: chosen.length ? "pointer" : "not-allowed", opacity: chosen.length ? 1 : 0.5 }}>
           {busy === "preview" ? "Counting…" : "Preview"}
         </button>}
         <button data-testid="email-save" disabled={!canSave || busy === "save"}
           onClick={save}
-          style={{ background: T.greenDk, color: "#fff", border: "none", borderRadius: 8,
+          style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8,
                    padding: "8px 14px", fontWeight: 700, fontSize: 12.5,
                    cursor: canSave ? "pointer" : "not-allowed",
                    opacity: canSave ? 1 : 0.5 }}>

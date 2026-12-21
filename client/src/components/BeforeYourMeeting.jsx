@@ -52,7 +52,7 @@ export default function BeforeYourMeeting({ donorId, data: given, compact = fals
   const when = `${meeting.day === "today" ? "Today" : "Tomorrow"}${meeting.startsAt ? `, ${time(meeting.startsAt)}` : ""}`;
   return (
     <section data-testid="before-meeting" aria-label="Before your meeting"
-      style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid #C9A84C", borderRadius: 12, padding: compact ? "10px 12px" : "16px 18px" }}>
+      style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.gold, borderRadius: 12, padding: compact ? "10px 12px" : "16px 18px" }}>
       <div style={{ ...LABEL, marginBottom: 4 }}>Before your meeting</div>
       {showTitle && <div style={{ fontSize: compact ? 14.5 : 16, fontWeight: 700, color: T.ink, lineHeight: 1.35 }}>
         {meeting.title} with {first} <span style={{ fontWeight: 400, color: T.ink3 }}>· {when}{meeting.location ? ` · ${meeting.location}` : ""}</span>

@@ -16,7 +16,7 @@ export function PaneTabs({ tabs, on, onPick, testid }) {
       {tabs.map(t => (
         <button key={t.id} type="button" role="tab" aria-selected={on === t.id} data-testid={(testid || "tab") + "-" + t.id} onClick={() => onPick(t.id)}
           style={{ flex: 1, border: 0, background: T.white, padding: "11px 0 9px", fontSize: 12.5, fontWeight: 700, letterSpacing: ".01em",   // FIX-69: sentence case in both editors (SWEEP-6)
-            color: on === t.id ? T.greenText : T.ink3, borderBottom: "2px solid " + (on === t.id ? T.greenLine : "transparent"), cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
+            color: on === t.id ? T.greenText : T.ink3, borderBottom: "2px solid " + (on === t.id ? T.mark : "transparent"), cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
       ))}
     </div>
   );

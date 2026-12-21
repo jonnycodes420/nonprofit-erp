@@ -27,7 +27,7 @@ export { T, alpha };
 export function activeMark(on, edge = "bottom") {
   if (!on) return {};
   const rule = edge === "left" ? "inset 3px 0 0 " : edge === "top" ? "inset 0 3px 0 " : "inset 0 -3px 0 ";
-  return { background: T.bg2, color: T.ink, fontWeight: 700, boxShadow: rule + T.greenLine };
+  return { background: T.bg2, color: T.markText, fontWeight: 700, boxShadow: rule + T.mark };
 }
 
 // interactive(onClick, {label}) — the ONE shared treatment for a card/row/stat
@@ -132,7 +132,7 @@ export class ErrorBoundary extends Component {
 // blue/purple/amber pill backlog): green shades deliberately varied for
 // adjacent statuses, gold = active attention, terracotta = needs attention,
 // warm grey = closed/low. No library blue/purple/red/amber, ever.
-export const SC = { major:T.greenDk,mid:T.greenMid,new:T.gold500,lapsed:T.gold600,converted:T.greenMid,active:T.greenMid,pending:T.gold600,prospecting:T.green500,closed:T.ink3,high:T.gold700,medium:T.gold600,low:T.ink3 };
+export const SC = { major:T.greenText,mid:T.greenText,new:T.brassText,lapsed:T.brassText,converted:T.greenText,active:T.greenText,pending:T.brassText,prospecting:T.greenText,closed:T.ink3,high:T.brassText,medium:T.brassText,low:T.ink3 };
 export const askClaude = (system, user, onChunk) => streamAI(system, user, onChunk);
 
 // ── Org Context Builder ────────────────────────────────────────────────────
@@ -209,7 +209,7 @@ export const STAGE_ACTION = {
   steward: "Send personalized impact update or thank you",
   lapsed:  "Personal outreach. Acknowledge the lapse and invite them back.",
 };
-export const TIER_COLOR = {Micro:T.ink3,Small:T.green500,Mid:T.greenMid,Major:T.greenDk,Principal:T.gold600};
+export const TIER_COLOR = {Micro:T.ink3,Small:T.greenText,Mid:T.greenText,Major:T.greenText,Principal:T.brassText};
 
 // ── Score helpers ──────────────────────────────────────────────────────────
 // LIST-6 item 1: donorScore() and donorScoreParts() are gone. Giving strength is the stored score
@@ -222,7 +222,7 @@ export function moveUrgency(d) {
   const level=days>crit?"critical":days>warn?"due":"ok";
   // FIX-2 finding 11 — an overdue contact is brass, not red (red is only for a
   // destructive confirm).
-  const urgencyColor={critical:T.gold700,due:T.gold600,ok:T.greenMid}[level];
+  const urgencyColor={critical:T.brassText,due:T.brassText,ok:T.greenText}[level];
   const contactTextColor=days>365?T.terraText:days>180?T.brassText:T.ink3;
   return{days,level,urgencyColor,contactTextColor};
 }
@@ -294,7 +294,7 @@ export function GlobalStyles() {
     .figure-inline:hover,.figure-inline:focus-visible{text-decoration:underline;text-decoration-style:dotted;text-decoration-color:${T.ink3};text-underline-offset:4px;text-decoration-thickness:2px;}
     ::selection{background:${T.greenDk}22;color:${T.ink};}
     input,textarea,select{background:${T.gold50};border:1.5px solid ${T.bg3};border-radius:8px;color:${T.ink};transition:border-color 0.15s,box-shadow 0.15s;}
-    input:focus,textarea:focus,select:focus{border-color:${T.greenLine}!important;box-shadow:0 0 0 3px rgba(13,92,58,0.12)!important;outline:none!important;}
+    input:focus,textarea:focus,select:focus{border-color:${T.greenLine}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.28)!important;outline:none!important;}
     button{transition:all 0.15s ease;touch-action:manipulation;}
     button:not(:disabled):active{transform:scale(0.97);}
     .app-header{padding-top:env(safe-area-inset-top,0px);user-select:none;}
@@ -347,7 +347,7 @@ export function GlobalStyles() {
     @media (min-width:769px){.dp4-panes{min-height:calc(var(--dp-h,calc(100vh - 52px)) - 40px);}}
     .dp4-cell:last-child{border-right:0!important;margin-right:0!important;padding-right:0!important;}
     /* PROFILE-3: inside a rail card the rail's text is ink (profile/ProfileRail RAIL). */
-    .dp3-rail-card{--rail-text:${T.ink};--rail-dim:rgba(15,26,18,0.6);--rail-panel:${T.bg};--rail-line:${T.bg3};--rail-strong:${T.ink};}
+    .dp3-rail-card{--rail-text:${T.ink};--rail-dim:${T.ink3};--rail-panel:${T.bg};--rail-line:${T.bg3};--rail-strong:${T.ink};}
     /* the header's quiet actions say their word when the header has room */
     .dp3-head{container-type:inline-size;container-name:dphead;}
     @container dphead (max-width:820px){.dph-act-label{display:none;}.dph-act{padding:0!important;width:36px;justify-content:center;}}
@@ -455,7 +455,7 @@ export function GlobalStyles() {
     .click-card-dark:hover{border-color:${T.gold500}!important;box-shadow:0 6px 26px rgba(0,0,0,0.28)!important;transform:translateY(-1px);}
     .click-card-dark:focus-visible{box-shadow:0 0 0 3px rgba(201,168,76,0.5)!important;border-color:${T.gold500}!important;}
     /* gold wash behind an active section tab (added by SectionTabs) */
-    .dash-row:hover{background:${T.bg}!important;box-shadow:inset 2px 0 0 ${T.greenLine};}
+    .dash-row:hover{background:${T.bg}!important;box-shadow:inset 2px 0 0 ${T.mark};}
     /* D-1 (BUILD-45): "Needs your attention" row main is a real link. Hover
        affordance so it reads as clickable, not broken, cream-alt wash + the
        donor name underlines. Color change only, so no transition is needed
@@ -544,14 +544,14 @@ export function GlobalStyles() {
     .mobile-bottom-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;border:none;cursor:pointer;padding:8px 4px;color:${T.ink3};font-family:var(--font-sans);font-size:10px;font-weight:600;letter-spacing:.01em;min-height:60px;transition:color .15s;}
     .mobile-bottom-tab .mob-icon{font-size:18px;line-height:1.2;margin-bottom:1px;display:block;}
     /* FIX-2 C, the light active treatment (activeMark's, in CSS): cream's
-       shade, ink, 700, a 3px emerald rule on the edge that meets the page. */
-    .mobile-bottom-tab.active{background:${T.bg2};color:${T.ink};font-weight:700;box-shadow:inset 0 3px 0 ${T.greenLine};}
+       shade, ink, 700, a 3px brass rule on the edge that meets the page. */
+    .mobile-bottom-tab.active{background:${T.bg2};color:${T.markText};font-weight:700;box-shadow:inset 0 3px 0 ${T.mark};}
     .mobile-more-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.6);align-items:flex-end;}
     .mobile-more-drawer{background:${T.white};border-radius:20px 20px 0 0;width:100%;padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden;}
     .mobile-more-handle{width:36px;height:4px;border-radius:2px;background:${T.bg3};margin:12px auto 4px;}
     .mobile-more-row{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;border-bottom:1px solid ${T.hair};padding:16px 24px;color:${T.ink};font-family:var(--font-sans);font-size:16px;font-weight:500;cursor:pointer;text-align:left;}
     .mobile-more-row .mob-icon{font-size:20px;width:28px;text-align:center;flex-shrink:0;}
-    .mobile-more-row.active{background:${T.bg2};color:${T.ink};font-weight:700;box-shadow:inset 3px 0 0 ${T.greenLine};}
+    .mobile-more-row.active{background:${T.bg2};color:${T.markText};font-weight:700;box-shadow:inset 3px 0 0 ${T.mark};}
     .mobile-more-signout{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;padding:16px 24px;color:${T.ink3};font-family:var(--font-sans);font-size:16px;font-weight:400;cursor:pointer;text-align:left;}
     .dir-stage-mobile{display:none;}
     /* BUILD-41 mobile donor rows + Select toggle, desktop never shows them */
@@ -862,7 +862,7 @@ let scrollLocks = 0;
 export function Modal({
   onClose, title, subtitle, header, footer, children,
   width = 460, align = "center", zIndex = 400,
-  backdrop = alpha(T.ink, "cc"), blur = true,
+  backdrop = alpha(T.onBrass, "cc"), blur = true,
   padding = "24px 26px", dialogStyle, overlayStyle,
   className = "", dismissOnBackdrop = true, ariaLabel, dirty = false, draft, draftPerson,   // FIX-66: draft names the record (lib/formDraft.js)
 }) {
@@ -1046,7 +1046,7 @@ export function SectionLabel({children}) {
 // FIX-2 C — the AI button is BRASS: brass is what the agent is doing, and
 // emerald is the one primary action on the screen, which a "Suggest" never is.
 export function AIBtn({onClick,loading,label="✦ Suggest",small}) {
-  return <button onClick={onClick} disabled={loading} style={{background:loading?T.gold100:T.gold500,border:"none",borderRadius:small?8:10,padding:small?"6px 12px":"9px 16px",color:T.ink,fontSize:small?12:13,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:loading?0.65:1,whiteSpace:"nowrap",boxShadow:"none",letterSpacing:"0.01em"}}>
+  return <button onClick={onClick} disabled={loading} style={{background:loading?T.gold100:T.gold500,border:"none",borderRadius:small?8:10,padding:small?"6px 12px":"9px 16px",color:loading?T.ink3:T.onBrass,fontSize:small?12:13,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:loading?0.65:1,whiteSpace:"nowrap",boxShadow:"none",letterSpacing:"0.01em"}}>
     {loading?<><Spin dark/>Thinking…</>:label}
   </button>;
 }
@@ -1079,7 +1079,7 @@ export function EmptyState({title,message,action,onAction}) {
     <div aria-hidden style={{width:32,height:3,borderRadius:2,background:T.gold500,opacity:0.9,marginBottom:6}}/>
     <div style={{fontSize:15,fontWeight:700,color:T.ink2}}>{title||"Nothing here yet"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:340,lineHeight:1.65}}>{message||"Nothing here yet. This is where it starts."}</div>
-    {action&&<button onClick={onAction} style={{marginTop:8,background:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 10px rgba(26,107,74,0.2)"}}>{action}</button>}
+    {action&&<button onClick={onAction} style={{marginTop:8,background:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 10px rgba(15,26,18,0.2)"}}>{action}</button>}
   </div>;
 }
 // ── DriftBadge (BUILD-76 Part 2) ───────────────────────────────────────────
@@ -1301,7 +1301,7 @@ export function TpYesNo({val,set}){
 // Grants renders grant_interactions through this too and passes nothing.
 export function TouchpointTimeline({interactions,onDelete,renderActions}){
   if(!interactions?.length)return<div style={{fontSize:13,color:T.ink3,textAlign:"center",padding:"16px 0"}}>No touchpoints logged yet.</div>;
-  const typeColor={call:T.green500,email:T.greenDk,meeting:T.greenMid,gift:T.gold600,event:T.gold500,note:T.ink3,stewardship:T.gold,ask:T.gold500,voice_memo:T.green500,pledge_reminder:T.terracotta};
+  const typeColor={call:T.greenText,email:T.greenText,meeting:T.greenText,gift:T.brassText,event:T.brassText,note:T.ink3,stewardship:T.brassText,ask:T.brassText,voice_memo:T.greenText,pledge_reminder:T.terraText};
   const typeLabel={voice_memo:"Voice Memo",pledge_reminder:"Pledge Reminder",ask:"Ask made"};
   const sorted=[...interactions].sort((a,b)=>new Date(b.date)-new Date(a.date));
   return(

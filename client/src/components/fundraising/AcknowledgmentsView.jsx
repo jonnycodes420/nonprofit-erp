@@ -65,7 +65,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const btn = (label, onClick, primary, testId) => (
     <button onClick={onClick} disabled={busy || !ids.length || (isReadOnly && primary)} title={isReadOnly && primary ? roTip : undefined} data-testid={testId}
       style={{ background: primary ? T.gold : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 10, padding: "9px 16px",
-        color: T.ink, fontSize: 13, fontWeight: 700, cursor: busy || !ids.length ? "not-allowed" : "pointer", opacity: busy || !ids.length ? 0.55 : 1 }}>{label}</button>
+        color: primary ? T.onBrass : T.ink, fontSize: 13, fontWeight: 700, cursor: busy || !ids.length ? "not-allowed" : "pointer", opacity: busy || !ids.length ? 0.55 : 1 }}>{label}</button>
   );
   if (!data) return <div style={{ padding: 32, color: T.ink3, fontSize: 13 }}>{msg || "Loading…"}</div>;
   return (

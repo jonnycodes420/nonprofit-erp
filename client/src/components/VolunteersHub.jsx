@@ -1267,7 +1267,7 @@ function CredentialsView({ isReadOnly, onOpenRecord }) {
   const [adding, setAdding] = useState(false);
   if (err) return <div style={card}><div role="alert" style={{ fontSize: 13 }}>{err}</div></div>;
   if (!data) return <div style={{ fontSize: 13, color: T.ink3, padding: 20 }}>Loading…</div>;
-  const tone = st => st === "lapsed" ? T.gold700 : st === "expiring" ? T.gold600 : T.ink3;
+  const tone = st => st === "lapsed" ? T.brassText : st === "expiring" ? T.brassText : T.ink3;
   return (
     <div data-testid="vol-credentials" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Sentence>{data.sentence}</Sentence>

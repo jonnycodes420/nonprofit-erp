@@ -11,7 +11,7 @@ import { Fragment } from "react";
 import { RecordLink } from "./RecordLink";
 import { linkSegments, refPath, refLabel } from "../../../shared/itemLinks.js";
 
-const LINK = { color: "inherit", textDecoration: "underline", textDecorationColor: "#0d5c3a", textUnderlineOffset: 2 };
+const LINK = { color: "inherit", textDecoration: "underline", textDecorationColor: "var(--t-greenline,#0d5c3a)", textUnderlineOffset: 2 };
 
 // One named thing. Without a page it is its words.
 export function RefLink({ refItem, children, style, onOpen, ...rest }) {

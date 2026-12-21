@@ -51,7 +51,7 @@ export function ImpactUpdatesManager({isAdmin,isReadOnly}){
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <SectionLabel>Impact Updates</SectionLabel>
         {isAdmin&&!form&&<button onClick={()=>{setCropIdx(null);setForm({title:"",body:"",photos:[],photoCrops:[],targets:[],orgWide:false});}} disabled={disabled}
-          style={{background:disabled?T.bg3:T.gold500,border:"none",borderRadius:9,padding:"8px 16px",color:T.ink,fontSize:13,fontWeight:700,cursor:disabled?"not-allowed":"pointer"}}>+ New update</button>}
+          style={{background:disabled?T.bg3:T.gold500,border:"none",borderRadius:9,padding:"8px 16px",color:disabled?T.ink3:T.onBrass,fontSize:13,fontWeight:700,cursor:disabled?"not-allowed":"pointer"}}>+ New update</button>}
       </div>
       <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginTop:6,marginBottom:14,maxWidth:600}}>
         Short updates donors see in their portal. Attach one to a fund or campaign and it shows to donors

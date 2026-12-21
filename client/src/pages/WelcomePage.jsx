@@ -13,6 +13,7 @@ import { orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates a
 import { countLabel } from "../../../shared/countWords.js";
 import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { useStaffLook } from "../theme/theme";   // APPEAR-1
 import { amountsOk } from "../lib/amountInput";
 
 // The onboarding flow is a KEYED sequence, not a fixed numeric ladder, so a
@@ -91,6 +92,7 @@ function defaultPeriod() {
 }
 
 export default function WelcomePage() {
+  useStaffLook();
   const { auth, refreshOrg } = useAuth();
   const navigate = useNavigate();
 
@@ -403,8 +405,8 @@ export default function WelcomePage() {
   // brand green) to limit churn across the existing green accent/toggle refs.
   const ink = T.ink;
   const ink3 = T.ink3;
-  const greenDk = T.greenMid;   // green links, toggles, secondary accents
-  const green = T.green;        // ✓ marks / positive
+  const greenDk = T.greenText;   // green links, toggles, secondary accents
+  const green = T.greenText;        // ✓ marks / positive
   const gold = T.gold500;
 
   const card = { background: T.white, borderRadius: 20, padding: "36px 36px 32px", boxShadow: T.shadowMd };

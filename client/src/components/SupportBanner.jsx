@@ -10,7 +10,7 @@ import { apiFetch } from "../api";
 import { leaveSupport } from "../lib/supportSession";
 import { T } from "./shared";
 
-const INK = T.ink, BRASS = T.gold, WHITE = "#FFFFFF";
+const INK = T.onBrass, BRASS = T.gold, WHITE = "#FFFFFF";
 const BTN = { background: "transparent", border: "1.5px solid " + INK, borderRadius: 8, color: INK, fontSize: 12.5,
   fontWeight: 700, cursor: "pointer", padding: "5px 12px", whiteSpace: "nowrap", fontFamily: "inherit" };
 

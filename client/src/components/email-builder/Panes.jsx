@@ -7,6 +7,7 @@
 //        the headline's own when it is the headline), or, with nothing selected,
 //        the email's own settings; and below either, always, This email, Who it
 //        goes to and Before it sends (EmailPanel.jsx).
+import { LIGHT } from "../../theme/tokens";
 import { T } from "../shared";
 import { PaneTabs, Sec, paneNote, paneLabel } from "./controls";
 import { Thumbnail } from "./Thumbnail";
@@ -69,8 +70,8 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
                   onClick={() => onAdd(def, { list: k === "list" })}
                   style={{ border: "1px solid " + T.hair, borderRadius: 10, padding: "13px 4px 9px", textAlign: "center", fontSize: 11, fontWeight: 700, letterSpacing: ".04em",
                     textTransform: "uppercase", background: T.white, color: T.ink, cursor: readOnly ? "not-allowed" : "grab", fontFamily: "inherit" }}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor = T.green; e.currentTarget.style.color = T.green; }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor = T.bg2; e.currentTarget.style.color = T.ink; }}>
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = T.greenLine; e.currentTarget.style.color = T.greenText; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = T.hair; e.currentTarget.style.color = T.ink; }}>
                   <span aria-hidden="true" style={{ display: "block", fontSize: 19, fontWeight: 400, textTransform: "none", marginBottom: 5, letterSpacing: 0 }}>{TILE[k].ic}</span>{TILE[k].name}
                 </button>
               );
@@ -153,7 +154,7 @@ export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labe
 
 // The email's background (kept on its footer block, shared/emailBlockStyle.js).
 export function PageBackground({ value, brand, onChange, disabled }) {
-  const opts = [{ id: "cream", hex: T.bg, label: "Cream" }, { id: "white", hex: T.white, label: "White" }, brand && brand.band && { id: "band", hex: brand.band, label: "Your brand band" }].filter(Boolean);
+  const opts = [{ id: "cream", hex: LIGHT.bg, label: "Cream" }, { id: "white", hex: LIGHT.white, label: "White" }, brand && brand.band && { id: "band", hex: brand.band, label: "Your brand band" }].filter(Boolean);
   return (
     <Sec title="Background" testid="email-background">
       <fieldset disabled={disabled} style={{ border: 0, margin: 0, padding: 0 }}>

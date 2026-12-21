@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom";
 import { useFirstPassword, Welcome, PasswordLine } from "./setup/FirstPassword";   // ORDER-5 item 1
 import { apiFetch } from "../api";
 import { T } from "../components/shared";
+import { useStaffLook } from "../theme/theme";   // APPEAR-1
 import { errorMessage } from "../lib/domainError";
 import SpreadsheetImport, { readSheetFile, filesAsOne } from "../components/SpreadsheetImport";
 
@@ -380,6 +381,7 @@ function Ready({ run, onReload, onUndone }) {
 }
 
 export default function SetupPage() {
+  useStaffLook();
   const fp = useFirstPassword();   // ORDER-5 item 1: a new order's signer chooses a password first
   const [run, setRun] = useState(undefined);
   const [fresh, setFresh] = useState(false);

@@ -52,14 +52,14 @@ const EVENT_TYPES = {
   other:         { label: "Other",          icon: "•", color: T.ink3 },
 };
 
-const STATUS_COLORS = { upcoming: T.greenDk, today: T.greenDk, past: T.ink3, canceled: T.ink3 };
+const STATUS_COLORS = { upcoming: T.greenText, today: T.greenText, past: T.ink3, canceled: T.ink3 };
 // FIX-59: a guest is in when the door checked them in OR somebody marked them
 // as attending (an import, by hand): the same people the event's Came counts.
 const isIn = g => !!(g && (g.in || g.status === "attended" || g.checked_in_at));
 
 const ATT_COLORS = {
-  invited: T.ink3, registered: T.greenDk, confirmed: T.greenDk, attended: T.greenDk,
-  no_show: T.gold700, declined: T.ink3, cancelled: T.ink3,
+  invited: T.ink3, registered: T.greenText, confirmed: T.greenText, attended: T.greenText,
+  no_show: T.brassText, declined: T.ink3, cancelled: T.ink3,
 };
 const ATT_LABELS = {
   invited: "Invited", registered: "Registered", confirmed: "Confirmed", attended: "Attended",
@@ -991,7 +991,7 @@ function SeatingPrintSheet({ kind, event, chart }) {
   const ink = "#0F1A12", grey = "#5a554f";
   return (
     <div className="ev-print-sheet" data-testid="ev-print-sheet" data-kind={kind}
-      style={{ fontFamily: "var(--font-sans)", color: ink, background: "#FFFFFF", padding: 0 }}>
+      style={{ fontFamily: "var(--font-sans)", color: ink, background: T.white, padding: 0 }}>
       <style>{kind === "chart" ? "@page { size: landscape; margin: 10mm; }" : "@page { size: portrait; margin: 12mm; }"}</style>
       <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, marginBottom: 2 }}>{event && event.name}</div>
       <div style={{ fontSize: 11, color: grey, marginBottom: 10 }}>
@@ -1587,7 +1587,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
                 <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(240,237,230,0.7)", marginBottom: 12 }}>Received against cost</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   {/* SWEEP-4: four colours: cost is brass, never terracotta */}
-                  {[["Received", totalRev, T.greenDk], ["Cost", cost, T.gold500]].map(([lbl, val, col]) => (
+                  {[["Received", totalRev, T.greenText], ["Cost", cost, T.brassText]].map(([lbl, val, col]) => (
                     <div key={lbl} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <div style={{ width: 60, fontSize: 11, color: "rgba(240,237,230,0.7)", textAlign: "right", flexShrink: 0 }}>{lbl}</div>
                       <div style={{ flex: 1, height: 16, background: T.inkFill, borderRadius: 4, overflow: "hidden" }}>

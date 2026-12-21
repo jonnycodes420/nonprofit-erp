@@ -254,7 +254,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
   if (done) {
     return (
       <div data-testid="capture-card" data-card-id={card.id} data-card-state="confirmed"
-        style={{ background: T.white, border: "1px solid " + T.hair, borderLeft: "4px solid " + T.greenLine, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+        style={{ background: T.white, border: "1px solid " + T.hair, borderLeft: "4px solid " + T.mark, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
         <div data-testid="capture-result" style={{ fontSize: 14.5, color: T.ink, lineHeight: 1.5 }}>{done.sentence || "Logged."}</div>
         {done.thankYouDraft && done.thankYouDraft.body && (
           <div data-testid="capture-draft" style={{ background: T.bg, borderRadius: 10, padding: "12px 14px", fontSize: 13.5, color: T.ink, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>

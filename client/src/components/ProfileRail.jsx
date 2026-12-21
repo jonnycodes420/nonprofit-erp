@@ -31,7 +31,7 @@ export const RAIL = {
   line:   `var(--rail-line,${T.green650})`,
   text:   `var(--rail-text,${T.inkInverse})`,
   dim:    `var(--rail-dim,${T.sage400})`,
-  strong: `var(--rail-strong,${T.white})`,
+  strong: `var(--rail-strong,${T.onFill})`,
 };
 // One look for a rail label: sentence case, small caps, brass.
 export const RAIL_LABEL = { margin: 0, fontSize: 12.5, fontWeight: 700, fontVariantCaps: "small-caps", letterSpacing: "0.04em", color: T.gold500, lineHeight: 1.3 };

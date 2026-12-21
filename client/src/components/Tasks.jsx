@@ -244,7 +244,7 @@ export function Tasks({ data, setData, isReadOnly, onNavigate, initialScope, ini
           const on = view === k;
           return (
             <button key={k} role="tab" aria-selected={on} data-testid={`tasks-view-${k}`} title={v.definition} onClick={() => setView(k)}
-              style={{ background: "none", border: "none", borderBottom: `2px solid ${on ? T.greenLine : "transparent"}`, padding: "8px 10px", marginBottom: -1,
+              style={{ background: "none", border: "none", borderBottom: `2px solid ${on ? T.mark : "transparent"}`, padding: "8px 10px", marginBottom: -1,
                 fontSize: 13, fontWeight: on ? 800 : 600, color: on ? T.ink : T.ink3, cursor: "pointer", fontFamily: "inherit" }}>
               {v.label} <span style={{ fontWeight: 700, color: k === "overdue" && n ? T.brassText : T.ink3 }}>{n == null ? "" : n}</span>
             </button>
@@ -316,7 +316,7 @@ function TaskRow({ t, today, picked, onPick, onTick, onOpen, onAbout, action, on
   const dayLine = t.due ? (t.due.slice(0, 10) === today ? "Today" : `${late ? "Was due " : ""}${fmtDayShort(t.due)}`) : "";
   return (
     <div data-testid="task-row" data-task-id={t.id} {...interactive(rowAct, { row: true, label: undefined })} style={{ display: "flex", alignItems: "flex-start", gap: 10, background: T.white, border: `1px solid ${T.hair}`,
-      borderLeft: `3px solid ${late ? T.gold500 : t.done ? T.bg3 : T.greenLine}`, borderRadius: 10, padding: "4px 8px", opacity: t.done ? 0.6 : 1 }}
+      borderLeft: `3px solid ${late ? T.gold500 : t.done ? T.bg3 : T.greenDk}`, borderRadius: 10, padding: "4px 8px", opacity: t.done ? 0.6 : 1 }}
       onTouchStart={startPress} onTouchEnd={endPress} onTouchMove={endPress} onTouchCancel={endPress}>
       {selecting && !t.done && !isReadOnly && (
         <label data-testid="task-select" style={tapBox} aria-label={`Select ${t.title}`}>

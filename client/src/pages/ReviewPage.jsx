@@ -7,12 +7,15 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { API, apiFetch } from "../api";
+import { useStaffLook } from "../theme/theme";
+import { T } from "../theme/tokens";   // signed out there is no look, so an outside reviewer always gets the light page
 
-const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A";
-const input = { fontSize: 14, padding: "9px 11px", border: `1px solid ${INK}33`, borderRadius: 8, fontFamily: "inherit", width: "100%", boxSizing: "border-box", background: WHITE, color: INK };
+const INK = T.ink, WHITE = T.white, CREAM = T.bg, EMERALD = T.greenText;
+const input = { fontSize: 14, padding: "9px 11px", border: `1px solid ${T.bg3}`, borderRadius: 8, fontFamily: "inherit", width: "100%", boxSizing: "border-box", background: WHITE, color: INK };
 const when = d => { try { return new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric" }); } catch { return ""; } };
 
 export default function ReviewPage({ inside = false }) {
+  useStaffLook(inside);
   const { token, id } = useParams();
   const [d, setD] = useState(null);
   const [f, setF] = useState({ name: "", body: "", blockId: "" });
@@ -55,13 +58,13 @@ export default function ReviewPage({ inside = false }) {
             <b>Subject:</b> {d.subject || "No subject yet"} · {d.sample ? "Shown with sample values" : `Shown as ${d.shownAs} sees it`} · View only, until {when(d.expiresAt)}
           </div>
           <iframe title="The email" data-testid="review-frame" sandbox="" srcDoc={d.html}
-            style={{ width: "100%", height: "70vh", minHeight: 480, border: 0, borderRadius: 10, background: WHITE, colorScheme: "light" }} />
+            style={{ width: "100%", height: "70vh", minHeight: 480, border: 0, borderRadius: 10, background: "#FFFFFF", colorScheme: "light" }} />
         </div>
         <aside style={{ flex: "1 1 300px", minWidth: 0, background: WHITE, borderRadius: 12, padding: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 6 }}>Comments</div>
           {!d.canComment && <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>This link is view only.</div>}
           {(d.comments || []).map(c => (
-            <div key={c.id} data-testid="review-comment" style={{ borderTop: `1px solid ${INK}14`, padding: "8px 0", fontSize: 13.5, lineHeight: 1.45 }}><b>{c.authorName}</b> {c.body}</div>
+            <div key={c.id} data-testid="review-comment" style={{ borderTop: `1px solid ${T.hair}`, padding: "8px 0", fontSize: 13.5, lineHeight: 1.45 }}><b>{c.authorName}</b> {c.body}</div>
           ))}
           {d.canComment && <div style={{ marginTop: 8 }}>
             {!inside && <input aria-label="Your name" placeholder="Your name" value={f.name} onChange={e => setF(x => ({ ...x, name: e.target.value }))} style={{ ...input, marginBottom: 6 }} />}
@@ -71,7 +74,7 @@ export default function ReviewPage({ inside = false }) {
             </select>
             <textarea aria-label="Comment" data-testid="review-comment-text" rows={4} value={f.body} onChange={e => setF(x => ({ ...x, body: e.target.value }))} style={input} />
             <button type="button" data-testid="review-comment-post" disabled={busy || !f.body.trim()} onClick={post}
-              style={{ marginTop: 8, width: "100%", fontSize: 15, fontWeight: 700, padding: "10px 14px", borderRadius: 10, border: 0, background: EMERALD, color: WHITE, cursor: "pointer", fontFamily: "inherit" }}>Send comment</button>
+              style={{ marginTop: 8, width: "100%", fontSize: 15, fontWeight: 700, padding: "10px 14px", borderRadius: 10, border: 0, background: T.greenDk, color: T.onFill, cursor: "pointer", fontFamily: "inherit" }}>Send comment</button>
             {msg && <div role="status" style={{ fontSize: 13, marginTop: 8 }}>{msg}</div>}
           </div>}
         </aside>

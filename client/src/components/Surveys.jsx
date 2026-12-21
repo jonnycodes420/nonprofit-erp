@@ -49,7 +49,7 @@ export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts, openId = null 
       <p style={{ margin: 0, fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>
         Ask your donors and volunteers what they think. Share a survey by link, QR code or on your own website. "Send this survey" puts a draft for each person in Drafts to review; nothing goes out until you send it. A named answer lands on that person's record.
       </p>
-      {msg && <div style={{ ...card, borderLeft: "3px solid " + T.greenLine, fontSize: 13, color: T.ink }}>{msg}{onOpenDrafts && / draft/.test(msg) && <> <button style={{ ...quiet, marginLeft: 8 }} onClick={onOpenDrafts}>Open drafts to review</button></>}</div>}
+      {msg && <div style={{ ...card, borderLeft: "3px solid " + T.mark, fontSize: 13, color: T.ink }}>{msg}{onOpenDrafts && / draft/.test(msg) && <> <button style={{ ...quiet, marginLeft: 8 }} onClick={onOpenDrafts}>Open drafts to review</button></>}</div>}
       {!d.surveys.length && <div style={{ ...card, fontSize: 13.5, color: T.ink3 }}>No surveys yet. "Why do you give?" is a good first one.</div>}
       {d.surveys.map(s => (
         <div key={s.id} data-survey={s.id} style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>

@@ -46,12 +46,12 @@ export const NARROW_AT = 900;
 let stockSeq = 0;   // which of Steward's photos a new photo block takes next
 const RAIL_W = 320;
 const ED = {
-  bar: T.ink, barFg: T.inkInverse, barLine: T.green650, quietFg: T.inkInverse,
-  rail: T.ground, railLine: T.bg2, canvas: T.green950, sheetScrim: "rgba(15,26,18,0.45)",
+  bar: T.shell, barFg: T.inkInverse, barLine: T.green650, quietFg: T.inkInverse,
+  rail: T.ground, railLine: T.hair, canvas: T.green950, sheetScrim: "rgba(15,26,18,0.45)",
 };
 const quiet = on => ({ background: on ? T.green800 : "transparent", color: ED.quietFg, border: "1px solid " + (on ? T.gold : ED.barLine),
   borderRadius: 9, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-const primaryBtn = disabled => ({ background: disabled ? T.green650 : T.gold, color: T.ink, border: "none", borderRadius: 9, padding: "8px 16px",
+const primaryBtn = disabled => ({ background: disabled ? T.green650 : T.gold, color: disabled ? T.inkInverse : T.onBrass, border: "none", borderRadius: 9, padding: "8px 16px",
   fontSize: 13, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.75 : 1 });
 
 // Shared bits every rail uses, so the three editors read alike.
@@ -342,7 +342,7 @@ function RailsLayout({
 // ── BUILDER-1 · THE BUILDER LAYOUT ─────────────────────────────────────────
 // Four colours: ink words on white panes, the canvas on cream, emerald for the
 // one action and the selection, brass only for the type badge.
-const BL = { pane: T.white, line: T.bg2, canvas: T.bg, dim: T.ink3 };
+const BL = { pane: T.white, line: T.hair, canvas: T.bg, dim: T.ink3 };
 const PANE_L = 260, PANE_R = 300;
 const bQuiet = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9,
   padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });

@@ -255,7 +255,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 <span style={{fontSize:10,fontWeight:800,color:T.ink3}}>Soft credit</span>
                 <div style={{display:"flex",gap:18,flexWrap:"wrap"}}>
                   {[["Their own giving",softCredit.ownGiving??softCredit.hardCredit,T.ink,censusById("profile.creditHard")],
-                    ["With soft credit",softCredit.hardPlusGiftSoft,T.gold600,censusById("profile.creditWithSoft")]].map(([l,v,c,e])=>(
+                    ["With soft credit",softCredit.hardPlusGiftSoft,T.brassText,censusById("profile.creditWithSoft")]].map(([l,v,c,e])=>(
                     <div key={l} data-testid={e.testid} title={e.sentence} aria-label={e.sentence} tabIndex={0}>
                       <div style={{fontSize:10,color:T.ink3}}>{l}</div>
                       <div style={{fontSize:16,fontWeight:800,color:c}}>{fmtFull(v||0)}</div>
@@ -669,7 +669,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:7}}>
                     <div style={{fontSize:10,fontWeight:800,color:T.ink3}}>Moves and pipeline asks</div>
                     <div style={{display:"flex",gap:6}}>
-                      {isTeam&&!isReadOnly&&<button onClick={addToPipeline} disabled={pipelineAdded} style={{background:pipelineAdded?"transparent":T.gold500,border:pipelineAdded?"1px solid "+T.bg3:"none",borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:700,color:pipelineAdded?T.ink3:T.ink,cursor:pipelineAdded?"default":"pointer"}}>{pipelineAdded?"✓ In pipeline":"+ Add to pipeline"}</button>}
+                      {isTeam&&!isReadOnly&&<button onClick={addToPipeline} disabled={pipelineAdded} style={{background:pipelineAdded?"transparent":T.gold500,border:pipelineAdded?"1px solid "+T.bg3:"none",borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:700,color:pipelineAdded?T.ink3:T.onBrass,cursor:pipelineAdded?"default":"pointer"}}>{pipelineAdded?"✓ In pipeline":"+ Add to pipeline"}</button>}
                       {isTeam&&!isReadOnly&&<button onClick={()=>setAskOpen(v=>!v)} style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:99,padding:"3px 10px",fontSize:11,fontWeight:700,color:T.brassText,cursor:"pointer"}}>{askOpen?"Cancel":"+ Pipeline ask"}</button>}
                     </div>
                   </div>

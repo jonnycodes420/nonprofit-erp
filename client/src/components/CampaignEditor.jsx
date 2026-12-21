@@ -22,6 +22,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { apiFetch } from "../api";
 import { T, Spin } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
+import { useLook } from "../theme/theme";   // APPEAR-1
 import StewardEditor, { useNarrow, railNote, useShellTop, shellStyle } from "./StewardEditor";
 import { BrandSummary, EmailHistory, FromLine, Checks, setPageBackground } from "./EmailEditor";
 import PreviewAs from "./PreviewAs";   // FIX-69: the one Preview as
@@ -88,7 +89,7 @@ export default function CampaignEditor({
   const narrow = useNarrow();
   const shellTop = useShellTop();   // CAMPAIGN-2: under the header and the staging strip, measured
   const [device, setDevice] = useState(narrow ? "phone" : "desktop");
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(useLook().darkEmailPreview);   // APPEAR-1: Settings › Appearance says how a preview opens
   const [as, setAs] = useState(undefined);   // GIFTS-2: undefined = first recipient, null = yourself (lib/previewAs.js)
   const [historyOpen, setHistoryOpen] = useState(false);
   const formNow = useRef(form);

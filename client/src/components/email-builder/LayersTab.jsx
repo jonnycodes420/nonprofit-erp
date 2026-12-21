@@ -66,8 +66,8 @@ export function LayersTab({ blocks, selected, onSelect, onChange, readOnly, say 
             onSelect(n.index, n.kind === "para" ? n.para : n.kind === "part" ? n.part : null);
           }}
           style={{ display: "flex", alignItems: "center", gap: n.from === "law" ? "4px 6px" : 6, flexWrap: n.from === "law" ? "wrap" : "nowrap", padding: `6px 10px 6px ${10 + depth * 16}px`, cursor: draggable ? "grab" : "pointer", whiteSpace: "nowrap",
-            background: on ? "rgba(13,92,58,0.09)" : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative",
-            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.greenLine}` : on ? `inset 2px 0 0 ${T.greenLine}` : "none" }}>
+            background: on ? T.wash : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative",
+            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.greenLine}` : on ? `inset 3px 0 0 ${T.mark}` : "none" }}>
           {kids.length ? (
             <button type="button" aria-label={open ? `Close ${n.name}` : `Open ${n.name}`} data-testid={"layer-toggle-" + n.key}
               onClick={e => { e.stopPropagation(); setClosed(s => { const x = new Set(s); if (x.has(n.key)) x.delete(n.key); else x.add(n.key); return x; }); }}

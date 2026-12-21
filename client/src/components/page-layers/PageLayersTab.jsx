@@ -76,8 +76,8 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
           onDrop={e => { e.preventDefault(); if (!isPart) drop(n, over ? over.after : false); }}
           onClick={() => onSelect(n.id)}
           style={{ display: "flex", alignItems: "center", gap: 6, padding: `6px 10px 6px ${10 + depth * 16}px`, cursor: canDrag ? "grab" : "pointer", whiteSpace: "nowrap",
-            background: on ? "rgba(13,92,58,0.09)" : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative", opacity: dim ? 0.7 : 1,
-            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.greenLine}` : on ? `inset 2px 0 0 ${T.greenLine}` : "none" }}>
+            background: on ? T.wash : "transparent", color: dim ? T.ink3 : T.ink, fontSize: 13, position: "relative", opacity: dim ? 0.7 : 1,
+            boxShadow: line ? `inset 0 ${over.after ? -2 : 2}px 0 ${T.greenLine}` : on ? `inset 3px 0 0 ${T.mark}` : "none" }}>
           {kids.length ? (
             <button type="button" aria-label={open ? `Close ${n.name}` : `Open ${n.name}`} data-testid={"page-layer-toggle-" + tid}
               onClick={e => { e.stopPropagation(); setClosed(s => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x; }); }}

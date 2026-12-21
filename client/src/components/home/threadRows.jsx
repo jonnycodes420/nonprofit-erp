@@ -94,7 +94,7 @@ export function threadRow({ TOUCH_WORD, finishRow, i, isReadOnly, loadThreads, m
     <li key={t.id} className="attn-row"
       data-railsel={railView.kind==="donor"&&railView.donorId===t.donorId?"1":undefined}
       style={{display:"flex",alignItems:"stretch",borderBottom:i<rowSource.length-1?"1px solid "+T.hair:"none",
-              borderLeft:"3px solid "+(t.overdue?T.gold500:T.greenLine)}}>
+              borderLeft:"3px solid "+(t.overdue?T.gold500:T.greenDk)}}>
       {/* BUILD-89 — a plain click opens the donor in the RAIL, beside the list,
           instead of throwing the whole screen away and landing on a profile. It
           is still a real anchor to /donors/:id, so cmd-click and middle-click

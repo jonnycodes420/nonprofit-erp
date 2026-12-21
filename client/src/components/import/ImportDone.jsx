@@ -105,7 +105,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
                 <div key={reason} style={{paddingLeft:12,color:T.ink3,fontSize:11}}>
                   {IMPORT_REASON_LABELS[reason] || reason.replace(/_/g," ")}: {v.rows.toLocaleString()} · {money(v.dollars)}
                 </div>)}
-              {R.rows.errored > 0 && line("Errored", R.rows.errored, R.dollars.errored, T.terracotta)}
+              {R.rows.errored > 0 && line("Errored", R.rows.errored, R.dollars.errored, T.terraText)}
               {Object.entries(R.erroredReasons || {}).map(([reason, v]) =>
                 <div key={reason} style={{paddingLeft:12,color:T.terraText,fontSize:11}}>
                   {IMPORT_REASON_LABELS[reason] || reason.replace(/_/g," ")}: {v.rows.toLocaleString()} · {money(v.dollars)}

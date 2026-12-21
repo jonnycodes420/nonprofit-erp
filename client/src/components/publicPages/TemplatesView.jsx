@@ -217,7 +217,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
     const on = !folder && !q && section === key;
     return (
       <button key={key} type="button" data-section={key} aria-pressed={on} onClick={() => pick1(key)}
-        style={{ display: "flex", justifyContent: "space-between", width: "100%", background: on ? T.bg2 : "none", border: "none", borderLeft: "3px solid " + (on ? T.greenLine : "transparent"), borderRadius: 8,
+        style={{ display: "flex", justifyContent: "space-between", width: "100%", background: on ? T.bg2 : "none", border: "none", borderLeft: "3px solid " + (on ? T.mark : "transparent"), borderRadius: 8,
           padding: "9px 10px", fontSize: 14, fontWeight: on ? 700 : 500, color: T.ink, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
         <span>{label}</span><span data-count style={{ color: T.ink3, fontWeight: 500, fontSize: 13 }}>{n}</span>
       </button>

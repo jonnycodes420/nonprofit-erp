@@ -21,7 +21,7 @@ const BEAT_MS = 3000;
 const stored = k => { try { return JSON.parse(localStorage.getItem(k) || "null") || {}; } catch { return {}; } };
 const say0 = e => (e && (e.sentence || e.message)) || "That didn't work. Try again.";
 // Brass is light: its face reads in ink; the emeralds in white.
-const faceInk = c => (/^#(C9A84C|A88A3A|6FB592)$/i.test(c) ? T.ink : T.white);
+const faceInk = c => (/^#(C9A84C|A88A3A|6FB592)$/i.test(c) ? T.onBrass : T.onFill);
 const box = { padding: "12px 16px", borderBottom: "1px solid " + T.hair };
 const head = { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 };
 const title = { fontSize: 13, fontWeight: 700, color: T.ink };

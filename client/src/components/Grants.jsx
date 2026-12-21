@@ -72,7 +72,7 @@ function GrantLogModal({grant,onSave,onClose}){
           <textarea value={note} onChange={e=>setNote(e.target.value)} rows={4} placeholder="What happened? Key takeaways, next steps…" style={{...inp,resize:"vertical",lineHeight:1.55}}/>
         </div>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={save} disabled={loading||!note.trim()} style={{flex:1,background:note.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"12px",color:note.trim()?T.ink:T.ink3,fontSize:14,fontWeight:700,cursor:note.trim()?"pointer":"not-allowed"}}>{loading?"Saving…":"Save Touchpoint"}</button>
+          <button onClick={save} disabled={loading||!note.trim()} style={{flex:1,background:note.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"12px",color:note.trim()?T.onBrass:T.ink3,fontSize:14,fontWeight:700,cursor:note.trim()?"pointer":"not-allowed"}}>{loading?"Saving…":"Save Touchpoint"}</button>
           <button onClick={onClose} style={{background:T.bg,border:"none",borderRadius:10,padding:"12px 16px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </div>
@@ -292,8 +292,8 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             {/* PLEDGES-3, MONEY-4: one rule for the tiles (shared/grantAwardLine.js grantMoneyTiles): Awarded, Received
                 and Remaining read the payments; an awarded grant counts to its report, not its closed application. */}
             {grantMoneyTiles(grant,(d,o)=>deadlineWord(d,orgTodayCivil(),o),{pursuing:actionable}).map(t=>[t.label,t.value!=null?t.value:t.word,
-              t.key==="received"?T.greenMid:(t.key==="funded"||t.key==="remaining")?(t.pct==null?T.ink3:T.ink)
-              :(t.key==="deadline"||t.key==="report")&&t.days!=null&&t.days<14?T.gold600:T.ink]).map(([l,v,c])=>(
+              t.key==="received"?T.greenText:(t.key==="funded"||t.key==="remaining")?(t.pct==null?T.ink3:T.ink)
+              :(t.key==="deadline"||t.key==="report")&&t.days!=null&&t.days<14?T.brassText:T.ink]).map(([l,v,c])=>(
               <div key={l} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
                 <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>{l}</div>
                 <div style={{fontSize:20,fontWeight:800,color:c,fontFamily:"var(--font-serif)",lineHeight:1.1}}>{v}</div>
@@ -657,7 +657,7 @@ Focus on grants under $200K that match this org's size and mission. Include a mi
             <div style={{fontSize:13,color:T.ink}}>{activeGrants}</div></div>
         </div>
       </div>
-      <button onClick={find} disabled={loading} style={{background:loading?T.bg2:T.gold500,border:"none",borderRadius:12,padding:"13px 22px",color:loading?T.ink3:T.ink,fontSize:14,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:8,opacity:loading?0.7:1}}>
+      <button onClick={find} disabled={loading} style={{background:loading?T.bg2:T.gold500,border:"none",borderRadius:12,padding:"13px 22px",color:loading?T.ink3:T.onBrass,fontSize:14,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:8,opacity:loading?0.7:1}}>
         {loading?<><Spin/>Scanning grant landscape…</>:"✦ Find Matching Grants"}
       </button>
     </Card>

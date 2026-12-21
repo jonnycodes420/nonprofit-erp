@@ -4,17 +4,18 @@
 // the file. Every gap is the rows that make it up. Then one of two buttons:
 // "These match, make it live" (recorded with who and when) or "Something's
 // off" (a note to Jonathan). Until then the rows are in no count and no list.
+import { T } from "../theme/tokens";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import { Figure } from "../components/Figure";
 import { RowChecksCounted } from "../components/import/RowChecks";   // IMPORT-11
 
-const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
+const C = { ink: T.ink, inkFill: T.inkFill, white: T.white, onFill: T.onFill, onBrass: T.onBrass, cream: T.bg, emerald: T.greenDk, greenText: T.greenText, greenLine: T.greenLine, brass: T.gold, brassText: T.brassText, muted: T.ink3, line: T.bg3 };
 const SERIF = "var(--font-serif)";
 const money = c => (c == null ? "—" : (c < 0 ? "-" : "") + "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const num = n => (n == null ? "—" : Number(n).toLocaleString("en-US"));
-const mark = ok => <span aria-label={ok ? "matches" : "differs"} style={{ color: ok ? C.emerald : C.brass, fontWeight: 700 }}>{ok ? "✓" : "≠"}</span>;
+const mark = ok => <span aria-label={ok ? "matches" : "differs"} style={{ color: ok ? C.greenText : C.brassText, fontWeight: 700 }}>{ok ? "✓" : "≠"}</span>;
 
 function Table({ head, rows, testid }) {
   return (
@@ -99,7 +100,7 @@ function ImportVerify() {
   const shell = children => (
     <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       <div style={{ maxWidth: 920, margin: "0 auto", padding: "24px 16px 64px" }}>
-        <a href="/app/settings" style={{ color: C.emerald, fontSize: 13 }}>← Back to Steward</a>
+        <a href="/app/settings" style={{ color: C.greenText, fontSize: 13 }}>← Back to Steward</a>
         {children}
       </div>
     </div>
@@ -156,7 +157,7 @@ function ImportVerify() {
           mark(s.matches)])} /> : <p style={{ margin: 0 }}>{d.spotUnavailable}</p>}
     </div>
 
-    {done ? <div style={{ ...card, borderLeft: `4px solid ${C.emerald}` }} data-testid="verify-done">{done}</div> : null}
+    {done ? <div style={{ ...card, borderLeft: `4px solid ${C.brass}` }} data-testid="verify-done">{done}</div> : null}
     {err ? <div role="alert" style={{ ...card, fontWeight: 600 }}>{err}</div> : null}
 
     {d.canAccept ? (
@@ -169,7 +170,7 @@ function ImportVerify() {
         ) : null}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button data-testid="verify-accept" disabled={busy || (d.reasonRequired && reason.trim().length < 10)} onClick={accept}
-            style={{ background: C.emerald, color: C.white, border: 0, borderRadius: 8, padding: "11px 16px", fontSize: 15, fontWeight: 600, cursor: "pointer", opacity: busy || (d.reasonRequired && reason.trim().length < 10) ? 0.55 : 1 }}>
+            style={{ background: C.emerald, color: C.onFill, border: 0, borderRadius: 8, padding: "11px 16px", fontSize: 15, fontWeight: 600, cursor: "pointer", opacity: busy || (d.reasonRequired && reason.trim().length < 10) ? 0.55 : 1 }}>
             These match, make it live</button>
           <button data-testid="verify-flag-open" onClick={() => setShowFlag(v => !v)}
             style={{ background: "transparent", color: C.ink, border: `1px solid ${C.line}`, borderRadius: 8, padding: "11px 16px", fontSize: 15, cursor: "pointer" }}>
@@ -180,7 +181,7 @@ function ImportVerify() {
             <textarea data-testid="verify-flag-note" value={note} onChange={e => setNote(e.target.value)} rows={3} placeholder="What looks wrong? Steward reads this."
               style={{ width: "100%", boxSizing: "border-box", padding: 10, border: `1px solid ${C.line}`, borderRadius: 8, fontFamily: "inherit", fontSize: 14 }} />
             <button data-testid="verify-flag-send" disabled={busy || note.trim().length < 3} onClick={flag}
-              style={{ marginTop: 8, background: C.ink, color: C.white, border: 0, borderRadius: 8, padding: "9px 14px", cursor: "pointer" }}>Send to Steward</button>
+              style={{ marginTop: 8, background: C.inkFill, color: C.onFill, border: 0, borderRadius: 8, padding: "9px 14px", cursor: "pointer" }}>Send to Steward</button>
           </div>
         ) : null}
         {imp.flagNote ? <p style={{ fontSize: 13, color: C.muted, margin: "12px 0 0" }}>Noted by {imp.flaggedByName}: “{imp.flagNote}”</p> : null}

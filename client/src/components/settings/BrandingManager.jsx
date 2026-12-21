@@ -1,3 +1,4 @@
+import { LIGHT } from "../../theme/tokens";
 import { T, SectionLabel } from "../shared";
 import { useState, useEffect, useRef } from "react";
 import { useDirtyGuard } from "../../lib/dirtyGuard";
@@ -15,7 +16,7 @@ import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../
 // server response is the source of truth (it may hand back a slightly deepened
 // color for legibility — we show a note when it does). Applied only to accent
 // moments across app/emails/receipts, never a full re-skin.
-export const PRESET_ACCENTS=[T.greenDk,T.terracotta,T.accentRust,T.accentSlate,T.accentPlum,T.accentOchre,T.ink];
+export const PRESET_ACCENTS=[T.greenDk,T.terracotta,T.accentRust,T.accentSlate,T.accentPlum,T.accentOchre,LIGHT.ink];
 export function BrandingManager({orgId,isAdmin,isReadOnly,onSaved}){
   const [logo,setLogo]=useState("");        // data URI or ""
   const [orgName,setOrgName]=useState("");   // POLISH-7: the saved org name, for the preview

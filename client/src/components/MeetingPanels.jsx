@@ -246,7 +246,7 @@ const ICON = {
   email: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>,
   meeting: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>,
 };
-const TILE_BG = { email: T.bg, meeting: T.ink, gift: T.bg2, pledge: T.bg2, talk: T.white };
+const TILE_BG = { email: T.bg, meeting: T.inkFill, gift: T.bg2, pledge: T.bg2, talk: T.white };
 // FIX-14 Part 3 — calls, notes, asks and stewardship touches join the one
 // timeline (the old Touchpoint timeline is gone), with a speech-mark tile.
 ICON.talk = <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>;
@@ -788,7 +788,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
     setBusy(false);
   };
   // PROFILE-3: on the profile's rail (yearOnly) this is one white card under a brass label, like every rail section.
-  const INK_ON = yearOnly ? T.ink : T.inkInverse, DIM_ON = yearOnly ? "rgba(15,26,18,0.6)" : T.sage400;
+  const INK_ON = yearOnly ? T.ink : T.inkInverse, DIM_ON = yearOnly ? T.ink3 : T.sage400;
   const H = ({ children, gold }) => <div style={{ fontSize: 12, color: gold ? T.gold : DIM_ON }}>{children}</div>;
   const Row = ({ k, v }) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 15 }}><span>{k}</span><span style={{ textAlign: "right" }}>{v}</span></div>;
   return (

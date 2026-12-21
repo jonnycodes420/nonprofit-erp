@@ -28,6 +28,7 @@ import { offerUndo } from "./EditHistory";
 import { planDisplayName, planDisplayBand } from "../lib/planNames";
 import { BillingBand } from "./BillingBand";
 import MyProfile from "./MyProfile";
+import AppearancePage from "./settings/AppearancePage";   // APPEAR-1
 import { countLabel, plural } from "../../../shared/countWords.js";
 import { GivingPagesManager } from "./settings/GivingPagesManager";
 import { BrandingManager } from "./settings/BrandingManager";
@@ -514,7 +515,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   }
 
   return(
-    <div style={{display:"flex",flexDirection:"column",gap:20}} data-viewer-ok={["account","profile","myemail","security"].includes(section)?"1":undefined}>
+    <div style={{display:"flex",flexDirection:"column",gap:20}} data-viewer-ok={["account","profile","appearance","myemail","security"].includes(section)?"1":undefined}>
       <PageTitle main="Workspace" accent="settings."/>
       {/* Value-first landing (BUILD-31 Part 2.1): the first thing an org sees is
           what Steward has done for them, not a near-empty Organization card.
@@ -794,7 +795,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
             {live.map((f,i)=>(
               <div key={f.id}
                 style={{display:"flex",alignItems:"center",gap:12,padding:"11px 0 11px 10px",borderBottom:i<live.length-1?"1px solid "+T.bg3:"none",borderLeft:"3px solid "+T.bg3,transition:"border-color 0.15s",marginLeft:-10}}
-                onMouseEnter={e=>e.currentTarget.style.borderLeftColor=T.greenDk}
+                onMouseEnter={e=>e.currentTarget.style.borderLeftColor=T.mark}
                 onMouseLeave={e=>e.currentTarget.style.borderLeftColor=T.bg3}>
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:13,fontWeight:600,color:T.ink}}>{f.label}</div>
@@ -844,7 +845,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         {impactMetrics.map((m,i)=>(
           <div key={m.id}
             style={{display:"flex",alignItems:"center",gap:12,padding:"11px 0 11px 10px",borderBottom:i<impactMetrics.length-1?"1px solid "+T.bg3:"none",borderLeft:"3px solid "+T.bg3,transition:"border-color 0.15s",marginLeft:-10}}
-            onMouseEnter={e=>e.currentTarget.style.borderLeftColor=T.greenDk}
+            onMouseEnter={e=>e.currentTarget.style.borderLeftColor=T.mark}
             onMouseLeave={e=>e.currentTarget.style.borderLeftColor=T.bg3}>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontSize:13,fontWeight:600,color:T.ink}}>{m.name}{m.active===false&&<span style={{marginLeft:5,fontSize:10,color:T.ink3,fontWeight:400}}>inactive</span>}</div>
@@ -863,6 +864,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       {section==="receipts"&&<TaxReceiptsManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focus={initialFocus}/>}
       {section==="brandkit"&&<BrandKitManager isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
       {section==="profile"&&<MyProfile isReadOnly={isReadOnly}/>}
+      {section==="appearance"&&<AppearancePage/>}
 
       {/* ── Your Data ─────────────────────────────────────────────────────── */}
 
@@ -947,7 +949,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
             <button data-testid="settings-ai-toggle"
               onClick={()=>toggleAi(!aiStatus.enabled)} disabled={!isAdmin||aiSaving}
-              style={{background:aiStatus.enabled?T.gold500:"transparent",color:aiStatus.enabled?T.onFill:T.ink,
+              style={{background:aiStatus.enabled?T.gold500:"transparent",color:aiStatus.enabled?T.onBrass:T.ink,
                       border:aiStatus.enabled?"none":"1px solid "+T.bg3,borderRadius:8,padding:"8px 18px",
                       fontSize:13,fontWeight:700,cursor:(!isAdmin||aiSaving)?"not-allowed":"pointer",
                       opacity:(!isAdmin||aiSaving)?0.6:1}}>

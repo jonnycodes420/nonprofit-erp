@@ -108,7 +108,7 @@ export function YoureSet() {
         style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "12px 0", borderTop: `1px solid ${C.line}`, fontSize: 14.5, color: C.ink, textDecoration: "none", flexWrap: "wrap" }}>
         <span style={{ flex: "1 1 320px", minWidth: 0 }}><b>{p.name}</b>{p.what ? <span style={{ display: "block", fontSize: 13.5 }}>{p.what}</span> : null}
           {p.why ? <span style={{ display: "block", color: C.dim, fontSize: 13.5 }}>{p.why}</span> : null}</span>
-        <span style={{ color: C.emerald, fontWeight: 700, fontSize: 13.5, alignSelf: "center" }}>Open {p.name.split(" ")[0]} →</span></a>)
+        <span style={{ color: C.greenText, fontWeight: 700, fontSize: 13.5, alignSelf: "center" }}>Open {p.name.split(" ")[0]} →</span></a>)
         : <p style={side}>{d.preparing ? "Steward is still reading your history. Home lists the people worth a call as soon as it's done." : "Once your donors are in, Steward lists the first people worth a call here, each with the reason."}</p>}
     </div>
   </Card>;

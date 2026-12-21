@@ -10,6 +10,7 @@ import { CheckSnapHost, openCheckSnap } from "./components/CheckSnap";   // CHEC
 import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
 import { Camera } from "lucide-react";
 import { useAuth } from "./main";
+import { lookFromServer, useLook, useStaffLook } from "./theme/theme";   // APPEAR-1
 import { T, activeMark, GlobalStyles, ErrorBoundary, PhotoContext, FirstRunWelcome } from "./components/shared";
 import BusyNotice from "./components/BusyNotice";   // POOL-2 item 4
 import { CAPTURE_CHANGED } from "./components/CheckSnap";   // SWEEP-6: the same event, without To confirm in the shell
@@ -206,6 +207,7 @@ function AppShell() {
   const navigateRef=useRef(null);
   const shownHref=useRef(typeof window!=="undefined"?window.location.pathname+window.location.search:"");   // SAFE-EDIT-1: the address of what is on screen
   const atlas=useAtlasName();
+  const look=useLook(); useStaffLook();   // APPEAR-1: this person's theme, text size, motion and corner button
   useEffect(()=>{
     const on=e=>setTell({donor:(e.detail&&e.detail.donor)||null,text:(e.detail&&e.detail.text)||"",send:!!(e.detail&&e.detail.send),requestId:(e.detail&&e.detail.requestId)||null});
     window.addEventListener("steward:tell",on);
@@ -230,7 +232,7 @@ function AppShell() {
     // default rail, never a blank one. The rail is not held back until this
     // lands — a nav that is not there yet is worse than one that settles.
     const readNav=()=>apiFetch("/me/nav-layout")
-      .then(r=>{setNavSaved(Array.isArray(r?.layout)?r.layout:null);setNavOrg(r?.org||null);})
+      .then(r=>{lookFromServer(r?.appearance);setNavSaved(Array.isArray(r?.layout)?r.layout:null);setNavOrg(r?.org||null);})
       .catch(()=>{}).finally(()=>setNavRead(true));
     readNav();
     // NAV-1 (menu): Settings → Menu / Major gifts saved; the rail follows without a reload
@@ -862,7 +864,7 @@ function AppShell() {
         drawer). Starts BENEATH the 52px bar (top:52); pure nav now — wordmark
         moved into the bar's left edge, user chip/sign-out live in the bar. */}
     <div className="app-sidebar" data-collapsed={sidebarCollapsed?"1":"0"}
-      style={{position:"fixed",left:0,top:"calc(52px + var(--steward-strip-h, 0px))",bottom:0,width:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,background:T.inkFill,borderRight:"1px solid "+T.bgElevated,display:"flex",flexDirection:"column",zIndex:120,boxSizing:"border-box",transition:"width 0.16s ease"}}>
+      style={{position:"fixed",left:0,top:"calc(52px + var(--steward-strip-h, 0px))",bottom:0,width:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,background:T.shell,borderRight:"1px solid "+T.bgElevated,display:"flex",flexDirection:"column",zIndex:120,boxSizing:"border-box",transition:"width 0.16s ease"}}>
       <div id="app-sidebar-nav" style={{flex:1,overflowY:"auto",padding:"12px 10px 14px 0",display:"flex",flexDirection:"column",gap:2}}>
         {(()=>{
           // NAV-1 §1 — GROUPS, NOT A FOLD. Five short lists with a small
@@ -943,7 +945,7 @@ function AppShell() {
     {auth?.user?.support&&<SupportBanner support={auth.user.support} orgName={auth?.org?.name}/>}
 
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
-    <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.inkFill,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
+    <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.shell,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
       <div style={{display:"flex",alignItems:"center",gap:12}}>
         <span style={{fontSize:20,fontWeight:400,color:T.inkInverse,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
       </div>
@@ -953,7 +955,7 @@ function AppShell() {
         <span style={{color:T.inkInverse,display:"inline-flex"}}><AtlasBell onNavigate={navigateTo}/></span>
         {/* SHELVED — voice capture works but unproven adoption assumption, revisit later.
             Code intact, re-enable by uncommenting.
-        <button onClick={()=>setShowVoiceMemo(true)} title="Record a voice memo" style={{background:"#1a2e1f",border:"1px solid #2d4a35",borderRadius:10,padding:"7px 12px",color:"#c9a84c",fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:6}}>
+        <button onClick={()=>setShowVoiceMemo(true)} title="Record a voice memo" style={{background:T.bgElevated,border:"1px solid "+T.green650,borderRadius:10,padding:"7px 12px",color:T.gold,fontSize:12,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:6}}>
           Voice memo
         </button>
         */}
@@ -1198,14 +1200,14 @@ function AppShell() {
       <span>{navRefused.text}</span>
       <button onClick={()=>setNavRefused(null)} aria-label="Close" style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
-    {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
+    {stripeToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(15,26,18,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
       <div>
         <div style={{fontWeight:700,marginBottom:2}}>Stripe connected!</div>
         <div style={{fontWeight:400,opacity:0.85}}>You can now accept online donations.</div>
       </div>
       <button onClick={()=>setStripeToast(false)} style={{marginLeft:"auto",background:"rgba(255,255,255,0.2)",border:"none",borderRadius:6,color:T.onFill,cursor:"pointer",padding:"2px 8px",fontSize:13,fontWeight:700}}>✕</button>
     </div>}
-    {subscribedToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(26,107,74,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
+    {subscribedToast&&<div style={{position:"fixed",bottom:24,right:24,zIndex:9999,background:T.greenDk,color:T.onFill,borderRadius:14,padding:"14px 20px",fontSize:13,fontWeight:600,boxShadow:"0 8px 32px rgba(15,26,18,0.35)",display:"flex",alignItems:"center",gap:10,maxWidth:340}}>
       <div>
         <div style={{fontWeight:700,marginBottom:2}}>Payment received, thank you!</div>
         <div style={{fontWeight:400,opacity:0.85}}>Finishing up… your new plan will be active in a moment.</div>
@@ -1273,7 +1275,7 @@ function AppShell() {
     {/* VOICE-2 option B: the floating square mic, bottom right, on every screen
         and every width. It opens the same Tell Steward window; the rail keeps
         its own Tell Steward row. */}
-    {!isReadOnly&&!tell&&<button type="button" className="tell-fab" data-testid="tell-fab" aria-label={atlas} title={atlas}
+    {!isReadOnly&&!tell&&look.askButton&&<button type="button" className="tell-fab" data-testid="tell-fab" aria-label={atlas} title={atlas}
       onClick={()=>openTellSteward(null)}><MicGlyph size={24}/></button>}
     <CheckSnapHost isReadOnly={isReadOnly||isPortalTier} onNavigate={navigateTo}/>
     <IdleGuard/>

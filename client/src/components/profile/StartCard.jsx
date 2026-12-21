@@ -16,7 +16,7 @@ export function StartCard({ name, isReadOnly, onCall, onNote, onGift }) {
       <div>
         <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 22, color: T.ink, lineHeight: 1.2 }}>
           {name ? `Start ${name}'s story` : "Start their story"}</h2>
-        <p style={{ margin: "8px 0 0", fontSize: 13.5, color: "rgba(15,26,18,0.6)", lineHeight: 1.5 }}>
+        <p style={{ margin: "8px 0 0", fontSize: 13.5, color: T.ink3, lineHeight: 1.5 }}>
           Calls, notes and gifts show here, newest first, as you log them.</p>
       </div>
       {!isReadOnly && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

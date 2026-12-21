@@ -19,8 +19,8 @@ import { censusById } from "../../../../shared/numberCensus.js";
 import { displayDate, displayDateShort } from "../../../../shared/displayDate";
 import { UndatedNote, fiscalYearWords, lastContactOf } from "../ProfileHeaderFigures";
 
-const INK60 = "rgba(15,26,18,0.6)";
-const INK40 = "rgba(15,26,18,0.4)";
+const INK60 = T.ink3;
+const INK40 = T.ink3;
 const has = f => !!(f && f.value !== null && f.value !== undefined);
 
 // The label is the definition's door: hover, focus or tap.

@@ -5,6 +5,7 @@
 // state, one line from its own rows (each number a <Figure>) and the buttons that open it. Above
 // the grid, one sentence from those same rows and one step (WHY-1); when neither read gives a fact
 // to say, there is no sentence.
+import { LIGHT } from "../../theme/tokens";
 import { useMemo, useState } from "react";
 import { saveFile } from "../../lib/saveFile";
 import { T, Modal } from "../shared";
@@ -74,7 +75,7 @@ const pngOf = url => new Blob([Uint8Array.from(atob(url.split(",")[1]), c => c.c
 
 function QrModal({ it, onClose }) {
   const [src, setSrc] = useState("");
-  useState(() => { import("qrcode").then(m => (m.default || m).toDataURL(it.link, { width: 640, margin: 2, color: { dark: T.ink, light: T.white } })).then(setSrc).catch(() => setSrc("failed")); });
+  useState(() => { import("qrcode").then(m => (m.default || m).toDataURL(it.link, { width: 640, margin: 2, color: { dark: LIGHT.ink, light: LIGHT.white } })).then(setSrc).catch(() => setSrc("failed")); });
   return (
     <Modal onClose={onClose} title={`QR code for ${it.title}`} width={400}>
       {src === "failed" ? <p style={{ fontSize: 14, color: T.ink }}>The code could not be drawn. Copy the link instead.</p>

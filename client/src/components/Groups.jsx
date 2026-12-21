@@ -33,7 +33,7 @@ export { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup };
 const ACTION = T.greenDk;
 const card = { background: T.bgCard, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px" };
 const field = { border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
-const primary = { background: ACTION, color: "#fff", border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
+const primary = { background: ACTION, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
 
 // The rule a group can be built on: the donor list's own filters.

@@ -119,14 +119,14 @@ export default function SetupPage() {
     <div role="list" aria-label="Setup steps" style={{ display: "flex", gap: 6, marginBottom: 8 }}>
       {steps.map((x, j) => <button key={x.id} type="button" role="listitem" data-testid="setup-bar" data-step={x.id} data-done={x.done ? "1" : "0"} data-skipped={x.skipped ? "1" : "0"}
         aria-current={j === i ? "step" : undefined} aria-label={`Step ${j + 1}: ${x.title}${x.done ? ", done" : x.skipped ? ", skipped" : ""}`} onClick={() => setAt(x.id)}
-        style={{ flex: 1, height: 4, padding: 0, border: 0, borderRadius: 2, cursor: "pointer", background: j === i ? C.emerald : x.done ? C.ink : C.line2 }} />)}
+        style={{ flex: 1, height: 4, padding: 0, border: 0, borderRadius: 2, cursor: "pointer", background: j === i ? C.emerald : x.done ? C.inkFill : C.line2 }} />)}
     </div>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 12.5, color: C.dim, marginBottom: 24, flexWrap: "wrap" }}>
       <span data-testid="setup-count">Step {i + 1} of {steps.length} · {s.title}</span>
       <span data-testid="setup-eta">{left ? `About ${count(left, "minute")} left` : "Done"}</span>
     </div>
     <section data-testid="setup-step" data-step={s.id} aria-labelledby="setup-h1">
-      <div style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 700, color: C.emerald }}>{head.k || s.title}</div>
+      <div style={{ fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 700, color: C.greenText }}>{head.k || s.title}</div>
       <h1 id="setup-h1" className="setup-h1" style={{ fontFamily: SERIF, fontSize: 34, fontWeight: 600, lineHeight: 1.15, margin: "6px 0 8px", color: C.ink }}>{head.t(org.name)}</h1>
       <p style={{ color: C.dim, margin: "0 0 22px", fontSize: 16.5, fontWeight: 300, lineHeight: 1.5 }}>{head.l}</p>
       {body}
@@ -138,15 +138,15 @@ export default function SetupPage() {
       <button type="button" data-testid="setup-next" style={btn("primary")} disabled={busy} onClick={next}>{busy ? "Saving…" : last ? "Go to Home" : "Continue"}</button>{/* POLISH-15: a waiting button says so */}
     </div>
     <p style={{ textAlign: "center", marginTop: 18, fontSize: 13.5, color: C.dim }}>Stuck? Your Steward contact sets this up with you.{" "}
-      <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" style={{ color: C.emerald, fontWeight: 700 }}>Book 30 minutes</a> or just reply to our email.</p>
+      <a href={BOOKING_URL} target="_blank" rel="noopener noreferrer" style={{ color: C.greenText, fontWeight: 700 }}>Book 30 minutes</a> or just reply to our email.</p>
   </Shell>;
 }
 
 function Shell({ org, children }) {
   return <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }}>
     <style>{PAGE_CSS}</style>
-    <header style={{ background: C.ink, color: C.white, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-      <a href="/app/dashboard" style={{ fontFamily: SERIF, fontSize: 22, color: C.white, textDecoration: "none" }}>Steward</a>
+    <header style={{ background: C.inkFill, color: C.onFill, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <a href="/app/dashboard" style={{ fontFamily: SERIF, fontSize: 22, color: C.onFill, textDecoration: "none" }}>Steward</a>
       <span style={{ marginLeft: "auto", fontSize: 13, opacity: 0.8 }}>{org ? `Setting up ${org} · saved as you go` : "Saved as you go"}</span>
     </header>
     <main className="setup-wrap">{children}</main>

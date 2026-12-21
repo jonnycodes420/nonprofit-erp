@@ -201,7 +201,7 @@ function ReportsRail({ groups, active, activeLabel, onPick }) {
     return <RecordLink key={it.id} to={tabHref("reports", { report: it.id })} className="reports-rail-item" data-testid={`rail-item-${it.id}`} data-report-id={it.id}
       aria-current={on ? "page" : undefined} onOpen={() => onPick(it.id)}
       style={{ display: "block", width: "100%", textAlign: "left", background: on ? T.white : "transparent", border: "none",
-        borderLeft: `3px solid ${on ? T.greenLine : "transparent"}`, borderRadius: "0 8px 8px 0", padding: "7px 10px",
+        borderLeft: `3px solid ${on ? T.mark : "transparent"}`, borderRadius: "0 8px 8px 0", padding: "7px 10px",
         color: on ? T.ink : T.ink2, fontWeight: on ? 700 : 500, fontSize: 13, lineHeight: 1.35, cursor: "pointer" }}>
       {it.label}{it.sub ? <span style={{ color: T.ink3, fontWeight: 500 }}> · {it.sub}</span> : null}
     </RecordLink>;

@@ -23,7 +23,7 @@ export default function PrePublishList({ check, onHide }) {
       {!lines.length && !warnings.length && <div style={paneNote}>This page prints nothing that needs a record behind it.</div>}
       {lines.map(l => (
         <div key={l.id} data-testid={"pre-publish-line-" + l.id} data-ok={l.ok ? "1" : "0"} style={{ display: "flex", gap: 9, alignItems: "flex-start", marginBottom: 11, fontSize: 13, lineHeight: 1.45, color: T.ink }}>
-          {l.ok ? mark(T.green, T.white, "✓", "True") : mark(T.gold, T.ink, "✕", "Not true yet")}
+          {l.ok ? mark(T.green, T.onFill, "✓", "True") : mark(T.gold, T.onBrass, "✕", "Not true yet")}
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{l.says}</div>
             <div style={{ color: l.ok ? T.ink3 : T.ink }}>{l.condition}</div>
@@ -39,7 +39,7 @@ export default function PrePublishList({ check, onHide }) {
       ))}
       {warnings.map(w => (
         <div key={w.id} data-testid={"pre-publish-warning-" + w.id} style={{ display: "flex", gap: 9, alignItems: "flex-start", marginBottom: 11, fontSize: 13, lineHeight: 1.45, color: T.ink }}>
-          {mark(T.gold, T.ink, "!", "To confirm")}
+          {mark(T.gold, T.onBrass, "!", "To confirm")}
           <div>{w.text}</div>
         </div>
       ))}

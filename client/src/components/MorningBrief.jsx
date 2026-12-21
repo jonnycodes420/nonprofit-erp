@@ -15,7 +15,7 @@ import { civilDaysAgo, daysAgo } from "../lib/orgToday";
 import { retryImport } from "../lib/lazyRetry";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
-export const DARK_BRASS = T.gold700;      // the artboards' #8A6D1F
+export const DARK_BRASS = T.brassText;      // the artboards' #8A6D1F
 export const LABEL = { fontSize: 12, color: T.ink3 };
 export const SERIF = "var(--font-serif)";
 export const btnPrimary = { padding: "12px 18px", minHeight: 44, border: 0, borderRadius: 10, background: T.greenDk, color: T.onFill,

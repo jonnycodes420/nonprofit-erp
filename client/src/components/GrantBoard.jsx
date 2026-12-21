@@ -143,7 +143,7 @@ export default function GrantBoard({ onOpenGrant, onAdd, isReadOnly, refreshKey 
                 onDragOver={e => { e.preventDefault(); setOver(s.key); }}
                 onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(""); }}
                 onDrop={() => { const g = drag; setDrag(null); setOver(""); if (g) tryMove(g, s.key); }}
-                style={{ minWidth: 132, flex: "1 1 132px", background: over === s.key ? "rgba(13,92,58,0.08)" : T.bg2, borderRadius: 12, padding: 10,
+                style={{ minWidth: 132, flex: "1 1 132px", background: over === s.key ? T.wash : T.bg2, borderRadius: 12, padding: 10,
                   outline: over === s.key ? `2px dashed ${T.greenLine}` : "2px dashed transparent", outlineOffset: -2 }}>
                 <div style={{ marginBottom: 8, padding: "0 2px" }} title={t ? t.sentence : ""}>
                   <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.label}</div>

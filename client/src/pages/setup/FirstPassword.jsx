@@ -40,7 +40,7 @@ function PasswordField({ onSaved, label, min = 8, testid, button = "Set password
       <label htmlFor={`${testid}-input`} style={{ display: "block", fontSize: 14, fontWeight: 600, marginBottom: 6 }}>{label}</label>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input id={`${testid}-input`} type={show ? "text" : "password"} value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password"
-          data-testid={`${testid}-input`} style={{ flex: "1 1 220px", padding: "11px 12px", border: "1px solid rgba(15,26,18,.18)", borderRadius: 9, font: "inherit", color: T.ink, background: T.white }} />
+          data-testid={`${testid}-input`} style={{ flex: "1 1 220px", padding: "11px 12px", border: "1px solid " + T.bg3, borderRadius: 9, font: "inherit", color: T.ink, background: T.white }} />
         <button type="button" onClick={() => setShow(v => !v)} style={{ ...LINK, padding: "0 6px" }} aria-pressed={show} data-testid={`${testid}-show`}>{show ? "Hide" : "Show"}</button>
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>At least {min} characters.</div>
@@ -58,7 +58,7 @@ export function Welcome({ data, onDone }) {
   const o = w.order;
   const [busy, setBusy] = useState(false);
   const skip = async () => { setBusy(true); await apiFetch("/onboard/first-password/skip", { method: "POST", body: "{}" }).catch(() => {}); onDone(); };
-  const row = (k, v) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderTop: "1px solid rgba(15,26,18,.1)", fontSize: 14, flexWrap: "wrap" }}><span style={{ color: T.ink3 }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span></div>;
+  const row = (k, v) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.bg3, fontSize: 14, flexWrap: "wrap" }}><span style={{ color: T.ink3 }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span></div>;
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }} data-testid="first-password-welcome">
       <div style={{ background: T.inkFill, color: T.onFill, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>

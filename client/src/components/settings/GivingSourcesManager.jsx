@@ -170,7 +170,7 @@ export function SquareLocations({sourceId,disabled,onSaved}){
 }
 
 export function GivingSourceTile({title,logoKey,state,statusLine,note,error,actions,onOpen,openLabel,version=0}){
-  const tone=state==="waiting"?T.gold700:state==="failed"?T.terra700:T.ink3;
+  const tone=state==="waiting"?T.brassText:state==="failed"?T.terraText:T.ink3;
   return (
     <div data-testid="gs-tile" style={{border:"1px solid "+T.bg3,borderRadius:14,background:T.bgCard,
       display:"flex",flexDirection:"column",minHeight:150,overflow:"hidden"}}>
