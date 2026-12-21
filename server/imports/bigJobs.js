@@ -111,8 +111,28 @@ function mount(app, { query, requireAuth, wrap }) {
   app.get("/import-jobs/big", requireAuth, wrap(async (req, res) => res.json({ jobs: await bigJobs(query, req.user.orgId) })));
 }
 
+// FIX-77 item 4: every import that ended, and every undo, in the last `days`, of any size: one notice each for the bell.
+// Read off the imports table as it stands, so each kind of file (a sheet, a gift history, a volunteer list, a books read)
+// is told by the one row every import writes. A big one also has its job line above; the bell keeps one of the two.
+async function noticeLines(query, orgId, { days = 14 } = {}) {
+  const rows = await query(`SELECT id, COALESCE(source_filename, name) AS file, committed_at, reversed_at, reversed_by, actor_user_name,
+                                   COALESCE(donors_created, 0) AS people, COALESCE(gifts_created, 0) AS gifts, ROUND(COALESCE(dollars_created, 0) * 100)::bigint AS cents
+                              FROM imports WHERE org_id = ? AND committed_at IS NOT NULL
+                               AND (committed_at > NOW() - (? || ' days')::interval OR reversed_at > NOW() - (? || ' days')::interval)
+                             ORDER BY committed_at DESC LIMIT 20`, [orgId, String(days), String(days)]);
+  const usd = c => require("../money/cents").formatCentsPlain(Number(c) || 0);
+  const out = [];
+  for (const i of rows) {
+    const name = i.file ? `“${i.file}”` : "a file";
+    const what = [`${N(i.people)} ${Number(i.people) === 1 ? "person" : "people"} added`, `${N(i.gifts)} ${Number(i.gifts) === 1 ? "gift" : "gifts"}${Number(i.gifts) ? ` (${usd(i.cents)})` : ""}`].join(", ");
+    if (new Date(i.committed_at) > new Date(Date.now() - days * 864e5)) out.push({ kind: "import", importId: i.id, at: i.committed_at, by: i.actor_user_name || null, line: `The import of ${name} finished: ${what}.` });
+    if (i.reversed_at) out.push({ kind: "import_undone", importId: i.id, at: i.reversed_at, by: i.reversed_by || null, line: `The import of ${name} was undone: what it added is taken back.` });
+  }
+  return out;
+}
+
 // An import's file, by its id.
 const fileNames = async (query, orgId, ids) => new Map((ids.length ? await query("SELECT id, name FROM imports WHERE org_id = ? AND id = ANY(?)", [orgId, ids]) : []).map(i => [i.id, i.name]));
 
-CORE.register({ bigJobs, bellLines, runningNow, fileNames });
-module.exports = { runningNow, BIG_ROWS, undoTakes, bigJobs, bellLines, tellStarter, undoProgress, minutesLeft, leftWords, mount };
+CORE.register({ bigJobs, bellLines, runningNow, fileNames, noticeLines });
+module.exports = { noticeLines, runningNow, BIG_ROWS, undoTakes, bigJobs, bellLines, tellStarter, undoProgress, minutesLeft, leftWords, mount };
