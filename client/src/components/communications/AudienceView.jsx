@@ -22,7 +22,7 @@ import { useLiveRead } from "../../lib/liveRead";
 
 const SERIF = "var(--font-serif)";
 const BRASS_SOFT = T.gold100, EM_SOFT = T.wash;
-const PART = { email: { word: "have an email", color: T.greenDk }, mail: { word: "mail only", color: T.gold }, none: { word: "no way to reach", color: T.bg3 } };
+const PART = { email: { word: "have an email", fill: T.greenDk }, mail: { word: "mail only", fill: T.gold }, none: { word: "no way to reach", fill: T.bg3 } };
 const PILL = { lap: { background: BRASS_SOFT, color: T.brassText }, cur: { background: EM_SOFT, color: T.greenText }, new: { background: T.bg, color: T.ink }, none: { background: T.bg, color: T.ink3 } };
 const btn = { border: "1px solid " + T.bg3, background: T.white, borderRadius: 9, padding: "8px 14px", fontWeight: 600, fontSize: 13, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
 const pri = { ...btn, background: T.green, borderColor: T.green, color: T.onFill };
@@ -93,12 +93,12 @@ export function AudienceTab({ onEmailSegment, onNavigate, onOpenLetters }) {
           <div style={k}>Your {n(reach.total)} donors</div>
           <div role="img" aria-label={reach.parts.map(p => `${n(p.count)} ${PART[p.id].word}`).join(", ")}
             style={{ height: 12, borderRadius: 99, background: T.bg, overflow: "hidden", display: "flex", margin: "12px 0 8px" }}>
-            {reach.total > 0 && reach.parts.map(p => <i key={p.id} style={{ display: "block", height: "100%", width: `${(p.count / reach.total) * 100}%`, background: PART[p.id].color }} />)}
+            {reach.total > 0 && reach.parts.map(p => <i key={p.id} style={{ display: "block", height: "100%", width: `${(p.count / reach.total) * 100}%`, background: PART[p.id].fill }} />)}
           </div>
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 13, color: T.ink }}>
             {reach.parts.map(p => (
               <span key={p.id} data-testid="audience-reach-part" data-part={p.id} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <i style={{ width: 9, height: 9, borderRadius: "50%", display: "inline-block", background: PART[p.id].color }} />
+                <i style={{ width: 9, height: 9, borderRadius: "50%", display: "inline-block", background: PART[p.id].fill }} />
                 <Figure variant="cell" kind="count" value={p.count} label={`Donors who ${p.id === "email" ? "have an email" : p.id === "mail" ? "can be reached by mail only" : "have no way to reach"}`} definition={p.sentence}
                   source={{ key: "reach-part", params: { part: p.id } }} />{PART[p.id].word}
               </span>
