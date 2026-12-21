@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1982 routes · 312 screens · 0 Two sources rows
+1985 routes · 312 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -22,13 +22,14 @@ None.
 | Route | Registered in | Computed by |
 |---|---|---|
 | `POST /admin/orgs/:id/background-work` | `server/admin/backgroundWork.js` | `server/orgs/liveOrgs.js` forget(), liveOrgIds() |
+| `GET /fleet/staging-commit` | `server/admin/fleetVerdictRoutes.js` | `server/admin/shipSources.js` readStaging() |
 | `GET /ops` | `server/admin/opsRoutes.js` | `server/admin/board.js` readBoard(), summarize()<br>`server/admin/opsImports.js` deriveBoard(), morning(), readImports()<br>`server/admin/opsMap.js` mergeBoard()<br>`server/admin/opsMapRoutes.js` readChecks()<br>`server/admin/opsSources.js` readSnapshot()<br>`server/connections/asks.js` readAsks()<br>`server/perf/capacity.js` read()<br>`server/perf/pageTiming.js` summary() |
 | `POST /ops/checks` | `server/admin/opsMapRoutes.js` | `server/admin/opsMap.js` itemsFromChecks(), lettersOf(), norm(), readMap() |
 | `GET /ops/checks/:id/shot` | `server/admin/opsMapRoutes.js` | the handler itself |
 | `GET /ops/fleet-verdicts` | `server/admin/gate/gateRoutes.js` | `server/admin/gate/verification.js` recentBuilds()<br>`server/admin/shipSources.js` |
 | `GET /ops/flow` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsFlow.js` buildFlow(), readFlow() |
-| `POST /ops/imports` | `server/admin/opsImportRoutes.js` | `server/admin/opsImports.js` ensureTable() |
-| `POST /ops/imports/preview` | `server/admin/opsImportRoutes.js` | the handler itself |
+| `POST /ops/imports` | `server/admin/opsImportRoutes.js` | `server/admin/fleetVerdicts.js` record() |
+| `POST /ops/imports/preview` | `server/admin/opsImportRoutes.js` | `server/admin/shipSources.js` readStaging() |
 | `GET /ops/invariants` | `server/admin/gate/gateRoutes.js` | `server/admin/shipSources.js` REPO(), gh() |
 | `POST /ops/invariants/decide` | `server/admin/gate/gateRoutes.js` | `server/admin/shipSources.js` REPO(), gh() |
 | `GET /ops/journey` | `server/admin/opsJourneyRoutes.js` | `server/admin/opsJourney.js` journeyOf(), readFacts()<br>`server/admin/opsMap.js` demoHref()<br>`server/admin/opsSources.js` customerOrgs() |
@@ -156,8 +157,10 @@ None.
 | `POST /ops/sales/unlink` | `server/admin/sales/routes.js` | `server/admin/sales/links.js` unassociate() |
 | `POST /ops/sales/views` | `server/admin/sales/routes.js` | `server/admin/sales/model.js` clean() |
 | `DELETE /ops/sales/views/:id` | `server/admin/sales/routes.js` | the handler itself |
-| `GET /ops/ship` | `server/admin/shipRoutes.js` | `server/admin/shipSources.js` readCard()<br>`server/billing/readiness.js` current() |
+| `GET /ops/ship` | `server/admin/shipRoutes.js` | `server/admin/fleetVerdicts.js` latestFor(), reasonNeeded()<br>`server/admin/shipSources.js` readCard()<br>`server/billing/readiness.js` current() |
 | `POST /ops/ship` | `server/admin/shipRoutes.js` | the handler itself |
+| `POST /ops/walk-results` | `server/admin/fleetVerdictRoutes.js` | `server/admin/fleetVerdicts.js` keyOk(), record()<br>`server/admin/shipSources.js` |
+| `GET /ops/walk-results/:id` | `server/admin/fleetVerdictRoutes.js` | `server/admin/fleetVerdicts.js` reportOf() |
 | `POST /public/book` | `server/admin/sales/routesG.js` | `server/admin/sales/booking.js` submit()<br>`server/admin/sales/calendlyTimes.js` book() |
 | `GET /public/book/partner/:code` | `server/admin/sales/routesG.js` | `server/admin/sales/booking.js` partnerByCode() |
 | `GET /public/book/times` | `server/admin/sales/routesG.js` | `server/admin/sales/calendlyTimes.js` times() |

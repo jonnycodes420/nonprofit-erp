@@ -25,6 +25,7 @@ const ALLOWED = {
   "pages/ForgotPasswordPage.jsx": "signed out: asks for a reset link",
   "pages/ResetPasswordPage.jsx": "signed out: sets a new password",
   "pages/SignedUpPage.jsx": "signed out: the checkout's first sign-in",
+  "pages/FleetReportPage.jsx": "the fleet posts a walk report with the fleet key, no staff session (SHIP-2)",
   "pages/AdminDashboard.jsx": "Steward's own admin console (super admin), not an org's screens; it re-reads itself",
   "pages/GiveOther.jsx": "a public giving page's tickets, membership and fundraiser sign-up (from Donate.jsx): the donor's browser, no session and no app screen",
   "pages/Donate.jsx": "a public giving page: the donor's browser, no session and no app screen",
