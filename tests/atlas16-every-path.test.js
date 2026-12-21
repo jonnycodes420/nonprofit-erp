@@ -744,7 +744,10 @@ function families(S) {
     { const top = await ask(F.tok, "Who are our top donors this year?"); const all = answerOf(top).people || [];
       const r = await ask(F.tok, "Show me five of them", top.id); const got = answerOf(r).people || [];
       if (got.length !== Math.min(5, all.length) || got.some((p, i) => p.donorId !== all[i].donorId)) bad.push(`item 3 "five of them": ${r.lines.join(" ")}`); }
-    { const l = await line("Who are our top 60 donors this year?"); if (!/up to 50/.test(l)) bad.push(`item 3 over the cap: ${l}`); }
+    // FIX-75 item 6: a list of 50 or more with the Top 100 off says it is off (this org never turned it on); on, it caps at 50.
+    { const on = ((await q(`SELECT top100_enabled FROM orgs WHERE id=$1`, [ORG]))[0] || {}).top100_enabled === true;
+      const l = await line("Who are our top 60 donors this year?");
+      if (on ? !/up to 50/.test(l) : l !== require("../server/majorGifts/top100Switch").OFF_LINE) bad.push(`item 3 over the cap: ${l}`); }
 
     // Item 4: a follow-up keeps its subject and days; each part of a question in parts answers; ordinals resolve on the last list.
     { const t = await ask(F.tok, `How much did we raise in ${MN[tm - 1]}?`);

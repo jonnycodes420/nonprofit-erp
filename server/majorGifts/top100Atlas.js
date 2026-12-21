@@ -25,7 +25,7 @@ async function answer({ req, query, step, top100Rows, today }) {
     return { kind: "refused", state: "refused", line: "The Top 100 is for admins and staff with the major gifts permission." };
   // POLISH-12: an org that has not turned the Top 100 on gets no Top 100 answer.
   const SW = require("./top100Switch");
-  if (!(await SW.top100On(query, orgId))) return { kind: "refused", state: "refused", line: SW.OFF_LINE };
+  if (!(await SW.top100On(query, orgId))) return { kind: "refused", state: "refused", line: SW.OFF_LINE, link: SW.OFF_LINK };
   if (step.how === "off") return { kind: "answer", state: "done", link: { tab: "top100" }, line: "Your Top 100 is on. Open it to see who is on it." };   // turned on since the question was read
   const S = await shapeMod();
   const rows = await top100Rows(orgId);
@@ -74,6 +74,31 @@ function readInCode(text) {
 // Steward"). Any question naming the Top 100 is now answered by answer(),
 // which says it is off and where an admin turns it on (top100Switch.OFF_LINE).
 const namesTop100 = text => /\btop\s*(100|hundred|one hundred)\b/i.test(String(text || ""));
+// FIX-75 item 6 (fleet: "Give me the top 100 donors by lifetime giving" answered a top 50 with the Top 100 off). Settings
+// says off means no Top 100 list is built, shown or used by Atlas, so a ranked list of donors big enough to stand in for it
+// (50 or more: "top 50 donors", "our 75 biggest givers") is the Top 100's question too. A short ranking ("top 5 donors",
+// "our biggest donor") is an ordinary answer and keeps its names (Jonathan, 21 Dec: big lists only; W-1205/W-1206 pin them).
+const BIG_LIST = 50;
+const NUM_WORDS = { five: 5, ten: 10, twenty: 20, "twenty five": 25, "twenty-five": 25, fifty: 50, "seventy five": 75, "seventy-five": 75, hundred: 100, "one hundred": 100, "a hundred": 100 };
+const SIZE = "(\\d{1,4}|five|ten|twenty|twenty[- ]five|fifty|seventy[- ]five|a hundred|one hundred|hundred)";
+const RANKED_SIZED = [
+  new RegExp(`\\b(?:top|biggest|largest|best|leading|highest|most generous|greatest)\\s+${SIZE}\\s+(?:\\w+\\s+)?(?:donors?|givers?|supporters?|funders?|contributors?|people)\\b`, "i"),
+  new RegExp(`\\b${SIZE}\\s+(?:top|biggest|largest|best|leading|highest|most generous|greatest)\\s+(?:\\w+\\s+)?(?:donors?|givers?|supporters?|funders?|contributors?)\\b`, "i"),
+  new RegExp(`\\b(?:rank|ranked|ranking)\\b[^.?!]{0,60}\\btop\\s+${SIZE}\\b`, "i"),
+];
+const sizeOf = w => { const k = String(w || "").toLowerCase(); return /^\d+$/.test(k) ? Number(k) : NUM_WORDS[k] || 0; };
+// The size of the ranked donor list asked for, or 0 when none is asked.
+function rankedListSize(text) {
+  for (const re of RANKED_SIZED) { const m = re.exec(String(text || "")); if (m) return sizeOf(m[1]); }
+  return 0;
+}
+const asksBigRankedList = text => rankedListSize(text) >= BIG_LIST;
+// The off step for a question the Top 100 owns while it is off, or null (on, or not its question). One read for the panel
+// (routes/atlas.js, before any model or reader answers) and the Ask box (routes/why.js).
+async function offFor(text, { query, orgId }) {
+  if (!namesTop100(text) && !asksBigRankedList(text)) return null;
+  return (await require("./top100Switch").top100On(query, orgId)) ? null : offStep(text);
+}
 const offStep = text => ({ kind: "top100", how: "off", target: "", amountWords: "", who: "", whenWords: "", words: String(text || "").trim() });
 
-module.exports = { answer, readInCode, namesTop100, offStep };
+module.exports = { answer, readInCode, namesTop100, asksBigRankedList, rankedListSize, BIG_LIST, offFor, offStep };

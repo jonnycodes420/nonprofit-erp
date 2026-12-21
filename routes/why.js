@@ -1050,7 +1050,7 @@ async function askHandler(req, res) {
     if (nope) return askRefuse(req, res, typed, nope[1], C);
     // ATLAS-13 item 6 (W-1127-Atlas-02): Home's question box and Reports' Ask read here, not Atlas's panel, which is why prod still
     // said "Steward can't answer "top 100" yet": the Top 100 off is said, with where to turn it on, the same line as the panel's.
-    if (require("../server/majorGifts/top100Atlas").namesTop100(typed) && !(await require("../server/majorGifts/top100Switch").top100On(query, orgId)))
+    if (await require("../server/majorGifts/top100Atlas").offFor(typed, { query, orgId }))   // FIX-75 item 6: any ranked list of donors too
       return askRefuse(req, res, typed, "the Top 100", C, { top100: "off" }, require("../server/majorGifts/top100Switch").OFF_LINE);
     // LIVE-1 — "what did the September import tell us?", "who came back this
     // month?": answered from the readouts and the rows behind them.
