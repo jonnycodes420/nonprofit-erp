@@ -309,8 +309,9 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
   yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a
   refused entry is itself red. Fix the suite and delete its line; never move a date to keep one.
-- **Four endpoints have a time budget, and the nightly load run fails when one goes over (SPEED-5).** p95, at
-  2,500 people with 10,000 gifts (the walk org's size) and at 30,000 people, each size judged on its own:
+- **Five endpoints have a time budget, and the nightly load run fails when one is over on two nights running (SPEED-5,
+  SPEED-7).** p95, at 2,500 people with 10,000 gifts (the walk org's size) and at 30,000 people, each size judged on its own
+  (Room to give at 30,000 only):
 
   | Endpoint | Budget |
   |---|---|
@@ -318,11 +319,19 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   | `GET /donors` (the list as the screen first asks for it) | 800 ms |
   | `GET /donors/counts` | 500 ms |
   | `GET /reports/by-group` | 500 ms |
+  | `GET /donors` sorted by Room to give | 800 ms |
 
   The numbers live in one place, `BUDGETS` in `scripts/load/ten-orgs.js`. Before the twenty users start, the run saves a
   gift and then asks for the other three, so a stored answer never hides the cost of working it out. A miss names the
   endpoint, the size and how many ms over. `node scripts/load/ten-orgs.js budgets` runs that part alone, in under a
   minute, against the local stack. Raising a budget is a decision, not a fix: say why in the PR.
+  SPEED-7: the workflow downloads the night before's `load-summary` and passes it as `PREVIOUS`. A budget over tonight
+  and under the night before is a warning (in the summary and as a `::warning::`); over again the next night, the run
+  fails. With no night before to read, a miss fails. Every other bar (1 s, 10 s, a 5xx, a connection wait) fails on the
+  first night, as before. The run also prints the web's event-loop delay and each stall of 100 ms or more inside its
+  window, with the routes in flight (`/health.loop`, `server/perf/loopStalls.js`): a budget missed beside a stall is a
+  blocked thread, not a slow query. `node scripts/load/ten-orgs.js staging`, inside
+  `railway run --environment staging --service web`, measures the same five on staging's walk org.
 - **Every public page is usable in 2.5 s on a phone, and CI fails when one is not (FIX-74).** `tests/perf-giving.test.js`
   opens each public page type (the simple page, the Story, a campaign, a peer page, the membership levels, an event,
   the membership page and the volunteer page) on the perf-giving phone (Moto G Power, slow 4G, calibrated CPU) and

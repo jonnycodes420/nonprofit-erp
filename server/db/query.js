@@ -102,12 +102,21 @@ function memoKey(text, params) {
     });
   } catch { return null; }
 }
+// SPEED-7: a value the driver hands back is a Date, a Buffer, or plain JSON (a json/jsonb column, an array), so a plain
+// copy is the same copy. structuredClone was 7 times slower and, on a bundle's 30,000-row answers, held the server's one
+// thread for up to 434 ms while every other request waited (the load run's stall log).
+function copyValue(v) {
+  if (v === null || typeof v !== "object") return v;
+  if (v instanceof Date) return new Date(v.getTime());
+  if (Buffer.isBuffer(v)) return Buffer.from(v);
+  if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = copyValue(v[i]); return a; }
+  const o = {};
+  for (const k in v) o[k] = copyValue(v[k]);
+  return o;
+}
 const copyRows = list => list.map(r => {
   const o = {};
-  for (const k in r) {
-    const v = r[k];
-    o[k] = v instanceof Date ? new Date(v.getTime()) : Buffer.isBuffer(v) ? Buffer.from(v) : v && typeof v === "object" ? structuredClone(v) : v;
-  }
+  for (const k in r) o[k] = copyValue(r[k]);
   return o;
 });
 // SPLIT-2 db.js piece 25

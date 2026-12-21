@@ -869,6 +869,8 @@ function healthBody() {
     // STAGE-1: "staging" or "production" (server/shared/stagingEnv.js).
     env: require("../shared/stagingEnv").envName(),
     status: "ok", version: "1.1.0", buildSha: BUILD_SHA, db: dbReady, sentry: !!process.env.SENTRY_DSN,
+    // SPEED-7: event-loop delay since boot and the last stalls of 100 ms or more, with the route shapes in flight (server/perf/loopStalls.js).
+    loop: require("../perf/loopStalls").read(),
     // REDTEAM-2: is the database's certificate checked? "verified" (a CA is set),
     // "unverified" (encrypted, not checked), "off" (DB_SSL=disable). npm run status warns on unverified.
     dbTls: (() => { try { return require("../shared/dbTls").tlsMode(); } catch { return "misconfigured"; } })(),
