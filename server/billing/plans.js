@@ -571,7 +571,7 @@ app.post("/billing/cancel", requireAuth, requireAdmin, wrap(async (req, res) => 
 // subscription — and the POST behind it does the work. Same server-rendered,
 // no-login shape as /unsubscribe.
 function cancelPageHtml({ state, orgName, sentence, token, periodEnd }) {
-  const shell = inner => require("../mail/staffType").withFaces(`<!DOCTYPE html><html><head><meta charset="UTF-8"/>
+  const shell = inner => require("../shared/staffType").withFaces(`<!DOCTYPE html><html><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/><title>Steward</title></head>
 <body style="margin:0;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
 <div style="max-width:520px;margin:0 auto;padding:56px 20px;">

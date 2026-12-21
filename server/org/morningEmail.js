@@ -71,7 +71,7 @@ function mount(ctx) {
     const used = await testsUsed(query, t.org.id, t.u.id, t.today);
     res.json({
       // The whole email as it lands: the org's header (sendDigestEmail adds it) and the body.
-      today: t.today, subject: t.mail.subject, html: require("../mail/staffType").withFaces((await S().brandEmailHeaderHtml(t.org.id, { staff: true })) + t.mail.body), items: MB.itemCount(t.p),
+      today: t.today, subject: t.mail.subject, html: require("../shared/staffType").withFaces((await S().brandEmailHeaderHtml(t.org.id, { staff: true })) + t.mail.body), items: MB.itemCount(t.p),
       wouldSend: !t.why, why: t.why, whyWords: t.why ? WHY[t.why] : null,
       to: t.u.email, lastSent: await lastSent(query, t.org.id, t.u.id),
       testsLeft: Math.max(0, TESTS_A_DAY - used), testsADay: TESTS_A_DAY,

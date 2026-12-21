@@ -1,10 +1,10 @@
-// server/mail/staffType.js · TYPE-1. THE TYPEFACES OF STEWARD'S OWN EMAILS TO STAFF: Besley for a heading, Jost for the
+// server/shared/staffType.js · TYPE-1. THE TYPEFACES OF STEWARD'S OWN EMAILS TO STAFF: Besley for a heading, Jost for the
 // text, and behind them Georgia and Helvetica for the many mail apps that load no web font. A builder writes the
 // stacks into its styles as they stand, 'Besley',Georgia,serif and 'Jost',Helvetica,Arial,sans-serif; withFaces adds the two files' @font-face rules to any email that names them, and the
 // Resend client (server/boot/steps-1.js) calls it on every send, so no builder has to. Mail to a donor keeps the
 // org's own type and names neither.
 "use strict";
-const { publicAppUrl } = require("../shared/publicUrl");
+const { publicAppUrl } = require("./publicUrl");
 
 const NAMES = /'(?:Besley|Jost)'\s*,/;
 
