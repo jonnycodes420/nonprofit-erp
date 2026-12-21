@@ -204,7 +204,7 @@ async function seed() {
   const th = await q(`UPDATE threads SET next_step_label='Visit to talk about her bequest', due_date=$3 WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL RETURNING id`, [ORG, F.P.Cosima, CLOCK.dayOffset(6)]);
   if (th.length !== 1) throw new Error("Cosima has no open thread to give a next step");
   const pbad = [];
-  for (const tok of [F.tok, F.off]) for (const w of ["Brief me on planned giving", "Brief me on planned giving for our organization", "Give me a briefing on our legacy giving"]) {
+  for (const tok of [F.tok, F.off]) for (const w of ["Brief me on planned giving", "Brief me on planned giving for our organization", "Give me a briefing on our legacy giving", "Give me a briefing on planned giving for our board: what it is, why it matters for an organization like ours, and what first steps we should take."]) {
     const r = await ask(tok, w), all = r.lines.join(" ");
     if (/Add them first|couldn't find|for our in|what do you mean/i.test(all)) pbad.push(`${w}: a lookup, not a briefing — ${all}`);
     if (!/Planned giving: 2 people have a planned gift on file, 1 of them a bequest/.test(all)) pbad.push(`${w}: no Planned giving card line — ${all}`);
@@ -212,7 +212,7 @@ async function seed() {
     if (!/Open conversations: 1 person with a planned gift on file has one open\. Cosima Thistlewood: Visit to talk about her bequest, due/.test(all) || !/Next step: Visit to talk about her bequest with Cosima Thistlewood\./.test(all)) pbad.push(`${w}: the open conversation and next step — ${all}`);
     if (!/What I can't see: a planned gift nobody has told you about/.test(all)) pbad.push(`${w}: what it can't see — ${all}`);
   }
-  ok("§4 FIX-77 item 2: \"Brief me on planned giving\" in three wordings, admin and officer: the card, each expectancy and its stage, the open conversation and next step, and what it can't see; never a lookup", pbad.length === 0, pbad.slice(0, 3));
+  ok("§4 FIX-77 item 2: \"Brief me on planned giving\" in four wordings (staging's 'for our board: …' said 'planned giving for our in Steward'), admin and officer: the card, each expectancy and its stage, the open conversation and next step, and what it can't see; never a lookup", pbad.length === 0, pbad.slice(0, 3));
   const FR = require("../server/atlas/firstReaders");
   const br = FR.read("Brief me on planned giving", { all: [] });
   ok("§4 FIX-77 item 2: the briefing is read in code before any model (firstReaders), so AI on asks nothing back", !!br && br.kind === "briefing" && br.facets.includes("planned_people"), br);

@@ -50,7 +50,7 @@ const TOPIC_AT = /\b(?:brief(?:ing)?|catch me up|rundown|summary|overview|snapsh
 function topicOf(t) {
   const m = TOPIC_AT.exec(t);
   if (!m) return null;
-  const w = m[1].replace(/\s+(?:today|this (?:week|morning|month)|please|for me|right now|now)$/, "").replace(require("./briefTopics").FOR_US, "").trim();
+  const w = m[1].split(/\s*(?:[:;]|\s[—–-]\s)\s*/)[0].replace(/\s+(?:today|this (?:week|morning|month)|please|for me|right now|now)$/, "").replace(require("./briefTopics").FOR_US, "").trim();
   const hit = TOPICS.find(x => x.re.test(w));
   return hit ? hit.facets : null;
 }
