@@ -62,13 +62,15 @@ export const WALL_CSS = `
 // on a slow phone, and it fades in as soon as it decodes. One already in the browser's memory (the usual morning)
 // is drawn at once, with no fade.
 export function HomeWallpaper() {
-  const photo = useHeroPhoto();
+  const hero = useHeroPhoto();
   const [broken, setBroken] = useState(null);   // the address that didn't load
+  // FIX-82 item 1: a photo that doesn't load gives way to Steward's own (`fallback`), never to the bare gradient.
+  const photo = hero && broken === hero.url && hero.fallback ? { url: hero.fallback, alt: "", stock: true } : hero;
   const show = photo && broken !== photo.url;
   const now = el => { if (el && photo && seen !== photo.url && el.complete && el.naturalWidth) { seen = photo.url; el.style.opacity = "1"; } };
   return (
     <div className="home-wall" aria-hidden="true" data-testid="home-wallpaper" data-hero-photo={show ? (photo.stock ? "stock" : "own") : "none"}>
-      {show && <img ref={now} src={sizedPhoto(photo.url)} alt="" decoding="async" fetchpriority="low" data-lift={photo.landscape ? "" : undefined} style={{ opacity: seen === photo.url ? 1 : 0 }}
+      {show && <img key={photo.url} ref={now} src={sizedPhoto(photo.url)} alt="" decoding="async" fetchpriority="low" data-lift={photo.landscape ? "" : undefined} style={{ opacity: seen === photo.url ? 1 : 0 }}
         onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }}
         onError={() => setBroken(photo.url)} />}
       <div className="home-wall-shade" />

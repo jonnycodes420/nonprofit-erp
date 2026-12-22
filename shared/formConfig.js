@@ -336,7 +336,8 @@ export function formSpec(storedConfig, { funds = [], orgName = "", currency = "U
       : c.designation.mode === "choice"
         // A fund that has since been deleted drops out of the list rather than
         // rendering an option that cannot be honoured.
-        ? { mode: "choice", options: c.designation.fundIds.filter(id => byId.has(String(id)))
+        // FIX-82 item 3: a fund with no public name ("" here) isn't offered to a donor until it has one.
+        ? { mode: "choice", options: c.designation.fundIds.filter(id => byId.get(String(id)))
               .map(id => ({ fundId: String(id), fundName: byId.get(String(id)) })) }
         : { mode: "none" };
   if (designation.mode === "choice" && !designation.options.length) designation.mode = "none";

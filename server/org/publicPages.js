@@ -53,7 +53,7 @@ const orgPageSql = where => `SELECT o.id, o.name, o.org_slug, o.mission, o.cover
      FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
 async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
   org.donor_facing_name = String(org.display_name || "").trim() || org.name;
-  const funds = await query("SELECT id, name, restricted FROM fin_funds WHERE org_id = $1 ORDER BY name ASC", [org.id]);
+  const funds = (await require("../shared/publicFacts").offeredFunds(org.id)).map(({ id, name, restricted }) => ({ id, name, restricted }));   // FIX-82 item 3
   // BUILD-49 entry point (c): the post-donation thank-you screen offers the
   // giving account only for listed orgs (givingAccountEntry — the one gate).
   // Listing is already public via the directory, so this reveals nothing new.
@@ -67,10 +67,11 @@ async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
     if (Array.isArray(draftForm.onetimeAmounts) && draftForm.onetimeAmounts.length) theme.onetimeAmounts = draftForm.onetimeAmounts.map(Number);
     if (Array.isArray(draftForm.monthlyAmounts) && draftForm.monthlyAmounts.length) theme.monthlyAmounts = draftForm.monthlyAmounts.map(Number);
   }
-  return { org: { name: org.donor_facing_name, mission: org.mission, slug: orgSlug, coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!gaEntry, theme, portalSignIn: org.portal_enabled === true, ways,
+  // FIX-82 item 1: `photo`, the page's photo when it has none of its own (notOpenBrand.js donorPagePhoto).
+  return { org: { name: org.donor_facing_name, mission: org.mission, slug: orgSlug, photo: await NOB.donorPagePhoto(org), coverFeesEnabled: org.cover_fees_enabled !== false, ...(await coverFeePayload(org)), givingAccount: !!gaEntry, theme, portalSignIn: org.portal_enabled === true, ways,
     // GIVE-3's trust panel, on the org's own page too (shared/givingPageDesign.js decides which lines show).
     facts: { orgName: org.donor_facing_name, legalName: org.legal_name || "", ein: (await import("../../shared/placeholderCopy.js")).publicEin(org.ein),
-             contactEmail: org.give_contact || "", address: org.receipt_address || "",
+             contactEmail: (await import("../../shared/placeholderCopy.js")).publicContactEmail(org.give_contact), address: org.receipt_address || "",   // FIX-82: never a placeholder
              // DONOR-1: YEAREND-2's gate (server/give/pageLive.js claimsTax): the EIN and tax lines show only when it holds.
              taxReady: await PL.claimsTax(org),
              // SAFE-2 item 1: Stripe is claimed only when Stripe can take the card (server/give/pageLive.js).
@@ -495,7 +496,7 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/fundraiser/:fundraiserSlug/public",
   org.donor_facing_name = String(org.display_name || "").trim() || org.name; // W-2 white-label
 
   const pageRows = await query(
-    `SELECT gp.*, to_char(gp.ends_on,'YYYY-MM-DD') AS page_ends_on, f.name AS fund_name FROM giving_pages gp LEFT JOIN fin_funds f ON f.id = gp.fund_id
+    `SELECT gp.*, to_char(gp.ends_on,'YYYY-MM-DD') AS page_ends_on, ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name FROM giving_pages gp LEFT JOIN fin_funds f ON f.id = gp.fund_id
      WHERE gp.org_id = ? AND gp.slug = ? AND gp.status = 'active'`,
     [org.id, req.params.pageSlug]
   );

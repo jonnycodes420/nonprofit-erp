@@ -178,14 +178,19 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     catch(e){ rethrowProgrammerError(e); setTyErr("Your browser would not let Steward reach the clipboard. Select the draft and copy it."); }
   };
   // NUMBERS-11 item 1: Mark sent and Skip each say what happened, with Undo for a minute (the shared toast).
+  // FIX-82 item 5: the row leaves at the click and comes back at Undo, before the server answers (two round trips on
+  // prod used to hold both); the list is re-read after, and a refusal puts it back as the server has it.
   const tyAct=async(id,what)=>{
     setTyErr("");
-    const d=((thankYous&&thankYous.drafts)||[]).find(x=>x.id===id);
+    const all=(thankYous&&thankYous.drafts)||[], at=all.findIndex(x=>x.id===id), d=all[at];
+    const without=()=>setThankYous(t=>t&&t.drafts?{...t,drafts:t.drafts.filter(x=>x.id!==id)}:t);
+    const back=()=>setThankYous(t=>t&&t.drafts&&d&&!t.drafts.some(x=>x.id===id)?{...t,drafts:[...t.drafts.slice(0,at),d,...t.drafts.slice(at)]}:t);
+    setTyOpen(null); without();
     try{
-      await apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"}); setTyOpen(null); await loadThankYous(); if(loadThreads)loadThreads();
-      offerUndo(tyUndoOffer(d||{id},what,async()=>{ const y=await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }),"thank-you");
+      await apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"}); loadThankYous(); if(loadThreads)loadThreads();
+      offerUndo(tyUndoOffer(d||{id},what,async()=>{ back(); try{ return await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); } finally { loadThankYous(); if(loadThreads)loadThreads(); } }),"thank-you");
     }
-    catch(e){ setTyErr(errorMessage(e,"That could not be saved.")); }
+    catch(e){ loadThankYous(); setTyErr(errorMessage(e,"That could not be saved.")); }
   };
   const tyMarkAll=async()=>{
     setTyErr("");

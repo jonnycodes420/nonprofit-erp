@@ -15,6 +15,10 @@ export function DataSectionTop({ isAdmin, onNavigate }) {
     <TrashLink isAdmin={isAdmin} onNavigate={onNavigate} lead="Deleted people are kept for 30 days and restored from "
       style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "14px 28px", marginBottom: 14 }} />
     <Suspense fallback={null}><DataErased onNavigate={onNavigate} /></Suspense>
+    {/* FIX-82: Your Data never said how to ask for erasure (the line above shows only once someone has been erased). */}
+    <div data-testid="data-erasure-how" style={{ fontSize: 13, color: T.ink3, lineHeight: 1.6, margin: "0 0 14px", padding: "0 4px" }}>
+      Erasure: to erase one person for good, open their record, choose More, then Erase this person. To have everything your organization keeps in Steward erased, an owner writes to <a href="mailto:jonathan@stewardapp.dev?subject=Erase%20our%20data" style={{ color: T.greenText, fontWeight: 700 }}>jonathan@stewardapp.dev</a>.
+    </div>
     {/* CLEAN-1 4d: said plainly, where an admin looks for what Steward does with addresses. */}
     <div data-testid="settings-ncoa-line" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "18px 28px", marginBottom: 14 }}>
       <SectionLabel>Change of address (NCOA)</SectionLabel>

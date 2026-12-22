@@ -207,6 +207,22 @@ const isBlue = h => { const [H, S, l] = hsl(h); return H > 175 && H < 330 && S >
   ok("APPEAR-1: no light green, no blue and no emerald at part strength on any screen", tints.length === 0, tints.slice(0, 25));
 }
 
+// ── 5c) FIX-82 · AN OFF BUTTON IS A NEUTRAL, NEVER EMERALD AT PART STRENGTH ──
+// The fleet saw the Ask button, off, as a pale green: emerald with opacity 0.45 over cream reads #92b6a6, which the
+// hue check above can't see (the opacity is a separate property). Sixty-odd buttons are written that way, so the app's
+// GlobalStyles turns every disabled emerald button into the neutral, and the editor's own buttons (outside the app's
+// shell, so outside GlobalStyles) are neutral when off. The rendered check (tests/lib/looks.js, every smoke-walk
+// screen) reads a fill through its opacity. Plant to see red: delete the rule in GlobalStyles, or put `opacity:
+// disabled ? 0.5 : 1` back on StewardEditor's bPrimary.
+{
+  const sharedSrc = read("src/components/shared.jsx"), ed = read("src/components/StewardEditor.jsx"), rail = read("src/components/AskRail.jsx");
+  const offRule = sharedSrc.split("\n").find(l => l.includes('button:disabled[style*="background: rgb(13, 92, 58)"]{background:${T.bg2}!important;color:${T.ink3}!important;')) || "";
+  ok("FIX-82: GlobalStyles draws every disabled emerald button as the neutral (bg2, grey words, full strength)", /opacity:1!important;\}/.test(offRule), offRule.slice(0, 120));
+  const offFaded = [...ed.matchAll(/const (bPrimary|primaryBtn) = disabled => \(\{[\s\S]*?\}\);/g)].filter(m => /opacity: ?disabled/.test(m[0]) || !/disabled \? T\.bg2/.test(m[0])).map(m => m[1]);
+  ok("FIX-82: the editor's Publish and Save are a neutral when off, not faded", offFaded.length === 0, offFaded);
+  ok("FIX-82: Home's Ask button off is the neutral OFF, not emerald at 45%", /\.\.\.\(text\.trim\(\) \? null : OFF\)/.test(rail) && !/opacity: text\.trim\(\) \? 1 : 0\.45/.test(rail));
+}
+
 // index.html carries only the documented body bg + brand ink
 {
   const html = read("index.html");
