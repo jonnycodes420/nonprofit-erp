@@ -150,11 +150,14 @@ const NEW_BLOCKS = {
     const links = { assetBase: "https://app.example", videoPage: (p, v) => `https://app.example/watch/x/${p}/${v}`, event: () => null, givingPage: () => null };
     const brand = { band: "#0d5c3a", bandFg: "#ffffff", accent: "#c9a84c", buttonColor: "#0d5c3a", typePairing: "dm", logoUrl: null, displayName: "Sample Org" };
     const sets = [{ first_name: "Ada", last_gift_amount: "$50", last_gift_date: "March 3, 2026", org_name: "Sample Org", give_link: "https://app.example/give/x" }, { first_name: "Ada", last_gift_amount: "" }];
-    let sameWithDefaults = true;
+    let sameWithDefaults = true, chipInPlain = false;
     for (const s of LIB.EMAIL_STARTERS) for (const fields of sets) for (const editable of [false, true]) {
       const r = EB.renderEmail({ blocks: s.blocks, brand, fields, links, subject: s.subject, preheader: s.preheader, mode: "preview", editable });
       // FIX-68: in a preview the footer's row names its block, so a click selects it. Nothing a donor is sent carries it.
-      h.update(r.html.replace(/<tr data-st-block="\d+" data-st-type="footer">(<td class="st-card"[^>]*>(?:(?!<td)[^])*<!--steward:footer-->)/, "<tr>$1") + "\n--\n" + r.text + "\n--\n" + JSON.stringify(r.problems));
+      // APPEAR-1: a field's chip is cream with a brass line, not mint. Only the editor draws one; its old style is put back
+      // here, so the pin still proves nothing else moved, and a plain render has no chip to put back.
+      if (!editable && r.html.includes(EB.CHIP_STYLE)) chipInPlain = true;
+      h.update(r.html.replaceAll(EB.CHIP_STYLE, "background:#edf3ee;color:#0d5c3a;border-radius:4px;padding:0 3px;").replace(/<tr data-st-block="\d+" data-st-type="footer">(<td class="st-card"[^>]*>(?:(?!<td)[^])*<!--steward:footer-->)/, "<tr>$1") + "\n--\n" + r.text + "\n--\n" + JSON.stringify(r.problems));
       // A style of all defaults normalizes away, so the block is the old block.
       // A style a type cannot take (BUILDER-1's STYLE_CAPS) or a value off its list is dropped.
       const v = EB.validateEmailBlocks(s.blocks.map(b => ({ ...b, style: { bg: "white", hide: "never", border: "thick", nonsense: 1, ...(b.type === "footer" ? { pad: [9, 9, 9, 9] } : {}) } })), TYPES);
@@ -162,7 +165,7 @@ const NEW_BLOCKS = {
       if (r2.html !== r.html) sameWithDefaults = false;
     }
     const startersNow = h.digest("hex");
-    ok("§3 every starter renders byte-identical to main", startersNow === STARTERS_ON_MAIN, startersNow);
+    ok("§3 every starter renders byte-identical to main", startersNow === STARTERS_ON_MAIN && !chipInPlain, { startersNow, chipInPlain });
     // POLISH-15 item 2 (W-1127-Fundraising-02): "the Checks list does not flag bracketed blanks in
     // an Event invite block". Its third blank is 68 characters, past the old 60, and only the
     // first blank of a field was listed. RED ON MAIN: 2 of the 3 blanks, and 1 of the 2 below.

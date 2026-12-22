@@ -50,9 +50,12 @@ async function thankFirst({ ok, api, q, freshOrg }) {
   await person("earned", "Harlan Osgood", years(4, 250, true, { tribute: "memorial", tributeName: "Wilma Osgood", memo: "In memory of Wilma Osgood" }), { talk: true });
   await person("untalked", "Beatrix Fennimore", years(4, 250, true, { tribute: "memorial", tributeName: "Cyril Fennimore", memo: "In memory of Cyril Fennimore" }));
   await person("owedlegacy", "Lucius Thornby", years(4, 250, false, { tribute: "memorial", tributeName: "Edna Thornby", memo: "In memory of Edna Thornby" }), { talk: true });
-  // gave twice a year, stopped, and the last gift was never thanked: Lapsing (or Drift) would ask them back
-  await person("lapsed", "Cordelia Plum", [[965, 500, true], [785, 500, true], [605, 500, true], [425, 500, false]]);
-  await person("older", "Amos Tattersall", [[965, 400, true], [785, 400, false], [605, 400, true], [425, 400, true]]);   // the newest is thanked, an older one is not
+  // gave every five months, stopped, and the last gift was never thanked: Lapsing (or Drift) would ask them back.
+  // Five months, not six: gifts six months apart put two of them in one calendar month in two years on some run days
+  // (from 22 Dec, 965 and 605 days back are 1 May and 26 Apr), and the rhythm then read "Gives in October", next due a
+  // year out, so nobody was asked and §TF5 went red with no change to the product. 150 days apart never pairs a month.
+  await person("lapsed", "Cordelia Plum", [[875, 500, true], [725, 500, true], [575, 500, true], [425, 500, false]]);
+  await person("older", "Amos Tattersall", [[875, 400, true], [725, 400, false], [575, 400, true], [425, 400, true]]);   // the newest is thanked, an older one is not
   await q(`INSERT INTO households (id,org_id,name) VALUES ($1,$2,'Winslow household') ON CONFLICT DO NOTHING`, [`${ORG}_hh`, ORG]);
   await person("wina", "Greta Winslow", [[1200, 300, true], [430, 300, true]], { household: `${ORG}_hh` });
   await person("winb", "Rolf Winslow", [[20, 75, false]], { household: `${ORG}_hh` });
