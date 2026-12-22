@@ -12,7 +12,7 @@ import { askConfirm } from "./ConfirmDialog";
 import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // TRASH-1: a transaction's Delete asks in removal.js's words; Undo brings it back
 import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
-import { readStored } from "../lib/storedAsk";
+import { readStored, staleSentence } from "../lib/storedAsk";
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { usePeopleById } from "../lib/people";
 import { OPEN_GRANT_STATUSES, findOpenGrantMatch, findDonorMatch } from "../lib/financeMatch";
@@ -642,7 +642,7 @@ function MonthlyClose() {
       </div>
       {err && <div role="alert" style={{ fontSize:13, color:T.terraText, marginBottom:10 }}>{err}</div>}
       {!d && !err && <div style={{ fontSize:12, color:T.ink3 }}>{`Adding up ${monthName}…`}</div>}
-      {d && d.storedAnswer && d.storedAnswer.stale && <div data-testid="close-refreshing" style={{ fontSize:13, color:T.ink3, marginBottom:12 }}>Updating: something changed since these figures were worked out. The new ones appear here in a moment.</div>}
+      {d && d.storedAnswer && d.storedAnswer.stale && <div data-testid="close-refreshing" style={{ fontSize:13, color:T.ink3, marginBottom:12 }}>{staleSentence(d.storedAnswer)}</div>}
       {d && <>
         <div data-testid="close-sentence" style={{ fontSize:14, color:d.balanced ? T.ink : T.terraText, marginBottom:12, lineHeight:1.55 }}>
           {d.giftCount === 0

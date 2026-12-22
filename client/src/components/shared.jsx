@@ -272,7 +272,7 @@ export function GlobalStyles() {
        the rail's lists and the search's result groups: small and bold, not
        capitals, since SWEEP-6 put the rail's group names in sentence case. */
     .eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.01em;line-height:1.3;}
-    .no-caps [style*="text-transform: uppercase"],.no-caps th{text-transform:none!important;letter-spacing:.01em!important;}
+    .no-caps [style*="text-transform: uppercase"],.no-caps th{text-transform:none!important;letter-spacing:.01em!important;} /* FIX-82 item 2: an off emerald button is a neutral, never faded emerald */ button:disabled[style*="background: rgb(13, 92, 58)"]{background:${T.bg2}!important;color:${T.ink3}!important;border-color:${T.bg3}!important;opacity:1!important;}
     /* ── FIX-8 Part A · THE STRAY BRASS BAR WAS A SCROLLBAR ────────────────
        The thumb was painted gold500, the brand's brass, so on a Mac set to
        "Show scroll bars: Always" every region that overflowed by a rounding

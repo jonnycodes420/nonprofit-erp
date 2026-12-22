@@ -1344,7 +1344,8 @@ export default function Donate({ preview = null }) {
   // now GIVE-3's page in the Story layout (an org-wide page has no layout to
   // pick yet, so Story is the default), its story the org's mission.
   const orgWidePage = !givingPage && !peerFundraiser && !isEmbed && !pageSlug && org ? {
-    title: `Give to ${org.name}`, story: org.mission || "", imageUrl: null, cover: null, page: null,
+    // FIX-82 item 1: with no header image of its own the page opens on Steward's photo for the org's kind of work.
+    title: `Give to ${org.name}`, story: org.mission || "", imageUrl: null, cover: (!(org.theme && org.theme.headerImage) && org.photo) || null, page: null,
     showGoal: false, design: { layout: "story" },
   } : null;
   const g3Page = givingPage || orgWidePage;

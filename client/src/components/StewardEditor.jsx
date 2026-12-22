@@ -51,8 +51,8 @@ const ED = {
 };
 const quiet = on => ({ background: on ? T.green800 : "transparent", color: ED.quietFg, border: "1px solid " + (on ? T.gold : ED.barLine),
   borderRadius: 9, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-const primaryBtn = disabled => ({ background: disabled ? T.green650 : T.gold, color: disabled ? T.inkInverse : T.onBrass, border: "none", borderRadius: 9, padding: "8px 16px",
-  fontSize: 13, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.75 : 1 });
+const primaryBtn = disabled => ({ background: disabled ? T.bg2 : T.gold, color: disabled ? T.ink3 : T.onBrass, border: "none", borderRadius: 9, padding: "8px 16px",   // FIX-82: off is a neutral
+  fontSize: 13, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
 
 // Shared bits every rail uses, so the three editors read alike.
 export const railLabel = { display: "block", fontSize: 11, fontWeight: 700, color: T.ink3, margin: "10px 0 4px" };
@@ -346,8 +346,9 @@ const BL = { pane: T.white, line: T.hair, canvas: T.bg, dim: T.ink3 };
 const PANE_L = 260, PANE_R = 300;
 const bQuiet = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9,
   padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-const bPrimary = disabled => ({ background: T.green, color: T.onFill, border: "1.5px solid " + T.green, borderRadius: 9, padding: "7px 16px", fontSize: 13, fontWeight: 700,
-  cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.5 : 1 });
+// FIX-82 item 2: off, it is a neutral (bg2 with grey words), never emerald faded to a pale green.
+const bPrimary = disabled => ({ background: disabled ? T.bg2 : T.green, color: disabled ? T.ink3 : T.onFill, border: "1.5px solid " + (disabled ? T.bg3 : T.green), borderRadius: 9, padding: "7px 16px", fontSize: 13, fontWeight: 700,
+  cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
 export const builderQuiet = bQuiet;
 
 // ── FIX-69 item 1 · WHAT EVERY BUILDER EDITOR HAS, OWNED BY THE SHELL ─────────

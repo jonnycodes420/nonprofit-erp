@@ -27,7 +27,7 @@ const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
           o.full_gift_line, ps.brand_ground, ps.logo_light_url,   -- DONOR-1: the looks' wording, ground and light logo
           ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
-const gpPageSql = where => `SELECT gp.*, f.name AS fund_name, c.name AS campaign_name, c.goal_amount AS campaign_goal,
+const gpPageSql = where => `SELECT gp.*, ${require("./publicFacts").DONOR_FUND_NAME("f")} AS fund_name,   -- FIX-82 item 3 c.name AS campaign_name, c.goal_amount AS campaign_goal,
        to_char(c.end_date,'YYYY-MM-DD') AS campaign_end_date, c.match_cents AS campaign_match_cents,
        to_char(gp.ends_on,'YYYY-MM-DD') AS page_ends_on,
        ${PROG.PAGE_RAISED("gp")} AS raised_amount   -- FIX-70 item 6: goal, raised and givers are pageProgress.js's, read in the payload
@@ -39,7 +39,8 @@ const gpPageSql = where => `SELECT gp.*, f.name AS fund_name, c.name AS campaign
 async function givingPagePublicPayload(org, page, reqQuery, { editing = false, base = "" } = {}) {
   const req = { query: reqQuery || {}, params: { orgSlug: org.org_slug } };
   org.donor_facing_name = String(org.display_name || "").trim() || org.name; // W-2 white-label
-  const funds = await query("SELECT id, name, restricted FROM fin_funds WHERE org_id = ? ORDER BY name ASC", [org.id]);
+  const forSpec = await require("./publicFacts").fundsForDonors(org.id);   // FIX-82 item 3: public names; a form offers only the named
+  const funds = forSpec.filter(f => f.name).map(({ id, name, restricted }) => ({ id, name, restricted }));
   // GIVE-3 · THE GOAL BAR FOOTS. FIX-70 item 6: the page's goal, raised and
   // givers are pageProgress.js's one answer, the Fundraising list's and the
   // editor's. Read by the page's campaign id, so a draft that points at
@@ -101,7 +102,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false, b
       // GIVE-3: the org's own facts the trust panel and "other ways to give"
       // may state (shared/givingPageDesign.js decides which lines show).
       facts: { orgName: org.donor_facing_name, legalName: org.legal_name || "", ein: PH.publicEin(org.ein),
-               contactEmail: org.give_contact || "", address: org.receipt_address || "",
+               contactEmail: PH.publicContactEmail(org.give_contact), address: org.receipt_address || "",   // FIX-82: never a placeholder
                // DONOR-1: YEAREND-2's gate (server/give/pageLive.js claimsTax): the EIN and tax lines show only when it holds.
                taxReady: await require("../give/pageLive").claimsTax(org),
                // SAFE-2 item 1: Stripe is claimed only when Stripe can take the card (server/give/pageLive.js).
@@ -170,7 +171,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false, b
       // opens — still showed Steward's $25/$50/$100/$250 guess.
       form: await withSmartAmounts(
         (await formConfigMod()).specForVariant(page.form_config, page.ab_test, req.query.v, {
-          funds: funds.map(f => ({ id: f.id, name: f.name })),
+          funds: forSpec.map(f => ({ id: f.id, name: f.name })),
           orgName: org.donor_facing_name,
         }),
         { orgId: org.id, givingPageId: page.id, editing,   // FLOWS-9: the preview keeps her amounts
@@ -219,7 +220,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false, b
   out.givingPage.look = await require("../give/lookPayload").lookPayload(org, out.givingPage, out.givingPage.design, {
     legalName: org.legal_name || "", ein: out.org.facts.ein, receiptAddress: org.receipt_address || "",
     receiptsEmailed: out.org.receiptsEmailed === true, coverFeesEnabled: out.org.coverFeesEnabled === true, coverFeesStartChecked: out.org.coverFeesStartChecked === true,
-    feeRate: out.org.feeRate, contactEmail: org.give_contact || "",
+    feeRate: out.org.feeRate, contactEmail: PH.publicContactEmail(org.give_contact),   // FIX-82
     lookAsked: req.query && typeof req.query.look === "string" ? req.query.look : "",
   });
   // DONOR-4 item 1: every section of a look carries a photo. With fewer than the

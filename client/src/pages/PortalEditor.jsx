@@ -966,7 +966,7 @@ ${INLINE_CSS}`;
     const gpNow = livePayload && livePayload.givingPage;
     const truthNow = gpNow && gpNow.look ? gpNow.look.truth : null;
     const fundNow = ds && ds.fundId ? (funds.find(f => f.id === ds.fundId) || {}).name : "";
-    const facts = <PageFacts key="facts" surface={surface} lookKey={lookKeyNow} meta={meta} truth={truthNow} fundName={fundNow}
+    const facts = <PageFacts key="facts" surface={surface} lookKey={lookKeyNow} meta={meta} truth={truthNow} fundName={fundNow} funds={funds}
       address={pageAddress(surface, ps && ps.org_slug, meta && meta.pageSlug)} memData={memData} volData={volData} />;
     const stylesOn = leftTab === "styles";
     const pageSettings = [facts, volPath ? <div key="door" style={{ marginBottom: 12 }}><DoorQr path={volPath} filenameBase={"volunteer-page-" + meta.pageSlug} /></div> : null, stylesOn ? null : railBy.look, stylesOn ? null : railBy.pagetheme, surface === "give" && !L.look ? railBy.layout : null,

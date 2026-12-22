@@ -702,7 +702,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     null,
     query(
       `SELECT g.id, g.date, g.amount, g.type, COALESCE(c.donor_facing_name, c.name, g.campaign) AS campaign,
-              f.name AS fund, g.stripe_payment_id IS NOT NULL AS online,
+              ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3
               g.recurring_subscription_id IS NOT NULL AS recurring,
               r.id AS receipt_id, r.receipt_number
        FROM gifts g

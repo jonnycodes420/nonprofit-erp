@@ -43,7 +43,7 @@ function checkoutIdentity(name, { oneTime = true } = {}) {
 // (Demo)". It takes the donor-facing name (`orgPublic`: donorFacingOrgName) and
 // the fund's public name, never orgs.name or fin_funds.name when a public one
 // is set. One builder, so no branch of the Checkout reads the internal name.
-const fundLabel = fund => (fund && (String(fund.public_name || "").trim() || String(fund.name || "").trim())) || "";
+const fundLabel = fund => (fund && String(fund.public_name || "").trim()) || "";   // FIX-82 item 3: never the inside name
 function donationProductName({ orgPublic, auctionWin, memLevel, eventLevel, eventQty, eventRow, peerFundraiserId,
   pageTitle, fundraiserName, givingPageId, fund }) {
   const fundName = fundLabel(fund);

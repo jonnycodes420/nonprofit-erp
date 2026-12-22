@@ -34,6 +34,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import { optionLabel } from "../../../shared/dupeNames.js";   // POLISH-8: two campaigns of one name are told apart
 import { SaveAsGroup } from "./groups/GroupPickers";   // FLOWS-5: list reports save their people
 import { listReportOf, listGroupName, listReportRules } from "../lib/listReports";
+import { nextAskMs, staleSentence, markStopped } from "../lib/storedAsk";
 
 // ── Reports (BUILD-02 → FIX-2 B) ────────────────────────────────────────────
 // Fixed, parameterized, table-first, CSV-downloadable reports — each one an
@@ -447,15 +448,17 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     // POOL-2 item 3: a stored answer said to be stale is being refreshed in the background; it is
     // asked for again, quietly, every few seconds (five times at most) until the new one is in.
     let timer = null;
-    function again(n, job) {
-      if (n > 5 && !job) return;   // FIX-71: while an import runs it keeps asking, more slowly, until the import is done
-      timer = setTimeout(() => apiFetch(url).then(d => { if (dead) return; setData({ key: active, params: paramsStr, d }); if (d && d.storedAnswer && d.storedAnswer.stale) again(n + 1, d.storedAnswer.job); }).catch(() => {}), job ? 15000 : 3000);
+    // FIX-82 item 4: the one pace (storedAsk.js nextAskMs); when it stops, the words say when the figures were worked out.
+    function again(n, job, d0) {
+      const wait = nextAskMs(n, job);
+      if (wait == null) { setData({ key: active, params: paramsStr, d: markStopped(d0) }); return; }
+      timer = setTimeout(() => apiFetch(url).then(d => { if (dead) return; setData({ key: active, params: paramsStr, d }); if (d && d.storedAnswer && d.storedAnswer.stale) again(n + 1, d.storedAnswer.job, d); }).catch(() => {}), wait);
     }
     apiFetch(url)
       // Tag the payload with the report key it belongs to — between
       // switching reports and the effect firing there's one render where
       // `data` still holds the previous report's shape.
-      .then(d => { if (!dead) { setData({ key: active, params: paramsStr, d }); setLoading(false); } if (!dead && d && d.storedAnswer && d.storedAnswer.stale) again(1, d.storedAnswer.job); })
+      .then(d => { if (!dead) { setData({ key: active, params: paramsStr, d }); setLoading(false); } if (!dead && d && d.storedAnswer && d.storedAnswer.stale) again(0, d.storedAnswer.job, d); })
       .catch(e => { if (!dead) { setErr(e.message); setLoading(false); } });
     return () => { dead = true; clearTimeout(timer); };
   }, [active, isTab, paramsStr, customIncomplete, presetPending]);
@@ -958,7 +961,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                 : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
                   message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
               : d ? <>
-                  {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{d.storedAnswer.job ? d.storedAnswer.sentence : <>Updating: these figures are from {new Date(d.storedAnswer.computedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, and something has changed since. The new ones appear here in a moment.</>}</div>}
+                  {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{staleSentence(d.storedAnswer)}</div>}
                   {narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.hair}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}

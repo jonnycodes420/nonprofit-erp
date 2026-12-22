@@ -17,11 +17,27 @@
 const PF = require("../shared/publicFacts");
 const PL = require("./pageLive");
 
+// FIX-82 item 3: a page whose questions address is a placeholder (hello@example.org, an address at .invalid) is
+// refused, layers or not, until the org puts its own in Brand kit or hides the line. Live pages never print one
+// (shared/placeholderCopy.js publicContactEmail); this stops a page going out that would have asked donors to write to it.
+async function placeholderContactRefusal(orgId, hidden) {
+  if (hidden) return null;
+  const email = await PF.orgContactEmail(orgId);
+  const PC = await import("../../shared/placeholderCopy.js");
+  if (!email || !PC.isPlaceholderEmail(email)) return null;
+  return { error: "not_true", sentence: `This page can't be published while its questions address is a placeholder (${email}). Put your own contact email in Brand kit, or hide the questions line.`,
+    lines: [{ id: "contact", says: `Questions line: ${email}`, condition: "Needs a contact email donors can write to, in Brand kit.", ok: false, fix: { settings: "/app/settings?section=brand", hide: "footer.contact" } }] };
+}
+
 // pg: the giving_pages row (with draft_settings). Returns null, or the refusal body.
 async function publishRefusalForLines(orgId, pg) {
   if (!pg || (pg.page_kind || "give") !== "give") return null;
   const ds = pg.draft_settings && typeof pg.draft_settings === "object" ? pg.draft_settings : null;
   const raw = ds && ds.design !== undefined ? ds.design : pg.design;
+  const L0 = await import("../../shared/pageLayers.js");
+  const contactHidden = !!(raw && typeof raw === "object" && ((Array.isArray(raw.hide) && raw.hide.includes("contact")) || (raw.layers && (L0.isHidden(raw.layers, "footer.contact") || L0.isHidden(raw.layers, "footer")))));
+  const contact = await placeholderContactRefusal(orgId, contactHidden);
+  if (contact) return contact;
   if (!raw || typeof raw !== "object" || raw.layers == null) return null;
   const [PP, D, L] = await Promise.all([import("../../shared/pagePrePublish.js"), import("../../shared/givingPageDesign.js"), import("../../shared/looks.js")]);
   const design = L.withLook(D.normalizeDesign(raw), raw);
@@ -33,4 +49,4 @@ async function publishRefusalForLines(orgId, pg) {
   return { error: "not_true", sentence: PP.blockedSentence(check), lines: check.lines.filter(l => !l.ok) };
 }
 
-module.exports = { publishRefusalForLines };
+module.exports = { publishRefusalForLines, placeholderContactRefusal };
