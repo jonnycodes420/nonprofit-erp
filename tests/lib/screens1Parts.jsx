@@ -107,6 +107,7 @@ import * as homeLower from "../../client/src/components/home/homeLower.jsx";
 import BigJobs from "../../client/src/components/home/BigJobs.jsx";   // FIX-71
 import * as WeekFive from "../../client/src/components/home/WeekFive.jsx";   // HOME-7
 import * as HomePanel from "../../client/src/components/home/HomePanel.jsx";   // HOME-7
+import PhotoStep from "../../client/src/components/home/PhotoStep.jsx";   // THREAD-4: the setup step's photo picker
 import * as HomeCards from "../../client/src/components/home/HomeCards.jsx";   // HOME-7
 import * as YearEndReadyCard from "../../client/src/components/home/YearEndReadyCard.jsx";   // YEAREND-1
 import * as homeWeek from "../../client/src/components/home/homeWeek.jsx";   // HOME-7
@@ -292,6 +293,8 @@ export const CASES = [
   ["home/WeekFive", () => <WeekFive.WeekFive onNavigate={noop} isReadOnly={false}/>, /Reading your donors|could not be read/],
   ["home/HomeMailLine", () => <HomeMailLine onNavigate={noop}/>, /^$/],   // nothing until the mail status has loaded
   ["home/HandledMoves", () => <HandledMoves onNavigate={noop} isReadOnly={false} initial={{ rows: [{ kind: "five", id: "wf1", donorId: "d1", name: "Odessa Penwright", state: "done", words: "Marked done", reopen: "/home/five/wf1/reopen" }], sentence: "1 move you marked done or set aside since Monday. Reopen puts one back." }}/>, /Odessa Penwright[\s\S]*Marked done[\s\S]*Reopen/],
+  // THREAD-4: the network is cut, so the landscape list reads empty; the title, Use your own photo and Skip still draw.
+  ["home/PhotoStep", () => <PhotoStep onClose={noop}/>, /Pick a photo for your Home[\s\S]*It fills the top of Home[\s\S]*Use your own photo[\s\S]*Skip, use a landscape/],
   ["home/HomePanel", () => <HomePanel.HomePanel userId="u1" today="2026-11-27" threads={[{ id: "t1", donorId: "d1", donorName: "Odessa Penwright", overdue: true, overdueDays: 2, nextStep: { label: "Send the photos", due: "2026-11-25" } }]} threadOpen={9} finishRow={noop} onSeeThread={noop} cards={null} drift={null} openProfile={noop}/>, /The Thread · 9[\s\S]*2 days late[\s\S]*Odessa Penwright[\s\S]*See all 9 in the Thread/],
   ["home/YearEndReadyCard", () => <YearEndReadyCard.default onNavigate={noop} style={{}} eyebrow={{}}/>, /Year-end statements[\s\S]*41 donors get a 2026 statement[\s\S]*Fill in the EIN/],
   ["home/HomeCards", () => <HomeCards.MajorPlanned cards={null} planned={{ count: 4, bequests: 0, definition: "A sign is something in their own record.", top: [{ donorId: "d2", name: "Harlan Quist", sign: "Stock" }] }} onNavigate={noop} openProfile={noop} onSeePlanned={noop}/>, /Planned giving[\s\S]*See all 4[\s\S]*Harlan Quist/],

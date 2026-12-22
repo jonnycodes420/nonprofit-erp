@@ -26,7 +26,7 @@ export const SETUP_ITEM_META = {
   // thing that works would be worse than the vendor's name: somebody picks
   // Square, presses it, and hits a wall.
   onlineGiving: { label: "Set up online giving",         why: "connect a card processor for your Steward giving pages, and connect the places you already take gifts so Steward sees them", cta: "Set up",  nav: ["settings", { section: "connections", focus: "giving" }] },
-  photo:      { label: "Pick a photo for your Home and morning email", why: "one of Steward's landscapes or one of your own; skip it and Home and the email use a landscape", cta: "Pick", nav: ["dashboard", undefined], photoStep: true },
+  photo:      { label: "Pick a photo for your Home", why: "one of Steward's landscapes or one of your own; skip it and Home uses a landscape", cta: "Pick", nav: ["dashboard", undefined], photoStep: true },
   address:    { label: "Add your mailing address",       why: "goes in every email footer (CAN-SPAM) and clears the reminder banner",         cta: "Add",     nav: ["settings", { section: "receipts" }] },
   // MONEY-3 item 4: the server's sentence names the fields still empty (shared/receiptsReady.js), shown in place of `why`.
   receipts:   { label: "Turn on tax receipts",           why: "fill in your legal name, EIN and receipt address, then online gifts get a receipt by email", cta: "Set up", nav: ["settings", { section: "receipts" }] },

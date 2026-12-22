@@ -7,8 +7,8 @@ up to three quick wins. Every link is a GET that writes nothing. It never goes f
 - **The morning email** (`server/mail/morningToday.js`): photo, greeting on ink, Something we noticed, Your day, Five calls,
   Worth doing today, Open today in Steward, the quiet line. A plain-text part goes with it.
 - **Settings → My email:** the preview and Send me a test are the new email. "What goes in it" has one tick, Your day.
-- **Setup list:** "Pick a photo for your Home and morning email" opens the picker on Home: six landscapes, Use your own
-  photo, or Skip (Home and the email use one landscape).
+- **Setup list:** "Pick a photo for your Home" opens the picker on Home: six landscapes, Use your own
+  photo, or Skip (Home and the email use one landscape). Settings › Your email says the email carries the Home photo.
 - **Deep links:** `/dashboard?panel=thanks` opens Home on Thank-yous; `/app/volunteers?giving=never` opens Never given.
 
 **Clicks to try for the next three nights:**

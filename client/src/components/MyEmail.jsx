@@ -113,7 +113,7 @@ export function MyEmailPanel({ isAdmin }) {
       <div style={card}>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Your daily email</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14, lineHeight: 1.55, maxWidth: 620 }}>
-          Who to call today and why: Home's five calls, most important first, anything we noticed, and a few quick things worth doing. It comes once a day at the hour you pick, and not at all on a morning with nothing in it.
+          Who to call today and why: Home's five calls, most important first, anything we noticed, and a few quick things worth doing. Its photo is your Home photo. It comes once a day at the hour you pick, and not at all on a morning with nothing in it.
         </div>
         <label style={{ ...rowStyle, cursor: "pointer" }}>
           <input type="checkbox" data-testid="brief-on" checked={p.morningEmail} disabled={saving === "on"}

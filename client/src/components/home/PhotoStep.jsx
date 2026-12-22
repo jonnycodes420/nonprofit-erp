@@ -1,4 +1,5 @@
-// home/PhotoStep.jsx · THREAD-4 item 4. PICK A PHOTO FOR YOUR HOME AND MORNING EMAIL.
+// home/PhotoStep.jsx · THREAD-4 item 4. PICK A PHOTO FOR YOUR HOME (the morning email carries it too; only Settings ›
+// Your email says so, flows18 §5: no other screen writes a sentence about that email).
 //
 // The setup step: Steward's six landscapes, or one of your own (uploaded through the one media picker, so it lands in
 // Brand and photos), or Skip. Skip keeps a landscape: the one the morning email already shows becomes Home's too, so the
@@ -27,8 +28,8 @@ export default function PhotoStep({ onClose }) {
   };
   if (own) return <Suspense fallback={null}><MediaPicker kind="photo" onPick={item => { setOwn(false); choose({ mediaId: item.id }); }} onClose={() => setOwn(false)} /></Suspense>;
   return (
-    <Modal onClose={onClose} width={720} align="top" title="Pick a photo for your Home and morning email"
-      subtitle="It fills the top of Home and sits at the top of the email each morning. Use one of these, or one of your own.">
+    <Modal onClose={onClose} width={720} align="top" title="Pick a photo for your Home"
+      subtitle="It fills the top of Home. Use one of these, or one of your own.">
       <div data-testid="photo-step" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
         {(list || []).map(l => (
           <button key={l.id} type="button" disabled={busy} data-landscape={l.id} onClick={() => choose({ landscape: l.id })} aria-label={l.alt}
