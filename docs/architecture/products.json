@@ -2760,6 +2760,7 @@
       "lib/stale2Profile.js",
       "lib/stockPhotosCheck.js",
       "lib/storedTotalsPlanted.js",
+      "lib/suiteLimit.js",
       "lib/suites.js",
       "lib/surfaceCensus.js",
       "lib/surfacesAgree.js",

@@ -6,6 +6,9 @@
 //      named (no "FLAKY: <name> passed on retry", no try1 log, no flaky entry
 //      in flaky.json, no PR comment body)
 //   §2 a suite that fails twice comes out green, or is run a third time
+//   §2b a suite that hangs holds the shard until the job's own limit (PR #891: give3-pages went
+//      silent for 50 minutes, the job was cancelled, and nothing named it), is retried, comes
+//      out green, leaves its children running, or takes the shard's other suites with it
 //   §3 a suite tagged @no-retry, tenant-matrix, security, or any suite under
 //      SHARD_RETRY=0 (the Repeat workflow) gets a second run
 //   §3b a suite tagged @retry-reseeds-demo is retried on the demo as seeded
@@ -39,7 +42,7 @@ function runSuite(name, fixture, env = {}) {
   const r = spawnSync("bash", ["-c",
     '. tests/lib/run-suite.sh; run_suite "$1" "$2" "$3"; printf "\\nRC=%s TRIES=%s FLAKY=%s\\nNO=%s\\nFIRST=%s\\n" "$SUITE_RC" "$SUITE_TRIES" "$SUITE_FLAKY" "$SUITE_NO_RETRY" "$SUITE_FIRST_LAST"',
     "_", name, path.join(FIX, fixture), log],
-    { cwd: ROOT, encoding: "utf8", env: { ...process.env, SHARD_N: "9", SHARD_RETRY: "1", ...env, FLAKE4_STATE: state } });
+    { cwd: ROOT, encoding: "utf8", timeout: 40000, env: { ...process.env, SHARD_N: "9", SHARD_RETRY: "1", ...env, FLAKE4_STATE: state } });
   const out = r.stdout || "";
   const m = /RC=(\d+) TRIES=(\d+) FLAKY=(\d+)\nNO=(.*)\nFIRST=(.*)/.exec(out) || [];
   const runs = Number(fs.readFileSync(path.join(state, fixture), "utf8"));
@@ -81,6 +84,24 @@ function runSuite(name, fixture, env = {}) {
   // §2 fails twice: red, and no third run
   const r = runSuite("fixture-red", "fails-twice.js");
   ok(r.rc === 1 && r.tries === 2 && r.runs === 2 && !r.flaky && !/FLAKY: /.test(r.out), `a suite that fails twice fails, after exactly two runs (rc ${r.rc}, runs ${r.runs})`);
+
+  // §2b a suite that hangs is stopped at its own limit: red, named, once, and its log says so
+  const h = runSuite("fixture-hang", "hangs.js", { SUITE_LIMIT_SECS: "2" });
+  const hlog = fs.readFileSync(h.log, "utf8"), hlast = hlog.trimEnd().split("\n").pop();
+  ok(h.rc === 124 && h.tries === 1 && h.runs === 1 && !h.flaky && /stalled/.test(h.no), `a suite that hangs is stopped, red, and not retried (rc ${h.rc}, runs ${h.runs}, "${h.no}")`);
+  ok(/PASS {2}§1/.test(hlog) && /^STALLED: fixture-hang .*2s limit.*Last line: PASS §1 "the last thing"/.test(hlast), `…its log is kept, and ends with its name and where it stopped (${hlast})`);
+  const kid = Number(fs.readFileSync(path.join(h.state, "kid.pid"), "utf8"));
+  ok((() => { try { process.kill(kid, 0); return false; } catch { return true; } })(), "…and what it had started is stopped with it, though it ignored SIGTERM");
+  const { verdict } = require("../scripts/ci/gate-verdict");
+  const v = verdict({ want: ["fixture-hang", "tasks"], shards: 1, runs: { 1: [{ attempt: 1, job: null, result: { shard: 1, suites: [
+    { name: "fixture-hang", rc: h.rc, secs: 2, last: hlast, stalled: true }, { name: "tasks", rc: 0, secs: 1, last: "1 passed, 0 failed" }] } }] } });
+  ok(!v.green && v.reds.length === 1 && v.reds[0].suite === "fixture-hang" && /STALLED/.test(v.reds[0].line), "…the merge report is red and names it, and only it");
+  const { limitFor } = require("./lib/suiteLimit");
+  const plan = { shards: [[{ name: "a", secs: 61 }, { name: "b", secs: 649 }, { name: "c", secs: 1606 }, { name: "new", secs: 5 }]], untimed: ["new"] };
+  ok(limitFor("a", plan) === 300 && limitFor("b", plan) === 1947 && limitFor("c", plan) === 2700 && limitFor("new", plan) === 1200 && limitFor("a", null) === 2700,
+    "a suite's limit is three times its recorded time, from 5 to 45 minutes; 20 for one never timed; 45 with no plan");
+  const jobMin = yaml.load(fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8")).jobs.shard["timeout-minutes"];
+  ok(jobMin * 60 - 2700 >= 20 * 60, `the longest limit leaves the shard's job at least 20 minutes (job ${jobMin})`);
 
   // §3 never retried
   const n = runSuite("fixture-no-retry", "no-retry.js");

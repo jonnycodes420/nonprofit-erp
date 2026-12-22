@@ -17,7 +17,11 @@
 # that fails is said, and the retry still runs. RETRY_RESEED_CMD overrides the
 # command (tests/flake4-retry.test.js uses it).
 #
-# Sets: SUITE_RC SUITE_TRIES SUITE_FLAKY SUITE_FIRST_LAST SUITE_FIRST_ERR SUITE_NO_RETRY
+# A suite that hangs is stopped at its own time limit (tests/lib/suiteLimit.js):
+# SUITE_RC=124, SUITE_STALLED=1, never retried, and its log's last line is
+# "STALLED: <name> ...". The limit covers the retry too.
+#
+# Sets: SUITE_RC SUITE_TRIES SUITE_FLAKY SUITE_FIRST_LAST SUITE_FIRST_ERR SUITE_NO_RETRY SUITE_STALLED
 #
 # SIGNAL-1: SUITE_FIRST_ERR is the first run's first failing line (a FAIL
 # assertion or a thrown error), so the merge report can show what went wrong
@@ -33,12 +37,14 @@ first_err() {
 }
 
 run_suite() {
-  local name="$1" file="$2" log="$3" why
+  local name="$1" file="$2" log="$3" why t0
+  t0=$(date +%s); SUITE_STALLED=0
   SUITE_TRIES=1; SUITE_FLAKY=0; SUITE_FIRST_LAST=""; SUITE_FIRST_ERR=""; SUITE_NO_RETRY=""
-  node "$file" >"$log" 2>&1
+  node "$RUN_SUITE_DIR/suiteLimit.js" "$name" "$file" 0 "$log" >"$log" 2>&1
   SUITE_RC=$?
   [ "$SUITE_RC" -eq 0 ] && return 0
   SUITE_FIRST_ERR=$(first_err "$log")
+  if [ "$SUITE_RC" -eq 124 ]; then SUITE_STALLED=1; SUITE_NO_RETRY="it stalled"; return 0; fi
   if [ "${SHARD_RETRY:-1}" != "1" ]; then SUITE_NO_RETRY="SHARD_RETRY=0"; return 0; fi
   if ! why=$(node "$RUN_SUITE_DIR/retryPolicy.js" "$name" "$file"); then
     SUITE_NO_RETRY="${why:-the retry policy said no}"
@@ -55,8 +61,9 @@ run_suite() {
     fi
   fi
   SUITE_TRIES=2
-  node "$file" >"$log" 2>&1
+  node "$RUN_SUITE_DIR/suiteLimit.js" "$name" "$file" "$(( $(date +%s) - t0 ))" "$log" >"$log" 2>&1
   SUITE_RC=$?
+  [ "$SUITE_RC" -eq 124 ] && SUITE_STALLED=1
   if [ "$SUITE_RC" -eq 0 ]; then
     SUITE_FLAKY=1
     echo "FLAKY: $name passed on retry"

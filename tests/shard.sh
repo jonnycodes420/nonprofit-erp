@@ -331,6 +331,7 @@ for name in $SUITES_IN; do
   # suite's own, so the merge report names the error, not only the tally.
   [ -n "$SUITE_FIRST_ERR" ] && retry="$retry,\"firstErr\":\"$SUITE_FIRST_ERR\""
   [ "$rc" -ne 0 ] && retry="$retry,\"err\":\"$(first_err "$log")\""
+  [ "$SUITE_STALLED" -eq 1 ] && retry="$retry,\"stalled\":true"
   rows="$rows{\"name\":\"$name\",\"rc\":$rc,\"secs\":$secs,\"skips\":$skips,\"legSkips\":$legskips,\"last\":\"$last\"$retry},"
 done
 
