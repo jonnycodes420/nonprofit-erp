@@ -847,7 +847,9 @@ async function sendPledgeReminderEmail(org, donor, pledgeRow, extra = {}) {   //
 // One email, once, from Jonathan's address. `trial_reminder_sent_at` is what
 // makes "once" true — a tick that runs every six hours across seven days must
 // not send fourteen warnings.
-function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cancelUrl }) {
+// PAYCHECK-1: an org that pays by check gets an invoice that day, so it is never told a charge "goes to" a card.
+function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cancelUrl, payBy }) {
+  const byCheck = payBy === "check";
   const card = cardLast4
     ? `${cardBrand ? displayNameCase(cardBrand) + " " : ""}ending ${cardLast4}`
     : "the card on file";
@@ -859,12 +861,13 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
         <span style="font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
-        <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.25;">A week before your first charge</h1>
-        <p style="margin:0 0 18px;font-size:15px;color:#0f1a12;line-height:1.6;"><strong>${sentence}</strong> It goes to ${card}.</p>
+        <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.25;">A week before your first ${byCheck ? "invoice" : "charge"}</h1>
+        <p style="margin:0 0 18px;font-size:15px;color:#0f1a12;line-height:1.6;"><strong>${byCheck ? sentence.replace(/^Your first charge/, "Your first invoice") : sentence}</strong> ${byCheck ? "You're paying by check, so no card is charged." : `It goes to ${card}.`}</p>
         <p style="margin:0 0 26px;font-size:15px;color:#5A554F;line-height:1.6;">Nothing has been charged yet. If ${orgName ? displayNameCase(orgName) : "your organization"} is not going to keep using Steward, cancel before then and you pay nothing, one click, no phone call.</p>
         <table cellpadding="0" cellspacing="0" style="margin-bottom:26px;"><tr><td style="border-radius:10px;border:1px solid #E8E4DB;">
           <a href="${cancelUrl}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#0f1a12;text-decoration:none;">Cancel my subscription</a>
         </td></tr></table>
+        <p style="margin:0 0 18px;font-size:14px;color:#5A554F;line-height:1.6;">${require("../shared/billing/payByCheck").CHECK_LINE}</p>
         <p style="margin:0;font-size:14px;color:#5A554F;line-height:1.6;">If you are staying, there is nothing to do. Reply to this email with any question, it reaches us.</p>
         <p style="margin:18px 0 0;font-size:14px;color:#5A554F;line-height:1.6;">Steward</p>
       </td></tr>

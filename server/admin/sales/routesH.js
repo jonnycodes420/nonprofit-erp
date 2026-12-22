@@ -8,7 +8,7 @@
 
 function mount(app, { query, wrap, door, salesLimiter }) {
   app.get("/ops/sales/deals/:id/orders", salesLimiter, door, wrap(async (req, res) => {
-    const rows = await query(`SELECT l.id, l.order_number, l.order_version, l.status, l.expires_at, l.created_at, l.created_by_name, l.sent_at, l.copy_sent_at,
+    const rows = await query(`SELECT l.id, l.order_number, l.order_version, l.status, l.pay_by, l.expires_at, l.created_at, l.created_by_name, l.sent_at, l.copy_sent_at,
         g.signer_name, g.signer_title, g.signed_at, g.terms_version, g.snapshot->'total'->>'label' AS first_charge, g.snapshot->'total'->>'amount' AS first_amount
         FROM start_links l LEFT JOIN order_signatures g ON g.start_link_id = l.id
        WHERE l.deal_id = ? AND l.order_json IS NOT NULL ORDER BY l.created_at DESC`, [req.params.id]);

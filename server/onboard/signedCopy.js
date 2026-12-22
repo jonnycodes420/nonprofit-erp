@@ -26,7 +26,7 @@ async function sendOnce(d, linkId) {
   if (billing && billing !== to[0]) to.push(billing);
   const pdf = await require("./orderPdf").render(sig.snapshot, sig);
   const mail = await require("./orderMail").signedCopy(resend, { to, snapshot: sig.snapshot, pdf, orgId: link.org_id,
-    firstName: String(sig.signer_name || "").split(" ")[0], setupUrl: `${publicAppUrl()}/setup` });
+    firstName: String(sig.signer_name || "").split(" ")[0], setupUrl: `${publicAppUrl()}/setup`, payBy: link.pay_by });
   if (mail.sent) await run(`UPDATE start_links SET copy_sent_at = NOW() WHERE id = ?`, [linkId]);
   else {
     await run(`UPDATE start_links SET copy_claimed_at = NULL WHERE id = ? AND copy_sent_at IS NULL`, [linkId]);

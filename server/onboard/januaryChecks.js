@@ -75,9 +75,13 @@ function chargeCheck({ row, card, jan, stripeRead, stripeError }) {
   const rows = [{ id: row.orgId, type: "charge", name: row.plan || "Steward", date: row.on, cents: row.amountCents, detail: [src ? `From ${src}` : "No signed order or close link behind it", row.card && row.card.last4 ? `card ending ${row.card.last4}` : "no card on file"].join(", ") }];
   const red = line => check("charge", "red", line, rows);
   if (row.state === "sent" || row.state === "expired") return red(`${what} is agreed for ${when}, but the order isn't signed${row.state === "expired" ? " and its link has expired" : ""}. Nothing is charged until she signs and saves a card.`);
+  const byCheck = row.payBy === "check";   // PAYCHECK-1
+  if (row.state === "signed_no_card" && byCheck) return red(`Signed for ${what} on ${when}, paying by check, but Stripe has no invoice set up for it yet.`);
   if (row.state === "signed_no_card") return red(`Signed for ${what} on ${when}, but no card is saved, so the charge will fail.`);
-  if (row.state === "past_due") return red(`The last payment failed: ${what} is still owed.`);
+  if (row.state === "past_due") return red(byCheck ? `The invoice is past due: ${what} is still owed, by check.` : `The last payment failed: ${what} is still owed.`);
   if (row.problems && row.problems.length) return red(`Steward and Stripe disagree: ${row.problems.join(" ")}`);
+  if (byCheck) return stripeRead ? check("charge", "green", `${what} on ${when}, paying by check${src ? `, from ${src}` : ""}. Stripe emails the invoice that day.`, rows)
+    : check("charge", "amber", `${what} on ${when}, paying by check, but Stripe couldn't be read, so the invoice isn't confirmed. ${stripeError || ""}`.trim(), rows);
   if (!row.card || !row.card.onFile) return red(`No card on file for the ${when} charge of ${what}.`);
   if (!stripeRead) return check("charge", "amber", `${what} on ${when}, but Stripe couldn't be read, so the card and amount aren't confirmed. ${stripeError || ""}`.trim(), rows);
   const last = lastCardDay(card);

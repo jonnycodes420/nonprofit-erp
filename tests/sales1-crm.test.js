@@ -511,8 +511,8 @@ function pdfText6(buf) {
     && !/For Steward Software LLC|\*\*Organization\*\*|_{6,}/.test(page6.body.agreement.text), page6.body.agreement && page6.body.agreement.text.slice(-200));
 
   // (1) The unsigned quote link opens the order flow with the quote's terms.
-  ok("§16 her unsigned quote link offers the order: read, sign, card, book", page6.body.orderReady === true
-    && page6.body.orderSays === `She reads the order, signs, adds a card (nothing charged until ${dayWords6(start6, true)}), and books setup.`, { ready: page6.body.orderReady, says: page6.body.orderSays });
+  ok("§16 her unsigned quote link offers the order: read, sign, card or check, book", page6.body.orderReady === true
+    && page6.body.orderSays === `She reads the order, signs, adds a card or picks a mailed check (nothing charged until ${dayWords6(start6, true)}), and books setup.`, { ready: page6.body.orderReady, says: page6.body.orderSays });
   const open6 = await pub6("POST", `/public/quote/${tok6}/order`, {});
   const ord6 = await pub6("GET", `/public/start/${tok6}`);
   const snap6 = ord6.body && ord6.body.order && ord6.body.order.snapshot;

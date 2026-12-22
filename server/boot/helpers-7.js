@@ -510,10 +510,10 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
         const { error } = await resend.emails.send({
           from, to, replyTo: from,
           _stewardOrgId: org.id, _stewardKind: "trial_ending",   // MAIL-1: billing, sent before onboarding
-          subject: `Your first Steward charge is ${formatChargeDate(org.trial_ends_at, tz)}`,
+          subject: `Your first Steward ${side.payBy === "check" ? "invoice" : "charge"} is ${formatChargeDate(org.trial_ends_at, tz)}`,
           html: trialReminderEmailHtml({
             orgName: org.name, sentence,
-            cardBrand: org.billing_card_brand, cardLast4: org.billing_card_last4, cancelUrl,
+            cardBrand: org.billing_card_brand, cardLast4: org.billing_card_last4, cancelUrl, payBy: side.payBy,
           }),
         });
         if (error) throw new Error(error.message);
@@ -526,6 +526,8 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
     // Stamped only after a delivered send, so a Resend outage retries next tick
     // instead of silently eating the one warning she gets.
     if (send) await run("UPDATE orgs SET trial_reminder_sent_at=NOW() WHERE id=?", [org.id]);
+    // PAYCHECK-1: before her first invoice exists, her Stripe customer carries the check line in its footer.
+    if (send && billingStripe) await require("../../shared/billing/invoiceFooter").ensure(billingStripe, (await query(`SELECT ${billingCustomerColumn()} AS c FROM orgs WHERE id=?`, [org.id]))[0].c);
     out.sent.push({ id: org.id, to, trialEndsAt: org.trial_ends_at, amount: amountUsd, sentence });
   }
   return out;

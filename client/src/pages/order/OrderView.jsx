@@ -32,8 +32,8 @@ const S = {
   fine: { fontSize: 12.5, color: DIM, marginTop: 10, textAlign: "center" },
 };
 
-function Steps({ at }) {
-  const names = ["Your details", "Review and sign", "Card on file", "Book your setup"];
+function Steps({ at, byCheck }) {
+  const names = ["Your details", "Review and sign", byCheck ? "Pay by check" : "Card on file", "Book your setup"];
   return (
     <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }} data-order-steps={at}>
       {names.map((n, i) => {
@@ -89,27 +89,48 @@ function PlanTable({ s }) {
   );
 }
 
+// PAYCHECK-1 · how she pays: card, bank account, or the check line. Three choices in one list, one type and one
+// colour, the check worded exactly as every email and invoice words it (shared/billing/payByCheck.js, via the server).
+function HowYouPay({ ways, payBy, setPayBy }) {
+  return (
+    <div style={S.card} data-order-ways="1">
+      <h2 style={S.h2}>How you'll pay</h2>
+      {ways.map((w, i) => (
+        <div key={w.key} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "12px 0", borderBottom: i < ways.length - 1 ? `1px solid ${LINE}` : 0, fontSize: 15 }}>
+          <input id={`order-pay-${w.key}`} type="radio" name="order-pay" checked={payBy === w.key} onChange={() => setPayBy(w.key)}
+            style={{ width: 18, height: 18, marginTop: 3, accentColor: C.em, flex: "none" }} data-order-pay={w.key} />
+          <label htmlFor={`order-pay-${w.key}`}>{w.label}</label>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function OrderView({ token, data, setData, done }) {
   const order = data.order;
   const s = order.snapshot;
   const [name, setName] = useState(s.signer.name || "");
   const [title, setTitle] = useState(s.signer.title || "");
   const [boxes, setBoxes] = useState({ agreement: false, renewal: false, charge: false });
+  const ways = order.ways || (s.payment && s.payment.ways) || [];
+  const [payBy, choose] = useState(order.payBy || "card");
+  const third = payBy === "check" && s.boxes.check ? "check" : "charge";   // the box that says how it's paid
+  const setPayBy = k => { choose(k); setBoxes(b => ({ ...b, charge: false, check: false })); };
   const [f, setF] = useState({ orgName: s.orgName || "", address: "", phone: "", billingName: "", billingEmail: "" });
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const pdfUrl = `${API}/public/start/${encodeURIComponent(token)}/order.pdf`;
-  const ready = boxes.agreement && boxes.renewal && boxes.charge && name.trim().length >= 2 && title.trim().length > 0;
+  const ready = boxes.agreement && boxes.renewal && boxes[third] && name.trim().length >= 2 && title.trim().length > 0;
 
   async function sign(e) {
     e.preventDefault();
     if (!ready) return;
     setBusy(true); setErr(null);
     try {
-      const r = await apiFetch(`/public/start/${encodeURIComponent(token)}/sign`, { method: "POST", body: JSON.stringify({ name, title, boxes, ...f, sha256: order.sha256 }) });
+      const r = await apiFetch(`/public/start/${encodeURIComponent(token)}/sign`, { method: "POST", body: JSON.stringify({ name, title, boxes, payBy, ...f, sha256: order.sha256 }) });
       if (r.checkoutUrl) window.location.assign(r.checkoutUrl);
-      else { setData(d => ({ ...d, state: r.completed ? "completed" : "signed", confirmation: r.confirmation, order: { ...d.order, signed: r.signed } })); setBusy(false); window.scrollTo(0, 0); }
+      else { setData(d => ({ ...d, state: r.completed ? "completed" : "signed", confirmation: r.confirmation, order: { ...d.order, signed: r.signed, payBy: r.payBy || d.order.payBy } })); setBusy(false); window.scrollTo(0, 0); }
     } catch (e2) {
       if (e2 && e2.error === "order_changed" && e2.order) { setData(d => ({ ...d, order: e2.order })); setBoxes({ agreement: false, renewal: false, charge: false }); window.scrollTo(0, 0); }
       // ORDER-3 items 3 and 4: she signed and the card step failed (or the order hit its hourly limit after
@@ -122,11 +143,22 @@ export default function OrderView({ token, data, setData, done }) {
       setBusy(false);
     }
   }
-  async function card() {
+  // After signing: the card step, or (PAYCHECK-1) a check instead. `way` changes how she pays; none tries the same again.
+  async function card(way) {
     setBusy(true); setErr(null);
-    try { const r = await apiFetch(`/public/start/${encodeURIComponent(token)}/sign`, { method: "POST", body: "{}" }); if (r.checkoutUrl) window.location.assign(r.checkoutUrl); }
-    catch (e2) { setErr((e2 && e2.message) || "That didn't go through."); setBusy(false); }
+    try {
+      const r = await apiFetch(`/public/start/${encodeURIComponent(token)}/sign`, { method: "POST", body: JSON.stringify(way ? { payBy: way } : {}) });
+      if (r.checkoutUrl) window.location.assign(r.checkoutUrl);
+      else if (r.completed) {
+        setData(d => ({ ...d, state: "completed", confirmation: r.confirmation, order: { ...d.order, signed: r.signed || d.order.signed, payBy: r.payBy || d.order.payBy } }));
+        setBusy(false); window.scrollTo(0, 0);
+      }
+    } catch (e2) {
+      if (way) setData(d => ({ ...d, order: { ...d.order, payBy: way } }));
+      setErr((e2 && e2.message) || "That didn't go through."); setBusy(false);
+    }
   }
+  const byCheck = order.payBy === "check";
 
   const step = data.state === "completed" || (data.state === "signed" && done) ? 4 : data.state === "signed" ? 3 : 2;
   const signed = order.signed;
@@ -135,7 +167,7 @@ export default function OrderView({ token, data, setData, done }) {
       <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
         <div aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", background: C.em, color: C.white, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, flex: "none" }}>✓</div>
         <div><b>{signed.stamp}.</b><br /><span style={{ color: DIM, fontSize: 14 }}>
-          {signed.copySent ? `Your signed copy is on its way to ${signed.email}.` : <>Your signed copy is emailed once your card is added. <a href={pdfUrl} style={{ color: C.em }}>Download it now</a>.</>}</span></div>
+          {signed.copySent ? `Your signed copy is on its way to ${signed.email}.` : byCheck && data.state === "completed" ? <>Your signed copy couldn't be emailed to {signed.email} just now.</> : <>Your signed copy is emailed once {byCheck ? "your invoice is set up" : "your card is added"}. <a href={pdfUrl} style={{ color: C.em }}>Download it now</a>.</>}</span></div>
       </div>
     </div>
   ) : null;
@@ -149,10 +181,10 @@ export default function OrderView({ token, data, setData, done }) {
         <div style={{ marginLeft: "auto", fontSize: 13, opacity: 0.75 }}>Secure · Prepared for {s.orgName}</div>
       </div>
       <div style={S.wrap}>
-        <Steps at={step} />
+        <Steps at={step} byCheck={byCheck || (step === 2 && payBy === "check")} />
         {step === 2 ? <form onSubmit={sign} data-order-form="1">
           <h1 style={S.h1}>Your Steward order</h1>
-          <p style={S.lead}>Order {s.orderNumber}, prepared {s.preparedOn}. Between Steward Software LLC, Wilmore, Kentucky, and the organization below. Check the details, sign, and add a card. Nothing is charged today.</p>
+          <p style={S.lead}>Order {s.orderNumber}, prepared {s.preparedOn}. Between Steward Software LLC, Wilmore, Kentucky, and the organization below. Check the details, choose how you'll pay, and sign. Nothing is charged today.</p>
           {order.updatedOn ? <div role="status" style={{ ...S.card, borderColor: C.brass, borderWidth: 2 }} data-order-updated="1">
             <b>This order was updated on {order.updatedOn}.</b> Read it again and sign this version.</div> : null}
           {data.replaces ? <div role="status" style={{ ...S.card, borderColor: C.brass, borderWidth: 2 }} data-order-replaces={data.replaces}>
@@ -178,10 +210,11 @@ export default function OrderView({ token, data, setData, done }) {
             </div>
           </div>
           <PlanTable s={s} />
+          {ways.length ? <HowYouPay ways={ways} payBy={payBy} setPayBy={setPayBy} /> : null}
           <div style={S.card}>
             <h2 style={S.h2}>What you're agreeing to</h2>
             {[["agreement", <>I've read the <a href={s.agreement.url} target="_blank" rel="noreferrer" style={{ color: C.em }} data-order-agreement-link={s.agreement.version}>Steward Customer Agreement</a> (version {s.agreement.version}). {s.boxes.agreement}</>],
-              ["renewal", s.boxes.renewal], ["charge", s.boxes.charge]].map(([k, words], i) => (
+              ["renewal", s.boxes.renewal], [third, s.boxes[third]]].map(([k, words], i) => (
               <div key={k} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "14px 0", borderBottom: i < 2 ? `1px solid ${LINE}` : 0, fontSize: 15 }}>
                 <input id={`order-box-${k}`} type="checkbox" checked={boxes[k]} onChange={e => setBoxes(b => ({ ...b, [k]: e.target.checked }))}
                   style={{ width: 20, height: 20, marginTop: 2, accentColor: C.em, flex: "none" }} data-order-box={k} />
@@ -207,13 +240,26 @@ export default function OrderView({ token, data, setData, done }) {
                 <div style={{ fontSize: 13, color: DIM, marginTop: 8 }} data-order-steward-signs="1"><b style={{ display: "block", color: C.ink, fontSize: 15 }}>For Steward Software LLC</b>{s.stewardSigns.replace(/^Steward Software LLC, s/, "S")}</div>
               </div>
             </div>
-            <button type="submit" disabled={!ready || busy} style={S.btn(!ready || busy)} data-order-submit="1">{busy ? "Signing…" : "Sign and add a card"}</button>
-            <div style={S.fine}>Nothing is charged today. You'll get a signed copy as a PDF by email once your card is added.</div>
+            <button type="submit" disabled={!ready || busy} style={S.btn(!ready || busy)} data-order-submit="1">{busy ? "Signing…" : payBy === "check" ? "Sign and pay by check" : payBy === "bank" ? "Sign and add a bank account" : "Sign and add a card"}</button>
+            <div style={S.fine}>{payBy === "check" ? `Nothing is charged today. Stripe emails your first invoice on ${s.figures.firstChargeOn}, and your signed copy comes by email now.`
+              : "Nothing is charged today. You'll get a signed copy as a PDF by email once your card or bank account is added."}</div>
             {err ? <p role="alert" style={{ fontWeight: 600, marginTop: 10 }} data-order-error="1">{err}</p> : null}
           </div>
         </form> : null}
 
-        {step === 3 ? <div data-order-card-step="1">
+        {step === 3 && byCheck ? <div data-order-check-step="1">
+          {stampCard}
+          <h1 style={S.h1}>Pay by check</h1>
+          <p style={S.lead}>Your signature is saved, even if you stop here. Nothing is charged; Stripe emails an invoice on {s.figures.firstChargeOn}.</p>
+          <div style={S.card}>
+            <p style={{ margin: 0 }} data-order-check-line="1">{(ways.find(w => w.key === "check") || {}).label}</p>
+            {err ? <p role="alert" style={{ fontWeight: 600, marginTop: 10 }} data-order-card-error="1">{err}</p> : null}
+            <button type="button" onClick={() => card()} disabled={busy} style={S.btn(busy)} data-order-check="1">{busy ? "Setting it up…" : "Try again"}</button>
+            <button type="button" onClick={() => card("card")} disabled={busy} style={{ ...S.btn(busy), background: C.white, color: C.em, border: `1px solid ${C.em}`, marginTop: 10 }} data-order-switch="card">Add a card or bank account instead</button>
+          </div>
+        </div> : null}
+
+        {step === 3 && !byCheck ? <div data-order-card-step="1">
           {stampCard}
           <h1 style={S.h1}>Card on file</h1>
           <p style={S.lead}>Your signature is saved, even if you stop here. Nothing is charged until {s.figures.firstChargeOn}.</p>
@@ -226,14 +272,17 @@ export default function OrderView({ token, data, setData, done }) {
             </tbody></table>
             <p style={{ margin: "12px 0 0", fontSize: 14, color: DIM }}>Card or bank account. Stripe holds the details; Steward never sees the full number. Stripe's secure card page opens next.</p>
             {err ? <p role="alert" style={{ fontWeight: 600, marginTop: 10 }} data-order-card-error="1">{err}</p> : null}
-            <button type="button" onClick={card} disabled={busy} style={S.btn(busy)} data-order-card="1">{busy ? "Opening…" : err ? "Try again" : "Add a card, $0 today"}</button>
+            <button type="button" onClick={() => card()} disabled={busy} style={S.btn(busy)} data-order-card="1">{busy ? "Opening…" : err ? "Try again" : "Add a card, $0 today"}</button>
+            <p style={{ margin: "16px 0 0" }} data-order-check-line="1">{(ways.find(w => w.key === "check") || {}).label}</p>
+            <button type="button" onClick={() => card("check")} disabled={busy} style={{ ...S.btn(busy), background: C.white, color: C.em, border: `1px solid ${C.em}`, marginTop: 10 }} data-order-switch="check">Pay by check instead</button>
           </div>
         </div> : null}
 
         {step === 4 ? <div data-order-book-step="1">
           {stampCard}
           <h1 style={S.h1}>Book your setup</h1>
-          <p style={S.lead}>Your card is on file. Nothing is charged until {s.figures.firstChargeOn}. Pick a time and your Steward contact sets Steward up with you.</p>
+          <p style={S.lead}>{byCheck ? `You're paying by check. Stripe emails your first invoice on ${s.figures.firstChargeOn}; mail your check when it comes.` : `Your card is on file. Nothing is charged until ${s.figures.firstChargeOn}.`} Pick a time and your Steward contact sets Steward up with you.</p>
+          {byCheck ? <div style={S.card} data-order-check-line="1">{(ways.find(w => w.key === "check") || {}).label}</div> : null}
           <div style={S.card}><SlotPicker name={signed ? signed.name : s.signer.name} email={signed ? signed.email : s.billingEmail} /></div>
         </div> : null}
       </div>

@@ -27,9 +27,9 @@ const DAY = 86400000;
 const LEAD_MS = 3 * DAY;   // Stripe holds a trial_end only 48 hours out; the link stops three days before the start
 const QUOTE_OPENER = { id: "system:sales/quote-link", name: "Quote link (opened as an order)" };
 
-// "She reads the order, signs, adds a card (nothing charged until Jan 1, 2027), and books setup."
+// "She reads the order, signs, adds a card or picks a mailed check (nothing charged until Jan 1, 2027), and books setup."
 const shortDay = d => Q.dayWords(d).replace(/^(\w{3})\w* /, "$1 ");   // "Jan 1, 2027", as the order page writes it
-const whatSheSees = startOn => `She reads the order, signs, adds a card (nothing charged until ${shortDay(startOn)}), and books setup.`;
+const whatSheSees = startOn => `She reads the order, signs, adds a card or picks a mailed check (nothing charged until ${shortDay(startOn)}), and books setup.`;
 
 async function signerOf(query, dealId) {
   const [c] = await query(`SELECT c.first_name, c.last_name, c.title, c.emails FROM sales_links l JOIN sales_contacts c ON c.id = l.b_id AND c.deleted_at IS NULL
@@ -98,8 +98,8 @@ async function sendToSign(ctx, dealId, who, now = Date.now()) {
   const can = await canOrder(ctx.query, q);
   if (!can.ok) return { error: "invalid", message: can.message };
   const orgId = can.org.steward_org_id;
-  const signedOpen = await ctx.query(`SELECT order_number FROM start_links WHERE org_id = ? AND status = 'signed' AND expires_at > NOW() LIMIT 1`, [orgId]);
-  if (signedOpen.length) return { error: "invalid", message: `Order ${signedOpen[0].order_number} is already signed for this org; it waits for her card.` };
+  const signedOpen = await ctx.query(`SELECT order_number, pay_by FROM start_links WHERE org_id = ? AND status = 'signed' AND expires_at > NOW() LIMIT 1`, [orgId]);
+  if (signedOpen.length) return { error: "invalid", message: `Order ${signedOpen[0].order_number} is already signed for this org; it waits for ${signedOpen[0].pay_by === "check" ? "its invoice to be set up" : "her card"}.` };
   const v = orderFrom(q, can.signer);
   if (!v.ok) return { error: "invalid", message: v.message };
   const exp = await expiryFor(ctx.query, orgId, q.start_on, now);
