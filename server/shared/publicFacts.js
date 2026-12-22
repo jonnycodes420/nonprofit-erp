@@ -22,12 +22,6 @@ async function orgPageWords(orgId) {
   return o || null;
 }
 
-// FIX-82 item 3: the questions address a giving page prints (Brand kit's contact email, portal_settings.contact_email).
-async function orgContactEmail(orgId) {
-  const [r] = await query(`SELECT contact_email FROM portal_settings WHERE org_id = ?`, [orgId]);
-  return String((r && r.contact_email) || "").trim();
-}
-
 async function saveOrgPageWords(orgId, { fullGiftLine, signer, clearLogo } = {}) {
   if (fullGiftLine !== undefined) await run(`UPDATE orgs SET full_gift_line = ? WHERE id = ?`, [fullGiftLine || null, orgId]);
   if (signer) await run(`UPDATE orgs SET receipt_signature_name = ?, receipt_signature_title = ? WHERE id = ?`, [signer.name || null, signer.title || null, orgId]);
@@ -67,4 +61,4 @@ async function libraryPhotos(orgId, limit = 500) {
   return rows.map(r => ({ id: r.id, title: r.title || "", alt: r.alt || "", url: `/portal-assets/${r.asset_id}`, width: r.width, height: r.height }));
 }
 
-module.exports = { orgPayState, orgPageWords, orgContactEmail, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, fundsForDonors, offeredFunds, libraryPhotos };
+module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, fundsForDonors, offeredFunds, libraryPhotos };

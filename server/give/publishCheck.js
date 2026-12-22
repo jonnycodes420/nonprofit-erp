@@ -15,6 +15,7 @@
 // names none of Core's tables.
 "use strict";
 const PF = require("../shared/publicFacts");
+const { query } = require("../../db");   // FIX-82 item 3: the page's questions address
 const PL = require("./pageLive");
 
 // FIX-82 item 3: a page whose questions address is a placeholder (hello@example.org, an address at .invalid) is
@@ -22,7 +23,9 @@ const PL = require("./pageLive");
 // (shared/placeholderCopy.js publicContactEmail); this stops a page going out that would have asked donors to write to it.
 async function placeholderContactRefusal(orgId, hidden) {
   if (hidden) return null;
-  const email = await PF.orgContactEmail(orgId);
+  // The questions address a giving page prints: Brand kit's contact email (portal_settings.contact_email).
+  const [ps] = await query(`SELECT contact_email FROM portal_settings WHERE org_id = ?`, [orgId]);
+  const email = String((ps && ps.contact_email) || "").trim();
   const PC = await import("../../shared/placeholderCopy.js");
   if (!email || !PC.isPlaceholderEmail(email)) return null;
   return { error: "not_true", sentence: `This page can't be published while its questions address is a placeholder (${email}). Put your own contact email in Brand kit, or hide the questions line.`,
