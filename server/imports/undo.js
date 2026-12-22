@@ -203,6 +203,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // FIX-37: undo while the recent-gift work runs: stop it first, so nothing
   // is written after the undo has read what to remove.
   await cancelRecentWork(orgId, id);
+  // FIX-80 item 3: and what its gifts left waiting on the queue (their drafts, journeys, the after-change step)
+  // is closed as not needed, never run one by one to find each gift gone.
+  await require("../shared/outbox").closeImport(orgId, id);
   // IMPORT-14: what each person holds from this file, read before it goes, so the trash says what Restore gives back
   const giftsByPerson = st.giftsByPerson || await require("../donors/restoreWords").removedByPerson(query, orgId, id);
   if (!st.giftsByPerson) await saveCarry(orgId, id, { giftsByPerson });

@@ -91,6 +91,8 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
       {rg.gifts > 0 && <div style={{ paddingTop: 12, fontSize: 13.5 }}>
         <Figure variant="inline" value={rg.gifts} label="Gifts in the last 7 days" definition={rg.definition} source={rg.source} figureKey="home-gifts-tab" why={false} /> {rg.gifts === 1 ? "gift" : "gifts"} in the last 7 days.</div>}
     </> : null;
+    // FIX-80: while Insights are rebuilt Drift has no number and says so (never "Nobody is past…")
+    if (drift && drift.preparing) return <p data-testid="home-drift-preparing" style={{ ...DEF, color: T.ink2 }}>{drift.sentence}</p>;
     return drift ? <>
       <p style={DEF}>People whose giving pattern changed, with the reason beside each.</p>
       <DriftRows people={(drift.people || []).slice(0, 6)} who={who} />
@@ -153,9 +155,10 @@ export function HomeBottomRow({ cards, drift, openProfile, onNavigate }) {
       </section>}
       {drift && <section className="home-card" data-testid="home-drift-card">
         {head("Drift", drift.count, `All ${(drift.count || 0).toLocaleString("en-US")}`, () => onNavigate && onNavigate("donors", { view: "drift" }))}
+        {drift.preparing ? <p data-testid="home-drift-preparing" style={{ ...DEF, color: T.ink2 }}>{drift.sentence}</p> : <>
         <p style={DEF}>People whose giving pattern changed, with the reason beside each.</p>
         <DriftRows people={(drift.people || []).slice(0, 3)} who={who} />
-        {!drift.count && <div style={{ ...LI, color: T.ink2 }}>Nobody is past their own giving rhythm.</div>}
+        {!drift.count && <div style={{ ...LI, color: T.ink2 }}>Nobody is past their own giving rhythm.</div>}</>}
       </section>}
     </div>
   );

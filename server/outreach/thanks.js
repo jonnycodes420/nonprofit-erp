@@ -104,6 +104,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     voice: { ready: voice.ready, samples: voice.count, needs: Math.max(0, draftMod.VOICE_SAMPLE_MIN - voice.count) },
     drafts: rows.map(shape),
     before: { label: require("./beforeSteward").LABEL, count: old.length, cents: centsOf(old), sinceWords, drafts: old.map(shape) },
+    // FIX-80 item 5: gifts whose draft has waited on the queue past two minutes, each with "Draft on its way, queued N minutes ago."
+    onTheWay: await require("./draftsOnTheWay").onTheWay(query, orgId),
   });
   function shape(r) {
     return { id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,

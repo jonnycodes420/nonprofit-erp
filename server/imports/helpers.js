@@ -127,7 +127,7 @@ async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, t
 // at once for the same run, and never forgets the work that came in late.
 const JQ = require("../jobs/jobQueue");
 function kickRecentWork(orgId, runId) {
-  return JQ.enqueue({ name: "importRecent", orgId, key: "importRecent:" + runId, payload: { orgId, runId }, priority: 3 })
+  return JQ.enqueue({ name: "importRecent", orgId, key: "importRecent:" + runId, payload: { orgId, runId }, priority: JQ.PRIORITY.BULK })   // FIX-80: an import's work goes after a person's
     .catch(e => console.error("[import-recent] enqueue:", runId, e.message));
 }
 

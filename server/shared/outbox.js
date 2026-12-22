@@ -75,6 +75,28 @@ async function tellRelayed(rows) {
   }
 }
 
+// FIX-80 · A PERSON'S WORK GOES FIRST. Every gift.recorded job had priority 3 whoever wrote the gift,
+// so a gift typed now waited behind a whole import's thousands (staging, 22 Dec: 8,527 jobs, the
+// oldest 4 h 45 min, no draft for the morning's gifts). What follows an import, a sync, an undo or a
+// backfill now runs at BULK, after what follows a person's own action (PERSON), and takes at most one
+// of its org's two places (jobQueue.js claim). Bulk is decided from the event itself:
+//   · a gift an import or a read wrote (importId, or the import's own `fromImport`)
+//   · a history read (`history`), or one of the bulk doors below
+//   · a change to more than BULK_PEOPLE people at once (an undo, a merge sweep)
+// A Stripe gift, a form gift, a capture, a click: a person's.
+const BULK_DOORS = new Set(["csv_import", "sheet_import", "sheet_import_bring_back", "history_import", "old_reports_import",
+  "giving_source_read", "qbo_read", "mail_calendar_sync"]);
+const BULK_PEOPLE = 50;
+function bulkOf(payload, donorIds = []) {
+  const p = payload || {};
+  return !!(p.bulk === true || p.importId || p.fromImport === true || p.history === true || BULK_DOORS.has(p.door)
+    || (Array.isArray(donorIds) && donorIds.length > BULK_PEOPLE));
+}
+const priorityOf = (payload, donorIds) => {
+  const { PRIORITY } = require("../jobs/jobQueue");
+  return bulkOf(payload, donorIds) ? PRIORITY.BULK : PRIORITY.PERSON;
+};
+
 const ACTOR = { id: "system:outbox", name: "Steward (what follows a change)" };
 const newId = () => "ev_" + uuid().replace(/-/g, "").slice(0, 20);
 
@@ -103,20 +125,21 @@ async function markReady(id, facts = {}) {
 // without it, every ready event and every one left not ready past STALE_MS.
 async function relay(ids = null) {
   const rows = ids
-    ? await query(`SELECT id, org_id, type, payload, ready FROM events_outbox WHERE id = ANY(?::text[]) AND relayed_at IS NULL`, [ids])
+    ? await query(`SELECT id, org_id, type, payload, donor_ids, ready FROM events_outbox WHERE id = ANY(?::text[]) AND relayed_at IS NULL`, [ids])
     : await query(
-      `SELECT id, org_id, type, payload, ready FROM events_outbox
+      `SELECT id, org_id, type, payload, donor_ids, ready FROM events_outbox
         WHERE relayed_at IS NULL AND (ready OR created_at < NOW() - (?::int * INTERVAL '1 millisecond'))
         ORDER BY created_at LIMIT 500`, [STALE_MS()]);
   if (!rows.length) return 0;
-  const J = { id: [], name: [], org: [], key: [], payload: [], round: [], max: [] };
+  const J = { id: [], name: [], org: [], key: [], payload: [], round: [], max: [], pri: [] };
   for (const ev of rows) {
     const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
+    const pri = priorityOf(payload, ev.donor_ids);   // FIX-80
     for (const h of handlers.get(ev.type) || []) {
       if (!h.applies({ ...payload, ready: ev.ready })) continue;
       if (Array.isArray(payload.only) && !payload.only.includes(h.name)) continue;   // INPUT-1: a gift's day releases only what was held
       J.id.push("job_" + uuid().replace(/-/g, "").slice(0, 20)); J.name.push(jobName(h.name)); J.org.push(ev.org_id);
-      J.key.push(`ev:${ev.id}:${h.name}`); J.payload.push(JSON.stringify({ eventId: ev.id })); J.round.push(ev.id); J.max.push(h.maxAttempts);
+      J.key.push(`ev:${ev.id}:${h.name}`); J.payload.push(JSON.stringify({ eventId: ev.id })); J.round.push(ev.id); J.max.push(h.maxAttempts); J.pri.push(pri);
     }
   }
   // ONE statement: the events this call marks relayed get their jobs, and an
@@ -124,12 +147,12 @@ async function relay(ids = null) {
   const moved = await query(
     `WITH ev AS (UPDATE events_outbox SET relayed_at = NOW() WHERE id = ANY(?::text[]) AND relayed_at IS NULL RETURNING id),
           ins AS (INSERT INTO job_queue (id, name, org_id, key, payload, status, priority, run_after, round, max_attempts, created_by, created_by_name)
-                  SELECT j.id, j.name, j.org, j.key, j.payload::jsonb, 'waiting', 3, NOW(), j.round, j.max, ?, ?
-                    FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::int[]) AS j(id, name, org, key, payload, round, max)
+                  SELECT j.id, j.name, j.org, j.key, j.payload::jsonb, 'waiting', j.pri, NOW(), j.round, j.max, ?, ?
+                    FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::int[], ?::int[]) AS j(id, name, org, key, payload, round, max, pri)
                    WHERE j.round IN (SELECT id FROM ev)
                   ON CONFLICT (key) WHERE status = 'waiting' DO NOTHING RETURNING id)
      SELECT (SELECT COUNT(*) FROM ev)::int AS events, (SELECT COUNT(*) FROM ins)::int AS jobs`,
-    [rows.map(r => r.id), ACTOR.id, ACTOR.name, J.id, J.name, J.org, J.key, J.payload, J.round, J.max]);
+    [rows.map(r => r.id), ACTOR.id, ACTOR.name, J.id, J.name, J.org, J.key, J.payload, J.round, J.max, J.pri]);
   const out = moved[0] || { events: 0, jobs: 0 };
   if (out.events && relayedListeners.length) await tellRelayed(rows);
   if (out.jobs) { const JQ = require("../jobs/jobQueue"); if (JQ.runsJobs()) JQ.poke(); }
@@ -210,5 +233,38 @@ async function handled(eventId, name, { timeoutMs = 30000 } = {}) {
   }
 }
 
-module.exports = { handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
+// FIX-80 item 3 · AN UNDONE IMPORT TAKES ITS WAITING JOBS WITH IT. Its events not yet relayed are
+// marked relayed with no jobs, and its jobs not yet started are closed (done, with the reason), so the
+// queue is not left to run thousands of them only to find each gift gone. A job already running
+// finishes (every handler finds its gift gone and does nothing). Returns how many were closed.
+const NOT_NEEDED = "Not needed: its import was undone before it ran.";
+async function closeImport(orgId, importId) {
+  if (!orgId || !importId) return 0;
+  await query(`UPDATE events_outbox SET relayed_at = NOW() WHERE org_id = ? AND relayed_at IS NULL AND payload->>'importId' = ?`, [orgId, importId]);
+  const r = await query(
+    `UPDATE job_queue j SET status = 'done', finished_at = NOW(), last_error = ?
+       FROM events_outbox e
+      WHERE e.id = j.round AND e.org_id = ? AND e.payload->>'importId' = ?
+        AND j.org_id = ? AND j.status = 'waiting' AND j.name LIKE 'handler:%'
+     RETURNING j.id`, [NOT_NEEDED, orgId, importId, orgId]);
+  return r.length;
+}
+
+// FIX-80 item 5: the gifts whose `name` handler job ("thankYouDraft") has waited or run past `olderThanMs`, with
+// what a list shows of each (person, amount, day). Core reads its own tables; the caller (Outreach's
+// draftsOnTheWay.js) keeps those it has not answered yet. Reads only.
+async function waitingFor(orgId, name, olderThanMs) {
+  return query(
+    `SELECT DISTINCT ON (g.id) g.id AS gift_id, g.donor_id, d.name AS donor_name, g.amount::float AS amount, LEFT(g.date, 10) AS gift_date,
+            j.created_at, (EXTRACT(EPOCH FROM NOW() - j.created_at) * 1000)::bigint AS waited_ms
+       FROM job_queue j
+       JOIN events_outbox e ON e.id = j.round AND e.org_id = j.org_id
+       JOIN gifts g ON g.org_id = e.org_id AND g.id = e.payload->>'giftId'
+       JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
+      WHERE j.org_id = ? AND j.name = ? AND j.status IN ('waiting','running')
+        AND j.created_at < NOW() - (?::int * INTERVAL '1 millisecond')
+      ORDER BY g.id, j.created_at`, [orgId, jobName(name), olderThanMs]);
+}
+
+module.exports = { waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
   ACTOR, STALE_MS, jobName };
