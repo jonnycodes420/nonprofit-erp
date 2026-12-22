@@ -106,8 +106,10 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
     await page.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
     await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
     if (later) {
+      // The reload waits for the save's own answer: a fixed 0.5 s let a slow runner reload over it (APPEAR-1).
+      const saved = page.waitForResponse(r => r.request().method() !== "GET" && /setup/.test(r.url()), { timeout: 20000 }).catch(() => {});
       await page.click('[data-testid="setup-later"]', { timeout: 10000 }).catch(() => {});
-      await page.waitForTimeout(500);
+      await saved;
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
     }

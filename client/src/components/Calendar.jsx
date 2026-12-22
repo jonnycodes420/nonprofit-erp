@@ -726,7 +726,6 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
     finally { saving.current = false; setBusy(false); }
   };
   const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontFamily: "inherit", boxSizing: "border-box" };
-  const ready = form.kind === "event" ? !!name.trim() : !!who;
   return (
     <Modal onClose={onClose} width={440} ariaLabel={title}>
       <div data-testid="cal-quick-form" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -752,7 +751,7 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
           : `It goes on Steward's calendar${who ? `, with ${who.name}` : ""}. No invitation is sent.`}</div>}
         {err && <div role="alert" data-testid="cal-quick-why" style={{ fontSize: 13 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" data-testid="cal-quick-save" style={{ ...btn, opacity: ready ? 1 : 0.5 }} aria-disabled={!ready || undefined} disabled={busy} onClick={save}>{busy ? "Saving…" : "Add"}</button>
+          <button type="button" data-testid="cal-quick-save" style={btn} disabled={busy} onClick={save}>{busy ? "Saving…" : "Add"}</button>
           <button type="button" style={chip} onClick={onClose}>Cancel</button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { chunkOf } from "./scripts/chunks.mjs";   // APPEAR-1
 import remText, { staffFile } from "./scripts/remText.mjs";   // APPEAR-1
 import { changelogLatest } from "./scripts/changelogLatest.mjs";
 
@@ -42,6 +43,7 @@ export default defineConfig({
     // served bytes. Same SPA bundle either way; the vercel.json rewrite
     // "/giving" → "/giving.html" (before the SPA catch-all) serves it.
     rollupOptions: {
+      output: { manualChunks: chunkOf, onlyExplicitManualChunks: true },   // APPEAR-1: scripts/chunks.mjs
       input: {
         main: new URL("./index.html", import.meta.url).pathname,
         giving: new URL("./giving.html", import.meta.url).pathname,

@@ -1,0 +1,23 @@
+// APPEAR-1. SMALL FILES THAT ALWAYS TRAVEL TOGETHER ARE ONE FILE. Each request carries about 1.4 KB of headers,
+// so a 0.3 KB file costs five times its code. Named here are only modules every staff page already loads, or a
+// set whose members are never loaded apart. A module a donor's page or the public site uses on its own (money,
+// ago, countWords, typedAmount) stays out: naming it here would send them staff code. tests/page-budget.test.js holds the sizes.
+import { existsSync } from "node:fs";
+
+const GROUPS = {
+  look: ["shared/appearance.js", "client/src/theme/tokens.js", "client/src/theme/sheet.js", "client/src/theme/theme.js", "client/src/lib/openRecentChanges.js",
+    "client/src/lib/busyPage.js", "client/src/lib/stewardTold.js", "client/src/lib/downloadLater.js"],
+  shared: ["client/src/components/shared.jsx", "client/src/components/EditHistory.jsx", "client/src/components/ConfirmDialog.jsx", "client/src/lib/recentUndo.js",
+    // What shared.jsx itself imports and Rollup kept beside it before there were groups.
+    "client/src/lib/taskDue.js", "shared/driftWords.js", "shared/phone.js", "client/src/lib/pickerFocus.js", "client/src/lib/useModalGuard.js",
+    "client/src/lib/rowOpen.js", "client/src/lib/ago.js", "client/src/lib/pages.js", "client/src/lib/latestSearch.js", "client/src/lib/liveRead.js",
+    "client/src/lib/people.js"],
+  amountBox: ["client/src/components/inputs/AmountInput.jsx", "client/src/lib/amountInput.js"],
+  pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx"],
+};
+const ROOT = new URL("../../", import.meta.url).pathname;
+const gone = Object.values(GROUPS).flat().filter(f => !existsSync(ROOT + f));
+if (gone.length) throw new Error("chunks.mjs names a file that is gone: " + gone.join(", "));
+const OF = new Map(Object.entries(GROUPS).flatMap(([g, files]) => files.map(f => [ROOT + f, g])));
+
+export const chunkOf = id => OF.get(id.replace(/\0/g, "").split("?")[0]);

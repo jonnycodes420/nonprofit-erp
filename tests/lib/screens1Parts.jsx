@@ -11,6 +11,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 
+import * as AppearancePage from "../../client/src/components/settings/AppearancePage.jsx";
 import * as AddPhotos from "../../client/src/components/settings/AddPhotos.jsx";
 import LookPage from "../../client/src/pages/looks/LookPage.jsx";   // DONOR-1
 import { resolveLookTokens } from "../../shared/looks.js";   // DONOR-1
@@ -137,6 +138,7 @@ const person = { id: "d_fake1", name: "Marisol Quentin", email: "marisol@example
 // [name, () => element]. Each draws one part with fake data; `text` is what it must show.
 export const CASES = [
   // ── Settings' cards ───────────────────────────────────────────────────
+  ["settings/AppearancePage", () => <AppearancePage.default/>, /Light[\s\S]*Dark[\s\S]*Match my computer[\s\S]*Smaller[\s\S]*Larger/],
   ["settings/AddPhotos", () => <AddPhotos.AddPhotos isReadOnly={false}/>, /Add photos[\s\S]*headshots/],
   ["settings/AuditLog", () => <AuditLog.AuditRowDetail row={{ id: "a1", action: "update", entity: "donor", changes: { name: { from: "Marisol Q", to: "Marisol Quentin" } }, created_at: "2026-10-30T15:00:00Z", actor_name: "Allie Test" }}/>, /name:[\s\S]*Marisol Quentin/],
   ["settings/BccAddressCard", () => <BccAddressCard.BccAddressCard/>, /Logging email by BCC/],
