@@ -360,6 +360,8 @@ const call = async (tok, method, p, body) => {
   const old1 = MG.routeMajorGifts("fundraising", { frSection: "majorgifts" }, true, onRail);
   ok("§10 on the rail, the old Fundraising → Major gifts address opens Major Gifts › Top 100", old1.tab === "majorgifts" && old1.opts.subtab === "top100", old1);
   const old2 = MG.routeMajorGifts("fundraising", { frSection: "proposals" }, true, onRail);
+  const noTop = MG.routeMajorGifts("fundraising", { frSection: "majorgifts" }, true, { onRail: true, views: six.filter(v => v !== "top100") });
+  ok("§10 …with the Top 100 off it opens on Pipeline straight away, never through ?subtab=top100 (CI first-frame leg, smoke-walk org)", noTop.tab === "majorgifts" && noTop.opts.subtab === "pipeline", noTop);
   ok("§10 …and the old Proposals link opens Major Gifts › Proposals", old2.tab === "majorgifts" && old2.opts.subtab === "proposals", old2);
   const U10 = await esm("client/src/lib/appUrls.js");
   const legacy = U10.parseAppUrl("/dashboard", "?tab=fundraising&subtab=majorgifts");

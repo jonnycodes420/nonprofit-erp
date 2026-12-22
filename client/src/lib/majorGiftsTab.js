@@ -83,7 +83,9 @@ export function routeMajorGifts(tab, opts, can, place = {}) {
     const { subtab, ...rest } = o;
     return { tab: "fundraising", opts: { ...rest, frSection: mgViewIn(mgView(subtab), mgShownViews(place.views)) } };
   }
-  if (t === MG_TAB) o = { ...o, subtab: mgView(o.subtab) };
+  // FIX-79: the tab is the one the page will open on (Pipeline with the Top 100 off), so the address never passes
+  // through ?subtab=top100 on its way. With the org's list not yet read, the view asked for, or Top 100.
+  if (t === MG_TAB) o = { ...o, subtab: place && Array.isArray(place.views) ? mgViewIn(mgView(o.subtab), mgShownViews(place.views)) : mgView(o.subtab) };
   return { tab: t, opts: o };
 }
 

@@ -37,7 +37,9 @@ async function firstFrame(page, { APP, ok, donorId }) {
     ["/app/communications?subtab=sending", "sending", /subtab=sending/],
     ["/app/communications?view=templates", "templates", /subtab=templates|view=templates/],
     ["/app/communications?view=brand", "brand", /subtab=brand|view=brand/],
-    ["/app/fundraising?fr=majorgifts", "majorgifts", /fr=(majorgifts|top100|pipeline)$/],   // FIX-79: the section is the Major Gifts page; the address names its tab
+    // FIX-79: Major gifts is one page. Off the rail Fundraising's Major gifts tab is it; on the rail the address opens it
+    // on its first tab (Top 100, or Pipeline with the Top 100 off). Either way, never Overview first.
+    ["/app/fundraising?fr=majorgifts", /^(majorgifts|top100|pipeline)$/, /fr=(majorgifts|top100|pipeline)$|^\/app\/majorgifts\?subtab=(top100|pipeline)$/],
     ["/app/fundraising?fr=campaigns", "campaigns", /fr=campaigns/],
     ["/app/settings?section=team", "team", /section=team/],
     ...(donorId ? [[`/donors/${donorId}#gifts`, "giving", /^\/donors\//]] : []),
@@ -47,7 +49,7 @@ async function firstFrame(page, { APP, ok, donorId }) {
     await settle(page);
     const fr = await frames(page);
     const seen = firstOf(fr);
-    const wrong = seen.filter(x => x !== want.toLowerCase());
+    const wrong = seen.filter(x => (want instanceof RegExp ? !want.test(x) : x !== want.toLowerCase()));
     const passedThrough = fr.map(f => f.at).filter(a => !addrRe.test(a) && !/^\/login/.test(a) && a !== addr.split("#")[0]);
     ok(`§first-frame ${addr} opens on ${want} from its first frame`, seen.length > 0 && !wrong.length && !passedThrough.length, { seen, passedThrough });
     if (want === "sending") ok(`§first-frame ${addr} draws Drafts to review before the campaign emails, never after`, !fr.some(f => f.order === "campaigns-alone") || !(await page.locator('[data-testid=sending-drafts]').count()), fr.map(f => f.order));
