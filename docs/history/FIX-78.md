@@ -22,3 +22,8 @@ would have held the rail in its skeleton for good.
 **Test.** smoke-walk's Home leg (homeSaysNothingWrong) runs `tests/lib/homePhotoLeg.js`: with `/recurring/health` held 3 s
 the wallpaper `<img>` is in the page under the greeting before the read answers, and with it held 6 s the rail draws by 5 s
 with "Still loading" and fills in after. Red on main 2dbb35d (no `<img>`, the skeleton at 5 s), green on the branch.
+
+**perf-app.** The photo now downloads before Home is ready, so the first CI run measured Home's first look on a phone at
+381 KB against a 334 KB bar. The ~47 KB is the photo. perf-app now leaves the wallpaper's own address out of `firstKB` and
+prints it beside it (`+ photo 48 KB`): the bar is the code, fonts and reads the first look waits for. Measured on one machine:
+main 332 KB, branch 333 KB plus the photo. Phone usable: main 4,633 ms, branch 4,643 ms. To confirm with Jonathan.
