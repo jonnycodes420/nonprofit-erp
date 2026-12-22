@@ -1,9 +1,9 @@
 // tests/reports7-same-count.test.js · REPORTS-7. THE SAME COUNT IN EVERY PLACE.
-// guards: INV-1 (docs/INVARIANTS.md): one number, computed once, shows the same everywhere.
+// guards: INV-1 (docs/INVARIANTS.md)
 //
 // The one new test of the build, and it guards donor data: "gave last year, not this year" is the list
 // a director works from, and the report builder can now say it as a sentence. So for that sentence:
-//   §1 the sentence's answer (POST /report-builder/run countOnly), the builder's table (the same run with
+//   §1 the sentence's answer (GET /report-builder/run countOnly), the builder's table (the same run with
 //      rows), the report itself (GET /reports/lybunt) and its ready-made twin (std:lybunt) name the same
 //      people, and as many as a count by hand from the gifts planted, in an org whose fiscal year starts in
 //      July AND one whose year starts in January. People are planted on every month of 30, more of them on
@@ -97,8 +97,10 @@ async function plant(o) {
   for (const o of ORGS) {
     const tag = o.month === 7 ? "July year" : "January year";
     const tok = toks[o.id], want = o.fix.want;
-    const count = await api("POST", "/report-builder/run", tok, { definition: START, countOnly: true });
-    const table = await api("POST", "/report-builder/run", tok, { definition: START });
+    // The box and the builder's table ask with a GET (a POST is a write to the app); the POST stays for old callers.
+    const count = await api("GET", `/report-builder/run?definition=${encodeURIComponent(JSON.stringify(START))}&countOnly=1`, tok);
+    const table = await api("GET", `/report-builder/run?definition=${encodeURIComponent(JSON.stringify(START))}`, tok);
+    const posted = await api("POST", "/report-builder/run", tok, { definition: START, countOnly: true });
     const report = await api("GET", "/reports/lybunt?yearMode=fiscal", tok);
     const twin = await api("GET", "/saved-reports/std:lybunt/run", tok);
     const tableIds = (table.body.rows || []).map(r => r._pid);
@@ -107,6 +109,7 @@ async function plant(o) {
     check(want.length > 10, `§1 ${tag}: the plant puts people on the list (${want.length})`);
     check(count.status === 200 && count.body.totals && count.body.totals.count === want.length && !count.body.rows,
       `§1 ${tag}: the sentence counts ${want.length}, as by hand`, JSON.stringify(count.body).slice(0, 300));
+    check(posted.status === 200 && posted.body.totals && posted.body.totals.count === want.length, `§1 ${tag}: the same run sent as a POST counts the same`, JSON.stringify(posted.body).slice(0, 200));
     check(table.status === 200 && table.body.totals.count === want.length && sameSet(tableIds, want), `§1 ${tag}: the builder's table lists the same people`, `${table.body.totals && table.body.totals.count} vs ${want.length}`);
     check(report.status === 200 && sameSet(reportIds, want), `§1 ${tag}: the report itself lists the same people`, `${reportIds.length} vs ${want.length}`);
     check(report.body.figures && report.body.figures.people && report.body.figures.people.value === want.length, `§1 ${tag}: the report's own count figure says the same`, JSON.stringify(report.body.figures && report.body.figures.people && report.body.figures.people.value));

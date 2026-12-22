@@ -208,7 +208,7 @@ export function unfinishedRule(cat, def) {
   });
 }
 
-// What the answer says ("61 people", "112 gifts, $48,200"). `totals` from POST /report-builder/run.
+// What the answer says ("61 people", "112 gifts, $48,200"). `totals` from GET /report-builder/run.
 const n0 = n => Number(n || 0).toLocaleString("en-US");
 const sumOf = (totals, key) => { const s = (totals && totals.sums || []).find(x => x.key === key); return s ? s.cents / 100 : null; };
 export function answerWords(entity, totals) {

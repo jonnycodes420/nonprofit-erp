@@ -138,13 +138,22 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
 }));
 
 // Run a definition that has not been saved. A read; changes nothing.
-app.post("/report-builder/run", requireAuth, wrap(async (req, res) => {
+// REPORTS-7: `countOnly` is the sentence's answer, the same statement's count and sums without the rows.
+async function runUnsaved(req, res, definition, countOnly) {
   await RB_READY;
-  if (await wealthRefused(req, res, req.body?.definition)) return;
-  // REPORTS-7: `countOnly` is the sentence's answer, the same statement's count and sums without the rows.
-  const out = await runBuilderDef(req.user.orgId, req.body?.definition || {}, { countOnly: req.body?.countOnly === true });
+  if (await wealthRefused(req, res, definition)) return;
+  const out = await runBuilderDef(req.user.orgId, definition || {}, { countOnly });
   if (out.errors) return res.status(400).json({ error: out.errors.join(" "), errors: out.errors });
   res.json(out);
+}
+app.post("/report-builder/run", requireAuth, wrap(async (req, res) => runUnsaved(req, res, req.body?.definition, req.body?.countOnly === true)));
+// REPORTS-7: the same run as a GET, which is what it is. The Build a report box and the builder's table ask
+// this way: a POST is a write to the app (api.js), and each count threw away the page's reads and followed
+// the worker, so Reports opened in 10 requests.
+app.get("/report-builder/run", requireAuth, wrap(async (req, res) => {
+  let definition;
+  try { definition = JSON.parse(String(req.query.definition || "{}")); } catch { return res.status(400).json({ error: "That report could not be read." }); }
+  return runUnsaved(req, res, definition, req.query.countOnly === "1");
 }));
 
 app.get("/saved-reports", requireAuth, wrap(async (req, res) => {

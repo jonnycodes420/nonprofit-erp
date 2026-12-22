@@ -51,6 +51,7 @@ const HOME_READS = new Set([
   "/giving-pages", "/fundraising/campaigns",
   "/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
   "/reports/top-donors", "/campaigns", "/reports/giving-summary",
+  "/report-builder/catalogue",   // REPORTS-7: the Build a report box's words and the org's years (a plain GET)
   "/journeys", "/auto-send/settings",
   "/people", "/custom-fields/kept-raw", "/org/sending-domain", "/org/voice-samples", "/impact-metrics", "/org/ai-status",
   // PROFILE-SPEED-1: Events, Communications and Finance's first reads (pageReads.js), asked for on the way to the page. All plain GETs.

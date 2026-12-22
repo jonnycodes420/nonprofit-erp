@@ -6,7 +6,7 @@
 //
 // The answer waits 400 ms after the last change, cancels the read before it, and says "Counting…" meanwhile;
 // it never shows a number beside a sentence it was not counted for. It is the server's count of the same
-// statement the builder's table runs (POST /report-builder/run, countOnly).
+// statement the builder's table runs (GET /report-builder/run, countOnly).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { useLiveRev } from "../../lib/liveRead";
@@ -63,7 +63,8 @@ export function useSentenceAnswer(def, { cat, rows = false } = {}) {
     if (!def || !def.entity || unfinished) return;
     const ctl = new AbortController();
     const t = setTimeout(() => {
-      apiFetch("/report-builder/run", { method: "POST", signal: ctl.signal, body: JSON.stringify({ definition: def, ...(rows ? {} : { countOnly: true }) }) })
+      // A GET (the run reads and writes nothing): a POST would tell every view on the page that something changed.
+      apiFetch(`/report-builder/run?definition=${encodeURIComponent(JSON.stringify(def))}${rows ? "" : "&countOnly=1"}`, { signal: ctl.signal })
         .then(out => { if (!ctl.signal.aborted) setAns({ key, state: "done", out }); })
         .catch(e => { if (!ctl.signal.aborted) setAns({ key, state: "error", message: e && e.message }); });
     }, ANSWER_WAIT_MS);
