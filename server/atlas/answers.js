@@ -176,7 +176,7 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
     : null;
   // FIX-66 item 4: one Next line, as on the profile: while a gift waits for thanks the thank-you is the Next, and the
   // rail's open step comes after it (shared/numbers/nextMove.js).
-  const stepWord = !nm.move && nm.after && nm.after.thank ? "After the thank-you" : "Next step";
+  const stepWord = !nm.move && nm.after && nm.after.thank ? "After you thank them" : "Next step";
   const step = nm.step ? { kind: "next", line: `${stepWord}: ${String(nm.step.label).replace(/[.\s]+$/, "")}${nm.step.due ? `, ${nm.step.overdue ? "was due" : "due"} ${day(String(nm.step.due).slice(0, 10))}` : ""}.`, link: { tab: "donor", donorId, section: "thread" } } : null;
   const nexts = [moveLine, step].filter(Boolean);
   if (!nexts.length) nexts.push({ kind: "next", line: nm.preparing ? `There is no next step planned for ${first} yet, and Steward is still working out the next moves.` : `There is no next step planned for ${first}.`, link: { tab: "donor", donorId, section: "thread" } });

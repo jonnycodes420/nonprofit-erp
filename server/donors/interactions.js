@@ -745,7 +745,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     const convKey = `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128);
     {
       const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
-        answers: GA.answersOf(req.body, giftIn), replayKey: convKey, method: giftIn.paymentMethod || null, userId: req.user.userId });
+        answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
       if (ask) return res.status(409).json(ask); }
     giftWritten = await recordGift({
       orgId, donorId: req.params.id, amount: giftAmt, date, type: "cash",

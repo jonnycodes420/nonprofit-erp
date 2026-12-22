@@ -95,4 +95,4 @@ async function run(st, { get, query, orgId }) {
   };
 }
 
-module.exports = { read, run };
+module.exports = { read, run, periodOf };

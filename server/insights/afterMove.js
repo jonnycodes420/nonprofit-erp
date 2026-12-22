@@ -13,6 +13,7 @@
 // Answers null for a person with no gift (the profile's own empty states say that).
 "use strict";
 const { COUNTED } = require("../../shared/numbers/giftCount");
+const { NET_AMOUNT } = require("../../shared/numbers/refunds");   // FIX-81: the gift as it is now, the amount the rail and the draft thank for
 const { AWAITING } = require("../../shared/numbers/thanks");
 const { OWED } = require("../../shared/numbers/mayAsk");   // HONEST-15: the gifts that hold an ask, so this line and an ask never stand together
 const { ORG_TODAY } = require("../../shared/numbers/scheduled");
@@ -30,7 +31,7 @@ async function afterMove(query, orgId, ids, selfId = null) {
   if (!ids || !ids.length) return null;
   const since = await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId);
   const rows = await query(
-    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(g.amount*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
+    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(${NET_AMOUNT("g")}*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
             ${OPEN_THANK_TASK("g")} AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL AND gd.erased_at IS NULL   -- SAFE-7: nor an erased one's; ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL

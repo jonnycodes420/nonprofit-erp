@@ -62,6 +62,7 @@ const LIVE_REALM_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_conne
 // she marked deposited is never "waiting for its payout". Credit rows are not
 // money and are never sent (shared/numbers/money.js).
 const NUMBERS = require("../../shared/numbers");
+const { LIVE } = NUMBERS.money;   // FIX-81 item 6: a gift of a person in the trash or erased waits for nobody, one rule
 const BG = require("../../shared/numbers/booksGifts");
 const RF = require("../../shared/numbers/refunds");
 const EN = require("./entries");   // QBO-2 item 3: refunds, register sales and voids
@@ -220,7 +221,7 @@ async function mappingGaps(orgId, map) {
 // refunded before it went is not sent at all.
 function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false } = {}) {
   const args = [orgId, since];
-  let where = `g.org_id = ? AND d.deleted_at IS NULL AND g.amount > 0
+  let where = `g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
      AND ${RF.NET_AMOUNT("g")} ${whollyRefunded ? "<=" : ">"} 0
      AND COALESCE(g.is_sample, false) = false AND g.date >= ?
      AND g.read_from_vendor IS NULL
@@ -266,7 +267,7 @@ async function undatedWaiting(orgId) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(ROUND(SUM(g.amount::numeric) * 100), 0)::bigint AS cents
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.amount > 0
+      WHERE g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
         AND COALESCE(g.is_sample, false) = false AND (g.date IS NULL OR g.date = '')
        AND g.read_from_vendor IS NULL
         AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})`, [orgId]);

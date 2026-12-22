@@ -24,6 +24,7 @@
 "use strict";
 const { GIFT, isMoney, centsOf } = require("./money");
 const { LAST_GIFT_ORDER } = require("./lastGift");
+const { NET_AMOUNT } = require("./refunds");
 const { CONFIRMED } = require("./giftCheck");   // HONEST-16: a gift whose amount nobody confirmed feeds no ask
 
 let SA = null;
@@ -32,7 +33,9 @@ const ready = import("../smartAmounts.js").then(m => { SA = m; return m; });
 const RULE = "Every suggested ask is one rule: the larger of their largest gift and the average of their last three, rounded to a natural amount, one step up (never more than one and a half times that) when their giving is rising and Room to give is known.";
 
 // One person's gifts, newest first, for the rule. `?` org, `?` person.
-const GIFTS_SQL = `SELECT LEFT(g.date, 10) AS date, g.amount::text AS amount, g.type FROM gifts g
+// FIX-81 item 3 (fleet: "$1,200 suggested for someone who has given $300 in total"): a $1,200 gift with $900 refunded was
+// still a $1,200 gift here. A gift counts at what is left of it (refunds.js NET_AMOUNT), as in Last gift and Lifetime.
+const GIFTS_SQL = `SELECT LEFT(g.date, 10) AS date, (${NET_AMOUNT("g")})::text AS amount, g.type FROM gifts g
    WHERE g.org_id = ? AND g.donor_id = ? AND ${GIFT("g")} AND ${CONFIRMED("g")} ORDER BY ${LAST_GIFT_ORDER}`;
 
 // The rule's two inputs from gift rows ({ date, amount|cents|amount_cents, type? }).

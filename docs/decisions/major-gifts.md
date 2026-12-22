@@ -207,7 +207,8 @@ Read this when you touch the pipeline, stage or status, moves, opportunities, po
   live in `shared/numbers/wealthScore.js` (5 = $25k+ a year, 4 = $10k to $25k, 3 = $2.5k to $10k, 2 = $500 to
   $2.5k, 1 = under $500). A suggestion reads her own giving and a screening file's capacity range, is shown
   beside an empty score only, is written nowhere until clicked, and is never counted as set. Never FEC data
-  (52 U.S.C. 30111(a)(4)). (WEALTH-1)
+  (52 U.S.C. 30111(a)(4)). (WEALTH-1) It is always said out of 5, with the dollars a year it stands for. A screening's
+  capacity below their largest gift is dropped where it is read (`prospect.js` `fitCapacity`), so no screen shows it. (FIX-81)
 - **Who sees a Wealth Score is `server/wealth/access.js` `maySee`:** admins and staff with the major gifts
   permission, or everyone on the team once an admin turns on `orgs.wealth_scores_team`. Every route that
   reads or writes it refuses (403) anyone else: the profile route, bulk set, a list filter/sort/column, a

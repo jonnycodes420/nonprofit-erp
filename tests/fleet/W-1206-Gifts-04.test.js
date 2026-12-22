@@ -16,10 +16,10 @@ run(async () => {
   const day = dayOffset(-1);
   await give(tok, co, { amount: 25, date: day, payment_method: "Check" });
   const n = async () => Number((await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, co]))[0].n);
-  const words = /^(A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?|Same gift\? (You|[A-Z][\w ]+) recorded \$25( by check)?( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}\.)$/;
+  const words = /^(A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?|This looks like a gift you already have: \$25( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}(, [^.]+)?\. Is this a second one\?)$/;
   const touch = await api("POST", `/donors/${co}/conversations`, tok, { touch: "gift", line: "Same check again.", date: day,
     gift: { amount: "25", paymentMethod: "Check" }, nextStep: { skipped: true } });
-  ok("Log a touch with the same $25 Check asks \"A $25 gift … already exists. Same gift?\" and writes nothing",
+  ok("Log a touch with the same $25 Check asks about the gift on file and writes nothing",
     touch.status === 409 && words.test(touch.body.sentence || "") && (await n()) === 1, { status: touch.status, body: touch.body });
   await q(`INSERT INTO capture_items (id,org_id,kind,stakes,status,source,proposal,created_by,created_by_name)
            VALUES ('cap_w1206g4',$1,'check','money','waiting','photo','{}'::jsonb,'system:fleet','Fleet test')`, [ORG]);
@@ -37,6 +37,6 @@ run(async () => {
   const line = (((r && r.request) || {}).lines || []).find(l => l.kind === "gift");
   const sheet = line ? ((await api("POST", `/atlas/actions/${line.id}/yes`, tok, {})).body || {}).sheet : null;
   const yes = line && sheet ? await api("POST", `/atlas/actions/${line.id}/yes`, tok, { cardToken: line.token, confirm: { amount: sheet.amount, date: sheet.date } }) : { status: 0, body: {} };
-  ok("Atlas's Record this gift? with the same $25 asks \"A $25 gift … already exists. Same gift?\" and writes nothing",
-    !!line && yes.status === 409 && /^(A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?|Same gift\? (You|[A-Z][\w ]+) recorded \$25( by check)?( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}\.)$/.test(yes.body.sentence || "") && (await nR()) === 1, { line: !!line, sheet, status: yes.status, body: yes.body });
+  ok("Atlas's Record this gift? with the same $25 asks about the gift on file and writes nothing",
+    !!line && yes.status === 409 && /^(A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?|This looks like a gift you already have: \$25( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}(, [^.]+)?\. Is this a second one\?)$/.test(yes.body.sentence || "") && (await nR()) === 1, { line: !!line, sheet, status: yes.status, body: yes.body });
 });

@@ -41,11 +41,10 @@ async function isReplay(query, orgId, key) {
 //   answers   answersOf(req.body)
 //   replayKey the idempotency key the door will write the gift with
 //   ask       { far, onFile }: which questions this door asks (both, unless a door says otherwise)
-//   method    the payment method typed (FIX-75: the exact copy is the same amount, day AND method)
-//   userId    who is typing it ("You recorded …")
+// FIX-81 item 1: the exact copy is the same person, amount and day, however either was paid (the import's rule).
 // FIX-75 item 2: the exact copy (giftOnFile.askExactCopy) is asked by every door, even one that does not ask on file,
 // and is answered only by secondGift (or confirmOnFile, the same yes).
-async function askBeforeGift(query, { orgId, donorId = null, cents, date = null, answers = {}, replayKey = null, ask = {}, method = null, userId = null }) {
+async function askBeforeGift(query, { orgId, donorId = null, cents, date = null, answers = {}, replayKey = null, ask = {} }) {
   const c = typeof cents === "number" && Number.isFinite(cents) ? Math.round(Math.abs(cents)) : 0;   // every caller hands in whole cents it already read
   if (!c) return null;
   const far = ask.far !== false, onFile = ask.onFile !== false, exact = ask.exact !== false;
@@ -53,7 +52,7 @@ async function askBeforeGift(query, { orgId, donorId = null, cents, date = null,
     if (await isReplay(query, orgId, replayKey)) return null;
   }
   if (exact && !answers.secondGift && donorId && /^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) {
-    const q = await F.askExactCopy(query, { orgId, donorId, cents: c, date: String(date).slice(0, 10), method, userId });
+    const q = await F.askExactCopy(query, { orgId, donorId, cents: c, date: String(date).slice(0, 10) });
     // The copy it found may be this very press, written by a twin request since the replay check above: then it is a replay.
     if (q && !(await isReplay(query, orgId, replayKey))) return q;
     if (q) return null;

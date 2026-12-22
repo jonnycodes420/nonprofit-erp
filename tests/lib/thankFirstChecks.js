@@ -11,6 +11,9 @@
 //        five, the whole deck, the cards, the profile, the Giving tab and the scores. Proven able to fail.
 //   §TF6 a deck stored before today's gift: the ask becomes the thank-you at the read (applyHolds), and goes when thanked.
 //
+//   §TF8 FIX-81: an open "Check in on the ask" over a gift not thanked is not the next move, the thank-you is (main: the open
+//        step); a $1,200 gift with $900 given back is asked as $300 (main: $1,250); a capacity below their largest gift is dropped.
+//
 // Dates are the run's own (tests/clock.js).
 "use strict";
 const { dayOffset, testNow } = require("../clock");
@@ -155,5 +158,26 @@ async function thankFirst({ ok, api, q, freshOrg }) {
   await q(`UPDATE thank_you_drafts SET skipped_at=NOW() WHERE id='tyd_h15hist'`);
   const h3 = await at7();
   ok("§TF7 …and skipped, the ask may come back and the line goes", h3.asks && !h3.thank, h3);
+
+  // ── §TF8 ── FIX-81 items 2 and 3.
+  const NM = require("../../shared/numbers/nextMove");
+  await person("askstep", "Hester Quillon", [[40, 400, false]]);
+  const cs = await api("POST", `/donors/${P.askstep}/conversations`, tok, { touchKind: "call", outcome: "reached", line: "Asked about spring", date: dayOffset(-3), nextStep: { type: "check_in_ask", due: dayOffset(2) } });
+  const nextOf = async id => (await api("GET", `/donors/${id}/status`, tok)).body.next || {};
+  const s8 = await nextOf(P.askstep);
+  ok("§TF8 an ask to check in on, over a gift not thanked: the next move is the thank-you, and the open step comes after",
+    cs.status === 201 && s8.step === "thank them for their $400 gift" && /isn't thanked yet\. .+After that: Check in on the ask, due /.test(s8.why) && !/\b(you|we) thanked\b/i.test(`${s8.text} ${s8.why}`), [cs.status, cs.body && cs.body.error, s8]);
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, P.askstep]);
+  const s9 = await nextOf(P.askstep);
+  ok("§TF8 …once thanked, the open step is the next move", s9.step === "Check in on the ask", s9);
+  ok("§TF8 the rule: only a thank-you step may lead while a thank-you is owed, and an amount to confirm leads everything",
+    NM.stepLeads("thank", "Send thank-you note") && !NM.stepLeads("thank", "Check in on the ask") && !NM.stepLeads("check", "Send thank-you note") && NM.stepLeads("wait", "Call her") && NM.stepLeads(null, "Call her") && !NM.stepLeads(null, null), "");
+  await person("partback", "Corwin Ablett", [[400, 1200, true], [390, -900, true]]);
+  await q(`UPDATE gifts SET type='refund', refund_of=(SELECT id FROM gifts WHERE org_id=$1 AND donor_id=$2 AND amount>0) WHERE org_id=$1 AND donor_id=$2 AND amount<0`, [ORG, P.partback]);
+  const sc8 = (await api("GET", `/donors/${P.partback}/scores`, tok)).body.suggestedAsk || {}, un8 = (await settled(`/insights/donor/${P.partback}`)), t8 = JSON.stringify([un8.move, (await nextOf(P.partback))]);
+  ok("§TF8 $300 kept of a $1,200 gift: every ask rests on the $300, and says so", sc8.askCents > 0 && sc8.askCents <= 45000 && /\$300/.test(sc8.sentence || "") && !/1,200|1,250/.test(`${sc8.sentence} ${t8}`), [sc8, t8.slice(0, 600)]);
+  const { fitCapacity } = require("../../server/wealth/prospect"), cap = (lo, hi) => { const f8 = fitCapacity({ capacityLowCents: lo, capacityHighCents: hi }, 700000); return [f8.capacityLowCents, f8.capacityHighCents]; };
+  ok("§TF8 a capacity below their largest gift ($7,000) is not shown: $5 goes, $5,000 to $10,000 is up to $10,000, $25,000 stands",
+    JSON.stringify([cap(500, null), cap(500000, 1000000), cap(2500000, null)]) === JSON.stringify([[null, null], [null, 1000000], [2500000, null]]), [cap(500, null), cap(500000, 1000000), cap(2500000, null)]);
 }
 module.exports = { thankFirst };

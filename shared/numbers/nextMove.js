@@ -43,6 +43,12 @@ function nextMove(person, { thankOverCents = 0 } = {}) {
   return { move, askHeld, askCents, raised, last12Cents: last12, line, proposalLine };
 }
 
+// FIX-81 item 2 (fleet: three people with an unthanked gift whose profile's next move was an open step, "Check in on the
+// ask"). An open step is the next move unless the person is held for a thank-you or an amount to confirm: then that comes
+// first, unless the step is itself the thank-you. The step stays open and is said as what comes after.
+const isThankStep = label => /\bthank/i.test(String(label || ""));
+const stepLeads = (hold, label) => !!label && !(hold === "check" || (hold === "thank" && !isThankStep(label)));
+
 // The suggested ask raised to the last twelve months: what every ask suggestion reads.
 // The floor is the last twelve months rounded UP to a whole dollar, so an ask never reads "$375.50" and is never below them.
 const floorAsk = (askCents, last12Cents) => (askCents == null ? null : Math.max(Math.round(Number(askCents) || 0), Math.ceil(Math.max(0, Math.round(Number(last12Cents) || 0)) / 100) * 100));
@@ -71,4 +77,4 @@ async function readsFor(query, orgId, donorIds, today = null) {
   return out;
 }
 
-module.exports = { nextMove, floorAsk, readsFor, last12For, THANK_LINE, CHECK_LINE, WAIT_LINE };
+module.exports = { nextMove, stepLeads, isThankStep, floorAsk, readsFor, last12For, THANK_LINE, CHECK_LINE, WAIT_LINE };

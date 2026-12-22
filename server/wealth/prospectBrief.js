@@ -63,7 +63,7 @@ async function build(orgId, donorId) {
   }
   if (!room.screening) notKnown.push("Capacity and real estate: not known; no screening results on file.");
   else {
-    if (room.screening.capacityLowCents == null && room.screening.capacityHighCents == null) notKnown.push("Capacity: the screening file did not give a range.");
+    if (room.screening.capacityLowCents == null && room.screening.capacityHighCents == null) notKnown.push(room.screening.belowGift ? "Capacity: the screening file's figure is below a gift they have already made, so it isn't used." : "Capacity: the screening file did not give a range.");
     if (!room.screening.otherGifts) notKnown.push("Gifts to other charities: not in the screening file.");
   }
 

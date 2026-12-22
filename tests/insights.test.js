@@ -354,8 +354,12 @@ async function main() {
       const g2 = await rowP();
       ok("§4 Undo restores the gift exactly (amount, value received, deductible part)", undo.status === 200 && JSON.stringify({ ...g2, updated_at: 0 }) === JSON.stringify({ ...p0.row, updated_at: 0 }), [undo.status, g2 && g2.amount]);
       ok("§4 …and its Finance line goes", (await q(`SELECT 1 FROM fin_transactions WHERE id=$1`, [pr.body.finId])).length === 0, "");
+      // Reports' cache is refreshed just after the Undo too: read until it is back (up to 5 s), as after Partly above, then compare once.
+      let rep2 = await reportsOf();
+      for (let i = 0; i < 20 && rep2 !== p0.reports; i++) { await new Promise(r => setTimeout(r, 250)); rep2 = await reportsOf(); }
+      const back = { life: await lifeP(), reports: rep2, board: (await boardOf()).cents, fin: await finOf() };
       ok("§4 …giving total, Reports, the Board and Finance are restored to the cent",
-         Math.round((await lifeP()) * 100) === Math.round(p0.life * 100) && (await reportsOf()) === p0.reports && (await boardOf()).cents === p0.board && (await finOf()) === p0.fin, "");
+         Math.round(back.life * 100) === Math.round(p0.life * 100) && back.reports === p0.reports && back.board === p0.board && back.fin === p0.fin, { was: { ...p0, row: undefined }, back });
       ok("§4 …and the row is back in Review, undecided", (card(await get(), "review") || { items: [] }).items.some(x => x.giftId === pt.giftId), "");
       await truth("after Partly a gift, Undo");
       // the receipt states it too; a receipt pins the gift part, so Undo then waits for a void

@@ -100,8 +100,8 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   const d2 = await form("s5-dup-2");
   const mine = () => count(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, dup]);
   const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(today.slice(5, 7)) - 1];
-  // FIX-75 item 2: the exact copy (same amount, day and method) is asked in the brief's words.
-  const words = `Same gift? You recorded $25 on ${mon} ${Number(today.slice(8, 10))}.`;
+  // FIX-75 item 2: the exact copy (same amount and day) is asked in the brief's words (FIX-81).
+  const words = `This looks like a gift you already have: $25 on ${mon} ${Number(today.slice(8, 10))}. Is this a second one?`;
   ok("§S5.2 the first $25 is recorded; a replay of the same press returns it and asks nothing", d1.status === 201 && d1again.status === 200 && d1again.body.duplicate === true, [d1.status, d1again.status]);
   ok(`§S5.2 the second identical $25 asks "${words}" and writes nothing`, d2.status === 409 && d2.body.code === "already_on_file" && d2.body.same === "exact" && d2.body.sentence === words && (await mine()) === 1, { status: d2.status, body: d2.body, n: await mine() });
   const d3 = await form("s5-dup-2", { confirmOnFile: true });

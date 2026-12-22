@@ -56,9 +56,9 @@ export function WealthScoreRow({ donorId, initial, isReadOnly, dtStyle, ddStyle 
             <button type="button" onClick={() => setPicking(false)} style={{ ...QUIET, color: T.ink3, fontSize: 12 }}>Cancel</button>
           </span>
         : isReadOnly
-          ? <span data-testid="dp-wealth-value" data-says-ok="WEALTH-1">{set ? st.score : "Not set"}</span>
+          ? <span data-testid="dp-wealth-value" data-says-ok="WEALTH-1">{set ? `${st.score} of 5` : "Not set"}</span>
           : <button type="button" data-testid="dp-wealth-value" data-says-ok="WEALTH-1" title="Click to set 1 to 5, or clear it" onClick={() => setPicking(true)}
-              style={{ ...QUIET, textDecoration: "underline dotted", color: set ? T.ink : T.ink3, fontWeight: set ? 700 : 400 }}>{set ? st.score : "Not set"}</button>}
+              style={{ ...QUIET, textDecoration: "underline dotted", color: set ? T.ink : T.ink3, fontWeight: set ? 700 : 400 }}>{set ? `${st.score} of 5` : "Not set"}</button>}
       {set && setLine && !picking && <span style={{ display: "block", fontSize: 11.5, color: T.ink3 }}>{setLine}</span>}
       {/* A suggestion beside an empty score: shown, never saved, until she clicks. */}
       {!set && st.suggestion && !isReadOnly && <span data-testid="dp-wealth-suggestion" style={{ display: "block", fontSize: 11.5, color: T.ink3, marginTop: 3, lineHeight: 1.4 }}>
