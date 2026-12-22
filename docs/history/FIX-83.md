@@ -29,3 +29,6 @@ gaps. It changes no total.
 
 **Tests.** New: `tests/fix83-bridges.test.js`, with a planted missing row. Extended, each red on main bff8e94: migrate1-sheet (8),
 search2-everything (7), honor1-import-person (2), stale2 (the bare `lazy` scan).
+
+CI also caught an old dead button: "+ Link someone" in Household and related, drawn while its picker was already open, did
+nothing (smoke-walk passed only when a background request landed as it clicked). It is not drawn then; polish8 §3 holds it.

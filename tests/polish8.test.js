@@ -101,11 +101,13 @@ const leg = k => !ONLY.length || ONLY.includes(k);
       await open(`/donors/${D("hal")}`);
       await page.locator('[data-testid="dp-about-link"]').first().click({ timeout: 20000 });
       await page.locator('[data-testid="dp-related"]').waitFor({ timeout: 8000 });
-      await page.getByRole("button", { name: "+ Link someone" }).first().click({ timeout: 8000 });
+      // FIX-83: About opens the dialog with the picker open, so a second "+ Link someone" there did nothing (smoke-walk, shard 2).
+      await page.locator("[data-testid=dp-rel-picker]").waitFor({ timeout: 8000 });
+      const dead = await page.locator("[data-testid=dp-rel-link]").count();
       const search = page.getByPlaceholder("Search people and organizations by name…");
       const seen = await search.isVisible().catch(() => false);
       const inView = seen && await search.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }).catch(() => false);
-      ok("§3 (browser) \"+ Link someone\" in the Household dialog opens the picker, in view", seen && inView, { seen, inView });
+      ok("§3 (browser) \"Link someone\" opens the Household dialog with the picker in view, and no second button that does nothing", seen && inView && dead === 0, { seen, inView, dead });
       if (seen) {
         await search.fill("Ines");
         await page.getByRole("button", { name: /Ines Calloway/ }).first().click({ timeout: 8000 });

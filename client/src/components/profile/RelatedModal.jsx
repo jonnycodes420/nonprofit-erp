@@ -106,11 +106,12 @@ function RelatedModal({donor,household,isReadOnly,linkDonor,onSelectRelatedDonor
 
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
               <div style={{fontSize:14,fontWeight:800,color:T.ink}}>Linked people</div>
-              {!isReadOnly&&<button data-testid="dp-rel-link" onClick={()=>{setRelPickerOpen(true);setRelErr("");setTimeout(()=>{const el=document.querySelector('[data-testid="dp-rel-search"]');if(el){el.focus();el.scrollIntoView&&el.scrollIntoView({block:"nearest"});}},0);}} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Link someone</button>}
+              {!isReadOnly&&!relPickerOpen&&<button data-testid="dp-rel-link" onClick={()=>{setRelPickerOpen(true);setRelErr("");setTimeout(()=>{const el=document.querySelector('[data-testid="dp-rel-search"]');if(el){el.focus();el.scrollIntoView&&el.scrollIntoView({block:"nearest"});}},0);}} style={{background:T.greenDk,border:"none",borderRadius:7,padding:"6px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Link someone</button>}
             </div>
             {/* POLISH-4 — "Link someone" opens here. POLISH-8 (W-1109-Donors-49X): the picker sits under
                 the button that opens it, and the button only opens it (it used to toggle, so with the
-                picker already open from About it closed it, and above a tall household it opened out of sight). */}
+                picker already open from About it closed it, and above a tall household it opened out of sight).
+                FIX-83: with the picker open the button had nothing left to do, so it is not drawn then. */}
             {relPickerOpen&&(
               <div data-testid="dp-rel-picker" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:12,display:"flex",flexDirection:"column",gap:8}}>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
