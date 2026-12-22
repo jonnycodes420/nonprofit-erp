@@ -120,6 +120,17 @@ export function mapColumns(table, opts = {}) {
     } else if (role) { col.role = role; taken.add(role); }
     cols.push(col);
   }
+  // FIX-83: "Soft Credit" is a name in most exports and the dollars in some. Read as a name in a file with no other
+  // amount, "Soft Credit: $500" made the row a person with nothing given: a $0 contact. Dollars on every row, and no
+  // other amount column, are the credit's own amount, and its header says it is never money (plan.js softByHeader).
+  // A contact list that carries a Soft Credit total beside addresses and phones stays a list of people.
+  if (!cols.some(c => c.role === "amount" || c.role === "pledgeTotal")) {
+    const has = (...r) => cols.some(c => r.includes(c.role)), soft = cols.find(c => c.role === "softCredit");
+    const p = soft && soft.profile, dollars = p && p.money >= 0.8 && p.count === dataRows(table).length;
+    if (dollars && (has("date") || (p.sample.every(v => /[$.]/.test(v)) && !has("phone", "address", "street", "city", "state", "zip")))) {
+      soft.role = "amount"; soft.reason = `the header "${soft.header}", and its cells are dollars`;
+    }
+  }
   // A second unclaimed money column next to "Amount" is unknown, not a gift.
   return tidyAuctionColumns(cols);
 }

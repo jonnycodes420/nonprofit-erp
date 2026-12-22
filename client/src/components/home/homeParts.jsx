@@ -5,6 +5,7 @@ import { orgTodayCivil } from "../../lib/orgToday";   // MOPUP-1: pre-filled dat
 import { T, interactive, fmt } from "../shared";
 import { plural, countLabel } from "../../../../shared/countWords";
 import { reservedDeckHeight, rememberDeckHeight } from "../../lib/movesGate";   // MOPUP-2
+import { LAPSE_WORDS } from "../../../../shared/lapseWords.js";   // FIX-83: the board's mark, said as a mark
 
 // SWEEP-6 (PERF-1): what Home opens on a click loads on that click, so a
 // phone's first look downloads Home and not its panels.
@@ -98,7 +99,7 @@ export const PORTFOLIO_BREAKDOWNS = {
   moves: { endpoint: "/dashboard/my-stats/moves/breakdown", title: "Moves Made", explanation: "Every meaningful contact you've logged this fiscal year, calls, meetings, emails, and stewardship touches (visits are the meeting subset of this list)." },
   gifts: { endpoint: "/dashboard/my-stats/gifts/breakdown", title: "Gifts YTD", explanation: "Gifts received this fiscal year from donors assigned to you, largest first." },
   pipeline: { endpoint: "/dashboard/my-stats/pipeline/breakdown", title: "Pipeline", explanation: "Your assigned donors still in an active stage, ranked by lifetime giving." },
-  lapsed: { endpoint: "/dashboard/my-stats/lapsed/breakdown", title: "Lapsed", explanation: "Donors assigned to you who've lapsed, ranked by lifetime giving." },
+  lapsed: { endpoint: "/dashboard/my-stats/lapsed/breakdown", title: LAPSE_WORDS.marked.label, explanation: "People assigned to you who are marked Lapsed on your board, ranked by lifetime giving." },
 };
 
 // The impact line. BUILD-73 Part 3 rewrote what it LEADS with, and the reason

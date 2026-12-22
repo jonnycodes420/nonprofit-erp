@@ -7,8 +7,9 @@ import { lazy, Suspense, useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
-const CompareGroup = lazy(() => import("./CompareGroup").then(m => ({ default: m.CompareGroup })));
+const CompareGroup = lazy(() => retryImport(() => import("./CompareGroup")).then(m => ({ default: m.CompareGroup })));
 const link = { background: "none", border: "none", padding: "4px 0", color: T.greenText, fontSize: 12.5, fontWeight: 700, textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", fontFamily: "inherit" };
 
 export function SamePerson({ donorId, sameAs, onChanged }) {

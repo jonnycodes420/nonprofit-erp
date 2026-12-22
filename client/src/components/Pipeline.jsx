@@ -14,6 +14,7 @@ import { LoadFailed } from "./LoadFailed";
 import { censusById } from "../../../shared/numberCensus.js";
 import { DonorLink } from "./RecordLink";
 import { StageTopDonors } from "./majorGifts/StageTopDonors";   // COMMS-3: from an Audience card at 0
+import { LAPSE_WORDS } from "../../../shared/lapseWords.js";   // FIX-83: the board's mark, said as a mark
 
 // Forward major-gifts pipeline + trailing re-engagement column. Mirrors
 // server's ALL_PIPELINE_STAGES ordering.
@@ -382,7 +383,7 @@ export function Pipeline({ isReadOnly, onNavigate, initialScope, embedded, stage
                 onDrop={dndEnabled ? e => onColDrop(e, s.id) : undefined}
                 style={{ flex: "1 1 230px", minWidth: 220, background: isDropTarget ? T.wash : T.bg2, borderRadius: T.radius, padding: 10, outline: isDropTarget ? `2px dashed ${T.greenLine || T.greenLine}` : "2px dashed transparent", outlineOffset: -2, transition: "background .15s, outline-color .15s" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.label}{s.id === "lapsed" && <span style={{ fontWeight: 400, color: T.ink3 }}> · not in the pipeline</span>}</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{s.id === "lapsed" ? <span title={LAPSE_WORDS.marked.definition}>{LAPSE_WORDS.marked.label}</span> : s.label}{s.id === "lapsed" && <span style={{ fontWeight: 400, color: T.ink3 }}> · not in the pipeline</span>}</div>
                   <div style={{ fontSize: 12, color: T.ink3 }}>{trueCount}</div>
                 </div>
                 <div style={{ fontSize: 11, color: T.ink3, marginBottom: 8 }}>{s.hint}{colAsk > 0 ? ` · ${fmt(colAsk)} asks` : ""}</div>

@@ -53,10 +53,10 @@ async function pipelineCounts(query, orgId, opts = {}, extra = { sql: "", args: 
     sentence: countSentence({ inPipeline, lapsed }) };
 }
 
-// "836 people are in the pipeline; 182 more on a board are Lapsed, counted beside it."
+// "836 people are in the pipeline; 182 more on a board are marked Lapsed, counted beside it."
 function countSentence({ inPipeline, lapsed }) {
   const p = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person is" : "people are"}`;
-  return `${p(inPipeline)} in the pipeline${lapsed ? `; ${lapsed.toLocaleString("en-US")} more on a board ${lapsed === 1 ? "is" : "are"} Lapsed, counted beside it` : ""}.`;
+  return `${p(inPipeline)} in the pipeline${lapsed ? `; ${lapsed.toLocaleString("en-US")} more on a board ${lapsed === 1 ? "is" : "are"} marked Lapsed, counted beside it` : ""}.`;
 }
 
 // Each person's open ask, in dollars, for the people `ids` (Map id -> { ask, cnt }).

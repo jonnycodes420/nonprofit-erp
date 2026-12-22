@@ -13,6 +13,7 @@ import { T, STAGES } from "../shared";
 import { Figure } from "../Figure";
 import { DonorLink } from "../RecordLink";
 import { fmtWhole } from "../../lib/money";
+import { LAPSE_WORDS } from "../../../../shared/lapseWords.js";   // FIX-83: the board's mark, said as a mark
 
 // YEAREND-1: year-end statements, for an admin, in December and January only; the rest of the year its code never loads.
 const YearEndReadyCard = lazy(() => retryImport(() => import("./YearEndReadyCard")));
@@ -86,7 +87,7 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
           </div>
           <div style={{ fontSize: 13, color: T.ink2, marginTop: 6, lineHeight: 1.5 }}>
             {mj.stages.map((s, i) => <span key={s.stage}>{i > 0 && " · "}<Figure variant="inline" value={s.n} label={`Prospects in ${stageWord(s.stage)}`} definition={mj.stagesDefinition} source={s.source} figureKey={"home-stage-" + s.stage} why={false} /> {stageWord(s.stage).toLowerCase()}</span>)}
-            {mj.lapsed && <span data-testid="home-major-lapsed">{" · beside it, "}<Figure variant="inline" value={mj.lapsed.n} label="Lapsed, on a board" definition={mj.stagesDefinition} source={mj.lapsed.source} figureKey="home-stage-lapsed" why={false} /> lapsed</span>}
+            {mj.lapsed && <span data-testid="home-major-lapsed">{" · beside it, "}<Figure variant="inline" value={mj.lapsed.n} label={LAPSE_WORDS.marked.label} definition={LAPSE_WORDS.marked.definition} source={mj.lapsed.source} figureKey="home-stage-lapsed" why={false} /> marked Lapsed</span>}
           </div>
           {mj.stagesSentence && <div style={DEF} data-testid="home-major-stages-sentence">{mj.stagesSentence}</div>}
         </div>}

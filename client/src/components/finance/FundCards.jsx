@@ -9,7 +9,8 @@ import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { DonorLink, RecordLink, useUrlWriter } from "../RecordLink";
 import { tabHref, urlParam } from "../../lib/appUrls";
-import { FundDefaultChip, FundBooksLines, NoFundLine, FundGapLines, FUND_DEF_WORDS } from "./FundBooks";
+import { FundDefaultChip, FundBooksLines, NoFundLine, FundGapLines, BridgeLine, FUND_DEF_WORDS } from "./FundBooks";
+export { BridgeLine };
 
 const IN = T.ink;
 const OUT = T.terraText;
@@ -75,6 +76,7 @@ export function FinFundCards({ basis = "fiscal", onEditFund }) {   // SCOPE-1 it
             <div data-testid="fund-inout" style={{ fontSize:12, color:T.ink3, marginTop:4 }}>
               {(d.headers && d.headers.inOut) || "Posted in and out"}: in {fmtFull(f.inPeriod)} · out {fmtFull(f.outPeriod)}
             </div>
+            <BridgeLine bridge={f.bridge} label={`${f.displayName || f.name}, posted in`}/>
             <div style={{ fontSize:12.5, color:T.ink2, marginTop:8, lineHeight:1.55 }}>{f.sentence}</div>
           </RecordLink>
         ))}

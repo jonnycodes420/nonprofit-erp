@@ -40,7 +40,8 @@
 // the allowlist cannot quietly open it.
 "use strict";
 const express = require("express");
-const { readSearch } = require("../server/donors/searchTerms");
+const { storedCentsOr0 } = require("../server/money/cents");
+const { readSearch, partOfReceipt } = require("../server/donors/searchTerms");
 const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
 const { IN_TRASH } = require("../shared/numbers/trash");
@@ -56,9 +57,15 @@ function likePattern(q) {
   return "%" + String(q).replace(/[\\%_]/g, ch => "\\" + ch) + "%";
 }
 
+// Where a receipt stands, in one word: refunded (its gift's money went back), voided, or nothing said.
+const RECEIPT_STATE = (rc, g) => `CASE WHEN ${rc}.voided_at IS NULL THEN '' WHEN ${rc}.void_reason ILIKE 'refund%' OR COALESCE(${g}.refunded_in_full, false) THEN 'refunded' ELSE 'voided' END`;
+
+// One org's receipt by its whole number: the one read of receipts here. Takes the org and the number.
+const BY_NUMBER = "(SELECT * FROM receipts WHERE org_id = ? AND UPPER(receipt_number::text) = ?)";
+
 const KINDS = ["people", "personGifts", "households", "campaigns", "events", "pages", "p2p", "grants", "auctions",
   "levels", "tasks", "reports", "dashboards", "boardFiles", "files", "grantFiles",
-  "gifts", "plans", "pledges", "journeys", "meetings", "emails", "notes", "imports"];
+  "receipts", "gifts", "plans", "pledges", "journeys", "meetings", "emails", "notes", "imports"];
 
 function mount(ctx) {
 const { query, requireAuth, wrap, VOLUNTEER_COORDINATOR } = ctx;
@@ -200,17 +207,32 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     // names the gift it was issued for. Read from this org's receipts only, like every kind here.
     const ref = read.ref || {};
     const wText = orOf([amtIs("g.amount"), dayText("g.date"), checkNo ? "g.check_number = ?" : null,
-      checkNo || rcNo ? `EXISTS (SELECT 1 FROM receipts rc WHERE rc.org_id = g.org_id AND rc.gift_id = g.id AND UPPER(rc.receipt_number::text) = ?)` : null,
+      checkNo || rcNo ? `EXISTS (SELECT 1 FROM ${BY_NUMBER} rc WHERE rc.gift_id = g.id)` : null,
       ref.gift ? "UPPER(LEFT(regexp_replace(g.id, '^g_', ''), 8)) = ?" : null,
       ref.stripe ? "g.stripe_payment_id = ?" : null,
       words ? `g.check_number ILIKE ? ${E}` : null, words ? `d.name ILIKE ? ${E}` : null]);
-    const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, amt.digits] : rcNo ? [rcNo] : []), ...(ref.gift ? [ref.gift] : []),
+    const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, orgId, amt.digits] : rcNo ? [orgId, rcNo] : []), ...(ref.gift ? [ref.gift] : []),
       ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, nameP] : [])] };
-    T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name
+    T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name${rcNo ? `,
+              (SELECT ${RECEIPT_STATE("rs", "g")} FROM ${BY_NUMBER} rs WHERE rs.gift_id = g.id LIMIT 1) AS receipt_state` : ""}
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
         WHERE g.org_id = ? AND ${wText}
         ORDER BY ${amtFirst("g.amount")}g.date DESC NULLS LAST, g.created_at DESC, g.id LIMIT ${L}`;
-    A.gifts = [orgId, ...w.args, ...amtExact];
+    A.gifts = [...(rcNo ? [orgId, rcNo] : []), orgId, ...w.args, ...amtExact];
+  }
+  // FIX-83 item 6: a receipt whose gift is not on a live person's record (a year-end statement names no gift; the
+  // person is in the Trash; the gift was deleted) was found by nothing. Its own whole number finds it, and it says
+  // which it is. Never for somebody erased, whoever's name the statement carries.
+  if (rcNo) {
+    T.receipts = `SELECT rc.id, rc.receipt_number, rc.type, rc.tax_year, rc.amount, LEFT(rc.created_at::text, 10) AS day, rc.donor_id, d.name AS donor_name,
+              (d.deleted_at IS NOT NULL) AS in_trash, ${RECEIPT_STATE("rc", "g")} AS state
+         FROM ${BY_NUMBER} rc JOIN donors d ON d.id = rc.donor_id AND d.org_id = rc.org_id AND ${NOT_ERASED("d")}
+         LEFT JOIN gifts g ON g.id = rc.gift_id AND g.org_id = rc.org_id
+        WHERE (g.id IS NULL OR d.deleted_at IS NOT NULL)
+          AND COALESCE(rc.void_reason, '') NOT ILIKE '%was erased%'
+          AND NOT EXISTS (SELECT 1 FROM donors hd WHERE hd.org_id = rc.org_id AND hd.erased_at IS NOT NULL AND rc.snapshot -> 'memberIds' @> to_jsonb(ARRAY[hd.id]))
+        ORDER BY rc.created_at DESC, rc.id LIMIT ${L}`;
+    A.receipts = [orgId, rcNo];
   }
   // Monthly plans: by amount or by who gives.
   {
@@ -303,7 +325,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // column that names its person, before the LIMIT.
   const vis = require("../server/auth/portfolio").visibleSql(req);
   if (vis.scoped) {
-    const PERSON_COL = { people: "id", personGifts: "id", gifts: "donor_id", plans: "donor_id", pledges: "donor_id",
+    const PERSON_COL = { people: "id", personGifts: "id", receipts: "donor_id", gifts: "donor_id", plans: "donor_id", pledges: "donor_id",
       meetings: "donor_id", emails: "donor_id", notes: "donor_id", files: "donor_id", tasks: "donor_id", households: "member_id" };
     for (const k of Object.keys(T)) {
       if (!PERSON_COL[k]) { delete T[k]; delete A[k]; continue; }
@@ -380,10 +402,12 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     system: s.source_system ? ((OR.SYSTEMS[s.source_system] || {}).label || null) : null });
   for (const f of r.files) results.push({ kind: "document", id: f.id, title: f.file_name, donorId: f.donor_id, donorName: f.donor_name || "" });
   for (const f of r.grantFiles) results.push({ kind: "grantDocument", id: f.id, title: f.file_name, grantId: f.grant_id, funder: f.funder || "" });
+  for (const x of r.receipts) results.push({ kind: "receipt", id: x.id, title: x.donor_name, number: x.receipt_number, statement: x.type !== "gift", taxYear: x.tax_year || null,
+    amount: storedCentsOr0(x.amount) / 100, date: day10(x.day), state: x.state || "", inTrash: !!x.in_trash, donorId: x.donor_id });
   for (const g of r.gifts) results.push({ kind: "gift", id: g.id, title: g.donor_name, amount: Number(g.amount) || 0, date: day10(g.date),
     // SWEEP-2: "Needs you" is recordGift's word for no method given; a search result says nothing then
     // FIX-77: a gift found by its receipt's number carries that number, which is the one typed
-    checkNumber: g.check_number || "", receiptNumber: rcNo || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
+    checkNumber: g.check_number || "", receiptNumber: rcNo || "", receiptState: g.receipt_state || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
   for (const s of r.plans) results.push({ kind: "plan", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
     interval: s.interval || "month", status: s.status || null, donorId: s.donor_id });
   for (const s of r.pledges) results.push({ kind: "pledge", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
@@ -396,7 +420,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const n of r.notes) results.push({ kind: "note", id: n.id, title: snippet(n.note, q), date: day10(n.date), donorId: n.donor_id, donorName: n.donor_name || "" });
   for (const i of r.imports) results.push({ kind: "import", id: i.id, title: i.source_filename || i.name, name: i.name || "", date: i.day || null,
     rows: i.rows_in || 0, gifts: i.gifts_created || 0, undone: !!i.reversed_at });
-  res.json({ q, results, more, inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
+  res.json({ q, results, more, ...(!results.length && partOfReceipt(q) ? { partOfReceipt: true } : {}), inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
 }));
 }
 

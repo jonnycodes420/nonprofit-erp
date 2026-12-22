@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { STAGES, T, fmt } from "./shared";
+import { LAPSE_WORDS } from "../../../shared/lapseWords.js";   // FIX-83: the board's mark, said as a mark
 
 // ── Shared funnel math ───────────────────────────────────────────────────────
 // Each stage's share of the total (non-lapsed) pipeline — an honest, always
@@ -149,7 +150,7 @@ export default function FunnelChart({ counts, metric = "count", onStageClick, sh
           {/* Demoted whenever the drifting row leads (BUILD-76): lapsed is the
               after-the-window failure state — kept, below, smaller. */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: drift && drift.count > 0 ? 10 : 11, marginBottom: 5 }}>
-            <span style={{ fontWeight: 800, color: lapsedStage.color, opacity: drift && drift.count > 0 ? 0.75 : 1 }}>↘ Lapsed, Window Closed</span>
+            <span title={LAPSE_WORDS.marked.definition} style={{ fontWeight: 800, color: lapsedStage.color, opacity: drift && drift.count > 0 ? 0.75 : 1 }}>↘ {LAPSE_WORDS.marked.label} on the board</span>
             <span style={{ color: T.ink3, display: "flex", alignItems: "center", gap: 5 }}>
               {baseLabel(lapsedStage)}
               <Chevron color={lapsedStage.color} show={hovered === "lapsed"} />

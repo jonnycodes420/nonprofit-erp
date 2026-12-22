@@ -8,17 +8,19 @@
 //   §3 PLANTED: leave one reason's rows out and Not explained grows by exactly that amount, on every line.
 //   §4 sign: an admin, or a person an admin named; a sheet that moved is not signed unseen; the PDF holds the org, the files
 //      and their SHA-256, the report, the signer and the build, and no donor's name; a signed row can't be changed.
-//   §5 one imported gift edited: "Changed since signed on …", the changed gift opens, the PDF's bytes are the same.
+//   §5 FIX-83: work done after the move moves no line and unsigns nothing. One gift edited, one deleted, one refunded, two people
+//      merged, another file imported and undone: every line reads as it did, the sheet stays Signed, and each change is listed
+//      under it and opens. The PDF's bytes are the same. A gift the import wrote with another amount still differs (planted).
 //   §6 TYPES-1's generated files (every kind of row mixed): the file's side and Steward's foot with nothing unexplained.
 //   §7 a person erased is erased from the rows the sheet keeps.
 //   §8 an import is in one move only, and undoing one after signing shows.
-//   §9 an import from before its rows were kept, with gifts deleted since, names them as changed.
+//   §9 an import from before its rows were kept, with gifts deleted since: the sheet still ties, and lists them under it.
 //   §10 FIX-71: a report that says less than the files hold: Not explained is never more than the difference, and the line that
 //      can't foot is named. FIX-77: each line says whether it can be signed and what fixes it; What you imported foots to the
 //      files; Sign off works, records who and when, names the lines not signed, and the sheet reads frozen as signed.
 //
-// RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); giftState stops reading
-// the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
+// RED WHEN: a reason is dropped from migrationSheet.js groupOf or a row kind from keepRows.js (§1, §3, §6); the sheet reads a gift as it
+// stands now and not as it was brought over (§5, §9: red on main before FIX-83); giftState stops reading the amount (§5); the route's maySign is loosened (§4). Standard scratch stack. Sends nothing.
 "use strict";
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -143,12 +145,12 @@ async function signing({ O, mig, f }) {
 
   const [g] = await q(`SELECT g.id, g.amount FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.import_id IS NOT NULL AND g.amount > 20 AND g.scheduled_on IS NULL AND g.refund_of IS NULL AND g.pledge_id IS NULL AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of = g.id) ORDER BY g.id LIMIT 1`, [O.id]);
   const edit = await api("PUT", `/gifts/${g.id}`, O.a, { amount: Number(g.amount) + 5 });
+  const LINES = x => JSON.stringify(x.sections.flatMap(k => k.lines).map(l => [l.key, l.old, l.steward, l.unexplained, l.reasons.map(r => [r.key, r.value]), l.sign.ok]));
   const after = (await api("GET", at, O.a)).body, opened = after.changedSource ? await rowsOf(O, after.changedSource) : { body: {} };
   ok("§5 one gift edited", edit.status === 200, [edit.status, edit.body]);
-  ok("§5 the sheet reads Changed since signed on the day it was signed", /^Changed since signed on [A-Z][a-z]{2} \d{1,2}$/.test(after.stateWords) && after.changedGifts === 1, after.stateWords);
-  ok("§5 FIX-77 the edit is shown apart: 1 gift edited in Steward since the import, +$5.00", after.sinceImport && after.sinceImport.gifts === 1 && after.sinceImport.cents === 500 && /^1 gift edited in Steward since the import/.test(after.sinceImport.sentence), after.sinceImport);
+  ok("§5 FIX-83 the sheet still reads Signed, and no line on it moved", after.state === "signed" && after.stateWords === "Signed" && !after.changed && LINES(after) === LINES(now), [after.stateWords, lineOf(after, "total")]);
+  ok("§5 FIX-83 the edit is listed under it: 1 gift changed since the import, +$5.00", after.changedGifts === 1 && after.sinceImport && after.sinceImport.gifts === 1 && after.sinceImport.cents === 500 && /^1 gift changed in Steward since the import/.test(after.sinceImport.sentence), after.sinceImport);
   ok("§5 the changed gift opens", (opened.body.rows || []).length === 1 && opened.body.rows[0].id === g.id, opened.body.rows);
-  ok("§5 the edit is a $5.00 difference named Changed in Steward", part(lineOf(after, "total"), "changed") === 500, lineOf(after, "total").reasons);
   // FIX-65 (fleet F3: "the sheet shows -$1 for a +$1 change"): every difference is In Steward minus your file, with its sign,
   // and the parts add up to it. A gift $1 higher in Steward reads +$1.00; a gift $1 higher in the file reads -$1.00.
   const one$ = (oldC, nowC) => Sheet.lineOf({ key: "t", label: "t", kind: "money", printed: oldC, cells: [{ r: { kind: "gift", gift: { live: true, money: true } }, old: { cents: oldC, n: 1 }, now: { cents: nowC, n: 1 } }] });
@@ -158,9 +160,27 @@ async function signing({ O, mig, f }) {
   const W = require("../server/imports/migrations/words");
   ok("§5 FIX-65: the headline says the sign and which way round", /The difference, In Steward minus your old system, is [+-]\$/.test(after.headline) && W.signed(100, "money") === "+$1.00" && W.signed(-100, "money") === "-$1.00", after.headline);
   ok("§5 FIX-65: every line's difference is its named parts and Not explained", after.sections.flatMap(x => x.lines).filter(l => l.diff != null).every(l => l.diff === l.steward - l.old && l.diff === l.reasons.reduce((n, r) => n + r.value, 0) + l.unexplained));
+  // the rest of a working week: a gift deleted, two people merged, and another file brought in and undone
+  const others = await q(`SELECT g.id, g.donor_id, ROUND(g.amount*100)::int AS c FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.import_id IS NOT NULL AND g.id <> $2 AND g.amount > 0 AND g.scheduled_on IS NULL AND g.refund_of IS NULL AND g.pledge_id IS NULL AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of = g.id) AND d.deleted_at IS NULL ORDER BY g.id`, [O.id, g.id]);
+  const del = await api("DELETE", `/gifts/${others[0].id}`, O.a), keep = others[1].donor_id, drop = others.find(x => x.donor_id !== keep && x.id !== others[0].id).donor_id;
+  const merge = await api("POST", "/data-health/merge", O.a, { keptId: keep, mergedId: drop, choices: {} });
+  const extra = await importFiles(O, [{ name: "later-event.csv", text: "Name,Gift Date,Amount\nQuillon Farradale,2026-02-03,40.00\nQuillon Farradale,2026-02-04,41.00\n" }]);
+  const busy = (await api("GET", at, O.a)).body;
+  const undo = await api("POST", `/imports/${extra.c.body.importId}/reverse`, O.a, {});
+  for (let i = 0; i < 60 && !(await q("SELECT reversed_at FROM imports WHERE id=$1", [extra.c.body.importId]))[0].reversed_at; i++) await new Promise(r => setTimeout(r, 250));
+  const week = (await api("GET", at, O.a)).body;
+  ok("§5 FIX-83 a gift deleted, two people merged, a file imported and undone", del.status === 200 && merge.status < 300 && extra.c.status === 201 && undo.status < 300, [del.status, merge.status, merge.body, extra.c.status, undo.status]);
+  const T = x => JSON.stringify(x.sections.filter(k => k.key !== "donors").flatMap(k => k.lines).map(l => [l.key, l.old, l.steward, l.unexplained, l.reasons.map(r => [r.key, r.value]), l.sign.ok]));
+  ok("§5 FIX-83 … no total, year or fund moved, and the sheet still reads Signed", T(busy) === T(now) && T(week) === T(now) && week.state === "signed", [week.stateWords, lineOf(now, "donors"), lineOf(week, "donors")]);
+  const later = await rowsOf(O, week.sinceImport.source), laterSum = Math.round(later.body.rows.reduce((n, r) => n + Number(r.amount) * 100, 0));
+  ok("§5 FIX-83 … the edit and the deletion are the 2 rows under it, and they add up", week.sinceImport.gifts === 2 && week.sinceImport.cents === 500 - others[0].c && laterSum === week.sinceImport.cents && later.body.rows.some(r => /deleted in Steward/.test(r.detail)), [week.sinceImport, later.body.rows]);
+  // PLANTED: the import itself wrote another amount than the file's. That is no later change: the line still differs by it.
+  const { query } = require("../db"), L = await M.loadMigration(query, O.id, mig), k = L.ledger.rows.findIndex(r => r.kind === "gift" && r.gift_id && r.was_cents === r.cents && r.date && r.date < "2026-12-01" && !r.reason);
+  const bad = M.buildSheet({ ...L, ledger: { ...L.ledger, rows: L.ledger.rows.map((r, i) => (i === k ? { ...r, was_cents: r.was_cents + 700 } : r)) } });
+  ok("§5 FIX-83 a gift the import wrote $7.00 wrong is still a $7.00 difference on the line", k >= 0 && lineOf(bad, "total").steward - lineOf(week, "total").steward === 700 && part(lineOf(bad, "total"), "written") === 700, lineOf(bad, "total"));
   ok("§5 the signed PDF is the same bytes", (await pdf()).equals(one));
-  const fresh = await api("POST", at + "/sign", O.a, { ...who, stateKey: after.stateKey }), last = (await api("GET", at, O.a)).body;
-  ok("§5 a fresh sheet is signed beside the first", fresh.status === 201 && last.signatures.length === 2 && last.state === "signed", [fresh.status, last.stateWords]);
+  const fresh = await api("POST", at + "/sign", O.a, { ...who, stateKey: s.stateKey }), last = (await api("GET", at, O.a)).body;
+  ok("§5 FIX-83 a sheet read before all that can still be signed", fresh.status === 201 && last.signatures.length === 2 && last.state === "signed", [fresh.status, fresh.body, last.stateWords]);
 }
 
 // A row that never matched anyone keeps the name the file had; erasing that person takes it out there too.
@@ -180,12 +200,12 @@ async function before() {
   const sug = (await api("GET", "/migrations", O.a)).body.suggestions, mig = (await api("POST", "/migrations", O.a, { system: "donorperfect", importIds: sug[0].imports.map(i => i.id) })).body.id;
   await q(`DELETE FROM import_file_rows WHERE org_id=$1`, [O.id]);
   const a = (await api("GET", `/migrations/${mig}`, O.a)).body;
-  ok("§9 an older import, untouched, has nothing unexplained and nothing changed", a.sections.flatMap(x => x.lines).every(l => !l.unexplained) && !part(lineOf(a, "total"), "changed"), lineOf(a, "total"));
+  ok("§9 an older import, untouched, has nothing unexplained and nothing changed", a.sections.flatMap(x => x.lines).every(l => !l.unexplained) && !a.sinceImport, [lineOf(a, "total"), a.sinceImport]);
   const gone = await q(`SELECT id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND amount > 0 AND pledge_id IS NULL AND scheduled_on IS NULL AND NOT COALESCE(refunded_in_full, FALSE) AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of=gifts.id) ORDER BY id LIMIT 3`, [O.id]);
   for (const g of gone) await api("DELETE", `/gifts/${g.id}`, O.a);
   const b = (await api("GET", `/migrations/${mig}`, O.a)).body, t = lineOf(b, "total"), cents = gone.reduce((n, g) => n + g.c, 0);
-  ok("§9 three gifts deleted are Changed in Steward since the import, to the cent", part(t, "changed") === -cents && t.unexplained === 0 && part(lineOf(b, "gifts"), "changed") === -3 && !lineOf(b, "gifts").unexplained, [cents, t, lineOf(b, "gifts")]);
-  const open = await rowsOf(O, { key: "migration-money", params: { migration: mig, line: "total", part: "changed" } });
+  ok("§9 FIX-83 three gifts deleted since move no total, and are listed under it to the cent", t.steward === lineOf(a, "total").steward && !t.unexplained && lineOf(b, "gifts").steward === lineOf(a, "gifts").steward && b.sinceImport.gifts === 3 && b.sinceImport.cents === -cents, [cents, t, b.sinceImport]);
+  const open = await rowsOf(O, b.sinceImport.source);
   ok("§9 … and it opens a row that says so", open.body.rows.length === 1 && Math.round(open.body.rows[0].amount * 100) === -cents && /3 of the gifts this import brought in are no longer in Steward/.test(open.body.rows[0].detail), open.body.rows);
 }
 
@@ -213,7 +233,7 @@ async function types1() {
   const undo = await api("POST", `/imports/${one}/reverse`, O.a, {});
   for (let i = 0; i < 60 && !(await q("SELECT reversed_at FROM imports WHERE id=$1", [one]))[0].reversed_at; i++) await new Promise(r => setTimeout(r, 250));
   const after = (await api("GET", at, O.a)).body;
-  ok("§8 an import undone after signing reads Changed since signed, and leaves the sheet", signed.status === 201 && /^Changed since signed/.test(after.stateWords) && after.runs.length === 4 && after.signatures.length === 1, [signed.status, undo.status, undo.body, after.stateWords, after.runs.length]);
+  ok("§8 an import undone after signing reads Changed since signed, and leaves the sheet", signed.status === 201 && /^Changed since signed/.test(after.stateWords) && /was undone after it was signed/.test(after.changedSentence) && after.runs.length === 4 && after.signatures.length === 1, [signed.status, undo.status, undo.body, after.stateWords, after.runs.length]);
   ok("§8 … and the file's rows go with it", !(await q("SELECT 1 FROM import_file_rows WHERE import_id=$1 LIMIT 1", [one])).length);
   ok("§8 … and what is left still adds up", after.sections.flatMap(x => x.lines).every(l => !l.unexplained) && lineOf(after, "total").diff === lineOf(after, "total").reasons.reduce((n, r) => n + r.value, 0), lineOf(after, "total"));
 }

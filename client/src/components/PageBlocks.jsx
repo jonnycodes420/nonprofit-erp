@@ -15,7 +15,8 @@
 // (`ctx.editing`), and those words never reach a public page.
 import { lazy, Suspense } from "react";
 import { resolveAssetUrl } from "../lib/assetUrl";
-const LevelCard = lazy(() => import("../pages/MembershipsPage").then(m => ({ default: m.LevelCard })));   // FIX-68: a giving page has no levels, so it downloads none of this
+import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
+const LevelCard = lazy(() => retryImport(() => import("../pages/MembershipsPage")).then(m => ({ default: m.LevelCard })));   // FIX-68: a giving page has no levels, so it downloads none of this
 
 const MUTED = "var(--pt-muted, #6b6b6b)";
 const card = {

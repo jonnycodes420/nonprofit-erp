@@ -9,12 +9,15 @@
 //           pledge | soft                 in the file, and not money received
 //   reason  "here" on a money row: Steward already had this gift, so this row wrote nothing
 //
+// FIX-83: was_* is the gift as Steward wrote it, read back from the gift here, in the import's transaction: what the signed
+// sheet compares, whatever is edited afterwards.
+//
 // A name is kept only for a row with no person in Steward: otherwise the person's record is the name, so erasing or
 // merging them reaches the sheet too.
 "use strict";
 const crypto = require("crypto");
 const { reasonKey } = require("../footing");
-const { giftsForRows } = require("../../../shared/numbers/migrationLedger");
+const { giftsForRows, GIFT_AS_WRITTEN } = require("../../../shared/numbers/migrationLedger");
 
 const BATCH = 2000;
 // A donor the old system gave no number: one key per person in the file, never their name or address in the clear.
@@ -77,10 +80,11 @@ async function keepFileRows({ query, run }, { orgId, importId, u, personId, gift
   await run("DELETE FROM import_file_rows WHERE import_id = ? AND org_id = ?", [importId, orgId]);
   for (let k = 0; k < rows.length; k += BATCH) {
     const b = rows.slice(k, k + BATCH), col = f => b.map(f);
-    await run(`INSERT INTO import_file_rows (org_id, import_id, n, sheet, line, kind, reason, words, gift_id, donor_id, who, old_key, old_id, date, cents, fund, campaign)
-      SELECT ?, ?, v.* FROM unnest(?::int[], ?::text[], ?::int[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[]) AS v`,
+    await run(`INSERT INTO import_file_rows (org_id, import_id, n, sheet, line, kind, reason, words, gift_id, donor_id, who, old_key, old_id, date, cents, fund, campaign, was_cents, was_day, was_fund, was_money)
+      SELECT ?, ?, v.*, ${GIFT_AS_WRITTEN.cols} FROM unnest(?::int[], ?::text[], ?::int[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::bigint[], ?::text[], ?::text[])
+        AS v(n, sheet, line, kind, reason, words, gift_id, donor_id, who, old_key, old_id, date, cents, fund, campaign) ${GIFT_AS_WRITTEN.join}`,
       [orgId, importId, b.map((_, i) => k + i + 1), col(r => r.sheet), col(r => r.line), col(r => r.kind), col(r => r.reason), col(r => r.words), col(r => r.giftId),
-        col(r => r.donorId), col(r => r.who), col(r => r.oldKey), col(r => r.oldId), col(r => r.date), col(r => r.cents), col(r => r.fund), col(r => r.campaign)]);
+        col(r => r.donorId), col(r => r.who), col(r => r.oldKey), col(r => r.oldId), col(r => r.date), col(r => r.cents), col(r => r.fund), col(r => r.campaign), orgId]);
   }
   return rows.length;
 }

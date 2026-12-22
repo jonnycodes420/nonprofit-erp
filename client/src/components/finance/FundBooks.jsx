@@ -67,6 +67,19 @@ export function FundGapLines({ f, name }) {
   );
 }
 
+// FIX-83 item 1 · TWO TOTALS SIDE BY SIDE THAT DIFFER FOR A GOOD REASON. One line: the difference, which opens the rows
+// that make it, and what they are. The server writes the words (shared/numbers/fundBridge.js); no line when the two agree.
+export function BridgeLine({ bridge, label }) {
+  if (!bridge) return null;
+  return (
+    <div data-testid={`bridge-${bridge.kind}`} data-cents={bridge.cents} style={{ fontSize:12, color:T.ink3, lineHeight:1.5, marginTop:4 }}>
+      {`Difference from ${bridge.beside}: `}
+      <Hold style={{ fontWeight:700, color:T.ink }}><Figure variant="inline" kind="money" value={bridge.amount} label={`${label}, difference from ${bridge.beside}`} definition={bridge.sentence} source={bridge.source}/></Hold>
+      {`. ${bridge.sentence}`}
+    </div>
+  );
+}
+
 export function NoFundLine({ noFund }) {
   if (!noFund) return null;
   return <div data-testid="fund-no-fund" style={{ fontSize:12.5, color:T.ink2 }}><Figure variant="inline" kind="money" value={noFund.amount} label="Gifts that name no fund" definition={noFund.sentence} source={noFund.source}/>{` ${noFund.sentence}`}</div>;

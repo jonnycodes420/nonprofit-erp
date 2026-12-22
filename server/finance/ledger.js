@@ -647,6 +647,11 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   ledgerStatus.waiting.age = await LS.waitingAge(query, orgId, fyFrom, orgToday(await orgTz(orgId)));   // SCOPE-1 item 4   // ORG_TZ_SEAM_OK
   ledgerStatus.foot = { ...split.foot, total: giftHistoryTotal, erased: NUM.allGifts.erasedLine(giftHistRows[0] && giftHistRows[0].all, "finance") };   // NUMBERS-11 item 3: what the three hold, what is beside them, every gift on file; FIX-63 item 6: the total, and the erased people's part
 
+  // FIX-83 item 1: Posted (every fund, every year) beside what the default fund received this fiscal year, said in one line.
+  const today83 = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const defId = await NUM.defaultFund.defaultFundId(query, orgId), defFund = fundRows.find(f => f.id === defId);
+  if (defFund) ledgerStatus.posted.bridge = await NUM.fundBridge.postedBridge(query, orgId, { postedCents: split.posted.cents, defaultId: defId, defaultName: defFund.name, from: fyFrom, to: today83,
+    receivedCents: (((await NUM.fundBooks.fundBooks(query, orgId, { from: fyFrom, to: today83, fyFrom, defaultId: defId })).get(defId)) || { receivedCents: 0 }).receivedCents });
   const FB = NUM.financeBasis;   // TRUTH-6 (W-1107-Finance-39X): each basis named, one line to Fundraising's figure
   const basis = { ...FB.BASIS, ...(await FB.financeBasis(query, orgId, { from: cur.start, to: cur.end, today: orgToday(_fpTz), revenueCents: Math.round(ytdRevenue * 100) })) };   // ORG_TZ_SEAM_OK
   res.json({

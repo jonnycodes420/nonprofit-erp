@@ -201,7 +201,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
       </div>
       <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
         {[
-          [win==="lost"?"Lost donors":"Lapsed donors",lapsed.length,T.ink,(win==="lost"?LAPSE_WORDS.lost:LAPSE_WORDS.lapsed).definition],
+          [(win==="lost"?LAPSE_WORDS.lost:LAPSE_WORDS.lapsed).label,lapsed.length,T.ink,(win==="lost"?LAPSE_WORDS.lost:LAPSE_WORDS.lapsed).definition],
           ["At risk · last year of giving",fmtFull(atRiskValue),T.ink],
           ["Lifetime, all of them",fmtFull(totalValue),T.ink],
           // SWEEP-2: the days are since the last gift, and the tile is ink (the four colours)

@@ -8,8 +8,9 @@ import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import { PrivacyAi } from "./settings/PrivacyAi";   // HONEST-13 item 6
 import { privacyLineParts } from "../../../shared/clientSafe";
+import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 // ERASE-3: the erasure records and certificate code are their own chunk, loaded when Privacy opens.
-const ErasedRecords = lazy(() => import("./settings/ErasedRecords").then(m => ({ default: m.ErasedRecords })));
+const ErasedRecords = lazy(() => retryImport(() => import("./settings/ErasedRecords")).then(m => ({ default: m.ErasedRecords })));
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
 const primary = { background: T.green, color: T.onFill, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };

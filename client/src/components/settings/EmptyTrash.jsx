@@ -4,8 +4,9 @@ import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
 import { TrashList } from "./TrashList";
 import { useChanged } from "../../lib/changes";
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 // ERASE-3: the erased line is its own chunk, loaded when Trash opens.
-const TrashErased = lazy(() => import("./ErasedRecords").then(m => ({ default: m.TrashErased })));
+const TrashErased = lazy(() => retryImport(() => import("./ErasedRecords")).then(m => ({ default: m.TrashErased })));
 
 // FIX-55 · EMPTY TRASH. People deleted from this org stay matchable (an import
 // asks about them) until the trash is emptied. The count comes first, then a

@@ -5,10 +5,11 @@ import { lazy, Suspense } from "react";
 import { apiFetch } from "../../api";
 import { plural } from "../../../../shared/countWords";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when shown (Home's first look stays in budget)
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
 // FIX-70 item 4: the one money box, loaded with the goal dialog, so Home's first look doesn't carry it (perf-app's budget).
 // Said here and not in a file of its own: the bundler folds a file this small into the box it is meant to keep out.
-const LazyAmount = lazy(() => import("../inputs/AmountInput"));
+const LazyAmount = lazy(() => retryImport(() => import("../inputs/AmountInput")));
 const AmountInput = p => <Suspense fallback={<input type="text" disabled aria-busy="true" placeholder={p.placeholder} style={p.style}/>}><LazyAmount {...p}/></Suspense>;
 
 export function homeOverlays({ closePortfolioBreakdown, convoFor, data, debtBreakdown, debtBreakdownLoading, debtBreakdownOpen, goToDonorFromBreakdown, goToDonorFromPortfolio, impact, loadDrift, loadThreads, onNavigate, planFor, portfolioBreakdown, reengBreakdownOpen, retentionBreakdown, retentionBreakdownLoading, retentionBreakdownOpen, setConvoFor, setData, setDebtBreakdownOpen, setPlanFor, setReengBreakdownOpen, setRetentionBreakdownOpen, setWordsDone, setWordsOpen, wordsOpen }) {

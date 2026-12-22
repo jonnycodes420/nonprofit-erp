@@ -4,9 +4,10 @@
 import { T, SectionLabel } from "../shared";
 import { lazy, Suspense } from "react";
 import { TrashLink } from "./TrashLink";
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
 // FIX-77 item 6: how many people were erased, and the way to their records (ERASE-3). Loaded when Your Data opens.
-const DataErased = lazy(() => import("./ErasedRecords").then(m => ({ default: m.DataErased })));
+const DataErased = lazy(() => retryImport(() => import("./ErasedRecords")).then(m => ({ default: m.DataErased })));
 
 export function DataSectionTop({ isAdmin, onNavigate }) {
   return <>

@@ -7,9 +7,10 @@ import { DonorLink } from "../RecordLink";
 import { surfaceOf, sectionMeta, moveToTop } from "../../lib/homeLayout";
 import { SCOPED_SECTION_IDS, REDUCED_MOTION } from "./homeParts";
 import { Fragment, lazy, Suspense } from "react";
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 // HONEST-1: the connection lines load after Home's first look (perf-app's phone budget), from the
 // same module Settings and Finance use.
-const ConnectionLines = lazy(() => import("../connections/flowParts").then(m => ({ default: m.ConnectionLines })));
+const ConnectionLines = lazy(() => retryImport(() => import("../connections/flowParts")).then(m => ({ default: m.ConnectionLines })));
 
 export function sectionStack({ agentSection, cPad, cardWrap, dragSectionId, editMode, heroSection, impactSection, isAdmin, layout, layoutLiveMsg, monthlySection, moveSection, moveSectionToTop, myPortfolioSection, onNavigate, onSectionDragEnd, onSectionDragOver, onSectionDragStart, onSectionDrop, recurringHealth, retentionPipelineSection, sHdr, sHdrPad, sLink, sTitle, saveEdit, scopeToggle, sequencesSection, setSectionVisible, setSetupCardState, setupCelebrate, setupStatus, surface, t, thankYouSection, threadHealthLine, threadSection }) {
   return (

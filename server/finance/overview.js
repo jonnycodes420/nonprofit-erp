@@ -240,6 +240,9 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
   // part posted to the books with no deposit, and the payouts, every cent.
   const waitingVsUnmatched = await NUM.ledgerStatus.waitingVsUnmatched(query, orgId, {
     fyFrom: NUM.fiscalYear.fiscalYearToDate(await orgTz(orgId)).from, bankedSql: BANKED_UNDEPOSITED, unmatchedCents: cents.unmatched });
+  // FIX-83 item 1: the Unrestricted balance beside Posted, the difference said in one line that opens its rows.
+  const unrestrictedBridge = await NUM.fundBridge.unrestrictedBridge(query, orgId, { unrestrictedCents: cents.unrestricted,
+    postedCents: (await NUM.ledgerStatus.ledgerSplit(query, orgId, NUM.fiscalYear.fiscalYearToDate(await orgTz(orgId)).from)).posted.cents });
   if (unmatchedN.n) needsYou.push({ key: "unmatched", label: "Not yet on a deposit", count: unmatchedN.n,
     amount: toDollars(cents.unmatched),
     sentence: `${unmatchedN.n} ${unmatchedN.n === 1 ? "gift" : "gifts"} came in as a check, cash or a transfer in the last ninety days and ${unmatchedN.n === 1 ? "is" : "are"} not on a deposit yet.`,
@@ -281,7 +284,7 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
     monthLabel: new Date(month.from + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
     figures: FIN_FIGURES.map(f => ({
       key: f.key, label: f.label, cents: cents[f.key], amount: toDollars(cents[f.key]),
-      definition: f.definition, rows: f.key,
+      definition: f.definition, rows: f.key, bridge: f.key === "unrestricted" ? unrestrictedBridge : null,
     })),
     byMonth,
     waitingVsUnmatched,   // SCOPE-1 item 4
@@ -477,6 +480,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
   const P = NUM.fundScope.periodWords(basis, fyFrom, today);
   const defaultId = await NUM.defaultFund.defaultFundId(query, orgId);
   const books = await NUM.fundCard.fundCard(query, orgId, { fyFrom, today, month: span, defaultId });
+  const bridges = await NUM.fundBridge.receivedBridges(query, orgId, { books, from: fyFrom, to: today });   // FIX-83 item 1: why Posted in and Received differ
 
   res.json({
     basis, period: span, periodLabel: P.label, periodWords: P.words, headers: NUM.fundScope.headers(P),
@@ -493,7 +497,7 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
         inCents: b.inCents, outCents: b.outCents, feesInCents: b.feesInCents, feeWords: NUM.fundCard.feeWords(b),   // NUMBERS-10 item 1: covered fees in, or the fee line
         gapWords: NUM.fundCard.gapWords(b), gapLines: NUM.fundGap.gapLines(b, f.id),   // NUMBERS-9 item 1: the dialog's own line
         inPeriod: toDollars(b.inPeriodCents), outPeriod: toDollars(b.outPeriodCents),
-        inPeriodCents: b.inPeriodCents, outPeriodCents: b.outPeriodCents,
+        inPeriodCents: b.inPeriodCents, outPeriodCents: b.outPeriodCents, bridge: bridges.get(f.id) || null,
         restrictedBy: restricted ? who : [],
         sentence: restricted
           ? (who.length

@@ -101,8 +101,15 @@ function readReference(q) {
   return null;
 }
 
+// FIX-83 item 6: part of a receipt's number ("2026-01", "2026-0110", "01105") finds nothing, because a number is matched
+// whole. The box says so. True only when what was typed can be nothing else.
+function partOfReceipt(q) {
+  const s = String(q || "").trim();
+  return /^20\d{2}-\d{0,4}$/.test(s) || /^0\d{3,4}$/.test(s) || /^20\d{2}-\d{5}-R?$/i.test(s);
+}
+
 function readSearch(q) {
   return { amount: readAmount(q), date: readDate(q), personGifts: readPersonGifts(q), ref: readReference(q) };
 }
 
-module.exports = { readSearch, readDate, readAmount, readPersonGifts, readReference };
+module.exports = { partOfReceipt, readSearch, readDate, readAmount, readPersonGifts, readReference };

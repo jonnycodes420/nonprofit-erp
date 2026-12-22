@@ -2187,6 +2187,7 @@
       "declined-gift.test.js",
       "fix20-qbo-realm-switch.test.js",
       "fix34/d-books-paypal.js",
+      "fix83-bridges.test.js",
       "fleet/W-1122-Finance-F7.test.js",
       "fleet/W-1126-Fundraising-02.test.js",
       "fleet/W-1128-Finance-01.test.js",

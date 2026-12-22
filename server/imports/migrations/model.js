@@ -33,14 +33,15 @@ async function loadMigration(query, orgId, id) {
     query(`SELECT i.* FROM migration_runs r JOIN imports i ON i.id = r.import_id AND i.org_id = r.org_id WHERE r.org_id = ? AND r.migration_id = ? ORDER BY i.committed_at, i.id`, [orgId, id]),
     query("SELECT sheet_id, counts FROM migration_reports WHERE org_id = ? AND migration_id = ? ORDER BY created_at, sheet_id", [orgId, id]),
     query("SELECT user_id FROM migration_signers WHERE org_id = ? AND migration_id = ? ORDER BY user_id", [orgId, id]),
-    query(`SELECT id, signer_name, signer_title, signed_at, state_key, gift_state, pdf_sha256, build_sha, created_by_name, sheet->'notSigned' AS not_signed FROM migration_signatures WHERE org_id = ? AND migration_id = ? ORDER BY signed_at DESC, id DESC`, [orgId, id]),
+    query(`SELECT id, signer_name, signer_title, signed_at, state_key, gift_state, pdf_sha256, build_sha, created_by_name, sheet->'notSigned' AS not_signed, sheet->'sections' AS signed_sections, sheet->'asBrought' AS as_brought FROM migration_signatures WHERE org_id = ? AND migration_id = ? ORDER BY signed_at DESC, id DESC`, [orgId, id]),
     C.orgOf(query, orgId),
     query("SELECT j.id FROM sheet_import_jobs j WHERE j.org_id = ? AND j.status = 'running' AND j.updated_at > NOW() - interval '10 minutes'", [orgId]),
     C.fundsOf(query, orgId),
     C.fundMapsOf(query, orgId),
   ]);
   const signers = signerRows.length ? (await C.staffOf(query, orgId, signerRows.map(r => r.user_id))).map(u => ({ user_id: u.id, name: u.name, email: u.email })) : [];
-  const undone = runs0.filter(r => r.reversed_at), runs = runs0.filter(r => !r.reversed_at).map(runOf);
+  const undone = runs0.filter(r => r.reversed_at), OT = require("../../../shared/numbers/orgTime");
+  const runs = runs0.filter(r => !r.reversed_at).map(r => ({ ...runOf(r), day: OT.orgToday(org, new Date(r.committed_at)) }));
   const ledger = await readLedger(query, orgId, runs.map(r => r.id));
   const start = require("../../../shared/numbers/orgTime").orgFiscalStartMonth(org);
   const reports = [];
@@ -50,7 +51,11 @@ async function loadMigration(query, orgId, id) {
     if (rep.people) await R().matchPeople(orgId, rep.people);
     reports.push(rep);
   }
-  return { m, org, runs, undone: undone.map(r => ({ id: r.id, fileName: r.source_filename || r.name })), reports, signers, signatures: sigs, ledger, funds, fundMaps, importing: jobs.length > 0 };
+  const L = { m, org, runs, undone: undone.map(r => ({ id: r.id, fileName: r.source_filename || r.name, at: r.reversed_at })), reports, signers, signatures: sigs, ledger, funds, fundMaps, importing: jobs.length > 0 };
+  // FIX-83: a sheet signed before Steward compared gifts as they were brought over reads the way it was signed, untouched, for
+  // as long as it still reads as signed. Everything else compares what was brought over.
+  L.asBrought = !require("./signed").readsAsSignedBefore(L);
+  return L;
 }
 
 const YMD = iso => { const [y, m, d] = iso.split("-").map(Number); return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${d}, ${y}`; };
@@ -58,7 +63,7 @@ const spanWords = s => (!s ? null : s.from.slice(4) === "-01-01" && s.to.slice(4
 
 // Every line, with the cells it was summed from kept beside it (never sent): key → { line, cells, donorParts?, oldRows }.
 function build(L) {
-  const rows = S.rowsOf(L.ledger, L.runs), D = S.dimsOf(rows, { funds: L.funds, fundMaps: L.fundMaps });
+  const rows = S.rowsOf(L.ledger, L.runs, { asBrought: L.asBrought !== false }), D = S.dimsOf(rows, { funds: L.funds, fundMaps: L.fundMaps });
   const usable = L.reports.filter(r => !r.unreadable), from = f => usable.find(f) || null;
   const lines = new Map(), put = (sec, line, extra) => { lines.set(line.key, { ...extra, line: { ...line, section: sec } }); };
   const src = rep => ({ counts: rep ? rep.counts : null, span: rep ? rep.span : null });
@@ -87,12 +92,12 @@ function build(L) {
 
   // by year
   const Y = from(r => r.years.length), yc = Y ? Y.counts : null;
-  const years = Y ? Y.years : [...new Set(rows.flatMap(r => [S.oldPart(r, null) && r.date, S.nowPart(r) && r.gift.day]).filter(Boolean).map(d => Number(d.slice(0, 4))))].sort((a, b) => b - a).map(y => ({ year: y, from: `${y}-01-01`, to: `${y}-12-31` }));
+  const years = Y ? Y.years : [...new Set(rows.flatMap(r => [S.oldPart(r, null) && r.date, S.nowPart(r) && S.dayOf(r)]).filter(Boolean).map(d => Number(d.slice(0, 4))))].sort((a, b) => b - a).map(y => ({ year: y, from: `${y}-01-01`, to: `${y}-12-31` }));
   for (const y of years) {
     const cells = S.cellsOf(rows, { counts: yc, span: y });
     put("years", S.lineOf({ key: `y:${y.year}`, label: y.fiscal ? `FY${y.year}` : String(y.year), kind: "money", printed: Y ? y.cents : S.oldCents(cells), cells }), { cells, oldRows: Y ? [{ name: Y.title, detail: `${y.year} on ${Y.fileName}`, cents: y.cents }] : null });
   }
-  if (!Y) { const cells = rows.map(r => ({ r, old: !r.date ? S.oldPart(r, null) : null, now: r.gift && !r.gift.day ? S.nowPart(r) : null })).filter(c => c.old || c.now);
+  if (!Y) { const cells = rows.map(r => ({ r, old: !r.date ? S.oldPart(r, null) : null, now: (r.gift || r.then) && !S.dayOf(r) ? S.nowPart(r) : null })).filter(c => c.old || c.now);
     if (cells.length) put("years", S.lineOf({ key: "y:none", label: "No date in the file", kind: "money", printed: S.oldCents(cells), cells }), { cells }); }
 
   // by fund, or by campaign when that is what the report (or the file) has
@@ -105,7 +110,7 @@ function build(L) {
   if (F || rows.some(r => r.fund || r.campaign)) for (const r of rows) {
     const o = S.oldPart(r, fs.counts), w = S.nowPart(r);
     if (o && (!fs.span || (r.date && r.date >= fs.span.from && r.date <= fs.span.to))) fundKeys.add(dim.old(r));
-    if (w && (!fs.span || (r.gift.day && r.gift.day >= fs.span.from && r.gift.day <= fs.span.to))) fundKeys.add(dim.now(r));
+    if (w && (!fs.span || (S.dayOf(r) && S.dayOf(r) >= fs.span.from && S.dayOf(r) <= fs.span.to))) fundKeys.add(dim.now(r));
   }
   for (const k of fundKeys) {
     const cells = S.cellsOf(rows, { ...fs, dim, key: k }), rep = seen.get(k);
@@ -126,7 +131,7 @@ function build(L) {
     put("donors", { ...S.lineOf({ key: k, label: (id && nameOf(id)) || x.name || "No name in the file", kind: "money", printed: x.cents, cells, note: P && x.rows.length > 1 ? `${x.rows.length} records in your old system, one person in Steward.` : null }),
       donorId: id, rank: ++rank, oldIds: [...x.ids] }, { cells, oldRows: P ? x.rows : null });
   }
-  return { lines, rows, T, Y, F, P, kept, useCamp };
+  return { lines, rows, D, T, Y, F, P, kept, useCamp };
 }
 
 const figure = (mid, line, part, kind) => ({ key: kind === "gifts" ? "migration-gifts" : kind === "donors" ? "migration-donors" : "migration-money", params: { migration: mid, line, part } });
@@ -149,19 +154,12 @@ function wrongOf(l, B, rep) {
   return `Your files hold ${amt(l.gap)} ${more} here than ${rep ? rep.title : "your old system's report"} says, so what Steward set aside from them can't be what makes the difference. The report and the files don't cover the same gifts.`;
 }
 
-// FIX-77: what changed in Steward after the import, shown apart from the import itself. The gifts the "changed" part is made
-// of on the file's own line (an import from before rows were kept says how many of its gifts are gone).
-function sinceImport(B, mid) {
-  const x = B.lines.get("imported") || B.lines.get("total"); if (!x) return null;
-  let gifts = 0, cents = 0;
-  for (const c of x.cells) {
-    if (S.groupOf(c.r)[0] !== "changed") continue;
-    const d = (c.now ? c.now.cents : 0) - (c.old ? c.old.cents : 0);
-    if (!d && (c.now ? c.now.n : 0) === (c.old ? c.old.n : 0)) continue;
-    gifts += c.r.kind === "since" ? Number(c.r.n) || 0 : 1; cents += d;
-  }
-  if (!gifts && !cents) return null;
-  return { gifts, cents, sentence: W.sinceImportSentence(gifts), source: figure(mid, x.line.key, "changed", "money") };
+// FIX-77, FIX-83: what has happened in Steward to these gifts since they were brought over: read under the sheet, and in no line of it.
+const laterRows = L => { const rows = S.rowsOf(L.ledger, L.runs, { asBrought: true }); return S.laterOf(rows, S.dimsOf(rows, { funds: L.funds, fundMaps: L.fundMaps })); };
+function sinceImport(L, line) {
+  const rows = laterRows(L); if (!rows.length) return null;
+  const { gifts, cents } = S.laterTotal(rows);
+  return { gifts, cents, sentence: W.sinceImportSentence(gifts), source: figure(L.m.id, line, "later", "money") };
 }
 
 // The sheet as the screen, the PDF and the signed copy read it. No SQL, no adding up.
@@ -181,7 +179,7 @@ function buildSheet(L) {
   if (!B.kept) cantSee.push("One of these files was imported before Steward kept every row of a file, so its set-aside rows, and gifts deleted since, have no date or fund here.");
   const notSigned = lines.filter(l => !l.sign.ok).map(l => ({ key: l.key, label: l.label, section: l.section, why: l.sign.why, fix: l.sign.fix }));
   return { id: mid, name: L.m.name, system: L.m.system, systemLabel: systemLabel(L.m.system), orgName: L.org.legal_name || L.org.name, sections, cantSee, hint: hintOf(L, B),
-    notSigned, importLine: B.lines.has("imported") ? "imported" : "total", sinceImport: sinceImport(B, mid),
+    notSigned, importLine: B.lines.has("imported") ? "imported" : "total", sinceImport: sinceImport(L, B.lines.has("imported") ? "imported" : "total"), asBrought: L.asBrought !== false,
     state: work, unexplained, wrong: lines.filter(l => l.wrong).map(l => ({ key: l.key, label: l.label, sentence: l.wrong })), staged,
     runs: L.runs.map(({ aside, fixedAside, ...r }) => r), undone: L.undone, reports: L.reports.map(r => ({ ...rep(r), unreadable: r.unreadable || null })),
     countLabels: Object.fromEntries(Object.entries(S.COUNTS).map(([k, v]) => [k, v.label])) };
@@ -194,14 +192,15 @@ function partRows(L, lineKey, part) {
   const nameOf = r => { const id = r.gift ? r.gift.donor_id : r.donorId, d = id && L.ledger.donors.get(id); return { donor_id: id || null, name: (d && d.name) || r.who || "No name in the file" }; };
   const sheets = new Map(); for (const r of B.rows) if (r.sheet) sheets.set(r.importId, (sheets.get(r.importId) || new Set()).add(r.sheet));
   const where = r => (r.line ? `${sheets.get(r.importId).size > 1 || / \+ /.test(r.file) ? r.sheet : r.file}, row ${r.line}` : r.file);
-  const row = (r, v, why, i = "") => ({ id: r.id + i, type: "gift", ...nameOf(r), date: (part === "steward" && r.gift ? r.gift.day : r.date) || null, amount: amt(v), detail: why ? `${where(r)}: ${why}` : where(r) });
+  const row = (r, v, why, i = "") => ({ id: r.id + i, type: "gift", ...nameOf(r), date: (part === "steward" && (r.gift || r.then) ? S.dayOf(r) : r.date) || null, amount: amt(v), detail: why ? `${where(r)}: ${why}` : where(r) });
+  if (part === "later") return laterRows(L).map((x, i) => row(x.r, x.cents, x.why, `:${i}`));
   if (part === "unexplained") return line.unexplained ? [{ id: `${lineKey}:unexplained`, type: "total", donor_id: null, name: "Not explained", date: null, amount: amt(line.unexplained),
     detail: "No row in your files accounts for this. It is what your old system's number says over (or under) every row Steward was given." }] : [];
   if (part === "old" && x.oldRows) return x.oldRows.map((o, i) => ({ id: `${lineKey}:old${i}`, type: "total", donor_id: o.donorId || null, name: o.name, date: null, amount: count ? o.n : amt(o.cents), detail: o.detail }));
   if (x.donors) {
     if (part === "steward" || part === "old") {
       const seen = new Set(), out = [];
-      for (const c of x.cells) { const k = part === "old" ? c.old && c.old.n > 0 && (c.r.oldKey || `row:${c.r.id}`) : c.now && c.now.n && c.r.gift.donor_id; if (k && !seen.has(k)) { seen.add(k); out.push({ ...row(c.r, 1), id: `${part}:${k}`, date: null, detail: part === "old" && c.r.oldId ? `Number ${c.r.oldId} in your old system` : null }); } }
+      for (const c of x.cells) { const k = part === "old" ? c.old && c.old.n > 0 && (c.r.oldKey || `row:${c.r.id}`) : c.now && c.now.n && c.r.kind !== "since" && S.holderOf(c.r); if (k && !seen.has(k)) { seen.add(k); out.push({ ...row(c.r, 1), id: `${part}:${k}`, date: null, detail: part === "old" && c.r.oldId ? `Number ${c.r.oldId} in your old system` : null }); } }
       return out;
     }
     return x.donors.parts.filter(p => p.group === part).map((p, i) => ({ ...row(p.r, p.value, p.why, `:${i}`), date: null }));

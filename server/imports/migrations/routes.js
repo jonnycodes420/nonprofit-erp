@@ -30,13 +30,15 @@ function mount(ctx) {
   // The sheet for a reader: the figures, the signed copies, and whether anything moved since the last one.
   function view(req, L) {
     const sheet = M.buildSheet(L), tz = orgTzName(L), last = L.signatures[0] || null, change = last ? G.changedSince(last, L) : null;
-    // FIX-77: signed and frozen while what she signed still reads the same: every gift, every file, every report and what it counts
-    const moved = !!last && last.state_key !== G.stateKey(L), changed = !!change && (G.anyChange(change) || moved);
-    const working = sheet.state, state = last && !changed && working !== "importing" ? "signed" : working, n = changed ? change.edited.length + change.removed.length + change.added.length : 0;
+    // FIX-77, FIX-83: signed and frozen while what she signed still reads the same: the files, the reports, what each counts, and
+    // the totals. A gift edited since is listed under the sheet and changes none of them.
+    const files = !last || G.sameFiles(last, L), changed = !!last && !(files && (L.asBrought === false || G.sameTotals(last, sheet)));
+    const gone = last ? L.undone.filter(u => new Date(u.at) > new Date(last.signed_at)).map(u => u.fileName) : [];
+    const working = sheet.state, state = last && !changed && working !== "importing" ? "signed" : working, n = change ? change.edited.length + change.removed.length + change.added.length : 0;
     const imp = sheet.sections[0].lines.find(l => l.key === sheet.importLine);
-    return { ...sheet, working, state, frozen: state === "signed", stateWords: changed ? `Changed since signed on ${W.day(last.signed_at, tz)}` : W.STATES[state], headline: W.headline(sheet), diffSentence: W.DIFF_SENTENCE, stateKey: G.stateKey(L), changed,
-      ...(changed ? { changedGifts: n, changedSource: { key: "migration-gifts", params: { migration: sheet.id, line: last.id, part: "changed_since" } },
-        changedSentence: n ? `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} edited in Steward since it was signed.` : "The files or reports on this move changed since it was signed." } : {}),
+    return { ...sheet, working, state, frozen: state === "signed", stateWords: changed ? `Changed since signed on ${W.day(last.signed_at, tz)}` : W.STATES[state], headline: W.headline(sheet), diffSentence: W.DIFF_SENTENCE, stateKey: G.readKey(L, sheet), changed,
+      ...(n ? { changedGifts: n, changedSource: { key: "migration-gifts", params: { migration: sheet.id, line: last.id, part: "changed_since" } } } : {}),
+      ...(changed ? { changedSentence: W.changedSentence({ files, gone }) } : {}),
       signatures: L.signatures.map(s => ({ id: s.id, name: s.signer_name, title: s.signer_title, at: s.signed_at, on: W.dayYear(s.signed_at, tz), pdfSha256: s.pdf_sha256 })),
       signedOff: last ? { id: last.id, name: last.signer_name, title: last.signer_title, by: last.created_by_name, at: last.signed_at, on: W.dayYear(last.signed_at, tz), stamp: W.stamp(last.signed_at, tz),
         notSigned: (Array.isArray(last.not_signed) ? last.not_signed : []).map(l => ({ key: l.key, label: l.label })) } : null,
@@ -185,7 +187,7 @@ async function storeSignature({ run }, { L, sheet, name, title, who, at = new Da
     build_sha: buildSha || "not recorded" };
   const pdf = await require("./sheetPdf").render({ sheet: paper, sig, tz: L.org.timezone || "America/New_York" });
   await run(`INSERT INTO migration_signatures (id, org_id, migration_id, signer_name, signer_title, signed_at, sheet, state_key, gift_state, pdf, pdf_sha256, build_sha, created_by, created_by_name)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sig.id, L.m.org_id, L.m.id, name, title, sig.signed_at, JSON.stringify({ sections: paper.sections, headline: paper.headline, cantSee: paper.cantSee, notSigned: paper.notSigned }), sig.state_key, G.stateText(G.giftState(L)), pdf, G.sha(pdf), sig.build_sha, who.id, who.name]);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [sig.id, L.m.org_id, L.m.id, name, title, sig.signed_at, JSON.stringify({ sections: paper.sections, headline: paper.headline, cantSee: paper.cantSee, notSigned: paper.notSigned, asBrought: paper.asBrought !== false }), sig.state_key, G.stateText(G.giftState(L)), pdf, G.sha(pdf), sig.build_sha, who.id, who.name]);
   return sig;
 }
 

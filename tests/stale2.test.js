@@ -468,6 +468,12 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   const junoBack = await api("POST", `/deleted-records/${junoGone.body && junoGone.body.undoId}/restore`, tok);
   ok("§D …and their Undo does too (door person_restore)", junoBack.status === 200 && (await stepFor("person_restore")) === 1, { status: junoBack.status, events: await stepFor("person_restore") });
 
+  // FIX-83 item 4: the date box's code failed to load once on the import screen and "Something went wrong" replaced the
+  // whole Donors page. Every part a component loads later asks again first, then shows a notice in its own place.
+  const bare = [];
+  (function walk(dir) { for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, f.name); if (f.isDirectory()) walk(p); else if (/\.jsx?$/.test(f.name)) fs.readFileSync(p, "utf8").split("\n").forEach((l, i) => { if (/lazy\(\(\) =>\s*import\(/.test(l)) bare.push(`${path.relative(dir, p)}:${i + 1}`); }); } })(path.join(__dirname, "../client/src/components"));
+  ok("§D no component loads a part of itself without asking twice (FIX-83 item 4)", bare.length === 0, bare);
+
   // FRESH-1 item 3: Notes or tags filters, by whole words, and a nonsense word finds nobody.
   await q(`UPDATE donors SET notes='Met for coffee before the gala' WHERE org_id=$1 AND id=$2`, [ORG, P("cleo")]);
   const textN = async w => { const r = await api("GET", `/donors?limit=5&roleCounts=1&where=${encodeURIComponent(JSON.stringify({ join: "and", conditions: [{ field: "text", op: "contains", value: w }] }))}`, tok); return r.status === 200 ? r.body.total : `status ${r.status}`; };

@@ -61,6 +61,7 @@ import { isAbort } from "../lib/leaving";   // FLAKE-3
 import { reopenAfterUpdate, REOPENING_WORDS } from "../lib/chunkReload";   // FRESH-1 item 2
 import { NAME_MAX, nameCounter, nameProblem } from "../lib/lengthWords";   // INPUT-1
 import LeaveGuarded from "./inputs/LeaveGuarded";   // FIX-66 item 5
+import { population } from "../../../shared/populationWords.js";   // FIX-83
 import { hasDraft } from "../lib/formDraft";   // FIX-66 item 5
 // TRUST-3 item 4 (fleet: "Counts flash wrong while loading (Everyone 64, Donors 64, Contacts 0, settling to 129, 71, 58)").
 // Everyone, Donors and Contacts answer the list's filters, not its page or order: they show only while they answer the
@@ -936,7 +937,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           {[["directory","Directory"],...(isAdmin?[["team","Team"]]:[]),["reengage","Re-engage"],...(mapOn?[["map","Map"]]:[]),["health","Data health"]].map(([v,l])=>(
             <button key={v} aria-pressed={view===v} onClick={()=>setView(v)} style={{background:view===v?T.bg2:"transparent",border:"none",padding:"9px 14px",color:view===v?T.ink:T.ink3,fontSize:13,fontWeight:view===v?700:400,cursor:"pointer",display:"flex",alignItems:"center",gap:5,whiteSpace:"nowrap",flexShrink:0}}>
               {l}
-              {v==="reengage"&&reCountWords&&<span data-testid="reengage-count" data-population="reengage" title={listFilterOn?"Lapsed people in the list below, of everyone lapsed":undefined} style={{background:T.greenDk,color:T.onFill,borderRadius:99,padding:"1px 6px",fontSize:10,fontWeight:800,lineHeight:1.4}}>{reCountWords}</span>}
+              {v==="reengage"&&reCountWords&&<span data-testid="reengage-count" data-population="reengage" title={(listFilterOn?"In the list below, of everyone: ":"")+population("reengage").sentence} style={{background:T.greenDk,color:T.onFill,borderRadius:99,padding:"1px 6px",fontSize:10,fontWeight:800,lineHeight:1.4}}>{reCountWords}</span>}
             </button>
           ))}
         </div>
