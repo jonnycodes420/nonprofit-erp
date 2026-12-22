@@ -178,6 +178,11 @@ export function parseAppUrl(pathname, search, hash) {
       const { agentView, ...rest } = opts;
       return { tab: word, opts: { ...rest, subtab: agentView }, legacy: true };
     }
+    // FIX-79: Fundraising's parts were once ?subtab= (…/fundraising?subtab=majorgifts); it is ?fr= now.
+    if (word === "fundraising" && opts.subtab && !opts.frSection) {
+      const { subtab, ...rest } = opts;
+      return { tab: word, opts: { ...rest, frSection: subtab }, legacy: true };
+    }
     return { tab: word, opts };
   }
   if (path === "/dashboard") {
@@ -185,6 +190,8 @@ export function parseAppUrl(pathname, search, hash) {
     if (qs.get("fr")) return qs.get("fr") === "pipeline"
       ? { tab: "pipeline", opts: {}, legacy: true }
       : { tab: "fundraising", opts: { frSection: qs.get("fr") }, legacy: true };
+    // FIX-79: the oldest Fundraising addresses, /dashboard?tab=fundraising&subtab=majorgifts.
+    if (qs.get("tab") === "fundraising") return { tab: "fundraising", opts: qs.get("subtab") ? { frSection: qs.get("subtab") } : {}, legacy: true };
     if (qs.get("tab") === "settings") return { tab: "settings", opts: { section: qs.get("sub") || "connections", focus: anchor || qs.get("focus") || null }, legacy: true };
     return { tab: "dashboard", opts: {} };
   }

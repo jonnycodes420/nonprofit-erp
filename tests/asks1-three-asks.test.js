@@ -110,11 +110,12 @@ const cents = v => Math.round(Number(v) * 100);
   const R = (t, o, c) => JSON.stringify(MG.routeMajorGifts(t, o, c));
   ok("§2 an admin who opens it lands on Top 100", R("majorgifts", {}, true) === JSON.stringify({ tab: "majorgifts", opts: { subtab: "top100" } }));
   ok("§2 the old Fundraising links open it on the same tab",
-    ["top100", "portfolios", "pipeline", "plans"].every(p => R("fundraising", { frSection: p }, true) === JSON.stringify({ tab: "majorgifts", opts: { subtab: p } }))
+    ["top100", "portfolios", "pipeline", "plans", "glance", "proposals"].every(p => R("fundraising", { frSection: p }, true) === JSON.stringify({ tab: "majorgifts", opts: { subtab: p } }))
       && R("pipeline", { scope: "all" }, true) === JSON.stringify({ tab: "majorgifts", opts: { scope: "all", subtab: "pipeline" } }));
   ok("§2 somebody without the permission who types the address goes Home",
     R("majorgifts", { subtab: "plans" }, false) === JSON.stringify({ tab: "dashboard", opts: {} }) && R("fundraising", { frSection: "top100" }, false) === JSON.stringify({ tab: "dashboard", opts: {} }));
-  ok("§2 Fundraising's other parts are untouched", R("fundraising", { frSection: "proposals" }, false) === JSON.stringify({ tab: "fundraising", opts: { frSection: "proposals" } }));
+  // FIX-79: Proposals is a Major Gifts tab now (it was the part this line used), so Pledges stands in for "the others".
+  ok("§2 Fundraising's other parts are untouched", R("fundraising", { frSection: "pledges" }, false) === JSON.stringify({ tab: "fundraising", opts: { frSection: "pledges" } }));
   const meStaff = await call(staff, "GET", "/me"), meAdmin = await call(admin, "GET", "/me");
   ok("§2 GET /me: staff without the permission may not see it, an admin may", meStaff.body.user && meStaff.body.user.canMajorGifts === false && meAdmin.body.user && meAdmin.body.user.role === "admin");
   const top = await call(staff, "GET", "/top100");

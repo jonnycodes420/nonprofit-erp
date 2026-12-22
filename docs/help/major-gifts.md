@@ -1,12 +1,12 @@
 ---
 slug: major-gifts
 title: Major gifts
-screens: fundraising:majorgifts
-route: /app/fundraising?fr=majorgifts
+screens: majorgifts, fundraising:majorgifts
+route: /app/majorgifts
 summary: Major gifts is where you keep every large ask in one place: who you are cultivating, what each ask is for, how much, and when you expect an answer.
 ---
 ## What this screen is for
-Major Gifts has its own entry in the sidebar, under Raise between Fundraising and Events, with four tabs: Top 100, Portfolios, Pipeline and Plans. It opens on Top 100. Admins see it, and so does anyone with the major gifts permission. At a glance and Proposals are in Fundraising, under Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding.
+Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding.
 
 ## Start a proposal
 1. Open the person's record and go to the "Asks & pipeline" tab.
@@ -15,7 +15,7 @@ Major Gifts has its own entry in the sidebar, under Raise between Fundraising an
 4. Click "Create proposal".
 
 ## Move a proposal along
-1. Open Fundraising, then Major gifts, then Proposals.
+1. Open Major Gifts, then Proposals.
 2. Click "Move" on the row, choose the new stage and click "Save the move".
 3. When you move it to Committed, Steward asks "How did it come in?". Choose "As a pledge (they promised it)" and Steward writes one pledge for the ask amount, or "As a gift already on file" to link a gift you have recorded.
 4. When you move it to Declined, choose a reason under "Why?". The reason stays on the record, even if you reopen it later.

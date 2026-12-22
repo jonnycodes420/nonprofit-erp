@@ -52,10 +52,11 @@ export const FR_SECTIONS = [
     // ASKS-1: Top 100, Portfolios, Pipeline and Plans moved to their own rail
     // entry, Major Gifts (lib/majorGiftsTab.js); their ids still resolve here
     // (FR_LEGACY) and App's navigateTo sends each to that page.
-    parts: [
-      { id: "majorgifts", label: "At a glance" },
-      { id: "proposals", label: "Proposals" },
-    ],
+    // FIX-79: At a glance and Proposals followed them. This section is shown
+    // only while Major Gifts is off the rail, and then it draws MajorGiftsPage
+    // itself: its parts are the org's Major Gifts tabs (navMoves.js frShown),
+    // never a list of its own. This one names where it opens.
+    parts: [{ id: "top100", label: "Top 100" }],
   },
   {
     id: "moneyin", label: "Money in",
@@ -86,7 +87,8 @@ export const FR_LEGACY = {
   deposits:        { section: "moneyin",    part: "deposits",        label: "Deposits" },
   acknowledgments: { section: "moneyin",    part: "acknowledgments", label: "Acknowledgments" },
   events:          { section: "campaigns",  part: "events",          label: "Events" },
-  majorgifts:      { section: "majorgifts", part: "majorgifts",      label: "Major gifts" },
+  majorgifts:      { section: "majorgifts", part: "top100",          label: "Major gifts" },   // FIX-79: the page, on its first tab (Pipeline with the Top 100 off)
+  glance:          { section: "majorgifts", part: "glance",          label: "At a glance" },   // FIX-79
   proposals:       { section: "majorgifts", part: "proposals",       label: "Proposals" },
   portfolios:      { section: "majorgifts", part: "portfolios",      label: "Portfolios" },
   plans:           { section: "majorgifts", part: "plans",           label: "Plans" },
