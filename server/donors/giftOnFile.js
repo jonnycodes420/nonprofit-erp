@@ -25,36 +25,38 @@ async function askOnFile(query, { orgId, donorId, cents, date }) {
 
 // FIX-75 item 2 (fleet: the same $100 check for F8 Duplicate Person on Dec 17 was typed onto three records, and saved
 // three times). The exact copy: this person, or a record of theirs under the same name, already holds a gift of the
-// same amount, day and method (not a refund). Asked by every hand door, whatever the form asked for, and the server
-// writes the copy only when she says it is a second gift (giftAsks.js). "Same gift? You recorded $100 by check on Dec 17."
+// same amount on the same day (not a refund). Asked by every hand door, whatever the form asked for, and the server
+// writes the copy only when she says it is a second gift (giftAsks.js).
+// FIX-81 item 1 (fleet: an exact copy saved with no question): how it was paid is no longer part of the match. The same
+// person, amount and day is the import's own rule (server/imports/knownGifts.js), and a check typed once as Check and once
+// with the box left alone was two gifts. "This looks like a gift you already have: $250 on Nov 18, by check. Is this a
+// second one?"
 const METHOD_WORDS = { check: "by check", cheque: "by check", cash: "in cash", card: "by card", credit_card: "by card", ach: "by bank transfer",
   bank_transfer: "by bank transfer", wire: "by wire", paypal: "through PayPal", venmo: "through Venmo", stock: "in stock", in_kind: "in kind", other: "" };
 const methodWords = m => { const k = String(m || "").trim().toLowerCase().replace(/[\s-]+/g, "_"); return k ? (k in METHOD_WORDS ? METHOD_WORDS[k] : `by ${String(m).trim().toLowerCase()}`) : ""; };
 const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-function copySentence(g, { userId = null, donorId = null } = {}) {
+function copySentence(g, { donorId = null } = {}) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(g.date || ""));
   const day = m ? `${MON3[+m[2] - 1]} ${+m[3]}` : String(g.date || "");
   const dollars = SAME.dollarsOf(g.cents);
-  const who = userId && g.created_by === userId ? "You" : g.created_by_name && !/^system:/.test(String(g.created_by || "")) ? g.created_by_name : "You";
   const how = methodWords(g.payment_method);
   const whose = donorId && g.donor_id !== donorId ? ` for ${g.donor_name}` : "";
-  return `Same gift? ${who} recorded ${dollars}${how ? ` ${how}` : ""}${whose} on ${day}.`;
+  return `This looks like a gift you already have: ${dollars}${whose} on ${day}${how ? `, ${how}` : ""}. Is this a second one?`;
 }
-async function askExactCopy(query, { orgId, donorId, cents, date, method = null, userId = null }) {
+async function askExactCopy(query, { orgId, donorId, cents, date }) {
   if (!donorId || !(cents > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return null;
   const [g] = await query(
-    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, ROUND(g.amount * 100)::int AS cents, g.payment_method, g.created_by, g.created_by_name, d.name AS donor_name
+    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, ROUND(g.amount * 100)::int AS cents, g.payment_method, d.name AS donor_name
        FROM donors p
        JOIN donors d ON d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND (d.id = p.id OR (TRIM(COALESCE(p.name, '')) <> '' AND LOWER(TRIM(d.name)) = LOWER(TRIM(p.name)) AND COALESCE(d.kind, 'person') <> 'anonymous'))
        JOIN gifts g ON g.org_id = p.org_id AND g.donor_id = d.id AND g.refund_of IS NULL AND ROUND(g.amount * 100) = ? AND LEFT(g.date, 10) = ?
-        AND LOWER(COALESCE(NULLIF(TRIM(g.payment_method), ''), '')) = LOWER(COALESCE(NULLIF(TRIM(?::text), ''), ''))
       WHERE p.org_id = ? AND p.id = ?
-      ORDER BY (g.donor_id = p.id) DESC, g.created_at DESC LIMIT 1`, [cents, date, method || "", orgId, donorId]);
+      ORDER BY (g.donor_id = p.id) DESC, g.created_at DESC LIMIT 1`, [cents, date, orgId, donorId]);
   if (!g) return null;
   return { error: "already_on_file", code: "already_on_file", same: "exact", giftId: g.id, donorId: g.donor_id,
-    sentence: copySentence(g, { userId, donorId }), answers: SECOND_GIFT_ANSWERS };
+    sentence: copySentence(g, { donorId }), answers: SECOND_GIFT_ANSWERS };
 }
-const SECOND_GIFT_ANSWERS = { yes: "It's a second gift", no: "Don't add it" };
+const SECOND_GIFT_ANSWERS = { yes: "Save as a second gift", no: "It's the same, don't save" };
 
 module.exports = { askOnFile, askExactCopy, copySentence, methodWords, SECOND_GIFT_ANSWERS };

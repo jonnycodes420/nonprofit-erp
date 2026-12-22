@@ -276,6 +276,22 @@ async function reset() {
     && (((l11.answer || {}).people) || []).every(p => p.donorId && p.name && /\. .+\./.test(p.reason || "")), l11);
   ok("§11 Atlas proposes and does nothing", (await n11()) === w11, null);
 
+  // ── §12 FIX-81 ITEM 4: "OUR LARGEST DONOR" IS A PERSON TO DRAFT TO ─────────
+  // Main: every one of these was "I can't read that one", and naming the same person drafted at once.
+  console.log("\n§12 a thank-you to the largest donor");
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_a5_top',$1,'Leopold Varnish','leopold@example.org','active','["donor"]'::jsonb,${sys})`, [ORG]);
+  for (const [k, amt, ago] of [["a", 48000, 300], ["b", 750, 4]])
+    await api("POST", "/donors/d_a5_top/gifts", tok, { amount: amt, date: plus(-ago), type: "one-time", payment_method: "check", confirmFarOutside: true, idempotencyKey: `a5top_${k}` });
+  const word12 = plus(-4), mon12 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+word12.slice(5, 7) - 1];
+  for (const text of ["Draft a thank-you to our largest donor", "Write a thank you note to our biggest donor", "Thank our top donor"]) {
+    const r12 = (await api("POST", "/atlas", tok, { text })).body.request || {}, said12 = JSON.stringify(r12);
+    ok(`§12 "${text}" says who by lifetime giving, and drafts to them about the gift still to thank ($750)`,
+      (r12.lines || []).some(l => l.line === "Your largest donor by lifetime giving is Leopold Varnish: $48,750.")
+      && (r12.lines || []).some(l => l.kind === "proposal" && l.state === "waiting" && l.donorId === "d_a5_top") && said12.includes("$750") && new RegExp(`${mon12}[a-z]* ${+word12.slice(8, 10)}`).test(said12), said12.slice(0, 1500));
+  }
+  const TD = require("../server/atlas/topDonorDraft");
+  ok("§12 a question about them, or a call to them, is not a draft", ["Who is our largest donor?", "Did we thank our largest donor?", "Call our largest donor tomorrow", "Thank our largest donors"].every(t => TD.read(t) === null) && TD.read("Thank our largest donor this year").period.kind === "fiscal", null);
+
   ok("§8 nothing was sent to anyone", MAIL.length === 0, MAIL.map(m => m.to));
   mock.close(); sink.close();
   await reset();

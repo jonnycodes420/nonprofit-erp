@@ -20,7 +20,7 @@
 //                    drafts ready (Home's Thank-yous, thankBacklog.js), a match to ask about (one of the five whose
 //                    employer matches, matchingGifts.js), volunteers who have never given (the Volunteers list).
 //   the button       "Open today in Steward", then one quiet line: last week's calls, gifts and dollars, and how many
-//                    older items are waiting (her Thread steps and her due or overdue tasks, Tasks' own rule).
+//                    older items are waiting (her tasks due or overdue, the number Tasks shows).
 //
 // Every sentence is a template sentence: no model writes any of it, so AI off changes nothing. Every link is a page
 // (a GET that changes nothing): a profile, Home, Home's Thank-yous tab, Volunteers, Settings, and the staff
@@ -211,16 +211,12 @@ async function lastWeek(query, org, u, today) {
   return { from, to, calls: c.calls, gifts: g.gifts || 0, cents: g.cents || 0 };
 }
 
-// What is still open for her beyond today's email: her Thread steps and her tasks due or overdue (Tasks' rule).
-async function olderWaiting(org, u, today) {
-  const c = S();
-  const isAdmin = u.role === "admin";
-  const [tq, tasks] = await Promise.all([
-    c.composeThreadNudgeQueue(org.id, today, { userId: u.id, isAdmin, keepTimed: true }).catch(() => ({ total: 0 })),
-    require("../../shared/numbers/taskDue").dueFor(c.query, org.id, { userId: u.id, isAdmin, today }).catch(() => ({ count: 0 })),
-  ]);
-  const parts = { thread: Number(tq.total) || 0, tasks: Number(tasks.count) || 0 };
-  return { total: parts.thread + parts.tasks, ...parts };
+// What is still open for her beyond today's email: her tasks due or overdue, the number Tasks shows, read from Tasks' own
+// count as her. FIX-81 item 5 (fleet: "130 waiting on you" while Tasks showed 120): her Thread steps were added to it, and
+// a due step is already a task (FIX-31), so one thank-you counted twice.
+async function tasksWaiting(u) {
+  const c = await readAs(u.id, "/tasks/counts?scope=mine").catch(() => null);
+  return c ? (Number(c.today) || 0) + (Number(c.overdue) || 0) : 0;
 }
 
 // Everything one person's email carries today.
@@ -240,11 +236,11 @@ async function composeToday(org, u, today) {
     noticed(query, org, u, today, cards),
     quickWins(query, org, u, open, cards),
     lastWeek(query, org, u, today),
-    olderWaiting(org, u, today),
+    tasksWaiting(u),
   ]);
   const ye = require("../reports/homeCards").yearEndSpan(today);
   const stakeCents = require("../../shared/numbers/atStake").stakeTotal(open);
-  return { b, today, photo, five: open, day, notice, wins, week, older: older.total, olderParts: { thread: older.thread, tasks: older.tasks }, stakeCents, preparing: !!five.preparing,
+  return { b, today, photo, five: open, day, notice, wins, week, older, stakeCents, preparing: !!five.preparing,
     december: today.slice(5, 7) === "12", daysLeft: ye.daysLeft,
     empty: open.length === 0 && day.length === 0 && wins.length === 0 };
 }
@@ -260,6 +256,8 @@ function todayLine(p) {
   const rides = p.stakeCents > 0 ? `${money(p.stakeCents)} rides on today${year}.` : (year ? `${year.slice(2).replace(/^./, s => s.toUpperCase())}.` : "");
   return [list ? `${list}.` : "", rides].filter(Boolean).join(" ");
 }
+
+const waitingLine = n => (n > 0 ? ` ${plural(n, "task is", "tasks are")} due or overdue in Tasks, whenever you have a minute.` : "");
 
 function subjectFor(p, org) {
   const n = p.five.length;
@@ -321,7 +319,7 @@ function renderHtml(org, u, p, { emailOn = true } = {}) {
   const button = pad(`<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr><td bgcolor="${EMERALD}" style="background:${EMERALD};border-radius:999px;padding:15px 36px;">
       <a href="${base}/dashboard" data-email-button style="font-family:${SANS};font-size:16px;color:${WHITE};text-decoration:none;">Open today in Steward</a></td></tr></table>`, "padding-top:32px;padding-bottom:36px;text-align:center;");
 
-  const quiet = `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${p.older > 0 ? ` ${plural(p.older, "older item is", "older items are")} waiting whenever you have a minute.` : ""}`;
+  const quiet = `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${waitingLine(p.older)}`;
   const settings = `${base}/app/settings?section=myemail`;
   const foot = emailOn
     ? `You get this because the morning email is on. <a href="${settings}" style="color:${SOFT};text-decoration:underline;">Morning email settings</a> · <a href="${esc(S().staffUnsubscribeUrl(u, org.id))}" style="color:${SOFT};text-decoration:underline;">Unsubscribe</a>`
@@ -353,7 +351,7 @@ function renderText(org, u, p, { emailOn = true } = {}) {
   }
   if (p.wins.length) { L.push("", "WORTH DOING TODAY"); for (const w of p.wins) L.push(`- ${w.lead} ${w.rest}`, `  ${w.url}`); }
   L.push("", `Open today in Steward: ${base}/dashboard`, "",
-    `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${p.older > 0 ? ` ${plural(p.older, "older item is", "older items are")} waiting whenever you have a minute.` : ""}`,
+    `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${waitingLine(p.older)}`,
     emailOn ? `You get this because the morning email is on.\nMorning email settings: ${base}/app/settings?section=myemail\nUnsubscribe: ${S().staffUnsubscribeUrl(u, org.id)}` : "This is a preview. Your morning email is off in Settings, so nothing goes out.");
   return L.join("\n");
 }

@@ -589,7 +589,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
     const onWords = w => { me.words = w; if (shown.find(x => !x.done) === me) PG.words(req, w); };
     drafts.set(st, (async () => {
       const AM = require("./atlasMore");   // FLOWS-10 item 5: the facts Call script reads, About note first
-      const [gift, [ab], G, fx] = await Promise.all([require("../server/atlas/draftGift").giftNamed({ query, orgId, donorId: st.donorId, words: st.words, amountFromWords: AT_.amountFromWords }), query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]);
+      const [gift, [ab], G, fx] = await Promise.all([require("../server/atlas/draftGift").giftNamed({ query, orgId, donorId: st.donorId, words: st.words, amountFromWords: AT_.amountFromWords }).then(g => g || st.gift || null), query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]);
       return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: [gift && gift.line, ...(fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [])].filter(Boolean), gift, fact: gift ? gift.fact : AM.oneFact(fx), firstName: first(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: st.words, month: when ? AT_.monthWord(when.date) : "",
         thanks: /\bthank/i.test(st.words), meet: /\bmeet|meeting|lunch|coffee|visit|sit down\b/i.test(st.words), onWords, ctx: req.atlasCtx || (req.atlasCtx = {}) });
     })().finally(() => { me.done = true; showNext(); }));
@@ -988,6 +988,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-14: the hard lines, a question about the screen, and a fix, read in code before anything else.
   const ic = await IC.read(req, text, req.body, { query, run, actor, today, org: (await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]))[0] || {} });
   if (ic && ic.text) text = ic.text;
+  const top = await require("../server/atlas/topDonorDraft").resolve(text, { get: path => asHer(req, "GET", path), query, orgId }); if (top && top.text) text = top.text;   // FIX-81 item 4: "our largest donor" is a person to draft to
   const asked = text;   // AGENT-6: her own words, before a follow-up is rewritten for the readers below
   // ATLAS-15 item 5: "and in October?" is the question before it with the period changed, read the same way.
   const fp = await require("../server/atlas/followPeriod").rewrite(text, prior, { query, orgId });
@@ -1017,7 +1018,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // names nothing Steward keeps (server/atlas/noSource.js) skip the model's read and the lookup loop.
   // ATLAS-8: "list them" after an answer, LYBUNT, Home's figures: rows a screen already holds.
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
-  const other = erasedLine || pageNo || t100Off || inCtx || group ? null : await require("../server/atlas/groundTruth").readAll(asked, { query, orgId, orgName: (org || {}).name }) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
+  const other = erasedLine || pageNo || t100Off || inCtx || group ? null : (top && (top.step || (!top.text && { kind: "cant_know", line: top.line, words: text }))) || await require("../server/atlas/groundTruth").readAll(asked, { query, orgId, orgName: (org || {}).name }) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
   const looked = erasedLine || pageNo || t100Off || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);
@@ -1049,8 +1050,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const t1 = Date.now();
   PG.lap(req, "read");
   const { steps, questions } = await resolveAll(orgId, read.steps, { today, onPage, talkedAbout, all, req });
-  PG.lap(req, "resolve");
-  const id = newId("vm");
+  PG.lap(req, "resolve"); const id = newId("vm");
   const source = req.body.source === "speech" ? "atlas_speech" : "atlas";
   const spoke = questions.length ? (questions.length === 1 ? "One question first, then I'll do all of it." : `${questions.length} questions first, then I'll do all of it.`) : null;
   await run(`INSERT INTO voice_memos (id,org_id,text,source,status,ai,donor_ids,read,cards,run_ids,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,'[]','[]',?,?)`,
@@ -1060,7 +1060,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (questions.length) return res.json({ request: await requestOut(orgId, id) });
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
   if (looked && looked.notice) await logAction(req, { requestId: id, kind: "cant", state: "refused", line: looked.notice });   // AGENT-6 item 6
-  await execute(req, m, steps, { today, ai: read.ai, prior });
+  if (top && top.text) await logAction(req, { requestId: id, kind: "answer", state: "done", line: top.line }); await execute(req, m, steps, { today, ai: read.ai, prior });
   if (looked && looked.usage) await AG.keepUsage(query, orgId, id, looked.usage);
   PG.lap(req, "run");
   await finishRequest(orgId, id, steps, { readMs: t1 - t0, totalMs: Date.now() - t0, laps: req.atlasLaps || [] });

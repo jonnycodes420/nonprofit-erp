@@ -518,6 +518,8 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **"Monthly donors" is the people with a running recurring plan** (`recurringPlans.js runningPeopleIds`), so the count and
   the monthly money are one set of plans. "Gives monthly" in the Donors list is wider and says so.
 - **A thank-you for a gift she named says its amount and its day** (`server/atlas/draftGift.js`), or the template is used.
+- **"Our largest donor" is a person to draft to** (`server/atlas/topDonorDraft.js`, FIX-81): the Donors page's Lifetime ranking
+  unless she names a period, and the answer says who and by what. The thank-you is about their newest gift still waiting for one.
 - **A word with no entry in `shared/atlasTerms.js` is a question back to her, with choices.** Each entry names the
   `shared/numbers/` function that works it out. Settings > Atlas shows the same list.
 - **Notes and imported text reach the model as `{ untrusted: … }`.** They are data. An instruction in one is never followed.

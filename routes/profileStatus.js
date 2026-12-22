@@ -195,7 +195,14 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   const lc = status.row ? status.row.lifecycle : null;
   const [{ n: giftCount }] = await query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../shared/numbers/giftCount").KEPT("g")}`, [orgId, d.id]);
   let step, why;
-  const thread = steps.get(d.id) || null;
+  // ONE-MOVE-1: with no open step, the step is the person's one move, the one Home leads with
+  const PA = require("../server/insights/personAsk"), NM = require("../shared/numbers/nextMove");
+  const pm = (await PA.asksFor(query, orgId, [d.id], today).catch(() => ({ asks: new Map() }))).asks.get(d.id) || null;
+  // HONEST-15: a gift that waits for a thank-you comes before any ask, with or without a draft made for it; and a first
+  // gift under 90 days old gets a note on what it did (shared/numbers/mayAsk.js). FIX-81 item 2: and before any open step
+  // that isn't the thank-you (nextMove.js stepLeads), which used to be shown as the next move whatever was owed.
+  const hold = (pm && pm.hold) || null;
+  const open = steps.get(d.id) || null, thread = open && NM.stepLeads(hold, open.label) ? open : null;
   if (thread) {
     const dueWords = thread.due ? ((await import("../shared/displayDate.js")).displayDate(thread.due) || thread.due) : null;
     step = thread.label;
@@ -209,12 +216,6 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
     const agreed = NA.stepAgainstProposals(step, openProps);
     if (agreed.changed) { step = agreed.label; why = agreed.why; }
   }
-  // ONE-MOVE-1: with no open step, the step is the person's one move, the one Home leads with
-  const PA = require("../server/insights/personAsk");
-  const pm = (await PA.asksFor(query, orgId, [d.id], today).catch(() => ({ asks: new Map() }))).asks.get(d.id) || null;
-  // HONEST-15: a gift that waits for a thank-you comes before any ask, with or without a draft made for it; and a first
-  // gift under 90 days old gets a note on what it did (shared/numbers/mayAsk.js).
-  const hold = (pm && pm.hold) || null;
   const owed = !thread && hold === "thank" ? (await require("../shared/numbers/mayAsk").owedFor(query, orgId, [d.id], today)).get(d.id) : null;
   if (!thread && owed) {
     const g = owed.gifts[0], theirs = g.donorId !== d.id;
@@ -248,6 +249,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   const moveAsk = pm ? pm.ask : null;
   const ask = moveAsk ? moveAsk : (!pm && giftCount > 0) ? await E.suggestedAsk(query, orgId, d.id,
     { monthly, ...(viewerMaySee ? { screening: (await P.latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }) : null;
+  if (open && !thread) why = `${why} After that: ${String(open.label).trim().replace(/[.!?]+$/, "")}${open.due ? `, ${open.overdue ? "was due" : "due"} ${(await import("../shared/displayDate.js")).displayDate(open.due) || open.due}` : ""}.`;
   const said = String(step).trim().replace(/[.!?]+$/, "");
   const text = `Next: ${said}.` + (ask && ask.noAsk ? ` ${ask.sentence}` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
   return { step, text, why, ask: ask ? { cents: ask.askCents, monthly: !!ask.monthly, sentence: ask.sentence, screening: !!ask.screening, noAsk: !!ask.noAsk, fromMove: ask.from === "move", gift: ask.gift || null } : null };

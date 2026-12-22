@@ -14,8 +14,8 @@ export async function askFarOutside(askConfirm, e) {
 export const isOnFile = e => !!e && (e.code === "already_on_file" || (e.body && e.body.code === "already_on_file"));
 export async function askOnFile(askConfirm, e) {
   const q = (e && e.body) || e || {};
-  // FIX-75 item 2: the exact copy (same amount, day and method): "Same gift? You recorded $100 by check on Dec 17."
-  if (q.same === "exact") return (await askConfirm({ title: "Same gift?", body: q.sentence, yes: (q.answers && q.answers.yes) || "It's a second gift", no: (q.answers && q.answers.no) || "Don't add it" })) === true;
+  // FIX-81 item 1: the same person, amount and day. The server's sentence and its two answers.
+  if (q.same === "exact") return (await askConfirm({ title: "Same gift?", body: q.sentence, yes: (q.answers && q.answers.yes) || "Save as a second gift", no: (q.answers && q.answers.no) || "It's the same, don't save" })) === true;
   // CONNECT-5 item 5, FIX-73: "Open that gift" leaves the form and shows it.
   if (q.giftId && q.donorId) {
     const said = await askConfirm({ title: "Is this the same gift?", body: q.sentence, yes: "Save anyway", no: "Cancel", alt: "Open that gift" });

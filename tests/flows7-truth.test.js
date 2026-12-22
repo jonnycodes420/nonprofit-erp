@@ -120,16 +120,20 @@ const person = (id, name, extra = {}) => {
     const mine = (await api("GET", "/tasks/counts?scope=mine", tok)).body || {};
     const dana = (await api("GET", `/tasks/counts?staff=${U.dana}`, tok)).body || {};
     await q(`UPDATE users SET brief_sections = NULL WHERE org_id = $1`, [ORG]).catch(() => {});
+    const stepDue = await api("POST", "/donors/d_f7_giver/conversations", tok, { touchKind: "call", outcome: "reached", line: "Talked about the push", date: civilPlusDays(-1), nextStep: { type: "follow_up", due: today } });
+    const mine2 = (await api("GET", "/tasks/counts?scope=mine", tok)).body || {};
+    ok("§5 a next step due today is one of Tasks' own", stepDue.status === 201 && mine2.today === mine.today + 1, JSON.stringify([stepDue.status, stepDue.body && stepDue.body.error, mine, mine2]));
     const mail = (await api("GET", "/me/morning-email", tok)).body || {};
     const html = String(mail.html || "");
     const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    const said = Number((/(\d+) older items? (?:is|are) waiting/.exec(text) || [])[1] || 0);
+    const said = Number((/(\d+) tasks? (?:is|are) due or overdue in Tasks/.exec(text) || [])[1] || 0);
     ok("§5 Tasks says 3 due or overdue for the admin (2 overdue, 1 today), and Dana 4 open, 3 overdue (the key)",
       mine.overdue === 2 && mine.today === 1 && dana.overdue === 3 && dana.open === 4, JSON.stringify({ mine, dana }));
-    // THREAD-4: the email lists no tasks; its quiet line counts them with Tasks' own rule, plus her Thread steps.
+    // THREAD-4: the email lists no tasks; its quiet line counts them. FIX-81 item 5: the number Tasks shows, and nothing added
+    // (main: a Thread step due today was added on top of its own task, so one step counted twice).
     ok("§5 the morning email counts the tasks Tasks counts, and none it doesn't",
-      mail.older && mail.older.tasks === mine.overdue + mine.today && said === mail.older.total && mail.older.total === mail.older.tasks + mail.older.thread,
-      JSON.stringify({ older: mail.older, said, subject: mail.subject }));
+      mail.older && mail.older.total === mine2.overdue + mine2.today && mine2.today === mine.today + 1 && said === mail.older.total,
+      JSON.stringify({ older: mail.older, said, mine2, subject: mail.subject }));
     ok("§5 and keeps no team row that could disagree with Tasks", !/Dana Field<span[^>]*> · \d+ open/.test(html), null);
   }
 

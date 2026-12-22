@@ -35,6 +35,7 @@ const BANDS = [
   { score: 2, fromCents: 50000 },
   { score: 1, fromCents: 0 },
 ];
+const BAND_WORDS = { 5: "could give $25,000 or more a year", 4: "could give $10,000 to $25,000 a year", 3: "could give $2,500 to $10,000 a year", 2: "could give $500 to $2,500 a year", 1: "could give under $500 a year" };
 const SENTENCE = "Wealth Score: a 1 to 5 rank somebody on your team set by hand (5 = could give $25,000 or more a year, 4 = $10,000 to $25,000, 3 = $2,500 to $10,000, 2 = $500 to $2,500, 1 = under $500). Blank means nobody has set one. Steward's suggestions are never counted.";
 
 // A value from a form, a file or a query string, as a score or null.
@@ -84,7 +85,9 @@ function suggest(facts) {
   // The highest band wins; on a tie, their own giving speaks before a vendor's.
   const best = cands.reduce((a, b) => (bandFor(b.cents) > bandFor(a.cents) ? b : a));
   const score = bandFor(best.cents);
-  return { score, cents: best.cents, basis: best.basis, sentence: `Steward suggests ${score}: ${best.words}.` };
+  // FIX-81 item 3 (fleet: "a $5 capacity for someone who has given $2.5 million"): "Steward suggests 5: gave $2,500,207" was
+  // read as five dollars. The score says it is a score, out of what, and the dollars it stands for.
+  return { score, cents: best.cents, basis: best.basis, sentence: `Steward suggests a score of ${score} out of ${MAX} (${BAND_WORDS[score]}): ${best.words}.` };
 }
 
-module.exports = { MIN, MAX, LABEL, BANDS, SENTENCE, parseScore, isScore, bandFor, suggest, dollars };
+module.exports = { MIN, MAX, LABEL, BANDS, BAND_WORDS, SENTENCE, parseScore, isScore, bandFor, suggest, dollars };

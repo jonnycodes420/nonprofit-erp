@@ -6,7 +6,7 @@
 // `asked` says whether the question came up.
 "use strict";
 
-// FIX-75: the same amount, day and method already on file is asked too ("Same gift?"); a fixture that posts it means a
+// FIX-75: the same amount on the same day already on file is asked too ("Same gift?"); a fixture that posts it means a
 // second gift, and says so (secondGift), as a person answers "It's a second gift".
 async function typedGift(api, tok, donorId, body) {
   let r = await api("POST", `/donors/${donorId}/gifts`, tok, body);

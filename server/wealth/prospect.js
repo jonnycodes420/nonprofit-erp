@@ -59,7 +59,15 @@ async function latestScreening(orgId, donorIds, q = query) {
   const rows = await q(`SELECT DISTINCT ON (donor_id) * FROM screening_results WHERE org_id = ?
       ${donorIds ? "AND donor_id = ANY(?)" : ""} ORDER BY donor_id, screened_on DESC, created_at DESC`,
     donorIds ? [orgId, donorIds] : [orgId]);
-  return new Map(rows.map(r => [r.donor_id, shapeScreening(r)]));
+  const largest = await require("../donors/peopleByIds").largestGifts(q, orgId, rows.filter(r => r.capacity_low_cents != null || r.capacity_high_cents != null).map(r => r.donor_id));
+  return new Map(rows.map(r => [r.donor_id, fitCapacity(shapeScreening(r), largest.get(r.donor_id) || 0)]));
+}
+// FIX-81 item 3: a capacity below a gift they have already made is not their capacity. Each end of the vendor's range that
+// is below their largest gift (net of refunds) is left out wherever a screening is read, and `belowGift` says so.
+function fitCapacity(s, largestCents) {
+  const low = c => c != null && c < largestCents;
+  if (!low(s.capacityLowCents) && !low(s.capacityHighCents)) return s;
+  return { ...s, belowGift: true, capacityLowCents: low(s.capacityLowCents) ? null : s.capacityLowCents, capacityHighCents: low(s.capacityHighCents) ? null : s.capacityHighCents };
 }
 
 // ── THE FACTS, for one person or the whole org at once ─────────────────────
@@ -337,6 +345,6 @@ function shapeFiling(r) {
     sourceUrl: BMF_PAGE, source: sourceLine(r.source_date), fetchedAt: r.fetched_at };
 }
 
-module.exports = { canSee, requireMajorGifts, today, loadFacts, roomToGive, erasedIds, latestScreening, shapeScreening,
+module.exports = { canSee, requireMajorGifts, today, loadFacts, roomToGive, erasedIds, latestScreening, shapeScreening, fitCapacity,
   FILE_FIELDS, fileRows, fileCsv, filePreview, RESULT_FIELDS, proposeMapping, parseCsv, readRow, matchRows, parseRange, parseMoney,
   lookupFiling, bmfStatus, shapeFiling, sourceLine, cleanEin, BMF_PAGE, BMF_NAME, NOT_LOADED, rtg };

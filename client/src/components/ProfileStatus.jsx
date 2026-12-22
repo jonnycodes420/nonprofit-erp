@@ -286,7 +286,7 @@ export function ProfileGlance({ status, onOpenDonor, birthday }) {
           </button>
           {why && (
             <div data-testid="dp-next-why-text" style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>
-              {status.next.why}{status.next.ask ? ` ${status.next.ask.sentence}` : ""}
+              {status.next.why}{status.next.ask && !status.next.ask.noAsk ? ` ${status.next.ask.sentence}` : ""}
             </div>
           )}
         </div>
@@ -328,7 +328,7 @@ export function NextLine({ status }) {
       </button>
       {why && (
         <div data-testid="dp-next-why-text" style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>
-          {status.next.why}{status.next.ask ? ` ${status.next.ask.sentence}` : ""}
+          {status.next.why}{status.next.ask && !status.next.ask.noAsk ? ` ${status.next.ask.sentence}` : ""}
         </div>
       )}
     </div>
