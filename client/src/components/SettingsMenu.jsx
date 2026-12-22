@@ -8,8 +8,6 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 import { useSigner, waitingWords } from "../lib/signer";
 import { useMyOrgs } from "../lib/myOrgs";
-import { useMorningEmail } from "../lib/morningEmail";
-import { hourLabel } from "../../../shared/morningEmailState.js";
 import { roleWord } from "../../../shared/viewOnly.js";
 import { saveLook, useLook } from "../theme/theme";
 import { errorMessage } from "../lib/domainError";
@@ -19,12 +17,12 @@ const LOOKS = [["light", "Light"], ["dark", "Dark"], ["match", "Match computer"]
 const line = { borderTop: "1px solid " + T.bg3, margin: "6px 14px" };
 const tellBar = what => window.dispatchEvent(new CustomEvent("steward:topbar", { detail: what }));   // TopBar holds Help, What's new and the switcher
 
-export default function SettingsMenu({ anchor, auth, logout, billing, customize, onNavigate, onClose }) {
+export default function SettingsMenu({ anchor, auth, logout, billing, customize, useMailValue, onNavigate, onClose }) {
   const box = useRef(null);
   const user = auth?.user || {}, isAdmin = user.role === "admin", viewer = user.role === "viewer";
   const signer = useSigner(isAdmin);   // only an admin can choose who signs, so only an admin is asked to
   const orgs = useMyOrgs(!user.support);
-  const mail = useMorningEmail(), look = useLook();
+  const mail = useMailValue(), look = useLook();
   const [team, setTeam] = useState(null);
   const [fresh, setFresh] = useState(false);
   const [bad, setBad] = useState("");
@@ -86,7 +84,7 @@ export default function SettingsMenu({ anchor, auth, logout, billing, customize,
       <span style={{ fontSize: 13, color: T.ink3 }}>{waitingWords(signer)} <span style={{ color: T.greenText, fontWeight: 700 }}>Choose →</span></span></button>}
     {row("settings-menu-all", Gear, "All settings", "", open())}
     {row("settings-menu-profile", UserRound, "My profile", "", open("preferences", "profile"))}
-    {row("settings-menu-email", Mail, MORNING_ROW, mail ? (mail.on ? "On · " + hourLabel(mail.hour).replace(":00", "") : "Off") : "", open("preferences", "myemail"))}
+    {row("settings-menu-email", Mail, MORNING_ROW, mail, open("preferences", "myemail"))}
     <div style={{ padding: "8px 20px 10px" }}>
       <div id="settings-menu-look" style={{ fontSize: 12.5, color: T.ink3, marginBottom: 6 }}>Appearance</div>
       <div role="group" aria-labelledby="settings-menu-look" style={{ display: "flex", background: T.bg, borderRadius: 9, padding: 3 }}>

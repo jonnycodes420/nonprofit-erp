@@ -12,7 +12,7 @@ import { errorMessage } from "../lib/domainError";
 import { MorningEmailPreview } from "./MorningEmailPreview";   // TIDY-1
 // FLOWS-18: the one rule every morning-email sentence reads (shared/morningEmailState.js).
 import { staffMailOn } from "../../../shared/morningEmailState.js";
-import { forgetMorningEmail, useMorningEmail } from "../lib/morningEmail";
+import { forgetMorningEmail } from "../lib/morningEmail";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginBottom: 20 };
 const rowStyle = { display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.hair };
@@ -39,11 +39,7 @@ const OTHERS = [
   { key: "connectionAlerts", label: "A connection stops working", hint: "When a giving page or bank feed breaks or goes quiet. Sent to the first admin. A task is opened either way.", adminOnly: true },
 ];
 
-// SETTINGS-1: what the search says beside the morning email. "" until /me answers.
-export function useMorningEmailValue() {
-  const m = useMorningEmail();
-  return m ? (m.on ? "On, " + hourLabel(m.hour) : "Off") : "";
-}
+export { useMorningEmailValue } from "../lib/morningEmail";   // SETTINGS-1: Settings' search says it
 
 export function MyEmailPanel({ isAdmin }) {
   const [p, setP] = useState(null);

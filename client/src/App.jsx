@@ -77,7 +77,7 @@ const Donors = named(() => import("./components/Donors"), "Donors");
 // SWEEP-6 (PERF-1): windows the shell opens on a click, not on Home's first look.
 const TellSteward = lazy(() => retryImport(() => import("./components/TellSteward")));
 const PlanPicker = lazy(() => retryImport(() => import("./components/PlanPicker")));
-const SettingsMenu = lazy(() => retryImport(() => import("./components/SettingsMenu")));   // SETTINGS-1: only when opened
+const SettingsMenu = lazy(() => retryImport(() => Promise.all([import("./components/SettingsMenu"), import("./lib/morningEmail")])).then(([m, e]) => ({ default: p => <m.default {...p} useMailValue={e.useMorningEmailValue}/> })));   // SETTINGS-1: only when opened; the shell hands Outreach's value to Core's menu
 const CustomizeNav = named(() => import("./components/CustomizeNav"), "CustomizeNav");
 const Grants = named(() => import("./components/Grants"), "Grants");
 const CommsHome = lazy(() => retryImport(() => import("./components/communications/CommsHome")));

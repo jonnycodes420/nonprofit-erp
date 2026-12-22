@@ -790,7 +790,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `client/src/components/RecentChanges.jsx` | Outreach |
 | `client/src/components/Reports.jsx` | Money, Outreach, Programs, Imports, Atlas |
 | `client/src/components/Settings.jsx` | Money, Outreach, Programs, Imports, Atlas |
-| `client/src/components/SettingsMenu.jsx` | Outreach |
 | `client/src/components/StoredReports.jsx` | Imports |
 | `client/src/components/TopBar.jsx` | Atlas |
 | `client/src/components/donorShared.jsx` | Imports |

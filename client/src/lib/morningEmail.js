@@ -4,7 +4,7 @@
 // screen writes about the morning email comes from shared/morningEmailState.js through this.
 import { useEffect, useState } from "react";
 import { apiFetch, getToken } from "../api";
-import { morningEmailState } from "../../../shared/morningEmailState.js";
+import { hourLabel, morningEmailState } from "../../../shared/morningEmailState.js";
 
 let pending = null, pendingFor = null;
 const listeners = new Set();
@@ -33,4 +33,10 @@ export function useMorningEmail() {
     return () => { live = false; listeners.delete(on); };
   }, []);
   return st;
+}
+
+// SETTINGS-1: what Settings' menu and its search say beside the morning email. "" until /me answers.
+export function useMorningEmailValue() {
+  const m = useMorningEmail();
+  return m ? (m.on ? "On · " + hourLabel(m.hour).replace(":00", "") : "Off") : "";
 }
