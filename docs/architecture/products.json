@@ -2679,6 +2679,7 @@
       "lib/fresh4Walk.js",
       "lib/fresh5Walk.js",
       "lib/fresh6Walk.js",
+      "lib/freshPhotoLeg.js",
       "lib/glued.js",
       "lib/hasGiven.js",
       "lib/home3Greeting.js",
