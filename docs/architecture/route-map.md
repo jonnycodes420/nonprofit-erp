@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1991 routes · 316 screens · 0 Two sources rows
+1992 routes · 317 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1626,8 +1626,8 @@ None.
 | `POST /me/mfa/enable` | `server/org/me.js` | `server/auth/portfolio.js` flagFor()<br>`server/auth/totp.js` verify()<br>`server/auth/twoFactor.js` isDemoOrg(), issueSession(), makeRecoveryCodes(), useEmailCode()<br>`server/org/booksSwitch.js` orgOf() |
 | `POST /me/mfa/recovery-codes` | `server/org/me.js` | `server/auth/twoFactor.js` makeRecoveryCodes() |
 | `POST /me/mfa/setup` | `server/org/me.js` | `server/auth/totp.js` newSecret(), otpauthUrl()<br>`server/auth/twoFactor.js` isDemoOrg(), sendEmailCode()<br>`server/org/booksSwitch.js` orgOf() |
-| `GET /me/morning-email` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>`server/shared/staffType.js` withFaces()<br>→ `shared/numbers/taskDue.js` |
-| `POST /me/morning-email/test` | `server/org/morningEmail.js` | `server/mail/morningBrief.js` itemCount()<br>→ `shared/numbers/taskDue.js` |
+| `GET /me/morning-email` | `server/org/morningEmail.js` | `server/mail/morningToday.js` itemCount()<br>`server/shared/staffType.js` withFaces()<br>→ `shared/numbers/atStake.js`, `shared/numbers/contacted.js`, `shared/numbers/givingBetween.js`, `shared/numbers/isOrganization.js`, `shared/numbers/lastGift.js`, `shared/numbers/retained.js`, `shared/numbers/taskDue.js`, `shared/numbers/wholeDollars.js` |
+| `POST /me/morning-email/test` | `server/org/morningEmail.js` | `server/mail/morningToday.js` itemCount(), send()<br>→ `shared/numbers/atStake.js`, `shared/numbers/contacted.js`, `shared/numbers/givingBetween.js`, `shared/numbers/isOrganization.js`, `shared/numbers/lastGift.js`, `shared/numbers/retained.js`, `shared/numbers/taskDue.js`, `shared/numbers/wholeDollars.js` |
 | `DELETE /me/nav-layout` | `server/org/me.js` | the handler itself |
 | `GET /me/nav-layout` | `server/org/me.js` | `server/org/menu.js` orgMenu() |
 | `PUT /me/nav-layout` | `server/org/me.js` | the handler itself |
@@ -1663,12 +1663,13 @@ None.
 | `GET /org/export/full` | `server/org/data.js` | `server/figures/engine.js` orgTz()<br>`shared/numbers/orgTime.js` orgToday()<br>`shared/numbers/pickable.js` NOT_ERASED()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `PUT /org/grant-lead-days` | `server/org/routes.js` | `server/figures/engine.js` grantMsMod()<br>→ `server/figures/registry.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/orgTime.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/hero` | `server/org/brandUses.js` | the handler itself |
-| `POST /org/home-photo` | `server/org/brandUses.js` | `server/shared/landscapes.js` byId() |
+| `POST /org/home-photo` | `server/org/brandUses.js` | `server/shared/landscapes.js` byId(), pickFor() |
 | `GET /org/import-health` | `server/org/routes.js` | the handler itself |
 | `POST /org/import-health/confirm-gift` | `server/org/routes.js` | the handler itself |
 | `GET /org/invites` | `server/org/invites.js` | `server/org/inviteMail.js` sendStateByInvite() |
 | `DELETE /org/invites/:id` | `server/org/invites.js` | the handler itself |
 | `POST /org/invites/:id/resend` | `server/org/invites.js` | `server/org/inviteMail.js` sendInvite() |
+| `GET /org/landscapes` | `server/org/brandUses.js` | `server/shared/landscapes.js` |
 | `POST /org/load-sample-data` | `server/org/data.js` | `server/figures/engine.js` orgTz()<br>`server/onboard/sampleData.js` tagSampleRows()<br>`shared/numbers/donorTotals.js` recomputeStoredTotals()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/membership-settings` | `server/org/routes.js` | the handler itself |
 | `PUT /org/membership-settings` | `server/org/routes.js` | the handler itself |
@@ -2512,6 +2513,7 @@ None.
 | `client/src/components/home/HandledMoves.jsx` | `GET /home/moves/handled` |
 | `client/src/components/home/HomeHero.jsx` | `POST /org/home-photo` |
 | `client/src/components/home/homeLower.jsx` | `GET /org/vocabulary`, `PUT /org/vocabulary` |
+| `client/src/components/home/PhotoStep.jsx` | `GET /org/landscapes`, `POST /org/home-photo` |
 | `client/src/components/home/PortfolioCard.jsx` | `GET /home/portfolio` |
 | `client/src/components/home/threadRows.jsx` | `POST /threads/:id/done` |
 | `client/src/components/home/threadSection.jsx` | `POST /data-health/notice/:id/dismiss` |
