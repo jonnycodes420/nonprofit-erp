@@ -4,6 +4,7 @@
 //                      the org chose with Change photo (orgs.home_photo), a landscape for a Kind=Demo org
 //                      (server/shared/landscapes.js), the org's own (Brand and photos, the newest wide one), else
 //                      the real photo Steward picks for its kind of work. Never a flat color.
+//   GET  /org/landscapes   Steward's six landscapes, for the setup step's picker (THREAD-4)
 //   POST /org/home-photo   Change photo on Home (admins): { mediaId } a photo in Brand and photos, { landscape }
 //                      one of Steward's landscapes, or { reset: true } to let Steward pick again.
 //   brand-uses         the figure behind "on N pages and emails": each one, by name. The list is the one
@@ -40,6 +41,11 @@ function mount(ctx) {
   routers.r1.get("/org/hero", requireAuth, wrap(async (req, res) => {
     res.json({ photo: await heroPhoto(req.user.orgId, `${req.protocol}://${req.get("host")}`) });
   }));
+  // THREAD-4 item 4: Steward's landscapes, for the setup step's picker (each one's small cut for the tile).
+  routers.r1.get("/org/landscapes", requireAuth, wrap(async (req, res) => {
+    const L = require("../shared/landscapes");
+    res.json({ landscapes: L.LANDSCAPES.map(l => ({ id: l.id, alt: l.alt, url: `/landscapes/${l.id}` })), current: (await heroPhoto(req.user.orgId, "")) });
+  }));
   // HUB-1 item 3: Change photo on Home. Admins only (requireAdmin answers 403 to anybody else; Home shows them no button).
   routers.r1.post("/org/home-photo", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
     const b = req.body || {}, orgId = req.user.orgId;
@@ -51,6 +57,9 @@ function mount(ctx) {
     } else if (b.landscape) {
       if (!require("../shared/landscapes").byId(String(b.landscape))) return res.status(404).json({ error: "not_found", sentence: "That photo isn't one of Steward's." });
       ref = `landscape:${b.landscape}`;
+    } else if (b.skip === true) {
+      // THREAD-4 item 4: Skip in setup keeps a landscape: the one the morning email already shows (pickFor), now Home's too.
+      ref = `landscape:${require("../shared/landscapes").pickFor(orgId).id}`;
     } else if (b.reset !== true) return res.status(400).json({ error: "bad_request", sentence: "Pick a photo first." });
     await run(`UPDATE orgs SET home_photo=? WHERE id=?`, [ref, orgId]);
     res.json({ photo: await heroPhoto(orgId, `${req.protocol}://${req.get("host")}`) });

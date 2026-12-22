@@ -76,9 +76,9 @@ const gift = async (tok, donor, amount, extra = {}) => {
     await q(`UPDATE users SET brief_sections = NULL, notify_thread_nudge = true WHERE org_id = $1`, [ORG]);
     const on = (await api("GET", "/me/morning-email", tok)).body || {};
     const html = String(on.html || "").replace(/\s+/g, " ");
-    const row = /Dana Field<span[^>]*> · (\d+) open(?: · (\d+) overdue)?/.exec(html);
-    ok("§1 the team row's Dana is Tasks' Dana: 5 open, 4 overdue",
-      !!row && Number(row[1]) === 5 && Number(row[2] || 0) === 4, row ? row[0] : html.slice(html.indexOf("across the team"), html.indexOf("across the team") + 400));
+    // THREAD-4: the morning email has no team roll-up any more (its sections are the brief's, nothing else), so no
+    // count of Dana's tasks sits in it to disagree with Tasks. The count that stays is Tasks' own, above.
+    ok("§1 the email carries no second count of Dana's tasks", !/Dana Field<span[^>]*> · \d+ open/.test(html), html.slice(0, 200));
     ok("§1 with the email on, the footer says it is on", /You get this because the morning email is on/.test(html) && !/This is a preview/.test(html), html.slice(-600));
     await q(`UPDATE users SET notify_thread_nudge = false WHERE id = $1`, [U.admin]);
     const off = (await api("GET", "/me/morning-email", tok)).body || {};

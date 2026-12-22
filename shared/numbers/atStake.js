@@ -51,4 +51,11 @@ function byStake(a, b) {
   return (!!a.planned - !!b.planned) || ((Number(b.stakeCents) || 0) - (Number(a.stakeCents) || 0)) || ((a.n ?? a.rank ?? 0) - (b.n ?? b.rank ?? 0));
 }
 
-module.exports = { FIGURES, WORDS, stakeOf, stakeSource, byStake, addDays };
+// THREAD-4 · what rides on a list of moves: the sum of each one's stake, in whole cents (the morning email's "$X rides
+// on today" over Home's five, the same rows Home shows).
+function stakeTotal(rows) {
+  let cents = 0;
+  for (const r of rows || []) if (Number.isInteger(r && r.stakeCents)) cents += r.stakeCents;
+  return cents;
+}
+module.exports = { FIGURES, WORDS, stakeOf, stakeSource, byStake, addDays, stakeTotal };

@@ -173,7 +173,8 @@ export function VolunteersHub({ isReadOnly, onNavigate, role }) {
     .filter(sec => sec.parts.length);
 
   const [countsKey, setCountsKey] = useState(0);
-  const [listFilter, setListFilter] = useState(null);
+  // THREAD-4: the morning email's "Invite N volunteers to give" opens the list on Never given (?giving=never).
+  const [listFilter, setListFilter] = useState(() => (urlParam("volunteers", "giving") === "never" ? { giving: "never" } : null));
   const [listKey, setListKey] = useState(0);
   // PARITY-3 — "Check in on this phone" from a shift opens Check-in on it.
   const [kioskSlot, setKioskSlot] = useState("");

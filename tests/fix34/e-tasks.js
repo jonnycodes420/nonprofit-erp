@@ -130,8 +130,9 @@ async function run() {
     const html = (brief && brief.body.html) || "";
     ok("§3 the morning email reached her at the sink", !!brief, captured.map(c => c.body && c.body.to));
     if (process.env.FIX34E_DUMP && html) require("fs").writeFileSync(process.env.FIX34E_DUMP, html);
-    ok("§3 it carries today's task", /Ring the hall about chairs/.test(html), html.slice(0, 300));
-    ok("§3 it carries today's meeting", /Your meetings today/.test(html) && /Coffee with Christine/.test(html));
+    // THREAD-4: tasks are counted in the quiet line, not listed; the meeting is under Your day.
+    ok("§3 it counts today's task among the items waiting", /\d+ older items? (?:is|are) waiting/.test(html.replace(/<[^>]+>/g, " ")) && !/Ring the hall about chairs/.test(html), html.slice(-600));
+    ok("§3 it carries today's meeting", /data-section="day"/.test(html) && /Your day/.test(html) && /Coffee with Christine/.test(html));
     const link = (/href="[^"]*\/unsubscribe\?token=([^"&]+)"/.exec(html) || [])[1];
     ok("§3 it has an unsubscribe line", !!link);
     const pref = async () => (await q(`SELECT notify_daily_tasks, notify_thread_nudge FROM users WHERE id='u_f34e'`))[0];

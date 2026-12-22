@@ -67,4 +67,16 @@ function oauthLandingUrl(providerKey, query = {}, env = process.env) {
   return `${resolvePublicAppUrl(env).url}/oauth/${encodeURIComponent(providerKey)}/callback${qs ? "?" + qs : ""}`;
 }
 
-module.exports = { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl, oauthLandingUrl };
+// THREAD-4 · THIS SERVER'S OWN PUBLIC ADDRESS, for what only the API serves and a mail app must fetch from outside (the
+// morning email's landscape photo, GET /landscapes/:id). PUBLIC_API_URL when it is set; else the domain Railway gives
+// the service (RAILWAY_PUBLIC_DOMAIN, set by Railway on every deploy); else this machine's own port (local and the
+// battery). Never used for a link a person clicks: those are publicAppUrl's.
+function publicApiUrl(env = process.env) {
+  const set = String(env.PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  if (set) return /^https?:\/\//i.test(set) ? set : "https://" + set;
+  const rail = String(env.RAILWAY_PUBLIC_DOMAIN || "").trim().replace(/\/+$/, "");
+  if (rail) return "https://" + rail.replace(/^https?:\/\//i, "");
+  return `http://localhost:${env.PORT || 3001}`;
+}
+
+module.exports = { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl, publicApiUrl, oauthLandingUrl };

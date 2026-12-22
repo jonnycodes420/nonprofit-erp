@@ -19,6 +19,21 @@ and NULL means on. Every other staff email reads `userWantsEmail(user, kind)` wh
 every `prefKind`). A schedule a person set up themselves (a weekly saved report, a board pack) is already that
 switch. The org's Staff mail switch (super-admin) still sits above all of it.
 
+**THREAD-4 (21 Dec 2026): the morning email tells her who to call today and why.** One builder,
+`server/mail/morningToday.js`, renders what the tick sends, Settings' preview and "Send me a test", byte for byte. In
+this order and nothing else: the org's photo (`photoFor`: its Home photo, else a landscape, the JPEG mail cut
+`/landscapes/:id?w=1200&mail=1`, never WebP), "Good morning, <first name>." with the dollars riding on today (and the
+days left in the year in December, Home's `yearEndSpan`), **Something we noticed** (one computed fact with its
+comparison, the larger in dollars, only when its rows are enough: `NOTICE_MIN_CALLED` / `NOTICE_MIN_OTHERS`), **Your
+day** (Home's `/home/cards` meetings, one line each from the person's record; the only part a person can leave out),
+**Five calls** (Home's `/home/five`, read in-process as her, so the order and the holds are Home's), **Worth doing
+today** (up to three: thank-you drafts ready, a match to ask about, volunteers never asked), the button, and a quiet
+line (last week, and the older items waiting: her Thread steps plus her due tasks by Tasks' own rule). Every link is a
+GET that writes nothing. An empty morning (no five, no day, no wins) sends nothing. One ledger: `thread_nudge`,
+`day:<date>`. It never goes from an org whose Kind is set to Demo or Fixture (`neverSends`; staging's walk org is Kind
+Fixture), and "Send me a test" still goes, to her own address only. The older section ticks (steps, tasks, readouts,
+team) are stored and ignored; the morning email has no task list and no team roll-up.
+
 **STAFF-MAIL-2 (Jonathan, 31 Oct 2026): the weekly email is the default.** Everyone new (the person who signs up
 the org, and everyone they invite) starts with the weekly email ("Your week", `notify_weekly`) ON and every other
 staff email OFF, the daily morning email included (`notify_thread_nudge` defaults to false). People who existed

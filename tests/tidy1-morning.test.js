@@ -1,6 +1,6 @@
 // TIDY-1 · The morning email can be previewed and tested, and MONEY-3's loose ends.
 //
-//   §1 the preview (GET /me/morning-email) is the email the morning tick sends:
+//   §1 the preview (GET /me/morning-email) is the email the morning tick sends (THREAD-4: Home's five calls):
 //      the same subject and the same HTML, byte for byte, as the local sink
 //      captured from the real run; "Last sent" then names it and its items.
 //   §2 "Send me a test" goes only to the signed-in person's own address, marked
@@ -53,6 +53,9 @@ function startSink(port) {
   await q("UPDATE orgs SET emails_enabled=true, staff_mail_enabled=true, onboarded_at=NOW(), onboarded_via='test' WHERE id=$1", [orgId]);
   const donorEmail = `first-donor-${uniq()}@test.local`;
   const d1 = await api("POST", "/donors", tok, { name: "Odile Farrow", email: donorEmail, stage: "donor" });
+  // THREAD-4: the morning email is Home's five calls; a gift nobody has thanked puts Odile in it.
+  { const d = new Date(civilDay() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 4);
+    await api("POST", `/donors/${d1.body.id}/gifts`, tok, { amount: 750, date: d.toISOString().slice(0, 10), type: "check" }); }
   const [me] = await q("SELECT id FROM users WHERE email=$1", [email]);
   await api("PUT", "/me/notification-prefs", tok, { morningEmail: true, brief: { days: "every_day" } });
   const today = civilDay();
@@ -64,7 +67,7 @@ function startSink(port) {
   {
     const pv = await api("GET", "/me/morning-email", tok);
     ok("§1 the preview answers with a subject, the HTML and its items",
-      pv.status === 200 && /Ring the hall about Saturday/.test(pv.body?.html || "") && pv.body.items === 1 && pv.body.wouldSend === true,
+      pv.status === 200 && /data-five="[^"]+">/.test(pv.body?.html || "") && /Odile Farrow/.test(pv.body?.html || "") && pv.body.items >= 1 && pv.body.wouldSend === true,
       { status: pv.status, items: pv.body?.items, why: pv.body?.why });
     ok("§1 nothing has been sent yet, and the page says so", pv.status === 200 && pv.body?.lastSent === null, pv.body?.lastSent);
     state.captured.length = 0;
@@ -76,7 +79,7 @@ function startSink(port) {
     ok("§1 the preview's HTML is the sent HTML, byte for byte", got[0] && !!pv.body?.html && got[0].html === pv.body.html,
       { previewLen: pv.body?.html?.length, sentLen: got[0]?.html?.length });
     const after = await api("GET", "/me/morning-email", tok);
-    ok("§1 Last sent: a time and the number of items", after.body?.lastSent && after.body.lastSent.items === 1 && !!after.body.lastSent.at, after.body?.lastSent);
+    ok("§1 Last sent: a time and the number of items", after.body?.lastSent && after.body.lastSent.items === pv.body?.items && !!after.body.lastSent.at, { last: after.body?.lastSent, items: pv.body?.items });
     ok("§1 a GET wrote nothing: no test slot taken", after.body?.testsLeft === 3, after.body?.testsLeft);
   }
 

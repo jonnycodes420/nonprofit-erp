@@ -79,6 +79,14 @@ async function givingBetweenOf(query, orgId, { from, to, today, donorIds = [] })
   return new Map(rows.filter(r => Number(r.n) > 0).map(r => [r.donor_id, { cents: Number(r.cents), gifts: Number(r.n) }]));
 }
 
+// THREAD-4 · the same money for a few named people, as one figure: { cents, givers } (the morning email's "of the
+// people you called, N have given since the 1st", and the dollars behind it). Foots to givingBetweenOf's rows.
+async function givingBetweenOfTotal(query, orgId, opts) {
+  const m = await givingBetweenOf(query, orgId, opts);
+  let cents = 0;
+  for (const v of m.values()) cents += v.cents;
+  return { cents, givers: m.size };
+}
 // LEDGER-1 · THE LAST YEAR THEY GAVE. LYBUNT's and SYBUNT's amount, one rule:
 // what the person gave in the latest year, before the year that starts on
 // `yearFrom`, in which they gave anything. The years are the report's own,
@@ -116,4 +124,4 @@ const lastYearArgs = (yearFrom) => { const y = yearsBefore(yearFrom); return [ye
 // A listing that does not foot is not shown under the total.
 const rowsFoot = (rows, cents) => rows.reduce((x, r) => x + Number(r.cents || 0), 0) === Number(cents);
 
-module.exports = { rowsFoot, SPAN_SUM_OF_MONEY, capped, IN_SPAN, SPAN_SUM, SPAN_CENTS, givingBetween, givingBetweenByPerson, givingBetweenOf, yearsBefore, LAST_YEAR_JOIN, LAST_YEAR_SUM, lastYearArgs };
+module.exports = { rowsFoot, SPAN_SUM_OF_MONEY, capped, IN_SPAN, SPAN_SUM, SPAN_CENTS, givingBetween, givingBetweenByPerson, givingBetweenOf, givingBetweenOfTotal, yearsBefore, LAST_YEAR_JOIN, LAST_YEAR_SUM, lastYearArgs };

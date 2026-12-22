@@ -119,6 +119,7 @@ export const SURFACES = [
   // NUMBERS-13 item 4: the moves browser's "Marked done or set aside this week". FIX-67 item 3: the five's own rows
   // (home_week_five) announce "insights" like the deck's outcomes, so a Reopen in either is heard by the other.
   { name: "home.big-jobs", file: "components/home/BigJobs.jsx", read: "Big imports and undos: how far each is, about how long is left, and how it ended", shows: ["imports"] },
+  { name: "home.photo-step", file: "components/home/PhotoStep.jsx", read: "Pick a photo for your Home: the six landscapes and which one is the org's now", shows: ["orgs"] },   // THREAD-4
   { name: "home.year-end-statements", file: "components/home/YearEndReadyCard.jsx", read: "Year-end statements, December and January: how many donors get one, who has no email or address, what is missing", shows: ["gifts", "donors", "orgs", "receipts"] },
   { name: "settings.year-end-statements", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: who gets a year-end statement, the runs, and the run on screen", shows: ["gifts", "donors", "orgs", "receipts"] },
   { name: "ask.guided", file: "components/AskRailPanel.jsx", read: "The Ask panel: the questions offered, from the open record and the org's campaigns", shows: ["donors", "gifts", "campaigns"] },
