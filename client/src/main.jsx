@@ -476,7 +476,7 @@ else {
   // PAGES-1: a public volunteer or membership page carries the same mark, with no beacon.
   if (/^\/(volunteer-page|membership-page)\/[^/]+\/[^/]+$/.test(here)) installPageReady(null);
   if (APP_PATHS.test(here) && localStorage.getItem("npe_token")) {
-    startBootReads();
+    startBootReads(here === "/dashboard");
     startShellReads(here === "/dashboard");
     if (here === "/dashboard") startHomeReads();
     import("./App").catch(() => {});

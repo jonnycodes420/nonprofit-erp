@@ -38,15 +38,18 @@ export const SHELL_READS=["/billing/donor-band","/atlas/status","/me/nav-layout"
   "/status/summary","/org/sample-data-status","/org/welcome","/atlas/activity","/changelog/hidden","/thank-yous/clock",
   "/volunteer-hub/crossover",
   "/me/mfa",   // PERF-2: the idle guard's read, which left on its own after Home drew
-  "/tasks/counts?scope=mine",   // COUNTS-1: the rail's Tasks badge, on every page
-  "/org/hero"];   // FIX-78: Home's photo, asked for as the app loads (lib/heroPhotoEarly.js), never after Home draws
+  "/tasks/counts?scope=mine"];   // COUNTS-1: the rail's Tasks badge, on every page
+// FIX-78: Home's photo rides in the FIRST bundle, the one that answers soonest (lib/heroPhotoEarly.js). In the
+// shell's bundle, the slowest, the greeting waited for it and the photo started downloading as the greeting drew,
+// so on a cold cache it faded in some 200 ms behind the greeting (the staging walk, 22 Dec).
+export const BOOT_BUNDLE=[...BOOT_READS,"/org/hero"];
 // One bundle's address (GET /home/bundle), the one way it is written.
 export const bundlePath=paths=>"/home/bundle?"+paths.map(p=>"p="+encodeURIComponent(p)).join("&");
 // The bundles the app asks for as it boots, in the order it asks (main.jsx:
 // boot, shell, then Home's deck, rail and first reads), each read in the first
 // bundle that names it, as api.js prefetch drops a read already asked for.
 export function bootBundles(home){
-  const lists=[BOOT_READS,home?[...SHELL_READS,"/atlas/notes?place=home"]:SHELL_READS];
+  const lists=[BOOT_BUNDLE,home?[...SHELL_READS,"/atlas/notes?place=home"]:SHELL_READS];
   if(home) lists.push(["/home/five"],RAIL_READS,[...HOME_FIRST_READS,...HOME_SCOPED_FIRST]);
   const asked=new Set();
   return lists.map(l=>[...new Set(l)].filter(p=>!asked.has(p)&&asked.add(p)));

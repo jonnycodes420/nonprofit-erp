@@ -9,6 +9,9 @@
 //           page, under the greeting, before that read answers.
 //   §rail   with the same read held 6 s, the rail draws what it has by then (no skeleton), a card still waiting
 //           says "Still loading", and once the read lands the rail is ready and nothing says "Still loading".
+//   §shell  with the shell's bundle (top bar, rail badges, Atlas: the slowest of the boot's bundles) held 2.5 s, the
+//           photo is in the page in the very frame the greeting first draws. Red at fd6a41b: the photo's address rode
+//           in that bundle, so the greeting drew without it and the photo came after (the staging walk, 22 Dec).
 //
 // HOW IT GOES RED ON MAIN (2dbb35d): §photo (no <img> until the rail is ready), §rail (the skeleton until the read
 // lands).
@@ -16,13 +19,17 @@
 
 const HELD = /\/recurring\/health|recurring%2Fhealth/;
 
-async function open(browser, a, holdMs, atMs, look, APP) {
+async function open(browser, a, holdMs, atMs, look, APP, held = HELD) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
   await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
     [a.token, JSON.stringify(a.user), JSON.stringify(a.org)]);
   const page = await ctx.newPage();
   const seen = [];
-  await page.route(u => HELD.test(String(u)), async route => {
+  await ctx.addInitScript(() => {   // §shell: what the page looked like in the frame the greeting first drew
+    const t = () => { if (document.querySelector('[data-testid="home-greeting-line"]')) { window.__fix78First = { img: !!document.querySelector('[data-testid="home-wallpaper"] img') }; return; } requestAnimationFrame(t); };
+    requestAnimationFrame(t);
+  });
+  await page.route(u => held.test(String(u)), async route => {
     await page.waitForTimeout(atMs);
     seen.push(await page.evaluate(look).catch(e => ({ error: e.message })));
     await page.waitForTimeout(Math.max(0, holdMs - atMs));
@@ -45,6 +52,13 @@ async function homePhotoFirst(browser, { ok, APP, a }) {
     const first = seen[0] || {};
     ok("§fix78-photo with /recurring/health held 3 s, the wallpaper's photo is in the page before it answers", seen.length > 0 && first.greeting && first.img, seen);
     await ctx.close();
+  }
+  // §shell
+  {
+    const { ctx, page } = await open(browser, a, 2500, 0, () => null, APP, /\/home\/bundle\?[^#]*atlas%2Fstatus/);
+    const first = await page.waitForFunction(() => window.__fix78First, null, { timeout: 20000 }).then(h => h.jsonValue()).catch(() => null);
+    ok("§fix78-shell with the shell's bundle held 2.5 s, the photo is in the page in the frame the greeting first draws", !!first && first.img, first);
+    await page.unrouteAll({ behavior: "ignoreErrors" }); await ctx.close();
   }
   // §rail
   {
