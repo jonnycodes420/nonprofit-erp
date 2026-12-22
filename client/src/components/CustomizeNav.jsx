@@ -85,7 +85,7 @@ export function NavLayoutList({ groups: all, labelOf, onMove, onToggle, testId =
               : <button type="button" data-nav-toggle={it.id} aria-pressed={!it.visible}
                   onClick={() => onToggle(it.id, !it.visible)}
                   style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700,
-                           cursor: "pointer", minWidth: 52, textAlign: "right", padding: 0 }}>
+                           cursor: "pointer", minWidth: 52, marginLeft: "auto", textAlign: "right", padding: 0 }}>
                   Take off
                 </button>}
           </div>;

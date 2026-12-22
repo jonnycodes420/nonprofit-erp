@@ -9,7 +9,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1204 | 157 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1202 | 157 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 374 | 101 |
 | **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 324 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 196 | 60 |
@@ -1043,7 +1043,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 ### Core
 
 - `the root`: db.js, server.js, worker.js
-- `client/src/`: App.jsx, App.jsx, App.jsx, api.js, giveMain.jsx, main.jsx
+- `client/src/`: App.jsx, api.js, giveMain.jsx, main.jsx
 - `client/src/components/`: ApiKeysPanel.jsx, BrandKit.jsx, BrandPanel.jsx, BrandSheet.jsx, BusyNotice.jsx, ConfirmDialog.jsx, Connections.jsx, CustomizeNav.jsx, Dashboard.jsx, Dashboards.jsx, DataHealth.jsx, DonorColumns.jsx, DonorDirectory.jsx, DonorFilters.jsx, DonorMap.jsx, DonorProfile.jsx, Donors.jsx, DriftList.jsx, DupeName.jsx, EditHistory.jsx, ErasedGiving.jsx, EveryoneBreakdown.jsx, Figure.jsx, Fundraising.jsx, FunnelChart.jsx, GoalCommitment.jsx, GoalRow.jsx, GroupReportDrift.jsx, Groups.jsx, HomeSetup.jsx, HubTitle.jsx, IdleGuard.jsx, InlineText.jsx, LayerIcon.jsx, Linked.jsx, LoadFailed.jsx, LogConversation.jsx, MediaLibrary.jsx, MediaPicker.jsx, MetricBreakdownPanel.jsx, MyProfile.jsx, NavAddList.jsx, NavIcon.jsx, OrgSwitcher.jsx, PageBlocks.jsx, PageHistoryPanel.jsx, PageThemeRail.jsx, PeopleDatalist.jsx, PhotoField.jsx, Picture.jsx, PopulationCount.jsx, PreviewAs.jsx, PrivacyPanel.jsx, ProfileHeaderFigures.jsx, ProfileRail.jsx, ProfileStatus.jsx, ProfileTimeline.jsx, ProfileTimelineParts.jsx, RecentChanges.jsx, RecordHistory.jsx, RecordLink.jsx, RemoveMenu.jsx, ReportBuilder.jsx, ReportCheck.jsx, Reports.jsx, RestrictedView.jsx, SavedDashboards.jsx, ScoreWhy.jsx, SecurityPanel.jsx, Settings.jsx, Skeleton.jsx, SkeletonShell.jsx, StewardEditor.jsx, StockPhotoPicker.jsx, StoredReports.jsx, SuggestedAskLine.jsx, SupportAccessCard.jsx, SupportBanner.jsx, TopBar.jsx, Uploader.jsx, WhatsNewPanel.jsx, YearOverYear.jsx, YourWords.jsx, donorShared.jsx, shared.jsx, touchIcons.jsx
 - `client/src/components/admin/`: BackgroundWorkSwitch.jsx, NextCharges.jsx, OrgMenuPanel.jsx
 - `client/src/components/connections/`: SquareFirst.jsx, cardParts.jsx, flowParts.jsx
