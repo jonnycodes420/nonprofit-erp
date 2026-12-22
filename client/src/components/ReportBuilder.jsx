@@ -168,10 +168,11 @@ function ResultTable({ out, onOpen, listId = null }) {
   );
 }
 
-function RuleRow({ rule, fields, ops, onChange, onRemove }) {
+function RuleRow({ rule, fields, ops, periods = [], onChange, onRemove }) {
   const f = fields.find(x => x.key === rule.field) || fields[0];
   const allowed = ops.filter(o => o.types.includes(f?.type));
-  const needsValue = !["empty", "not_empty"].includes(rule.cmp);
+  // REPORTS-7: a word (type "when") is yes or no, and takes a value only when it names one (an amount, a fund).
+  const needsValue = !["empty", "not_empty"].includes(rule.cmp) && (f?.type !== "when" || !!f?.takes);
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
       <select value={rule.field} onChange={e => onChange({ ...rule, field: e.target.value, cmp: "" , value: "" })} style={inp}>
@@ -187,12 +188,16 @@ function RuleRow({ rule, fields, ops, onChange, onRemove }) {
             type={f?.type === "date" && rule.cmp !== "between" ? "date" : "text"}
             placeholder={rule.cmp === "between" ? "from,to" : rule.cmp === "in" ? "a,b,c" : ""}
             onChange={e => onChange({ ...rule, value: rule.cmp === "between" ? e.target.value.split(",").map(s => s.trim()) : e.target.value })} style={{ ...inp, width: 160 }} />)}
+      {f?.type === "when" && f.period && <select aria-label="When" value={rule.period || ""} onChange={e => onChange({ ...rule, period: e.target.value })} style={inp}>
+        <option value="">choose…</option>
+        {periods.map(p => <option key={p.key} value={p.key}>{p.words}</option>)}
+      </select>}
       <button onClick={onRemove} style={{ ...btn(false), padding: "5px 9px" }} aria-label="Remove this filter">×</button>
     </div>
   );
 }
 
-function GroupEditor({ group, fields, ops, onChange, depth = 1 }) {
+export function GroupEditor({ group, fields, ops, periods = [], onChange, depth = 1 }) {
   const set = (i, r) => onChange({ ...group, rules: group.rules.map((x, j) => j === i ? r : x) });
   const del = i => onChange({ ...group, rules: group.rules.filter((_, j) => j !== i) });
   const first = fields.find(x => !x.groupOnly)?.key || "";
@@ -204,10 +209,10 @@ function GroupEditor({ group, fields, ops, onChange, depth = 1 }) {
       </div>
       {group.rules.map((r, i) => r.rules
         ? <div key={i} style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
-            <GroupEditor group={r} fields={fields} ops={ops} depth={depth + 1} onChange={g => set(i, g)} />
+            <GroupEditor group={r} fields={fields} ops={ops} periods={periods} depth={depth + 1} onChange={g => set(i, g)} />
             <button onClick={() => del(i)} style={{ ...btn(false), padding: "5px 9px" }} aria-label="Remove this group">×</button>
           </div>
-        : <RuleRow key={i} rule={r} fields={fields} ops={ops} onChange={x => set(i, x)} onRemove={() => del(i)} />)}
+        : <RuleRow key={i} rule={r} fields={fields} ops={ops} periods={periods} onChange={x => set(i, x)} onRemove={() => del(i)} />)}
       <div style={{ display: "flex", gap: 6 }}>
         <button onClick={() => onChange({ ...group, rules: [...group.rules, { field: first, cmp: "", value: "" }] })} style={btn(false)}>Add a filter</button>
         {depth < 3 && <button onClick={() => onChange({ ...group, rules: [...group.rules, { op: group.op === "and" ? "or" : "and", rules: [] }] })} style={btn(false)}>Add a group</button>}

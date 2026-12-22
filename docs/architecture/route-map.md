@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1992 routes · 317 screens · 0 Two sources rows
+1992 routes · 319 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -2619,7 +2619,9 @@ None.
 | `client/src/components/ReportCheck.jsx` | `GET /old-reports/:id/check`, `POST /goals`, `POST /old-reports/:id/add-person/undo`, `POST /old-reports/:id/add-person`, `POST /old-reports/:id/check`, `POST /old-reports/baseline`, `POST /old-reports/fund-map` |
 | `client/src/components/Reports.jsx` | `GET /campaigns`, `GET /dashboards`, `GET /finance/funds`, `GET /reports/:key`, `GET /saved-dashboards`, `GET /saved-reports`, `POST /campaigns`, `POST /finance/funds`, `POST /saved-dashboards`, `POST /saved-reports` |
 | `client/src/components/reports/ReportActions.jsx` | `DELETE /threads/:id`, `GET /report-people`, `POST /journeys/batches/:batchId/undo`, `POST /report-people/calls/undo`, `POST /report-people/group`, `POST /report-people/mailing`, `POST /threads/plan`, `PUT /threads/:id` |
+| `client/src/components/reports/ReportSentence.jsx` | `GET /finance/funds`, `GET /report-builder/catalogue`, `POST /finance/funds`, `POST /report-builder/run` |
 | `client/src/components/reports/ScheduleDialog.jsx` | `DELETE /report-schedules/:id`, `GET /report-schedules`, `POST /report-schedules`, `PUT /report-schedules/:id` |
+| `client/src/components/reports/SentenceBuilder.jsx` | `DELETE /saved-reports/:id`, `GET /report-builder/catalogue`, `GET /saved-reports/:id/run`, `GET /saved-reports`, `POST /saved-reports`, `PUT /saved-reports/:id` |
 | `client/src/components/reports/YourDashboard.jsx` | `DELETE /your-dashboard/tiles/:key`, `GET /your-dashboard/gallery`, `GET /your-dashboard/preview/:key`, `GET /your-dashboard`, `POST /your-dashboard/tiles` |
 | `client/src/components/RestrictedView.jsx` | `DELETE /grants/spend/:spendId`, `GET /finance/restricted`, `GET /grants/:id/restricted`, `POST /grants/:id/spend` |
 | `client/src/components/ReviewGroups.jsx` | `POST /insights/review-group`, `POST /insights/review-preview` |

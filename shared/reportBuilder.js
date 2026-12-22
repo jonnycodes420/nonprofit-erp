@@ -36,6 +36,14 @@ import numbersHouseholds from "./numbers/households.js";
 import numbersPickable from "./numbers/pickable.js";   // SAFE-7 item 4: an erased person is in no people report (the rule Everyone uses)
 import numbersGiftPerson from "./numbers/giftPerson.js";   // SAFE-8 item 1: an erased person's gift is an anonymous gift, with no link
 import { MAILING_ADDRESS_SQL } from "./mailingAddress.js";   // ASKS-1: the street and the whole mailing address
+import numbersWhen from "./numbers/personWhen.js";   // REPORTS-7: the words people reach for, each from its one rule
+import numbersLargest from "./numbers/largestGift.js";   // REPORTS-7: "largest gift first" (the profile's Largest gift)
+
+// REPORTS-7 · THE WINDOWS A WORD CAN TAKE. "This year" and "last year" are the ORG's fiscal years
+// (orgPeriodBounds), resolved by the server each run and handed to compile() as `periods`; this file
+// never knows a date. "Ever" is no window.
+export const PERIOD_KEYS = ["this_year", "last_year", "last_12_months", "ever"];
+export const PERIOD_WORDS = { this_year: "this year", last_year: "last year", last_12_months: "in the last 12 months", ever: "ever" };
 
 export const ENTITIES = {
   people: {
@@ -73,6 +81,16 @@ export const ENTITIES = {
       do_not_contact:  { label: "Do not contact", sql: "COALESCE(d.do_not_contact,false)", type: "bool" },
       // BUILD-98 (switch) Part 5 — hours, summed from the shifts.
       volunteer_hours: { label: "Volunteer hours", sql: `(SELECT COALESCE(SUM(vs.hours),0) FROM volunteer_shifts vs WHERE vs.person_id = d.id AND vs.org_id = d.org_id AND ${numbersServed.SERVED_LIVE("vs", "d.org_id")})`, type: "number" },   // RULES-1: served hours only
+      // REPORTS-7: the largest single gift, the profile's rule (largestGift.js), so "largest gift first" sorts by it.
+      largest_gift:    { label: "Largest gift", sql: numbersLargest.LARGEST_GIFT("d"), type: "money" },
+      // REPORTS-7 · THE WORDS (type "when"): a rule that is true or not of a person, filter-only, never a
+      // column. Its SQL is shared/numbers/personWhen.js's, built at compile time with the org's windows.
+      // `takes`: what the rule needs besides yes/no (an amount, a fund, an event); `period`: it takes a window.
+      gave_last_year:    { label: "Gave last year", type: "when", when: "gave", window: "last_year", words: { yes: "gave last year", no: "not last year" } },
+      gave_this_year:    { label: "Gave this year", type: "when", when: "gave", window: "this_year", words: { yes: "gave this year", no: "not this year" } },
+      gave_total:        { label: "Gave over an amount", type: "when", when: "gaveOver", takes: "money", period: true, words: { yes: "gave over", no: "did not give over" } },
+      gave_to_fund:      { label: "Gave to a fund", type: "when", when: "gaveToFund", takes: "fund", period: true, words: { yes: "gave to", no: "did not give to" } },
+      gives_on_schedule: { label: "Gives on a schedule", type: "when", when: "schedule", words: { yes: "give on a schedule", no: "do not give on a schedule" } },
     },
     custom: { entity: "donor", sql: key => `d.custom_fields->>'${key}'` },
   },
@@ -261,6 +279,9 @@ export const OPS = {
   in: { label: "is one of", types: ["text"] },
   empty: { label: "is empty", types: ["text", "date", "number", "money"] },
   not_empty: { label: "is not empty", types: ["text", "date", "number", "money"] },
+  // REPORTS-7: a word is true of the row (yes) or not (no).
+  yes: { label: "yes", types: ["when"] },
+  no: { label: "no", types: ["when"] },
 };
 
 export const MAX_RULES = 40;
@@ -292,7 +313,8 @@ export function fieldFor(entityKey, fieldKey, customDefs = []) {
 
 // Validate and compile a definition. Returns { ok, errors } or the SQL
 // fragments with every value as a $-placeholder offset from `paramStart`.
-export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
+export function compile(def, opts = {}) {
+  const { customDefs = [], paramStart = 1 } = opts;
   const errors = [];
   const E = ENTITIES[def?.entity];
   if (!E) return { ok: false, errors: ["What is this report about? Choose people, gifts, pledges, recurring gifts or conversations."] };
@@ -305,9 +327,39 @@ export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
     const f = fieldFor(def.entity, c, customDefs);
     if (!f) errors.push(`Steward does not have a column called "${c}".`);
     else if (f.groupOnly && !def.groupBy) errors.push(`${f.label} is only for grouping.`);
+    else if (f.type === "when") errors.push(`${f.label} is a rule, not a column.`);
     else colFields.push(f);
   }
   if (!colFields.length && !def.groupBy) errors.push("Choose at least one column.");
+
+  // REPORTS-7: a word's SQL (personWhen.js, `?` placeholders) with its values bound here as $n.
+  const periods = opts.periods || null;
+  const bindQ = ({ sql, args }) => { let i = 0; return sql.replace(/\?/g, () => ph(args[i++])); };
+  const windowOf = key => {
+    if (key === "ever") return null;
+    const w = periods && periods[key];
+    if (!w || !ISO.test(String(w.from || "")) || !ISO.test(String(w.to || ""))) { errors.push("internal: the org's years were not given to the report"); return { from: "2000-01-01", to: "2000-01-01" }; }
+    return w;
+  };
+  const whenSql = (f, node) => {
+    const W = numbersWhen;
+    let pred;
+    const period = f.window || (f.period ? (PERIOD_KEYS.includes(node.period) ? node.period : null) : null);
+    if (f.period && !period) { errors.push(`${f.label} needs a time: this year, last year, the last 12 months or ever.`); return "FALSE"; }
+    if (f.when === "gave") pred = W.gave("d", windowOf(period));
+    else if (f.when === "gaveOver") {
+      const n = Number(node.value);
+      if (node.value === "" || node.value == null || !Number.isFinite(n) || n < 0) { errors.push(`${f.label} needs an amount.`); return "FALSE"; }
+      pred = W.gaveOver("d", windowOf(period), n);
+    } else if (f.when === "gaveToFund") {
+      const id = String(node.value ?? "").trim();
+      if (!id) { errors.push(`${f.label} needs a fund.`); return "FALSE"; }
+      pred = W.gaveToFund("d", windowOf(period), id);
+    } else if (f.when === "schedule") pred = W.givesOnSchedule("d");
+    else { errors.push(`Steward cannot filter on "${node.field}".`); return "FALSE"; }
+    const sql = bindQ(pred);
+    return node.cmp === "no" ? `NOT ${sql}` : sql;
+  };
 
   let ruleCount = 0;
   const walk = (node, depth) => {
@@ -325,6 +377,7 @@ export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
     if (!f) { errors.push(`Steward cannot filter on "${node.field}".`); return "FALSE"; }
     const op = OPS[node.cmp];
     if (!op || !op.types.includes(f.type)) { errors.push(`${f.label} cannot be filtered with "${node.cmp}".`); return "FALSE"; }
+    if (f.type === "when") return whenSql(f, node);
     const v = node.value;
     const num = x => { const n = Number(x); if (!Number.isFinite(n)) errors.push(`${f.label} needs a number.`); return n; };
     const date = x => { if (!ISO.test(String(x || ""))) errors.push(`${f.label} needs a date (YYYY-MM-DD).`); return String(x || ""); };
@@ -364,12 +417,13 @@ export function compile(def, { customDefs = [], paramStart = 1 } = {}) {
   let group = null;
   if (def.groupBy) {
     const g = fieldFor(def.entity, def.groupBy, customDefs);
-    if (!g) errors.push(`Steward cannot group by "${def.groupBy}".`);
+    if (!g || g.type === "when") errors.push(`Steward cannot group by "${def.groupBy}".`);
     else group = g;
   }
   let sortField = null, thenField = null;
   if (def.sort?.field) {
     sortField = group ? null : fieldFor(def.entity, def.sort.field, customDefs);
+    if (sortField && sortField.type === "when") sortField = null;
     if (!group && !sortField) errors.push(`Steward cannot sort by "${def.sort.field}".`);
     // WEALTH-1: a second key ("by Wealth Score, then lifetime").
     if (!group && def.sort.then?.field) {
@@ -467,6 +521,22 @@ export const STANDARD_REPORTS = [
   { key: "p2p-teams", name: "Teams by campaign", question: "How is each team doing against its goal?", kind: "handler", handler: "p2p-teams", params: {} },
 ];
 
+// REPORTS-7 · WHERE "BUILD A REPORT" STARTS. The sentence the box opens on, and the chips under it.
+// A chip that is a ready-made report IS that report's definition (read from STANDARD_REPORTS, never
+// copied), so a chip and the report it is named for count the same rows.
+const stdDef = key => (STANDARD_REPORTS.find(r => r.key === key) || {}).def;
+export const STARTING_SENTENCE = { entity: "people", columns: ["name", "largest_gift", "last_gift_date", "lifetime", "email"],
+  filter: { op: "and", rules: [{ field: "gave_last_year", cmp: "yes" }, { field: "gave_this_year", cmp: "no" }] },
+  sort: { field: "largest_gift", dir: "desc" } };
+export const STARTERS = [
+  { key: "first-time", label: "First gift this year", def: stdDef("first-time") },
+  { key: "gave-over", label: "Gave over $1,000", def: { entity: "people", columns: ["name", "lifetime", "last_gift_date", "email"],
+    filter: { op: "and", rules: [{ field: "gave_total", cmp: "yes", value: 1000, period: "this_year" }] }, sort: { field: "lifetime", dir: "desc" } } },
+  { key: "pledges-outstanding", label: "Pledges still owed", def: stdDef("pledges-outstanding") },
+  { key: "by-fund", label: "Gifts by fund", def: stdDef("by-fund") },
+  { key: "monthly-givers", label: "Monthly givers", def: stdDef("monthly-givers") },
+];
+
 // Fill {{fyStart}} and friends from the server's clock and the org's fiscal
 // year. Returns a new definition; the stored one keeps its placeholders.
 export function resolveDateTokens(def, tokens) {
@@ -482,7 +552,9 @@ export function resolveDateTokens(def, tokens) {
 
 // Validates a definition before it is stored, without compiling it for a run.
 export function validateDefinition(def, opts) {
-  const c = compile(resolveDateTokens(def, { fyStart: "2000-01-01", fyNext: "2001-01-01", twoYearsAgo: "2000-01-01", today: "2000-01-01" }), opts);
+  const y = { from: "2000-01-01", to: "2000-12-31" };
+  const c = compile(resolveDateTokens(def, { fyStart: "2000-01-01", fyNext: "2001-01-01", twoYearsAgo: "2000-01-01", today: "2000-01-01" }),
+    { ...opts, periods: { this_year: y, last_year: y, last_12_months: y } });
   return c.ok ? { ok: true, errors: [] } : { ok: false, errors: c.errors };
 }
 

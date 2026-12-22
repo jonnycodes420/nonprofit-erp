@@ -125,10 +125,15 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
     entities: RB.ENTITY_KEYS.map(k => {
       const E = RB.ENTITIES[k];
       const custom = E.custom ? defs.filter(d => d.entity === E.custom.entity && RB.CUSTOM_KEY.test(d.key)).map(d => RB.fieldFor(k, "cf:" + d.key, defs)).filter(Boolean) : [];
-      return { key: k, label: E.label, fields: [...Object.entries(E.fields).filter(([, f]) => !f.wealth || seesWealth).map(([fk, f]) => ({ key: fk, label: f.label, type: f.type, groupOnly: !!f.groupOnly })),
+      return { key: k, label: E.label, fields: [...Object.entries(E.fields).filter(([, f]) => !f.wealth || seesWealth).map(([fk, f]) => ({ key: fk, label: f.label, type: f.type, groupOnly: !!f.groupOnly,
+          ...(f.type === "when" ? { takes: f.takes || null, period: !!f.period, words: f.words } : {}), ...(f.sum ? { sum: true } : {}) })),
         ...custom.map(f => ({ key: f.key, label: f.label, type: f.type, custom: true }))] };
     }),
     ops: Object.entries(RB.OPS).map(([k, o]) => ({ key: k, label: o.label, types: o.types })),
+    // REPORTS-7: the sentence's windows, where it starts, and its chips (shared/reportBuilder.js).
+    periods: RB.PERIOD_KEYS.map(k => ({ key: k, words: RB.PERIOD_WORDS[k] })),
+    start: RB.STARTING_SENTENCE,
+    starters: RB.STARTERS,
   });
 }));
 
@@ -136,7 +141,8 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
 app.post("/report-builder/run", requireAuth, wrap(async (req, res) => {
   await RB_READY;
   if (await wealthRefused(req, res, req.body?.definition)) return;
-  const out = await runBuilderDef(req.user.orgId, req.body?.definition || {});
+  // REPORTS-7: `countOnly` is the sentence's answer, the same statement's count and sums without the rows.
+  const out = await runBuilderDef(req.user.orgId, req.body?.definition || {}, { countOnly: req.body?.countOnly === true });
   if (out.errors) return res.status(400).json({ error: out.errors.join(" "), errors: out.errors });
   res.json(out);
 }));
