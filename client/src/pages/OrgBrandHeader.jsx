@@ -36,7 +36,7 @@ export function PageNotOpen({ base, notOpen, brand, sentence }) {
       <FontSheet href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" />
       {notOpen && brand && <OrgBrandHeader logo={brand.logo} name={brand.name} />}
       {/* FIX-82 item 1: a page a donor sees always carries a real photo: the org's header image, else Steward's own. */}
-      {notOpen && brand && brand.photo && <div style={{ width: "100%", maxWidth: 560, margin: "0 auto 18px" }}><Picture value={brand.photo} alt="" ratio="16 / 8" radius={16} width={1280} testid="give-not-open-photo" /></div>}
+      {notOpen && brand && brand.photo && <div style={{ width: "100%", maxWidth: 560, margin: "0 auto 18px" }}><Picture value={brand.photo} alt="" ratio="16 / 8" radius={16} width={1280} testid="give-not-open-photo" eager /></div>}
       {/* HONEST-2 item 2: whose page it is, what they do, and that it opens soon (never a bare notice). */}
       {notOpen && brand && brand.mission && <div data-testid="give-not-open-mission" style={{ fontSize: 14, color: T.ink2, lineHeight: 1.55, maxWidth: 520, margin: "0 auto 14px" }}>{brand.mission}</div>}
       <div data-testid="give-not-open" style={{ fontSize: 16, fontWeight: 700, color: notOpen ? T.ink : T.terra700, marginBottom: 8 }}>{notOpen === "paused" ? "Not live yet" /* SAFE-2 item 1: a Draft */ : notOpen ? (brand && (brand.heading || brand.opensSoon)) || "This page isn't published yet" : "Page not found"}</div>

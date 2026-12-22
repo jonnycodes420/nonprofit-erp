@@ -1407,7 +1407,7 @@ export default function Donate({ preview = null }) {
     // logo on the brand color only when there IS a logo; with neither, the
     // public page shows nothing here and the editor a dashed "Add a cover photo".
     const photo = cover ? (
-      <div className="g3-photo" data-edit="photo" style={tools ? { position: "relative" } : undefined}><Picture value={cover} alt={givingPage.title} ratio="16 / 9" radius={16} width={1280} testid="page-cover" />{tools}</div>
+      <div className="g3-photo" data-edit="photo" style={tools ? { position: "relative" } : undefined}><Picture value={cover} alt={givingPage.title} ratio="16 / 9" radius={16} width={1280} testid="page-cover" eager />{tools}</div>
     ) : brandLogo && !headerBanner ? (
       <div className="g3-fill" data-edit="photo" style={tools ? { position: "relative" } : undefined}>{brandLogo}{tools}</div>
     ) : tools ? (
