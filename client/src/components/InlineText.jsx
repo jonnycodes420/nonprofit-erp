@@ -38,7 +38,7 @@ export default function InlineText({ value, onChange, as = "span", multiline = f
 // editor's preview reads the same.
 export const INLINE_CSS = `
 [data-inline]{border-radius:4px;transition:box-shadow .12s}
-[data-inline]:hover{box-shadow:0 0 0 1px rgba(13,92,58,.45)}
+[data-inline]:hover{box-shadow:0 0 0 1px #C9A84C}
 [data-inline]:focus{box-shadow:0 0 0 2px #0d5c3a}
 [data-inline]:empty:before{content:attr(data-placeholder);color:#5a554f;opacity:.7}
 `;

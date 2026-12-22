@@ -14,8 +14,8 @@ import { usePeoplePicker, personNamed } from "../../lib/people";
 
 const SHOWN = 6;
 const rowBtn = { display: "flex", justifyContent: "space-between", gap: 10, width: "100%", textAlign: "left", background: T.white, border: "none",
-  borderTop: "1px solid " + T.bg2, padding: "7px 10px", fontSize: 13, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const linkBtn = { background: "none", border: "none", padding: "6px 0 0", color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+  borderTop: "1px solid " + T.hair, padding: "7px 10px", fontSize: 13, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
+const linkBtn = { background: "none", border: "none", padding: "6px 0 0", color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
 // value: the typed text; chosen: the person picked ({ id, name }) or null.
 export default function FromPerson({ value, chosen, onType, onChoose, onNew, newPersonOk, inputStyle, testid }) {
@@ -49,7 +49,7 @@ export default function FromPerson({ value, chosen, onType, onChoose, onNew, new
           <div style={{ fontSize: 13, color: T.ink }}>There's already a {already.name}. Use that record?</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" data-testid={testid + "-already-use"} onClick={() => { onChoose({ id: already.id, name: already.name }); setAlready(null); }}
-              style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Use {already.name}</button>
+              style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Use {already.name}</button>
             <button type="button" data-testid={testid + "-already-new"} onClick={() => { setAlready(null); onNew(typed); }}
               style={{ background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>No, add a new person</button>
           </div>

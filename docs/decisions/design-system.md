@@ -4,11 +4,30 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
 
 ## Rules
 - **It always looks good, and premium means pictures (Jonathan, 18 Dec 2026).** Nothing a donor or a
-  director sees may look unfinished: no empty photo slot, placeholder words, text-only card where a
-  picture belongs, test name, clipped text, or color outside ink, white and cream, emerald, brass
-  (and warm black and espresso in dark mode). No tint of emerald and no blue. Home shows the org's own photo. No other screen gets a photo header unless Jonathan approved a mockup of that exact screen. Pages, emails and templates a donor sees always carry a real photo. (HUB-1, 20 Dec:
-  Home's photo is full-page wallpaper fading into cream; every hub opens with its title on cream, `HubTitle` in shared.jsx.)
-  See HOW-WE-BUILD, "Finished, not just working".
+  director sees may look unfinished: no empty photo slot, no grey placeholder words, no text-only card where a
+  picture belongs, no test name a donor can see, no clipped text, no washed-out color, and no color outside ink,
+  white and cream, emerald, brass (and warm black and espresso in dark mode). Looking finished is how Steward
+  wins against the big-box CRMs, and every walk checks it. Home shows the org's own photo. No other screen gets a
+  photo header unless Jonathan approved a mockup of that exact screen. Pages, emails and templates a donor sees
+  always carry a real photo. (HUB-1, 20 Dec: Home's photo is full-page wallpaper fading into cream; every hub
+  opens with its title on cream, `HubTitle` in shared.jsx.) See HOW-WE-BUILD, "Finished, not just working".
+- **No tint of emerald reaches a screen, and no blue (APPEAR-1, 21 Dec 2026).** Selected (a row, tab, layer or
+  day) is cream or espresso with a 3px brass bar. Status is one of four: Live or on is an emerald fill with white
+  words; Draft or needs you is a brass fill with ink words; Scheduled is an espresso fill with white words; Sent
+  or ended is white with an ink outline. A field chip in an editor is a brass outline on white (or espresso). A
+  success or info notice is cream (or espresso) with a brass left edge. Charts draw in emerald, brass, brown and
+  ink. `tests/brand-allowlist.test.js` computes the hue of every colour in the client and fails on a mint or a blue.
+- **Dark mode is a set of token values, never a second set of styles (APPEAR-1).** `client/src/theme/tokens.js` holds
+  both. `T.<name>` is a CSS variable whose fallback is the light value, and `<html data-theme="dark">` changes the
+  variable. So: name a colour by its ROLE (text, fill, line), never by its light value; never glue an alpha pair
+  onto a token (`alpha(T.bg3, "55")` instead); and never put `T.white` or `T.greenDk` in a `color:`, they are fills.
+- **What a donor sees never follows a staff member's theme (APPEAR-1).** `useStaffLook` puts the look on only while a
+  staff screen is mounted. A donor's page, email or letter drawn inside a staff screen sits in a
+  `data-theme="light"` box. Print and exports are always light (`@media not print`). The one exception is the
+  editors' own Dark mode switch, which shows how an inbox in dark mode would redraw the email.
+- **Text size is rem (APPEAR-1).** `client/scripts/remText.mjs` turns every px text size in a staff file into rem at
+  build time, so Smaller (93.75%) and Larger (112.5%) scale the words by the root. Keep writing px. A box that
+  holds text gets `minHeight`, never `height`.
 - **PROFILE-2 (2026-10-29): `T.railGreen` `#12291C` is the donor profile's rail and nothing else.** Jonathan
   approved it for that one surface (a deep shade of emerald and ink, cream text, brass labels).
 
@@ -40,7 +59,7 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
 - **Keep `pages/Landing.jsx` and `ProductMark.jsx` free of any `shared.jsx` import.** Landing is the eager
   entry chunk. `Landing.jsx` and `Donate.jsx` are named exclusions in the modal guard. (BUILD-81, BUILD-87 F.1)
 - **A selected item is `activeMark(on, edge)` from `shared.jsx`, never a solid green or ink block.** Cream's shade
-  (`T.bg2`), ink text, weight 700 and a 3px emerald rule on the leading edge: left for a rail or list, bottom
+  (`T.bg2`), ink text, weight 700 and a 3px brass rule (`T.mark`) on the leading edge: left for a rail or list, bottom
   for a tab or segmented option, top for the mobile bottom bar. Mark it `aria-current`, `aria-selected` or
   `aria-pressed`. (FIX-2 C)
 - **Ink is a ground only for the sidebar and the top bar** (and the Agent room's margin). Pages, panels, heroes
@@ -241,3 +260,47 @@ Read this when you touch `client/src/marketing/` or `/login`.
   `.page-takeover` band paints its own ground to the edge with `.takeover-band`.
 - **The sidebar's last item is whole at 1440x900 and 1280x800.** A new rail item is checked at both.
 - **"today", "yesterday", "N days ago" come from `shared/numbers/ago.js`** (`agoWords`, `agoLabel`); a surface never writes them.
+
+## The tokens in light and dark (APPEAR-1)
+
+Source: `client/src/theme/tokens.js`. `tests/palette.test.js` checks every text and ground pair at WCAG AA in both.
+
+| Token | What it is for | Light | Dark |
+|---|---|---|---|
+| `bg` | the page | `#f0ede6` | `#0e0b09` |
+| `ground` | Home's page | `#f7f5f0` | `#0e0b09` |
+| `bg2` | raised, hover | `#e8e4db` | `#2b1e15` |
+| `bg3` | a border | `#d4cfc6` | `#3e2a1e` |
+| `bgDeep` | a deeper cream | `#e6dfd0` | `#2b1e15` |
+| `bgDark` | the darkest ground | `#0f1a12` | `#0a0807` |
+| `bgCard` | a card | `#ffffff` | `#211710` |
+| `bgElevated` | a field on the shell | `#1a2e1f` | `#2b1e15` |
+| `white` | a card, a field, a pill | `#ffffff` | `#211710` |
+| `wash` | a selected row, a quiet notice | `#f0ede6` | `#2b1e15` |
+| `hair` | a quieter line | `#e8e4db` | `#3e2a1e` |
+| `wordmark` | the wordmark | `#f0ede6` | `#e8d49a` |
+| `markText` | words on a selected row | `#0f1a12` | `#e8d49a` |
+| `skeleton` | a loading shape | `#e8e4db` | `#2b1e15` |
+| `inkFill` | an ink block with light words | `#0f1a12` | `#3e2a1e` |
+| `shell` | the sidebar and top bar | `#0f1a12` | `#0a0807` |
+| `ink` | text | `#0f1a12` | `#f0ede6` |
+| `ink2` | text, softer | `#2d2d2d` | `#f0ede6` |
+| `ink3` | secondary text | `#5a554f` | `#c9bba6` |
+| `greenText` | a link | `#0d5c3a` | `#e8d49a` |
+| `brassText` | brass words | `#6f5717` | `#e8d49a` |
+| `terraText` | an error's words | `#8a3a24` | `#e0a893` |
+| `railGreen` | the donor profile's rail | `#12291c` | `#2b1e15` |
+| `greenLine` | the edge of a chosen card, a tick box | `#0d5c3a` | `#c9a84c` |
+| `green950` | deep panels | `#0e1a13` | `#0a0807` |
+| `green900` | deep panels | `#102418` | `#2b1e15` |
+| `green800` | deep panels | `#14352a` | `#2b1e15` |
+| `green700` | a line on a deep panel | `#1b5138` | `#3e2a1e` |
+| `green650` | a line on a deep panel | `#2d4a35` | `#3e2a1e` |
+| `gold100` | a brass note's ground | `#f6eccf` | `#2b1e15` |
+| `gold50` | a brass note's ground | `#fdfaf2` | `#2b1e15` |
+| `terra200` | an error's edge | `#eac6b8` | `#8a3a24` |
+| `terra100` | an error's ground | `#f6e3dd` | `#2b1e15` |
+
+The same in both: emerald `#0D5C3A` (`greenDk`, the one action colour), brass `#C9A84C` (`gold500`, and `mark`, the
+bar on a selected row), espresso `#3E2A1E` (Scheduled), white words on a fill (`onFill`), ink words on brass
+(`onBrass`), and terracotta `#B8593F` (a destructive confirm, nothing else).

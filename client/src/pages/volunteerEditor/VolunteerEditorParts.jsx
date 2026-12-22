@@ -60,7 +60,7 @@ export function HoursPreview() {
       <p style={{ margin: 0, fontSize: 12.5, color: T.ink3, maxWidth: 420, textAlign: "center", lineHeight: 1.5 }}>{got.sentence}</p>
       {got.html && (
         <iframe title="Hours page" sandbox="allow-same-origin" srcDoc={got.html} data-testid="hours-preview-frame"
-          style={{ width: 390, maxWidth: "100%", height: 760, border: "1px solid " + T.bg3, borderRadius: 24, background: T.white }} />
+          style={{ width: 390, maxWidth: "100%", height: 760, border: "1px solid " + T.bg3, borderRadius: 24, background: T.onFill }} />
       )}
     </div>
   );

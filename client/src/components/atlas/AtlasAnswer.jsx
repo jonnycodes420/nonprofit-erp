@@ -30,7 +30,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
   const choices = options => (
     <div data-testid="atlas-choices" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
       {options.map(o => <button key={o.label} type="button" data-testid="atlas-choice-ask" disabled={busy || !onAsk} onClick={() => onAsk && onAsk(o.ask)}
-        style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{o.label}</button>)}
+        style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenLine, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{o.label}</button>)}
     </div>
   );
   if (a.type === "choices") return choices(a.options || []);
@@ -62,7 +62,7 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
     <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
       <span data-testid="atlas-list-count" style={{ fontSize: 13, color: T.ink2 }}>{a.head ? `The top ${a.head.toLocaleString("en-US")} of ${a.count.toLocaleString("en-US")} people${(a.people || []).length < a.head ? `, ${(a.people || []).length} shown here` : ""}` : `${a.count === 1 ? "1 person" : `${a.count.toLocaleString("en-US")} people`}${a.more > 0 ? `, ${a.more.toLocaleString("en-US")} more in the list` : ""}`}.</span>
       <button type="button" data-testid="atlas-open-list" disabled={busy} onClick={open}
-        style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
+        style={{ background: T.white, color: T.ink, border: "1px solid " + T.greenLine, borderRadius: 8, padding: "4px 12px", minHeight: 32, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
         Open list</button>
       <button type="button" data-testid="atlas-save-group" disabled={busy || opening} onClick={save} style={{ ...link, fontSize: 12.5, minHeight: 32 }}>
         {opening ? "Saving…" : "Save as group"}</button>

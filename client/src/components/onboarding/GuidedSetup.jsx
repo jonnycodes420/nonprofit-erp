@@ -22,14 +22,14 @@ export default function GuidedSetup() {
       <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 24, fontWeight: 400, color: T.ink, flex: "1 1 240px" }}>
         Finish setting up <span data-testid="guided-count" style={{ color: T.ink3, fontSize: 18 }}>· {d.doneCount} of {d.total}</span></h2>
       <a href={`/onboard/setup${here ? `?step=${here.id}` : ""}`} data-testid="guided-continue"
-        style={{ background: T.greenDk, color: T.white, borderRadius: 10, padding: "10px 16px", fontSize: 14, fontWeight: 700, textDecoration: "none", minHeight: 40, display: "inline-flex", alignItems: "center" }}>
+        style={{ background: T.greenDk, color: T.onFill, borderRadius: 10, padding: "10px 16px", fontSize: 14, fontWeight: 700, textDecoration: "none", minHeight: 40, display: "inline-flex", alignItems: "center" }}>
         {d.doneCount || d.skippedCount ? "Continue setup" : "Start setup"}{here ? `: ${here.title}` : ""} →</a>
     </div>
     <div role="progressbar" aria-valuemin={0} aria-valuemax={d.total} aria-valuenow={d.doneCount} aria-label="Setup steps done" style={{ display: "flex", gap: 4 }}>
-      {(d.steps || []).map(s => <span key={s.id} data-step={s.id} data-done={s.done ? "1" : "0"} style={{ flex: 1, height: 4, borderRadius: 2, background: s.done ? T.ink : T.bg3 }} />)}
+      {(d.steps || []).map(s => <span key={s.id} data-step={s.id} data-done={s.done ? "1" : "0"} style={{ flex: 1, height: 4, borderRadius: 2, background: s.done ? T.inkFill : T.bg3 }} />)}
     </div>
     {d.notConnected && d.notConnected.length ? <p data-testid="guided-not-connected" style={{ margin: 0, fontSize: 13.5, color: T.ink2 }}>
-      Not connected yet: {d.notConnected.map((c, i) => <span key={c.id}>{i ? ", " : ""}<a href={`/onboard/setup?step=${c.id}`} data-not-connected={c.id} style={{ color: T.greenDk, fontWeight: 700 }}>{c.title}</a></span>)}. You skipped {d.notConnected.length === 1 ? "it" : "them"} for now.
+      Not connected yet: {d.notConnected.map((c, i) => <span key={c.id}>{i ? ", " : ""}<a href={`/onboard/setup?step=${c.id}`} data-not-connected={c.id} style={{ color: T.greenText, fontWeight: 700 }}>{c.title}</a></span>)}. You skipped {d.notConnected.length === 1 ? "it" : "them"} for now.
     </p> : <p style={{ margin: 0, fontSize: 13, color: T.ink3 }}>{d.sentence}</p>}
   </section>;
 }

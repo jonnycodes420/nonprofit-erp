@@ -22,14 +22,14 @@ import { usePageCards } from "./publicPages/PagePicture";
 import { countLabel } from "../../../shared/countWords.js";
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
-const linkBtn = { background: "transparent", border: "none", color: T.greenDk, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit" };
+const linkBtn = { background: "transparent", border: "none", color: T.greenText, fontSize: 13, fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit" };
 const quiet = { background: T.white, border: "1.5px solid " + T.bg3, borderRadius: 10, padding: "7px 12px", color: T.ink, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const MEMBERS_HREF = "/app/fundraising?fr=members";
 
 function Step({ done, label, children, testid }) {
   return (
     <li data-testid={testid} data-done={done ? "1" : "0"} style={{ display: "flex", gap: 10, alignItems: "baseline", padding: "6px 0", flexWrap: "wrap" }}>
-      <span aria-hidden="true" style={{ width: 18, color: done ? T.greenDk : T.ink3, fontWeight: 800 }}>{done ? "✓" : "○"}</span>
+      <span aria-hidden="true" style={{ width: 18, color: done ? T.greenText : T.ink3, fontWeight: 800 }}>{done ? "✓" : "○"}</span>
       <span style={{ fontSize: 13.5, color: T.ink, fontWeight: done ? 500 : 700, minWidth: 210 }}>{label}</span>
       {children}
     </li>

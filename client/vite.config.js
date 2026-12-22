@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { chunkOf } from "./scripts/chunks.mjs";   // APPEAR-1
+import remText, { staffFile } from "./scripts/remText.mjs";   // APPEAR-1
 import { changelogLatest } from "./scripts/changelogLatest.mjs";
 
 // Deploy verification (deploy rewire, 2026-08-11): stamp the built page with
@@ -41,6 +43,7 @@ export default defineConfig({
     // served bytes. Same SPA bundle either way; the vercel.json rewrite
     // "/giving" → "/giving.html" (before the SPA catch-all) serves it.
     rollupOptions: {
+      output: { manualChunks: chunkOf, onlyExplicitManualChunks: true },   // APPEAR-1: scripts/chunks.mjs
       input: {
         main: new URL("./index.html", import.meta.url).pathname,
         giving: new URL("./giving.html", import.meta.url).pathname,
@@ -67,7 +70,7 @@ export default defineConfig({
         return { code: code.slice(0, from) + code.slice(from, to).replace(/\/\*[\s\S]*?\*\//g, "") + code.slice(to), map: null };
       },
     },
-    react(),
+    react({ babel: id => (staffFile(id) ? { plugins: [remText] } : {}) }),   // APPEAR-1: staff type follows Text size
     // HARDEN-2 item 2: main.jsx routes the marketing site by its paths alone,
     // so the site's pages and content load only on a marketing page. The list
     // is read from marketing/routes.js here, at build time: one table still.

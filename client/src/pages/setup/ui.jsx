@@ -7,7 +7,8 @@ import { FlowWord } from "../../components/connections/flowParts";   // HONEST-2
 import { T } from "../../components/shared";
 import { countLabel } from "../../../../shared/countWords.js";
 
-export const C = { ink: T.ink, white: T.white, cream: T.bg, emerald: T.green, brass: T.gold, dim: T.ink3, line: T.bg2, line2: T.bg3 };
+// APPEAR-1: a name per role, as in theme/tokens.js. Text and edges take the *Text and *Line names, never a fill.
+export const C = { ink: T.ink, inkFill: T.inkFill, white: T.white, onFill: T.onFill, onBrass: T.onBrass, cream: T.bg, wash: T.wash, brassWash: T.gold100, emerald: T.green, greenText: T.greenText, greenLine: T.greenLine, brass: T.gold, brassText: T.brassText, dim: T.ink3, line: T.hair, line2: T.bg3 };
 export const SERIF = "var(--font-serif)";
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const usd = cents => "$" + Math.round(Number(cents || 0) / 100).toLocaleString("en-US");
@@ -20,19 +21,19 @@ export const side = { fontSize: 13, color: C.dim, lineHeight: 1.5 };
 export const input = { width: "100%", boxSizing: "border-box", border: `1px solid ${C.line2}`, borderRadius: 9, padding: "11px 12px", font: "inherit", fontSize: 15, marginTop: 6, background: C.white, color: C.ink };
 export const why = { background: C.cream, borderRadius: 10, padding: "12px 14px", fontSize: 13.5, marginTop: 14, lineHeight: 1.5, color: C.ink };
 const KIND = {
-  primary: { background: C.emerald, color: C.white, border: 0 },
+  primary: { background: C.emerald, color: C.onFill, border: 0 },
   quiet: { background: C.white, color: C.ink, border: `1.5px solid ${C.ink}` },
   ghost: { background: "transparent", color: C.dim, border: 0, textDecoration: "underline", textUnderlineOffset: 3 },
 };
 export const btn = (kind = "primary") => ({ ...KIND[kind], borderRadius: 10, padding: "11px 18px", font: "inherit", fontSize: 15, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", minHeight: 44 });
-export const chip = on => ({ borderRadius: 99, padding: "8px 15px", fontSize: 14, fontWeight: 600, background: on ? "rgba(13,92,58,.08)" : C.white,
-  color: on ? C.emerald : C.ink, border: `1.5px solid ${on ? C.emerald : C.line2}`, cursor: "pointer", font: "inherit", minHeight: 40 });
-export const link = { background: "none", border: 0, padding: 0, font: "inherit", color: C.emerald, fontWeight: 700, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 };
+export const chip = on => ({ borderRadius: 99, padding: "8px 15px", fontSize: 14, fontWeight: 600, background: on ? C.wash : C.white,
+  color: on ? C.greenText : C.ink, border: `1.5px solid ${on ? C.greenLine : C.line2}`, cursor: "pointer", font: "inherit", minHeight: 40 });
+export const link = { background: "none", border: 0, padding: 0, font: "inherit", color: C.greenText, fontWeight: 700, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 };
 
 export function Card({ children, style, testid }) { return <div data-testid={testid} style={{ ...card, ...style }}>{children}</div>; }
 
 export function Status({ children }) {
-  return <span data-testid="setup-connected" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700, color: C.emerald, fontSize: 14 }}>
+  return <span data-testid="setup-connected" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700, color: C.greenText, fontSize: 14 }}>
     <span aria-hidden style={{ width: 9, height: 9, borderRadius: "50%", background: C.emerald, flex: "none" }} />{children}</span>;
 }
 
@@ -45,7 +46,7 @@ export function Logo({ name, src, size = 52 }) {
 
 export function Message({ text, tone }) {
   if (!text) return null;
-  return <p role={tone === "bad" ? "alert" : "status"} style={{ margin: "10px 0 0", fontSize: 13.5, color: C.ink, borderLeft: `3px solid ${tone === "bad" ? C.brass : C.emerald}`, paddingLeft: 10 }}>{text}</p>;
+  return <p role={tone === "bad" ? "alert" : "status"} style={{ margin: "10px 0 0", fontSize: 13.5, color: C.ink, borderLeft: `3px solid ${C.brass}`, paddingLeft: 10 }}>{text}</p>;
 }
 
 // A row of choices that always ends with Custom (Jonathan, 24 Nov). The custom
@@ -74,7 +75,7 @@ export function Drop({ accept, onFile, children, testid, small }) {
   const [over, setOver] = useState(false);
   return <label data-testid={testid} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
     onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) onFile(f); }}
-    style={{ display: "block", border: `2px dashed ${over ? C.emerald : "rgba(13,92,58,.35)"}`, borderRadius: 12, padding: small ? 14 : 26, textAlign: "center", color: C.dim, marginTop: 10, cursor: "pointer", background: over ? "rgba(13,92,58,.04)" : "transparent" }}>
+    style={{ display: "block", border: `2px dashed ${over ? C.greenLine : C.line2}`, borderRadius: 12, padding: small ? 14 : 26, textAlign: "center", color: C.dim, marginTop: 10, cursor: "pointer", background: over ? C.wash : "transparent" }}>
     <input type="file" accept={accept} onChange={e => { const f = e.target.files && e.target.files[0]; if (f) onFile(f); e.target.value = ""; }}
       style={{ position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden" }} />
     {children}
@@ -110,7 +111,7 @@ export function Connection({ name, logo, minutes, connectedAs, onConnect, onMana
     </div>
     {note}
     <ul className="setup-gets" style={{ margin: "16px 0 0", padding: 0, listStyle: "none", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 18px", fontSize: 14 }}>
-      {gets.map(g => <li key={g}><span aria-hidden style={{ color: C.emerald, fontWeight: 700 }}>✓ </span>{g}</li>)}
+      {gets.map(g => <li key={g}><span aria-hidden style={{ color: C.greenText, fontWeight: 700 }}>✓ </span>{g}</li>)}
     </ul>
     {children}
     <TrustLine scopes={scopes} />

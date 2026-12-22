@@ -14,7 +14,7 @@ import { offerUndo } from "./EditHistory";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box", fontFamily: "inherit" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px" };
 const eyebrow = { fontSize: 10, fontWeight: 700, color: T.ink3 };
 const dateLabel = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
@@ -54,9 +54,9 @@ function Versions({ pieceId, onUse, isReadOnly }) {
   if (err) return <div style={{ fontSize: 12, color: T.ink3 }}>{err}</div>;
   if (!data) return <div style={{ fontSize: 12, color: T.ink3 }}>Loading…</div>;
   return (
-    <div data-testid="library-versions" style={{ marginTop: 8, borderTop: "1px solid " + T.bg2 }}>
+    <div data-testid="library-versions" style={{ marginTop: 8, borderTop: "1px solid " + T.hair }}>
       {data.versions.map(v => (
-        <div key={v.id} style={{ padding: "8px 0", borderBottom: "1px solid " + T.bg2, fontSize: 12 }}>
+        <div key={v.id} style={{ padding: "8px 0", borderBottom: "1px solid " + T.hair, fontSize: 12 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <strong style={{ color: T.ink }}>Version {v.version}</strong>
             <span style={{ color: T.ink3 }}>{dateLabel(v.createdAt)}{v.createdByName ? ` · ${v.createdByName}` : ""}</span>
@@ -145,7 +145,7 @@ export default function GrantLibrary({ isReadOnly = false }) {
             </div>
             {!pieces.length && adding !== k.key && <div style={{ fontSize: 13, color: T.ink3, marginTop: 4 }}>None yet.</div>}
             {pieces.map(p => (
-              <div key={p.id} data-testid="library-piece" style={{ borderTop: "1px solid " + T.bg2, padding: "10px 0" }}>
+              <div key={p.id} data-testid="library-piece" style={{ borderTop: "1px solid " + T.hair, padding: "10px 0" }}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{p.title}</div>
@@ -170,7 +170,7 @@ export default function GrantLibrary({ isReadOnly = false }) {
             {showArchived ? "Hide" : "Show"} {archived.length} archived {archived.length === 1 ? "piece" : "pieces"}
           </button>
           {showArchived && archived.map(p => (
-            <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", borderTop: "1px solid " + T.bg2, padding: "8px 0" }}>
+            <div key={p.id} style={{ display: "flex", gap: 8, alignItems: "center", borderTop: "1px solid " + T.hair, padding: "8px 0" }}>
               <div style={{ flex: 1, fontSize: 13, color: T.ink }}>{p.title} <span style={{ color: T.ink3 }}>· {p.kindLabel} · version {p.version}</span></div>
               {!isReadOnly && <button style={quietBtn} onClick={() => restore(p)}>Restore</button>}
             </div>))}

@@ -7,6 +7,7 @@
 // one, each opening its rows. Looks right sets the data-in gate, with or without
 // figures typed, and never waits on a mismatch. Ask Jonathan puts the year on
 // his board's "Waiting on".
+import { T } from "../theme/tokens";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
@@ -14,12 +15,12 @@ import { Figure } from "../components/Figure";
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 
-const C = { ink: "#0F1A12", white: "#FFFFFF", cream: "#F0EDE6", emerald: "#0D5C3A", brass: "#C9A84C", muted: "#5a554f", line: "#ddd9d0" };
+const C = { ink: T.ink, inkFill: T.inkFill, white: T.white, onFill: T.onFill, onBrass: T.onBrass, cream: T.bg, emerald: T.greenDk, greenText: T.greenText, greenLine: T.greenLine, brass: T.gold, brassText: T.brassText, muted: T.ink3, line: T.bg3 };
 const SERIF = "var(--font-serif)";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const day = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : ""; };
 const withDays = s => String(s || "").replace(/(\d{4}-\d{2}-\d{2})/g, (_, d) => day(d));
-const btn = (primary) => ({ background: primary ? C.emerald : "transparent", color: primary ? C.white : C.ink, border: primary ? 0 : `1px solid ${C.line}`,
+const btn = (primary) => ({ background: primary ? C.emerald : "transparent", color: primary ? C.onFill : C.ink, border: primary ? 0 : `1px solid ${C.line}`,
   borderRadius: 8, padding: primary ? "12px 20px" : "8px 12px", fontSize: primary ? 15 : 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", minHeight: 40 });
 
 function Explain({ items }) {
@@ -28,7 +29,7 @@ function Explain({ items }) {
     {items.map(x => <li key={x.key} data-explain={x.key} style={{ marginBottom: 4 }}>
       {x.source ? <Figure variant="inline" kind="money" value={x.cents / 100} label={x.sentence.split(" (")[0]} definition={x.sentence} source={x.source} why={false} /> : null}
       {x.source ? " · " : ""}{withDays(x.sentence)}
-      {x.open && x.open.kind === "import" ? <> <a href={`/imports/${encodeURIComponent(x.open.id)}/verify`} style={{ color: C.emerald, fontWeight: 700 }}>See the rows</a></> : null}
+      {x.open && x.open.kind === "import" ? <> <a href={`/imports/${encodeURIComponent(x.open.id)}/verify`} style={{ color: C.greenText, fontWeight: 700 }}>See the rows</a></> : null}
     </li>)}
   </ul>;
 }
@@ -50,10 +51,10 @@ function Year({ y, always, typed, onType, result, onBlur, onAsk, asked }) {
         What does your old system say? <span style={{ fontWeight: 400, color: C.muted }}>Optional</span>
         <AmountInput data-testid="totals-typed" value={typed || ""} onChange={e => onType(e.target.value)} onBlur={onBlur}
           placeholder="$0" aria-label={`What your old system says for ${y.label}`}
-          style={{ padding: "9px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit", maxWidth: 220 }} />
+          style={{ padding: "9px 11px", border: `1px solid ${C.line}`, borderRadius: 8, fontSize: 15, fontFamily: "inherit", maxWidth: 220, background: C.white, color: C.ink }} />
       </label>
       {result ? (result.matches
-        ? <div data-testid="totals-result" data-matches="1" style={{ marginTop: 8, fontWeight: 700, color: C.emerald }}>Matches ✓</div>
+        ? <div data-testid="totals-result" data-matches="1" style={{ marginTop: 8, fontWeight: 700, color: C.greenText }}>Matches ✓</div>
         : <div data-testid="totals-result" data-matches="0" style={{ marginTop: 8 }}>
             <div style={{ fontWeight: 700, color: C.ink, borderLeft: `3px solid ${C.brass}`, paddingLeft: 8 }}>{result.words}</div>
             <div style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>What usually explains a difference:</div>
@@ -134,6 +135,6 @@ export default function TotalsCheck() {
       <span style={{ fontSize: 12.5, color: C.muted }}>A difference never holds you up. Ask Steward and it goes on our list; Looks right still works.</span>
     </div>
     {d.lastCheck ? <p style={{ fontSize: 12.5, color: C.muted, marginTop: 14 }}>{d.lastCheck.by} said these look right on {day(String(d.lastCheck.at).slice(0, 10))}.</p> : null}
-    {!d.due ? <button type="button" onClick={() => nav("/dashboard")} style={{ ...btn(false), border: 0, color: C.emerald, padding: 0, marginTop: 14, display: "block" }}>Back to Home</button> : null}
+    {!d.due ? <button type="button" onClick={() => nav("/dashboard")} style={{ ...btn(false), border: 0, color: C.greenText, padding: 0, marginTop: 14, display: "block" }}>Back to Home</button> : null}
   </>);
 }

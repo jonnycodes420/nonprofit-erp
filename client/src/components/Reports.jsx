@@ -133,7 +133,7 @@ const REPORTS_CSS = `
   .reports-layout{display:grid;grid-template-columns:248px minmax(0,1fr);gap:22px;align-items:start;}
   .reports-picker{display:none;}
   .reports-rail-item:hover{background:${T.white};}
-  .reports-rail-item:focus-visible,.reports-group-toggle:focus-visible{outline:2px solid ${T.greenDk};outline-offset:1px;}
+  .reports-rail-item:focus-visible,.reports-group-toggle:focus-visible{outline:2px solid ${T.greenLine};outline-offset:1px;}
   .reports-group-toggle:hover{color:${T.ink};}
   @media (max-width:760px){
     .reports-layout{grid-template-columns:minmax(0,1fr);gap:14px;}
@@ -201,7 +201,7 @@ function ReportsRail({ groups, active, activeLabel, onPick }) {
     return <RecordLink key={it.id} to={tabHref("reports", { report: it.id })} className="reports-rail-item" data-testid={`rail-item-${it.id}`} data-report-id={it.id}
       aria-current={on ? "page" : undefined} onOpen={() => onPick(it.id)}
       style={{ display: "block", width: "100%", textAlign: "left", background: on ? T.white : "transparent", border: "none",
-        borderLeft: `3px solid ${on ? T.greenDk : "transparent"}`, borderRadius: "0 8px 8px 0", padding: "7px 10px",
+        borderLeft: `3px solid ${on ? T.mark : "transparent"}`, borderRadius: "0 8px 8px 0", padding: "7px 10px",
         color: on ? T.ink : T.ink2, fontWeight: on ? 700 : 500, fontSize: 13, lineHeight: 1.35, cursor: "pointer" }}>
       {it.label}{it.sub ? <span style={{ color: T.ink3, fontWeight: 500 }}> · {it.sub}</span> : null}
     </RecordLink>;
@@ -211,13 +211,13 @@ function ReportsRail({ groups, active, activeLabel, onPick }) {
   // so this button steps down to an outline.
   return <nav data-testid="reports-rail" aria-label="Reports" style={{ minWidth: 0 }}>
     <button type="button" data-testid="rb-new" onClick={() => onPick(BUILD_ID)} aria-current={active === BUILD_ID ? "page" : undefined}
-      style={{ width: "100%", background: active === BUILD_ID ? T.white : T.greenDk, color: active === BUILD_ID ? T.greenDk : T.white,
-        border: `1.5px solid ${T.greenDk}`, borderRadius: 10, padding: "10px 14px",
+      style={{ width: "100%", background: active === BUILD_ID ? T.white : T.greenDk, color: active === BUILD_ID ? T.greenText : T.onFill,
+        border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "10px 14px",
         fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
       Build a report
     </button>
     <button type="button" data-testid="reports-import-old" onClick={() => setOldImport(true)}
-      style={{ width: "100%", background: T.white, color: T.greenDk, border: `1.5px solid ${T.greenDk}`, borderRadius: 10, padding: "9px 14px",
+      style={{ width: "100%", background: T.white, color: T.greenText, border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "9px 14px",
         fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
       Import old reports
     </button>
@@ -605,7 +605,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {canFold && <div data-testid="bunt-unit-pick" style={{ display: "flex", gap: 8, marginTop: 6, fontSize: 12.5 }}>
           {[["people", `One row per person (${d.rows.length.toLocaleString("en-US")})`], ["households", `One row per household (${d.units.length.toLocaleString("en-US")})`]].map(([u, w]) => (
             <button key={u} type="button" data-testid={`bunt-unit-${u}`} aria-pressed={buntUnit === u} onClick={() => setBuntUnit(u)}
-              style={{ background: buntUnit === u ? T.ink : T.white, color: buntUnit === u ? T.white : T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "3px 10px", font: "inherit", cursor: "pointer" }}>{w}</button>))}
+              style={{ background: buntUnit === u ? T.inkFill : T.white, color: buntUnit === u ? T.onFill : T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "3px 10px", font: "inherit", cursor: "pointer" }}>{w}</button>))}
         </div>}
         {buntSentence && <div data-testid="bunt-population-sentence" style={{ fontSize: 12.5, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{buntSentence}</div>}
         {/* FLOWS-5 (W-1110-Fundraising-14): offered every time, from the list report's definition. */}
@@ -667,7 +667,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {g !== null && <>: {g >= 0 ? "up " : "a change of "}<strong><RF f={d.figures?.growth} kind="percent" label="Change on the year before" /></strong> on the year before</>}.
         {/* FIX-60: every column is the same span of days, and the page says which. */}
         {d.span?.sentence && <span data-testid="three-year-span"> {d.span.cut ? "The year is still running, so every year is counted over the same days" : "Every year is counted whole"}: {d.span.sentence}.</span>} Each row compares a donor across the three years.</>;
-      const chg = r => r.changePct === null ? <span style={{ color: T.gold600, fontWeight: 700 }}>new</span>
+      const chg = r => r.changePct === null ? <span style={{ color: T.brassText, fontWeight: 700 }}>new</span>
         : <span style={{ color: T.ink, fontWeight: 700 }}>{r.changePct > 0 ? "+" : ""}{r.changePct}%</span>;
       table = <>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginBottom: 18 }}>
@@ -736,7 +736,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         <div data-testid="bk-exclusion-note" style={{ fontSize: 12.5, color: T.ink3, marginBottom: 14, lineHeight: 1.6 }}>
           Soft credits and matched-gift relationships are left out on purpose: the bookkeeper reconciles money that arrived, and a soft credit is not money. A donor-advised fund grant is money, so it is here under the fund that sent it.
         </div>
-        {!d.balanced && <div data-testid="bk-refused" style={{ fontSize: 12.5, color: T.terra700, background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "10px 12px", marginBottom: 14 }}>
+        {!d.balanced && <div data-testid="bk-refused" style={{ fontSize: 12.5, color: T.terraText, background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "10px 12px", marginBottom: 14 }}>
           {d.exportRefused}
         </div>}
         {/* The file carries every column as it is; the screen reads it. The
@@ -792,7 +792,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
             { key: "name", label: "Prospect", type: "text", person: true },
             { key: "stage", label: "Stage", type: "text", render: r => cap(r.stage) },
             { key: "ask", label: "Ask", type: "money" },
-            { key: "stageAge", label: "Days in stage", type: "number", render: r => <strong style={{ color: r.stageAge > 60 ? T.gold600 : T.ink }}>{r.stageAge}</strong> },
+            { key: "stageAge", label: "Days in stage", type: "number", render: r => <strong style={{ color: r.stageAge > 60 ? T.brassText : T.ink }}>{r.stageAge}</strong> },
             { key: "assignedTo", label: "Officer", type: "text", render: r => r.assignedTo || <span style={{ color: T.ink3 }}>Nobody</span> },
           ]} rows={d.aging} />
         </>}
@@ -813,19 +813,19 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       } else {
         const s = d.sections, tt = s.totals;
         empty = false;
-        narrative = <><strong>{displayDate(d.window.start)}</strong> to <strong>{displayDate(d.window.end)}</strong>{d.scope === "officer" ? " · your portfolio" : ""}, <strong>{fmtFull(tt.giftTotal)}</strong> in {countLabel(tt.giftCount, "gift")}, {countLabel(tt.askCount, "ask")}, {countLabel(tt.moveCount, "move")}, <strong style={{ color: tt.pastDueCount ? T.gold600 : T.ink2 }}>{countLabel(tt.pastDueCount, "past-due task")}</strong>.{d.teamRollup && <> Team-wide this week: {fmtFull(d.teamRollup.giftTotal)} across {d.teamRollup.giftCount} gifts.</>}</>;
+        narrative = <><strong>{displayDate(d.window.start)}</strong> to <strong>{displayDate(d.window.end)}</strong>{d.scope === "officer" ? " · your portfolio" : ""}, <strong>{fmtFull(tt.giftTotal)}</strong> in {countLabel(tt.giftCount, "gift")}, {countLabel(tt.askCount, "ask")}, {countLabel(tt.moveCount, "move")}, <strong style={{ color: tt.pastDueCount ? T.brassText : T.ink2 }}>{countLabel(tt.pastDueCount, "past-due task")}</strong>.{d.teamRollup && <> Team-wide this week: {fmtFull(d.teamRollup.giftTotal)} across {d.teamRollup.giftCount} gifts.</>}</>;
         const Section = ({ title, items, empty: e, render }) => <div style={{ marginBottom: 18, minWidth: 0 }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: T.ink3, marginBottom: 8 }}>{title}</div>
           {items.length === 0 ? <div style={{ fontSize: 13, color: T.ink3 }}>{e}</div>
             : <div style={{ border: `1px solid ${T.bg3}`, borderRadius: 10, overflow: "hidden" }}>{items.map((it, i) => <div key={i}
                 onClick={it.donorId ? () => openPerson(it.donorId) : undefined} className={it.donorId ? "rpt-row-click" : undefined}
-                style={{ padding: "9px 14px", borderTop: i ? `1px solid ${T.bg2}` : "none", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13.5, color: T.ink, cursor: it.donorId ? "pointer" : "default" }}>{render(it)}</div>)}</div>}
+                style={{ padding: "9px 14px", borderTop: i ? `1px solid ${T.hair}` : "none", display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13.5, color: T.ink, cursor: it.donorId ? "pointer" : "default" }}>{render(it)}</div>)}</div>}
         </div>;
         table = <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 20 }}>
           <Section title="Gifts received" items={s.gifts} empty="No gifts this week." render={g => <><span>{g.donorName}</span><strong>{fmtFull(g.amount)}</strong></>} />
           <Section title="Asks / pledges made" items={s.asks} empty="No new asks this week." render={a => <><span>{a.donorName}{a.name ? ` · ${a.name}` : ""}</span><strong>{fmtFull(a.targetAmount)}</strong></>} />
           <Section title="Moves" items={s.moves} empty="No pipeline moves this week." render={m => <div style={{ width: "100%" }}><div style={{ fontWeight: 600 }}>{m.donorName} · {m.fromStage || "No stage"} → {m.toStage}</div><div style={{ fontSize: 12, color: T.ink3 }}>{m.description}</div></div>} />
-          <Section title="Past-due tasks" items={s.pastDueTasks} empty="Nothing past due, nice." render={t => <><span>{t.title}{t.donorName ? ` · ${t.donorName}` : ""}</span><span style={{ color: T.gold600, fontSize: 12, whiteSpace: "nowrap" }}>due {displayDate(t.due)}</span></>} />
+          <Section title="Past-due tasks" items={s.pastDueTasks} empty="Nothing past due, nice." render={t => <><span>{t.title}{t.donorName ? ` · ${t.donorName}` : ""}</span><span style={{ color: T.brassText, fontSize: 12, whiteSpace: "nowrap" }}>due {displayDate(t.due)}</span></>} />
         </div>;
       }
     }
@@ -925,7 +925,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
             </select>}
             <div style={{ flex: 1 }} />
             {!DIGEST_REPORTS.includes(active) && <button onClick={downloadCsv} disabled={downloading || loading || customIncomplete}
-              style={{ background: T.white, border: `1.5px solid ${T.greenDk}`, borderRadius: 10, padding: "7px 16px", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: downloading ? "wait" : "pointer", whiteSpace: "nowrap", opacity: downloading || loading ? 0.6 : 1 }}>
+              style={{ background: T.white, border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "7px 16px", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: downloading ? "wait" : "pointer", whiteSpace: "nowrap", opacity: downloading || loading ? 0.6 : 1 }}>
               {downloading ? "Downloading…" : "Download CSV"}
             </button>}
             {pdfTwin && <button onClick={() => fetchFile(`/saved-reports/${encodeURIComponent(pdfTwin)}/pdf`, `${label || active}.pdf`)} disabled={downloading || loading}
@@ -943,12 +943,12 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           {customIncomplete && <div style={{ fontSize: 13, color: T.ink3, padding: "24px 0", textAlign: "center" }}>Pick a start and end date to run this report.</div>}
 
           {!customIncomplete && (loading || waiting) && <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", padding: "48px 0", color: T.ink3, fontSize: 13 }}>
-            <span style={{ display: "inline-block", width: 14, height: 14, border: `2px solid ${T.bg3}`, borderTopColor: T.greenDk, borderRadius: "50%", animation: "sp 0.7s linear infinite" }} />
+            <span style={{ display: "inline-block", width: 14, height: 14, border: `2px solid ${T.bg3}`, borderTopColor: T.greenLine, borderRadius: "50%", animation: "sp 0.7s linear infinite" }} />
             Running {label}…
           </div>}
 
           {(() => {
-            const errBlock = err && <div style={{ fontSize: 13, color: T.terracotta, padding: "24px 0", textAlign: "center" }}>{err}</div>;
+            const errBlock = err && <div style={{ fontSize: 13, color: T.terraText, padding: "24px 0", textAlign: "center" }}>{err}</div>;
             // SWEEP-5: an org with no gifts at all is told how to bring them
             // in, never "that's good news" about a list it cannot have.
             const body = !err && d && (empty
@@ -959,7 +959,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                   message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
               : d ? <>
                   {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{d.storedAnswer.job ? d.storedAnswer.sentence : <>Updating: these figures are from {new Date(d.storedAnswer.computedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, and something has changed since. The new ones appear here in a moment.</>}</div>}
-                  {narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.bg2}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
+                  {narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.hair}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}
                 </> : null);

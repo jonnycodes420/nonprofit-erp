@@ -124,12 +124,12 @@ function PhotoAdjuster({ file, onCancel, onSet }) {
       <input type="range" min="1" max="4" step="0.01" value={zoom} aria-label="Zoom"
         data-testid="photo-adjust-zoom"
         onChange={e => setZoom(Number(e.target.value))}
-        style={{ width: BOX, display: "block", margin: "16px auto 4px", accentColor: T.greenDk }} />
-      {err && <div role="alert" style={{ fontSize: 12, color: T.gold700, textAlign: "center", marginBottom: 8 }}>{err}</div>}
+        style={{ width: BOX, display: "block", margin: "16px auto 4px", accentColor: T.greenLine }} />
+      {err && <div role="alert" style={{ fontSize: 12, color: T.brassText, textAlign: "center", marginBottom: 8 }}>{err}</div>}
       <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 14 }}>
         <button onClick={set} disabled={busy || !img} data-testid="photo-adjust-set"
           style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "11px 26px",
-                   color: T.white, fontSize: 14, fontWeight: 800, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1 }}>
+                   color: T.onFill, fontSize: 14, fontWeight: 800, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1 }}>
           {busy ? "Saving…" : "Set photo"}
         </button>
         <button onClick={onCancel} disabled={busy}
@@ -217,7 +217,7 @@ function DonorPhotoControl({donor,isReadOnly,photoUrl,onChanged,size=46}){
             <div style={{fontSize:12.5,color:T.ink3,textAlign:"center"}}>Drop a picture here, or choose one. You frame it before anything is saved.</div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",justifyContent:"center"}}>
               <button type="button" data-testid="photo-picker-choose" onClick={()=>fileRef.current&&fileRef.current.click()}
-                style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>{photoUrl?"Choose a new photo":"Choose a photo"}</button>
+                style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>{photoUrl?"Choose a new photo":"Choose a photo"}</button>
               {photoUrl&&<button type="button" data-testid="photo-picker-remove" onClick={()=>{setPicker(false);remove();}} disabled={busy}
                 style={{background:T.white,border:`1px solid ${T.bg3}`,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Remove the photo</button>}
             </div>
@@ -232,7 +232,7 @@ function DonorPhotoControl({donor,isReadOnly,photoUrl,onChanged,size=46}){
             background:T.white,color:T.ink3,fontSize:11,lineHeight:"16px",padding:0,cursor:"pointer"}}>&times;</button>
       )}
       {err&&<div role="alert" style={{position:"absolute",top:40,left:0,whiteSpace:"nowrap",zIndex:5,fontSize:11,
-        color:T.gold700,background:T.gold100,border:`1px solid ${T.gold300}`,borderRadius:6,padding:"3px 7px"}}>{err}</div>}
+        color:T.brassText,background:T.gold100,border:`1px solid ${T.gold300}`,borderRadius:6,padding:"3px 7px"}}>{err}</div>}
     </div>
   );
 }

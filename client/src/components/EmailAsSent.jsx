@@ -63,7 +63,7 @@ export function EmailAsSentPanel({ path, onClose, onSelectDonor }) {
           {ex && ex.note && <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{ex.note}</div>}
           {ex && ex.body
             ? <iframe data-testid="eas-body" title="The email" sandbox="" srcDoc={ex.body}
-                style={{ width: "100%", height: 420, border: "1px solid " + T.bg3, borderRadius: 10, background: T.white }} />
+                style={{ width: "100%", height: 420, border: "1px solid " + T.bg3, borderRadius: 10, background: T.onFill }} />
             : <div data-testid="eas-body" style={{ fontSize: 13, color: T.ink3, border: "1px solid " + T.bg3, borderRadius: 10, padding: 14 }}>
                 {data.kind === "email tool" ? "Steward does not read this email's body." : "There is nobody on file to show this email for."}
               </div>}

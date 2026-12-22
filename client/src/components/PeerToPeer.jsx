@@ -31,7 +31,7 @@ import { useLiveRev, useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink,
+  borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 
@@ -46,7 +46,7 @@ const money = cents => {
 function goalLine(raisedCents, goalCents) {
   if (!goalCents) return <span>{money(raisedCents)}</span>;
   if (raisedCents > goalCents) return (
-    <span style={{ color: T.greenDk, fontWeight: 700 }}>{money(raisedCents)}, goal {money(goalCents)} passed</span>);
+    <span style={{ color: T.greenText, fontWeight: 700 }}>{money(raisedCents)}, goal {money(goalCents)} passed</span>);
   return <span>{money(raisedCents)} of {money(goalCents)}</span>;
 }
 
@@ -578,7 +578,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
           </div>}
           {d.fundraisers.map((f, i) => (
             <div key={f.id} data-testid="p2p-fundraiser-row" style={{ display: "flex", gap: 12, alignItems: "baseline", fontSize: 13,
-              color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg3, flexWrap: "wrap", opacity: f.status === "active" || openF === f.id ? 1 : 0.55 }}>
+              color: T.ink, padding: "8px 0", borderTop: "1px solid " + T.bg3, flexWrap: "wrap", opacity: f.status === "active" || openF === f.id ? 1 : 0.9 }}>
               <span style={{ color: T.ink3, width: 22 }}>{i + 1}</span>
               <button type="button" data-testid="p2p-fundraiser-open" aria-expanded={openF === f.id}
                 onClick={() => setOpenF(x => (x === f.id ? "" : f.id))}
@@ -591,7 +591,7 @@ export function PeerToPeerView({ isReadOnly, isAdmin = true, orgSlug = "", onNav
                 <Figure variant="cell" kind="money" value={f.raisedCents / 100} label={`Raised by ${f.name}`}
                   definition="Every gift given through this fundraiser's own page, added up to the cent."
                   source={{ key: "fundraiser-gifts", params: { fundraiser: f.id } }} />
-                {f.goalCents ? <span style={{ color: f.raisedCents > f.goalCents ? T.greenDk : T.ink3 }}>{f.raisedCents > f.goalCents ? `, goal ${money(f.goalCents)} passed` : ` of ${money(f.goalCents)}`}</span> : null}
+                {f.goalCents ? <span style={{ color: f.raisedCents > f.goalCents ? T.greenText : T.ink3 }}>{f.raisedCents > f.goalCents ? `, goal ${money(f.goalCents)} passed` : ` of ${money(f.goalCents)}`}</span> : null}
               </span>
               {/* FLOWS-18: the row's team is the team card's own (same read), never a name carried on the row. */}
               {teamOf(f) && <span data-testid="p2p-fundraiser-team" style={{ color: T.ink3 }}>{teamOf(f).name}</span>}

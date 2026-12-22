@@ -16,7 +16,7 @@ export function PrivacyAiCard({ status, name = "Atlas", isAdmin, onNavigate }) {
       {st && <div data-testid="privacy-ai-state" data-state={st.state} style={{ fontSize: 13, color: T.ink, lineHeight: 1.55, marginTop: 10 }}>
         {st.text}{" "}
         {st.link && onNavigate && <button type="button" data-testid="privacy-ai-link" onClick={() => onNavigate("settings", { section: "data" })}
-          style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>{st.link}</button>}
+          style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>{st.link}</button>}
       </div>}
     </div>
   );

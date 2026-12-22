@@ -33,23 +33,23 @@ const inParagraphs = doc => { const a = doc.activeElement; return !!(a && a.clos
 const FRAME_CSS = `
 [data-st-edit]{outline:none;border-radius:3px;cursor:text;transition:box-shadow .12s;min-width:12px;display:inline-block}
 [data-st-rich]{display:block}
-[data-st-edit]:hover{box-shadow:0 0 0 1px ${T.green200}}
-[data-st-edit]:focus{box-shadow:0 0 0 2px ${T.green100}}
+[data-st-edit]:hover{box-shadow:0 0 0 1px ${T.bg3}}
+[data-st-edit]:focus{box-shadow:0 0 0 2px ${T.hair}}
 [data-st-edit]:empty:before{content:attr(data-ph);color:${T.ink3};opacity:.75}
 tr[data-st-block]{cursor:pointer}
 tr[data-st-hide]>td{opacity:.5}
 .st-chip{cursor:default}
 .st-box{position:absolute;z-index:19;pointer-events:none;display:none;border-radius:2px}
-.st-box.hover{border:1.5px solid ${T.green200}}
-.st-box.sel{border:1.5px solid ${T.green};z-index:20}
-.st-name{position:absolute;top:-12px;left:10px;background:${T.green};color:${T.white};border-radius:5px;font:700 11px/18px 'DM Sans',Helvetica,Arial,sans-serif;padding:0 7px;white-space:nowrap}
+.st-box.hover{border:1.5px solid ${T.bg3}}
+.st-box.sel{border:1.5px solid ${T.greenLine};z-index:20}
+.st-name{position:absolute;top:-12px;left:10px;background:${T.green};color:${T.onFill};border-radius:5px;font:700 11px/18px 'DM Sans',Helvetica,Arial,sans-serif;padding:0 7px;white-space:nowrap}
 .st-bar{position:absolute;display:flex;gap:4px;pointer-events:auto;font-family:'DM Sans',Helvetica,Arial,sans-serif}
 .st-bar.out{flex-direction:column;top:0;left:calc(100% + 8px)}
 .st-bar.in{top:4px;right:4px}
-.st-bar button{background:${T.green};color:${T.white};border:none;border-radius:5px;height:20px;min-width:22px;font-size:11px;font-weight:700;cursor:pointer;padding:0 6px;line-height:20px}
-.st-bar button:hover{background:${T.ink}}
+.st-bar button{background:${T.green};color:${T.onFill};border:none;border-radius:5px;height:20px;min-width:22px;font-size:11px;font-weight:700;cursor:pointer;padding:0 6px;line-height:20px}
+.st-bar button:hover{background:${T.inkFill}}
 .st-box.other{display:block;border:2px solid var(--c);z-index:18}
-.st-box.other .st-who{position:absolute;top:-11px;right:10px;background:var(--c);color:${T.white};border-radius:5px;font:700 11px/18px 'DM Sans',Helvetica,Arial,sans-serif;padding:0 7px;white-space:nowrap}
+.st-box.other .st-who{position:absolute;top:-11px;right:10px;background:var(--c);color:${T.onFill};border-radius:5px;font:700 11px/18px 'DM Sans',Helvetica,Arial,sans-serif;padding:0 7px;white-space:nowrap}
 [data-st-held]{cursor:not-allowed}
 `;
 
@@ -339,7 +339,7 @@ export function insertChip(caret, token, label) {
   if (!el.contains(range.startContainer)) return false;
   const chip = doc.createElement("span");
   chip.className = "st-chip"; chip.setAttribute("data-st-token", token); chip.setAttribute("contenteditable", "false");
-  chip.setAttribute("style", `background:${T.green100};color:${T.green};border-radius:4px;padding:0 3px;`);
+  chip.setAttribute("style", `background:${T.wash};color:${T.greenText};border-radius:4px;padding:0 3px;`);
   chip.textContent = label;
   const after = doc.createTextNode(" ");
   try {

@@ -12,7 +12,7 @@ import { T } from "../shared";
 import DateInput from "../inputs/LazyDateInput";
 
 const PENCIL = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20l1.5-5L16 4.5a2.1 2.1 0 0 1 3 3L8.5 18z"/></svg>;
-const box = { padding: "4px 6px", border: "1px solid " + T.greenDk, borderRadius: 7, fontSize: 12.5, background: T.white, color: T.ink, boxSizing: "border-box", width: "100%", fontFamily: "inherit" };
+const box = { padding: "4px 6px", border: "1px solid " + T.greenLine, borderRadius: 7, fontSize: 12.5, background: T.white, color: T.ink, boxSizing: "border-box", width: "100%", fontFamily: "inherit" };
 
 // kind: "money" (dollars in, cents out), "date", "select" (options [{value,label}]), "text".
 export function InlineCell({ kind = "text", value, display, options = [], onSave, label, testid, disabled = false, placeholder = "" }) {
@@ -68,7 +68,7 @@ export function InlineCell({ kind = "text", value, display, options = [], onSave
           <input ref={ref} aria-label={label} value={draft} disabled={busy} placeholder={placeholder}
             onChange={e => setDraft(e.target.value)} onKeyDown={keys} onBlur={e => commit(e.target.value)} style={box} />
         )}
-        {err && <div role="alert" style={{ fontSize: 10.5, color: T.gold700, marginTop: 2 }}>{err}</div>}
+        {err && <div role="alert" style={{ fontSize: 10.5, color: T.brassText, marginTop: 2 }}>{err}</div>}
       </div>
     );
   }

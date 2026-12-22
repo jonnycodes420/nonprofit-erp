@@ -34,9 +34,9 @@ export const MEM_TEMPLATES=[
   ["simple","Simple","your logo and the levels, nothing else"],
 ];
 export const GP_STATUS_META={
-  active:   {label:"Active",   bg:T.green100, color:T.greenDk, border:T.greenDk},
-  archived: {label:"Archived", bg:T.bg2, color:T.ink3, border:T.bg3},
-  draft:    {label:"Draft",    bg:T.bg,  color:T.ink2, border:T.bg3},   // POLISH-8: unpublished
+  active:   {label:"Active",   bg:T.greenDk, color:T.onFill, border:T.greenDk},
+  archived: {label:"Archived", bg:T.white, color:T.ink, border:T.ink3},
+  draft:    {label:"Draft",    bg:T.gold500, color:T.onBrass, border:T.gold500},   // POLISH-8: unpublished
 };
 
 // A shareable URL renders as labeled actions — open + copy — never bare
@@ -51,7 +51,7 @@ export function UrlLinkButtons({url,openLabel="Open page ↗"}){
   const base={borderRadius:8,padding:"7px 14px",fontSize:12,fontWeight:700,cursor:"pointer"};
   return(
     <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
-      <a href={url} target="_blank" rel="noreferrer" style={{...base,display:"inline-block",background:T.gold500,border:"none",color:T.ink,textDecoration:"none"}}>{openLabel}</a>
+      <a href={url} target="_blank" rel="noreferrer" style={{...base,display:"inline-block",background:T.gold500,border:"none",color:T.onBrass,textDecoration:"none"}}>{openLabel}</a>
       <button onClick={copy} style={{...base,background:T.bg2,border:"1px solid "+T.bg3,color:T.ink}}>{copied?"Copied ✓":"Copy link"}</button>
     </div>
   );
@@ -181,7 +181,7 @@ export function FormEmbedBlock({pageId,status}){
           What a visitor sees{status!=="active"?" this form is archived, so it shows a closed line":""}
         </div>
         <iframe className="embed-live-preview" src={snip.previewUrl} title="Donation form preview"
-          style={{width:"100%",maxWidth:480,height:560,border:"1px solid "+T.bg3,borderRadius:10,background:T.white}}/>
+          style={{width:"100%",maxWidth:480,height:560,border:"1px solid "+T.bg3,borderRadius:10,background:T.onFill}}/>
       </div>
     </div>
   );
@@ -394,7 +394,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
         <SectionLabel>Giving Pages</SectionLabel>
         {isAdmin&&<button onClick={openAdd} disabled={isReadOnly||!orgSlug} title={isReadOnly?"Reactivate your subscription to make changes.":(!orgSlug?"Set up your organization first.":undefined)}
-          style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:(isReadOnly||!orgSlug)?"not-allowed":"pointer",opacity:(isReadOnly||!orgSlug)?0.45:1}}>
+          style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:(isReadOnly||!orgSlug)?"not-allowed":"pointer",opacity:(isReadOnly||!orgSlug)?0.45:1}}>
           + New Giving Page
         </button>}
       </div>
@@ -412,18 +412,18 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             </label>
           ))}
           <div style={{display:"flex",gap:8,marginTop:10}}>
-            <button onClick={createVolunteerPage} disabled={saving||!volNew.title.trim()} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer",opacity:saving||!volNew.title.trim()?0.5:1}}>Make the page</button>
+            <button onClick={createVolunteerPage} disabled={saving||!volNew.title.trim()} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",opacity:saving||!volNew.title.trim()?0.5:1}}>Make the page</button>
             <button onClick={()=>setVolNew(null)} style={{background:"none",border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",fontSize:12,fontWeight:600,color:T.ink2,cursor:"pointer"}}>Cancel</button>
           </div>
         </div>
       ):(
         <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
         <button onClick={()=>setVolNew({title:"Volunteer with us",template:"ongoing",kind:"volunteer"})} disabled={isReadOnly||!orgSlug}
-          style={{background:"none",border:"1px solid "+T.green,borderRadius:8,padding:"6px 12px",color:T.green,fontSize:12,fontWeight:700,cursor:(isReadOnly||!orgSlug)?"not-allowed":"pointer",marginBottom:14,opacity:(isReadOnly||!orgSlug)?0.45:1}}>
+          style={{background:"none",border:"1px solid "+T.greenLine,borderRadius:8,padding:"6px 12px",color:T.greenText,fontSize:12,fontWeight:700,cursor:(isReadOnly||!orgSlug)?"not-allowed":"pointer",marginBottom:14,opacity:(isReadOnly||!orgSlug)?0.45:1}}>
           + New volunteer page
         </button>
         <button data-testid="new-membership-page-open" onClick={()=>setVolNew({title:"Become a member",template:"story_first",kind:"membership"})} disabled={isReadOnly||!orgSlug}
-          style={{background:"none",border:"1px solid "+T.green,borderRadius:8,padding:"6px 12px",color:T.green,fontSize:12,fontWeight:700,cursor:(isReadOnly||!orgSlug)?"not-allowed":"pointer",marginBottom:14,opacity:(isReadOnly||!orgSlug)?0.45:1}}>
+          style={{background:"none",border:"1px solid "+T.greenLine,borderRadius:8,padding:"6px 12px",color:T.greenText,fontSize:12,fontWeight:700,cursor:(isReadOnly||!orgSlug)?"not-allowed":"pointer",marginBottom:14,opacity:(isReadOnly||!orgSlug)?0.45:1}}>
           + New membership page
         </button>
         </div>
@@ -457,7 +457,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                   <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:meta.bg,color:meta.color,border:"1px solid "+meta.border}}>{isVol?(p.status==="active"?(p.published_at?"Published":"Not published yet"):"Unpublished"):meta.label}</span>
                   {isVol&&<span data-testid={isMem?"membership-page-label":"volunteer-page-label"} style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:T.bg,color:T.ink2,border:"1px solid "+T.bg3}}>{isMem?"Membership page":"Volunteer page"}</span>}
                   {p.fund_name&&<span style={{fontSize:11,color:T.ink3}}>→ {p.fund_name}</span>}
-                  {p.campaign_name&&<span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:T.gold100,color:T.gold700,border:"1px solid "+T.gold300}}>Counts toward {p.campaign_name}</span>}
+                  {p.campaign_name&&<span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500}}>Counts toward {p.campaign_name}</span>}
                 </div>
                 {isMem?(
                   <div style={{fontSize:12,color:T.ink3,marginTop:4}}>Joins go through Memberships, with their gifts and receipts.</div>
@@ -488,9 +488,9 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                 {isAdmin&&<>
                   {!isVol&&<button onClick={()=>openEdit(p)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"}}>Edit</button>}
                   {isVol&&<button data-testid="volunteer-page-link" onClick={()=>setVolLink(volLink&&volLink.id===p.id?null:{id:p.id,title:p.title,slug:p.slug})} disabled={isReadOnly} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"}}>Title and link</button>}
-                  <a data-testid="edit-in-editor" href={editPageHref(`page=${encodeURIComponent(p.id)}`)} style={{background:T.gold500,border:"none",borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:700,color:T.ink,cursor:"pointer",textDecoration:"none"}}>Edit in editor</a>
+                  <a data-testid="edit-in-editor" href={editPageHref(`page=${encodeURIComponent(p.id)}`)} style={{background:T.gold500,border:"none",borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:700,color:T.onBrass,cursor:"pointer",textDecoration:"none"}}>Edit in editor</a>
                   <button onClick={()=>toggleArchive(p)} disabled={isReadOnly}
-                    style={{background:p.status==="active"?T.terra100:T.green100,border:"1px solid "+(p.status==="active"?T.terra200:T.greenDk),borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:p.status==="active"?T.terra700:T.greenDk,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.6:1}}>
+                    style={{background:p.status==="active"?T.terra100:T.wash,border:"1px solid "+(p.status==="active"?T.terra200:T.greenLine),borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:p.status==="active"?T.terraText:T.greenText,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.6:1}}>
                     {isVol?(p.status==="active"?"Unpublish":"Publish again"):(p.status==="active"?"Archive":"Reactivate")}
                   </button>
                   <button onClick={()=>deletePage(p)} data-testid="page-remove" data-kind={p.page_kind==="volunteer"?"volunteer_page":"giving_page"}
@@ -556,12 +556,12 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                             <span style={{fontSize:9,fontWeight:700,padding:"1px 7px",borderRadius:99,background:fMeta.bg,color:fMeta.color,border:"1px solid "+fMeta.border}}>{fMeta.label}</span>
                           </div>
                           <div style={{fontSize:11,color:T.ink3,marginTop:2}}>
-                            {fmtDollars(fRaised)}{fGoal?` of ${fmtDollars(fGoal)} raised`:" raised"} · <a href={fUrl} target="_blank" rel="noreferrer" style={{color:T.greenDk}}>{fUrl.replace(/^https?:\/\//,"")}</a>
+                            {fmtDollars(fRaised)}{fGoal?` of ${fmtDollars(fGoal)} raised`:" raised"} · <a href={fUrl} target="_blank" rel="noreferrer" style={{color:T.greenText}}>{fUrl.replace(/^https?:\/\//,"")}</a>
                           </div>
                         </div>
                         {isAdmin&&(
                           <button onClick={()=>toggleFundraiserArchive(p.id,f)} disabled={isReadOnly}
-                            style={{flexShrink:0,background:f.status==="active"?T.terra100:T.green100,border:"1px solid "+(f.status==="active"?T.terra200:T.greenDk),borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:f.status==="active"?T.terra700:T.greenDk,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.6:1}}>
+                            style={{flexShrink:0,background:f.status==="active"?T.terra100:T.wash,border:"1px solid "+(f.status==="active"?T.terra200:T.greenLine),borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:f.status==="active"?T.terraText:T.greenText,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.6:1}}>
                             {f.status==="active"?"Archive":"Reactivate"}
                           </button>
                         )}
@@ -647,7 +647,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             <div style={{display:"flex",gap:10,marginTop:6}}>
               <button onClick={closeModal} style={{flex:1,background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px",color:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer"}}>Cancel</button>
               <button onClick={save} disabled={saving||!form.title.trim()}
-                style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",opacity:(saving||!form.title.trim())?0.7:1}}>
+                style={{flex:2,background:T.green,border:"none",borderRadius:10,padding:"10px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",opacity:(saving||!form.title.trim())?0.7:1}}>
                 {saving?"Saving…":editing?"Save changes":"Create giving page"}
               </button>
             </div>

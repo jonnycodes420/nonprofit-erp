@@ -22,6 +22,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { apiFetch } from "../api";
 import { T, Spin } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
+import { useLook } from "../theme/theme";   // APPEAR-1
 import StewardEditor, { useNarrow, railNote, useShellTop, shellStyle } from "./StewardEditor";
 import { BrandSummary, EmailHistory, FromLine, Checks, setPageBackground } from "./EmailEditor";
 import PreviewAs from "./PreviewAs";   // FIX-69: the one Preview as
@@ -56,7 +57,7 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
         <CampaignTurnOn note={audience.turnOn} style={{ marginTop: 4 }} linkOnly />
         {audience.canReceive.others.length > 0 && <div style={{ marginTop: 4 }}>{audience.canReceive.othersSentence} {audience.groups.filter(x => audience.canReceive.others.includes(x.reason)).map((x, k, arr) => (
           <span key={x.reason}><button type="button" data-testid={"can-receive-other-" + x.reason} data-count={x.count} onClick={() => setOpen(o => (o === x.reason ? null : x.reason))}
-            style={{ background: "none", border: "none", padding: 0, color: T.green, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textDecoration: "underline", textUnderlineOffset: 2 }}>{x.sentence}</button>{k < arr.length - 1 ? " · " : "."}</span>))}</div>}
+            style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textDecoration: "underline", textUnderlineOffset: 2 }}>{x.sentence}</button>{k < arr.length - 1 ? " · " : "."}</span>))}</div>}
       </div>}
       <div data-testid="audience-count" style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>
         <b>{audience.total.toLocaleString()}</b> {audience.noun} {"·"} <b data-testid="audience-sendable">{audience.sendable.toLocaleString()}</b> can get this email{audience.groups.length ? ": " : "."}
@@ -64,7 +65,7 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
           <span key={x.reason}>
             <button type="button" data-testid={"audience-group-" + x.reason} data-count={x.count} aria-expanded={open === x.reason}
               onClick={() => setOpen(o => (o === x.reason ? null : x.reason))}
-              style={{ background: "none", border: "none", padding: 0, color: T.green, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textDecoration: "underline", textUnderlineOffset: 2 }}>
+              style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textDecoration: "underline", textUnderlineOffset: 2 }}>
               {x.sentence}
             </button>{k < audience.groups.length - 1 ? " · " : "."}
           </span>
@@ -88,7 +89,7 @@ export default function CampaignEditor({
   const narrow = useNarrow();
   const shellTop = useShellTop();   // CAMPAIGN-2: under the header and the staging strip, measured
   const [device, setDevice] = useState(narrow ? "phone" : "desktop");
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(useLook().darkEmailPreview);   // APPEAR-1: Settings › Appearance says how a preview opens
   const [as, setAs] = useState(undefined);   // GIFTS-2: undefined = first recipient, null = yourself (lib/previewAs.js)
   const [historyOpen, setHistoryOpen] = useState(false);
   const formNow = useRef(form);
@@ -170,7 +171,7 @@ export default function CampaignEditor({
         {aud && aud.blocked && <div data-testid="audience-blocked" style={{ ...NOTE_BOX, marginTop: 8 }}>{aud.blocked}</div>}
         <div data-testid="rail-audience" style={{ marginTop: 10 }}>{audiencePicker}</div>
       </Sec>
-      <Sec title="Subject" right={<span data-testid="subject-count" style={{ fontSize: 11.5, color: form.subject.length > 60 ? T.gold700 : T.ink3 }}>{form.subject.length}/60</span>}>
+      <Sec title="Subject" right={<span data-testid="subject-count" style={{ fontSize: 11.5, color: form.subject.length > 60 ? T.brassText : T.ink3 }}>{form.subject.length}/60</span>}>
         <input aria-label="Subject" data-testid="email-subject" style={paneInput} value={form.subject} placeholder="A message from {{org_name}}" onFocus={() => { ws.lastInput.current = "subject"; }}
           onChange={e => setMeta("subject", e.target.value)} onBlur={redraw} />
         {subjectWarning(form.subject) && <div role="status" data-testid="subject-long" style={{ ...paneNote, color: T.ink, marginTop: 6 }}>{subjectWarning(form.subject)}</div>}
@@ -203,7 +204,7 @@ export default function CampaignEditor({
   );
   const right = (
     <>
-      {historyOpen && campaignId && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.bg2 }}><EmailHistory url={`/campaigns/${campaignId}/history`} what="campaign" onClose={() => setHistoryOpen(false)} /></div>}
+      {historyOpen && campaignId && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.hair }}><EmailHistory url={`/campaigns/${campaignId}/history`} what="campaign" onClose={() => setHistoryOpen(false)} /></div>}
       {ws.right(emailSettings, { sendsFrom, who: whoOfAudience(segPreview) })}
     </>
   );

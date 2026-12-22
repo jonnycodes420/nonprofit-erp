@@ -28,7 +28,7 @@ export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, fol
           {surface!=="home"&&crossover&&crossover.nextStep&&(
             <button data-testid="home-volunteer-crossover"
               onClick={()=>onNavigate&&onNavigate("volunteers",ASK_VOLUNTEERS)}
-              style={{textAlign:"left",background:T.white,border:"1px solid "+T.bg2,borderLeft:"3px solid "+T.greenDk,
+              style={{textAlign:"left",background:T.white,border:"1px solid "+T.hair,borderLeft:"3px solid "+T.greenLine,
                       borderRadius:10,padding:"11px 14px",cursor:"pointer",fontFamily:"inherit"}}>
               <div style={{fontSize:13.5,fontWeight:700,color:T.ink}}>{crossover.nextStep.label}</div>
               <div style={{fontSize:12.5,color:T.ink3,marginTop:2,lineHeight:1.5}}>{crossover.nextStep.why}</div>
@@ -135,10 +135,10 @@ export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, fol
                 behind two "Show them" links, which made the one thing she
                 opened Home for the one thing not on it. */}
             {surface==="home"&&dhNotice&&(
-              <div data-testid="home-data-health-notice" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.bg2,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+              <div data-testid="home-data-health-notice" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.hair,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
                 <span style={{flex:"1 1 220px",fontSize:13,color:T.ink2}}>{dhNotice.sentence}</span>
                 <button onClick={()=>onNavigate&&onNavigate("donors",{view:"health"})}
-                  style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>{dhNotice.step}</button>
+                  style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>{dhNotice.step}</button>
                 <button aria-label="Hide this" disabled={isReadOnly}
                   onClick={()=>apiFetch(`/data-health/notice/${dhNotice.id}/dismiss`,{method:"POST",body:"{}"}).then(()=>setDhNotice(null)).catch(()=>{})}
                   style={{background:"none",border:"none",padding:"0 4px",color:T.ink3,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>×</button>
@@ -147,19 +147,19 @@ export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, fol
                 finished, as ONE step with its dollars: the number the list it
                 opens shows, off the Thread's own answer. It goes when they do. */}
             {unfinished&&(
-              <div data-testid="home-unfinished-step" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.bg2,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+              <div data-testid="home-unfinished-step" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.hair,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
                 <span style={{flex:"1 1 220px",fontSize:13.5,color:T.ink}}>
                   Follow up on {countLabel(unfinished.count,"gift")} started and not finished,{" "}
                   <Figure variant="inline" kind="money" value={unfinished.total} label={`Started and not finished, last ${unfinished.days} days`} source={unfinished.source}/> in all.</span>
                 <button onClick={()=>onNavigate&&onNavigate("fundraising",{frSection:"unfinished"})}
-                  style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>See who</button>
+                  style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>See who</button>
               </div>)}
             {/* AUTO-1: the night before, the one line saying what goes out on its own. */}
             {surface==="home"&&jsNotice&&(
-              <div data-testid="home-auto-send-notice" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.bg2,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+              <div data-testid="home-auto-send-notice" style={{...cPad,paddingTop:10,paddingBottom:10,borderTop:"1px solid "+T.hair,display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
                 <span style={{flex:"1 1 220px",fontSize:13,color:T.ink2}}>{jsNotice.sentence}</span>
                 <button onClick={()=>onNavigate&&onNavigate("journeys",{})}
-                  style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>{jsNotice.step}</button>
+                  style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>{jsNotice.step}</button>
               </div>)}
             {homeCalm&&homeRows.length>0&&(homePanel||!homeFold.thread)&&(<>
               <ul data-testid="home-thread-list" style={{listStyle:"none",margin:0,padding:0}}>
@@ -182,9 +182,9 @@ export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, fol
               return (
                 <div style={{...cPad,paddingTop:0,paddingBottom:12}}>
                   <button data-testid="home-fold" onClick={()=>setThreadAllOpen(true)}
-                    style={{textAlign:"left",background:"none",border:"none",borderTop:"1px solid "+T.bg2,
+                    style={{textAlign:"left",background:"none",border:"none",borderTop:"1px solid "+T.hair,
                       width:"100%",padding:"11px 0 0",fontSize:12.5,color:T.ink2,cursor:"pointer",fontFamily:"inherit"}}>
-                    {ahead} {ahead===1?"is":"are"} coming up · <span style={{color:T.greenDk,fontWeight:700,textDecoration:"underline"}}>Show them</span>
+                    {ahead} {ahead===1?"is":"are"} coming up · <span style={{color:T.greenText,fontWeight:700,textDecoration:"underline"}}>Show them</span>
                   </button>
                 </div>);
             })()}
@@ -194,7 +194,7 @@ export function threadSection({ pinned, cPad, cardWrap, crossover, dhNotice, fol
             {surface==="home"&&threadAllOpen&&threadList.length>0&&(
               <div style={{...cPad,paddingBottom:12}}>
                 <button data-testid="home-fold-shut" onClick={()=>setThreadAllOpen(false)}
-                  style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,
+                  style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,
                     cursor:"pointer",fontFamily:"inherit",textDecoration:"underline"}}>Show one at a time</button>
               </div>)}
             {/* THE CAP IS THE FEATURE, and the remainder is STATED. A list you
@@ -256,7 +256,7 @@ export function homeCrossoverCard({ crossover, onNavigate, surface }) {
         <span style={{display:"block",fontSize:13.5,fontWeight:700,color:T.ink}}>{crossover.nextStep.label}</span>
         <span style={{display:"block",fontSize:12.5,color:T.ink3,marginTop:2,lineHeight:1.5}}>{crossover.nextStep.why}</span>
       </span>
-      <span style={{fontSize:12.5,fontWeight:700,color:T.greenDk,whiteSpace:"nowrap"}}>Open Volunteers →</span>
+      <span style={{fontSize:12.5,fontWeight:700,color:T.greenText,whiteSpace:"nowrap"}}>Open Volunteers →</span>
     </button>
   ) : null
   );

@@ -10,7 +10,7 @@
 // Every picker holds a record only once one is clicked (AttributionField,
 // PersonField); text typed and not picked is kept in form.typed and Save says so.
 import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
-import { T, fmtFull } from "../shared";
+import { T, alpha, fmtFull } from "../shared";
 import DateInput from "../inputs/LazyDateInput";
 import { giftTypeLabel } from "../../../../shared/giftWords.js";
 import { orgTodayCivil } from "../../lib/orgToday";
@@ -89,7 +89,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       <FundField value={f.fund} amount={f.amount} onChange={v => set({ fund: v })} testid={edit ? "gift-edit-fund" : "gift-fund"} compact={edit} editing={edit} style={{ marginBottom: 8 }} />
       <EventField value={f.eventId || ""} onChange={id => set({ eventId: id })} testid={edit ? "gift-edit-event" : undefined} style={{ marginBottom: 8 }} />
       {!edit && open.length > 0 && (
-        <select value={f.pledgeId || ""} onChange={e => set({ pledgeId: e.target.value })} style={{ ...inp, border: "1px solid " + T.terracotta + "50", marginBottom: 8 }}>
+        <select value={f.pledgeId || ""} onChange={e => set({ pledgeId: e.target.value })} style={{ ...inp, border: "1px solid " + alpha(T.terracotta, "50"), marginBottom: 8 }}>
           <option value="">Not fulfilling a pledge</option>
           {open.map(p => <option key={p.id} value={p.id}>Fulfills the {fmtFull(p.amount)} pledge{p.summary && p.summary.nextDue ? ` · next ${fmtFull(p.summary.nextAmount)} due ${displayDate(p.summary.nextDue)}` : ""}</option>)}
         </select>)}
@@ -107,7 +107,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
         </div>)}
       {/* BUILD-98 Part 1 — closed by default: most gifts are none of these. */}
       <button type="button" onClick={() => setMoreOpen(o => !o)} data-testid={edit ? "gift-edit-more-toggle" : "gift-more-toggle"}
-        style={{ background: "transparent", border: "none", padding: "2px 0", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", marginBottom: 8, fontFamily: "inherit" }}>
+        style={{ background: "transparent", border: "none", padding: "2px 0", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", marginBottom: 8, fontFamily: "inherit" }}>
         {moreOpen || hasExtras ? "Hide soft credit, tribute and match" : "Soft credit, tribute or matching gift"}
       </button>
       {(moreOpen || hasExtras) && (
@@ -121,25 +121,25 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       {/* FIX-66 item 2: admin only, for orgs whose gifts arrive from a sync. The server refuses it for staff (giftUnconfirm.js). */}
       {!edit && (moreOpen || hasExtras) && isAdmin && (
         <label title={UNCONFIRMED_SAYS} style={{ display: "flex", alignItems: "flex-start", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer", marginBottom: 10 }}>
-          <input type="checkbox" checked={!!f.markUnconfirmed} onChange={e => set({ markUnconfirmed: e.target.checked })} data-testid="dp-gift-mark-unconfirmed" style={{ accentColor: T.greenDk, marginTop: 2 }} />
+          <input type="checkbox" checked={!!f.markUnconfirmed} onChange={e => set({ markUnconfirmed: e.target.checked })} data-testid="dp-gift-mark-unconfirmed" style={{ accentColor: T.greenLine, marginTop: 2 }} />
           <span>Mark as unconfirmed<span style={{ display: "block", color: T.ink3, fontSize: 11.5 }}>{UNCONFIRMED_SAYS}</span></span>
         </label>)}
       {((error && !amountSaid) || unpicked || problem) && <div role="alert" data-testid={tid + "-error"} style={{ fontSize: 12, color: T.ink, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "6px 10px", marginBottom: 8 }}>{(amountSaid ? "" : error) || unpicked || problem}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 12, flexWrap: "wrap" }}>
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>
-          <input type="checkbox" checked={!!f.thanked} onChange={e => set({ thanked: e.target.checked })} data-testid={tid + "-thanked"} style={{ accentColor: T.greenDk }} />
+          <input type="checkbox" checked={!!f.thanked} onChange={e => set({ thanked: e.target.checked })} data-testid={tid + "-thanked"} style={{ accentColor: T.greenLine }} />
           Thanked
         </label>
         {/* GIFTS-3 item 6: the gift stays theirs; public lists say Anonymous */}
         <label title={ANON_PROMISE /* SAFE-3 item 3: what the product does */} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>
-          <input type="checkbox" checked={!!f.anonymous} onChange={e => set({ anonymous: e.target.checked })} data-testid={tid + "-anonymous"} style={{ accentColor: T.greenDk }} />
+          <input type="checkbox" checked={!!f.anonymous} onChange={e => set({ anonymous: e.target.checked })} data-testid={tid + "-anonymous"} style={{ accentColor: T.greenLine }} />
           Anonymous
         </label>
       </div>
       {f.anonymous && <div data-testid={tid + "-anonymous-says"} style={{ fontSize: 11.5, color: T.ink3, margin: "-6px 0 12px" }}>{ANON_PROMISE}</div>}
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" onClick={onSave} disabled={saving || !!problem} data-testid={edit ? "gift-edit-save" : "dp-add-gift-save"}
-          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: edit ? "6px 12px" : "8px 16px", color: T.white, fontSize: fs, fontWeight: 700, cursor: "pointer", opacity: (saving || problem) ? 0.5 : 1, fontFamily: "inherit" }}>Save</button>
+          style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: edit ? "6px 12px" : "8px 16px", color: T.onFill, fontSize: fs, fontWeight: 700, cursor: "pointer", opacity: (saving || problem) ? 0.5 : 1, fontFamily: "inherit" }}>Save</button>
         <button type="button" onClick={leave} data-testid={edit ? "gift-edit-cancel" : "dp-add-gift-cancel"}
           style={{ background: T.bg, border: "none", borderRadius: 8, padding: edit ? "6px 12px" : "8px 14px", color: T.ink3, fontSize: fs, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
       </div>

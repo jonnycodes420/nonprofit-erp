@@ -24,12 +24,12 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const sub = { fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.white : T.ink,
+  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const field = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "5px 8px",
   fontSize: 12.5, minWidth: 0, maxWidth: "100%", fontFamily: "inherit", color: T.ink };
 const row = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "7px 0",
-  borderTop: "1px solid " + T.bg2, fontSize: 13 };
+  borderTop: "1px solid " + T.hair, fontSize: 13 };
 const said = e => e?.body?.sentence || e?.sentence || errorMessage(e, "That did not work.");
 const money = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // The order the review reads in: what comes in, what needs her, what was skipped.
@@ -67,7 +67,7 @@ export default function QboRead({ can, demo }) {
         <div style={sub}>{rd.demoSentence}</div>
         <div data-testid="qbo-read-example" style={{ marginTop: 8, padding: "10px 12px", background: T.white,
           border: "1px dashed " + T.bg3, borderRadius: 10 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: T.gold700 }}>Example: what a read from QuickBooks looks like</div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: T.brassText }}>Example: what a read from QuickBooks looks like</div>
           {DEMO_READ.gifts.map(g => (
             <div key={g.donor} style={row}>
               <strong style={{ flex: "1 1 160px", minWidth: 0 }}>{g.donor}</strong>
@@ -149,7 +149,7 @@ export default function QboRead({ can, demo }) {
         <button type="button" data-testid="qbo-read-accounts" style={{ ...btn(false), marginLeft: "auto" }} onClick={openChoose}>
           {open ? "Close" : ticked.length ? "Change" : "Choose"}</button>
       </div>
-      {!open && <div style={{ ...sub, color: ticked.length ? T.ink3 : T.gold700 }}>
+      {!open && <div style={{ ...sub, color: ticked.length ? T.ink3 : T.brassText }}>
         {ticked.length ? <>Read from {rd.from}: {ticked.map(id => s.accounts[id].name).join(", ")}. Everything else (program fees, dues, tuition, tickets) is left out.</>
           : "No account is ticked yet, so Steward reads nothing. Tick the accounts where your bookkeeper records donations."}
       </div>}

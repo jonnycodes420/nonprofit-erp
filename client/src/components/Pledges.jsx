@@ -14,7 +14,7 @@ import { displayDate } from "../../../shared/displayDate";
 const row = { display: "grid", gridTemplateColumns: "minmax(0,2fr) minmax(0,1.2fr) minmax(110px,1.1fr) repeat(3, minmax(90px,1fr))", gap: 12, alignItems: "center", padding: "11px 18px", fontSize: 13, color: T.ink };
 const head = { fontSize: 10, fontWeight: 800, color: T.ink3, background: T.bg };
 const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
-const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, cursor: "pointer", textAlign: "left" };
+const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", color: T.greenText, cursor: "pointer", textAlign: "left" };
 // On a phone the five columns become two: who and what is left, then the rest.
 const PHONE_CSS = `@media (max-width: 640px) { .pledge-row-grid { grid-template-columns: 1fr 1fr !important; } .pledges-head { display: none !important; } }`;
 
@@ -47,7 +47,7 @@ export function PledgesView({ onNavigate }) {
             <span>Who</span><span>Made at</span><span style={num}>Next</span><span style={num}>Still to come</span><span style={num}>Due this year</span><span style={num}>Overdue</span>
           </div>
           {d.pledges.map(p => (
-            <div key={p.id} data-testid="pledge-row" style={{ borderTop: "1px solid " + T.bg2 }}>
+            <div key={p.id} data-testid="pledge-row" style={{ borderTop: "1px solid " + T.hair }}>
               <div className="pledge-row-grid" style={row}>
                 <span style={{ minWidth: 0 }}>
                   <DonorLink id={p.donorId} onOpen={() => person(p.donorId)}>{p.donorName}</DonorLink>
@@ -63,7 +63,7 @@ export function PledgesView({ onNavigate }) {
                   ? <>{fmtFull(p.summary.nextAmount)}<span style={{ display: "block", fontSize: 11.5, color: T.ink3 }}>{p.summary.nextDue ? displayDate(p.summary.nextDue) : "No set date"}</span></> : "None"}</span>
                 <span style={num}>{fmtFull(p.balance)}</span>
                 <span style={num}>{p.dueThisYear ? fmtFull(p.dueThisYear) : "None"}</span>
-                <span style={{ ...num, color: p.overdue ? T.gold700 : T.ink3, fontWeight: p.overdue ? 700 : 400 }}>{p.overdue ? fmtFull(p.overdue) : "None"}</span>
+                <span style={{ ...num, color: p.overdue ? T.brassText : T.ink3, fontWeight: p.overdue ? 700 : 400 }}>{p.overdue ? fmtFull(p.overdue) : "None"}</span>
               </div>
               {p.summary && <div data-testid="pledge-words" style={{ padding: "0 18px 8px", fontSize: 12, color: T.ink3 }}>{p.summary.words}</div>}
               {(open === p.id || p.installments.length === 1) && p.installments.length > 0 && (

@@ -10,9 +10,9 @@ const PAL = {
   white: "#ffffff",
   ink3: "#6b6b6b",
   codeGround: "#102418",
-  green200: "#dce7df",
-  aiGreen: "#10b981",
-  mist: "#edf3ee",
+  green200: "#e8e4db",
+  aiGreen: "#0d5c3a",
+  mist: "#f0ede6",
 };
 
 

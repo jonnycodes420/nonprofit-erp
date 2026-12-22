@@ -5,7 +5,7 @@ import { newRequestKey } from "../../lib/requestKey";   // SAFE-EDIT-1 item 1
 import { useOpenFormDirty } from "../../lib/formDirty";   // SAFE-EDIT-1 item 2: Back or a rail link asks first
 import { orgTodayCivil, orgTodayPlus } from "../../lib/orgToday";
 import { greetingLine } from "../../../../shared/greeting.js";
-import { Modal, SC, STAGES, Spin, T, TpField, TpYesNo, activeMark } from "../shared";
+import { Modal, SC, STAGES, Spin, T, alpha, TpField, TpYesNo, activeMark } from "../shared";
 import { apiFetch } from "../../api";
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { errorMessage } from "../../lib/domainError";
@@ -77,13 +77,13 @@ function FollowUpTaskModal({donor,onSave,onClose}){
             <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:8}}>Priority</div>
             <div style={{display:"flex",gap:6}}>
               {["high","medium","low"].map(p=>(
-                <button key={p} onClick={()=>setPriority(p)} style={{flex:1,background:priority===p?SC[p]:T.bg,border:`1px solid ${priority===p?SC[p]:T.bg3}`,borderRadius:8,padding:"8px",color:priority===p?T.white:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textTransform:"capitalize"}}>{p}</button>
+                <button key={p} onClick={()=>setPriority(p)} style={{flex:1,background:priority===p?T.wash:T.white,border:`1px solid ${priority===p?T.greenLine:T.bg3}`,boxShadow:priority===p?`inset 0 -3px 0 ${T.mark}`:"none",borderRadius:8,padding:"8px",color:priority===p?T.markText:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textTransform:"capitalize"}}>{p}</button>
               ))}
             </div>
           </div>
         </div>
         <div style={{display:"flex",gap:8,marginTop:20}}>
-          <button onClick={save} disabled={loading||!title.trim()} style={{flex:1,background:title.trim()?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"12px",color:T.white,fontSize:14,fontWeight:700,cursor:title.trim()?"pointer":"not-allowed"}}>{loading?"Creating…":"Create Task"}</button>
+          <button onClick={save} disabled={loading||!title.trim()} style={{flex:1,background:title.trim()?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"12px",color:title.trim()?T.onFill:T.ink3,fontSize:14,fontWeight:700,cursor:title.trim()?"pointer":"not-allowed"}}>{loading?"Creating…":"Create Task"}</button>
           <button onClick={onClose} style={{background:T.bg,border:"none",borderRadius:10,padding:"12px 16px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Skip</button>
         </div>
       </div>
@@ -235,7 +235,7 @@ function LogTouchpointModal({donor,onSave,onClose,onRecordGift,editing=null}){
           {(editing?TYPES.filter(([v])=>v!=="gift"&&(!fromCalendar&&plain===null||v===type)):TYPES).map(([v,l])=><button key={v} aria-pressed={type===v} onClick={()=>setType(v)} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:7,padding:"5px 13px",color:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",...activeMark(type===v,"bottom")}}>{l}</button>)}
         </div>
         <div style={{marginBottom:16}}><span style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:5,display:"block"}}>Date</span><DateInput value={date} onChange={e=>setDate(e.target.value)} disabled={fromCalendar} style={inp}/>
-          {fromCalendar&&<div style={{fontSize:12,color:T.ink3,marginTop:6}}>The time and place come from your calendar. <a href={`https://${editMeta.provider==="google"?"calendar.google.com/calendar/r/day/":"outlook.office.com/calendar/view/day/"}${String(editing.date||"").slice(0,10).replace(/-/g,"/")}`} target="_blank" rel="noreferrer" style={{color:T.greenDk,fontWeight:700}}>Change it in your calendar</a>.</div>}</div>
+          {fromCalendar&&<div style={{fontSize:12,color:T.ink3,marginTop:6}}>The time and place come from your calendar. <a href={`https://${editMeta.provider==="google"?"calendar.google.com/calendar/r/day/":"outlook.office.com/calendar/view/day/"}${String(editing.date||"").slice(0,10).replace(/-/g,"/")}`} target="_blank" rel="noreferrer" style={{color:T.greenText,fontWeight:700}}>Change it in your calendar</a>.</div>}</div>
         <div style={{display:"flex",flexDirection:"column",gap:14,marginBottom:20}}>
           {plain!==null&&<TpField label="Note"><textarea value={plain} onChange={e=>setPlain(e.target.value)} rows={6} style={ta}/></TpField>}
           {plain===null&&type==="call"&&<>
@@ -295,7 +295,7 @@ function LogTouchpointModal({donor,onSave,onClose,onRecordGift,editing=null}){
               in the audit log. Typing the amount here would leave a note and no gift.
             </div>
             <button onClick={handOffToGiftForm}
-              style={{background:T.greenDk,border:"none",borderRadius:9,padding:"10px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+              style={{background:T.greenDk,border:"none",borderRadius:9,padding:"10px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>
               Open the gift form
             </button>
           </div>}
@@ -308,7 +308,7 @@ function LogTouchpointModal({donor,onSave,onClose,onRecordGift,editing=null}){
         </div>
         {!editing&&type!=="gift"&&<AttachFileField file={file} setFile={setFile} labelStyle={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:5,display:"block"}}/>}
         <div style={{display:"flex",gap:8}}>
-          {type!=="gift"&&<button onClick={save} disabled={loading||!canSave} style={{flex:1,background:canSave?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"12px",color:T.white,fontSize:14,fontWeight:700,cursor:canSave?"pointer":"not-allowed"}}>{loading?"Saving…":editing?"Save changes":"Save Touchpoint"}</button>}
+          {type!=="gift"&&<button onClick={save} disabled={loading||!canSave} style={{flex:1,background:canSave?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"12px",color:T.onFill,fontSize:14,fontWeight:700,cursor:canSave?"pointer":"not-allowed"}}>{loading?"Saving…":editing?"Save changes":"Save Touchpoint"}</button>}
           <button onClick={onClose} style={{flex:type==="gift"?1:undefined,background:T.bg,border:"none",borderRadius:10,padding:"12px 16px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </div>
@@ -356,7 +356,7 @@ function EditDonorModal({donor,onSave,onClose}){
   };
 
   return(
-    <Modal onClose={onClose} width={480} zIndex={400} backdrop={T.ink+"cc"} blur={false} padding={28}
+    <Modal onClose={onClose} width={480} zIndex={400} backdrop={alpha(T.onBrass, "cc")} blur={false} padding={28}
       ariaLabel="Edit donor profile" draft="edit-person" draftPerson={donor.id} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div>
         <div style={{fontSize:18,fontWeight:800,color:T.ink,marginBottom:4}}>Edit Donor Profile</div>
@@ -392,7 +392,7 @@ function EditDonorModal({donor,onSave,onClose}){
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
               {STAGES.map(s=>(
                 <button key={s.id} onClick={()=>setForm(p=>({...p,stage:s.id}))}
-                  style={{background:form.stage===s.id?stageTone(s)+"22":T.bg,border:`1px solid ${form.stage===s.id?stageTone(s):T.bg3}`,borderRadius:7,padding:"5px 11px",color:form.stage===s.id?stageTone(s):T.ink3,fontSize:12,fontWeight:600,cursor:"pointer"}}>
+                  style={{background:form.stage===s.id?T.bg2:T.bg,border:`1px solid ${form.stage===s.id?stageTone(s):T.bg3}`,borderRadius:7,padding:"5px 11px",color:form.stage===s.id?T.ink:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer"}}>
                   {s.label}
                 </button>
               ))}
@@ -404,9 +404,9 @@ function EditDonorModal({donor,onSave,onClose}){
           <EditField label="Notes">
             <textarea value={form.notes} onChange={set("notes")} rows={3} style={{...inp,resize:"vertical",lineHeight:1.5}}/>
           </EditField>
-          {err&&<div style={{color:T.terracotta,fontSize:12}}>{err}</div>}
+          {err&&<div style={{color:T.terraText,fontSize:12}}>{err}</div>}
           <div style={{display:"flex",gap:8,marginTop:4}}>
-            <button onClick={save} disabled={loading||!ready} style={{flex:1,background:loading||!ready?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:14,fontWeight:700,cursor:loading||!ready?"not-allowed":"pointer"}}>
+            <button onClick={save} disabled={loading||!ready} style={{flex:1,background:loading||!ready?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px",color:T.onFill,fontSize:14,fontWeight:700,cursor:loading||!ready?"not-allowed":"pointer"}}>
               {loading?"Saving…":!ready?"Loading their record…":"Save Changes"}
             </button>
             <button onClick={onClose} style={{background:T.bg,border:"none",borderRadius:10,padding:"11px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
@@ -475,7 +475,7 @@ function GiftLinkModal({donor,orgName,onClose}){
               <button onClick={onClose} style={{background:"none",border:"none",fontSize:20,cursor:"pointer",color:T.ink3}}>×</button>
             </div>
             {loading&&<div style={{padding:"24px 0",textAlign:"center",color:T.ink3,fontSize:13}}>Generating payment link…</div>}
-            {err&&<div style={{color:T.terra700,fontSize:13,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"10px 12px",marginBottom:14}}>{err}</div>}
+            {err&&<div style={{color:T.terraText,fontSize:13,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"10px 12px",marginBottom:14}}>{err}</div>}
             {url&&!loading&&(
               <>
                 {/* Labeled link pattern — never a raw URL as visible text */}
@@ -484,11 +484,11 @@ function GiftLinkModal({donor,orgName,onClose}){
                     style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"11px",color:T.ink2,fontSize:13,fontWeight:700,textDecoration:"none"}}>
                     Open link ↗
                   </a>
-                  <button onClick={copyLink} style={{flex:1,background:copied?T.greenDk:T.bg,border:"1px solid "+(copied?T.greenDk:T.bg3),borderRadius:10,padding:"11px",color:copied?T.white:T.ink2,fontSize:13,fontWeight:700,cursor:"pointer",transition:"all 0.15s"}}>
+                  <button onClick={copyLink} style={{flex:1,background:copied?T.greenDk:T.bg,border:"1px solid "+(copied?T.greenLine:T.bg3),borderRadius:10,padding:"11px",color:copied?T.onFill:T.ink2,fontSize:13,fontWeight:700,cursor:"pointer",transition:"all 0.15s"}}>
                     {copied?"✓ Copied!":"Copy Link"}
                   </button>
                 </div>
-                {donor.email&&<button onClick={()=>setShowEmail(true)} style={{width:"100%",background:T.greenDk,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+                {donor.email&&<button onClick={()=>setShowEmail(true)} style={{width:"100%",background:T.greenDk,border:"none",borderRadius:10,padding:"11px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>
                   ✉ Send via Email
                 </button>}
               </>
@@ -510,7 +510,7 @@ function GiftLinkModal({donor,orgName,onClose}){
                     background), so at this moment nothing is known about delivery. */}
                 <div style={{fontSize:15,fontWeight:700,color:T.ink,marginBottom:6}}>Queued to send</div>
                 <div style={{fontSize:13,color:T.ink3,marginBottom:20}}>Your message to {donor.name} is on its way out. Communications shows whether it was delivered.</div>
-                <button onClick={onClose} style={{background:T.greenDk,border:"none",borderRadius:10,padding:"11px 24px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>Done</button>
+                <button onClick={onClose} style={{background:T.greenDk,border:"none",borderRadius:10,padding:"11px 24px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>Done</button>
               </div>
             ):(
               <>
@@ -525,9 +525,9 @@ function GiftLinkModal({donor,orgName,onClose}){
                       style={{...inp,resize:"vertical",lineHeight:1.55,fontSize:12}}/>
                   </div>
                 </div>
-                {sendErr&&<div style={{color:T.terra700,fontSize:13,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{sendErr}</div>}
+                {sendErr&&<div style={{color:T.terraText,fontSize:13,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{sendErr}</div>}
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={sendEmail} disabled={sending} style={{flex:1,background:sending?T.bg3:T.greenDk,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:13,fontWeight:700,cursor:sending?"not-allowed":"pointer"}}>
+                  <button onClick={sendEmail} disabled={sending} style={{flex:1,background:sending?T.bg3:T.greenDk,border:"none",borderRadius:10,padding:"11px",color:T.onFill,fontSize:13,fontWeight:700,cursor:sending?"not-allowed":"pointer"}}>
                     {sending?"Sending…":"Send Email"}
                   </button>
                   <button onClick={()=>setShowEmail(false)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"11px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>

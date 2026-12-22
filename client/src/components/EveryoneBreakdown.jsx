@@ -24,7 +24,7 @@ export function EveryoneBreakdown({ count }) {
   return (
     <div style={{ fontSize: 12.5, color: T.ink }}>
       <button type="button" data-testid="everyone-breakdown-open" onClick={toggle} aria-expanded={open}
-        style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>
+        style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit" }}>
         Where does {f(count)} come from?
       </button>
       {open && (
@@ -44,7 +44,7 @@ export function EveryoneBreakdown({ count }) {
                 <div style={{ marginTop: 6 }}>
                   <div style={{ fontWeight: 700 }}>The newest records:</div>
                   <ul style={{ margin: "2px 0 0 18px", padding: 0 }}>
-                    {b.newest.map(x => <li key={x.id}><a href={donorHref(x.id)} style={{ color: T.greenDk }}>{x.name}</a>, {x.how}, {dayOf(x.createdAt)}</li>)}
+                    {b.newest.map(x => <li key={x.id}><a href={donorHref(x.id)} style={{ color: T.greenText }}>{x.name}</a>, {x.how}, {dayOf(x.createdAt)}</li>)}
                   </ul>
                 </div>
               )}

@@ -29,11 +29,11 @@ export default function GoalCommitment({ c, isAdmin = false, onChanged, style })
         <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: T.ink3, marginTop: 4, cursor: isAdmin ? "pointer" : "default" }}
           title={isAdmin ? c.definition : "An admin can change this."}>
           <input type="checkbox" checked={!!c.countPledges} disabled={!isAdmin || busy} onChange={flip} data-testid="goal-count-pledges"
-            style={{ accentColor: T.greenDk }} />
+            style={{ accentColor: T.greenLine }} />
           Count pledges toward this goal
         </label>
       )}
-      {err && <div role="alert" style={{ fontSize: 11.5, color: T.gold700, marginTop: 4 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 11.5, color: T.brassText, marginTop: 4 }}>{err}</div>}
     </div>
   );
 }

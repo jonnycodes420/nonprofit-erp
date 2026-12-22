@@ -39,12 +39,12 @@ const money = c => {
   return (c < 0 ? "-$" : "$") + (v % 1 ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toLocaleString("en-US"));
 };
 const EYEBROW = { fontSize: 11, fontWeight: 700, color: T.ink3 };
-const B1 = { background: T.greenDk, color: T.white, border: "none", borderRadius: 9, padding: "9px 14px", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
+const B1 = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 9, padding: "9px 14px", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
 const B2 = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 13px", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
-const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer", fontFamily: "inherit" };
-const CARD = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14, padding: "16px 18px", marginBottom: 12 };
+const LNK = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer", fontFamily: "inherit" };
+const CARD = { background: T.white, border: "1px solid " + T.hair, borderRadius: 14, padding: "16px 18px", marginBottom: 12 };
 const CHIP = { display: "inline-block", fontSize: 11, fontWeight: 700, borderRadius: 99, padding: "2px 9px", marginRight: 6, border: "1px solid " + T.bg3, color: T.ink, background: T.bg };
-const STATUS_CHIP = { slipping: { ...CHIP, background: T.gold, borderColor: T.gold, color: T.ink }, up: { ...CHIP, background: T.greenDk, borderColor: T.greenDk, color: T.white }, steady: CHIP };
+const STATUS_CHIP = { slipping: { ...CHIP, background: T.gold, borderColor: T.gold, color: T.onBrass }, up: { ...CHIP, background: T.greenDk, borderColor: T.greenDk, color: T.onFill }, steady: CHIP };
 const today = () => orgTodayCivil();
 const plusDays = k => orgTodayPlus(k);
 // MOPUP-1: an ask that already reads "Ask $20,000" gets no "Ask" label over it.
@@ -80,7 +80,7 @@ export function LadderStrip({ data, onNavigate, showCoverage = true }) {
             <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>
               {l.slipping > 0 && <span style={{ color: T.ink, fontWeight: 700, borderBottom: "2px solid " + T.gold }}>{l.slipping} slipping</span>}
               {l.slipping > 0 && l.up > 0 && " · "}
-              {l.up > 0 && <span style={{ color: T.greenDk, fontWeight: 700 }}>{l.up} moving up</span>}
+              {l.up > 0 && <span style={{ color: T.greenText, fontWeight: 700 }}>{l.up} moving up</span>}
             </div>
           </div>
         ))}
@@ -216,7 +216,7 @@ function ReviewRows({ card, onChanged, isReadOnly }) {
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginBottom: 8 }}>{err}</div>}
       {(card.groups || []).length > 0 && <Suspense fallback={null}><ReviewGroups card={card} onChanged={() => { groupDecided = true; onChanged && onChanged(); }} isReadOnly={isReadOnly} open={openGroup} onOpen={setOpenGroup} styles={{ B1, B2, LNK, money }} /></Suspense>}
       {rows.map(it => (
-        <div key={it.key} data-testid="review-row" style={{ borderTop: "1px solid " + T.bg2, padding: "10px 0" }}>
+        <div key={it.key} data-testid="review-row" style={{ borderTop: "1px solid " + T.hair, padding: "10px 0" }}>
           <div style={{ fontSize: 14, color: T.ink }}><b>{money(it.cents)}</b> · {it.name} · {it.date ? displayDate(it.date) : "no date"}</div>
           <div style={{ fontSize: 13, color: T.ink3 }}>“{it.memo}”. {it.reason}.</div>
           {!isReadOnly && <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -251,7 +251,7 @@ function FamilyRows({ card, onChanged, onNavigate, isReadOnly }) {
     onChanged && onChanged();
   };
   return card.items.slice(0, 8).map(it => (
-    <div key={it.key} data-testid="family-row" style={{ borderTop: "1px solid " + T.bg2, padding: "10px 0" }}>
+    <div key={it.key} data-testid="family-row" style={{ borderTop: "1px solid " + T.hair, padding: "10px 0" }}>
       <div style={{ fontSize: 14, color: T.ink }}>These {(it.members || []).length} records look like one family: {(it.members || []).map((m, i) => (
         <span key={m.lead}>{i ? ", " : ""}<DonorLink id={m.lead} onOpen={() => onNavigate && onNavigate("donors", { selectDonorId: m.lead })} style={LNK}>{m.name}</DonorLink></span>))}.</div>
       <div style={{ fontSize: 13, color: T.ink3 }}>{(it.reasons || []).slice(0, 3).join(". ")}. Together: {money(it.cents)}.</div>
@@ -290,7 +290,7 @@ export function InsightCard({ card, onNavigate, onChanged, isReadOnly, compact }
           {open && (
             <ul data-testid="insight-people" style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
               {card.items.map(it => (
-                <li key={it.key} style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0", fontSize: 13 }}>
+                <li key={it.key} style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", fontSize: 13 }}>
                   <DonorLink id={it.lead} onOpen={() => onNavigate && onNavigate("donors", { selectDonorId: it.lead })} style={LNK}>{it.name}</DonorLink>
                   <span style={{ color: T.ink3 }}> · {it.facts.map(f => `${f[0]} ${f[1]}`).join(" · ")}</span>
                   {it.how && it.how.ask && <div style={{ color: T.ink }}>{it.how.ask.words}{it.how.when ? ` ${it.how.when.words}.` : ""}</div>}
@@ -393,8 +393,8 @@ const DECK_CSS = `
   background: ${T.white}; color: ${T.ink}; border: 1px solid ${T.bg3}; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .moves-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 560px) { .moves-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.moves-tab[aria-selected="true"] { background: ${T.greenDk}; color: ${T.white}; border-color: ${T.greenDk}; }
-.moves-tab:focus-visible, .moves-deck:focus-visible, .moves-btn:focus-visible { outline: 2px solid ${T.greenDk}; outline-offset: 2px; }
+.moves-tab[aria-selected="true"] { background: ${T.greenDk}; color: ${T.onFill}; border-color: ${T.greenLine}; }
+.moves-tab:focus-visible, .moves-deck:focus-visible, .moves-btn:focus-visible { outline: 2px solid ${T.greenLine}; outline-offset: 2px; }
 .moves-card { background: ${T.bg}; border-radius: 18px; padding: 28px 30px; display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
 .moves-card[data-slide="next"] { animation: movesInNext 180ms ease-out; }
 .moves-card[data-slide="prev"] { animation: movesInPrev 180ms ease-out; }
@@ -415,7 +415,7 @@ const DECK_CSS = `
   .moves-name { font-size: 26px !important; }
 }
 `;
-const BTN_PRIMARY = { background: T.greenDk, color: T.white, border: "1px solid " + T.greenDk };
+const BTN_PRIMARY = { background: T.greenDk, color: T.onFill, border: "1px solid " + T.greenDk };
 const BTN_QUIET = { background: T.white, color: T.ink, border: "1px solid " + T.bg3 };
 const TASK_TITLE = {
   draft: m => `Note to ${m.name}`, calls: m => `Call ${m.name}`, visit: m => `Visit ${m.name}`,
@@ -642,7 +642,7 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
           <article key={m.id} className="moves-card" data-testid="move-card" data-move={m.id} data-slide={slide || undefined}
             onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} aria-roledescription="move" aria-label={`${m.name}, ${i + 1} of ${total}`}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-              <div style={{ ...EYEBROW, color: T.gold700 }}>{m.label}</div>
+              <div style={{ ...EYEBROW, color: T.brassText }}>{m.label}</div>
               <div data-testid="move-pos" style={{ fontSize: 13, color: T.ink3 }}>{i + 1} of {total}</div>
             </div>
             <h3 className="moves-name" style={{ margin: 0, fontFamily: SERIF, fontSize: 34, fontWeight: 400, lineHeight: 1.12, color: T.ink }}>
@@ -765,7 +765,7 @@ export function WhatWorked() {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead><tr style={{ textAlign: "left", color: T.ink3 }}><th style={{ padding: 6 }}>Suggestion</th><th style={{ padding: 6 }}>Shown</th><th style={{ padding: 6 }}>Done</th><th style={{ padding: 6 }}>Gave within {d.days} days</th><th style={{ padding: 6 }}>Dollars</th></tr></thead>
             <tbody>{d.rows.map(r => (
-              <tr key={r.kind} style={{ borderTop: "1px solid " + T.bg2 }}>
+              <tr key={r.kind} style={{ borderTop: "1px solid " + T.hair }}>
                 <td style={{ padding: 6 }}>{KIND_LABEL[r.kind] || r.kind}</td><td style={{ padding: 6 }}>{r.shown}</td><td style={{ padding: 6 }}>{r.acted}</td><td style={{ padding: 6 }}>{r.followed}</td><td style={{ padding: 6 }}>{money(r.cents)}</td>
               </tr>))}</tbody>
           </table>
@@ -827,7 +827,7 @@ export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn,
   const copy = () => { try { navigator.clipboard.writeText(how.say || ""); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* clipboard refused */ } };
   return (
     <section data-testid="profile-next-move" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "18px 22px", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ fontSize: 10.5, fontWeight: 800, color: T.gold700 }}>{m.household ? "Household move" : "Next move"} · {m.title}</div>
+      <div style={{ fontSize: 10.5, fontWeight: 800, color: T.brassText }}>{m.household ? "Household move" : "Next move"} · {m.title}</div>
       {m.household && <div data-testid="dp-next-move-household" style={{ fontSize: 12.5, color: T.ink3 }}>{m.household.sentence}</div>}
       <div data-testid="dp-next-move-sentence" style={{ fontFamily: "var(--font-serif)", fontSize: 21, lineHeight: 1.3, color: T.ink }}>{sentence}</div>
       {m.why && <div data-testid="dp-next-move-why" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}><b>Why:</b>{" " + m.why}</div>}
@@ -835,8 +835,8 @@ export function ProfileNextMove({ donorId, firstName, isReadOnly, onDraft, aiOn,
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {!isReadOnly && (aiOn && onDraft
-            ? <button type="button" data-testid="dp-next-move-draft-btn" onClick={onDraft} style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", minHeight: 40 }}>Draft the note</button>
-            : how.say ? <button type="button" data-testid="dp-next-move-copy" onClick={copy} style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", minHeight: 40 }}>{copied ? "Copied" : "Copy the words"}</button> : null)}
+            ? <button type="button" data-testid="dp-next-move-draft-btn" onClick={onDraft} style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", minHeight: 40 }}>Draft the note</button>
+            : how.say ? <button type="button" data-testid="dp-next-move-copy" onClick={copy} style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", minHeight: 40 }}>{copied ? "Copied" : "Copy the words"}</button> : null)}
           <OutcomeButtons card={{ kind: m.kind }} items={[m.item]} onChanged={load} isReadOnly={isReadOnly} />
         </div>
         {/* FLOWS-10 item 3: while the worker rebuilds after a change (stale), the ask says so; it never shows

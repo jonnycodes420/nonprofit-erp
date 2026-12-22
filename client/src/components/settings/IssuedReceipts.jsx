@@ -41,7 +41,7 @@ export default function IssuedReceipts({ isAdmin, isReadOnly }) {
       {said && <div data-testid="receipt-reissued" style={{ fontSize: 12.5, color: T.ink, background: T.bg, borderRadius: 8, padding: "6px 10px", marginBottom: 8 }}>{said}</div>}
       <div style={{ maxHeight: 420, overflowY: "auto" }}>
         {data.receipts.map(r => (
-          <div key={r.id} data-testid="receipt-row" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "8px 0", borderBottom: "1px solid " + T.bg2, fontSize: 13 }}>
+          <div key={r.id} data-testid="receipt-row" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", padding: "8px 0", borderBottom: "1px solid " + T.hair, fontSize: 13 }}>
             <span style={{ minWidth: 70, fontWeight: 700 }}>#{r.receipt_number || "—"}</span>
             <span style={{ flex: "1 1 160px", minWidth: 0 }}>{r.donor_name || "Someone no longer on file"} · {r.type === "year_end" ? `${r.tax_year} statement` : displayDate(String(r.created_at).slice(0, 10))}</span>
             <span style={{ fontWeight: 700 }} title={r.non_cash ? "Donated property: the receipt describes it and states no value." : undefined}>{r.non_cash ? "Property" : fmtFull(r.amount)}</span>

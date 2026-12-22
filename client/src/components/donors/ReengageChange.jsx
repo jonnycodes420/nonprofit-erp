@@ -29,7 +29,7 @@ export function ReengageChange({ hidden = false, onSelectDonor = null }) {
       {sentence}
       {onSelectDonor && named.length > 0 && <span> Open:{" "}{named.map((m, i) => (
         <span key={m.id}>{i ? ", " : ""}<button type="button" data-testid="reengage-change-person" onClick={() => onSelectDonor({ id: m.id, name: m.name })}
-          style={{ border: "none", background: "transparent", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>{m.name}</button></span>))}</span>}
+          style={{ border: "none", background: "transparent", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>{m.name}</button></span>))}</span>}
     </div>
   );
 }

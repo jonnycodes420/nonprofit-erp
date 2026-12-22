@@ -30,7 +30,7 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
       {sheets.map(name => {
         const a = aside.find(x => x.sheet === name);
         return (
-          <div key={name} data-testid="sheet-kind-row" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.bg2, padding: "6px 0", fontSize: 13 }}>
+          <div key={name} data-testid="sheet-kind-row" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.hair, padding: "6px 0", fontSize: 13 }}>
             <span style={{ flex: "1 1 220px", overflowWrap: "anywhere" }}>
               <b>{name}</b>
               {a && <span data-testid="sheet-set-aside" style={{ ...small, display: "block" }}>{a.sentence}</span>}
@@ -45,7 +45,7 @@ export function SheetKinds({ u, answers, setAnswers, disabled }) {
         );
       })}
       {(u.sheetKindRefused || []).map(r => (
-        <div key={r.sheet} style={{ ...small, color: T.gold700, marginTop: 4 }}>Sheet '{r.sheet}' cannot be gifts or pledges: {r.reason}.</div>
+        <div key={r.sheet} style={{ ...small, color: T.brassText, marginTop: 4 }}>Sheet '{r.sheet}' cannot be gifts or pledges: {r.reason}.</div>
       ))}
     </div>
   );

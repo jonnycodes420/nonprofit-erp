@@ -154,7 +154,7 @@ export function BlockSettings({ b, set, setStyle, pick, events = [], pages = [],
           <div style={{ ...paneNote, marginTop: 6 }}>Type in the email. Enter starts a new paragraph.</div>
         </Sec>
         <Sec title="Personal fields" testid="block-text-fields">
-          <div style={paneNote}>{used.length ? <>In this text: {used.map(fieldLabel).join(", ")}.</> : "None in this text yet."} {onFieldsTab && <button type="button" onClick={onFieldsTab} style={{ background: "none", border: 0, padding: 0, color: T.green, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 12.5 }}>Add from the Fields tab</button>}</div>
+          <div style={paneNote}>{used.length ? <>In this text: {used.map(fieldLabel).join(", ")}.</> : "None in this text yet."} {onFieldsTab && <button type="button" onClick={onFieldsTab} style={{ background: "none", border: 0, padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 12.5 }}>Add from the Fields tab</button>}</div>
         </Sec>
         <FirstGiftVersion b={b} set={set} />
       </>;

@@ -71,7 +71,7 @@ export function YearBars({ years, label = "Giving by year" }) {
       const name = y.chartLabel && y.chartLabel !== y.label ? `${y.chartLabel} (${y.label})` : y.label;
       return <g key={y.key} data-bar-year={y.key} data-so-far={y.current ? "1" : undefined}>
         {y.total > 0
-          ? <rect x={x} y={top} width={bw} height={h} rx={3} fill={T.greenDk} fillOpacity={y.current ? 0.55 : 1} />
+          ? <rect x={x} y={top} width={bw} height={h} rx={3} fill={T.greenText} fillOpacity={y.current ? 0.55 : 1} />
           : <rect x={x} y={pad.t + ph - 3} width={bw} height={3} rx={1.5} fill={T.bg3} />}
         {y.current && <text x={x + bw / 2} y={(y.total > 0 ? top : pad.t + ph - 3) - 5} textAnchor="middle" fontSize={10} fontWeight={700} fill={T.ink}>so far</text>}
         {fit.labels[i] ? <text data-year-label={y.key} x={x + bw / 2} y={H - 10} textAnchor="middle" fontSize={fs} fill={T.ink3}>{fit.labels[i]}</text> : null}
@@ -110,7 +110,7 @@ export default function ByYear({ donor, reloadKey }) {
               <td style={td}>{y.giftCount ? money(y.total, `Given in ${y.label}`, y.sources.total) : "—"}</td>
               <td style={td}>{y.giftCount ? <Figure variant="cell" kind="count" value={y.giftCount} label={`Gifts in ${y.label}`} source={y.sources.giftCount} /> : "0"}</td>
               <td style={td}>{y.largestCents ? money(y.largest, `Largest gift in ${y.label}`, y.sources.largest) : "—"}</td>
-              <td style={{ ...td, textAlign: "left", color: /^down/.test(y.change) ? T.gold600 : T.ink3 }} data-testid="dp-by-year-change">
+              <td style={{ ...td, textAlign: "left", color: /^down/.test(y.change) ? T.brassText : T.ink3 }} data-testid="dp-by-year-change">
                 {y.current && d.samePoint && y.giftCount
                   ? <>{y.change} ({money(d.samePoint.total, "The same point last year", d.samePoint.source)})</>
                   : y.change}

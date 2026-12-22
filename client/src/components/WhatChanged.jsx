@@ -20,7 +20,7 @@ import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 // ── Shared consts, above everything that reads them (the TDZ rule) ─────────
 const SERIF = "var(--font-serif)";
-const CARD = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "18px 20px", marginBottom: 16 };
+const CARD = { background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "18px 20px", marginBottom: 16 };
 const BTN = { background: T.white, border: "1.5px solid " + T.ink, borderRadius: 8, padding: "6px 12px", color: T.ink,
               fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit" };
 const LINK = { background: "none", border: "none", padding: 0, color: T.ink3, fontSize: 12, cursor: "pointer",
@@ -63,7 +63,7 @@ function ReadoutLine({ ro, line, isReadOnly, onDone, onNavigate }) {
     catch (e) { setSaid(errorMessage(e, "That did not work.")); }
   };
   return (
-    <li data-testid={`readout-line-${line.kind}`} style={{ padding: "12px 0", borderTop: "1px solid " + T.bg2, listStyle: "none" }}>
+    <li data-testid={`readout-line-${line.kind}`} style={{ padding: "12px 0", borderTop: "1px solid " + T.hair, listStyle: "none" }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px 12px" }}>
         <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 14.5, color: T.ink, lineHeight: 1.5 }}>
           <Figure variant="inline" value={line.count} kind="count" label={line.sentence} definition={line.why}
@@ -78,7 +78,7 @@ function ReadoutLine({ ro, line, isReadOnly, onDone, onNavigate }) {
           <WhyToggle text={line.why} testid={`readout-why-${line.kind}`}/>
         </div>
       </div>
-      {said && <div data-testid={`readout-said-${line.kind}`} style={{ fontSize: 12.5, color: T.greenDk, marginTop: 4 }}>{said}</div>}
+      {said && <div data-testid={`readout-said-${line.kind}`} style={{ fontSize: 12.5, color: T.greenText, marginTop: 4 }}>{said}</div>}
       {line.demoted && (
         <div style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>
           {line.demotedWhy}{" "}<button type="button" style={LINK} onClick={restore} data-testid={`readout-restore-${line.kind}`}>Put it back</button>
@@ -100,7 +100,7 @@ export function WhatChanged({ isReadOnly, onNavigate, wide, only = null }) {
   useLive("home.what-changed", ["gift", "person", "import"], load);
   const restoreKind = async kind => { try { await apiFetch(`/readout-kinds/${kind}/restore`, { method: "POST", body: "{}" }); load(); } catch (e) { setErr(errorMessage(e, "That did not work.")); } };
 
-  if (err) return <div data-testid="what-changed-error" style={{ color: T.gold700, fontSize: 14 }}>{err}</div>;
+  if (err) return <div data-testid="what-changed-error" style={{ color: T.brassText, fontSize: 14 }}>{err}</div>;
   if (!data) return <div style={{ color: T.ink3, fontSize: 14 }}>Loading what changed…</div>;
   const { whatWorked, learned = {} } = data;
   const readouts = only ? (data.readouts || []).filter(ro => ro.id === only) : (data.readouts || []);
@@ -111,7 +111,7 @@ export function WhatChanged({ isReadOnly, onNavigate, wide, only = null }) {
       </div>}
 
       {!only && whatWorked && whatWorked.sentence && (
-        <section style={{ ...CARD, borderLeft: "3px solid " + T.greenDk }} data-testid="what-worked">
+        <section style={{ ...CARD, borderLeft: "3px solid " + T.mark }} data-testid="what-worked">
           <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3 }}>What worked</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline", marginTop: 6 }}>
             <div style={{ fontFamily: SERIF, fontSize: wide ? 20 : 18, color: T.ink, flex: "1 1 280px" }}>{whatWorked.sentence}</div>
@@ -130,7 +130,7 @@ export function WhatChanged({ isReadOnly, onNavigate, wide, only = null }) {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
             <h2 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: wide ? 22 : 19, margin: 0, color: T.ink }}>{ro.title}</h2>
             <div style={{ fontSize: 12, color: T.ink3 }}>
-              {ro.isExample && <span data-testid="readout-example" style={{ border: "1px solid " + T.gold, color: T.gold700, borderRadius: 999, padding: "1px 8px", marginRight: 8, fontWeight: 700 }}>Example</span>}
+              {ro.isExample && <span data-testid="readout-example" style={{ border: "1px solid " + T.gold, color: T.brassText, borderRadius: 999, padding: "1px 8px", marginRight: 8, fontWeight: 700 }}>Example</span>}
               {displayDateShort(ro.forDate, new Date())}
             </div>
           </div>
@@ -149,19 +149,19 @@ export function WhatChanged({ isReadOnly, onNavigate, wide, only = null }) {
         )}
         <ul style={{ margin: 0, padding: 0 }}>
           {(learned.fileMappings || []).map(m => (
-            <li key={m.id} style={{ listStyle: "none", padding: "8px 0", borderTop: "1px solid " + T.bg2, display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline" }}>
+            <li key={m.id} style={{ listStyle: "none", padding: "8px 0", borderTop: "1px solid " + T.hair, display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline" }}>
               <span style={{ fontSize: 13.5, color: T.ink, flex: "1 1 260px" }}>{m.sentence}{m.isExample ? " (example)" : ""}</span>
               <WhyToggle text={m.why}/>
             </li>
           ))}
           {(learned.values || []).map(v => (
-            <li key={v.id} style={{ listStyle: "none", padding: "8px 0", borderTop: "1px solid " + T.bg2, display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline" }}>
+            <li key={v.id} style={{ listStyle: "none", padding: "8px 0", borderTop: "1px solid " + T.hair, display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline" }}>
               <span style={{ fontSize: 13.5, color: T.ink, flex: "1 1 260px" }}>{v.sentence}</span>
               <WhyToggle text={v.why}/>
             </li>
           ))}
           {(learned.demoted || []).map(d => (
-            <li key={d.kind} style={{ listStyle: "none", padding: "8px 0", borderTop: "1px solid " + T.bg2, display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline" }}>
+            <li key={d.kind} style={{ listStyle: "none", padding: "8px 0", borderTop: "1px solid " + T.hair, display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "baseline" }}>
               <span style={{ fontSize: 13.5, color: T.ink, flex: "1 1 260px" }}>{d.sentence}</span>
               <button type="button" style={LINK} disabled={isReadOnly} onClick={() => restoreKind(d.kind)} data-testid={`learned-restore-${d.kind}`}>Put it back</button>
               <WhyToggle text={d.why}/>

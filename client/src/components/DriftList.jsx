@@ -20,11 +20,11 @@ export function DriftList({ onSelectDonor, onBack }) {
   const rows = (d && d.list) || [];
   const high = rows.filter(r => r.confidence !== "medium"), early = rows.filter(r => r.confidence === "medium");
   const row = r => (
-    <li key={r.donorId} data-testid="drift-row" style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "12px 4px", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+    <li key={r.donorId} data-testid="drift-row" style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "12px 4px", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
       <span style={{ flex: "1 1 260px", minWidth: 0 }}>
         <DonorLink id={r.donorId} onOpen={() => onSelectDonor && onSelectDonor(r.donorId)}
           style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14.5, fontWeight: 700, color: T.ink, cursor: "pointer", textAlign: "left" }}>{r.donorName}</DonorLink>
-        <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: T.gold700 }}>{driftBadgeLabel(r.confidence)}</span>
+        <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: T.brassText }}>{driftBadgeLabel(r.confidence)}</span>
         <span style={{ display: "block", fontSize: 13, color: T.ink2, lineHeight: 1.5, marginTop: 2 }}>{r.reason}{r.earlySign ? ` ${r.earlySign}` : ""}</span>
         {r.meetingSet && <span style={{ display: "block", fontSize: 12.5, color: T.ink3 }}>{r.meetingSet}</span>}
       </span>
@@ -33,7 +33,7 @@ export function DriftList({ onSelectDonor, onBack }) {
   );
   return (
     <section data-testid="donors-drift" aria-label="Drift" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" }}>
-      {onBack && <button type="button" onClick={onBack} style={{ background: "none", border: "none", padding: 0, marginBottom: 10, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>← All people</button>}
+      {onBack && <button type="button" onClick={onBack} style={{ background: "none", border: "none", padding: 0, marginBottom: 10, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>← All people</button>}
       <h2 style={{ margin: 0, fontFamily: "var(--font-serif)", fontSize: 26, fontWeight: 400, color: T.ink }}>Drift</h2>
       {err && <p style={{ fontSize: 14, color: T.ink }}>Drift could not be read just now. Reload the page to try again.</p>}
       {!d && !err && <p style={{ fontSize: 14, color: T.ink3 }}>Reading every donor's own pattern…</p>}

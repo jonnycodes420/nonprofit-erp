@@ -9,7 +9,7 @@ import { apiFetch } from "../../api";
 import { T, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 
-const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.white, cursor: "pointer" };
+const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const quiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12, color: T.ink2, cursor: "pointer" };
 
 export function StartFromTopDonors({ listName, isReadOnly, onAdded }) {
@@ -49,9 +49,9 @@ export function StartFromTopDonors({ listName, isReadOnly, onAdded }) {
             ? <div style={{ fontSize: 13, color: T.ink2 }}>Nobody has given yet, so there are no top donors to start from. Add people by name above.</div>
             : <>
               <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 8 }}>{offer.sentence}</div>
-              <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid " + T.bg2, borderRadius: 10 }}>
+              <div style={{ maxHeight: 320, overflowY: "auto", border: "1px solid " + T.hair, borderRadius: 10 }}>
                 {offer.people.map(p => (
-                  <label key={p.id} data-testid="top100-offer-row" style={{ display: "grid", gridTemplateColumns: "24px 28px minmax(0,1fr) auto", gap: 8, alignItems: "center", padding: "7px 10px", borderBottom: "1px solid " + T.bg2, fontSize: 13, cursor: "pointer" }}>
+                  <label key={p.id} data-testid="top100-offer-row" style={{ display: "grid", gridTemplateColumns: "24px 28px minmax(0,1fr) auto", gap: 8, alignItems: "center", padding: "7px 10px", borderBottom: "1px solid " + T.hair, fontSize: 13, cursor: "pointer" }}>
                     <input type="checkbox" checked={ticked.has(p.id)} onChange={() => flip(p.id)} aria-label={`Add ${p.name}`} />
                     <span style={{ color: T.ink3 }}>{p.rank}</span>
                     <span style={{ color: T.ink, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>

@@ -65,7 +65,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const btn = (label, onClick, primary, testId) => (
     <button onClick={onClick} disabled={busy || !ids.length || (isReadOnly && primary)} title={isReadOnly && primary ? roTip : undefined} data-testid={testId}
       style={{ background: primary ? T.gold : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 10, padding: "9px 16px",
-        color: T.ink, fontSize: 13, fontWeight: 700, cursor: busy || !ids.length ? "not-allowed" : "pointer", opacity: busy || !ids.length ? 0.55 : 1 }}>{label}</button>
+        color: primary ? T.onBrass : T.ink, fontSize: 13, fontWeight: 700, cursor: busy || !ids.length ? "not-allowed" : "pointer", opacity: busy || !ids.length ? 0.55 : 1 }}>{label}</button>
   );
   if (!data) return <div style={{ padding: 32, color: T.ink3, fontSize: 13 }}>{msg || "Loading…"}</div>;
   return (
@@ -101,7 +101,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, overflow: "hidden" }}>
           {gifts.map(g => (
             <label key={g.id} style={{ display: "flex", gap: 10, alignItems: "center", padding: "10px 14px", borderTop: "1px solid " + T.bg3, fontSize: 13, color: T.ink, cursor: "pointer" }}>
-              <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} style={{ accentColor: T.greenDk }} />
+              <input type="checkbox" checked={sel.has(g.id)} onChange={() => toggle(g.id)} style={{ accentColor: T.greenLine }} />
               <span style={{ fontWeight: 700, minWidth: 160 }}>{g.donorId
                 ? <RecordLink to={giftHref(g.donorId, g.id)} data-record-link="gift" title={`Open ${g.name}`}>{g.name}</RecordLink>
                 : g.name}</span>

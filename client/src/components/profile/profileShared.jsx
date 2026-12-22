@@ -44,16 +44,16 @@ function UndatedGiftDate({ giftId, readOnly, onSaved }) {
   return (
     <span data-testid="dp-gift-undated" style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
       <span title="This gift came in with no date. It counts in Lifetime and the average, and in no figure for a span of time, because its year is not known."
-        style={{ background: T.gold50, color: T.gold700, border: "1px solid " + T.gold300, borderRadius: 99, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>No date</span>
+        style={{ background: T.gold500, color: T.onBrass, border: "1px solid " + T.gold500, borderRadius: 99, padding: "1px 8px", fontSize: 11, fontWeight: 700 }}>No date</span>
       {!readOnly && !open && <button data-testid="dp-gift-set-date" onClick={() => setOpen(true)}
-        style={{ background: "none", border: "none", color: T.greenDk, fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0 }}>Set date</button>}
+        style={{ background: "none", border: "none", color: T.greenText, fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 0 }}>Set date</button>}
       {open && <>
         <DateInput value={day} onChange={e => setDay(e.target.value)} aria-label="Gift date"
           style={{ background: T.bg, border: "1px solid " + T.bg3, borderRadius: 6, padding: "3px 6px", fontSize: 12, color: T.ink }} />
-        <button onClick={save} disabled={busy} style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 6, padding: "4px 8px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>{busy ? "Saving" : "Save"}</button>
+        <button onClick={save} disabled={busy} style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 6, padding: "4px 8px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}>{busy ? "Saving" : "Save"}</button>
         <button onClick={() => { setOpen(false); setErr(""); }} style={{ background: "none", border: "none", color: T.ink3, fontSize: 11, cursor: "pointer" }}>Cancel</button>
       </>}
-      {err && <span style={{ color: T.gold700, fontSize: 11 }}>{err}</span>}
+      {err && <span style={{ color: T.brassText, fontSize: 11 }}>{err}</span>}
     </span>
   );
 }
@@ -63,7 +63,7 @@ function ContactFlag({ flags, field }) {
   const f = (flags || []).find(x => x.field === field);
   if (!f) return null;
   return <span data-testid={"contact-flag-" + field} title={f.sentence}
-    style={{ display: "inline-block", marginLeft: 6, background: T.gold50, color: T.gold700, border: "1px solid " + T.gold300, borderRadius: 99, padding: "0 7px", fontSize: 10.5, fontWeight: 700 }}>{f.label}</span>;
+    style={{ display: "inline-block", marginLeft: 6, background: T.gold500, color: T.onBrass, border: "1px solid " + T.gold500, borderRadius: 99, padding: "0 7px", fontSize: 10.5, fontWeight: 700 }}>{f.label}</span>;
 }
 // POLISH-2: how late a step is, said one way ("2 days late"), against the org's today.
 const lateWords=due=>{const n=civilDays(String(due||"").slice(0,10),orgTodayCivil());return n>0?`${countLabel(n, "day")} late`:"Due today";};
@@ -291,22 +291,22 @@ function RoleLine({donor,isReadOnly,birthday="",noGifts=false}){
       {canEnd&&(
         <button type="button" data-testid="role-mark-former" disabled={!!vs.busy} onClick={()=>markFormer(donor.id,"line")}
           title="They stop counting as an active volunteer. Their hours and history stay on their record."
-          style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Mark as former</button>)}
+          style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Mark as former</button>)}
       {vs.from==="line"&&(vs.sentence||vs.error)&&(
-        <span role="status" data-testid="role-former-msg" style={{flexBasis:"100%",fontSize:12,color:vs.error?T.gold700:T.ink2,lineHeight:1.45}}>
+        <span role="status" data-testid="role-former-msg" style={{flexBasis:"100%",fontSize:12,color:vs.error?T.brassText:T.ink2,lineHeight:1.45}}>
           {vs.error||vs.sentence}
           {vs.undo&&!isReadOnly&&<> <button type="button" data-testid="role-former-undo" disabled={!!vs.busy} onClick={()=>undoFormer(donor.id)}
-            style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}
+            style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}
         </span>)}
       {/* POLISH-11 item 2: back on the person within the Undo window, Undo is still here. */}
       {!(vs.from==="line"&&(vs.sentence||vs.error))&&vs.status==="former"&&vs.undo&&!isReadOnly&&(
         <span role="status" data-testid="role-former-undo-later" style={{flexBasis:"100%",fontSize:12,color:T.ink2,lineHeight:1.45}}>
           Marked as a former volunteer. <button type="button" data-testid="role-former-undo" disabled={!!vs.busy} onClick={()=>undoFormer(donor.id)}
-            style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button>
+            style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button>
         </span>)}
       {openAdd&&(
         <div role="menu" data-testid="role-add-menu" style={{position:"absolute",top:"calc(100% + 6px)",left:0,zIndex:60,
-          background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(15,26,18,0.18)",
+          background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)",
           minWidth:190,padding:6}}>
           {missing.length>0&&<div style={{fontSize:11,fontWeight:700,color:T.ink3,padding:"4px 10px"}}>Add a role</div>}
           {missing.map(c=>(
@@ -317,7 +317,7 @@ function RoleLine({donor,isReadOnly,birthday="",noGifts=false}){
               {c.label}
             </button>))}
           {/* ATLAS-10 item 4: each role they have can be removed (with Undo); the last one cannot. */}
-          {have.length>1&&<div style={{fontSize:11,fontWeight:700,color:T.ink3,padding:"6px 10px 4px",borderTop:missing.length?"1px solid "+T.bg2:"none"}}>Remove a role</div>}
+          {have.length>1&&<div style={{fontSize:11,fontWeight:700,color:T.ink3,padding:"6px 10px 4px",borderTop:missing.length?"1px solid "+T.hair:"none"}}>Remove a role</div>}
           {have.length>1&&have.map(c=>(
             <button key={"rm-"+c.key} type="button" role="menuitem" data-testid={"role-remove-"+c.key}
               disabled={busy===c.key||(c.key==="donor"&&lock.locked)} title={c.key==="donor"&&lock.locked?lock.reason||"":c.key==="volunteer"?"Their hours and history stay on their record.":""}
@@ -329,7 +329,7 @@ function RoleLine({donor,isReadOnly,birthday="",noGifts=false}){
         </div>)}
       {note&&<span data-testid="role-note" style={{fontSize:11.5,color:T.ink2,lineHeight:1.4}}>{note}{undoRole&&!isReadOnly&&<> <button type="button" data-testid="role-remove-undo" disabled={!!busy}
         onClick={()=>{const k=undoRole;setUndoRole(null);setNote("");toggle(k,{undo:true});}}
-        style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:11.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}</span>}
+        style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:11.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}</span>}
     </div>
   );
 }
@@ -409,7 +409,7 @@ function ComingUpMain({tasks=[],meetings=[],onTaskOutcome=null,isReadOnly,onAddT
     </div>)}
     {open.slice(0,5).map(t=><div key={"t:"+t.id} data-testid="dp-coming-task" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"10px 16px",display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}>
       <span style={{minWidth:0}}><TaskTitleButton task={t} onOpen={taskSheet.open} testid="dp-coming-task-open" style={{fontSize:14,fontWeight:600,color:T.ink}}>{t.title||t.text||"A task"}</TaskTitleButton>
-        {t.due&&<span style={{fontSize:13,color:String(t.due).slice(0,10)<today?T.gold700:T.ink3,marginLeft:8}}>{String(t.due).slice(0,10)<today?"Overdue, ":"Due "}{displayDateShort(String(t.due).slice(0,10),today)}</span>}</span>
+        {t.due&&<span style={{fontSize:13,color:String(t.due).slice(0,10)<today?T.brassText:T.ink3,marginLeft:8}}>{String(t.due).slice(0,10)<today?"Overdue, ":"Due "}{displayDateShort(String(t.due).slice(0,10),today)}</span>}</span>
       {!isReadOnly&&<button type="button" data-testid="dp-task-done" onClick={()=>onTaskToggle(t)} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 12px",fontSize:12.5,fontWeight:700,color:T.ink,cursor:"pointer",whiteSpace:"nowrap",minHeight:36}}>Mark done</button>}
     </div>)}
     {taskSheet.ui}

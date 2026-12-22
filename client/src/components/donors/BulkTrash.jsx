@@ -77,7 +77,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
       )}
       {confirm && (
         <Modal className="commit-screen" onClose={() => setConfirm(false)} width={440} zIndex={900}
-          backdrop="rgba(15,26,18,0.72)" blur={false} padding="36px 32px"
+          backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false} padding="36px 32px"
           ariaLabel="Move people to trash" dialogStyle={{ background: T.bg, borderRadius: 20 }}>
           <div data-testid="bulk-trash-confirm">
             <div style={{ fontSize: 24, fontWeight: 400, color: T.ink, fontFamily: SERIF, letterSpacing: "-0.02em", marginBottom: 12, lineHeight: 1.2 }}>
@@ -103,7 +103,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
                 Cancel
               </button>
               <button type="button" data-commit data-testid="bulk-trash-go" onClick={go} disabled={busy || !check || !!check.error || moving < 1}
-                style={{ flex: 1, background: T.terracotta, border: "none", borderRadius: 10, padding: "11px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy || !check || moving < 1 ? 0.7 : 1, minWidth: 100 }}>
+                style={{ flex: 1, background: T.terracotta, border: "none", borderRadius: 10, padding: "11px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy || !check || moving < 1 ? 0.7 : 1, minWidth: 100 }}>
                 {busy ? "Moving…" : moving < 1 ? "Nobody to move" : `Move ${people(moving)} to trash`}
               </button>
             </div>

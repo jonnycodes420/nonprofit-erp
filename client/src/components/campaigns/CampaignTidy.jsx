@@ -78,8 +78,8 @@ export default function CampaignTidy({ isReadOnly, isAdmin, onFinish, onChanged 
       {list.map(c => {
         const targets = live.filter(r => r.id !== c.id && !r.draft);
         return (
-          <div key={c.id} data-testid="campaign-draft" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: `1px solid ${T.bg2}`, paddingTop: 8 }}>
-            <span style={{ fontSize: 11, fontWeight: 700, color: T.gold700 || T.ink, background: T.gold100 || T.bg, borderRadius: 99, padding: "2px 8px" }}>Draft</span>
+          <div key={c.id} data-testid="campaign-draft" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: `1px solid ${T.hair}`, paddingTop: 8 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, color: T.onBrass, background: T.gold500 || T.bg, borderRadius: 99, padding: "2px 8px" }}>Draft</span>
             <span style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{c.name}</span>
             <span style={{ fontSize: 12, color: T.ink3 }}>{giftsWord(c.gifts)}{c.createdBy ? ` · made by ${c.createdBy}` : ""}</span>
             {canAct && <>

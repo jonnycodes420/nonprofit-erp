@@ -23,8 +23,8 @@ export function ManualAudience({ ids, onToggle }) {
   const isOn = id => chosenIds.includes(id);
   const others = rows.filter(d => !isOn(d.id));
   const row = d => (
-    <label key={d.id} data-testid="manual-person" style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 4px", borderBottom: "1px solid " + T.bg2, cursor: "pointer" }}>
-      <input type="checkbox" checked={isOn(d.id)} onChange={() => onToggle(d.id)} style={{ accentColor: T.green }} />
+    <label key={d.id} data-testid="manual-person" style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 4px", borderBottom: "1px solid " + T.hair, cursor: "pointer" }}>
+      <input type="checkbox" checked={isOn(d.id)} onChange={() => onToggle(d.id)} style={{ accentColor: T.greenLine }} />
       <span style={{ fontSize: 13, color: T.ink, flex: 1 }}>{d.name}</span>
       <span style={{ fontSize: 11, color: T.ink3 }}>{d.email}</span>
     </label>

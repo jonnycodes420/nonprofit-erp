@@ -36,7 +36,7 @@ const PAL = {
   cream: "#f0ede6",
   sageDeep: "#6b8f7a",
   greyWash: "#eeeeee",
-  greenWash: "#eef4ef",
+  greenWash: "#f0ede6",
   greyText: "#777777",
   brassWash: "#fdf6ec",
   brassEdge: "#ecd9b0",

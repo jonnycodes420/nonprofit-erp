@@ -7,6 +7,7 @@
 //        the headline's own when it is the headline), or, with nothing selected,
 //        the email's own settings; and below either, always, This email, Who it
 //        goes to and Before it sends (EmailPanel.jsx).
+import { LIGHT } from "../../theme/tokens";
 import { T } from "../shared";
 import { PaneTabs, Sec, paneNote, paneLabel } from "./controls";
 import { Thumbnail } from "./Thumbnail";
@@ -67,10 +68,10 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
                 <button key={k} type="button" draggable={!readOnly} disabled={readOnly} data-testid={"element-" + k} data-block-type={def.key} title={def.hint}
                   onDragStart={e => { try { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: def.key, list: k === "list" })); e.dataTransfer.effectAllowed = "copy"; } catch { /* older browser */ } }}
                   onClick={() => onAdd(def, { list: k === "list" })}
-                  style={{ border: "1px solid " + T.bg2, borderRadius: 10, padding: "13px 4px 9px", textAlign: "center", fontSize: 11, fontWeight: 700, letterSpacing: ".04em",
+                  style={{ border: "1px solid " + T.hair, borderRadius: 10, padding: "13px 4px 9px", textAlign: "center", fontSize: 11, fontWeight: 700, letterSpacing: ".04em",
                     textTransform: "uppercase", background: T.white, color: T.ink, cursor: readOnly ? "not-allowed" : "grab", fontFamily: "inherit" }}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor = T.green; e.currentTarget.style.color = T.green; }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor = T.bg2; e.currentTarget.style.color = T.ink; }}>
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = T.greenLine; e.currentTarget.style.color = T.greenText; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = T.hair; e.currentTarget.style.color = T.ink; }}>
                   <span aria-hidden="true" style={{ display: "block", fontSize: 19, fontWeight: 400, textTransform: "none", marginBottom: 5, letterSpacing: 0 }}>{TILE[k].ic}</span>{TILE[k].name}
                 </button>
               );
@@ -80,7 +81,7 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
       )}
       {tab === "styles" && stylesTab}
       {/* DONOR-3: Add holds today's Elements and, under them, the Blocks. */}
-      {(tab === "elements" || tab === "blocks") && <div style={{ borderTop: "1px solid " + T.bg2 }}><div style={{ ...paneLabel, padding: "14px 14px 0" }}>Blocks</div>
+      {(tab === "elements" || tab === "blocks") && <div style={{ borderTop: "1px solid " + T.hair }}><div style={{ ...paneLabel, padding: "14px 14px 0" }}>Blocks</div>
         <BlocksTab onUse={onUseBlock} readOnly={readOnly} refresh={blocksRefresh} say={say} /></div>}
       {tab === "fields" && (
         <div data-testid="builder-fields" style={{ padding: 14 }}>
@@ -91,7 +92,7 @@ export function LeftPane({ tab, onTab, blockTypes, onAdd, fields, fieldInfo, asN
             const val = i ? String(i.value || "").trim() : null;
             return (
               <button key={f.token} type="button" disabled={readOnly} data-testid={"field-" + key} onMouseDown={e => e.preventDefault()} onClick={() => onField(f)}
-                style={{ display: "flex", justifyContent: "space-between", gap: 8, width: "100%", border: "1px dashed " + T.green, color: T.green, borderRadius: 8, padding: "7px 10px",
+                style={{ display: "flex", justifyContent: "space-between", gap: 8, width: "100%", border: "1px dashed " + T.greenLine, color: T.greenText, borderRadius: 8, padding: "7px 10px",
                   margin: "0 0 6px", fontSize: 13, fontWeight: 600, cursor: readOnly ? "not-allowed" : "pointer", background: T.white, fontFamily: "inherit", textAlign: "left" }}>
                 <span>{fieldName(f.label)}</span>
                 <span data-testid={"field-value-" + key} style={{ fontWeight: 400, color: T.ink3, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>
@@ -153,14 +154,14 @@ export function RightPane({ html, selectedIndex, frameRef, sel, tab, onTab, labe
 
 // The email's background (kept on its footer block, shared/emailBlockStyle.js).
 export function PageBackground({ value, brand, onChange, disabled }) {
-  const opts = [{ id: "cream", hex: T.bg, label: "Cream" }, { id: "white", hex: T.white, label: "White" }, brand && brand.band && { id: "band", hex: brand.band, label: "Your brand band" }].filter(Boolean);
+  const opts = [{ id: "cream", hex: LIGHT.bg, label: "Cream" }, { id: "white", hex: LIGHT.white, label: "White" }, brand && brand.band && { id: "band", hex: brand.band, label: "Your brand band" }].filter(Boolean);
   return (
     <Sec title="Background" testid="email-background">
       <fieldset disabled={disabled} style={{ border: 0, margin: 0, padding: 0 }}>
         <div style={{ display: "flex", gap: 7 }}>
           {opts.map(o => (
             <button key={o.id} type="button" role="radio" aria-checked={(value || "cream") === o.id} aria-label={o.label} title={o.label} data-testid={"email-background-" + o.id} onClick={() => onChange(o.id)}
-              style={{ width: 24, height: 24, borderRadius: "50%", background: o.hex, cursor: "pointer", padding: 0, border: "2px solid " + T.white, boxShadow: `0 0 0 ${(value || "cream") === o.id ? 2 : 1}px ${(value || "cream") === o.id ? T.green : T.bg3}` }} />
+              style={{ width: 24, height: 24, borderRadius: "50%", background: o.hex, cursor: "pointer", padding: 0, border: "2px solid " + T.white, boxShadow: `0 0 0 ${(value || "cream") === o.id ? 2 : 1}px ${(value || "cream") === o.id ? T.greenLine : T.bg3}` }} />
           ))}
         </div>
       </fieldset>

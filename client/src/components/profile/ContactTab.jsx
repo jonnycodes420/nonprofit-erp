@@ -16,8 +16,8 @@ import { ContactFlag } from "./profileShared";
 import { contactLines } from "../../../../shared/contactDetails.js";
 import { addressLines } from "../../../../shared/ackLetter.js";
 
-const LINE = "rgba(15,26,18,.12)";
-const DIM = "rgba(15,26,18,.62)";
+const LINE = T.bg3;
+const DIM = T.ink3;
 const H3 = { margin: 0, fontSize: 11.5, letterSpacing: ".08em", textTransform: "uppercase", color: T.ink, opacity: .72, fontWeight: 700 };
 const BTN = { background: T.white, border: "1.5px solid " + T.ink, borderRadius: 9, padding: "8px 14px", font: "inherit", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 40 };
 const SMALL = { background: T.white, border: "1px solid " + LINE, borderRadius: 7, padding: "4px 10px", font: "inherit", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 32 };
@@ -26,7 +26,7 @@ const FIELD_OF = { email_unreachable: "email", do_not_email: "email", phone_unre
 const SHORT = { email_unreachable: "Bounced", do_not_email: "Opted out", phone_unreachable: "Marked wrong", do_not_call: "No calls", address_unmailable: "Mail came back", do_not_mail: "Do not mail" };
 
 function Flag({ children }) {
-  return <span data-contact-tab-flag="" style={{ display: "inline-block", marginLeft: 8, fontSize: 11.5, fontWeight: 700, color: T.ink, background: "rgba(201,168,76,.2)", border: "1px solid #C9A84C", borderRadius: 99, padding: "1px 8px", whiteSpace: "nowrap" }}>{children}</span>;
+  return <span data-contact-tab-flag="" style={{ display: "inline-block", marginLeft: 8, fontSize: 11.5, fontWeight: 700, color: T.onBrass, background: T.gold500, border: "1px solid " + T.gold, borderRadius: 99, padding: "1px 8px", whiteSpace: "nowrap" }}>{children}</span>;
 }
 
 function Card({ title, aside, testid, children }) {
@@ -98,7 +98,7 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
     <Card title="Mailing address" testid="dp-contact-tab-address">
       {lines.address ? <>
         <div style={{ display: "flex", gap: 18, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div data-testid="dp-contact-tab-block" style={{ flex: "1 1 240px", fontSize: 15.5, fontWeight: 300, lineHeight: 1.55, color: T.ink, background: "#F0EDE6", borderRadius: 8, padding: "14px 16px", whiteSpace: "pre-line", textDecoration: cx.addressBad ? "line-through" : undefined }}>
+          <div data-testid="dp-contact-tab-block" style={{ flex: "1 1 240px", fontSize: 15.5, fontWeight: 300, lineHeight: 1.55, color: T.ink, background: T.bg, borderRadius: 8, padding: "14px 16px", whiteSpace: "pre-line", textDecoration: cx.addressBad ? "line-through" : undefined }}>
             {block ? block.join("\n") : `${addressee}\n${lines.address}`}
           </div>
           <div style={{ flex: "0 1 220px", display: "flex", flexDirection: "column", gap: 8 }}>

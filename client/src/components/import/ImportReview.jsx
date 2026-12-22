@@ -14,9 +14,9 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
           <div style={{background:T.bg,borderRadius:10,padding:"12px 14px",marginBottom:12}}>
             <div style={{fontSize:13,fontWeight:700,color:T.ink}}>
               {donorCount>0
-                ? <>{" "}<span style={{color:T.green600}}>{donorCount.toLocaleString()}</span>{" donors ready"}
-                    {giftCount>0&&<>{" · "}<span style={{color:T.green600}}>{giftCount.toLocaleString()}</span>{" gifts"}</>}
-                    {payload.warnedCount>0&&<>{" · "}<span style={{color:T.gold600}}>{payload.warnedCount}</span>{" with warnings"}</>}
+                ? <>{" "}<span style={{color:T.greenText}}>{donorCount.toLocaleString()}</span>{" donors ready"}
+                    {giftCount>0&&<>{" · "}<span style={{color:T.greenText}}>{giftCount.toLocaleString()}</span>{" gifts"}</>}
+                    {payload.warnedCount>0&&<>{" · "}<span style={{color:T.brassText}}>{payload.warnedCount}</span>{" with warnings"}</>}
                     {(()=>{
                       if (effectiveShape !== "transaction") return payload.skippedCount>0&&<>{" · "}<span style={{color:T.ink3}}>{payload.skippedCount.toLocaleString()}</span>{" skipped (no name, email, or organization)"}</>;
                       // BUILD-80 Part 10 — the refusal line shows DOLLARS, not
@@ -27,12 +27,12 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                       const refusedDollars = refused.reduce((s2,d)=>s2+(d.dollars||0),0);
                       const routed = disp.filter(d=>d.disposition==="skipped"&&!["no_amount","zero_amount"].includes(d.reason)).length;
                       return <>
-                        {refused.length>0&&<>{" · "}<span style={{color:T.terracotta}}>{refused.length.toLocaleString()}</span>{" rows will be refused ("}<span style={{color:T.terracotta}}>{"$"+refusedDollars.toLocaleString(undefined,{maximumFractionDigits:2})}</span>{"), each with its line and reason"}</>}
+                        {refused.length>0&&<>{" · "}<span style={{color:T.terraText}}>{refused.length.toLocaleString()}</span>{" rows will be refused ("}<span style={{color:T.terraText}}>{"$"+refusedDollars.toLocaleString(undefined,{maximumFractionDigits:2})}</span>{"), each with its line and reason"}</>}
                         {routed>0&&<>{" · "}<span style={{color:T.ink3}}>{routed.toLocaleString()}</span>{" rows route to their own surfaces (soft credits, pledges, in-kind)"}</>}
                       </>;
                     })()}</>
                 : payload.error
-                  ? <span style={{color:T.terracotta}}>Steward could not read this file, {payload.error}. Nothing has been imported, and this is not a problem with your spreadsheet.</span>
+                  ? <span style={{color:T.terraText}}>Steward could not read this file, {payload.error}. Nothing has been imported, and this is not a problem with your spreadsheet.</span>
                   : <span style={{color:T.ink3}}>No rows ready, map at least one column to <em>name</em>, <em>email</em>, or <em>organization</em>.</span>}
             </div>
           </div>
@@ -54,7 +54,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
               <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginBottom:6}}>{stageBasis.hasGivingData ? "Smart Stage Assignment Preview" : "Starting stage"}</div>
               <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                 {Object.entries(stagePreview).map(([s,n])=>(
-                  <span key={s} style={{fontSize:12,fontWeight:600,padding:"3px 10px",borderRadius:99,background:(STAGE_COLORS[s]||T.ink3)+"22",color:STAGE_COLORS[s]||T.ink3,border:`1px solid ${(STAGE_COLORS[s]||T.ink3)}30`}}>
+                  <span key={s} style={{fontSize:12,fontWeight:600,padding:"3px 10px",borderRadius:99,background:T.white,color:T.ink,border:`1px solid ${STAGE_COLORS[s]||T.bg3}`}}>
                     {s} × {n}
                   </span>
                 ))}
@@ -74,7 +74,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
             <div style={{marginBottom:12}}>
               <div style={{fontSize:12,color:T.ink,fontWeight:600,marginBottom:6}}>Importing {progress.done.toLocaleString()} of {progress.total.toLocaleString()}…</div>
               <div style={{height:8,background:T.bg3,borderRadius:99,overflow:"hidden"}}>
-                <div style={{height:"100%",width:`${progress.total?Math.round(progress.done/progress.total*100):0}%`,background:T.green600,transition:"width 0.2s"}}/>
+                <div style={{height:"100%",width:`${progress.total?Math.round(progress.done/progress.total*100):0}%`,background:T.greenDk,transition:"width 0.2s"}}/>
               </div>
             </div>
           )}
@@ -100,8 +100,8 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
             return <div aria-disabled={loading?"true":undefined} data-mapper-editable={loading?"0":"1"}
               style={{textAlign:"left",marginBottom:12,...(loading?{pointerEvents:"none",opacity:0.55}:null)}}>
               {flagCols.length>0 && (
-                <div style={{background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12,lineHeight:1.6}}>
-                  <div style={{fontSize:10,fontWeight:800,color:T.gold600,marginBottom:4}}>These columns set safety flags</div>
+                <div style={{background:T.gold100,border:`1px solid ${T.gold500}`,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12,lineHeight:1.6}}>
+                  <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:4}}>These columns set safety flags</div>
                   {flagCols.map(c=>{
                     const discarded = cfDecisions[c.index]?.action==="discard";
                     return <div key={c.index} style={{marginBottom:6}}>
@@ -128,7 +128,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                       <strong style={{color:T.ink}}>{String(c.header).trim()}</strong>{" → your existing "}{c.entity}{" field "}<strong>{c.def.label}</strong>
                       {c.via==="saved-mapping"?" (remembered from your last import)":""}{". "}
                       <button onClick={()=>discarded?clearDecision(c.index):setDecision(c.index,{action:"discard"})}
-                        style={{background:"none",border:"none",padding:0,color:discarded?T.greenDk:T.ink3,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>
+                        style={{background:"none",border:"none",padding:0,color:discarded?T.greenText:T.ink3,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>
                         {discarded?"Un-discard":"Discard instead"}
                       </button>
                     </div>;
@@ -151,7 +151,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                         <strong style={{color:T.ink}}>{String(c.header).trim()}</strong>
                         {" → "}<strong>Set aside, from your {d.viaPreset} preset</strong>{". "}
                         <button onClick={()=>clearDecision(c.index)}
-                          style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>
+                          style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>
                           Change
                         </button>
                         {d.presetReason && <div style={{color:T.ink3,fontSize:11.5,marginTop:2,lineHeight:1.5}}>{d.presetReason}</div>}
@@ -159,10 +159,10 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                     return <div key={c.index} data-cf-col={String(c.header).trim()} data-cf-decided={decided?"1":"0"} style={{borderTop:`1px solid ${T.bg3}`,paddingTop:8,marginTop:8}}>
                       <div style={{marginBottom:4}}>
                         <strong style={{color:T.ink}}>{String(c.header).trim()}</strong>
-                        {" → "}<strong style={{color:T.greenDk}}>{({text:"Text",long_text:"Long text",number:"Number",money:"Money",date:"Date",select:"Select",multi_select:"Multi-select",checkbox:"Yes/No"})[type]||type}</strong>
+                        {" → "}<strong style={{color:T.greenText}}>{({text:"Text",long_text:"Long text",number:"Number",money:"Money",date:"Date",select:"Select",multi_select:"Multi-select",checkbox:"Yes/No"})[type]||type}</strong>
                         {" ("}{entity}{" field). "}
                         <span style={{color:T.ink3}}>{proposalEvidenceText(c.proposal.type, c.proposal.evidence)}</span>
-                        {failed>0 && d.action==="accept" && <span style={{color:T.terracotta}}>{" "}{countLabel(failed, "row")} will be refused with line numbers.</span>}
+                        {failed>0 && d.action==="accept" && <span style={{color:T.terraText}}>{" "}{countLabel(failed, "row")} will be refused with line numbers.</span>}
                       </div>
                       {/* FIX (2026-09-09) — the ONE column-target dropdown, on this
                           card too. The rival "…or map to a standard field" select
@@ -198,9 +198,9 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                       <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
                         {d.action!=="accept"&&d.action!=="discard"&&(
                           <button onClick={()=>setDecision(c.index,{...d,action:"accept"})}
-                            style={{background:T.green600,border:"none",borderRadius:7,padding:"4px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Store it</button>
+                            style={{background:T.greenDk,border:"none",borderRadius:7,padding:"4px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Store it</button>
                         )}
-                        {d.action==="accept"&&<span style={{color:T.greenDk,fontWeight:700}}>Will be stored ✓</span>}
+                        {d.action==="accept"&&<span style={{color:T.greenText,fontWeight:700}}>Will be stored ✓</span>}
                         {d.action==="discard"&&<span style={{color:T.ink3,fontWeight:600}}>Discarded (acknowledged)</span>}
                         {/* BUILD-88a A.7 — ONE DROPDOWN PER COLUMN answers "what
                             does this column become?" (the ColumnTargetSelect
@@ -230,7 +230,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
                         )}
                         {d.action==="discard"&&(
                           <button onClick={()=>clearDecision(c.index)}
-                            style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>Un-discard</button>
+                            style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>Un-discard</button>
                         )}
                       </div>
                     </div>;
@@ -247,7 +247,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
           {/* LIVE-1 · files map themselves, values she explained once, and how
               many thank-yous this file will draft, all before anyone saves. */}
           {shapeMemory&&(
-            <div data-testid="import-shape-memory" style={{background:T.bg,border:"1px solid "+T.bg2,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12.5,color:T.ink,lineHeight:1.6}}>
+            <div data-testid="import-shape-memory" style={{background:T.bg,border:"1px solid "+T.hair,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12.5,color:T.ink,lineHeight:1.6}}>
               <strong>This file mapped itself.</strong> {shapeMemory.why}
               {shapeMemory.newHeaders.length>0
                 ?<> New {shapeMemory.newHeaders.length===1?"column":"columns"} to decide: <strong>{shapeMemory.newHeaders.join(", ")}</strong>.</>
@@ -255,7 +255,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
             </div>
           )}
           {valueQuestions.length>0&&(
-            <div data-testid="import-value-answers" style={{border:"1px solid "+T.bg2,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12.5,color:T.ink}}>
+            <div data-testid="import-value-answers" style={{border:"1px solid "+T.hair,borderRadius:10,padding:"10px 14px",marginBottom:10,fontSize:12.5,color:T.ink}}>
               <div style={{fontWeight:700,marginBottom:4}}>What do these values mean?</div>
               <div style={{color:T.ink3,marginBottom:6}}>Say once and every later file reads them the same way. Leave a box empty to keep the value as it is.</div>
               {(()=>{
@@ -279,7 +279,7 @@ export function ImportReview({ cfDecisions, cfDefs, cfUndecided, donorCount, eff
           {tyPreview&&(tyPreview.ask
             ?<ThanksQuestion preview={tyPreview} answer={thanks} onChange={setThanks}/>
             :<div data-testid="import-thankyou-preview" style={{fontSize:12.5,color:T.ink2,marginBottom:10,lineHeight:1.55}}>{tyPreview.sentence}</div>)}
-          {err&&<div style={{color:T.terracotta,fontSize:12,marginBottom:10}}>{err}</div>}
+          {err&&<div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
         </>
   );
 }

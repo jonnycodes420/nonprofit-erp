@@ -21,7 +21,7 @@ const sizeLabel = b => !b ? "" : b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(1)
 const dateLabel = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36 };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 36 };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 36 };
 
 function readAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -38,7 +38,7 @@ export function DocumentRow({ d, onDelete, isReadOnly, showGrant = false }) {
       <div style={{ flex: "1 1 200px", minWidth: 0 }}>
         <a href={d.url || undefined} rel="noopener noreferrer"
           onClick={e => { e.preventDefault(); if (d.url) downloadFile(d.url, d.fileName); }}
-          style={{ fontSize: 14, fontWeight: 600, color: T.greenDk, overflowWrap: "anywhere" }}>{d.fileName}</a>
+          style={{ fontSize: 14, fontWeight: 600, color: T.greenText, overflowWrap: "anywhere" }}>{d.fileName}</a>
         <div style={{ fontSize: 12, color: T.ink3 }}>
           {d.docTypeLabel}{d.version > 1 ? ` · version ${d.version}` : ""}
           {showGrant && d.program ? ` · ${d.program}` : ""}
@@ -92,7 +92,7 @@ export function GrantDocuments({ grantId, isReadOnly }) {
           {confirm && confirm.id === d.id && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, color: T.ink2, paddingBottom: 8, flexWrap: "wrap" }}>
               Remove {d.fileName} from this grant? It can be recovered for ninety days.
-              <button style={{ ...quietBtn, borderColor: T.terracotta, color: T.terracotta }} onClick={() => remove(d)}>Remove</button>
+              <button style={{ ...quietBtn, borderColor: T.terracotta, color: T.terraText }} onClick={() => remove(d)}>Remove</button>
               <button style={quietBtn} onClick={() => setConfirm(null)}>Keep it</button>
             </div>)}
         </div>))}

@@ -5,6 +5,7 @@
 // state, one line from its own rows (each number a <Figure>) and the buttons that open it. Above
 // the grid, one sentence from those same rows and one step (WHY-1); when neither read gives a fact
 // to say, there is no sentence.
+import { LIGHT } from "../../theme/tokens";
 import { useMemo, useState } from "react";
 import { saveFile } from "../../lib/saveFile";
 import { T, Modal } from "../shared";
@@ -74,7 +75,7 @@ const pngOf = url => new Blob([Uint8Array.from(atob(url.split(",")[1]), c => c.c
 
 function QrModal({ it, onClose }) {
   const [src, setSrc] = useState("");
-  useState(() => { import("qrcode").then(m => (m.default || m).toDataURL(it.link, { width: 640, margin: 2, color: { dark: T.ink, light: T.white } })).then(setSrc).catch(() => setSrc("failed")); });
+  useState(() => { import("qrcode").then(m => (m.default || m).toDataURL(it.link, { width: 640, margin: 2, color: { dark: LIGHT.ink, light: LIGHT.white } })).then(setSrc).catch(() => setSrc("failed")); });
   return (
     <Modal onClose={onClose} title={`QR code for ${it.title}`} width={400}>
       {src === "failed" ? <p style={{ fontSize: 14, color: T.ink }}>The code could not be drawn. Copy the link instead.</p>
@@ -96,7 +97,7 @@ export function EmailPreview({ it, onClose }) {
         {!p ? <p style={{ fontSize: 14, color: T.ink3 }}>Loading…</p> : p.failed ? <p style={{ fontSize: 14, color: T.ink }}>The preview didn't load. Close this and try once more.</p> : <>
           {p.subject && <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, marginBottom: 4 }}>{p.subject}</div>}
           {p.note && <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 8 }}>{p.note}</div>}
-          <iframe title={`${it.title}, as it arrives`} srcDoc={p.html} sandbox="" style={{ width: "100%", height: "62vh", border: "1px solid " + T.bg2, borderRadius: 10, background: T.white }} />
+          <iframe title={`${it.title}, as it arrives`} srcDoc={p.html} sandbox="" style={{ width: "100%", height: "62vh", border: "1px solid " + T.hair, borderRadius: 10, background: T.onFill }} />
         </>}
       </div>
     </Modal>

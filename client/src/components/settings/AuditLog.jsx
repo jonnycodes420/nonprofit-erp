@@ -79,7 +79,7 @@ export function AuditLog({onNavigate}){
           {/* SECURE-2 item 8: every CSV, workbook, report and "Export everything", in one click. */}
           <button type="button" data-testid="audit-exports" aria-pressed={filters.entityType==="export"}
             onClick={()=>setFilters(f=>({...f,entityType:f.entityType==="export"?"":"export"}))}
-            style={{...sel,cursor:"pointer",fontWeight:700,background:filters.entityType==="export"?T.ink:T.white,color:filters.entityType==="export"?T.white:T.ink}}>
+            style={{...sel,cursor:"pointer",fontWeight:700,background:filters.entityType==="export"?T.inkFill:T.white,color:filters.entityType==="export"?T.onFill:T.ink}}>
             Exports
           </button>
           <input value={filters.q} onChange={e=>setFilters(f=>({...f,q:e.target.value}))}
@@ -101,9 +101,9 @@ export function AuditLog({onNavigate}){
           {(filters.person||filters.record)&&<span style={{fontSize:12,color:T.ink,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 10px"}}>
             {filters.person?`Only ${scopeName||"this person"}`:`Only ${scopeName||"this record"}`}</span>}
           {anyFilter&&<button onClick={()=>{setFilters({actor:"",entityType:"",action:"",from:"",to:"",q:"",person:"",record:""});setScopeName("");}}
-            style={{background:"none",border:"none",color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",padding:"6px 4px"}}>Clear</button>}
+            style={{background:"none",border:"none",color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"6px 4px"}}>Clear</button>}
           <button onClick={downloadCsv}
-            style={{marginLeft:"auto",background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>
+            style={{marginLeft:"auto",background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>
             Export as CSV
           </button>
         </div>
@@ -131,7 +131,7 @@ export function AuditLog({onNavigate}){
                         <span data-testid="audit-description" style={{fontSize:13,color:T.ink,flex:"1 1 260px"}}>{r.description||r.sentence}</span>
                         {(r.entity_label||r.entity_id)&&(r.link&&linkHref(r)
                           ? <RecordLink to={linkHref(r)} onOpen={onNavigate?()=>openRecord(r):undefined} data-testid="audit-entity"
-                              style={{fontSize:13,fontWeight:700,color:T.greenDk,textDecoration:"underline dotted"}}>
+                              style={{fontSize:13,fontWeight:700,color:T.greenText,textDecoration:"underline dotted"}}>
                               {r.record_name||r.entity_label||r.entity_type}
                             </RecordLink>
                           : <span style={{fontSize:13,fontWeight:700,color:T.ink}}>{r.record_name||r.entity_label||r.entity_type}</span>)}
@@ -142,7 +142,7 @@ export function AuditLog({onNavigate}){
                         {r.record_count!=null&&<span style={{fontSize:11.5,color:T.ink3}}>{recordCount(r.record_count)}</span>}
                         {r.actor_kind&&r.actor_kind!=="user"&&<span style={{fontSize:10.5,color:T.ink3,border:"1px solid "+T.bg3,borderRadius:6,padding:"1px 6px"}}>{r.actor_kind.replace(/_/g," ")}</span>}
                         {moved&&<button onClick={()=>setOpenRow(open?null:r.id)}
-                          style={{marginLeft:"auto",background:"none",border:"none",color:T.greenDk,fontSize:11.5,fontWeight:700,cursor:"pointer"}}>
+                          style={{marginLeft:"auto",background:"none",border:"none",color:T.greenText,fontSize:11.5,fontWeight:700,cursor:"pointer"}}>
                           {open?"Hide what changed":"What changed"}
                         </button>}
                       </div>

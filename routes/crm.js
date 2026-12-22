@@ -82,6 +82,7 @@ const MODULES = [
   "../server/org/integrations",
   "../server/org/me",
   "../server/org/menu",   // NAV-1 (menu): the org's sidebar and Major Gifts tabs
+  "../server/org/appearance",   // APPEAR-1: how Steward looks for one person
   "../server/org/morningEmail",   // TIDY-1
   "../server/org/publicPages",
   "../server/org/routes",
@@ -133,6 +134,7 @@ routers.r1.use(require("../server/give/publicPages").routers.r1);   // DONOR-1: 
 routers.r1.use(require("../server/give/pageCards").routers.r1);   // FIX-68: GET /public-pages/cards
 routers.r1.use(require("../server/give/volunteerEntry").routers.r1);   // DONOR-2: GET /public-pages/volunteers
 routers.r1.use(require("../server/org/menu").routers.r1);   // NAV-1 (menu)
+routers.r1.use(require("../server/org/appearance").routers.r1);   // APPEAR-1
 routers.r1.use(require("../server/org/morningEmail").routers.r1);   // TIDY-1: preview and test the morning email
 routers.r1.use(require("../server/org/routes").routers.r1);
 routers.r1.use(require("../server/org/invites").routers.r1);   // WALKB-2: pending invites

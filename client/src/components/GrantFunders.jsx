@@ -18,7 +18,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const money = c => "$" + Math.round((Number(c) || 0) / 100).toLocaleString("en-US");
 const day = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ""; };
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, fontFamily: "inherit", boxSizing: "border-box" };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "14px 16px" };
 const eyebrow = { fontSize: 10.5, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const CYCLE_LABEL = { annual: "Once a year", biannual: "Twice a year", quarterly: "Quarterly", rolling: "Rolling", invitation_only: "By invitation only", unknown: "Not known" };
@@ -137,7 +137,7 @@ function FunderDetail({ id, isReadOnly, onBack, onOpenGrant, onOpenPerson }) {
               <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }} aria-label="Due months">
                 {MONTHS.map((m, i) => { const on = edit.dueMonths.includes(i + 1); return (
                   <button key={m} type="button" aria-pressed={on} onClick={() => setEdit({ ...edit, dueMonths: on ? edit.dueMonths.filter(x => x !== i + 1) : [...edit.dueMonths, i + 1] })}
-                    style={{ ...btn(false), padding: "4px 8px", fontSize: 12, background: on ? T.ink : T.white, color: on ? T.white : T.ink }}>{m}</button>); })}
+                    style={{ ...btn(false), padding: "4px 8px", fontSize: 12, background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink }}>{m}</button>); })}
               </div>
               <textarea aria-label="Notes" rows={3} placeholder="Notes" value={edit.notes} onChange={e => setEdit({ ...edit, notes: e.target.value })} style={{ ...inp, resize: "vertical" }} />
               <div style={{ display: "flex", gap: 8 }}><button type="button" style={btn(true)} onClick={save}>Save</button><button type="button" style={btn(false)} onClick={() => setEdit(null)}>Cancel</button></div>

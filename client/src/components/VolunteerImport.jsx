@@ -19,7 +19,7 @@ import { errorMessage } from "../lib/domainError";
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box", maxWidth: "100%" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 14px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 40 };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 40 };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 40 };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 
 const Num = ({ n, label, testid }) => (
@@ -131,7 +131,7 @@ export function VolunteerImport({ onClose, parseFile, onDone }) {
               )}
             </div>
 
-            {msg && <div role="alert" style={{ fontSize: 13, color: T.terra700, background: T.terra100,
+            {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText, background: T.terra100,
                         border: "1px solid " + T.terra200, borderRadius: 9, padding: "9px 12px" }}>{msg}</div>}
 
             {plan && (
@@ -171,7 +171,7 @@ export function VolunteerImport({ onClose, parseFile, onDone }) {
                     {plan.people.map((p, i) => (
                       <div key={p.email || p.name || i} data-testid="vol-import-person"
                         style={{ display: "grid", gridTemplateColumns: "minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.2fr)", gap: 10,
-                                 padding: "9px 12px", borderTop: i ? "1px solid " + T.bg2 : "none", alignItems: "baseline" }}>
+                                 padding: "9px 12px", borderTop: i ? "1px solid " + T.hair : "none", alignItems: "baseline" }}>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontSize: 13.5, color: T.ink, fontWeight: 600 }}>{p.name}</div>
                           {p.email && <div style={{ fontSize: 11.5, color: T.ink3 }}>{p.email}</div>}
@@ -179,7 +179,7 @@ export function VolunteerImport({ onClose, parseFile, onDone }) {
                         <div style={{ fontSize: 12.5, color: T.ink3 }}>
                           {p.shifts ? `${p.shifts} ${p.shifts === 1 ? "shift" : "shifts"}, ${p.hours} h` : "No hours in this file"}
                         </div>
-                        <div style={{ fontSize: 12, color: p.matchedTo ? T.greenDk : T.ink3 }}>
+                        <div style={{ fontSize: 12, color: p.matchedTo ? T.greenText : T.ink3 }}>
                           {p.matchedTo ? `Already here, matched by ${p.matchedTo.by}` : "New volunteer"}
                           {p.credentials.map((c, k) => <div key={k} style={{ color: T.ink3 }}>{c}</div>)}
                         </div>
@@ -219,7 +219,7 @@ export function VolunteerImport({ onClose, parseFile, onDone }) {
                 {undone.kept.map(k => <div key={k.id}>{k.name} was kept: {k.reason}.</div>)}
               </div>
             )}
-            {msg && <div role="alert" style={{ fontSize: 13, color: T.terra700 }}>{msg}</div>}
+            {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
           </div>
         )}
       </div>

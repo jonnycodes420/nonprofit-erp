@@ -20,7 +20,7 @@ import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, background: T.white, boxSizing: "border-box", fontFamily: "inherit" };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
-const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
+const primaryBtn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 36, fontFamily: "inherit" };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px" };
 const eyebrow = { fontSize: 10, fontWeight: 700, color: T.ink3, marginBottom: 4 };
 const DRAFT_LABEL = "Draft. Read it and change it before you submit.";
@@ -34,7 +34,7 @@ const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 function SendsList({ sends, onRemove, isReadOnly, showGrant = false }) {
   if (!sends.length) return <div style={{ fontSize: 13, color: T.ink3 }}>Nothing recorded yet.</div>;
   return sends.map(s => (
-    <div key={s.id} data-testid="grant-send" style={{ display: "flex", gap: 8, alignItems: "center", borderTop: "1px solid " + T.bg2, padding: "8px 0", flexWrap: "wrap" }}>
+    <div key={s.id} data-testid="grant-send" style={{ display: "flex", gap: 8, alignItems: "center", borderTop: "1px solid " + T.hair, padding: "8px 0", flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 220px", minWidth: 0, fontSize: 13, color: T.ink }}>
         <div>
           <span style={{ color: T.ink3 }}>{s.sentOn} · </span>
@@ -175,7 +175,7 @@ function ReportEditor({ report, grantId, pieces, isReadOnly, onChanged }) {
   };
 
   return (
-    <div data-testid="report-editor" style={{ borderTop: "1px solid " + T.bg2, paddingTop: 10, marginTop: 8, display: "grid", gap: 10 }}>
+    <div data-testid="report-editor" style={{ borderTop: "1px solid " + T.hair, paddingTop: 10, marginTop: 8, display: "grid", gap: 10 }}>
       {draft ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input aria-label="Report title" value={r.title} onChange={e => { setR({ ...r, title: e.target.value }); setDirty(true); }} style={{ ...inp, flex: "2 1 220px" }} />
@@ -208,7 +208,7 @@ function ReportEditor({ report, grantId, pieces, isReadOnly, onChanged }) {
       {r.startedFrom && r.status === "draft" && r.sections.some(s => s.carriedFrom) && (
         <div style={{ fontSize: 12, color: T.ink3 }}>Started from {r.sections.find(s => s.carriedFrom).carriedFrom}, the last report this funder received.</div>)}
       {r.sections.map(s => (
-        <div key={s.key} data-testid="report-section" style={{ borderTop: "1px solid " + T.bg2, paddingTop: 8 }}>
+        <div key={s.key} data-testid="report-section" style={{ borderTop: "1px solid " + T.hair, paddingTop: 8 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ flex: 1, fontSize: 14, fontWeight: 700, color: T.ink }}>{s.title}</div>
             {draft && <button style={quietBtn} disabled={!!busy} onClick={() => draftSection(s)}>{busy === "draft:" + s.key ? "Drafting…" : "Draft from the library"}</button>}
@@ -290,7 +290,7 @@ export function GrantReportsPanel({ grantId, funderId, isReadOnly = false }) {
   const drafts = reports.filter(r => r.status !== "submitted");
   const done = reports.filter(r => r.status === "submitted");
   const row = r => (
-    <div key={r.id} data-testid="grant-report" style={{ borderTop: "1px solid " + T.bg2, padding: "8px 0" }}>
+    <div key={r.id} data-testid="grant-report" style={{ borderTop: "1px solid " + T.hair, padding: "8px 0" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 200px", minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{r.title}</div>
@@ -353,7 +353,7 @@ export function FunderHistoryPanel({ funderId }) {
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, marginTop: 4 }}>Reports</div>
       {!data.reports.length && <div style={{ fontSize: 13, color: T.ink3 }}>No submitted reports yet.</div>}
       {data.reports.map(r => (
-        <div key={r.id} style={{ borderTop: "1px solid " + T.bg2, padding: "6px 0", fontSize: 13, color: T.ink }}>
+        <div key={r.id} style={{ borderTop: "1px solid " + T.hair, padding: "6px 0", fontSize: 13, color: T.ink }}>
           <span style={{ color: T.ink3 }}>{r.submittedOn} · </span>{r.title}
           <span style={{ color: T.ink3 }}> · report {r.version}{r.program ? ` · ${r.program}` : ""}{r.submittedToName || r.submittedToEmail ? ` · to ${r.submittedToName || r.submittedToEmail}` : ""}</span>
         </div>))}

@@ -7,7 +7,7 @@ import { T } from "../shared";
 import { suggestEvents, normEvent } from "../../../../shared/eventMatch";
 
 const small = { fontSize: 12, color: T.ink3, lineHeight: 1.5 };
-const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : "1px solid " + T.bg3,
+const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" });
 // the calendar already knows the picked event's date: never asked again
 export const dayOf = d => (/^\d{4}-\d{2}-\d{2}/.test(String(d || "")) ? String(d).slice(0, 10) : null);

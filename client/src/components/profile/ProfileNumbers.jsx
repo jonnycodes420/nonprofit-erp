@@ -19,8 +19,8 @@ import { censusById } from "../../../../shared/numberCensus.js";
 import { displayDate, displayDateShort } from "../../../../shared/displayDate";
 import { UndatedNote, fiscalYearWords, lastContactOf } from "../ProfileHeaderFigures";
 
-const INK60 = "rgba(15,26,18,0.6)";
-const INK40 = "rgba(15,26,18,0.4)";
+const INK60 = T.ink3;
+const INK40 = T.ink3;
 const has = f => !!(f && f.value !== null && f.value !== undefined);
 
 // The label is the definition's door: hover, focus or tap.
@@ -34,8 +34,8 @@ function LabelDef({ label, def }) {
         style={{ background: "none", border: "none", padding: 0, margin: 0, font: "inherit", color: INK60, fontSize: 11.5, fontWeight: 600,
           letterSpacing: "0.01em", cursor: "help", whiteSpace: "nowrap", textAlign: "left" }}>{label}</button>
       {on && def && <span role="tooltip" data-testid="dp-tile-def"
-        style={{ position: "absolute", zIndex: 60, top: 22, left: 0, width: 260, maxWidth: "70vw", background: T.ink, color: T.white, fontSize: 12,
-          fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8, whiteSpace: "normal", boxShadow: "0 6px 18px rgba(15,26,18,0.25)" }}>{def}</span>}
+        style={{ position: "absolute", zIndex: 60, top: 22, left: 0, width: 260, maxWidth: "70vw", background: T.inkFill, color: T.onFill, fontSize: 12,
+          fontWeight: 400, lineHeight: 1.45, padding: "8px 10px", borderRadius: 8, whiteSpace: "normal", boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)" }}>{def}</span>}
     </span>
   );
 }

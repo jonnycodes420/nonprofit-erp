@@ -34,7 +34,7 @@ function HistoryDialog({ donorId, field, onClose }) {
           <div style={{ color: T.ink3, marginBottom: 10 }}>Now: <span style={{ color: T.ink, fontWeight: 700 }}>{d.current || "empty"}</span></div>
           {!d.rows.length && <div data-testid="dp-field-history-empty">No change to this field is in the audit log.</div>}
           {d.rows.map(r => (
-            <div key={r.id} data-testid="dp-field-history-row" style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={r.id} data-testid="dp-field-history-row" style={{ padding: "8px 0", borderTop: "1px solid " + T.hair }}>
               <div style={{ fontWeight: 700 }}>{r.what}{r.valuesKept && (r.old || r.new) ? <span style={{ fontWeight: 400 }}>{": "}{r.old ? <><span style={{ textDecoration: "line-through", color: T.ink3 }}>{r.old}</span>{" → "}</> : null}{r.new || "empty"}</span> : null}</div>
               <div style={{ color: T.ink3, marginTop: 2 }}>{r.who} · {when(r.at)} · {r.from}</div>
             </div>))}

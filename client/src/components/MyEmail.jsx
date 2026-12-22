@@ -15,8 +15,8 @@ import { staffMailOn } from "../../../shared/morningEmailState.js";
 import { forgetMorningEmail } from "../lib/morningEmail";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginBottom: 20 };
-const rowStyle = { display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.bg2 };
-const box = { width: 16, height: 16, marginTop: 2, accentColor: T.greenMid, flexShrink: 0 };
+const rowStyle = { display: "flex", alignItems: "flex-start", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.hair };
+const box = { width: 16, height: 16, marginTop: 2, accentColor: T.greenLine, flexShrink: 0 };
 const select = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 13, fontFamily: "inherit" };
 const hourLabel = h => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -96,7 +96,7 @@ export function MyEmailPanel({ isAdmin }) {
           <div data-testid="daily-prompt" style={{ ...rowStyle, alignItems: "center", flexWrap: "wrap", ...(fromLink ? { background: T.bg, borderRadius: 10, padding: "12px 14px", borderTop: "none", marginTop: 6 } : {}) }}>
             <div style={{ fontSize: 13.5, color: T.ink, flex: "1 1 240px" }}>Want this every morning instead?</div>
             <button type="button" data-testid="turn-on-daily" onClick={turnOnDaily} disabled={saving === "on"}
-              style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 10, padding: "9px 14px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 10, padding: "9px 14px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
               Turn on the daily email</button>
           </div>
         )}
@@ -104,7 +104,7 @@ export function MyEmailPanel({ isAdmin }) {
           <div data-testid="daily-undo" role="status" style={{ ...rowStyle, alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ fontSize: 13.5, color: T.ink, flex: "1 1 240px" }}>The daily email is on, and the weekly email is off.</div>
             <button type="button" data-testid="undo-daily" onClick={undoDaily} disabled={saving === "undo"}
-              style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 10, padding: "8px 14px", fontSize: 13.5, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 10, padding: "8px 14px", fontSize: 13.5, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" }}>
               Undo</button>
           </div>
         )}
@@ -138,7 +138,7 @@ export function MyEmailPanel({ isAdmin }) {
             </select>
             <div style={{ fontSize: 12, color: T.ink3, flexBasis: "100%", marginTop: 2 }}>Your organization's time zone{org?.timezone ? `, ${org.timezone}` : ""}.</div>
           </div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: T.ink, padding: "12px 0 2px", borderTop: "1px solid " + T.bg2 }}>What goes in it</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: T.ink, padding: "12px 0 2px", borderTop: "1px solid " + T.hair }}>What goes in it</div>
           {sections.map(s => (
             <label key={s.key} style={{ ...rowStyle, borderTop: "none", cursor: "pointer" }}>
               <input type="checkbox" data-testid={"brief-" + s.key} checked={!!b.sections[s.key]} disabled={saving === s.key}
@@ -149,7 +149,7 @@ export function MyEmailPanel({ isAdmin }) {
               </div>
             </label>
           ))}
-          {noneIn && <div data-testid="brief-empty" style={{ fontSize: 12.5, color: T.gold700, marginTop: 4 }}>Nothing is ticked, so no daily email will come.</div>}
+          {noneIn && <div data-testid="brief-empty" style={{ fontSize: 12.5, color: T.brassText, marginTop: 4 }}>Nothing is ticked, so no daily email will come.</div>}
         </>}
         <MorningEmailPreview isOn={!!p.morningEmail} onTurnOn={turnOnDaily} />
       </div>

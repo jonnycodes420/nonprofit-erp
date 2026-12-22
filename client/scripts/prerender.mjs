@@ -26,6 +26,7 @@ const t0 = Date.now();
 process.env.NODE_ENV = "production";
 const CLIENT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(CLIENT, "dist");
+const THEME = await import(pathToFileURL(path.join(CLIENT, "src", "theme", "sheet.js")).href);   // APPEAR-1
 const homeReads = await import(pathToFileURL(path.join(CLIENT, "src", "lib", "homeReads.js")).href);   // PERF-2
 const { render, ROUTES, ARTICLE, TERM } = await import(pathToFileURL(path.join(CLIENT, "dist-prerender", "prerender.mjs")).href);
 const seo = await import(pathToFileURL(path.join(CLIENT, "src", "marketing", "seo.js")).href);
@@ -60,18 +61,27 @@ const PRELOAD_JS = `(function(){try{var s=document.currentScript;if(!s||!/^\\/(a
   `setTimeout(function(){try{var pn=JSON.parse(s.getAttribute("data-page-need")||"[]"),pg=[];pn.forEach(function(x){if(!pg.length&&new RegExp(x[0]).test(here))pg=x[1];});` +
   `JSON.parse(s.getAttribute("data-need")||"[]").concat(here==="/dashboard"?JSON.parse(s.getAttribute("data-home-need")||"[]"):[],pg).forEach(function(h){add("modulepreload",h);});` +
   `(s.getAttribute("data-font-files")||"").split(" ").forEach(function(h){if(!h)return;var l=document.createElement("link");l.rel="preload";l.as="font";l.type="font/woff2";l.crossOrigin="anonymous";l.href=h;document.head.appendChild(l);});}catch(e){}},0);}catch(e){}})();`;
+// APPEAR-1: the person's look, on <html> before anything draws, and the sheet it needs. First in the head of the
+// app's shell only: a marketing page and give.html carry neither. Allowed by hash like the preloader, so a build
+// whose vercel.json names another hash stops here instead of shipping a white flash.
+const LOOK = `<!-- app-look --><style id="${THEME.SHEET_ID}">${THEME.THEME_CSS}</style><script>${THEME.BOOT_JS}</script><!-- /app-look -->`;
+const bootHash = "sha256-" + createHash("sha256").update(THEME.BOOT_JS).digest("base64");
+if (!fs.readFileSync(path.join(CLIENT, "..", "vercel.json"), "utf8").includes(bootHash)) {
+  console.error(`prerender: theme/sheet.js BOOT_JS changed. Put '${bootHash}' in vercel.json's script-src.`); process.exit(1);
+}
 const attr = v => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const SHELL = path.join(DIST, "app.html");
 const PRELOAD = /<!-- app-preload -->[\s\S]*?<!-- \/app-preload -->\n?/;
-const shell = fs.readFileSync(fs.existsSync(SHELL) ? SHELL : path.join(DIST, "index.html"), "utf8").replace(PRELOAD, "");
+const shell = fs.readFileSync(fs.existsSync(SHELL) ? SHELL : path.join(DIST, "index.html"), "utf8").replace(PRELOAD, "").replace(/<!-- app-look -->[\s\S]*?<!-- \/app-look -->/, "");
 // PERF-2: ahead of the entry's scripts and stylesheet, not at the end of the
 // head. An inline script waits for every stylesheet above it, so after the
 // app's CSS it ran only once that had downloaded: 750 ms of a slow phone's
 // time with nothing of the app's code asked for.
 const FIRST_ENTRY = /\n?(\s*)<script type="module"/;
-fs.writeFileSync(SHELL, FIRST_ENTRY.test(shell)
-  ? shell.replace(FIRST_ENTRY, (m, ind) => "\n" + ind + appPreload().trimEnd() + m)
-  : shell.replace("</head>", appPreload() + "</head>"));
+const withLook = shell.replace(/<link rel="icon"/, () => LOOK + '<link rel="icon"');
+fs.writeFileSync(SHELL, FIRST_ENTRY.test(withLook)
+  ? withLook.replace(FIRST_ENTRY, (m, ind) => "\n" + ind + appPreload().trimEnd() + m)
+  : withLook.replace("</head>", appPreload() + "</head>"));
 
 // HARDEN-2 item 2: the app's own code (App.jsx's chunk and what it imports)
 // is asked for by the shell itself, on an app path with a session, instead of

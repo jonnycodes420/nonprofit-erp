@@ -19,7 +19,7 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
               <div data-testid="move-source-line" style={{fontSize:11.5,color:T.ink3,marginTop:6}}>
                 Set up for your export from <strong style={{color:T.ink2}}>{moveLabel || moveSource}</strong>{". "}
                 <button onClick={()=>setMoveAsked(false)}
-                  style={{background:"none",border:"none",color:T.greenDk,fontSize:11.5,
+                  style={{background:"none",border:"none",color:T.greenText,fontSize:11.5,
                           textDecoration:"underline",cursor:"pointer",padding:0}}>Change</button>
               </div>
             )}
@@ -30,9 +30,9 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
           <textarea value={csvText} onChange={e=>setCsvText(e.target.value)} rows={6}
             placeholder={"Name,Email,Total Giving,Last Gift Date\nJane Smith,jane@example.com,5000,2024-11-01"}
             style={{...inp,resize:"vertical",lineHeight:1.5,marginBottom:12}}/>
-          {err && <div style={{color:T.terracotta,fontSize:12,marginBottom:10}}>{err}</div>}
+          {err && <div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
           <button onClick={doParse} disabled={!csvText.trim()}
-            style={{background:csvText.trim()?T.green600:T.bg2,border:"none",borderRadius:10,padding:"11px 20px",color:T.white,fontSize:14,fontWeight:700,cursor:csvText.trim()?"pointer":"not-allowed",opacity:csvText.trim()?1:0.5}}>
+            style={{background:csvText.trim()?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"11px 20px",color:T.onFill,fontSize:14,fontWeight:700,cursor:csvText.trim()?"pointer":"not-allowed",opacity:csvText.trim()?1:0.5}}>
             Parse →
           </button>
         </>)}
@@ -44,14 +44,14 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
 
           {/* Primary CTA — a Donors + Gift History workbook: import both, linked */}
           {workbookRoles?.isBoth && (
-            <div style={{background:`linear-gradient(180deg, ${T.green100}, ${T.white})`,border:`1.5px solid ${T.green600}`,borderRadius:12,padding:"14px 16px",marginBottom:16}}>
-              <div style={{fontSize:10,fontWeight:700,color:T.green600,marginBottom:4}}>Donors + gift history detected</div>
+            <div style={{background:`linear-gradient(180deg, ${T.wash}, ${T.white})`,border:`1.5px solid ${T.greenLine}`,borderRadius:12,padding:"14px 16px",marginBottom:16}}>
+              <div style={{fontSize:10,fontWeight:700,color:T.greenText,marginBottom:4}}>Donors + gift history detected</div>
               <div style={{fontSize:13.5,color:T.ink,lineHeight:1.5,marginBottom:10}}>
                 <strong>{workbookRoles.donorSheet.name}</strong> ({workbookRoles.donorSheet.rowCount.toLocaleString()} donors) and{" "}
                 <strong>{workbookRoles.giftSheet.name}</strong> ({workbookRoles.giftSheet.rowCount.toLocaleString()} gifts), we can link the gifts to their donors in one pass.
               </div>
               <button onClick={startImportBoth}
-                style={{width:"100%",background:T.green600,border:"none",borderRadius:10,padding:"12px 20px",color:T.white,fontSize:14,fontWeight:700,cursor:"pointer"}}>
+                style={{width:"100%",background:T.greenDk,border:"none",borderRadius:10,padding:"12px 20px",color:T.onFill,fontSize:14,fontWeight:700,cursor:"pointer"}}>
                 Import both, donors + their gift history →
               </button>
             </div>
@@ -68,7 +68,7 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
                   <div style={{fontSize:12,color:T.ink3,marginTop:2}}>{s.rowCount.toLocaleString()} rows · {s.headers.filter(Boolean).length} columns</div>
                 </div>
                 <button onClick={()=>applyParsed(s.headers,s.rows,s.physical,s.report)}
-                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 16px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>
                   {i===0?"Use this ←":"Select"}
                 </button>
               </div>
@@ -106,10 +106,10 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
           {/* Counts */}
           <div style={{background:T.bg,borderRadius:10,padding:"12px 14px",marginBottom:12}}>
             <div style={{fontSize:13,fontWeight:700,color:T.ink,lineHeight:1.7}}>
-              <span style={{color:T.green600}}>{(bothPayload.matchedGifts + bothPayload.unmatchedGifts).toLocaleString()}</span> gifts →{" "}
-              <span style={{color:T.green600}}>{bothPayload.donors.length.toLocaleString()}</span> donors
-              {bothPayload.unmatchedGifts > 0 && <> · <span style={{color:T.gold600}}>{bothPayload.unmatchedGifts.toLocaleString()}</span> unmatched → {countLabel(bothPayload.newDonors, "new donor")}</>}
-              {bothPayload.donorWarned > 0 && <> · <span style={{color:T.gold600}}>{bothPayload.donorWarned.toLocaleString()}</span> warnings</>}
+              <span style={{color:T.greenText}}>{(bothPayload.matchedGifts + bothPayload.unmatchedGifts).toLocaleString()}</span> gifts →{" "}
+              <span style={{color:T.greenText}}>{bothPayload.donors.length.toLocaleString()}</span> donors
+              {bothPayload.unmatchedGifts > 0 && <> · <span style={{color:T.brassText}}>{bothPayload.unmatchedGifts.toLocaleString()}</span> unmatched → {countLabel(bothPayload.newDonors, "new donor")}</>}
+              {bothPayload.donorWarned > 0 && <> · <span style={{color:T.brassText}}>{bothPayload.donorWarned.toLocaleString()}</span> warnings</>}
               {bothPayload.skippedGifts > 0 && <> · <span style={{color:T.ink3}}>{bothPayload.skippedGifts.toLocaleString()}</span> gift rows skipped (no amount / no donor)</>}
             </div>
           </div>
@@ -120,7 +120,7 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
               <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginBottom:6}}>Smart Stage Assignment Preview</div>
               <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                 {Object.entries(bothStagePreview).map(([s,n]) => (
-                  <span key={s} style={{fontSize:12,fontWeight:600,padding:"3px 10px",borderRadius:99,background:(STAGE_COLORS[s]||T.ink3)+"22",color:STAGE_COLORS[s]||T.ink3,border:`1px solid ${(STAGE_COLORS[s]||T.ink3)}30`}}>
+                  <span key={s} style={{fontSize:12,fontWeight:600,padding:"3px 10px",borderRadius:99,background:T.white,color:T.ink,border:`1px solid ${STAGE_COLORS[s]||T.bg3}`}}>
                     {s} × {n}
                   </span>
                 ))}
@@ -137,17 +137,17 @@ export function ImportReader({ applyParsed, bothMode, bothPayload, bothStagePrev
             <div style={{marginBottom:12}}>
               <div style={{fontSize:12,color:T.ink,fontWeight:600,marginBottom:6}}>Importing {progress.done.toLocaleString()} of {progress.total.toLocaleString()}…</div>
               <div style={{height:8,background:T.bg3,borderRadius:99,overflow:"hidden"}}>
-                <div style={{height:"100%",width:`${progress.total?Math.round(progress.done/progress.total*100):0}%`,background:T.green600,transition:"width 0.2s"}}/>
+                <div style={{height:"100%",width:`${progress.total?Math.round(progress.done/progress.total*100):0}%`,background:T.greenDk,transition:"width 0.2s"}}/>
               </div>
             </div>
           )}
 
-          {err && <div style={{color:T.terracotta,fontSize:12,marginBottom:10}}>{err}</div>}
+          {err && <div style={{color:T.terraText,fontSize:12,marginBottom:10}}>{err}</div>}
           <div style={{display:"flex",gap:10}}>
             <button onClick={()=>{setBothMode(null);setErr("");}} disabled={loading}
               style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:10,padding:"11px 18px",color:T.ink3,fontSize:13,cursor:loading?"not-allowed":"pointer",opacity:loading?0.5:1}}>← Back</button>
             <button onClick={doImportBoth} disabled={loading||bothPayload.donors.length===0}
-              style={{flex:1,background:loading||bothPayload.donors.length===0?T.bg2:T.green600,border:"none",borderRadius:10,padding:"11px 20px",color:T.white,fontSize:14,fontWeight:700,cursor:loading||bothPayload.donors.length===0?"not-allowed":"pointer",opacity:loading||bothPayload.donors.length===0?0.6:1}}>
+              style={{flex:1,background:loading||bothPayload.donors.length===0?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px 20px",color:T.onFill,fontSize:14,fontWeight:700,cursor:loading||bothPayload.donors.length===0?"not-allowed":"pointer",opacity:loading||bothPayload.donors.length===0?0.6:1}}>
               {loading?"Importing…":`Import ${bothPayload.donors.length.toLocaleString()} donors + ${(bothPayload.matchedGifts+bothPayload.unmatchedGifts).toLocaleString()} gifts →`}
             </button>
           </div>

@@ -23,13 +23,13 @@ import StewardEditor, { RailSection, DeviceFrame, RailPhoto, useNarrow, railLabe
 import { toggleHidden } from "../../../shared/pageLayers";
 import { suggestEventSlug, parseEventVideo, galleryShows, civil, VIDEO_HOSTS_SENTENCE } from "../../../shared/eventPage";
 
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
   borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const head = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const FRAME_CSS = `
 [data-st-edit]{outline:none;border-radius:4px;cursor:text;transition:box-shadow .12s}
-[data-st-edit]:hover{box-shadow:0 0 0 1px ${T.green500}}
-[data-st-edit]:focus{box-shadow:0 0 0 2px ${T.green}}
+[data-st-edit]:hover{box-shadow:0 0 0 1px ${T.greenLine}}
+[data-st-edit]:focus{box-shadow:0 0 0 2px ${T.greenLine}}
 [data-st-edit]:empty:before{content:attr(data-ph);color:${T.ink3}}
 [data-st-photo]{cursor:crosshair;position:relative}
 a,button,summary,input,select,textarea{pointer-events:none}
@@ -56,13 +56,13 @@ export function EventPageEditor({ eventId, isReadOnly, event = null }) {
         {/* EVENTS-4: a free ticket opens the page with no payments; paid tickets wait for them. */}
         {ev.payments_connected === false && ev.has_free_ticket
           ? <span data-testid="event-page-free-open">{published
-              ? <>Live at <a href={ev.public_page_url} target="_blank" rel="noreferrer" data-testid="event-page-link" style={{ color: T.greenDk, fontWeight: 700, wordBreak: "break-all" }}>{ev.public_page_url}</a> for the free tickets: people register there now. </>
+              ? <>Live at <a href={ev.public_page_url} target="_blank" rel="noreferrer" data-testid="event-page-link" style={{ color: T.greenText, fontWeight: 700, wordBreak: "break-all" }}>{ev.public_page_url}</a> for the free tickets: people register there now. </>
               : "Not published yet. Give it an address and people can register for the free tickets there. "}
               Paid tickets and sponsorships say "on sale once payments are connected" until you connect them in Settings.</span>
           : ev.payments_connected === false
           ? <span data-testid="event-page-not-open">{published ? <>Its address is <b style={{ color: T.ink, wordBreak: "break-all" }}>{ev.public_page_url}</b>, and it</> : "It"} reads "Not open yet" until payments are connected, the way your giving pages do. Connect them in Settings, then people can buy tickets, sponsor and give from it. A free ticket ($0) opens it now, for registering.</span>
           : published
-          ? <>Live at <a href={ev.public_page_url} target="_blank" rel="noreferrer" data-testid="event-page-link" style={{ color: T.greenDk, fontWeight: 700, wordBreak: "break-all" }}>{ev.public_page_url}</a>. People buy tickets, sponsor, give and add it to their calendar there.</>
+          ? <>Live at <a href={ev.public_page_url} target="_blank" rel="noreferrer" data-testid="event-page-link" style={{ color: T.greenText, fontWeight: 700, wordBreak: "break-all" }}>{ev.public_page_url}</a>. People buy tickets, sponsor, give and add it to their calendar there.</>
           : "Not published yet. Give it an address and people can buy tickets, sponsor and give from it."}
       </div>
       <div style={{ marginTop: -6, marginBottom: 10 }}><MailTypeSwitches keys={["event_ticket", "waitlist_offer"]} from="event_editor" /></div>
@@ -207,7 +207,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
             const on = lk.look === o.key;
             return <button key={o.key} type="button" role="radio" aria-checked={on} disabled={busy} data-testid={`event-look-${o.key}`}
               onClick={() => !on && lookCall("look", "PUT", { look: o.key }, null)}
-              style={{ textAlign: "left", background: on ? T.gold50 : T.white, border: "1px solid " + (on ? T.green : T.bg3), borderRadius: 9, padding: "8px 10px", cursor: "pointer", fontFamily: "inherit", color: T.ink }}>
+              style={{ textAlign: "left", background: on ? T.gold50 : T.white, border: "1px solid " + (on ? T.greenLine : T.bg3), borderRadius: 9, padding: "8px 10px", cursor: "pointer", fontFamily: "inherit", color: T.ink }}>
               <div style={{ fontSize: 13, fontWeight: 700 }}>{o.label}</div>
               <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{o.blurb}</div>
             </button>;
@@ -265,7 +265,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
         rightTitle="Before you publish">
         <DeviceFrame device={device} narrow={narrow}>
           <iframe ref={frameRef} title="The event page" data-testid="event-page-preview" sandbox="allow-same-origin" srcDoc={html} onLoad={onLoad}
-            style={{ display: "block", width: "100%", flex: 1, minHeight: 520, border: 0, background: T.white }} />
+            style={{ display: "block", width: "100%", flex: 1, minHeight: 520, border: 0, background: T.onFill }} />
         </DeviceFrame>
       </StewardEditor>
       {stockOpen && <StockPhotoPicker current={cover} onClose={() => setStockOpen(false)} onPick={p => { setStockOpen(false); setCover(p); }} />}
@@ -288,9 +288,9 @@ function BeforeYouPublish({ lk, busy, isReadOnly, blocked, onPublish, onRevert, 
               <div style={{ fontWeight: 700 }}>{l.ok ? "✓ " : "✕ "}{l.says}</div>
               <div style={{ color: T.ink3 }}>{l.condition}</div>
               {!l.ok && l.fix && <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
-                {l.fix.settings && <a href={l.fix.settings} style={{ color: T.greenDk, fontWeight: 700 }} data-testid="event-check-fix-settings">Open Settings</a>}
+                {l.fix.settings && <a href={l.fix.settings} style={{ color: T.greenText, fontWeight: 700 }} data-testid="event-check-fix-settings">Open Settings</a>}
                 {l.fix.hide && !isReadOnly && <button type="button" disabled={busy} onClick={() => onHide(l.fix.hide)} data-testid="event-check-fix-hide"
-                  style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>Hide the tax line on this page</button>}
+                  style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>Hide the tax line on this page</button>}
               </div>}
             </li>))}
           {(c.warnings || []).map(w => (

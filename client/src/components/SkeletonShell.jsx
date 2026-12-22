@@ -7,8 +7,10 @@
 // the screen's own shape is drawn at once in quiet blocks: a heading, tiles,
 // rows. Nothing here imports the rest of the app (no shared.jsx), so the
 // entry chunk can use it as the Suspense fallback without pulling the app in.
-// The colours are the palette's own: cream ground, white cards, cream's shade.
-export const CREAM = "#f0ede6", SHADE = "#e8e4db", WHITE = "#ffffff", INK = "#0f1a12";
+// The colours are the palette's own: cream ground, white cards, cream's shade. Written as theme/tokens.js
+// writes them (tests/palette.test.js holds them equal), so a dark app's first frame is dark (APPEAR-1).
+export const CREAM = "var(--t-bg,#f0ede6)", SHADE = "var(--t-skeleton,#e8e4db)", WHITE = "var(--t-white,#ffffff)", INK = "var(--t-ink,#0f1a12)";
+const SHELL = "var(--t-shell,#0f1a12)";
 export const PULSE = "@keyframes stwSkel{0%,100%{opacity:1}50%{opacity:.55}}@keyframes stwLate{to{visibility:visible}}";
 
 // FIX-61: a page on its way says so in words, and after ten seconds says it is slow and offers a reload
@@ -19,7 +21,7 @@ function LoadingLine() {
       Loading…{" "}
       <span data-testid="skeleton-slow" style={{ visibility: "hidden", animation: "stwLate 0s 10s forwards" }}>
         This is taking longer than usual. <button type="button" onClick={() => window.location.reload()}
-          style={{ border: 0, background: "none", padding: 0, font: "inherit", color: "#0d5c3a", textDecoration: "underline", cursor: "pointer" }}>Reload the page</button>
+          style={{ border: 0, background: "none", padding: 0, font: "inherit", color: "var(--t-greentext,#0d5c3a)", textDecoration: "underline", cursor: "pointer" }}>Reload the page</button>
       </span>
     </div>
   );
@@ -72,8 +74,8 @@ export function SkeletonAppShell() {
   return (
     <div style={{ minHeight: "100vh", background: CREAM }} role="status" aria-label="Loading Steward" data-testid="skeleton-shell">
       <style>{PULSE}</style>
-      <div style={{ height: 52, background: INK }} />
-      {!narrow && <div style={{ position: "fixed", left: 0, top: 52, bottom: 0, width: 240, background: INK }} />}
+      <div style={{ height: 52, background: SHELL }} />
+      {!narrow && <div style={{ position: "fixed", left: 0, top: 52, bottom: 0, width: 240, background: SHELL }} />}
       <div style={{ marginLeft: narrow ? 0 : 240, padding: "20px 32px 28px" }}>
         <SkeletonPage />
       </div>

@@ -12,9 +12,9 @@ import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 
 const input = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
-const primary = { background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
+const primary = { background: T.green, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
 const quiet = { background: "transparent", color: T.ink, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
-const pane = { flex: "1 1 340px", minWidth: 0, border: `1px solid ${T.bg2}`, borderRadius: 8, background: T.bg, height: 560, overflow: "auto" };
+const pane = { flex: "1 1 340px", minWidth: 0, border: `1px solid ${T.hair}`, borderRadius: 8, background: T.bg, height: 560, overflow: "auto" };
 
 const toBase64 = file => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -104,7 +104,7 @@ export default function UploadWordLetter({ onClose, onSaved }) {
           </div>
           <div style={{ flex: "1 1 340px", minWidth: 0 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>AS STEWARD PRINTS IT, FOR A MADE-UP DONOR</div>
-            {pdfUrl ? <iframe title="The letter as Steward prints it" src={pdfUrl} style={{ ...pane, width: "100%", border: `1px solid ${T.bg2}` }} data-testid="letters-steward-pdf" />
+            {pdfUrl ? <iframe title="The letter as Steward prints it" src={pdfUrl} style={{ ...pane, width: "100%", border: `1px solid ${T.hair}` }} data-testid="letters-steward-pdf" />
               : <div style={{ ...pane, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: T.ink3 }}>Making the preview…</div>}
           </div>
         </div>

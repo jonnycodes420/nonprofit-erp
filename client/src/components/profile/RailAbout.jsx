@@ -122,11 +122,11 @@ function RailAboutSections({setRelPickerOpen,nothingLogged,noGifts,R,aboutStatus
                     ?<span style={{fontWeight:400}}> · nobody has confirmed it</span>:null}
                 </div>
               )}
-                  {donor.importedSustainer&&<span title={`Sustainer history from import, with no payment authorization here yet${donor.importedSustainerAmount?` (was $${donor.importedSustainerAmount}/mo)`:""}. Send a reconnect link from Fundraising → Recurring.`} style={{fontSize:10,fontWeight:800,padding:"3px 9px",borderRadius:99,background:T.green100,color:T.greenDk,border:`1px solid ${T.green200}`}}>Sustainer · not reconnected</span>}
+                  {donor.importedSustainer&&<span title={`Sustainer history from import, with no payment authorization here yet${donor.importedSustainerAmount?` (was $${donor.importedSustainerAmount}/mo)`:""}. Send a reconnect link from Fundraising → Recurring.`} style={{fontSize:10,fontWeight:800,padding:"3px 9px",borderRadius:99,background:T.wash,color:T.greenText,border:`1px solid ${T.bg3}`}}>Sustainer · not reconnected</span>}
                   {(aboutStatusTags.tags.length>0||shownTags(donor.tags).length>0)&&<div data-testid="dp-about-tags" style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{statusTagItems(aboutStatusTags)}{shownTags(donor.tags).map(t=><TagChip key={"t:"+t} tag={t} donor={donor} isReadOnly={isReadOnly}/>)}</div>}
                   {/* the giving pattern, in plain words, each fact opening its rows (was the Giving rhythm card, which could say "No pattern yet" beside it) */}
                   {status&&(status.closeness||status.meetingSet)&&!(nothingLogged&&!status.meetingSet)&&<div data-testid="dp-about-pattern"><ClosenessLine status={status}/></div>}
-                  {donor.drift&&<div style={{fontSize:11.5,color:T.gold600,fontWeight:600,marginTop:3,lineHeight:1.4}}>{donor.drift.reason}</div>}
+                  {donor.drift&&<div style={{fontSize:11.5,color:T.brassText,fontWeight:600,marginTop:3,lineHeight:1.4}}>{donor.drift.reason}</div>}
                   <ImportRefusalsLine status={status}/>
                   {/* PROFILE-3 · the quiet ways to fill an empty record: the sections they
                       would fill are not drawn while there is nothing in them. */}
@@ -154,7 +154,7 @@ function RailAboutSections({setRelPickerOpen,nothingLogged,noGifts,R,aboutStatus
                   <option value="">Select team member…</option>
                   {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name} ({roleWord(u.role)})</option>)}
                 </select>
-                <button onClick={handleReassign} disabled={reassignLoading||!reassignId} style={{background:reassignId?T.greenDk:RAIL.line,border:"none",borderRadius:8,padding:"8px",color:reassignId?T.white:RAIL.dim,fontSize:12,fontWeight:700,cursor:reassignId?"pointer":"not-allowed"}}>
+                <button onClick={handleReassign} disabled={reassignLoading||!reassignId} style={{background:reassignId?T.greenDk:RAIL.line,border:"none",borderRadius:8,padding:"8px",color:reassignId?T.onFill:RAIL.dim,fontSize:12,fontWeight:700,cursor:reassignId?"pointer":"not-allowed"}}>
                   {reassignLoading?"Saving…":"Confirm reassignment"}
                 </button>
               </div>}

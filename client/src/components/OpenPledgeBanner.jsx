@@ -17,7 +17,7 @@ import { greetingLine } from "../../../shared/greeting.js";
 const money = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const longDate = iso => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }); };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 
 // what is open on one pledge, in the words the banner says
@@ -117,8 +117,8 @@ export default function OpenPledgeBanner({ pledges, donorName, donorId, isReadOn
             {!pl.schedule && w.inst.length > 1 && (
               <div data-testid="dp-pledge-installments" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                 {w.inst.map(i => (
-                  <span key={i.seq} style={{ fontSize: 12, padding: "3px 9px", borderRadius: 999, background: i.paid ? T.green100 : T.bg, color: T.ink,
-                    border: "1px solid " + (i.paid ? T.greenDk : i === w.nextRow ? T.gold500 : T.bg3) }}>
+                  <span key={i.seq} style={{ fontSize: 12, padding: "3px 9px", borderRadius: 999, background: i.paid ? T.wash : T.bg, color: T.ink,
+                    border: "1px solid " + (i.paid ? T.greenLine : i === w.nextRow ? T.gold500 : T.bg3) }}>
                     {i.dueDate ? longDate(i.dueDate) : "No set date"} · {i.paid || i.left == null || Number(i.left) >= Number(i.amount) ? money(i.amount) : `${money(i.left)} of ${money(i.amount)} left`} · {i.paid ? "Paid" : i === w.nextRow ? "Next" : "To come"}
                   </span>
                 ))}

@@ -41,7 +41,7 @@ function Card({ item, kind, onUse, readOnly, onRenamed, onRemoved, say }) {
   };
   return (
     <div data-testid={kind === "saved" ? "saved-block" : "ready-block"} data-block-id={item.id || item.key}
-      style={{ border: "1px solid " + T.bg2, borderRadius: 10, background: T.white, padding: 8, marginBottom: 10 }}>
+      style={{ border: "1px solid " + T.hair, borderRadius: 10, background: T.white, padding: 8, marginBottom: 10 }}>
       <button type="button" disabled={readOnly} draggable={!readOnly} data-testid={(kind === "saved" ? "saved-block-use-" : "ready-block-use-") + (item.id || item.key)}
         title="Click to add it under the selected part, or drag it into the email"
         onDragStart={e => { try { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(payload)); e.dataTransfer.effectAllowed = "copy"; } catch { /* older browser */ } }}

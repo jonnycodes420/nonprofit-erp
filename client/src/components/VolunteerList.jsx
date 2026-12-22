@@ -27,10 +27,10 @@ import { useLiveRev, useLive } from "../lib/liveRead";   // FIX-71 item 2
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 12.5, color: T.ink, fontFamily: "inherit", boxSizing: "border-box", maxWidth: "100%" };
 // On a phone the filters fold behind one button, so the people come first.
 const narrowNow = () => typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 720px)").matches : false;
-const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", fontFamily: "inherit" };
+const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", fontFamily: "inherit" };
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.green, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
-const card = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14, padding: "14px 16px" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
+const card = { background: T.white, border: "1px solid " + T.hair, borderRadius: 14, padding: "14px 16px" };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 const COLS_KEY = "steward.volunteerList.cols.v1";
 const ALL_COLS = [
@@ -64,7 +64,7 @@ export function VolunteerCounts({ onOpen, refreshKey, onOpenPerson }) {
                 {c[k].resting > 0 && <span data-testid="vol-resting" style={{ display: "block" }}>{c[k].resting} paused or former, not counted</span>}
               </> : null} />
             <button type="button" onClick={() => onOpen(k)} data-testid={`vol-count-go-${k}`}
-              style={{ background: "transparent", border: "none", padding: "0 4px", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>{go}</button>
+              style={{ background: "transparent", border: "none", padding: "0 4px", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>{go}</button>
           </div>))}
       </div>
     </FigureContext.Provider>
@@ -222,7 +222,7 @@ export function VolunteerListView({ isReadOnly, coordinator, onOpenPerson, initi
           </tr></thead>
           <tbody>
             {rows.slice(0, 500).map(r => (
-              <tr key={r.id} data-person={r.id} style={{ borderTop: "1px solid " + T.bg2 }}>
+              <tr key={r.id} data-person={r.id} style={{ borderTop: "1px solid " + T.hair }}>
                 <td style={{ padding: "8px 12px" }}><input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.has(r.id)} onChange={e => setSel(p => { const n = new Set(p); e.target.checked ? n.add(r.id) : n.delete(r.id); return n; })} /></td>
                 <td><RecordLink to={tabHref("volunteers", { volunteerId: r.id })} onOpen={() => onOpenPerson({ id: r.id, name: r.name })} data-record-link="volunteer"
                   style={{ color: T.ink, fontWeight: 600 }}>{r.name}</RecordLink></td>

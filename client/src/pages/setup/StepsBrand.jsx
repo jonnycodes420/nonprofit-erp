@@ -3,6 +3,7 @@
 // PATCH /orgs/:id, /letters/signatures/org, /acknowledgments/templates).
 import { useEffect, useState, lazy, Suspense } from "react";
 import { apiFetch } from "../../api";
+import { T } from "../../components/shared";
 import { C, MONTHS, Card, Choices, Drop, Message, readFile, label, side, input, why, btn, link, usd, chip } from "./ui";
 
 const SignatureField = lazy(() => import("../../components/letters/SignatureField"));
@@ -134,7 +135,7 @@ export function ReceiptsAndLetters({ org, reload }) {
     <div style={{ marginTop: 18 }}>
       <span style={label}>Your thank-you letter</span>
       {word ? <Suspense fallback={<p style={side}>Opening…</p>}><UploadWordLetter onClose={() => setWord(false)} onSaved={() => { setWord(false); setMsg({ text: "Your letter is saved as your thank-you letter." }); }} /></Suspense>
-        : <button type="button" data-testid="setup-word" onClick={() => setWord(true)} style={{ display: "block", width: "100%", border: "2px dashed rgba(13,92,58,.35)", borderRadius: 12, padding: 22, marginTop: 10, background: "transparent", color: C.dim, font: "inherit", cursor: "pointer" }}>
+        : <button type="button" data-testid="setup-word" onClick={() => setWord(true)} style={{ display: "block", width: "100%", border: "2px dashed " + T.bg3 + "", borderRadius: 12, padding: 22, marginTop: 10, background: "transparent", color: C.dim, font: "inherit", cursor: "pointer" }}>
           Upload your Word letter. We keep your letterhead and find the fields.</button>}
     </div>
     {!preview ? <div style={why}>You'll see a sample receipt and letter with a real gift of yours before anything is saved.

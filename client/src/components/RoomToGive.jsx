@@ -18,10 +18,10 @@ import { postDownload, rangeOf, dollarsOf, dateWords, ROOM_LABEL } from "../lib/
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
-const LINK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" };
-const BTN = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const LINK = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 12.5, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" };
+const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const GHOST = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
-const DANGER = { background: T.terracotta, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const DANGER = { background: T.terracotta, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const INPUT = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, fontFamily: "inherit", background: T.white, color: T.ink, boxSizing: "border-box", width: "100%" };
 
 // ── Room to give, in the scores card ───────────────────────────────────────
@@ -46,7 +46,7 @@ export function RoomToGiveBlock({ donorId, isReadOnly }) {
     finally { setBusy(false); }
   };
   return (
-    <div data-testid="dp-room-to-give" data-room-word={r.word} style={{ borderTop: "1px solid " + T.bg2, marginTop: 12, paddingTop: 10 }}>
+    <div data-testid="dp-room-to-give" data-room-word={r.word} style={{ borderTop: "1px solid " + T.hair, marginTop: 12, paddingTop: 10 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
         <span style={LABEL}>Room to give</span>
         <span data-testid="dp-room-word" style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{r.word === "unknown" ? "Not enough history to estimate yet" : (r.label || ROOM_LABEL[r.word])}</span>
@@ -93,7 +93,7 @@ export function PublicFilingBlock({ data }) {
   const f = data && data.filing;
   if (!f) return null;
   return (
-    <div data-testid="dp-public-filing" style={{ borderTop: "1px solid " + T.bg2, marginTop: 12, paddingTop: 10, fontSize: 12.5, color: T.ink2, lineHeight: 1.6 }}>
+    <div data-testid="dp-public-filing" style={{ borderTop: "1px solid " + T.hair, marginTop: 12, paddingTop: 10, fontSize: 12.5, color: T.ink2, lineHeight: 1.6 }}>
       <div style={LABEL}>Public filing</div>
       {f.totalAssetsCents != null && <div>Total assets: <strong style={{ color: T.ink }}>{dollarsOf(f.totalAssetsCents)}</strong></div>}
       {f.revenueCents != null && <div>Revenue: <strong style={{ color: T.ink }}>{dollarsOf(f.revenueCents)}</strong></div>}
@@ -167,7 +167,7 @@ export function ProspectBriefModal({ donorId, name, onClose, onSaved }) {
           <div style={{ ...LABEL, marginBottom: 4 }}>Not known</div>
           {b.notKnown.map((t, i) => <div key={i} style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>{t}</div>)}
         </div>}
-        {b && <div data-testid="prospect-brief-saved" style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 600 }}>
+        {b && <div data-testid="prospect-brief-saved" style={{ fontSize: 12.5, color: T.greenText, fontWeight: 600 }}>
           Saved to their files{state.r.fileName ? ` as ${state.r.fileName}` : ""}. Nothing was sent.
         </div>}
         <div style={{ display: "flex", justifyContent: "flex-end" }}><button type="button" style={GHOST} onClick={onClose}>Close</button></div>
@@ -227,7 +227,7 @@ export function ScreeningFileModal({ who: given, onClose }) {
           {p.sentence && <div style={{ fontSize: 12.5, color: T.ink3 }}>{p.sentence}</div>}
         </>}
         {err && <div>{err}</div>}
-        {done && <div data-testid="screening-file-done" style={{ color: T.greenDk, fontWeight: 600 }}>Downloaded. Send it to your screening provider yourself; Steward sends it nowhere.</div>}
+        {done && <div data-testid="screening-file-done" style={{ color: T.greenText, fontWeight: 600 }}>Downloaded. Send it to your screening provider yourself; Steward sends it nowhere.</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button type="button" style={GHOST} onClick={onClose}>{done ? "Close" : "Cancel"}</button>
           {p && !done && <button type="button" data-testid="screening-file-download" style={{ ...BTN, opacity: busy || !p.count ? 0.6 : 1 }} disabled={busy || !p.count} onClick={download}>{busy ? "Preparing…" : "Download the file"}</button>}
@@ -314,7 +314,7 @@ export function ScreeningImportModal({ onClose, onDone }) {
           {(result.unmatched || []).length > 0 && <div style={{ marginTop: 10 }}>
             <div style={LABEL}>Not matched, so not brought in</div>
             {result.unmatched.map(u => (
-              <div key={u.row} data-screening-unmatched={u.row} style={{ fontSize: 13, padding: "4px 0", borderTop: "1px solid " + T.bg2 }}>
+              <div key={u.row} data-screening-unmatched={u.row} style={{ fontSize: 13, padding: "4px 0", borderTop: "1px solid " + T.hair }}>
                 Row {u.row}: {u.name || "no name"}{u.email ? ` (${u.email})` : ""}. {u.why}
               </div>
             ))}

@@ -14,7 +14,7 @@ import { displayDate } from "../../../../shared/displayDate";
 import { countLabel } from "../../../../shared/countWords.js";
 
 const money = cents => fmtFull(cents / 100);
-const solid = { font: "inherit", fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 8, border: "none", background: T.green, color: T.white, cursor: "pointer" };
+const solid = { font: "inherit", fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 8, border: "none", background: T.green, color: T.onFill, cursor: "pointer" };
 const quiet = { font: "inherit", fontSize: 13, padding: "8px 14px", borderRadius: 8, border: "1px solid " + T.bg3, background: T.white, color: T.ink, cursor: "pointer" };
 
 function Part({ id, part, children }) {
@@ -38,7 +38,7 @@ function MatchAll({ ask, byHand, on, setOn, apart, setApart }) {
   const n = ask.count, same = n - apart.length;
   const flip = key => setApart(a => (a.includes(key) ? a.filter(k => k !== key) : [...a, key]));
   return (
-    <div data-testid="gs-match" data-on={on ? "1" : "0"} style={{ border: "1px solid " + (on ? T.green : T.bg3), borderRadius: 10, padding: "12px 14px", margin: "4px 0 12px" }}>
+    <div data-testid="gs-match" data-on={on ? "1" : "0"} style={{ border: "1px solid " + (on ? T.greenLine : T.bg3), borderRadius: 10, padding: "12px 14px", margin: "4px 0 12px" }}>
       <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.55 }}>
         {on ? <><strong>{same}</strong> will be matched to the {same === 1 ? "gift" : "gifts"} you already have{apart.length ? `, and ${apart.length} added as ${apart.length === 1 ? "another gift" : "other gifts"}` : ""}. Nothing is asked afterwards.</>
           : <>{n} of these {n === 1 ? "looks like a gift" : "look like gifts"} you already {byHand ? "logged by hand" : "have"}.</>}
@@ -95,7 +95,7 @@ export function SourcePreview({ source, onClose, onImported }) {
         <button type="button" data-testid="gs-preview-later" disabled={busy} onClick={onClose} style={quiet}>Not yet</button>
         <button type="button" data-testid="gs-preview-import" title={!p ? "Steward is still reading what it holds." : undefined} disabled={!p || busy} onClick={bringIn} style={{ ...solid, opacity: !p || busy ? 0.5 : 1 }}>{busy ? "Importing…" : "Import"}</button>
       </>}>
-      {error && <div role="alert" data-testid="gs-preview-error" style={{ fontSize: 13, color: T.terra700, lineHeight: 1.55, marginBottom: 10 }}>{error}{" "}
+      {error && <div role="alert" data-testid="gs-preview-error" style={{ fontSize: 13, color: T.terraText, lineHeight: 1.55, marginBottom: 10 }}>{error}{" "}
         {!p && <button type="button" onClick={() => setAgain(n => n + 1)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>Try again</button>}</div>}
       {!p && !error && <div style={{ fontSize: 13, color: T.ink3 }}>Reading what {name} holds. A long history can take a minute.</div>}
       {p && <div data-testid="gs-preview" data-held={p.held.count} data-held-cents={p.held.cents}>
@@ -153,7 +153,7 @@ export function SameGiftList({ sourceId = null, door = null, disabled, version, 
       {sourceId && list.length > 1 && <button type="button" data-testid="gs-match-all" title={disabled ? "An administrator answers these." : "Answers Same gift to every one below."} disabled={disabled || !!busy} onClick={matchAll}
         style={{ ...solid, fontSize: 12.5, padding: "6px 12px", marginTop: 8, opacity: disabled ? 0.5 : 1 }}>{busy === "all" ? "Matching…" : `Match them all (${list.length})`}</button>}
       {said && <div role="status" data-testid="gs-match-said" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{said}</div>}
-      {error && <div role="alert" style={{ fontSize: 12.5, color: T.terra700, lineHeight: 1.5, marginTop: 6 }}>{error}</div>}
+      {error && <div role="alert" style={{ fontSize: 12.5, color: T.terraText, lineHeight: 1.5, marginTop: 6 }}>{error}</div>}
       {list.map(x => (
         <div key={x.id} data-testid="gs-same-gift-row" style={{ padding: "10px 0", borderTop: "1px solid " + T.bg3, marginTop: 8 }}>
           <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}><strong>{x.donorName || x.payer || "No name"}</strong>, {money(x.amountCents)} {`${x.door === "stripe" ? "through" : "in"} ${x.sourceName}${x.door === "file" ? ", dated" : " on"} ${displayDate(x.occurredAt)}.`}</div>

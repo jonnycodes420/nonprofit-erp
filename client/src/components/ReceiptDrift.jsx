@@ -29,7 +29,7 @@ export default function ReceiptDrift({ receipt, isReadOnly, onDone, testid = "re
       background: T.gold100, border: "1px solid " + T.gold300, borderRadius: 6, padding: "3px 8px", whiteSpace: "normal", maxWidth: 420 }}>
       <span>{d.sentence}</span>
       {!isReadOnly && <button type="button" data-testid={testid + "-go"} disabled={busy} onClick={go}
-        style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontSize: 11.5, fontFamily: "inherit", textDecoration: "underline" }}>
+        style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontSize: 11.5, fontFamily: "inherit", textDecoration: "underline" }}>
         {busy ? "Working…" : d.action}</button>}
       {msg && <span>{msg}</span>}
     </span>

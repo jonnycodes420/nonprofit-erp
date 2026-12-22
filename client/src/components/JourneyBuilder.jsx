@@ -42,7 +42,7 @@ import { CentsInput } from "./inputs/AmountInput";   // FIX-70 item 4: the one m
 // NOTHING HERE SENDS. Every sentence on this screen says so, and the engine
 // cannot (shared/journeyShape.js, tests/thread2a-no-send.test.js).
 
-const RAIL = { bg: T.ink, panel: T.bgElevated, line: T.green650, text: T.inkInverse, dim: T.sage400 };
+const RAIL = { bg: T.shell, panel: T.bgElevated, line: T.green650, text: T.inkInverse, dim: T.sage400 };
 
 // The narrowest CARD a multi-node chain reads at. Below it the chain becomes a
 // vertical list, which is the same answer 390 always got, reached earlier.
@@ -110,7 +110,7 @@ const NEW_STEP = { type: "follow_up", label: NEW_STEP_LABEL, offsetDays: 7, note
 const LBL = { display: "block", fontSize: 10, fontWeight: 700, color: T.ink3, marginBottom: 5 };
 const INP = { width: "100%", padding: "8px 10px", fontSize: 13.5, borderRadius: 8, border: "1.5px solid " + T.bg3, background: T.white, color: T.ink, fontFamily: "inherit" };
 const BTN = { font: "inherit", fontSize: 13, fontWeight: 600, borderRadius: 9, padding: "9px 15px", cursor: "pointer", border: "1px solid " + T.bg3, background: "transparent", color: T.ink };
-const BTN_GO = { ...BTN, background: T.greenDk, borderColor: T.greenDk, color: T.white, fontWeight: 700 };
+const BTN_GO = { ...BTN, background: T.greenDk, borderColor: T.greenDk, color: T.onFill, fontWeight: 700 };
 const CAP = { fontSize: 10.5, fontWeight: 700, color: T.ink3 };
 
 // ── THE CHAIN ─────────────────────────────────────────────────────────────
@@ -141,7 +141,7 @@ function Chain({ steps, sel, onSelect, editable, dragFrom, onDragStart, onDrop, 
           return (
             <Fragment key={i}>
               <div style={{ gridRow: 1, gridColumn: i + 1, ...CAP, textAlign: "center",
-                            color: today ? T.greenDk : T.ink3, paddingBottom: 8 }}>
+                            color: today ? T.greenText : T.ink3, paddingBottom: 8 }}>
                 {whenWord(s)}
               </div>
               <button type="button"
@@ -158,14 +158,14 @@ function Chain({ steps, sel, onSelect, editable, dragFrom, onDragStart, onDrop, 
                 style={{ gridRow: 2, gridColumn: i + 1, justifySelf: "center", alignSelf: "center",
                          width: 20, height: 20, padding: 0, borderRadius: "50%", zIndex: 2,
                          cursor: editable ? "grab" : "pointer",
-                         background: done ? T.ink : T.white,
-                         border: "2px solid " + (on ? T.ink : today ? T.greenDk : done ? T.ink : T.bg3),
-                         boxShadow: on ? "0 6px 16px rgba(15,26,18,0.22)"
-                                   : today ? "0 0 0 4px rgba(13,92,58,0.16)" : "none" }} />
+                         background: done ? T.inkFill : T.white,
+                         border: "2px solid " + (on ? T.ink : today ? T.greenLine : done ? T.ink : T.bg3),
+                         boxShadow: on ? "0 6px 16px rgba(var(--t-shade,15,26,18),0.22)"
+                                   : today ? "0 0 0 4px rgba(201,168,76,0.35)" : "none" }} />
               <div onClick={() => onSelect(i)} data-testid={"jb-node-label-" + i}
                 style={{ gridRow: 3, gridColumn: i + 1, textAlign: "center", cursor: "pointer",
                          fontSize: 11.5, fontWeight: 600, lineHeight: 1.35, paddingTop: 10,
-                         color: on ? T.greenDk : T.ink, overflowWrap: "anywhere" }}>
+                         color: on ? T.greenText : T.ink, overflowWrap: "anywhere" }}>
                 {s.label}
               </div>
               <div style={{ gridRow: 4, gridColumn: i + 1, textAlign: "center", fontSize: 11,
@@ -200,9 +200,9 @@ function ChainList({ steps, sel, onSelect, preview }) {
             style={{ display: "flex", gap: 10, padding: "11px 2px", borderTop: i ? "1px solid " + T.bg3 : "none",
                      cursor: "pointer", background: i === sel ? T.bg2 : "transparent" }}>
             <span style={{ width: 22, height: 22, borderRadius: "50%", flexShrink: 0,
-                           background: i === sel || done ? T.ink : T.bg2,
-                           border: st === "today" ? "2px solid " + T.greenDk : "none",
-                           color: i === sel || done ? T.white : T.ink3,
+                           background: i === sel || done ? T.inkFill : T.bg2,
+                           border: st === "today" ? "2px solid " + T.greenLine : "none",
+                           color: i === sel || done ? T.onFill : T.ink3,
                            fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{i + 1}</span>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>{s.label}</div>
@@ -265,7 +265,7 @@ function ApplyGroup({ rows, title, testid }) {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", fontSize: 13, lineHeight: 1.6 }}>
         {rows.map(r => (
           <span key={r.id}>
-            <DonorLink id={r.id} style={{ color: T.greenDk, fontWeight: 600 }}>{r.name}</DonorLink>
+            <DonorLink id={r.id} style={{ color: T.greenText, fontWeight: 600 }}>{r.name}</DonorLink>
             {r.journeys && r.journeys.length > 0 && <span style={{ color: T.ink3 }}> ({r.journeys.join(", ")})</span>}
           </span>
         ))}
@@ -324,7 +324,7 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
                 {amountSuggestion.sentence}{" "}
                 {amountSuggestion.rows && amountSuggestion.rows.length > 0 && (
                   <button type="button" onClick={onAskAmount} data-testid={tid + "-amount-rows"}
-                    style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11.5,
+                    style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11.5,
                              fontWeight: 600, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>
                     show the gifts behind it
                   </button>
@@ -431,7 +431,7 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
               aria-pressed={!!aud[f.key]} onClick={() => setAud(f.key, !aud[f.key])}
               style={{ fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 7, cursor: "pointer",
                        fontFamily: "inherit", background: aud[f.key] ? T.bg2 : T.white, color: T.ink,
-                       border: "1px solid " + (aud[f.key] ? T.greenDk : T.bg3) }}>
+                       border: "1px solid " + (aud[f.key] ? T.greenLine : T.bg3) }}>
               {f.label}
             </button>
           ))}
@@ -895,7 +895,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
         : "Nothing is sent without you.")
     : "";
 
-  if (err && !data) return <div style={{ fontSize: 13, color: T.terracotta }}>{err}</div>;
+  if (err && !data) return <div style={{ fontSize: 13, color: T.terraText }}>{err}</div>;
   if (!data) return <div style={{ fontSize: 13, color: T.ink3 }}>Loading…</div>;
 
   const needsAmount = !!(data.triggers || []).find(t => t.key === (meta?.trigger || "") && t.needsAmount);
@@ -950,7 +950,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
       )}
       {editable && <ReadyJourneys presets={data.presets || []} onPick={pressPreset} />}
 
-      {err && <div style={{ fontSize: 13, color: T.terra700, background: T.terra100, border: "1px solid " + T.terra200,
+      {err && <div style={{ fontSize: 13, color: T.terraText, background: T.terra100, border: "1px solid " + T.terra200,
                             borderRadius: 9, padding: "9px 12px", marginBottom: 12 }}>{err}</div>}
 
       {/* ── FIX-5 item 5 · DELETE WITH AN UNDO ──────────────────────────── */}
@@ -959,7 +959,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
               background: T.bg2, border: "1px solid " + T.bg3, borderRadius: 10, padding: "10px 14px", marginBottom: 14 }}>
           <span style={{ fontSize: 13, color: T.ink }}>{undo.sentence}</span>
           <button onClick={restoreJourney} data-testid="jb-undo-restore"
-            style={{ ...BTN, marginLeft: "auto", borderColor: T.greenDk, color: T.greenDk, fontWeight: 700 }}>
+            style={{ ...BTN, marginLeft: "auto", borderColor: T.greenLine, color: T.greenText, fontWeight: 700 }}>
             Put it back
           </button>
           <button onClick={() => setUndo(null)} style={{ ...BTN, border: "none", color: T.ink3 }}>Dismiss</button>
@@ -977,8 +977,8 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
         )}
         {(data.journeys || []).map(j => (
           <div key={j.id} data-testid="journey-row" className="jb-card"
-            style={{ background: T.white, border: "1px solid " + (j.id === openId ? T.greenDk : T.bg3), borderRadius: 12,
-                     boxShadow: j.id === openId ? "0 6px 26px rgba(15,26,18,0.08)" : "none" }}>
+            style={{ background: T.white, border: "1px solid " + (j.id === openId ? T.greenLine : T.bg3), borderRadius: 12,
+                     boxShadow: j.id === openId ? "0 6px 26px rgba(var(--t-shade,15,26,18),0.08)" : "none" }}>
             <RecordLink to={tabHref("journeys", { journeyId: j.id })} onOpen={() => (j.id === openId ? setOpenId(null) : openJourney(j))}
               data-testid={"journey-open-" + j.id} data-record-link="journey" aria-expanded={j.id === openId}
               style={{ width: "100%", boxSizing: "border-box", textAlign: "left", background: "none", border: "none", padding: "14px 16px",
@@ -995,7 +995,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                     not in this list), and entered, in it, exited, completed. */}
                 <span data-testid="jb-state" title={((data.states || []).find(x => x.key === j.state) || {}).sentence || ""}
                   style={{ fontSize: 11.5, fontWeight: 700, borderRadius: 99, padding: "2px 9px",
-                               background: j.enabled ? T.green100 : T.bg2, color: j.enabled ? T.greenDk : T.ink3 }}>
+                               background: j.enabled ? T.wash : T.bg2, color: j.enabled ? T.greenText : T.ink3 }}>
                   {((data.states || []).find(x => x.key === j.state) || {}).label || (j.enabled ? "Running" : "Paused")}
                 </span>
                 <span data-testid="jb-counts" style={{ fontSize: 12, color: T.ink3 }} title={data.countsDefinition || ""}>
@@ -1071,7 +1071,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                               <div key={i} style={{ display: "flex", gap: 9, padding: "9px 0",
                                                     borderBottom: i < shownSteps.length - 1 ? "1px solid " + RAIL.line : "none" }}>
                                 <span style={{ width: 8, height: 8, borderRadius: "50%", marginTop: 6, flexShrink: 0,
-                                               background: s.state === "today" ? T.green500 : RAIL.dim,
+                                               background: s.state === "today" ? T.greenDk : RAIL.dim,
                                                opacity: s.state === "upcoming" ? 0.55 : 1 }} />
                                 <div style={{ minWidth: 0 }}>
                                   <div style={{ fontSize: 12.5, fontWeight: 600 }}>{s.label}</div>
@@ -1172,7 +1172,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                          cursor: "pointer", fontFamily: "inherit", textAlign: "left", maxWidth: 260 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{p.name}</div>
                 <div style={{ fontSize: 12, color: T.ink3, marginTop: 3, lineHeight: 1.45 }}>{p.blurb}</div>
-                <div style={{ fontSize: 11.5, color: T.greenDk, fontWeight: 700, marginTop: 6 }}>{p.touches}</div>
+                <div style={{ fontSize: 11.5, color: T.greenText, fontWeight: 700, marginTop: 6 }}>{p.touches}</div>
               </button>
             ))}
           </div>
@@ -1243,7 +1243,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             It arrives off, with {createDraft.steps.length === 1 ? "one step" : `${createDraft.steps.length} steps`} you can
             change, add to and reorder. Nothing starts until you turn it on.
           </p>
-          {err && <div style={{ fontSize: 12.5, color: T.terra700, marginTop: 8 }}>{err}</div>}
+          {err && <div style={{ fontSize: 12.5, color: T.terraText, marginTop: 8 }}>{err}</div>}
           <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
             <button data-testid="jb-new-create" style={BTN_GO}
               disabled={!createDraft.name.trim() || !createDraft.trigger}
@@ -1271,7 +1271,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                 <button type="button" data-testid="jb-affects-rows"
                   onClick={() => setRowsPanel({ label: "Still to come", count: affects.donors.length,
                                                 sentence: affects.moveSentence, donors: affects.donors })}
-                  style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 13,
+                  style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 13,
                            fontWeight: 600, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>
                   see who
                 </button>
@@ -1332,7 +1332,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                   style={{ fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 7, cursor: "pointer",
                            fontFamily: "inherit",
                            background: audience[f.key] ? T.bg2 : T.white, color: T.ink,
-                           border: "1px solid " + (audience[f.key] ? T.greenDk : T.bg3) }}>
+                           border: "1px solid " + (audience[f.key] ? T.greenLine : T.bg3) }}>
                   {f.label}
                 </button>
               ))}
@@ -1428,8 +1428,8 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                     } }, "journey");
                 } catch (e) { setErr(e?.message || "Could not apply it."); setApplyPanel(null); }
               }}
-              style={{ ...BTN, background: applyPanel.willJoin ? T.greenDk : T.bg3, borderColor: applyPanel.willJoin ? T.greenDk : T.bg3,
-                       color: applyPanel.willJoin ? T.white : T.ink3, fontWeight: 700 }}>
+              style={{ ...BTN, background: applyPanel.willJoin ? T.greenDk : T.bg3, borderColor: applyPanel.willJoin ? T.greenLine : T.bg3,
+                       color: applyPanel.willJoin ? T.onFill : T.ink3, fontWeight: 700 }}>
               Put {applyPanel.willJoin || 0} {applyPanel.willJoin === 1 ? "person" : "people"} in it
             </button>
             <button onClick={() => setApplyPanel(null)} style={BTN}>Not now</button>

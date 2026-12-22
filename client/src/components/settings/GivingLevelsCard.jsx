@@ -40,7 +40,7 @@ export function GivingLevelsCard({isAdmin,isReadOnly}){
         <label style={{fontSize:12,color:T.ink3,display:"grid",gap:4}}>Major starts at ($)
           <AmountInput aria-label="Major starts at" aria-invalid={!!fieldErr.major} style={{...field,borderColor:fieldErr.major?T.gold500:T.bg3}} value={major} onChange={e=>setMajor(e.target.value)} disabled={!isAdmin||isReadOnly} maxLength={16}/>{fieldErr.major&&<span role="alert" data-testid="giving-level-error-major" style={{fontSize:12,color:T.ink,fontWeight:600,maxWidth:220,lineHeight:1.4}}>{fieldErr.major}</span>}</label>
         {isAdmin&&!isReadOnly&&<button onClick={save} disabled={saving}
-          style={{background:T.greenDk,color:T.white,border:"none",borderRadius:8,padding:"8px 16px",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>{saving?"Saving":"Save"}</button>}
+          style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:8,padding:"8px 16px",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>{saving?"Saving":"Save"}</button>}
       </div>
       {msg&&<div style={{fontSize:12.5,color:T.ink3,marginTop:8}}>{msg}</div>}
     </div>

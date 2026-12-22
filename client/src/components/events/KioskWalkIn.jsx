@@ -17,14 +17,14 @@ export default function KioskWalkIn({ term, guests, waitingHits, offList, addWal
         <button key={w.id} type="button" data-testid="ev-kiosk-waiting" onClick={() => addWalkIn({ name: w.name, email: w.email })}
           style={{ width: "100%", textAlign: "left", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "11px 13px", marginBottom: 6, minHeight: 48, cursor: "pointer", fontFamily: "inherit", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontSize: 14.5, color: T.ink, fontWeight: 600 }}>{w.name} <span style={{ fontSize: 12, color: T.ink3, fontWeight: 500 }}>· on the waiting list{w.level_name ? ` for ${w.level_name}` : ""}</span></span>
-          <span style={{ fontSize: 12, color: T.greenDk, fontWeight: 700 }}>Add and check in</span>
+          <span style={{ fontSize: 12, color: T.greenText, fontWeight: 700 }}>Add and check in</span>
         </button>
       ))}
       {offList.map(d => (
         <button key={d.id} type="button" data-testid="ev-kiosk-walkin-person" onClick={() => addWalkIn({ donorId: d.id })}
           style={{ width: "100%", textAlign: "left", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "11px 13px", marginBottom: 6, minHeight: 48, cursor: "pointer", fontFamily: "inherit", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <span style={{ fontSize: 14.5, color: T.ink, fontWeight: 600 }}>{d.name}</span>
-          <span style={{ fontSize: 12, color: T.greenDk, fontWeight: 700 }}>Add and check in</span>
+          <span style={{ fontSize: 12, color: T.greenText, fontWeight: 700 }}>Add and check in</span>
         </button>
       ))}
       <input data-testid="ev-kiosk-walkin-email" type="email" value={walkEmail} onChange={e => setWalkEmail(e.target.value)}

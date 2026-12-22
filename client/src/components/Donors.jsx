@@ -96,10 +96,10 @@ class ErrorBoundary extends Component {
     if (this.state.error&&this.state.reopening) return <div role="status" style={{padding:"32px 24px",textAlign:"center",color:T.ink,fontSize:14,fontWeight:600}}>{REOPENING_WORDS}</div>;
     if (this.state.error) {
       return (
-        <div style={{padding:"32px 24px",textAlign:"center",color:T.terracotta,fontSize:14}}>
+        <div style={{padding:"32px 24px",textAlign:"center",color:T.terraText,fontSize:14}}>
           <div style={{fontWeight:700,marginBottom:8}}>Something went wrong loading this profile.</div>
           <div style={{color:T.ink3,marginBottom:16}}>{this.state.error?.message}</div>
-          <button onClick={()=>this.setState({error:null})} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 18px",color:T.white,fontSize:13,fontWeight:600,cursor:"pointer"}}>Try again</button>
+          <button onClick={()=>this.setState({error:null})} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 18px",color:T.onFill,fontSize:13,fontWeight:600,cursor:"pointer"}}>Try again</button>
         </div>
       );
     }
@@ -841,10 +841,10 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {/* INT-BUILD-1 Part 6 — moves management: who has not been met. */}
       {!selected&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
         <button type="button" data-testid="filter-no-meeting" aria-pressed={noMeetingOpen} onClick={()=>setNoMeetingOpen(o=>!o)}
-          style={{background:noMeetingOpen?T.ink:T.white,color:noMeetingOpen?T.inkInverse:T.ink,border:"1px solid "+(noMeetingOpen?T.ink:T.bg3),borderRadius:99,padding:"6px 14px",fontSize:13,fontWeight:600,cursor:"pointer"}}>No meeting in 90 days</button>
+          style={{background:noMeetingOpen?T.inkFill:T.white,color:noMeetingOpen?T.inkInverse:T.ink,border:"1px solid "+(noMeetingOpen?T.ink:T.bg3),borderRadius:99,padding:"6px 14px",fontSize:13,fontWeight:600,cursor:"pointer"}}>No meeting in 90 days</button>
         {/* ENGAGE-1 — the people closest to giving more who have not been asked. */}
         <button type="button" data-testid="filter-warm-not-asked" aria-pressed={warmOpen} onClick={()=>setWarmOpen(o=>!o)}
-          style={{background:warmOpen?T.ink:T.white,color:warmOpen?T.inkInverse:T.ink,border:"1px solid "+(warmOpen?T.ink:T.bg3),borderRadius:99,padding:"6px 14px",fontSize:13,fontWeight:600,cursor:"pointer"}}>Warm but not asked this year</button>
+          style={{background:warmOpen?T.inkFill:T.white,color:warmOpen?T.inkInverse:T.ink,border:"1px solid "+(warmOpen?T.ink:T.bg3),borderRadius:99,padding:"6px 14px",fontSize:13,fontWeight:600,cursor:"pointer"}}>Warm but not asked this year</button>
       </div>}
       {!selected&&warmOpen&&<WarmNotAskedPanel officers={officers} onSelectDonor={id=>selectDonor({id})} onClose={()=>setWarmOpen(false)}/>}
       {!selected&&noMeetingOpen&&<NoRecentMeetingPanel officers={officers} onSelectDonor={id=>selectDonor({id})} onClose={()=>setNoMeetingOpen(false)}
@@ -888,12 +888,12 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           <div style={{fontSize:12.5,color:T.ink3,lineHeight:1.45}}>Steward never cancels a plan for you. Archiving takes them off your lists and their gifts keep arriving.</div>
           {planBlock.err&&<div role="alert" style={{fontSize:13}}>{planBlock.err}</div>}
           <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            <button type="button" data-testid="delete-plan-archive" onClick={()=>archiveDonor(planBlock.id)} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:8,padding:"9px 16px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Archive instead</button>
+            <button type="button" data-testid="delete-plan-archive" onClick={()=>archiveDonor(planBlock.id)} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:8,padding:"9px 16px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Archive instead</button>
             <button type="button" onClick={()=>setPlanBlock(null)} style={{background:T.bg2,color:T.ink,border:"none",borderRadius:8,padding:"9px 16px",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>Keep them</button>
           </div>
         </div>
       </Modal>}
-      {selected&&addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenDk,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
+      {selected&&addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenText,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {recordGiftOpen&&<RecordGiftDialog testid="record-gift" carry onClose={()=>setRecordGiftOpen(false)}/>}
       {selected?.noAccess ? (
         <div data-testid="no-access" style={{padding:"40px 24px",textAlign:"center",color:T.ink,fontSize:15}}>
@@ -909,7 +909,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       ) : selected?.loadFailed ? (
         <div data-testid="person-load-failed" role="alert" style={{padding:"40px 24px",textAlign:"center",color:T.ink,fontSize:15}}>
           <div style={{fontWeight:700,marginBottom:6}}>This person's record didn't load.</div>
-          <button onClick={()=>selectDonor({id:selected.id})} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",fontWeight:700,cursor:"pointer",fontFamily:"inherit",color:T.white}}>Try again</button>
+          <button onClick={()=>selectDonor({id:selected.id})} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",fontWeight:700,cursor:"pointer",fontFamily:"inherit",color:T.onFill}}>Try again</button>
         </div>
       ) : selected && !selected.name && !selected.fullRecord ? (
         // LIST-2: opened by id (Cmd+K, a link, Atlas): nothing is drawn from a
@@ -936,14 +936,14 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           {[["directory","Directory"],...(isAdmin?[["team","Team"]]:[]),["reengage","Re-engage"],...(mapOn?[["map","Map"]]:[]),["health","Data health"]].map(([v,l])=>(
             <button key={v} aria-pressed={view===v} onClick={()=>setView(v)} style={{background:view===v?T.bg2:"transparent",border:"none",padding:"9px 14px",color:view===v?T.ink:T.ink3,fontSize:13,fontWeight:view===v?700:400,cursor:"pointer",display:"flex",alignItems:"center",gap:5,whiteSpace:"nowrap",flexShrink:0}}>
               {l}
-              {v==="reengage"&&reCountWords&&<span data-testid="reengage-count" data-population="reengage" title={listFilterOn?"Lapsed people in the list below, of everyone lapsed":undefined} style={{background:T.greenDk,color:T.white,borderRadius:99,padding:"1px 6px",fontSize:10,fontWeight:800,lineHeight:1.4}}>{reCountWords}</span>}
+              {v==="reengage"&&reCountWords&&<span data-testid="reengage-count" data-population="reengage" title={listFilterOn?"Lapsed people in the list below, of everyone lapsed":undefined} style={{background:T.greenDk,color:T.onFill,borderRadius:99,padding:"1px 6px",fontSize:10,fontWeight:800,lineHeight:1.4}}>{reCountWords}</span>}
             </button>
           ))}
         </div>
         {data?.org?.capabilities?.ai&&<AIBtn onClick={generateCallList} loading={callLoading} label="✦ Call List"/>}
         {/* BUILD-81 Part 5 — logging a conversation is the primary act (it IS
             creating the follow-up); above the fold at 1440 and 390. */}
-        <button onClick={()=>setConvoPickerOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.gold500,border:"none",borderRadius:10,padding:"10px 14px",color:T.ink,fontSize:13,fontWeight:800,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Log a touch</button>
+        <button onClick={()=>setConvoPickerOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.gold500,border:"none",borderRadius:10,padding:"10px 14px",color:T.onBrass,fontSize:13,fontWeight:800,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Log a touch</button>
         <button onClick={()=>setShowAdd(!showAdd)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add</button>
         <button onClick={()=>setRecordGiftOpen(true)} disabled={isReadOnly} data-testid="donors-record-gift" title={isReadOnly?"Reactivate your subscription to make changes.":"Record a gift, from someone on file or a new person"} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Record a gift</button>
         {/* BUILD-33 Part 3 — ONE "Import & tools" menu instead of four sibling
@@ -974,14 +974,14 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
                 ]:[]),
               ].map((it,i)=>it.divider?<div key={i} style={{height:1,background:T.bg3,margin:"4px 8px"}}/>:it.check?(
                 <label key={i} data-testid={it.testid} className="click-card" style={{borderRadius:8,padding:"9px 10px",cursor:"pointer",display:"flex",gap:8,alignItems:"flex-start"}}>
-                  <input type="checkbox" checked={includeScreening} onChange={e=>setIncludeScreening(e.target.checked)} style={{accentColor:T.greenDk,marginTop:2}}/>
+                  <input type="checkbox" checked={includeScreening} onChange={e=>setIncludeScreening(e.target.checked)} style={{accentColor:T.greenLine,marginTop:2}}/>
                   <span><span style={{fontSize:13,fontWeight:700,color:T.ink,display:"block"}}>{it.label}</span><span style={{fontSize:11.5,color:T.ink3}}>{it.hint}</span></span>
                 </label>
               ):(
                 <button key={i} role="menuitem" data-testid={it.testid} onClick={()=>{setToolsOpen(false);it.act();}} className="click-card" style={{background:"none",border:"none",borderRadius:8,padding:"9px 10px",textAlign:"left",cursor:"pointer",display:"block",width:"100%"}}>
                   <div style={{display:"flex",alignItems:"center",gap:8}}>
                     <span style={{fontSize:13,fontWeight:700,color:T.ink}}>{it.label}</span>
-                    {it.badge&&<span style={{background:T.gold100,color:T.gold700,border:"1px solid "+T.gold300,borderRadius:99,padding:"1px 8px",fontSize:10,fontWeight:800}}>{it.badge}</span>}
+                    {it.badge&&<span style={{background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500,borderRadius:99,padding:"1px 8px",fontSize:10,fontWeight:800}}>{it.badge}</span>}
                   </div>
                   <div style={{fontSize:11.5,color:T.ink3,marginTop:2}}>{it.hint}</div>
                 </button>
@@ -1000,7 +1000,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {showAdd&&<LeaveGuarded data-draft="add-donor" data-draft-person="none" onClose={()=>{setShowAdd(false);setAddToast(null);}}>{leaveAdd=><Card style={{gap:10,display:"flex",flexDirection:"column"}}>
         <div style={{fontSize:14,fontWeight:700,color:T.ink}}>New Donor</div>
         {addToast&&<div data-testid="add-toast" role="status" style={{display:"flex",alignItems:"center",gap:10,background:T.gold50,border:"1px solid "+T.gold300,borderRadius:8,padding:"7px 10px",fontSize:12.5,color:T.ink}}>
-          <span style={{flex:1}}>Added {addToast.name}. <button type="button" data-testid="add-toast-open" onClick={()=>{const t=addToast;setAddToast(null);setShowAdd(false);selectDonor({id:t.id,name:t.name});}} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",textDecoration:"underline",fontSize:12.5}}>Open</button></span>
+          <span style={{flex:1}}>Added {addToast.name}. <button type="button" data-testid="add-toast-open" onClick={()=>{const t=addToast;setAddToast(null);setShowAdd(false);selectDonor({id:t.id,name:t.name});}} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,cursor:"pointer",textDecoration:"underline",fontSize:12.5}}>Open</button></span>
           <button type="button" aria-label="Dismiss" onClick={()=>setAddToast(null)} style={{background:"none",border:"none",padding:0,color:T.ink3,cursor:"pointer",fontSize:14}}>×</button></div>}
         <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
           {STAGES.map(s=><button key={s.id} aria-pressed={newDonor.stage===s.id} onClick={()=>setNewDonor(p=>({...p,stage:s.id}))} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:7,padding:"5px 11px",color:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",...activeMark(newDonor.stage===s.id,"bottom")}}>{s.label}</button>)}
@@ -1009,7 +1009,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
         {[[["name","Full name"]],[["email","Email"]],[["phone","Phone"]],[["address","Street address"]],[["address2","Apt, suite (optional)"]],[["city","City",2],["state","State",1],["zip","ZIP",1]],...(addMore?[[["lastAmount","Giving before Steward (a total from your old system, not a gift)"]]]:[])].map(row=>(
           <div key={row[0][0]} style={{display:"flex",gap:8,flexWrap:"wrap"}}>{row.map(([k,lb,fl])=>(
             <label key={k} style={{display:"flex",flexDirection:"column",gap:5,flex:fl?`${fl} 1 ${fl*60}px`:"1 1 100%",minWidth:0}}>
-              <span style={{fontSize:11,fontWeight:700,color:T.ink3,display:"flex",justifyContent:"space-between"}}>{lb}{k==="name"&&nameCounter(newDonor.name)?<span data-testid="add-name-count" style={{fontWeight:600,color:newDonor.name.length>NAME_MAX?T.gold700:T.ink3}}>{nameCounter(newDonor.name)}</span>:null}</span>
+              <span style={{fontSize:11,fontWeight:700,color:T.ink3,display:"flex",justifyContent:"space-between"}}>{lb}{k==="name"&&nameCounter(newDonor.name)?<span data-testid="add-name-count" style={{fontWeight:600,color:newDonor.name.length>NAME_MAX?T.brassText:T.ink3}}>{nameCounter(newDonor.name)}</span>:null}</span>
               <input value={newDonor[k]} autoComplete="off" data-testid={"add-"+k} aria-invalid={addBadField===k?"true":undefined} aria-describedby={addBadField===k?"add-donor-error":undefined}
                 onChange={e=>{const v=e.target.value;if(addBadField===k){setAddBadField("");setAddErr("");}setNewDonor(p=>({...p,[k]:v}));}}
                 style={{background:T.bg,border:"1px solid "+(addBadField===k?T.gold600:T.bg3),borderRadius:8,padding:"9px 12px",color:T.ink,fontSize:13,outline:"none",minWidth:0,...(addBadField===k?{boxShadow:"0 0 0 2px "+T.gold300}:{})}}/>
@@ -1017,23 +1017,23 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
         ))}
         {/* FLOWS-11 (W-1114-Finance-26X): no bare "Gift amount". A gift is recorded on the profile's own gift
             form (Save and record a gift, through recordGift); this box is only an old system's total, behind More. */}
-        {!addMore?<button type="button" data-testid="add-more" onClick={()=>setAddMore(true)} style={{alignSelf:"flex-start",background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:600,fontSize:12.5,cursor:"pointer",textDecoration:"underline"}}>More</button>
+        {!addMore?<button type="button" data-testid="add-more" onClick={()=>setAddMore(true)} style={{alignSelf:"flex-start",background:"none",border:"none",padding:0,color:T.greenText,fontWeight:600,fontSize:12.5,cursor:"pointer",textDecoration:"underline"}}>More</button>
           :<div data-testid="add-before-steward-note" style={{fontSize:12,color:T.ink3,lineHeight:1.5}}>It shows in Lifetime as "includes $… from before Steward" and is never counted as a gift. To record a gift, use Save and record a gift.</div>}
-        {emailHint(newDonor.email)&&<div data-testid="add-email-hint" style={{fontSize:12,color:T.gold700}}>{emailHint(newDonor.email)}</div>}
+        {emailHint(newDonor.email)&&<div data-testid="add-email-hint" style={{fontSize:12,color:T.brassText}}>{emailHint(newDonor.email)}</div>}
         {addErr&&<div id="add-donor-error" data-testid="add-donor-error" role="alert" style={{fontSize:12.5,color:T.ink,background:T.gold50,border:"1px solid "+T.gold300,borderRadius:8,padding:"7px 10px"}}>{addErr}</div>}
         {isAdmin&&orgTeam.length>1&&<select value={newDonorAssignee} onChange={e=>setNewDonorAssignee(e.target.value)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 12px",color:T.ink,fontSize:13,outline:"none",cursor:"pointer"}}>
           <option value="">Assign to me ({userName})</option>
           {orgTeam.filter(u=>u.id!==userId).map(u=><option key={u.id} value={u.id}>Assign to {u.name}</option>)}
         </select>}
         <div style={{display:"flex",gap:8}}>
-          <button onClick={()=>addDonor("open")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.white,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
+          <button onClick={()=>addDonor("open")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
           <button onClick={()=>addDonor("gift")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-gift" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and record a gift</button>
           <button onClick={()=>addDonor("another")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-another" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and add another</button>
           <button onClick={leaveAdd} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </Card>}</LeaveGuarded>}
 
-      {addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenDk,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
+      {addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenText,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {view==="directory"&&listSetup&&<PinnedTabs userId={userId} LF={LF} setLF={setLF} views={listSetup.views||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} unitsOn={dirUnitsOn} setup={listSetup} reloadKey={dirReloadKey}/>}
       {/* HONEST-9 item 5 (fleet: the quick filters left "the list behind unfiltered"): while one is open, its panel IS the list. */}
       {view==="directory"&&!selected&&(noMeetingOpen||warmOpen)&&<div data-testid="quick-filter-list-note" style={{fontSize:13,color:T.ink2,lineHeight:1.5}}>The people above are this list. Close {noMeetingOpen?"No meeting in 90 days":"Warm but not asked this year"} to see everyone again.</div>}

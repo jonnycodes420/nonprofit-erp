@@ -92,7 +92,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
   const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, display: "block", marginBottom: 5 };
 
   return (
-    <Modal onClose={onClose} width={480} backdrop="rgba(15,26,18,0.5)" blur={false} padding={22}
+    <Modal onClose={onClose} width={480} backdrop="rgba(var(--t-shade,15,26,18),0.5)" blur={false} padding={22}
       ariaLabel="Plan a follow-up" dialogStyle={{ background: T.bg, borderRadius: 14 }}>
       <div>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 21, color: T.ink }}>Plan a follow-up</div>
@@ -108,7 +108,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
             {picked
               ? <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{picked.name}</span>
-                  {!donor && <button onClick={() => { setPicked(null); setQ(""); }} style={{ background: "none", border: "none", color: T.greenDk, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>change</button>}
+                  {!donor && <button onClick={() => { setPicked(null); setQ(""); }} style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>change</button>}
                 </div>
               : <>
                   <input style={fld} value={q} onChange={e => setQ(e.target.value)} placeholder="Search donors by name or email" />
@@ -155,7 +155,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
           <DateInput style={{ ...fld, maxWidth: 190 }} value={due} onChange={e => setDue(e.target.value)} />
         </div>
 
-        {err && <div style={{ marginTop: 14, fontSize: 12.5, color: T.terra700, background: T.terra100, border: "1px solid " + T.terra200, borderRadius: 8, padding: "9px 11px", lineHeight: 1.5 }}>{err}</div>}
+        {err && <div style={{ marginTop: 14, fontSize: 12.5, color: T.terraText, background: T.terra100, border: "1px solid " + T.terra200, borderRadius: 8, padding: "9px 11px", lineHeight: 1.5 }}>{err}</div>}
 
         {result && (
           <div style={{ marginTop: 14, fontSize: 12.5, color: T.ink, background: T.bg2, borderRadius: 8, padding: "10px 12px", lineHeight: 1.55 }}>
@@ -170,7 +170,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
           </button>
           {!result && (
             <button onClick={save} disabled={!ready || busy}
-              style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: ready && !busy ? "pointer" : "not-allowed", opacity: ready && !busy ? 1 : 0.5 }}>
+              style={{ background: T.gold500, border: "none", borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 700, color: T.onBrass, cursor: ready && !busy ? "pointer" : "not-allowed", opacity: ready && !busy ? 1 : 0.5 }}>
               {busy ? "Planning…" : bulk ? `Plan for ${donors.length}` : "Plan it"}
             </button>
           )}

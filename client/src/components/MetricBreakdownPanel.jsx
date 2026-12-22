@@ -10,7 +10,7 @@ import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // NUMBERS-8 item 3: a rows read that failed says why in her words; signed out, it offers the way back.
 function rowsError(e) {
-  if (e && e.signedOut) return <span data-testid="figure-signed-out">{SIGNED_OUT_SENTENCE} <a href="/login" style={{ color: T.greenDk, fontWeight: 700 }}>Sign in</a></span>;
+  if (e && e.signedOut) return <span data-testid="figure-signed-out">{SIGNED_OUT_SENTENCE} <a href="/login" style={{ color: T.greenText, fontWeight: 700 }}>Sign in</a></span>;
   return (e && e.message) || "The rows could not be read.";
 }
 
@@ -104,7 +104,7 @@ export function SourceRows({ source, initial, onSelectDonor, heading }) {
     <div data-figure-part={heading ? heading.role : undefined} data-testid="figure-rows" data-total={loading ? undefined : total}>
       {heading && (
         <div style={{ padding: "14px 24px 6px", display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline",
-                      borderTop: "1px solid " + T.bg2, background: T.bg }}>
+                      borderTop: "1px solid " + T.hair, background: T.bg }}>
           <div style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}>
             {heading.roleWord} · {heading.label}
           </div>
@@ -122,7 +122,7 @@ export function SourceRows({ source, initial, onSelectDonor, heading }) {
         <div style={{ padding: "18px 24px", color: T.ink3, fontSize: 13 }}>No rows. That is why this reads zero.</div>
       )}
       {!loading && rows.map(r => {
-        if (r.head) return <div key={r.id} data-testid="figure-not-counted" style={{ padding: "12px 24px 6px", fontSize: 12, color: T.ink3, lineHeight: 1.5, borderTop: "1px solid " + T.bg2 }}>{r.head}</div>;
+        if (r.head) return <div key={r.id} data-testid="figure-not-counted" style={{ padding: "12px 24px 6px", fontSize: 12, color: T.ink3, lineHeight: 1.5, borderTop: "1px solid " + T.hair }}>{r.head}</div>;
         const main = (
           <>
             <div style={{ minWidth: 0 }}>
@@ -259,14 +259,14 @@ export function KeepRows({ source, title }) {
   };
   const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 11px", fontSize: 12.5, fontWeight: 700, color: T.ink, cursor: busy ? "default" : "pointer" };
   return (
-    <div data-testid="figure-keep" style={{ padding: "10px 24px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid " + T.bg2 }}>
+    <div data-testid="figure-keep" style={{ padding: "10px 24px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid " + T.hair }}>
       <button type="button" style={btn} disabled={busy} onClick={download} data-testid="figure-export">Download CSV</button>
       {!naming && <button type="button" style={btn} disabled={busy} onClick={() => { setNaming(true); setMsg(""); }} data-testid="figure-save-group">Save as a group</button>}
       {naming && <>
         <input value={name} onChange={e => setName(e.target.value)} placeholder="Name the group" aria-label="Group name" autoFocus
           onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setNaming(false); }}
           style={{ border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 10px", fontSize: 13, minWidth: 0, flex: "1 1 160px" }} />
-        <button type="button" style={{ ...btn, background: T.greenDk, color: T.white, border: "none" }} disabled={busy} onClick={save}>Save</button>
+        <button type="button" style={{ ...btn, background: T.greenDk, color: T.onFill, border: "none" }} disabled={busy} onClick={save}>Save</button>
         <button type="button" style={{ ...btn, border: "none", background: "transparent", color: T.ink3 }} onClick={() => setNaming(false)}>Cancel</button>
       </>}
       {msg && <span role="status" style={{ fontSize: 12.5, color: T.ink3, flexBasis: "100%" }}>{msg}</span>}
@@ -318,7 +318,7 @@ export default function MetricBreakdownPanel({ open, onClose, title, explanation
     : null;
   return (
     <Modal onClose={onClose} width={660} ariaLabel={title || "Details"} {...(zIndex ? { zIndex } : {})}
-      backdrop="rgba(15,26,18,0.5)" blur={false} padding={0}
+      backdrop="rgba(var(--t-shade,15,26,18),0.5)" blur={false} padding={0}
       dialogStyle={{ borderRadius: T.radiusLg, maxHeight: "86vh" }}
       header={(
         <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid " + T.bg3 }}>

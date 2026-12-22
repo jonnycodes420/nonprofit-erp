@@ -52,13 +52,13 @@ export function sectionStack({ agentSection, cPad, cardWrap, dragSectionId, edit
                     <a href={`/donors/${r.donor_id}`} style={{flex:1,minWidth:0,textDecoration:"none",color:"inherit"}}
                       onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate("donors",{selectDonorId:r.donor_id});}}>
                       <div style={{fontSize:13,fontWeight:700,color:T.ink}}>{r.donor_name}</div>
-                      <div style={{fontSize:11.5,color:T.gold700,marginTop:3,fontWeight:600}}>
+                      <div style={{fontSize:11.5,color:T.brassText,marginTop:3,fontWeight:600}}>
                         {fmtFull(parseFloat(r.amount)||0)} {r.interval==="year"?"a year":"a month"} stopped
                         {days!=null?` · failing ${countLabel(days, "day")}`:""}
                       </div>
                     </a>
                     <DonorLink id={r.donor_id} onOpen={()=>onNavigate("donors",{selectDonorId:r.donor_id})}
-                      style={{background:T.greenDk,border:"none",borderRadius:7,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>
+                      style={{background:T.greenDk,border:"none",borderRadius:7,padding:"7px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",flexShrink:0}}>
                       Open
                     </DonorLink>
                   </li>);
@@ -111,7 +111,7 @@ export function sectionStack({ agentSection, cPad, cardWrap, dragSectionId, edit
                     <button onClick={()=>moveSectionToTop(row.id)}
                       aria-label={`Move ${meta?.label||row.id} to the top`}
                       title="Send this section to the top"
-                      style={{display:"flex",alignItems:"center",gap:4,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",fontSize:12,fontWeight:700,color:T.greenDk,cursor:"pointer",boxShadow:T.shadow}}>
+                      style={{display:"flex",alignItems:"center",gap:4,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",fontSize:12,fontWeight:700,color:T.greenText,cursor:"pointer",boxShadow:T.shadow}}>
                       <span aria-hidden="true">↑</span>Top
                     </button>
                   )}
@@ -120,7 +120,7 @@ export function sectionStack({ agentSection, cPad, cardWrap, dragSectionId, edit
                   ):(
                     <button onClick={()=>setSectionVisible(row.id,false)}
                       aria-label={`Hide ${meta?.label||row.id}`}
-                      style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",fontSize:12,fontWeight:700,color:T.terracotta,cursor:"pointer",boxShadow:T.shadow}}>Hide</button>
+                      style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 10px",fontSize:12,fontWeight:700,color:T.terraText,cursor:"pointer",boxShadow:T.shadow}}>Hide</button>
                   )}
                 </div>
               </div>
@@ -143,7 +143,7 @@ export function sectionStack({ agentSection, cPad, cardWrap, dragSectionId, edit
                     <button key={r.id} onClick={()=>setSectionVisible(r.id,true)}
                       aria-label={`Show ${m?.label||r.id} again`}
                       style={{display:"inline-flex",alignItems:"baseline",gap:7,background:T.white,border:"1px solid "+T.bg3,borderRadius:99,padding:"6px 12px",fontSize:12,fontWeight:700,color:T.ink2,cursor:"pointer"}}>
-                      {m?.label||r.id}<span style={{color:T.greenDk}}>Show</span>
+                      {m?.label||r.id}<span style={{color:T.greenText}}>Show</span>
                     </button>
                   );
                 })}

@@ -9,7 +9,7 @@ export default function SettingsSetup({ onNavigate }) {
   const [data, , reload] = useOnboarding(true);
   const open = <p data-testid="settings-open-setup" style={{ margin: "0 0 12px", fontSize: 13.5, color: T.ink2 }}>
     Your logo, receipts, funds, words, connections and team, one page at a time:{" "}
-    <a href="/onboard/setup" style={{ color: T.greenDk, fontWeight: 700 }}>Open the setup →</a></p>;
+    <a href="/onboard/setup" style={{ color: T.greenText, fontWeight: 700 }}>Open the setup →</a></p>;
   if (!data || !data.tracked) return open;
   return <div style={{ marginBottom: 16 }}>{open}<GettingSetUp data={data} onNavigate={onNavigate} always onReload={reload} /></div>;
 }

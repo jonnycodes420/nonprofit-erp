@@ -10,7 +10,7 @@ import { errorMessage } from "../../lib/domainError";
 import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
 const STAGE_LABEL = { prospect: "Prospect", qualify: "Qualify", cultivate: "Cultivate", solicit: "Solicit", steward: "Ongoing care" };
-const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.white, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.onFill, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12.5, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
 
 export function StageTopDonors({ isReadOnly, onDone, onClose }) {
@@ -37,9 +37,9 @@ export function StageTopDonors({ isReadOnly, onDone, onClose }) {
       {!d && !msg && <div style={{ fontSize: 13, color: T.ink3 }}>Reading your top donors…</div>}
       {d && !d.people.length && <div style={{ fontSize: 13, color: T.ink3 }}>Every one of your top donors already has a stage.</div>}
       {d && d.people.length > 0 && (
-        <div style={{ border: "1px solid " + T.bg2, borderRadius: 10, maxHeight: 420, overflowY: "auto" }}>
+        <div style={{ border: "1px solid " + T.hair, borderRadius: 10, maxHeight: 420, overflowY: "auto" }}>
           {d.people.map((p, i) => (
-            <div key={p.id} data-testid="stage-top-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 12px", borderTop: i ? "1px solid " + T.bg2 : "none", flexWrap: "wrap" }}>
+            <div key={p.id} data-testid="stage-top-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 12px", borderTop: i ? "1px solid " + T.hair : "none", flexWrap: "wrap" }}>
               <span style={{ width: 26, color: T.ink3, fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{p.rank}</span>
               <span style={{ flex: "1 1 160px", fontWeight: 600, color: T.ink, fontSize: 13.5, minWidth: 0 }}>{p.name}</span>
               <span style={{ fontSize: 13, color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{fmtFull(p.lifetime)}</span>

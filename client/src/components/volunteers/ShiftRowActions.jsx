@@ -11,7 +11,7 @@ import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 import { saveHours } from "../../lib/hoursEntry";   // INPUT-1: over 16 hours asks first
 
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
 export default function ShiftRowActions({ s, onRemove, onSaved }) {
   const [edit, setEdit] = useState(null);

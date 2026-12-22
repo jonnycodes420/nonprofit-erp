@@ -32,7 +32,7 @@ import { amountsOk } from "../lib/amountInput";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink,
+  borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink, fontFamily: "inherit", minWidth: 0 };
 const lab = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: T.ink3, fontWeight: 600 };
@@ -222,7 +222,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
           ? <div key={it.id} style={{ padding: "10px 0", borderBottom: "1px solid " + T.bg3 }}><ItemForm initial={itemInitial(it)} itemId={it.id} donors={donors} saving={saving} onSave={saveItem} onCancel={() => setEditing(null)} /></div>
           : (
           <div key={it.id} data-auction-item={it.id} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: "1px solid " + T.bg3, flexWrap: "wrap", alignItems: "flex-start", opacity: it.retired ? 0.6 : 1 }}>
-            {!isReadOnly && !it.retired && <input type="checkbox" aria-label={`Select ${it.title}`} data-testid="auction-item-pick" checked={picked.has(it.id)} style={{ accentColor: T.greenDk, marginTop: 4 }}
+            {!isReadOnly && !it.retired && <input type="checkbox" aria-label={`Select ${it.title}`} data-testid="auction-item-pick" checked={picked.has(it.id)} style={{ accentColor: T.greenLine, marginTop: 4 }}
               onChange={e => setPicked(x => { const n = new Set(x); if (e.target.checked) n.add(it.id); else n.delete(it.id); return n; })} />}
             {it.photos[0]
               ? <div style={{ width: 56, flex: "none" }}><Picture value={it.photos[0]} alt={it.title} ratio="1 / 1" radius={8} width={160} testid="auction-item-thumb" /></div>
@@ -281,7 +281,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
             <span style={{ flex: "1 1 160px" }}><DonorLink id={it.winner.donorId} onOpen={() => openPerson(it.winner.donorId)}>#{it.winner.bidderNumber} {it.winner.name}</DonorLink></span>
             <span>{money(it.winner.amount)}</span>
             <span style={{ color: T.ink3 }}>{money(it.deductibleOfWin)} deductible</span>
-            <span style={{ fontWeight: 700, color: it.paidGiftId ? T.greenDk : T.gold700 }}>{it.paidGiftId ? "Paid" : "Not paid yet"}</span>
+            <span style={{ fontWeight: 700, color: it.paidGiftId ? T.greenText : T.brassText }}>{it.paidGiftId ? "Paid" : "Not paid yet"}</span>
             {!it.paidGiftId && <button style={{ ...btn(false), padding: "4px 10px", fontSize: 12 }} onClick={() => copy(it.winner.payUrl)}>Copy pay link</button>}
             {!it.paidGiftId && it.winner.mailBlocked && <span data-winner-unreachable style={{ flex: "1 1 100%", fontSize: 12, color: T.ink2 }}>{it.winner.mailBlocked.sentence}</span>}
           </div>))}

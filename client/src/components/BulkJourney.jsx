@@ -10,7 +10,7 @@ import { Modal, T } from "./shared";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const POLL_MS = 1500;
-const btn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: "none", border: "none", padding: "9px 6px", color: T.ink3, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
 const fmt = n => Number(n || 0).toLocaleString("en-US");
 
@@ -119,7 +119,7 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
                 <button key={j.id} type="button" role="radio" aria-checked={on} aria-disabled={!j.canPick}
                   data-testid="bulk-journey-row" data-journey={j.id} data-can-pick={j.canPick ? "1" : "0"}
                   onClick={() => { if (j.canPick) setPick(j.id); }}
-                  style={{ textAlign: "left", background: on ? T.bg : T.white, border: "1px solid " + (on ? T.greenDk : T.bg3), borderRadius: 9,
+                  style={{ textAlign: "left", background: on ? T.bg : T.white, border: "1px solid " + (on ? T.greenLine : T.bg3), borderRadius: 9,
                     padding: "9px 12px", cursor: j.canPick ? "pointer" : "default", fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 2 }}>
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: j.canPick ? T.ink : T.ink3 }}>{j.name}{j.stateNote && j.state !== "running" ? <span style={{ fontWeight: 400, color: T.ink3 }}> · {j.stateNote}</span> : null}</span>
                   <span data-testid="bulk-journey-row-why" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.4 }}>{j.why}</span>

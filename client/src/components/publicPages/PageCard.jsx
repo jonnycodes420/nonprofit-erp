@@ -15,13 +15,13 @@ import { PagePicture } from "./PagePicture";
 import OpenThumb from "./OpenThumb";
 import { inPageEditor, signedInAdmin } from "../../lib/pageEditor";
 
-const primary = { background: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", minHeight: 38, boxSizing: "border-box", fontFamily: "inherit", textDecoration: "none", display: "inline-flex", alignItems: "center" };
+const primary = { background: T.greenDk, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", minHeight: 38, boxSizing: "border-box", fontFamily: "inherit", textDecoration: "none", display: "inline-flex", alignItems: "center" };
 const quiet = { ...primary, background: T.white, border: "1px solid " + T.bg3, color: T.ink };
 
 export function PageState({ card }) {
   const live = card.status === "live";
   return (
-    <span data-testid="page-card-state" data-status={card.status} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: live ? T.greenDk : T.gold700 }}>
+    <span data-testid="page-card-state" data-status={card.status} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, color: live ? T.greenText : T.brassText }}>
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: live ? T.greenDk : T.gold }} />{card.statusWords}
     </span>
   );

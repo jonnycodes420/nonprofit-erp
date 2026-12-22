@@ -15,7 +15,7 @@ export function GoalRow({ r, first }) {
   const goal = (r.also || []).find(a => a.key === "goal"), pct = (r.also || []).find(a => a.key === "percent");
   const bar = pct && pct.value != null ? Math.min(100, Math.max(0, pct.value)) : 0;
   return (
-    <div style={{ padding: "12px 0", borderTop: first ? "none" : "1px solid " + T.bg2 }}>
+    <div style={{ padding: "12px 0", borderTop: first ? "none" : "1px solid " + T.hair }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
         <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, overflowWrap: "anywhere" }}>{r.label}</span>
         <span style={{ fontSize: 13.5, color: T.ink }}>

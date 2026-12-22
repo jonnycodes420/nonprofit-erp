@@ -212,7 +212,7 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
   const [localRationale,setLocalRationale]=useState(donor.scoreRationale??null);
   const [scoreLoading,setScoreLoading]=useState(false);
 
-  const wsc=localScore===null?T.ink3:localScore<=3?T.ink3:localScore<=5?T.green500:localScore<=7?T.greenMid:localScore<=9?T.greenDk:T.gold600;
+  const wsc=localScore===null?T.ink3:localScore<=3?T.ink3:localScore<=5?T.greenText:localScore<=7?T.greenText:localScore<=9?T.greenText:T.brassText;
 
   const recalcScore=async()=>{
     setScoreLoading(true);

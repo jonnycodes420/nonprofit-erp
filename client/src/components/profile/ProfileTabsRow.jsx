@@ -17,7 +17,7 @@ export function ProfileTabsRow({ stuckTabs, donor, photoUrl, headName, isVolunte
     {/* PROFILE-4 · THE TABS STICK, WITH THE NAME: once the header has scrolled
         away, the tab row sits at the top of the middle column with the
         small face and the name at its left and a light shadow. */}
-    <div className={"dp3-pin dp4-pin"+(stuckTabs.stuck?" dp4-stuck":"")} data-testid="dp-pin" data-stuck={stuckTabs.stuck?"1":"0"} style={{position:"sticky",top:0,zIndex:6,background:T.white,borderBottom:"1px solid "+T.bg3,boxShadow:stuckTabs.stuck?"0 6px 16px rgba(15,26,18,0.08)":"none",transition:"box-shadow .2s"}}>
+    <div className={"dp3-pin dp4-pin"+(stuckTabs.stuck?" dp4-stuck":"")} data-testid="dp-pin" data-stuck={stuckTabs.stuck?"1":"0"} style={{position:"sticky",top:0,zIndex:6,background:T.white,borderBottom:"1px solid "+T.bg3,boxShadow:stuckTabs.stuck?"0 6px 16px rgba(var(--t-shade,15,26,18),0.08)":"none",transition:"box-shadow .2s"}}>
     <div className="dp-tabs-row" style={{display:"flex",alignItems:"stretch",columnGap:0,background:T.white,padding:"0 var(--dp-gutter,40px)"}}>
     {stuckTabs.stuck&&<div data-testid="dp-stuck-name" title={headName} style={{display:"flex",alignItems:"center",gap:8,marginRight:18,flex:"0 10000 auto",minWidth:26,maxWidth:220,fontWeight:700,fontSize:14,color:T.ink}}>
       <PersonMark id={donor.id} name={donor.name} kind={donor.kind} url={photoUrl} size={26}/>
@@ -29,7 +29,7 @@ export function ProfileTabsRow({ stuckTabs, donor, photoUrl, headName, isVolunte
         const n=id==="giving"?(giftLoading||giftReadErr?null:giftCountReal+pledges.length)
           :id==="conversations"?(tlCounts.conversation||0):id==="emails"?(tlCounts.email||0):id==="tasks"?(tlCounts.task||0)
           :id==="notes"?(tlCounts.note||0):id==="files"?(fileTally.known?fileTally.uploaded:null):null;   // STALE-2: the one file tally
-        return <button key={id} role="tab" data-tab={id} aria-selected={dpTab===id} onClick={()=>setDpTab(id)} style={{background:"none",border:"none",borderBottom:"2px solid "+(dpTab===id?T.greenDk:"transparent"),padding:"12px 0 10px",color:dpTab===id?T.ink:T.ink3,fontSize:13.5,fontWeight:dpTab===id?700:500,cursor:"pointer",whiteSpace:"nowrap",flexShrink:0,fontFamily:"inherit",minHeight:44,display:"inline-flex",alignItems:"center"}}>
+        return <button key={id} role="tab" data-tab={id} aria-selected={dpTab===id} onClick={()=>setDpTab(id)} style={{background:"none",border:"none",borderBottom:"2px solid "+(dpTab===id?T.mark:"transparent"),padding:"12px 0 10px",color:dpTab===id?T.ink:T.ink3,fontSize:13.5,fontWeight:dpTab===id?700:500,cursor:"pointer",whiteSpace:"nowrap",flexShrink:0,fontFamily:"inherit",minHeight:44,display:"inline-flex",alignItems:"center"}}>
           {label}
           {/* PROFILE-3: a count only when there is something to count; never "0".
               PROFILE-4b: stuck, only the open tab keeps its count, so the name and all

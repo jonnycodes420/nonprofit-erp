@@ -55,11 +55,11 @@ export function hooksShape(eps, { zap = false } = {}) {
 export function LastChecks({ card: c }) {
   if (!(c.connected && c.badge && c.badge.state !== "file")) return null;
   return (
-    <div data-testid="connection-checks" style={{ marginTop: 10, borderTop: "1px solid " + T.bg2, paddingTop: 8 }}>
+    <div data-testid="connection-checks" style={{ marginTop: 10, borderTop: "1px solid " + T.hair, paddingTop: 8 }}>
       <div style={{ fontSize: 11.5, fontWeight: 700, color: T.ink3, marginBottom: 4 }}>Last three checks</div>
       {(c.checks || []).length ? c.checks.slice(0, 3).map(k => (
         <div key={k.at} data-testid="connection-check-row" data-ok={k.ok ? "1" : "0"}
-          style={{ fontSize: 12.5, color: k.ok ? T.ink : T.gold700, lineHeight: 1.6 }}>{k.sentence}</div>))
+          style={{ fontSize: 12.5, color: k.ok ? T.ink : T.brassText, lineHeight: 1.6 }}>{k.sentence}</div>))
         : <div data-testid="connection-check-none" style={{ fontSize: 12.5, color: T.ink3 }}>Steward's daily check hasn't run on this one yet.</div>}
     </div>);
 }

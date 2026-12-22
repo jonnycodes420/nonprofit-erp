@@ -24,7 +24,7 @@ export function ImportHeader({ onClose }) {
               if (!from) return null;
               return (
                 <div data-testid="import-from-audit"
-                  style={{fontSize:12.5,color:T.ink2,background:T.green100,border:"1px solid "+T.green200,
+                  style={{fontSize:12.5,color:T.ink2,background:T.wash,border:"1px solid "+T.bg3,
                           borderRadius:9,padding:"8px 11px",marginTop:8,lineHeight:1.5,maxWidth:520}}>
                   You ran a Lost &amp; Found audit{from.fileName ? ` on ${from.fileName}` : ""}. Use the same file here and
                   Steward keeps the whole history, not just the names.

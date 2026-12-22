@@ -32,7 +32,7 @@ export function GroupUndoBar({ onChanged, styles }) {
     catch (e) { setLast({ ...done, sentence: `${done.sentence} ${e.message || "Undo didn't work."}` }); }
     setBusy(false);
   };
-  return <div role="status" data-testid="review-group-done" style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "4px solid " + T.greenDk, borderRadius: 10, padding: "10px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>
+  return <div role="status" data-testid="review-group-done" style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "4px solid " + T.mark, borderRadius: 10, padding: "10px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>
     {done.sentence} {done.undo && <button type="button" style={styles.LNK} disabled={busy} onClick={undo}>Undo</button>}
     {" "}<button type="button" style={{ ...styles.LNK, color: T.ink3 }} onClick={() => setLast(null)}>Close</button>
   </div>;
@@ -78,7 +78,7 @@ export default function ReviewGroups({ card, onChanged, isReadOnly, open, onOpen
     <div data-testid="review-groups" style={{ marginBottom: 8 }}>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginBottom: 8 }}>{err}</div>}
       {groups.map(g => (
-        <div key={g.key} data-testid="review-group" style={{ borderTop: "1px solid " + T.bg2, padding: "10px 0" }}>
+        <div key={g.key} data-testid="review-group" style={{ borderTop: "1px solid " + T.hair, padding: "10px 0" }}>
           <div style={{ fontSize: 14, color: T.ink }}><b>{g.count.toLocaleString("en-US")} rows</b> · {money(g.cents)} · “{shown(g.pattern)}”</div>
           <div style={{ fontSize: 13, color: T.ink3 }}>{g.reason}. Each memo reads the same once the name, year and season are taken out.</div>
           {!isReadOnly && (!pending || pending.group.key !== g.key) && <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>

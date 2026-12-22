@@ -47,7 +47,7 @@ export function DeletePersonConfirm({ person, onConfirm, onClose }) {
         <div data-testid="delete-person-restore" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>Restore in Settings, Trash brings them back with all of it for 30 days. After that they are deleted for good.</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" data-commit data-testid="delete-person-yes" disabled={!w || busy} onClick={go}
-            style={{ background: T.terra700, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: !w || busy ? 0.6 : 1 }}>
+            style={{ background: T.terra700, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", opacity: !w || busy ? 0.6 : 1 }}>
             {busy ? "Moving…" : rq ? rq.yes : "Move to trash"}
           </button>
           <button type="button" data-testid="delete-person-keep" onClick={onClose} style={{ background: T.bg2, color: T.ink, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Keep them</button>

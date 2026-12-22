@@ -94,7 +94,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
       <div>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:6}}>
           <SectionLabel>Tax Receipts</SectionLabel>
-          <span data-testid="tax-receipts-badge" style={{fontSize:10,fontWeight:700,padding:"3px 9px",borderRadius:99,background:badge.on?T.green100:T.bg2,color:badge.on?T.greenDk:T.ink3,border:"1px solid "+(badge.on?T.greenDk:T.bg3)}}>
+          <span data-testid="tax-receipts-badge" style={{fontSize:10,fontWeight:700,padding:"3px 9px",borderRadius:99,background:badge.on?T.wash:T.bg2,color:badge.on?T.greenText:T.ink3,border:"1px solid "+(badge.on?T.greenLine:T.bg3)}}>
             {badge.words}
           </span>
         </div>
@@ -108,7 +108,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
 
         <div style={lbl}>EIN</div>
         <input id="receipt-ein" value={form.ein} onChange={e=>setForm(f=>({...f,ein:e.target.value}))} placeholder="XX-XXXXXXX" style={inp} disabled={!isAdmin||isReadOnly}/>
-        {isPlaceholderEin(form.ein)&&<div data-testid="ein-placeholder-warning" style={{fontSize:12.5,color:T.ink,background:"#F0EDE6",borderLeft:"3px solid #C9A84C",padding:"6px 10px",margin:"-4px 0 10px",lineHeight:1.5}}>{PLACEHOLDER_EIN_WARNING}</div>}
+        {isPlaceholderEin(form.ein)&&<div data-testid="ein-placeholder-warning" style={{fontSize:12.5,color:T.ink,background:T.bg,borderLeft:"3px solid " + T.gold,padding:"6px 10px",margin:"-4px 0 10px",lineHeight:1.5}}>{PLACEHOLDER_EIN_WARNING}</div>}
 
         <div style={lbl}>Receipt address</div>
         <textarea id="receipt-receiptAddress" value={form.receiptAddress} onChange={e=>setForm(f=>({...f,receiptAddress:e.target.value}))} placeholder={"123 Main St\nAnytown, ST 00000"} rows={2} style={{...inp,resize:"vertical"}} disabled={!isAdmin||isReadOnly}/>
@@ -131,9 +131,9 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
         <div style={lbl}>Custom message (optional)</div>
         <textarea value={form.receiptCustomMessage} onChange={e=>setForm(f=>({...f,receiptCustomMessage:e.target.value}))} placeholder="A warm line or two for {{donor_name}}, added to every receipt." rows={3} style={{...inp,resize:"vertical",marginBottom:6}} disabled={!isAdmin||isReadOnly}/>
 
-        {!canEnable&&<div style={{fontSize:12,color:T.gold700,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">{`Legal name, EIN, and receipt address are all required before receipts can be enabled. ${receiptsStepSentence({ missing: receiptsMissing })}`}</div>}
+        {!canEnable&&<div style={{fontSize:12,color:T.brassText,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">{`Legal name, EIN, and receipt address are all required before receipts can be enabled. ${receiptsStepSentence({ missing: receiptsMissing })}`}</div>}
 
-        {saveErr&&<div style={{fontSize:12,color:T.terra700,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{saveErr}</div>}
+        {saveErr&&<div style={{fontSize:12,color:T.terraText,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{saveErr}</div>}
 
         {isAdmin&&(
           <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
@@ -143,14 +143,14 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
             </button>
             <button onClick={()=>save(!form.receiptsEnabled)} disabled={saving||isReadOnly||(!form.receiptsEnabled&&!canEnable)}
               title={isReadOnly?"Reactivate your subscription to make changes.":(!form.receiptsEnabled&&!canEnable)?"Fill in legal name, EIN, and receipt address first.":undefined}
-              style={{background:form.receiptsEnabled?T.terra100:T.green,border:"1px solid "+(form.receiptsEnabled?T.terra200:T.green),borderRadius:8,padding:"9px 16px",color:form.receiptsEnabled?T.terra700:T.white,fontSize:12,fontWeight:700,cursor:(saving||isReadOnly||(!form.receiptsEnabled&&!canEnable))?"not-allowed":"pointer",opacity:(saving||isReadOnly||(!form.receiptsEnabled&&!canEnable))?0.6:1}}>
+              style={{background:form.receiptsEnabled?T.terra100:T.green,border:"1px solid "+(form.receiptsEnabled?T.terra200:T.greenLine),borderRadius:8,padding:"9px 16px",color:form.receiptsEnabled?T.terraText:T.onFill,fontSize:12,fontWeight:700,cursor:(saving||isReadOnly||(!form.receiptsEnabled&&!canEnable))?"not-allowed":"pointer",opacity:(saving||isReadOnly||(!form.receiptsEnabled&&!canEnable))?0.6:1}}>
               {form.receiptsEnabled?"Disable receipts":"Enable receipts"}
             </button>
             <button onClick={downloadPreview} disabled={previewLoading} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 16px",color:T.ink2,fontSize:12,fontWeight:600,cursor:previewLoading?"not-allowed":"pointer"}}>
               {previewLoading?"Generating…":"Preview receipt"}
             </button>
             <span data-testid="receipt-preview-note" style={{fontSize:12,color:T.ink3}}>Preview, addressed to a sample donor.</span>
-            {saveMsg&&<span style={{fontSize:12,color:T.greenDk,fontWeight:600}}>✓ {saveMsg}</span>}
+            {saveMsg&&<span style={{fontSize:12,color:T.greenText,fontWeight:600}}>✓ {saveMsg}</span>}
           </div>
         )}
       </div>

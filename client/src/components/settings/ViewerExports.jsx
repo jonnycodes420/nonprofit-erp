@@ -22,7 +22,7 @@ export function ViewerExports() {
   };
   return <label data-testid="viewer-exports" title={s.description}
     style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink3, cursor: "pointer", marginRight: 12 }}>
-    <input type="checkbox" checked={s.on} onChange={flip} style={{ accentColor: T.greenDk }} />
+    <input type="checkbox" checked={s.on} onChange={flip} style={{ accentColor: T.greenLine }} />
     {s.label}{err ? ` · ${err}` : ""}
   </label>;
 }

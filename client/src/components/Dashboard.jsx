@@ -643,7 +643,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const sHdr={display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:16,marginBottom:0};
   // BUILD-88d — 16px below a section header, and the hairline under it is the
   // card's own. Spread AFTER cPad at every header.
-  const sHdrPad=onPanel?{paddingBottom:16}:{paddingBottom:16,borderBottom:"1px solid "+T.bg2};
+  const sHdrPad=onPanel?{paddingBottom:16}:{paddingBottom:16,borderBottom:"1px solid "+T.hair};
   const sTitle={fontSize:10,fontWeight:700,color:T.ink3};
   // BUILD-87 F.3.2 — A SECTION TITLE IS A PLAIN SERIF WORD WITH THE BRASS
   // UNDERLINE the page titles already use ("Your fundraising."). The ProductMark
@@ -659,7 +659,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // month by somebody who wants the sections marked off, and keeps it.
   const sSerif={fontFamily:"var(--font-serif)",fontSize:18,fontWeight:400,letterSpacing:"-0.01em",color:T.ink,lineHeight:1.25,
                 ...(surface==="home"?{}:{borderBottom:"3px solid "+T.gold500,paddingBottom:2})};
-  const sLink={background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"};   // SWEEP-1: the page's type, not the system's
+  const sLink={background:"transparent",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"};   // SWEEP-1: the page's type, not the system's
   // BUILD-88d — the hairline is bg2 (#e8e4db), the radius is 12, and nothing
   // on this page casts a shadow. bg3 (#d4cfc6) drew a card's edge harder than
   // its own contents.
@@ -668,7 +668,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // (.home-block). The board keeps real cards — it is a grid of numbers.
   const cardWrap=onPanel
     ?{background:"transparent",border:"none",borderRadius:0}
-    :{background:T.white,border:"1px solid "+T.bg2,borderRadius:12,overflow:"hidden"};
+    :{background:T.white,border:"1px solid "+T.hair,borderRadius:12,overflow:"hidden"};
   // BUILD-87 F.3.6 — 32px of horizontal padding on every card, and the row
   // padding matches it so a list's left edge lines up with its own header.
   // Vertical stays tighter than 32 on rows: a 32px gap above and below each
@@ -935,7 +935,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // BUILD-86 C.1 — OVERDUE IS BRASS, NOT RED. Red is reserved for a
   // destructive confirm; a late follow-up is emphasis, not danger, and a
   // screen that shouts in red every morning stops being read.
-  const BAND_STYLE={overdue:{label:"Overdue",color:T.gold700},today:{label:"Today",color:T.gold600},ahead:{label:"Coming up",color:T.ink3}};
+  const BAND_STYLE={overdue:{label:"Overdue",color:T.brassText},today:{label:"Today",color:T.brassText},ahead:{label:"Coming up",color:T.ink3}};
   // FIX-8 Part E — Home shows the first thing and folds the rest. This is the
   // fold's state, and it is per visit rather than remembered: the point of the
   // screen is that it opens calm every morning.

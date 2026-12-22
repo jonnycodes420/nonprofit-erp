@@ -52,10 +52,10 @@ export function FilteredChip({ count, onClear }) {
   if (!count) return null;
   return (
     <div data-testid="reengage-filtered" style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: "0 0 12px", padding: "5px 6px 5px 12px",
-      borderRadius: 99, border: "1px solid " + T.greenDk, background: T.white, fontSize: 12.5, fontWeight: 700, color: T.ink }}>
+      borderRadius: 99, border: "1px solid " + T.greenLine, background: T.white, fontSize: 12.5, fontWeight: 700, color: T.ink }}>
       <span>Filtered: {count} {count === 1 ? "filter" : "filters"} from the Directory</span>
       <button type="button" data-testid="reengage-filtered-clear" onClick={onClear}
-        style={{ border: "none", background: "transparent", color: T.greenDk, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Clear</button>
+        style={{ border: "none", background: "transparent", color: T.greenText, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Clear</button>
     </div>
   );
 }

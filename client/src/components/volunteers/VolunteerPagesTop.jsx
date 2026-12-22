@@ -23,7 +23,7 @@ import { downloadQr } from "./doorQr";
 
 const BACK = "/app/volunteers";
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
-const link = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit", textDecoration: "none" };
+const link = { background: "none", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit", textDecoration: "none" };
 const cardStyle = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: 16, minWidth: 0 };
 const fig = (f, kind = "count") => f ? <Figure variant="inline" kind={kind} value={f.value} label={f.label} source={f.source} why={false} /> : null;
 
@@ -50,7 +50,7 @@ function Draft({ draft, onClose }) {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(240px,100%),1fr))", gap: "4px 16px" }}>
         {draft.people.map(p => (
-          <div key={p.id} style={{ fontSize: 13, color: T.ink2, display: "flex", justifyContent: "space-between", gap: 8, borderBottom: "1px solid " + T.bg2, padding: "4px 0" }}>
+          <div key={p.id} style={{ fontSize: 13, color: T.ink2, display: "flex", justifyContent: "space-between", gap: 8, borderBottom: "1px solid " + T.hair, padding: "4px 0" }}>
             <span style={{ fontWeight: 600, color: T.ink }}>{p.name}</span>
             <span style={{ color: p.mobile || p.phone ? T.ink2 : T.ink3 }}>{p.mobile ? p.mobile : p.phone ? `${p.phone} (phone)` : "No number on file"}</span>
           </div>
@@ -144,14 +144,14 @@ export default function VolunteerPagesTop({ isReadOnly, onNavigate, onAddShift }
       </div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginBottom: 8 }}>{err}</div>}
       {d && d.parts && d.parts.length > 0 && (
-        <div data-testid="vol-decision" style={{ background: T.ink, color: T.white, borderRadius: 16, padding: "16px 20px", marginBottom: 14, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+        <div data-testid="vol-decision" style={{ background: T.inkFill, color: T.onFill, borderRadius: 16, padding: "16px 20px", marginBottom: 14, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ flex: "1 1 320px", fontSize: 14.5, lineHeight: 1.55, minWidth: 0 }}>
             {d.parts.map((p, i) => p.figure ? <span key={i} style={{ fontWeight: 700 }}>{fig(p.figure)}</span> : <span key={i}>{p.text}</span>)}
           </div>
-          {step && step.kind === "copy" ? <CopyLinkButton href={step.link} label={step.label} testid="vol-decision-step" style={{ ...btn, background: T.greenDk, color: T.white, border: "none" }} />
+          {step && step.kind === "copy" ? <CopyLinkButton href={step.link} label={step.label} testid="vol-decision-step" style={{ ...btn, background: T.greenDk, color: T.onFill, border: "none" }} />
             : step && (!stepWrites || !isReadOnly) && (
               <button type="button" data-testid="vol-decision-step" disabled={busy} title={busy ? "Opening" : undefined} onClick={runStep}
-                style={{ ...btn, background: T.greenDk, color: T.white, border: "none" }}>{step.label}</button>
+                style={{ ...btn, background: T.greenDk, color: T.onFill, border: "none" }}>{step.label}</button>
             )}
         </div>
       )}

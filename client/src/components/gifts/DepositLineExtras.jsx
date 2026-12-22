@@ -59,7 +59,7 @@ export default function DepositLineExtras({ line, row, depositDate, onPick, pers
       </div>
       {isNew && !open && (
         <button type="button" data-testid={`deposit-np-open-${line.line}`} onClick={() => setOpen(true)}
-          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>
+          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>
           Add their email, phone and address</button>)}
       {isNew && open && (
         <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 6 }}>

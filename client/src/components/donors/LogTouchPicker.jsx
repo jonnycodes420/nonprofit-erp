@@ -56,7 +56,7 @@ export function LogTouchPicker({ onClose, onPickOne, onBatchDone, noPeople }) {
           <div style={{ borderTop: "1px solid " + T.bg3, padding: "10px 16px", display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center" }}>
             {picked.length >= MAX_BATCH && <span style={{ fontSize: 12, color: T.ink3, marginRight: "auto" }}>{MAX_BATCH.toLocaleString("en-US")} is the most in one batch.</span>}
             <button type="button" data-testid="log-touch-picked-go" onClick={() => (picked.length === 1 ? onPickOne(picked[0]) : setBatch(true))}
-              style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
               {picked.length === 1 ? `Log a touch with ${picked[0].name}` : `Log one touch to ${picked.length.toLocaleString("en-US")} people`}
             </button>
           </div>

@@ -11,7 +11,7 @@ import { T } from "../shared";
 const CSS = `.open-thumb{position:relative;display:block;width:100%;padding:0;border:0;margin:0;background:none;cursor:pointer;font:inherit;text-align:left}
 .open-thumb .open-thumb-say{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .15s;pointer-events:none;white-space:nowrap}
 .open-thumb:hover .open-thumb-say,.open-thumb:focus-visible .open-thumb-say{opacity:1}
-.open-thumb:focus-visible{outline:2px solid ${T.greenDk};outline-offset:2px}`;
+.open-thumb:focus-visible{outline:2px solid ${T.greenLine};outline-offset:2px}`;
 
 export default function OpenThumb({ medium = "page", onOpen, children, testid = "open-thumb" }) {
   if (!onOpen) return children;

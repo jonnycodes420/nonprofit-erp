@@ -10,7 +10,7 @@ import { railLabel, railInput, railNote } from "./StewardEditor";
 import { T } from "./shared";
 import { FONT_KEYS, FONT_LABELS, BUTTON_STYLES, CORNERS, SECTIONS, normalizeTheme, contrastWarnings, resolvePageTheme } from "../../../shared/pageTheme.js";
 
-const chip = on => ({ flex: 1, background: on ? T.ink : T.white, color: on ? T.inkInverse : T.ink, border: "1px solid " + (on ? T.ink : T.bg3),
+const chip = on => ({ flex: 1, background: on ? T.inkFill : T.white, color: on ? T.inkInverse : T.ink, border: "1px solid " + (on ? T.ink : T.bg3),
   borderRadius: 8, padding: "7px 6px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" });
 
 function Choice({ label, options, value, onPick, testid }) {

@@ -39,24 +39,24 @@ const HOUR_PX = 48, DAY_START = 7, DAY_END = 21, SNAP = 15;
 const VIEWS = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["agenda", "Agenda"]];
 // The tints: the four colours and their shades, one per type.
 const TYPE_META = {
-  meeting: { label: "Meetings", bg: "rgba(13,92,58,0.14)", bar: T.greenDk, ink: T.ink },
-  step:    { label: "Next steps and tasks", bg: "rgba(201,168,76,0.22)", bar: T.gold, ink: T.ink },
-  deadline:{ label: "Grant deadlines", bg: "rgba(13,92,58,0.06)", bar: T.greenDk, ink: T.ink, outline: true },
-  shift:   { label: "Volunteer shifts", bg: "rgba(15,26,18,0.10)", bar: T.ink, ink: T.ink },
-  event:   { label: "Events", bg: T.greenDk, bar: T.greenDk, ink: T.white },
+  meeting: { label: "Meetings", bg: T.wash, bar: T.greenDk, ink: T.ink },
+  step:    { label: "Next steps and tasks", bg: T.gold100, bar: T.gold, ink: T.ink },
+  deadline:{ label: "Grant deadlines", bg: T.wash, bar: T.greenDk, ink: T.ink, outline: true },
+  shift:   { label: "Volunteer shifts", bg: T.bg2, bar: T.ink, ink: T.ink },
+  event:   { label: "Events", bg: T.greenDk, bar: T.greenDk, ink: T.onFill },
   journey: { label: "Journey steps", bg: T.white, bar: T.gold, ink: T.ink, outline: true },
   send:    { label: "Campaign sends", bg: T.white, bar: T.ink, ink: T.ink, outline: true },
-  pledge:  { label: "Pledge installments", bg: "rgba(201,168,76,0.12)", bar: T.gold, ink: T.ink },
-  membership:{ label: "Memberships ending", bg: "rgba(201,168,76,0.12)", bar: T.greenDk, ink: T.ink },
-  auction: { label: "Auctions closing", bg: "rgba(15,26,18,0.10)", bar: T.gold, ink: T.ink },
+  pledge:  { label: "Pledge installments", bg: T.gold100, bar: T.gold, ink: T.ink },
+  membership:{ label: "Memberships ending", bg: T.gold100, bar: T.greenDk, ink: T.ink },
+  auction: { label: "Auctions closing", bg: T.bg2, bar: T.gold, ink: T.ink },
   campaign:{ label: "Campaign and page end dates", bg: T.white, bar: T.greenDk, ink: T.ink, outline: true },
-  recurring:{ label: "Monthly gifts", bg: "rgba(13,92,58,0.06)", bar: T.gold, ink: T.ink, outline: true },
+  recurring:{ label: "Monthly gifts", bg: T.wash, bar: T.gold, ink: T.ink, outline: true },
   birthday:{ label: "Birthdays", bg: T.bg, bar: T.bg3, ink: T.ink },
 };
 const TYPE_ORDER = ["meeting", "step", "deadline", "shift", "event", "journey", "send", "pledge", "membership", "auction", "campaign", "recurring", "birthday"];
 const TYPES_KEY = "steward_calendar_types";
 const chip = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
-const btn = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const pad = n => String(n).padStart(2, "0");
 const mondayOf = iso => { const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))); return addDaysCivil(iso, -((d.getUTCDay() + 6) % 7)); };
@@ -171,13 +171,13 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
     <div data-testid="cal-side" style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {VIEWS.map(([k, l]) => <button key={k} type="button" data-testid={`cal-view-${k}`} aria-pressed={view === k} onClick={() => setView(k)}
-          style={{ ...chip, background: view === k ? T.ink : T.white, color: view === k ? T.white : T.ink }}>{l}</button>)}
+          style={{ ...chip, background: view === k ? T.inkFill : T.white, color: view === k ? T.onFill : T.ink }}>{l}</button>)}
       </div>
       {narrow && <button type="button" data-testid="cal-filters" aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)} style={{ ...chip, alignSelf: "flex-start" }}>{showFilters ? "Hide filters" : "Filters"}</button>}
       {(!narrow || showFilters) && <>
       <div style={{ display: "flex", gap: 6 }}>
         {[["mine", "Mine"], ["everyone", "Everyone"]].map(([k, l]) => <button key={k} type="button" data-testid={`cal-scope-${k}`} aria-pressed={scope === k} onClick={() => setScope(k)}
-          style={{ ...chip, background: scope === k ? T.greenDk : T.white, color: scope === k ? T.white : T.ink }}>{l}</button>)}
+          style={{ ...chip, background: scope === k ? T.greenDk : T.white, color: scope === k ? T.onFill : T.ink }}>{l}</button>)}
       </div>
       {isAdmin && data && data.staff && data.staff.length > 1 && (
         <select aria-label="Staff" value={staff} onChange={e => setStaff(e.target.value)} style={{ border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, fontFamily: "inherit" }}>
@@ -244,7 +244,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
         </div>
       </div>
       {narrow && !isReadOnly && <button type="button" data-testid="cal-add" aria-label="Add" onClick={() => setAdding({ date: anchor, time: null })}
-        style={{ position: "fixed", right: 18, bottom: "calc(148px + env(safe-area-inset-bottom, 0px))", width: 52, height: 52, borderRadius: 99, background: T.greenDk, color: T.white, border: "none", fontSize: 28, lineHeight: 1, boxShadow: "0 6px 18px rgba(15,26,18,0.25)", zIndex: 260 }}>+</button>}
+        style={{ position: "fixed", right: 18, bottom: "calc(148px + env(safe-area-inset-bottom, 0px))", width: 52, height: 52, borderRadius: 99, background: T.greenDk, color: T.onFill, border: "none", fontSize: 28, lineHeight: 1, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)", zIndex: 260 }}>+</button>}
       {card && <ItemCard card={card} today={today} onMove={move} isReadOnly={isReadOnly} onClose={() => setCard(null)} onNavigate={onNavigate} onChanged={m => { setCard(null); setNote(m || ""); load(); }}
         onEditShift={it => { setCard(null); setForm({ kind: "shift", item: it }); }} />}
       {adding && <AddMenu at={adding} onClose={() => setAdding(null)} onPick={kind => { setForm({ kind, date: adding.date, time: adding.time }); setAdding(null); }} />}
@@ -265,7 +265,7 @@ function Block({ item, onOpen, style, compact, children }) {
       <div style={{ fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
         {item.conflict && <span data-testid="cal-conflict" aria-label={item.conflict} style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99, background: T.gold, marginRight: 5, verticalAlign: "middle" }} />}
         {item.done && <span data-testid="cal-done-check" aria-label="Done" style={{ marginRight: 4 }}>✓</span>}
-        <span style={item.done ? { textDecoration: "line-through", opacity: 0.7 } : undefined}>{item.title}</span>
+        <span style={item.done ? { textDecoration: "line-through" } : undefined}>{item.title}</span>
       </div>
       {!compact && item.type === "shift" && item.detail && <div style={{ opacity: 0.85 }}>{item.detail}</div>}
       {children}
@@ -316,21 +316,21 @@ function TimeGrid({ days, items, today, isReadOnly, onOpen, onAdd, onMove }) {
   };
   // POLISH-15 item 3: where the item will land, drawn as a dashed ghost while it is dragged.
   const ghostAt = d => dropOf(d, { colW: colW(), hourPx: HOUR_PX, snap: SNAP });
-  const ghostStyle = { position: "absolute", border: `2px dashed ${T.greenDk}`, borderRadius: 6, boxSizing: "border-box", pointerEvents: "none", zIndex: 4 };
+  const ghostStyle = { position: "absolute", border: `2px dashed ${T.greenLine}`, borderRadius: 6, boxSizing: "border-box", pointerEvents: "none", zIndex: 4 };
   return (
     <div data-testid="cal-grid" style={{ border: "1px solid " + T.bg3, borderRadius: 12, background: T.white, overflow: "hidden" }}>
-      <div style={{ display: "grid", gridTemplateColumns: `52px repeat(${days.length}, minmax(0,1fr))`, borderBottom: "1px solid " + T.bg2 }}>
+      <div style={{ display: "grid", gridTemplateColumns: `52px repeat(${days.length}, minmax(0,1fr))`, borderBottom: "1px solid " + T.hair }}>
         <div />
         {days.map((d, i) => (
-          <div key={d} data-testid="cal-day-head" style={{ padding: "8px 6px", fontSize: 12, fontWeight: 700, color: d === today ? T.greenDk : T.ink3, textAlign: "center", borderLeft: "1px solid " + T.bg2 }}>
-            {days.length > 1 ? WD[i] : ""} <span style={{ fontSize: 15, color: d === today ? T.white : T.ink, background: d === today ? T.greenDk : "transparent", borderRadius: 99, padding: "1px 7px" }}>{+d.slice(8, 10)}</span>
+          <div key={d} data-testid="cal-day-head" style={{ padding: "8px 6px", fontSize: 12, fontWeight: 700, color: d === today ? T.greenText : T.ink3, textAlign: "center", borderLeft: "1px solid " + T.hair }}>
+            {days.length > 1 ? WD[i] : ""} <span style={{ fontSize: 15, color: d === today ? T.onFill : T.ink, background: d === today ? T.greenDk : "transparent", borderRadius: 99, padding: "1px 7px" }}>{+d.slice(8, 10)}</span>
           </div>))}
       </div>
       {/* The all-day row: next steps with no time, journey steps, pledges, birthdays. */}
-      <div data-testid="cal-allday" style={{ display: "grid", gridTemplateColumns: `52px repeat(${days.length}, minmax(0,1fr))`, borderBottom: "1px solid " + T.bg2, minHeight: 28 }}>
+      <div data-testid="cal-allday" style={{ display: "grid", gridTemplateColumns: `52px repeat(${days.length}, minmax(0,1fr))`, borderBottom: "1px solid " + T.hair, minHeight: 28 }}>
         <div style={{ fontSize: 10, color: T.ink3, padding: "6px 4px", textAlign: "right" }}>All day</div>
         {days.map(d => (
-          <div key={d} data-testid="cal-allday-day" data-day={d} onClick={() => { if (!justDragged.current) onAdd(d, null); }} style={{ borderLeft: "1px solid " + T.bg2, padding: 3, display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+          <div key={d} data-testid="cal-allday-day" data-day={d} onClick={() => { if (!justDragged.current) onAdd(d, null); }} style={{ borderLeft: "1px solid " + T.hair, padding: 3, display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
             {allDay(d).slice(0, 4).map(it => {
               // FLOWS-1 item 3: a task dragged from Wednesday to Thursday moves (it stayed put: this row had no drag)
               const dragging = drag && drag.item.id === it.id && drag.moved;
@@ -342,7 +342,7 @@ function TimeGrid({ days, items, today, isReadOnly, onOpen, onAdd, onMove }) {
               </div>;
             })}
             {allDay(d).length > 4 && <button type="button" data-testid="cal-allday-more" onClick={e => { e.stopPropagation(); setMoreDay(d); }}
-              style={{ background: "none", border: "none", padding: 0, fontSize: 11, color: T.greenDk, textAlign: "left", cursor: "pointer" }}>{allDay(d).length - 4} more</button>}
+              style={{ background: "none", border: "none", padding: 0, fontSize: 11, color: T.greenText, textAlign: "left", cursor: "pointer" }}>{allDay(d).length - 4} more</button>}
           </div>))}
       </div>
       {moreDay && <DayList day={moreDay} items={[...allDay(moreDay), ...timed(moreDay).sort((a, b) => String(a.start).localeCompare(String(b.start)))]}
@@ -350,10 +350,10 @@ function TimeGrid({ days, items, today, isReadOnly, onOpen, onAdd, onMove }) {
       <div ref={gridRef} style={{ position: "relative", display: "grid", gridTemplateColumns: `52px repeat(${days.length}, minmax(0,1fr))`, maxHeight: 620, overflowY: "auto" }}>
         <div>{hours.map(h => <div key={h} style={{ height: HOUR_PX, fontSize: 10.5, color: T.ink3, textAlign: "right", paddingRight: 6, boxSizing: "border-box" }}>{t12(`${h}:00`)}</div>)}</div>
         {days.map((d, di) => (
-          <div key={d} data-testid="cal-col" data-day={d} style={{ position: "relative", borderLeft: "1px solid " + T.bg2, background: d === today ? "rgba(13,92,58,0.03)" : T.white }}>
-            {hours.map(h => <div key={h} data-testid="cal-slot" onClick={() => onAdd(d, `${pad(h)}:00`)} style={{ height: HOUR_PX, borderTop: "1px solid " + T.bg2, boxSizing: "border-box", cursor: "pointer" }} />)}
+          <div key={d} data-testid="cal-col" data-day={d} style={{ position: "relative", borderLeft: "1px solid " + T.hair, background: d === today ? T.wash : T.white }}>
+            {hours.map(h => <div key={h} data-testid="cal-slot" onClick={() => onAdd(d, `${pad(h)}:00`)} style={{ height: HOUR_PX, borderTop: "1px solid " + T.hair, boxSizing: "border-box", cursor: "pointer" }} />)}
             {d === today && nowMins >= DAY_START * 60 && nowMins <= DAY_END * 60 && (
-              <div data-testid="cal-now" aria-hidden style={{ position: "absolute", left: 0, right: 0, top: ((nowMins - DAY_START * 60) / 60) * HOUR_PX, borderTop: `2px solid ${T.greenDk}`, zIndex: 3 }} />)}
+              <div data-testid="cal-now" aria-hidden style={{ position: "absolute", left: 0, right: 0, top: ((nowMins - DAY_START * 60) / 60) * HOUR_PX, borderTop: `2px solid ${T.greenLine}`, zIndex: 3 }} />)}
             {(() => { const lanes = lanesFor(timed(d)); return timed(d).map(it => {
               const t0 = top(it.start), h = Math.max(20, top(it.end) - t0);
               const ln = lanes.get(it.id) || { lane: 0, of: 1 };
@@ -397,12 +397,12 @@ function MonthView({ items, range, anchor, today, onOpen, onAdd, onDay }) {
   const on = d => items.filter(i => String(i.start).slice(0, 10) <= d && String(i.end || i.start).slice(0, 10) >= d);
   return (
     <div data-testid="cal-month" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", border: "1px solid " + T.bg3, borderRadius: 12, overflow: "hidden", background: T.white }}>
-      {WD.map(w => <div key={w} style={{ padding: "6px", fontSize: 11, fontWeight: 700, color: T.ink3, borderBottom: "1px solid " + T.bg2 }}>{w}</div>)}
+      {WD.map(w => <div key={w} style={{ padding: "6px", fontSize: 11, fontWeight: 700, color: T.ink3, borderBottom: "1px solid " + T.hair }}>{w}</div>)}
       {days.map(d => (
-        <div key={d} onClick={() => onAdd(d)} style={{ minHeight: 96, borderTop: "1px solid " + T.bg2, borderLeft: "1px solid " + T.bg2, padding: 4, display: "flex", flexDirection: "column", gap: 2, minWidth: 0, opacity: d.slice(5, 7) === anchor.slice(5, 7) ? 1 : 0.55 }}>
-          <button type="button" onClick={e => { e.stopPropagation(); onDay(d); }} style={{ alignSelf: "flex-start", background: d === today ? T.greenDk : "none", color: d === today ? T.white : T.ink, border: "none", borderRadius: 99, padding: "0 6px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{+d.slice(8, 10)}</button>
+        <div key={d} onClick={() => onAdd(d)} style={{ minHeight: 96, borderTop: "1px solid " + T.hair, borderLeft: "1px solid " + T.hair, padding: 4, display: "flex", flexDirection: "column", gap: 2, minWidth: 0, opacity: d.slice(5, 7) === anchor.slice(5, 7) ? 1 : 0.85 }}>
+          <button type="button" onClick={e => { e.stopPropagation(); onDay(d); }} style={{ alignSelf: "flex-start", background: d === today ? T.greenDk : "none", color: d === today ? T.onFill : T.ink, border: "none", borderRadius: 99, padding: "0 6px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{+d.slice(8, 10)}</button>
           {on(d).slice(0, 3).map(it => <Block key={it.id + d} item={it} onOpen={onOpen} compact />)}
-          {on(d).length > 3 && <button type="button" onClick={e => { e.stopPropagation(); onDay(d); }} style={{ background: "none", border: "none", padding: 0, fontSize: 11, color: T.greenDk, textAlign: "left", cursor: "pointer" }}>{on(d).length - 3} more</button>}
+          {on(d).length > 3 && <button type="button" onClick={e => { e.stopPropagation(); onDay(d); }} style={{ background: "none", border: "none", padding: 0, fontSize: 11, color: T.greenText, textAlign: "left", cursor: "pointer" }}>{on(d).length - 3} more</button>}
         </div>))}
     </div>
   );
@@ -421,7 +421,7 @@ function AgendaView({ items, range, today, narrow, anchor, setAnchor, onOpen }) 
         <div data-testid="cal-strip" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: 4 }}>
           {days.slice(0, 7).map((d, i) => (
             <button key={d} type="button" onClick={() => { setPick(d); setAnchor(range.from); }} aria-pressed={(pick || anchor) === d}
-              style={{ border: "1px solid " + T.bg3, borderRadius: 10, padding: "6px 0", background: (pick || anchor) === d ? T.ink : T.white, color: (pick || anchor) === d ? T.white : T.ink, fontFamily: "inherit", minWidth: 0 }}>
+              style={{ border: "1px solid " + T.bg3, borderRadius: 10, padding: "6px 0", background: (pick || anchor) === d ? T.inkFill : T.white, color: (pick || anchor) === d ? T.onFill : T.ink, fontFamily: "inherit", minWidth: 0 }}>
               <div style={{ fontSize: 10.5 }}>{WD[(new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay() + 6) % 7]}</div>
               <div style={{ fontSize: 15, fontWeight: 700 }}>{+d.slice(8, 10)}</div>
               {by(d).length > 0 && <div aria-hidden style={{ width: 5, height: 5, borderRadius: 99, background: (pick || anchor) === d ? T.gold : T.greenDk, margin: "2px auto 0" }} />}
@@ -429,10 +429,10 @@ function AgendaView({ items, range, today, narrow, anchor, setAnchor, onOpen }) 
         </div>)}
       {shown.map(d => (
         <div key={d} data-testid="cal-agenda-day">
-          <div style={{ fontSize: 12, fontWeight: 800, color: d === today ? T.greenDk : T.ink3, margin: "4px 0 6px" }}>{dayWords(d)}{d === today ? " · today" : ""}</div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: d === today ? T.greenText : T.ink3, margin: "4px 0 6px" }}>{dayWords(d)}{d === today ? " · today" : ""}</div>
           {by(d).length === 0 ? <div style={{ fontSize: 13, color: T.ink3 }}>Nothing on the calendar.</div>
             : by(d).map(it => (
-              <div key={it.id + d} style={{ display: "grid", gridTemplateColumns: "64px minmax(0,1fr)", gap: 10, alignItems: "start", padding: "6px 0", borderTop: "1px solid " + T.bg2 }}>
+              <div key={it.id + d} style={{ display: "grid", gridTemplateColumns: "64px minmax(0,1fr)", gap: 10, alignItems: "start", padding: "6px 0", borderTop: "1px solid " + T.hair }}>
                 <span style={{ fontSize: 12, color: T.ink3 }}>{it.allDay || String(it.start).length === 10 ? "All day" : t12(String(it.start).slice(11, 16))}</span>
                 <Block item={it} onOpen={onOpen}>{it.detail && it.type !== "shift" && <div style={{ fontWeight: 400, opacity: 0.85, whiteSpace: "normal" }}>{it.detail}</div>}</Block>
               </div>))}
@@ -471,7 +471,7 @@ function Summary({ kind, items, scope, range, onClose, onOpen }) {
           {meetings.length ? `${meetings.length} ${meetings.length === 1 ? "meeting" : "meetings"} on these dates.` : "No meetings on these dates."}
         </div>
         {meetings.map(m => (
-          <div key={m.id} data-testid="cal-summary-meeting" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 8, borderTop: "1px solid " + T.bg2, paddingTop: 6, fontSize: 13.5 }}>
+          <div key={m.id} data-testid="cal-summary-meeting" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 8, borderTop: "1px solid " + T.hair, paddingTop: 6, fontSize: 13.5 }}>
             <span style={{ cursor: "pointer" }} onClick={e => onOpen(m, e)}><strong>{dayWords(m.start.slice(0, 10))}, {t12(m.start.slice(11, 16))}</strong> · {m.donorName || m.title}</span>
             <span style={{ color: T.ink2, whiteSpace: "nowrap" }}>{m.lastGift ? `last gave $${Number(m.lastGift.amount).toLocaleString("en-US")} on ${dayWords(m.lastGift.date)}` : m.donorId ? "no gift on record" : "nobody on file"}</span>
           </div>))}
@@ -613,9 +613,9 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
         {it.detail && <div style={{ fontSize: 13.5, color: T.ink2 }}>{it.detail}</div>}
         {/* THREAD-3: the day's monthly gifts, one row per plan, each opening the person. */}
         {Array.isArray(it.rows) && it.rows.length > 0 && (
-          <div data-testid="cal-card-rows" style={{ display: "flex", flexDirection: "column", maxHeight: 260, overflowY: "auto", borderTop: "1px solid " + T.bg2 }}>
+          <div data-testid="cal-card-rows" style={{ display: "flex", flexDirection: "column", maxHeight: 260, overflowY: "auto", borderTop: "1px solid " + T.hair }}>
             {it.rows.map(r => (
-              <div key={r.planId} data-testid="cal-card-row" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 8, padding: "6px 0", borderBottom: "1px solid " + T.bg2, fontSize: 13.5 }}>
+              <div key={r.planId} data-testid="cal-card-row" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 8, padding: "6px 0", borderBottom: "1px solid " + T.hair, fontSize: 13.5 }}>
                 <DonorLink id={r.donorId} onOpen={() => go("donors", { selectDonorId: r.donorId, anchor: "plan-" + r.planId })} style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.donorName}</DonorLink>
                 <span style={{ color: T.ink2, fontVariantNumeric: "tabular-nums" }}>${Number(r.amount).toLocaleString("en-US", { minimumFractionDigits: r.amount % 1 ? 2 : 0, maximumFractionDigits: 2 })}</span>
               </div>))}
@@ -726,7 +726,6 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
     finally { saving.current = false; setBusy(false); }
   };
   const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontFamily: "inherit", boxSizing: "border-box" };
-  const ready = form.kind === "event" ? !!name.trim() : !!who;
   return (
     <Modal onClose={onClose} width={440} ariaLabel={title}>
       <div data-testid="cal-quick-form" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -752,7 +751,7 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
           : `It goes on Steward's calendar${who ? `, with ${who.name}` : ""}. No invitation is sent.`}</div>}
         {err && <div role="alert" data-testid="cal-quick-why" style={{ fontSize: 13 }}>{err}</div>}
         <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" data-testid="cal-quick-save" style={{ ...btn, opacity: ready ? 1 : 0.5 }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Add"}</button>
+          <button type="button" data-testid="cal-quick-save" style={btn} disabled={busy} onClick={save}>{busy ? "Saving…" : "Add"}</button>
           <button type="button" style={chip} onClick={onClose}>Cancel</button>
         </div>
       </div>

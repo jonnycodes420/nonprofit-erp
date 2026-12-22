@@ -6,10 +6,14 @@ import ImportVerify from "./ImportVerify";
 import TotalsCheck from "./TotalsCheck";   // ONBOARD-3
 import PrintNotes from "./PrintNotes";   // ONBOARD-3 Part B
 import { lazy, Suspense } from "react";
+import { useStaffLook } from "../theme/theme";   // APPEAR-1
 // ONBOARD-5: the ten-step setup is its own chunk, fetched only when she opens it.
 const SetupPage = lazy(() => import("./setup/SetupPage"));
 
+// The staff pages here wear her look; a start or close page and the printed notes never do.
+const Looks = ({ children }) => { useStaffLook(); return children; };
+
 export default function OnboardPages({ page }) {
-  if (page === "setup") return <Suspense fallback={null}><SetupPage /></Suspense>;
-  return page === "verify" ? <ImportVerify /> : page === "totals" ? <TotalsCheck /> : page === "notes" ? <PrintNotes /> : page === "close" ? <ClosePage /> : <StartPage />;
+  if (page === "setup") return <Suspense fallback={null}><Looks><SetupPage /></Looks></Suspense>;
+  return page === "verify" ? <Looks><ImportVerify /></Looks> : page === "totals" ? <Looks><TotalsCheck /></Looks> : page === "notes" ? <PrintNotes /> : page === "close" ? <ClosePage /> : <StartPage />;
 }

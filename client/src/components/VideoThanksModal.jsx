@@ -138,9 +138,9 @@ export default function VideoThanksModal({ donor, onClose, onSaved }) {
 
   const close = () => { clearInterval(timerRef.current); stopStream(); onClose?.(); };
   const left = MAX_SECONDS - elapsed;
-  const btn = (primary) => ({ border: primary ? "none" : "1px solid " + T.bg3, background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink,
+  const btn = (primary) => ({ border: primary ? "none" : "1px solid " + T.bg3, background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink,
     borderRadius: 9, padding: "11px 16px", fontSize: 14, fontWeight: 700, cursor: "pointer", minHeight: 44, fontFamily: "inherit" });
-  const videoBox = { width: "100%", maxHeight: "50vh", borderRadius: 10, background: T.ink, display: "block" };
+  const videoBox = { width: "100%", maxHeight: "50vh", borderRadius: 10, background: T.inkFill, display: "block" };
 
   return (
     <Modal onClose={close} width={520} padding={22} ariaLabel="Record a video thank-you" dialogStyle={{ border: "1px solid " + T.bg3 }}>
@@ -154,9 +154,9 @@ export default function VideoThanksModal({ donor, onClose, onSaved }) {
         </p>
 
         {phase === "saved" && saved ? (
-          <div role="status" style={{ background: T.green100, border: "1px solid " + T.bg3, borderRadius: 10, padding: 14, fontSize: 14, color: T.ink }}>
+          <div role="status" style={{ background: T.wash, border: "1px solid " + T.bg3, borderRadius: 10, padding: 14, fontSize: 14, color: T.ink }}>
             <div style={{ marginBottom: 8 }}>{saved.sentence}</div>
-            <a href={saved.video.previewUrl} target="_blank" rel="noreferrer" style={{ color: T.greenDk, fontWeight: 700 }}>Open the page the donor will see</a>
+            <a href={saved.video.previewUrl} target="_blank" rel="noreferrer" style={{ color: T.greenText, fontWeight: 700 }}>Open the page the donor will see</a>
             <div style={{ marginTop: 12 }}><button onClick={close} style={btn(true)}>Done</button></div>
           </div>
         ) : recording ? (
@@ -165,7 +165,7 @@ export default function VideoThanksModal({ donor, onClose, onSaved }) {
               ? <video key={playUrl} src={playUrl} controls playsInline style={videoBox} data-testid="video-thanks-preview" />
               : <video ref={liveRef} muted playsInline autoPlay style={{ ...videoBox, display: phase === "recording" ? "block" : "none" }} />}
             {phase === "recording" && (
-              <div aria-live="polite" style={{ marginTop: 8, fontSize: 14, fontWeight: 700, color: left <= 15 ? T.gold : T.ink }}>
+              <div aria-live="polite" style={{ marginTop: 8, fontSize: 14, fontWeight: 700, color: left <= 15 ? T.brassText : T.ink }}>
                 Recording · {clock(left)} left
               </div>
             )}
@@ -200,7 +200,7 @@ export default function VideoThanksModal({ donor, onClose, onSaved }) {
               <div key={v.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, color: T.ink, padding: "4px 0", flexWrap: "wrap" }}>
                 <span>{displayOrgDateShort(v.createdAt || "")}{v.createdByName ? `, ${v.createdByName}` : ""}</span>
                 <span style={{ color: T.ink3 }}>{v.firstViewedAt ? `Watched ${displayOrgDateShort(v.firstViewedAt)}` : "Not watched yet"}</span>
-                <a href={v.previewUrl} target="_blank" rel="noreferrer" style={{ color: T.greenDk, fontWeight: 600 }}>Open</a>
+                <a href={v.previewUrl} target="_blank" rel="noreferrer" style={{ color: T.greenText, fontWeight: 600 }}>Open</a>
               </div>
             ))}
           </div>

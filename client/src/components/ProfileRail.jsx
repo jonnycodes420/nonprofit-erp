@@ -31,7 +31,7 @@ export const RAIL = {
   line:   `var(--rail-line,${T.green650})`,
   text:   `var(--rail-text,${T.inkInverse})`,
   dim:    `var(--rail-dim,${T.sage400})`,
-  strong: `var(--rail-strong,${T.white})`,
+  strong: `var(--rail-strong,${T.onFill})`,
 };
 // One look for a rail label: sentence case, small caps, brass.
 export const RAIL_LABEL = { margin: 0, fontSize: 12.5, fontWeight: 700, fontVariantCaps: "small-caps", letterSpacing: "0.04em", color: T.gold500, lineHeight: 1.3 };
@@ -81,7 +81,7 @@ export function RhythmCard({ rhythm, deceased = false }) {
       </div>
       {rhythm.expectedNext && !deceased && <div style={{ ...ROW, marginTop: 6 }}>   {/* PEOPLE-1: no next gift is expected from someone who has died */}
         <span style={DIM}>{rhythm.through ? "Their own next gift" : "Next gift expected"}</span>{/* FLOWS-6: one verdict per person */}
-        <span data-testid="dp-rail-rhythm-next" style={{ color: rhythm.late ? T.gold500 : RAIL.text, fontWeight: rhythm.late ? 700 : 400 }}>
+        <span data-testid="dp-rail-rhythm-next" style={{ color: rhythm.late ? T.brassText : RAIL.text, fontWeight: rhythm.late ? 700 : 400 }}>
           {rhythm.dueNow ? "Due now" : displayDate(rhythm.expectedNext)}{rhythm.late ? " · Late" : ""}
         </span>
       </div>}
@@ -100,7 +100,7 @@ export function RecurringCard({ recurring }) {
         <Figure value={r.given.value} kind="money" label="Given through this plan" definition="Every gift this plan has charged, to the cent." source={r.source} variant="inline" figureKey="profile.rail.recurring" />
       </div>}
       {r.failed
-        ? <div data-testid="dp-rail-recurring-failed" style={{ fontSize: 12.5, color: T.gold500, fontWeight: 700, marginTop: 6 }}>The last charge failed.</div>
+        ? <div data-testid="dp-rail-recurring-failed" style={{ fontSize: 12.5, color: T.brassText, fontWeight: 700, marginTop: 6 }}>The last charge failed.</div>
         : r.paused ? <div style={{ fontSize: 12.5, ...DIM, marginTop: 6 }}>Paused.</div>
         : r.nextCharge ? <div style={{ ...ROW, marginTop: 6 }}><span style={DIM}>Next charge</span><span>{displayOrgDateShort(r.nextCharge, orgTodayCivil())}</span></div> : null}
     </RailSection>
@@ -133,7 +133,7 @@ function ThankYouRow({ t, donorId }) {
         source={{ key: "gifts", params: { donor: donorId, from: day, to: day } }} />}
       {draft && <Modal onClose={() => setDraft(null)} width={560} title="The thank-you draft">
         {draft.failed ? <div style={{ fontSize: 13, color: T.ink3 }}>The draft could not be loaded just now.</div>
-          : <>{draft.amountNote && <div data-testid="dp-rail-thankyou-amount-note" role="note" style={{ fontSize: 12.5, color: draft.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: draft.amountNoteKind === "changed" ? 700 : 400, marginBottom: 6 }}>{draft.amountNote}</div>}{/* MONEY-2 item 3 */}
+          : <>{draft.amountNote && <div data-testid="dp-rail-thankyou-amount-note" role="note" style={{ fontSize: 12.5, color: draft.amountNoteKind === "changed" ? T.brassText : T.ink3, fontWeight: draft.amountNoteKind === "changed" ? 700 : 400, marginBottom: 6 }}>{draft.amountNote}</div>}{/* MONEY-2 item 3 */}
             <div data-testid="dp-rail-thankyou-draft" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{draft.body}</div>
             <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(draft.body || ""); setCopied(true); } catch { setCopied(false); } }}
               style={{ marginTop: 12, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{copied ? "Copied" : "Copy the draft"}</button></>}
@@ -224,7 +224,7 @@ export function ContactExtras({ contact, donorId, isReadOnly, afterAddress = nul
       {afterAddress}
       {contact.preferred && <><dt style={DIM}>Prefers</dt><dd style={{ margin: 0 }}>{contact.preferred}</dd></>}
       {(contact.flags || []).length > 0 && <><dt style={DIM}>Careful</dt><dd style={{ margin: 0, display: "flex", flexDirection: "column", gap: 3 }} data-testid="dp-rail-flags">
-        {contact.flags.map(f => <span key={f.key} style={{ color: T.gold500, fontWeight: 700 }}>{f.label}</span>)}
+        {contact.flags.map(f => <span key={f.key} style={{ color: T.brassText, fontWeight: 700 }}>{f.label}</span>)}
       </dd></>}
     </>
   );
@@ -234,7 +234,7 @@ export function ContactExtras({ contact, donorId, isReadOnly, afterAddress = nul
 // staff turns it on, with a confirm) and every automatic message Steward held
 // because it was off, each with Send: that one message, after a confirm.
 const SMALL_BTN = { background: "none", border: "1px solid " + RAIL.line, borderRadius: 8, padding: "5px 10px", color: RAIL.text, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
-const GO_BTN = { ...SMALL_BTN, background: T.greenDk, border: "none", color: T.white };
+const GO_BTN = { ...SMALL_BTN, background: T.greenDk, border: "none", color: T.onFill };
 export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = false }) {
   const [st, setSt] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -271,7 +271,7 @@ export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = f
         {CHOICES.map(([m, label]) => (
           <button key={m} type="button" role="radio" aria-checked={st.mode === m} data-testid={`dp-auto-email-${m}`} disabled={busy}
             onClick={() => st.mode === m ? null : m === "always" ? setAsking(true) : setMode(m)}
-            style={{ ...SMALL_BTN, ...(st.mode === m ? { background: T.greenDk, color: T.white, borderColor: T.greenDk } : {}) }}>{label}</button>
+            style={{ ...SMALL_BTN, ...(st.mode === m ? { background: T.greenDk, color: T.onFill, borderColor: T.greenDk } : {}) }}>{label}</button>
         ))}
       </div>}
       {asking && <div data-testid="dp-auto-email-confirm" style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -292,7 +292,7 @@ export function AutoEmailCard({ donorId, email, isReadOnly, quietWhenDefault = f
         </div>
       ))}
       {sent.map(b => <div key={b.id} style={{ marginTop: 8, fontSize: 12, color: RAIL.dim }}>{b.what}: sent by {b.sentBy || "a person"}</div>)}
-      {msg && <div style={{ marginTop: 8, fontSize: 12, color: T.gold500 }}>{msg}</div>}
+      {msg && <div style={{ marginTop: 8, fontSize: 12, color: T.brassText }}>{msg}</div>}
     </RailSection>
   );
 }

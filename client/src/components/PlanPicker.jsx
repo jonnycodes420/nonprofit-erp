@@ -47,7 +47,7 @@ export default function PlanPicker({ open, onClose }) {
 
   const yearly = interval === "yearly";
   return (
-    <Modal onClose={onClose} width={920} zIndex={900} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal onClose={onClose} width={920} zIndex={900} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding="36px 32px 32px" dialogStyle={{ background:T.bg,borderRadius:20,border:"1px solid "+T.bg3 }}
       ariaLabel="Choose your band">
       <div style={{ position:"relative" }}>
@@ -96,7 +96,7 @@ export default function PlanPicker({ open, onClose }) {
                     background: tier.featured ? T.greenMid : "transparent",
                     border: tier.featured ? "none" : `1px solid ${T.bg3}`,
                     borderRadius: 10, padding: "12px 16px",
-                    color: tier.featured ? T.white : T.ink2,
+                    color: tier.featured ? T.onFill : T.ink2,
                     fontSize: 13, fontWeight: 700,
                     cursor: loading === planId ? "not-allowed" : "pointer",
                     opacity: loading === planId ? 0.7 : 1,

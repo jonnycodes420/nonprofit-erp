@@ -21,8 +21,8 @@ import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 // The same styles as Groups.jsx's.
 const ACTION = T.greenDk;
-const field = { border: "1px solid " + T.bg2, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
-const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
+const field = { border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: T.bgCard, color: T.ink, fontFamily: "inherit" };
+const quiet = { background: "transparent", color: T.ink, border: "1px solid " + T.hair, borderRadius: 8, padding: "7px 12px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
 
 export function LightningMark({ size = 14 }) {
   return (
@@ -63,7 +63,7 @@ export function ProfileGroups({ donorId, isReadOnly, children }) {
   const out = gid => apiFetch(`/groups/${gid}/members/remove`, { method: "POST", body: JSON.stringify({ donorIds: [donorId] }) }).then(load).catch(() => {});
   if (asParts) {
     const chips = d.groups.map(g => (
-      <span key={"g:" + g.id} data-testid="profile-group-chip" title={`Group: ${g.name}`} style={{ border: "1px solid " + T.bg2, borderRadius: 999, padding: "2px 9px", background: T.bgCard, display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: T.ink2, whiteSpace: "nowrap" }}>
+      <span key={"g:" + g.id} data-testid="profile-group-chip" title={`Group: ${g.name}`} style={{ border: "1px solid " + T.hair, borderRadius: 999, padding: "2px 9px", background: T.bgCard, display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: T.ink2, whiteSpace: "nowrap" }}>
         {g.name}{g.kind === "dynamic" ? <LightningMark size={12} /> : (!isReadOnly && (
           <button type="button" aria-label={`Take out of ${g.name}`} onClick={() => out(g.id)}
             style={{ background: "none", border: "none", padding: "0 0 0 2px", cursor: "pointer", color: T.ink3, font: "inherit" }}>×</button>
@@ -85,7 +85,7 @@ export function ProfileGroups({ donorId, isReadOnly, children }) {
     <div data-testid="profile-groups" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, color: T.ink2, marginTop: 6 }}>
       <span style={{ color: T.ink3 }}>Groups:</span>
       {d.groups.map(g => (
-        <span key={g.id} style={{ border: "1px solid " + T.bg2, borderRadius: 999, padding: "2px 9px", background: T.bgCard, display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <span key={g.id} style={{ border: "1px solid " + T.hair, borderRadius: 999, padding: "2px 9px", background: T.bgCard, display: "inline-flex", alignItems: "center", gap: 4 }}>
           {g.name}{g.kind === "dynamic" ? <LightningMark size={12} /> : (!isReadOnly && (
             <button type="button" aria-label={`Take out of ${g.name}`} onClick={() => out(g.id)}
               style={{ background: "none", border: "none", padding: "0 0 0 2px", cursor: "pointer", color: T.ink3, font: "inherit" }}>×</button>
@@ -174,7 +174,7 @@ export function SaveAsGroup({ name, rules, donorIds = null, label = "Save as a g
   };
   if (saved) return (
     <span data-testid={testid + "-done"} style={{ fontSize: 12.5, color: (style && style.color) || T.ink2 }}>
-      Saved as a group. <RecordLink to={tabHref("groups", { groupId: saved.id })} style={{ color: (style && style.color) || ACTION, fontWeight: 600, textDecoration: "underline" }}>Open {saved.name}</RecordLink>
+      Saved as a group. <RecordLink to={tabHref("groups", { groupId: saved.id })} style={{ color: (style && style.color) || T.greenText, fontWeight: 600, textDecoration: "underline" }}>Open {saved.name}</RecordLink>
     </span>
   );
   return (

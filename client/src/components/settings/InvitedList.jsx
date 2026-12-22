@@ -15,7 +15,7 @@ import { displayDate } from "../../../../shared/displayDate";
 import { civilDayOf } from "../../lib/orgToday";   // the org's day, never the UTC one
 import { roleWord } from "../../../../shared/viewOnly.js";   // ACCESS-1
 
-const link = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontSize: 12, fontFamily: "inherit" };
+const link = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontSize: 12, fontFamily: "inherit" };
 
 export function InvitedList({ isAdmin, version = 0 }) {
   const [invites, setInvites] = useState(null);
@@ -63,7 +63,7 @@ export function InvitedList({ isAdmin, version = 0 }) {
             </div>
             {/* COMMS-1: the email itself: not sent, or it bounced. */}
             {i.bounced
-              ? <div data-testid="team-invite-bounced" style={{ fontSize: 11, color: T.gold700, fontWeight: 700, marginTop: 1 }}>The invite email to {i.email} bounced. Check the address, or copy the link and send it another way.</div>
+              ? <div data-testid="team-invite-bounced" style={{ fontSize: 11, color: T.brassText, fontWeight: 700, marginTop: 1 }}>The invite email to {i.email} bounced. Check the address, or copy the link and send it another way.</div>
               : !i.lastSentAt && <div data-testid="team-invite-unsent" style={{ fontSize: 11, color: T.ink3, marginTop: 1 }}>The email hasn't gone yet. Resend it, or copy the link.</div>}
           </div>
           <Pill label={roleWord(i.role)} color={T.ink3} />

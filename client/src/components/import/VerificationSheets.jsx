@@ -9,8 +9,8 @@ import { displayOrgDate } from "../../lib/orgDay";
 import { T, SectionLabel } from "../shared";
 
 export const signedPdf = (id, s) => downloadFile(`/migrations/${id}/signatures/${s.id}/pdf`, "verification-sheet.pdf", { named: true });
-const btn = { background: T.green600, color: T.white, border: 0, borderRadius: 10, padding: "9px 15px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
-const link = { background: "none", border: 0, padding: 0, color: T.green600, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, color: T.onFill, border: 0, borderRadius: 10, padding: "9px 15px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const link = { background: "none", border: 0, padding: 0, color: T.greenText, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 
 export function VerificationSheets({ isReadOnly, start = false }) {
   const [err, setErr] = useState("");
@@ -39,7 +39,7 @@ export function VerificationSheets({ isReadOnly, start = false }) {
         <div key={m.id} data-testid="migration-row" style={{ borderTop: "1px solid " + T.bg3, padding: "14px 0 0", marginTop: 14 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
             <a href={`/migrations/${m.id}`} data-testid="migration-open" style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>{m.name}</a>
-            <span data-testid="migration-state" style={{ fontSize: 12.5, fontWeight: 700, color: T.ink, borderLeft: `3px solid ${m.state === "signed" || m.state === "ties" ? T.green600 : T.gold500}`, paddingLeft: 7 }}>{m.stateWords}</span>
+            <span data-testid="migration-state" style={{ fontSize: 12.5, fontWeight: 700, color: T.ink, borderLeft: `3px solid ${m.state === "signed" || m.state === "ties" ? T.greenDk : T.gold500}`, paddingLeft: 7 }}>{m.stateWords}</span>
           </div>
           <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, lineHeight: 1.5 }}>{m.headline}</div>
           {m.signatures.map(s => <div key={s.id} style={{ fontSize: 13, color: T.ink, marginTop: 6 }}>Signed by {s.name}, {s.title}, on {s.on}. <button type="button" data-testid="migration-pdf" style={link} onClick={() => signedPdf(m.id, s)}>Download the PDF</button></div>)}

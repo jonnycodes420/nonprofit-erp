@@ -44,7 +44,7 @@ export default function PersonField({ label, value, onChange, onTyped, nameOnlyO
       <input value={text} onChange={e => { setText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 200)}
         placeholder={`${label}: search people on file`} aria-label={label} data-testid={testid} style={box} autoComplete="off" role="combobox" aria-expanded={open && !!typed} />
       {open && typed && (
-        <div role="listbox" data-testid={testid + "-matches"} style={{ position: "absolute", zIndex: 30, left: 0, right: 0, top: "100%", marginTop: 2, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, boxShadow: "0 6px 18px rgba(15,26,18,.12)", maxHeight: 240, overflowY: "auto" }}>
+        <div role="listbox" data-testid={testid + "-matches"} style={{ position: "absolute", zIndex: 30, left: 0, right: 0, top: "100%", marginTop: 2, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),.12)", maxHeight: 240, overflowY: "auto" }}>
           {rows.slice(0, SHOWN).map(d => (
             <button key={d.id} type="button" role="option" aria-selected="false" data-testid={testid + "-opt"} onMouseDown={e => e.preventDefault()} onClick={() => pick({ id: d.id, name: d.name })}
               style={{ display: "flex", justifyContent: "space-between", gap: 10, width: "100%", textAlign: "left", background: "none", border: "none", padding: "8px 10px", fontSize: fs, color: T.ink, cursor: "pointer", fontFamily: "inherit" }}>
@@ -54,7 +54,7 @@ export default function PersonField({ label, value, onChange, onTyped, nameOnlyO
           {none && <div data-testid={testid + "-none"} style={{ padding: "8px 10px", fontSize: fs, color: T.ink2 }}>Nobody called '{typed}' is on file.{nameOnlyOk ? "" : " Add them first, then pick them here."}</div>}
           {nameOnlyOk && !pending && (
             <button type="button" data-testid={testid + "-name-only"} onMouseDown={e => e.preventDefault()} onClick={() => pick({ id: null, name: typed, nameOnly: true })}
-              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg3, padding: "8px 10px", fontSize: fs, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: "1px solid " + T.bg3, padding: "8px 10px", fontSize: fs, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
               Use the name '{typed}' (not on file)
             </button>)}
         </div>)}

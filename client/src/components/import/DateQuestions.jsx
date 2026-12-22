@@ -33,7 +33,7 @@ export function MixedDatesQuestion({ dateConvEvidence, dateConventionChoice, set
   return (
             <>
               {dateConvEvidence?.convention === "mixed" && (
-                <div style={{background:T.gold100,border:`1px solid ${T.gold500}55`,borderRadius:8,padding:"10px 12px",marginTop:8,fontSize:12,color:T.ink,lineHeight:1.6}}>
+                <div style={{background:T.gold100,border:`1px solid ${T.gold500}`,borderRadius:8,padding:"10px 12px",marginTop:8,fontSize:12,color:T.ink,lineHeight:1.6}}>
                   <div style={{fontWeight:700,marginBottom:4}}>This date column mixes conventions, we won't guess.</div>
                   <div style={{color:T.ink2}}>
                     {dateConvEvidence.dayFirstEvidence.toLocaleString()} dates only work day-first (e.g. {dateConvEvidence.dayFirstExamples.join(", ")}) and {dateConvEvidence.monthFirstEvidence.toLocaleString()} only work month-first (e.g. {dateConvEvidence.monthFirstExamples.join(", ")}). Choose which to apply; impossible dates under your choice will be refused with their line numbers.

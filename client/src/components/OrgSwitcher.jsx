@@ -41,7 +41,7 @@ export default function OrgSwitcher({ orgs, currentId, onClose }) {
           <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.name}</span>
           <span style={{ display: "block", fontSize: 12, color: T.ink3 }}>{o.id === currentId ? "You're here" : "Your role: " + roleWord(o.role)}{o.needsReason ? " · a customer's organization" : ""}</span>
         </span>
-        {o.id !== currentId && <span style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 700, flexShrink: 0 }}>Switch</span>}
+        {o.id !== currentId && <span style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700, flexShrink: 0 }}>Switch</span>}
       </button>)}
       {pick && <div>
         <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5, marginBottom: 10 }}>
@@ -53,12 +53,12 @@ export default function OrgSwitcher({ orgs, currentId, onClose }) {
         <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
           <button onClick={() => setPick(null)} disabled={busy} style={{ flex: 1, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 10, padding: 10, color: T.ink2, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Back</button>
           <button onClick={() => go(pick, reason.trim())} disabled={busy || reason.trim().length < 8} data-testid="switch-org-go"
-            style={{ flex: 2, background: T.green, border: "none", borderRadius: 10, padding: 10, color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: busy || reason.trim().length < 8 ? 0.6 : 1 }}>
+            style={{ flex: 2, background: T.green, border: "none", borderRadius: 10, padding: 10, color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: busy || reason.trim().length < 8 ? 0.6 : 1 }}>
             {busy ? "Opening…" : "Open " + pick.name}
           </button>
         </div>
       </div>}
-      {err && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: T.ink, background: T.cream || T.bg, border: "1px solid " + T.gold, borderRadius: 8, padding: "8px 12px" }}>{err}</div>}
+      {err && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: T.ink, background: T.bg || T.bg, border: "1px solid " + T.gold, borderRadius: 8, padding: "8px 12px" }}>{err}</div>}
     </div>
   </Modal>;
 }

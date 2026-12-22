@@ -58,7 +58,7 @@ const isoDate = s => {
 const label = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const input = { width: "100%", boxSizing: "border-box", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, color: T.ink, fontFamily: "inherit" };
 const attention = { border: "2px solid " + T.gold, background: T.gold50 };
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.green, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
 
 function Field({ title, children, wide }) {
   return (
@@ -78,8 +78,8 @@ function DocumentPane({ card }) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <iframe title={card.fileName || "Document"} src={card.fileUrl} className="capture-doc-frame"
-          style={{ width: "100%", border: "1px solid " + T.bg2, borderRadius: 10, background: T.white }} />
-        <a href={card.fileUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: T.green, fontWeight: 700 }}>
+          style={{ width: "100%", border: "1px solid " + T.hair, borderRadius: 10, background: T.onFill }} />
+        <a href={card.fileUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700 }}>
           Open {card.fileName || "the document"}{card.page ? `, page ${card.page}` : ""}
         </a>
       </div>
@@ -88,7 +88,7 @@ function DocumentPane({ card }) {
   return (
     <a href={card.fileUrl} target="_blank" rel="noreferrer" title="Open the full image" style={{ display: "block" }}>
       <img src={card.fileUrl} alt={`The ${KIND_LABEL[card.kind] || "document"} as it arrived`} className="capture-doc-img"
-        style={{ width: "100%", objectFit: "contain", borderRadius: 10, border: "1px solid " + T.bg2, background: T.bg, display: "block" }} />
+        style={{ width: "100%", objectFit: "contain", borderRadius: 10, border: "1px solid " + T.hair, background: T.bg, display: "block" }} />
     </a>
   );
 }
@@ -254,7 +254,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
   if (done) {
     return (
       <div data-testid="capture-card" data-card-id={card.id} data-card-state="confirmed"
-        style={{ background: T.white, border: "1px solid " + T.bg2, borderLeft: "4px solid " + T.green, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+        style={{ background: T.white, border: "1px solid " + T.hair, borderLeft: "4px solid " + T.mark, borderRadius: 14, padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
         <div data-testid="capture-result" style={{ fontSize: 14.5, color: T.ink, lineHeight: 1.5 }}>{done.sentence || "Logged."}</div>
         {done.thankYouDraft && done.thankYouDraft.body && (
           <div data-testid="capture-draft" style={{ background: T.bg, borderRadius: 10, padding: "12px 14px", fontSize: 13.5, color: T.ink, lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
@@ -271,7 +271,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
 
   return (
     <div data-testid="capture-card" data-card-id={card.id} data-card-kind={card.kind} className="capture-card"
-      style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 14, padding: 16 }}>
+      style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 14, padding: 16 }}>
       <div className="capture-card-grid">
         <div className="capture-card-doc"><DocumentPane card={card} /></div>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
@@ -396,7 +396,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
           ) : (
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <button type="button" data-testid="capture-confirm" disabled={!canConfirm} onClick={confirm}
-                style={{ background: T.green, color: T.white, border: "none", borderRadius: 10, padding: "11px 18px", fontSize: 14, fontWeight: 700,
+                style={{ background: T.green, color: T.onFill, border: "none", borderRadius: 10, padding: "11px 18px", fontSize: 14, fontWeight: 700,
                          cursor: canConfirm ? "pointer" : "not-allowed", opacity: canConfirm ? 1 : 0.5, fontFamily: "inherit" }}>
                 {busy ? "Logging…" : btnLabel}
               </button>

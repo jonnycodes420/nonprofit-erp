@@ -18,7 +18,7 @@ import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const money = n => `$${Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const btn = (primary, disabled) => ({
-  background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+  background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 8, padding: "7px 14px", fontSize: 13, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1, fontFamily: "inherit",
 });
 const fieldStyle = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
@@ -98,11 +98,11 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
             A gift counts here once an hour has passed or the payment page closed, and leaves for good the moment a gift from that person comes in, even if the gift is voided later. {data.connectedNote}
           </div>
         </div>
-        {flash && <div role="status" style={{ fontSize: 13, color: T.ink, background: T.green100, border: "1px solid " + T.green200, borderRadius: 8, padding: "8px 12px" }}>{flash}</div>}
+        {flash && <div role="status" style={{ fontSize: 13, color: T.ink, background: T.wash, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 12px" }}>{flash}</div>}
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "6px 18px" }}>
           {open.length === 0 && <div style={{ fontSize: 13, color: T.ink3, padding: "12px 0" }}>No gift is waiting to be finished. Every gift started in the last {m.days} days either came in or was set aside.</div>}
           {open.map(r => (
-            <div key={r.id} id={"unfinished-" + r.id} data-testid="unfinished-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.bg2, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
+            <div key={r.id} id={"unfinished-" + r.id} data-testid="unfinished-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.hair, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
               <div style={{ flex: "1 1 260px", minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>
                   {r.donorId ? <button type="button" onClick={() => openPerson(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, textDecoration: "underline", cursor: "pointer" }}>{r.name || r.email}</button> : (r.name || r.email)}
@@ -121,9 +121,9 @@ export function StartedNotFinished({ isReadOnly = false, isAdmin = false, onNavi
         {done.length > 0 && <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 18px" }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>Finished later</div>
           {done.map(r => (
-            <div key={r.id} id={"unfinished-" + r.id} style={{ fontSize: 13, color: T.ink3, padding: "6px 0", borderTop: "1px solid " + T.bg2, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
+            <div key={r.id} id={"unfinished-" + r.id} style={{ fontSize: 13, color: T.ink3, padding: "6px 0", borderTop: "1px solid " + T.hair, ...(r.id === named ? { outline: "3px solid " + T.gold, outlineOffset: 2 } : {}) }}>
               {r.donorId ? <button type="button" onClick={() => openPerson(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{r.name || r.email}</button> : <b style={{ color: T.ink }}>{r.name || r.email}</b>}
-              {" "}started on {r.form} and gave{r.giftId && r.donorId ? <> (<a href={`/donors/${r.donorId}#gift-${r.giftId}`} onClick={e => { e.preventDefault(); onNavigate && onNavigate("donors", { selectDonorId: r.donorId }); }} style={{ color: T.greenDk }}>the gift</a>)</> : null}.
+              {" "}started on {r.form} and gave{r.giftId && r.donorId ? <> (<a href={`/donors/${r.donorId}#gift-${r.giftId}`} onClick={e => { e.preventDefault(); onNavigate && onNavigate("donors", { selectDonorId: r.donorId }); }} style={{ color: T.greenText }}>the gift</a>)</> : null}.
             </div>
           ))}
         </div>}

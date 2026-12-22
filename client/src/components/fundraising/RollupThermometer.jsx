@@ -15,10 +15,10 @@ export function RollupThermometer({ rollup }) {
           <span style={{ fontFamily: "var(--font-serif)", fontSize: 30, color: T.ink, lineHeight: 1 }}>{fmtTotal(rollup.totalRaised >= 1000 && rollup.totalRaisedWhole != null ? rollup.totalRaisedWhole : rollup.totalRaised)}</span>
           <span style={{ fontSize: 14, color: T.ink3 }}>of {fmtTotal(rollup.totalGoal)}{rollup.over > 0 ? ` · ${fmtTotal(rollup.over)} over` : ""}</span>
         </div>
-        {shown != null && <span style={{ fontSize: 16, fontWeight: 800, color: T.gold700 }}>{shown}%</span>}
+        {shown != null && <span style={{ fontSize: 16, fontWeight: 800, color: T.brassText }}>{shown}%</span>}
       </div>
       <div style={{ height: 14, background: T.bg2, borderRadius: 99, overflow: "hidden" }}>
-        <div style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.6s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.gold600 }} />
+        <div style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%`, height: "100%", borderRadius: 99, transition: "width 0.6s cubic-bezier(.22,1,.36,1)", background: met ? T.gold500 : T.brassDeep }} />
       </div>
     </div>
   );

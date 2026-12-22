@@ -15,7 +15,7 @@ import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, padding: "16px 18px" };
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 10px", fontSize: 13.5, fontFamily: "inherit", background: T.white, color: T.ink };
-const btn = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btn = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" };
 
 const blankQuestion = () => ({ type: "one", label: "", required: false, options: ["", ""] });
@@ -49,7 +49,7 @@ export function SurveysPanel({ isReadOnly, orgName, onOpenDrafts, openId = null 
       <p style={{ margin: 0, fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>
         Ask your donors and volunteers what they think. Share a survey by link, QR code or on your own website. "Send this survey" puts a draft for each person in Drafts to review; nothing goes out until you send it. A named answer lands on that person's record.
       </p>
-      {msg && <div style={{ ...card, borderLeft: "3px solid " + T.greenDk, fontSize: 13, color: T.ink }}>{msg}{onOpenDrafts && / draft/.test(msg) && <> <button style={{ ...quiet, marginLeft: 8 }} onClick={onOpenDrafts}>Open drafts to review</button></>}</div>}
+      {msg && <div style={{ ...card, borderLeft: "3px solid " + T.mark, fontSize: 13, color: T.ink }}>{msg}{onOpenDrafts && / draft/.test(msg) && <> <button style={{ ...quiet, marginLeft: 8 }} onClick={onOpenDrafts}>Open drafts to review</button></>}</div>}
       {!d.surveys.length && <div style={{ ...card, fontSize: 13.5, color: T.ink3 }}>No surveys yet. "Why do you give?" is a good first one.</div>}
       {d.surveys.map(s => (
         <div key={s.id} data-survey={s.id} style={{ ...card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
@@ -161,7 +161,7 @@ function SurveyBuilder({ initial, orgName, onClose, onSaved }) {
         ))}
         <button style={quiet} onClick={() => setS(x => ({ ...x, sections: [...x.sections, { title: "", questions: [blankQuestion()] }] }))}>Add a section</button>
         <textarea aria-label="Thank-you message" placeholder="Thank-you message (optional)" value={s.thankYou} onChange={e => setS({ ...s, thankYou: e.target.value })} style={{ ...field, minHeight: 50 }} />
-        {err && <div style={{ fontSize: 13, color: T.gold700 }}>{err}</div>}
+        {err && <div style={{ fontSize: 13, color: T.brassText }}>{err}</div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button style={quiet} onClick={onClose}>Cancel</button>
           <button style={btn} data-testid="survey-save" disabled={busy} onClick={save}>{busy ? "Saving" : "Save survey"}</button>

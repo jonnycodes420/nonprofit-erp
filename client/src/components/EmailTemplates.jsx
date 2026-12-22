@@ -29,11 +29,11 @@ const MEDIA_MODULES = import.meta.glob(["./MediaLibrary.jsx", "./BrandPanel.jsx"
 const LazyMediaLibrary = MEDIA_MODULES["./MediaLibrary.jsx"] ? lazy(() => retryImport(MEDIA_MODULES["./MediaLibrary.jsx"])) : null;
 const LazyBrandPanel = MEDIA_MODULES["./BrandPanel.jsx"] ? lazy(() => retryImport(MEDIA_MODULES["./BrandPanel.jsx"])) : null;
 
-const card = { background: T.white, border: `1px solid ${T.bg2}`, borderRadius: 12, padding: "16px 18px" };
+const card = { background: T.white, border: `1px solid ${T.hair}`, borderRadius: 12, padding: "16px 18px" };
 const btn = {
-  primary: { background: T.green, color: T.white, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" },
+  primary: { background: T.green, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" },
   quiet: { background: "transparent", color: T.ink, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" },
-  small: { background: "transparent", color: T.ink, border: `1px solid ${T.bg2}`, borderRadius: 6, padding: "3px 8px", fontSize: 12, cursor: "pointer" },
+  small: { background: "transparent", color: T.ink, border: `1px solid ${T.hair}`, borderRadius: 6, padding: "3px 8px", fontSize: 12, cursor: "pointer" },
 };
 const problemBox = { background: T.bg, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "10px 12px", fontSize: 13, color: T.ink };
 const say = (e, fallback) => (e && e.sentence) || errorMessage(e, fallback);
@@ -89,7 +89,7 @@ export function templateSection(store, key, words) {
 const tplCard = { ...card, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 };
 const openArea = { background: "none", border: "none", padding: 0, margin: 0, textAlign: "left", fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 4, color: T.ink, width: "100%" };
 const mediumStyle = { fontSize: 11, fontWeight: 700, color: T.ink3 };
-const reviewedStyle = on => ({ fontSize: 12, fontWeight: 700, color: on ? T.greenDk : T.gold700 });
+const reviewedStyle = on => ({ fontSize: 12, fontWeight: 700, color: on ? T.greenText : T.brassText });
 
 // ── THE LIBRARY ─────────────────────────────────────────────────────────────
 // Props from Communications: the campaign starters it already loaded (and the
@@ -314,7 +314,7 @@ export default function EmailTemplates({ isReadOnly, donors = [], campaignStarte
             <div style={{ marginTop: 12 }}>
               <button style={btn.small} onClick={() => setShowArchived(v => !v)}>{showArchived ? "Hide" : "Show"} archived ({archived.length})</button>
               {showArchived && archived.map(t => (
-                <div key={t.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${T.bg2}`, fontSize: 13 }}>
+                <div key={t.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${T.hair}`, fontSize: 13 }}>
                   <span>{t.name}</span>
                   <button style={btn.small} disabled={isReadOnly} onClick={() => restore(t)}>Restore</button>
                 </div>

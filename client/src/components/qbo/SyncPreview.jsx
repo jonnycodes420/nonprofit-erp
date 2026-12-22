@@ -11,7 +11,7 @@ import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate.js";
 import { countLabel } from "../../../../shared/countWords.js";
 
-const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.green : T.ink),
+const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.ink),
   borderRadius: 8, padding: "9px 16px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const td = { padding: "7px 8px 7px 0", borderTop: "1px solid " + T.bg3, verticalAlign: "top", overflowWrap: "anywhere" };
 const num = { ...td, textAlign: "right", whiteSpace: "nowrap", paddingRight: 0, fontVariantNumeric: "tabular-nums" };
@@ -50,7 +50,7 @@ export default function SyncPreview({ ask, onClose, onDone }) {
   return (
     <Modal onClose={onClose} title="What will go to QuickBooks" width={760} padding="22px 24px">
       <div data-testid="qbo-send-preview">
-        {err && <div role="alert" data-testid="qbo-send-err" style={{ fontSize: 13, color: T.gold700, lineHeight: 1.5, marginBottom: 10 }}>{err}</div>}
+        {err && <div role="alert" data-testid="qbo-send-err" style={{ fontSize: 13, color: T.brassText, lineHeight: 1.5, marginBottom: 10 }}>{err}</div>}
         {!p && !err && <div style={{ fontSize: 13, color: T.ink3 }}>Listing every row…</div>}
         {p && <>
           <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{p.sentence}{p.rows.length > 0 && p.landsIn ? ` The money ${p.totalCents < 0 ? "comes out of" : "lands in"} ${p.landsIn}.` : ""}{p.payoutsNote ? ` ${p.payoutsNote}` : ""}</div>
@@ -69,7 +69,7 @@ export default function SyncPreview({ ask, onClose, onDone }) {
             <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>{countLabel(p.held.length, ...(p.held.some(x => /^(refund|sale):/.test(x.giftId)) ? ["entry", "entries"] : ["gift"]))} {p.held.length === 1 ? "stays" : "stay"} in Pending</div>
             <div style={{ maxHeight: 160, overflow: "auto" }}>{p.held.map(h => (
               <div key={h.giftId} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, padding: "5px 0", borderTop: "1px solid " + T.bg3 }}>
-                {h.name}, {h.words}: <span style={{ color: T.gold700 }}>{h.sentence}</span></div>))}</div>
+                {h.name}, {h.words}: <span style={{ color: T.brassText }}>{h.sentence}</span></div>))}</div>
           </div>}
         </>}
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 18, flexWrap: "wrap" }}>

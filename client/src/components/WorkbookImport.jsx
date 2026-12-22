@@ -29,7 +29,7 @@ import { countLabel } from "../../../shared/countWords.js";
 import ImportUndo from "./ImportUndo";
 
 const ROLE_LABEL = { donors: "Donors", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring", chrome: "Not data", decoy: "Superseded copy", empty: "Empty", unknown: "Unknown" };
-const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.green600 : r === "pledges" || r === "recurring" ? T.gold600 : T.ink3;
+const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.greenText : r === "pledges" || r === "recurring" ? T.brassText : T.ink3;
 const fmtN = n => Number(n || 0).toLocaleString();
 // Part 2.5 — a review list shows the NORMALISED id; the raw cell rides the tooltip.
 const normalisedId = v => { const s = String(v ?? "").trim().replace(/\.0+$/, "").replace(/^0+(?=[0-9])/, ""); return s || String(v ?? ""); };
@@ -408,7 +408,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   const btn = (label, onClick, opts = {}) => (
     <button type="button" onClick={onClick} disabled={opts.disabled}
       data-testid={opts.testid} data-commit={opts.commit ? "" : undefined}
-      style={{ background: opts.secondary ? "transparent" : T.green600, color: opts.secondary ? T.ink3 : T.white,
+      style={{ background: opts.secondary ? "transparent" : T.greenDk, color: opts.secondary ? T.ink3 : T.onFill,
                border: opts.secondary ? `1px solid ${T.bg3}` : "none", borderRadius: 10, padding: "11px 18px",
                fontSize: 13.5, fontWeight: 700, cursor: opts.disabled ? "default" : "pointer", opacity: opts.disabled ? 0.5 : 1 }}>
       {label}
@@ -427,7 +427,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         </div>
         {legend.length > 0 && (
           <div style={{ background: T.gold100, border: `1px solid ${T.gold300}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: T.gold600, marginBottom: 4 }}>The file's own legend</div>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: T.brassText, marginBottom: 4 }}>The file's own legend</div>
             {legend.map((l, i) => <div key={i} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5 }}>“{l.text}” <span style={{ color: T.ink3 }}>from {l.sheet}</span></div>)}
           </div>
         )}
@@ -451,7 +451,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                 </div>
               )}
               {s.role === "decoy" && (
-                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8, fontSize: 12, color: T.terracotta, cursor: "pointer" }}>
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 8, fontSize: 12, color: T.terraText, cursor: "pointer" }}>
                   <input type="checkbox" checked={includeDecoy} onChange={e => setIncludeDecoy(e.target.checked)} style={{ marginTop: 2 }} />
                   <span>Import it anyway, this would add <strong>{fmt$(s.decoyDollars)}</strong> of gifts that look already-imported; anything duplicating a real sheet (same donor, date, amount) will be excluded and shown.</span>
                 </label>
@@ -493,8 +493,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                     {(sig.options || []).map(o => (
                       <label key={o.value} data-testid={`wb-opt-${sig.id}-${o.value}`}
                         style={{ fontSize: 12.5, color: T.ink, display: "flex", gap: 6, alignItems: "center", cursor: "pointer",
-                                 border: `1px solid ${chosen === o.value ? T.green600 : T.bg3}`, borderRadius: 8, padding: "6px 10px",
-                                 background: chosen === o.value ? T.green100 : "transparent" }}>
+                                 border: `1px solid ${chosen === o.value ? T.greenLine : T.bg3}`, borderRadius: 8, padding: "6px 10px",
+                                 background: chosen === o.value ? T.wash : "transparent" }}>
                         <input type="radio" name={sig.id} checked={chosen === o.value}
                           onChange={() => setSignalAnswers(p => ({ ...p, [sig.id]: o.value }))} />
                         {o.label}
@@ -542,7 +542,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>
                         {col.header}
-                        {col.hidden && <span style={{ fontSize: 10.5, fontWeight: 700, color: T.terracotta, marginLeft: 8 }}>hidden column, not auto-mapped</span>}
+                        {col.hidden && <span style={{ fontSize: 10.5, fontWeight: 700, color: T.terraText, marginLeft: 8 }}>hidden column, not auto-mapped</span>}
                         <span style={{ fontSize: 11.5, fontWeight: 400, color: T.ink3, marginLeft: 8 }}>e.g. “{String(col.sample ?? "").slice(0, 28)}”</span>
                       </div>
                       {/* FIX (2026-09-09) — the ONE column-target dropdown. This
@@ -588,7 +588,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
           {btn("← Back", () => setStep(answerable.length ? "signals" : "sheets"), { secondary: true, disabled: building })}
           {building && <span style={{ fontSize: 12.5, color: T.ink3 }}><Spin /> {progressText}</span>}
         </div>
-        {err && <div style={{ color: T.terracotta, fontSize: 12.5, marginTop: 8 }}>{err}</div>}
+        {err && <div style={{ color: T.terraText, fontSize: 12.5, marginTop: 8 }}>{err}</div>}
       </div>
     );
   }
@@ -627,10 +627,10 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div style={{ background: T.bg, borderRadius: 10, padding: "12px 14px", marginBottom: 12 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, lineHeight: 1.7 }}>
             {giftAlone
-              ? <><span style={{ color: T.green600 }}>{fmtN((s.giftAloneItems || []).length)}</span> gifts → your existing records</>
-              : <><span style={{ color: T.green600 }}>{fmtN(s.totals.donors)}</span> donors</>}
+              ? <><span style={{ color: T.greenText }}>{fmtN((s.giftAloneItems || []).length)}</span> gifts → your existing records</>
+              : <><span style={{ color: T.greenText }}>{fmtN(s.totals.donors)}</span> donors</>}
             {s.totals.folded > 0 && <> (after <span title="review list below">{fmtN(s.totals.folded)} duplicate rows fold</span>)</>}
-            {" · "}<span style={{ color: T.green600 }}>{fmtN(s.totals.gifts)}</span> gifts, {fmt$(s.totals.cash)}
+            {" · "}<span style={{ color: T.greenText }}>{fmtN(s.totals.gifts)}</span> gifts, {fmt$(s.totals.cash)}
             {s.pledges.pledges.length > 0 && <> · {fmtN(s.pledges.pledges.length)} pledges as commitments ({fmt$(s.pledges.totalPledged)}, $0 in cash)</>}
             {s.recurring.claims.length > 0 && <> · {fmtN(s.recurring.recovery.length)} failed sustainers to the recovery list · {fmtN(s.recurring.stale.length)} stale “Active” flags</>}
           </div>
@@ -736,13 +736,13 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                 <div key={tr.sheet} style={{ padding: "4px 0", lineHeight: 1.55 }}>
                   <strong>{tr.sheet}</strong>: the file says {fmt$(tr.stated)}; imported {fmt$(tr.imported)}; refused {fmt$(tr.refusedAbs)} ({fmtN(tr.refusedCount)} rows); routed {fmt$(tr.routedAbs)} ({fmtN(tr.routedCount)} rows)
                   {Math.abs(unexplained) >= 0.01
-                    ? <span style={{ color: T.terracotta }}>; unexplained {fmt$(unexplained)}</span>
+                    ? <span style={{ color: T.terraText }}>; unexplained {fmt$(unexplained)}</span>
                     : <span style={{ color: T.ink3 }}>; nothing unexplained</span>}.
                 </div>
               );
             })}
             {s.totalRows.some(tr => Math.abs(Math.round((tr.stated - (tr.imported + tr.refusedAbs + tr.routedAbs)) * 100) / 100) >= 0.01) && (
-              <div style={{ fontSize: 11.5, color: T.terracotta, marginTop: 6 }}>
+              <div style={{ fontSize: 11.5, color: T.terraText, marginTop: 6 }}>
                 Import confidence: reconciled within {fmt$(Math.max(...s.totalRows.map(tr => Math.abs(Math.round((tr.stated - (tr.imported + tr.refusedAbs + tr.routedAbs)) * 100) / 100))))}.
               </div>
             )}
@@ -767,7 +767,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
 
         {s.columnNotes.length > 0 && s.columnNotes.map((n, i) => <div key={i} style={{ fontSize: 11.5, color: T.ink3, marginBottom: 8 }}>{n}</div>)}
 
-        {unbalancedNow.length > 0 && <div role="alert" data-testid="wb-unbalanced" style={{ fontSize: 15, fontWeight: 700, color: T.terra700, margin: "4px 0 10px" }}>
+        {unbalancedNow.length > 0 && <div role="alert" data-testid="wb-unbalanced" style={{ fontSize: 15, fontWeight: 700, color: T.terraText, margin: "4px 0 10px" }}>
           {`Not imported yet: ${unbalancedNow.map(x => x.sentence).join("; ")}. Every row needs one place before Steward writes anything.`}</div>}
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 4 }}>
           {btn(building ? "Importing…" : `Import ${fmtN(s.totals.donors)} donors + ${fmtN(s.totals.gifts)} gifts →`, doImport, { disabled: building || unbalancedNow.length > 0, testid: "wb-import", commit: true })}
@@ -777,11 +777,11 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {building && writeStep > 0 && (
           <div data-testid="wb-progress" role="progressbar" aria-valuemin={0} aria-valuemax={3} aria-valuenow={writeStep - 1}
                style={{ height: 6, background: T.bg3, borderRadius: 3, marginTop: 10, overflow: "hidden" }}>
-            <div style={{ width: `${((writeStep - 1) / 3) * 100}%`, height: "100%", background: T.green600, transition: "width .3s" }} />
+            <div style={{ width: `${((writeStep - 1) / 3) * 100}%`, height: "100%", background: T.greenDk, transition: "width .3s" }} />
           </div>
         )}
         <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 8 }}>One transaction: if anything fails mid-way, nothing lands, never a half-imported org.</div>
-        {err && <div style={{ color: T.terracotta, fontSize: 12.5, marginTop: 8 }}>{err}</div>}
+        {err && <div style={{ color: T.terraText, fontSize: 12.5, marginTop: 8 }}>{err}</div>}
       </div>
     );
   }
@@ -826,7 +826,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {/* BUILD-87 Part 2 — THE SENTENCE COMES FIRST, BEFORE ANY NUMBER, and
             it is built from the decisions this person made, not from copy. */}
         {/* IMPORT-13: a figure that differs is the headline, never fine print */}
-        {receiptDiffHeadline(mismatches, fmtVal) && <div role="alert" data-testid="wb-not-finished" style={{ fontSize: 19, lineHeight: 1.5, fontWeight: 700, color: T.terra700, marginBottom: 12, maxWidth: "52ch" }}>
+        {receiptDiffHeadline(mismatches, fmtVal) && <div role="alert" data-testid="wb-not-finished" style={{ fontSize: 19, lineHeight: 1.5, fontWeight: 700, color: T.terraText, marginBottom: 12, maxWidth: "52ch" }}>
           {receiptDiffHeadline(mismatches, fmtVal)}</div>}
         <div data-testid="wb-lead-sentence" style={{ fontSize: 19, fontWeight: 300, lineHeight: 1.55, color: T.ink, marginBottom: 16, maxWidth: "46ch" }}>
           {leadSentence}
@@ -850,7 +850,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
 
         {/* Then the balance line. */}
         {resultRecon && (
-          <div data-testid="wb-result-balance" style={{ fontSize: 12.5, color: resultBalanced ? T.ink3 : T.terra700, marginBottom: 12 }}>
+          <div data-testid="wb-result-balance" style={{ fontSize: 12.5, color: resultBalanced ? T.ink3 : T.terraText, marginBottom: 12 }}>
             {fmtN(resultRecon.rows.inFile)} gift rows sent from the gift sheets = {fmtN(resultRecon.rows.created)} gift rows written + {fmtN(resultRecon.rows.skipped)} set aside + {fmtN(resultRecon.rows.errored)} errored {resultBalanced ? "✓" : "✗"}
             {submission && submission.reconciliation && submission.reconciliation.workbook.rowsInFile !== resultRecon.rows.inFile && (
               <> · the other {fmtN(submission.reconciliation.workbook.rowsInFile - resultRecon.rows.inFile)} of the {fmtN(submission.reconciliation.workbook.rowsInFile)} gift rows in the gift sheets were refused or routed before the write, each listed below</>
@@ -860,7 +860,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {/* BUILD-87 Part 1 — the run is on the record, by name. A failure to
             record says so: an import nobody can find later is the hole. */}
         {savedRecord && (
-          <div data-testid="wb-import-recorded" style={{ fontSize: 12.5, color: savedRecord.error ? T.terra700 : T.ink3, marginBottom: 10 }}>
+          <div data-testid="wb-import-recorded" style={{ fontSize: 12.5, color: savedRecord.error ? T.terraText : T.ink3, marginBottom: 10 }}>
             {savedRecord.error
               ? `Recorded on this screen only, ${savedRecord.error}`
               : <>Saved as <strong style={{ color: T.ink }}>{savedRecord.name}</strong> find it again under Settings → Imports.</>}
@@ -873,7 +873,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         )}
         {checks.length > 0 && (
           <div data-testid="wb-readback" style={{ background: (mismatches.length || notReadBack.length) ? T.terra100 : T.bg, border: `1px solid ${(mismatches.length || notReadBack.length) ? T.terra200 : T.bg3}`, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 700, color: (mismatches.length || notReadBack.length) ? T.terra700 : T.ink3, marginBottom: 6 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 700, color: (mismatches.length || notReadBack.length) ? T.terraText : T.ink3, marginBottom: 6 }}>
               {mismatches.length ? "What we showed you does NOT match what was written"
                 : notReadBack.length ? "Checked against the database, some figures could not be read back"
                 : "Checked against the database after writing"}
@@ -881,7 +881,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             {checks.map(c2 => {
               const bad = c2.readBack && (c2.money ? Math.abs(Number(c2.shown) - Number(c2.written)) > 0.005 : Number(c2.shown) !== Number(c2.written));
               return (
-                <div key={c2.key} style={{ fontSize: 12.5, color: bad || !c2.readBack ? T.terra700 : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
+                <div key={c2.key} style={{ fontSize: 12.5, color: bad || !c2.readBack ? T.terraText : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
                   <span>{c2.label}</span>
                   <span>{!c2.readBack ? `shown ${fmtVal(c2, c2.shown)} · not read back`
                     : bad ? `shown ${fmtVal(c2, c2.shown)} · written ${fmtVal(c2, c2.written)}`

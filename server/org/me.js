@@ -381,12 +381,13 @@ function normalizeNavLayout(layout) {
 }
 
 app.get("/me/nav-layout", requireAuth, wrap(async (req, res) => {
-  const rows = await query("SELECT nav_layout FROM users WHERE id = ?", [req.user.userId]);
+  const rows = await query("SELECT nav_layout, appearance FROM users WHERE id = ?", [req.user.userId]);
   if (!rows.length) return res.status(404).json({ error: "Not found" });
   let layout = null;
   try { layout = rows[0].nav_layout ? JSON.parse(rows[0].nav_layout) : null; } catch { layout = null; }
   // NAV-1 (menu): the org's layer rides along, so the shell reads both in one request.
-  res.json({ layout: normalizeNavLayout(layout), org: await require("./menu").orgMenu(query, req.user.orgId) });
+  res.json({ layout: normalizeNavLayout(layout), org: await require("./menu").orgMenu(query, req.user.orgId),
+    appearance: (await import("../../shared/appearance.js")).lookOf(rows[0].appearance) });   // APPEAR-1: her look rides along too
 }));
 
 app.put("/me/nav-layout", requireAuth, wrap(async (req, res) => {

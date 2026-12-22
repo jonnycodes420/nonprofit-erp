@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, Component, createContext, useContext } from "react";
 import { daysToDue } from "../lib/taskDue";
 import { createPortal } from "react-dom";
+import { T, alpha } from "../theme/tokens";
 import * as Sentry from "@sentry/react";
 import { streamAI, apiFetch } from "../api";
 import { displayDate, civilYear } from "../../../shared/displayDate";
@@ -9,113 +10,8 @@ import { phoneDisplay, phoneHref } from "../../../shared/phone.js";
 import { pickerFieldFocused, escapeIsLocal } from "../lib/pickerFocus";   // POLISH-15 item 3
 import { useModalGuard } from "../lib/useModalGuard";   // SAFE-5 item 4: unsaved typing asks before any way out
 
-// ── Design tokens (SINGLE SOURCE OF TRUTH — BUILD-12) ───────────────────────
-// This `T` object is the one place brand color is defined for the whole
-// authenticated app. New/edited UI MUST reference these tokens, never a raw
-// hex literal. (Pre-BUILD-12 inline hex still exists across components — a
-// documented backlog, see CLAUDE.md "Color tokens" — but nothing new adds to
-// it.) Semantics are locked: green = positive/up/primary, gold =
-// brand/active/highlight, terracotta = negative/attention. A treasurer needs
-// terracotta to mean "look here" — never repurpose it.
-//
-// BUILD-12 enrichment: a real green RAMP (deep pine → mist) so dark panels get
-// depth and cards get a warm hover wash, plus a small gold ramp so gold can
-// carry more of the highlights (eyebrows, active tabs, key metrics) without
-// getting gaudy. terracotta is unchanged.
-export const T = {
-  // Backgrounds
-  bg:         "#f0ede6",
-  // BUILD-88d — HOME'S GROUND. Cream at #f0ede6 put a card's white a long way
-  // from the page behind it; at 1440 the whole morning screen read as a stack
-  // of tiles on a beach. This is the page, one step off white, so the cards
-  // separate by their hairline and not by their contrast.
-  ground:     "#f7f5f0",
-  bg2:        "#e8e4db",   // the stated hairline/tint value
-  bg3:        "#d4cfc6",
-  bgDeep:     "#e6dfd0",
-  bgDark:     "#0f1a12",
-  bgCard:     "#ffffff",
-  bgElevated: "#1a2e1f",
-  // Ink
-  ink:        "#0f1a12",
-  // PROFILE-2: the donor profile's right rail, a deep shade of emerald and ink
-  // that Jonathan approved on 29 Oct for that one surface. Cream text on it.
-  railGreen:  "#12291c",
-  ink2:       "#2d2d2d",
-  // BUILD-86 design rule — WARM GREY, the stated value. ink3 IS "secondary
-  // text on light surfaces"; the rule's #5A554F was nowhere in the codebase.
-  // 1,084 call sites repaint through this one line, and contrast improves:
-  // ~5.4:1 on cream before, ~6.8:1 now.
-  ink3:       "#5a554f",
-  inkInverse: "#f0ede6",
-  // ── BUILD-86 C.1 — ONE ACTION COLOUR ─────────────────────────────────────
-  // Emerald #0d5c3a is it. `green` was the retired Tailwind emerald #10b981
-  // and `greenMid` was #1a6b4a, so the authenticated app had THREE greens
-  // competing for "this is the thing to click". All three names survive —
-  // 358 call sites do not need touching to change what they render — and all
-  // three now point at the one colour. Every literal of the other two was
-  // swept in the same commit, so the brand allowlist (which derives what is
-  // legal from THIS object) still permits exactly what exists.
-  //
-  // Contrast IMPROVES by the collapse, in both directions: #10b981 carried
-  // white text at ~2.3:1 and now carries it at 8.6:1; #1a6b4a read on cream
-  // at ~4.6:1 and now reads at ~7.4:1.
-  green:      "#0d5c3a",
-  greenDk:    "#0d5c3a",
-  greenMid:   "#0d5c3a",
-  // Green ramp (BUILD-12) — deep pine to mist. Use these for depth + hover.
-  green950:   "#0e1a13",  // sidebar / ink — deep near-black pine
-  green900:   "#102418",  // one step up from ink for layered dark panels
-  green800:   "#14352a",  // deep pine — dark panels (goal card) with real depth
-  green700:   "#1b5138",  // evergreen — hover-on-dark, secondary depth
-  green650:   "#2d4a35",  // hairline borders + input edges on dark panels
-  green600:   "#1e6b45",  // primary / positive (≈ greenMid, AA on cream)
-  green500:   "#2f8f62",  // emerald — links, accents, active toggles
-  green200:   "#dce7df",  // sage — card hover tint, section bands
-  green100:   "#edf3ee",  // mist — subtle fills, zebra rows, hover wash
-  // ── BUILD-86 C.1 — SAGE IS DELETED ───────────────────────────────────────
-  // Sage was the secondary-text colour ON INK, and the four-colour rule has no
-  // room for it. Its replacement cannot be warm grey: #5A554F scores about
-  // 2.0:1 on ink, a clear AA failure the contrast guard would rightly refuse.
-  // It is CREAM AT REDUCED OPACITY instead, which adds no colour at all —
-  // cream is white's warm shade by the rule's own wording — and lands near
-  // 8.5:1. Warm grey keeps secondary text on LIGHT surfaces, where it belongs.
-  // The names survive so call sites did not have to move.
-  sage400:    "rgba(240,237,230,0.7)",   // secondary text on ink
-  sage600:    "rgba(240,237,230,0.55)",  // tertiary text on ink
-  // Accents
-  gold:       "#c9a84c",
-  terracotta: "#b8593f",   // negative/attention — LOCKED, do not repurpose
-  // Terracotta ramp (BUILD-33) — the product's ONLY red family. Errors,
-  // destructive outlines, overdue states. Never bright library red.
-  terra700:   "#8a3a24",  // deep terracotta — error TEXT on the wash (AA)
-  terra200:   "#eac6b8",  // terracotta hairline / border on the wash
-  terra100:   "#f6e3dd",  // terracotta wash — error/overdue backgrounds
-  // Gold ramp (BUILD-12) — lean on gold a touch more for highlights.
-  gold700:    "#8a6d1f",  // deepest gold — small gold text on cream (AA+)
-  gold600:    "#a97f22",  // deep gold — gold text on cream (AA, ~4.5:1)
-  gold500:    "#c9a84c",  // primary gold (= legacy `gold`)
-  gold300:    "#e7cf91",  // soft gold — highlight underlines, hover accents
-  gold100:    "#f6eccf",  // gold wash — active-tab tint, callout fills
-  gold50:     "#fdfaf2",  // gold-tinted white — gold-moment / StartHere cards
-  // FIX-2 C — Settings › Branding's preset accents. Customer data (the colour
-  // an org picks for ITS brand, normalised on save), not Steward chrome; named
-  // here so no literal lives outside the tokens.
-  accentRust:  "#7c3a12",
-  accentSlate: "#3f5c8a",
-  accentPlum:  "#6b3f8a",
-  accentOchre: "#8a5a1f",
-  // COMMS-4: Scheduled's fill (espresso). (HUB-1 took out heroInk, the gradient over the hub photo headers.)
-  espresso:   "#3e2a1e",
-  // Surfaces
-  white:      "#ffffff",
-  shadow:     "0 1px 3px rgba(10,10,10,0.08), 0 4px 16px rgba(10,10,10,0.06)",
-  shadowMd:   "0 4px 24px rgba(10,10,10,0.12), 0 1px 4px rgba(10,10,10,0.08)",
-  shadowLg:   "0 8px 48px rgba(10,10,10,0.18), 0 2px 8px rgba(10,10,10,0.10)",
-  radius:     "12px",
-  radiusSm:   "8px",
-  radiusLg:   "16px",
-};
+// The design tokens live in theme/tokens.js (APPEAR-1): one light value, one dark value, one name per ROLE.
+export { T, alpha };
 
 // FIX-2 C — THE ACTIVE TREATMENT, ONE PLACE. A selected rail item, tab or
 // segmented-control option is NOT a solid green or ink block: that read as
@@ -131,7 +27,7 @@ export const T = {
 export function activeMark(on, edge = "bottom") {
   if (!on) return {};
   const rule = edge === "left" ? "inset 3px 0 0 " : edge === "top" ? "inset 0 3px 0 " : "inset 0 -3px 0 ";
-  return { background: T.bg2, color: T.ink, fontWeight: 700, boxShadow: rule + T.greenDk };
+  return { background: T.bg2, color: T.markText, fontWeight: 700, boxShadow: rule + T.mark };
 }
 
 // interactive(onClick, {label}) — the ONE shared treatment for a card/row/stat
@@ -196,14 +92,14 @@ function ErrorFallback({ label, onReload, onHome, onRetry }) {
   return (
     <div style={{ minHeight: 240, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div style={{ maxWidth: 440, textAlign: "center", background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "28px 26px", boxShadow: T.shadow }}>
-        <div style={{ fontSize: 22, color: T.terracotta, fontFamily: "var(--font-serif)", marginBottom: 6 }}>Something went wrong</div>
+        <div style={{ fontSize: 22, color: T.terraText, fontFamily: "var(--font-serif)", marginBottom: 6 }}>Something went wrong</div>
         <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.6, marginBottom: 18 }}>
           This view hit an unexpected error{label ? ` while loading ${label}` : ""}. Your data is safe. The issue has been reported. Try reloading, or head back Home.
         </div>
         <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
           {onRetry && <button onClick={onRetry} style={{ background: "transparent", border: "1px solid " + T.bg3, borderRadius: 10, padding: "9px 16px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Try again</button>}
-          <button onClick={onReload} style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 18px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Reload</button>
-          {onHome && <button onClick={onHome} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 18px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Go Home</button>}
+          <button onClick={onReload} style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 18px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Reload</button>
+          {onHome && <button onClick={onHome} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 18px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Go Home</button>}
         </div>
       </div>
     </div>
@@ -236,7 +132,7 @@ export class ErrorBoundary extends Component {
 // blue/purple/amber pill backlog): green shades deliberately varied for
 // adjacent statuses, gold = active attention, terracotta = needs attention,
 // warm grey = closed/low. No library blue/purple/red/amber, ever.
-export const SC = { major:T.greenDk,mid:T.greenMid,new:T.gold500,lapsed:T.gold600,converted:T.greenMid,active:T.greenMid,pending:T.gold600,prospecting:T.green500,closed:T.ink3,high:T.gold700,medium:T.gold600,low:T.ink3 };
+export const SC = { major:T.greenText,mid:T.greenText,new:T.brassText,lapsed:T.brassText,converted:T.greenText,active:T.greenText,pending:T.brassText,prospecting:T.greenText,closed:T.ink3,high:T.brassText,medium:T.brassText,low:T.ink3 };
 export const askClaude = (system, user, onChunk) => streamAI(system, user, onChunk);
 
 // ── Org Context Builder ────────────────────────────────────────────────────
@@ -285,10 +181,10 @@ export const STAGES = [
   // lighter than that background.
   {id:"prospect",  label:"Prospect",  color:T.bgElevated, hint:"Identified, not yet engaged"},
   {id:"qualify",   label:"Qualify",   color:T.gold, hint:"Researching fit & capacity"},
-  {id:"cultivate", label:"Cultivate", color:T.greenMid, hint:"Building relationship"},
-  {id:"solicit",   label:"Solicit",   color:T.green, hint:"Ready for the ask"},
-  {id:"steward",   label:"Ongoing care", color:T.greenDk, hint:"Deepen post-gift relationship"},   // POLISH-1: the product's own name was a stage
-  {id:"lapsed",    label:"Lapsed",    color:T.gold600, hint:"Needs re-engagement"},   // FIX-2 C: overdue is brass, never red
+  {id:"cultivate", label:"Cultivate", color:T.greenText, hint:"Building relationship"},
+  {id:"solicit",   label:"Solicit",   color:T.greenText, hint:"Ready for the ask"},
+  {id:"steward",   label:"Ongoing care", color:T.greenText, hint:"Deepen post-gift relationship"},   // POLISH-1: the product's own name was a stage
+  {id:"lapsed",    label:"Lapsed",    color:T.brassText, hint:"Needs re-engagement"},   // FIX-2 C: overdue is brass, never red
 ];
 // POLISH-1 — a phone number on a screen: formatted, and a tap dials it.
 // IMPORT-5 (7d): a number marked wrong ("Incorrect number" in her notes) is
@@ -313,7 +209,7 @@ export const STAGE_ACTION = {
   steward: "Send personalized impact update or thank you",
   lapsed:  "Personal outreach. Acknowledge the lapse and invite them back.",
 };
-export const TIER_COLOR = {Micro:T.ink3,Small:T.green500,Mid:T.greenMid,Major:T.greenDk,Principal:T.gold600};
+export const TIER_COLOR = {Micro:T.ink3,Small:T.greenText,Mid:T.greenText,Major:T.greenText,Principal:T.brassText};
 
 // ── Score helpers ──────────────────────────────────────────────────────────
 // LIST-6 item 1: donorScore() and donorScoreParts() are gone. Giving strength is the stored score
@@ -326,8 +222,8 @@ export function moveUrgency(d) {
   const level=days>crit?"critical":days>warn?"due":"ok";
   // FIX-2 finding 11 — an overdue contact is brass, not red (red is only for a
   // destructive confirm).
-  const urgencyColor={critical:T.gold700,due:T.gold600,ok:T.greenMid}[level];
-  const contactTextColor=days>365?T.terracotta:days>180?T.gold600:T.ink3;
+  const urgencyColor={critical:T.brassText,due:T.brassText,ok:T.greenText}[level];
+  const contactTextColor=days>365?T.terraText:days>180?T.brassText:T.ink3;
   return{days,level,urgencyColor,contactTextColor};
 }
 
@@ -391,14 +287,15 @@ export function GlobalStyles() {
     ::-webkit-scrollbar{width:9px;height:9px;}
     ::-webkit-scrollbar-track{background:transparent;}
     ::-webkit-scrollbar-thumb{background:${T.bg3};border-radius:99px;border:2px solid transparent;background-clip:padding-box;}
-    ::-webkit-scrollbar-thumb:hover{background:${T.ink3};background-clip:padding-box;}
+    ::-webkit-scrollbar-thumb:hover{background:${T.greyFill};background-clip:padding-box;}
     *{scrollbar-width:thin;scrollbar-color:${T.bg3} transparent;}
     /* FIX-8 Part B.4, a figure says it opens when somebody reaches for it. */
     .figure-inline{text-decoration:none;}
     .figure-inline:hover,.figure-inline:focus-visible{text-decoration:underline;text-decoration-style:dotted;text-decoration-color:${T.ink3};text-underline-offset:4px;text-decoration-thickness:2px;}
-    ::selection{background:${T.greenDk}22;color:${T.ink};}
+    ::selection{background:${T.gold300};color:${T.ink};}
     input,textarea,select{background:${T.gold50};border:1.5px solid ${T.bg3};border-radius:8px;color:${T.ink};transition:border-color 0.15s,box-shadow 0.15s;}
-    input:focus,textarea:focus,select:focus{border-color:${T.greenDk}!important;box-shadow:0 0 0 3px rgba(13,92,58,0.12)!important;outline:none!important;}
+    input{accent-color:${T.greenDk};}
+    input:focus,textarea:focus,select:focus{border-color:${T.greenLine}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.28)!important;outline:none!important;}
     button{transition:all 0.15s ease;touch-action:manipulation;}
     button:not(:disabled):active{transform:scale(0.97);}
     .app-header{padding-top:env(safe-area-inset-top,0px);user-select:none;}
@@ -451,7 +348,7 @@ export function GlobalStyles() {
     @media (min-width:769px){.dp4-panes{min-height:calc(var(--dp-h,calc(100vh - 52px)) - 40px);}}
     .dp4-cell:last-child{border-right:0!important;margin-right:0!important;padding-right:0!important;}
     /* PROFILE-3: inside a rail card the rail's text is ink (profile/ProfileRail RAIL). */
-    .dp3-rail-card{--rail-text:${T.ink};--rail-dim:rgba(15,26,18,0.6);--rail-panel:${T.bg};--rail-line:${T.bg3};--rail-strong:${T.ink};}
+    .dp3-rail-card{--rail-text:${T.ink};--rail-dim:${T.ink3};--rail-panel:${T.bg};--rail-line:${T.bg3};--rail-strong:${T.ink};}
     /* the header's quiet actions say their word when the header has room */
     .dp3-head{container-type:inline-size;container-name:dphead;}
     @container dphead (max-width:820px){.dph-act-label{display:none;}.dph-act{padding:0!important;width:36px;justify-content:center;}}
@@ -461,7 +358,7 @@ export function GlobalStyles() {
        placeholder is the secondary ink, lighter and in italic, so an empty box
        never looks filled in. */
     input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1) brightness(0.6);}
-    input::placeholder,textarea::placeholder{color:${T.ink3};opacity:0.72;font-style:italic;}
+    input::placeholder,textarea::placeholder{color:${T.ink3};opacity:1;font-style:italic;}
     .topbar-search::placeholder{color:rgba(240,237,230,0.7);}
     .topbar-search:focus{border-color:${T.gold500}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.14)!important;}
     .side-nav-btn:not([aria-current]):hover{color:${T.inkInverse}!important;}
@@ -538,12 +435,12 @@ export function GlobalStyles() {
     .slide-up{animation:slideup 0.25s ease backwards;}
     .modal-anim{animation:slideUp 0.2s ease-out backwards;}
     .card-click{transition:transform 0.15s ease,box-shadow 0.15s ease,border-color 0.15s;}
-    .card-click:hover{box-shadow:0 4px 24px rgba(10,10,10,0.12)!important;transform:translateY(-1px);border-color:${T.greenDk}!important;}
+    .card-click:hover{box-shadow:0 4px 24px rgba(10,10,10,0.12)!important;transform:translateY(-1px);border-color:${T.greenLine}!important;}
     /* BUILD-12 shared interactive treatment, see interactive() in shared.jsx.
        Any aggregate/entity that navigates gets this: pointer, a warm green
        hover wash + gold accent, and a visible keyboard focus ring. */
     .click-card{cursor:pointer;transition:background 0.14s ease,box-shadow 0.15s ease,border-color 0.15s ease,transform 0.14s ease;outline:none;}
-    .click-card:hover{background:${T.green100}!important;border-color:${T.gold500}!important;box-shadow:0 4px 20px rgba(10,10,10,0.10)!important;transform:translateY(-1px);}
+    .click-card:hover{background:${T.wash}!important;border-color:${T.gold500}!important;box-shadow:0 4px 20px rgba(10,10,10,0.10)!important;transform:translateY(-1px);}
     .click-card:focus-visible{box-shadow:0 0 0 3px rgba(201,168,76,0.45)!important;border-color:${T.gold500}!important;}
     /* Dark interactive panels (goal card): NO background change, the inline
        pine gradient must survive, just a gold edge + lift on hover, same
@@ -559,7 +456,7 @@ export function GlobalStyles() {
     .click-card-dark:hover{border-color:${T.gold500}!important;box-shadow:0 6px 26px rgba(0,0,0,0.28)!important;transform:translateY(-1px);}
     .click-card-dark:focus-visible{box-shadow:0 0 0 3px rgba(201,168,76,0.5)!important;border-color:${T.gold500}!important;}
     /* gold wash behind an active section tab (added by SectionTabs) */
-    .dash-row:hover{background:${T.bg}!important;box-shadow:inset 2px 0 0 ${T.greenDk};}
+    .dash-row:hover{background:${T.bg}!important;box-shadow:inset 2px 0 0 ${T.mark};}
     /* D-1 (BUILD-45): "Needs your attention" row main is a real link. Hover
        affordance so it reads as clickable, not broken, cream-alt wash + the
        donor name underlines. Color change only, so no transition is needed
@@ -593,11 +490,11 @@ export function GlobalStyles() {
        beside the rail); every section after the Thread runs the full width of
        the panel in .home-shell-lower, so the rail never stands as a tall blank
        column beside the lower half. */
-    .home-shell{background:${T.white};border:1px solid ${T.bg2};border-radius:16px;display:flex;flex-direction:column;overflow:hidden;}
+    .home-shell{background:${T.white};border:1px solid ${T.hair};border-radius:16px;display:flex;flex-direction:column;overflow:hidden;}
     .home-shell-top{display:flex;flex-direction:column;min-width:0;}
     .home-shell-main{min-width:0;padding:40px;display:flex;flex-direction:column;}
-    .home-shell-lower{min-width:0;padding:0 40px 40px;display:flex;flex-direction:column;border-top:1px solid ${T.bg2};}
-    .home-rail{min-width:0;padding:32px;border-top:1px solid ${T.bg2};order:-1;}
+    .home-shell-lower{min-width:0;padding:0 40px 40px;display:flex;flex-direction:column;border-top:1px solid ${T.hair};}
+    .home-rail{min-width:0;padding:32px;border-top:1px solid ${T.hair};order:-1;}
     /* HOME-TIDY 2, the header leads on every width: above the stacked panel
        on a phone, at the top of the work column beside the rail on a wide one. */
     .home-head-narrow{padding:28px 24px 8px;display:flex;flex-direction:column;gap:20px;}
@@ -605,7 +502,7 @@ export function GlobalStyles() {
     @media (min-width:1100px){
       .home-shell-top{flex-direction:row;align-items:stretch;}
       .home-shell-main{flex:1;}
-      .home-rail{order:0;width:340px;flex-shrink:0;border-top:none;border-left:1px solid ${T.bg2};}
+      .home-rail{order:0;width:340px;flex-shrink:0;border-top:none;border-left:1px solid ${T.hair};}
       /* HOME-4, the rail stays in view while the deck and the page scroll, so
          its column is never a blank one. The column keeps its hairline full
          height; what is in it sticks under the 52px top bar. The panel clips
@@ -616,23 +513,23 @@ export function GlobalStyles() {
     }
     /* A row in the rail is pressable and says so quietly. */
     .home-rail-row{cursor:pointer;transition:background 0.12s ease;}
-    .home-rail-row+.home-rail-row{border-top:1px solid ${T.bg2};}
+    .home-rail-row+.home-rail-row{border-top:1px solid ${T.hair};}
     .home-rail-row:hover,.home-rail-row:focus-visible{background:${T.ground};}
     @media (prefers-reduced-motion:reduce){.home-rail-row{transition:none;}}
     /* A section inside the panel is separated by air and a rule, never by a
        second border, the panel already drew one. */
     .home-block{margin-top:28px;}
-    .home-block+.home-block{border-top:1px solid ${T.bg2};padding-top:28px;}
+    .home-block+.home-block{border-top:1px solid ${T.hair};padding-top:28px;}
     /* FIX (2026-09-18), the row is Drift's shape now: a face, a sentence that
        WRAPS, one fact on the right. A fixed 64px is what forced the sentence
        into one truncated line in the first place, so the height is the
        content's and the minimum is the touch target. */
     .attn-row{min-height:64px;box-sizing:border-box;}
     .rpt-row-click:hover td{background:${T.bg};}
-    .dash-action:hover{background:${T.bg}!important;border-color:${T.greenDk}!important;transform:translateY(-1px);}
+    .dash-action:hover{background:${T.bg}!important;border-color:${T.greenLine}!important;transform:translateY(-1px);}
 
     /* ── Mobile bottom nav (hidden on desktop) ─────────────────────────── */
-    .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenDk};background:${T.greenDk};color:${T.white};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(15,26,18,.25);}
+    .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenLine};background:${T.greenDk};color:${T.onFill};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(var(--t-shade,15,26,18),.25);}
     .tell-fab:focus-visible{outline:3px solid ${T.gold500||"#C9A84C"};outline-offset:2px;}
     @media(max-width:768px){.tell-fab{width:56px;height:56px;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;}}
     /* POLISH-4: the Directory's selects fold behind Filters on a phone; the view tabs scroll, never break a word */
@@ -641,21 +538,21 @@ export function GlobalStyles() {
     /* POLISH-4: a row whose action sits at the right edge keeps clear of the floating button on a phone */
     @media(max-width:768px){.fab-clear{padding-right:48px !important;}}
     @media print{.tell-fab{display:none;}}
-    .mobile-bottom-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:150;background:${T.white};border-top:1px solid ${T.bg2};box-shadow:0 -4px 20px rgba(15,26,18,.06);padding-bottom:env(safe-area-inset-bottom,0px);}
+    .mobile-bottom-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:150;background:${T.white};border-top:1px solid ${T.hair};box-shadow:0 -4px 20px rgba(var(--t-shade,15,26,18),.06);padding-bottom:env(safe-area-inset-bottom,0px);}
     /* FIX-9 Part E, TITLE CASE. The bar shouted HOME DONORS GRANTS SETTINGS
        MORE in uppercase while every other label in the product is sentence
        case, and it is the first thing anybody sees on a phone. */
     .mobile-bottom-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;border:none;cursor:pointer;padding:8px 4px;color:${T.ink3};font-family:var(--font-sans);font-size:10px;font-weight:600;letter-spacing:.01em;min-height:60px;transition:color .15s;}
     .mobile-bottom-tab .mob-icon{font-size:18px;line-height:1.2;margin-bottom:1px;display:block;}
     /* FIX-2 C, the light active treatment (activeMark's, in CSS): cream's
-       shade, ink, 700, a 3px emerald rule on the edge that meets the page. */
-    .mobile-bottom-tab.active{background:${T.bg2};color:${T.ink};font-weight:700;box-shadow:inset 0 3px 0 ${T.greenDk};}
+       shade, ink, 700, a 3px brass rule on the edge that meets the page. */
+    .mobile-bottom-tab.active{background:${T.bg2};color:${T.markText};font-weight:700;box-shadow:inset 0 3px 0 ${T.mark};}
     .mobile-more-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.6);align-items:flex-end;}
     .mobile-more-drawer{background:${T.white};border-radius:20px 20px 0 0;width:100%;padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden;}
     .mobile-more-handle{width:36px;height:4px;border-radius:2px;background:${T.bg3};margin:12px auto 4px;}
-    .mobile-more-row{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;border-bottom:1px solid ${T.bg2};padding:16px 24px;color:${T.ink};font-family:var(--font-sans);font-size:16px;font-weight:500;cursor:pointer;text-align:left;}
+    .mobile-more-row{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;border-bottom:1px solid ${T.hair};padding:16px 24px;color:${T.ink};font-family:var(--font-sans);font-size:16px;font-weight:500;cursor:pointer;text-align:left;}
     .mobile-more-row .mob-icon{font-size:20px;width:28px;text-align:center;flex-shrink:0;}
-    .mobile-more-row.active{background:${T.bg2};color:${T.ink};font-weight:700;box-shadow:inset 3px 0 0 ${T.greenDk};}
+    .mobile-more-row.active{background:${T.bg2};color:${T.markText};font-weight:700;box-shadow:inset 3px 0 0 ${T.mark};}
     .mobile-more-signout{display:flex;align-items:center;gap:16px;width:100%;background:transparent;border:none;padding:16px 24px;color:${T.ink3};font-family:var(--font-sans);font-size:16px;font-weight:400;cursor:pointer;text-align:left;}
     .dir-stage-mobile{display:none;}
     /* BUILD-41 mobile donor rows + Select toggle, desktop never shows them */
@@ -966,7 +863,7 @@ let scrollLocks = 0;
 export function Modal({
   onClose, title, subtitle, header, footer, children,
   width = 460, align = "center", zIndex = 400,
-  backdrop = T.ink+"cc", blur = true,
+  backdrop = "rgba(var(--t-shade,15,26,18),0.8)", blur = true,
   padding = "24px 26px", dialogStyle, overlayStyle,
   className = "", dismissOnBackdrop = true, ariaLabel, dirty = false, draft, draftPerson,   // FIX-66: draft names the record (lib/formDraft.js)
 }) {
@@ -1076,10 +973,10 @@ export function Modal({
 }
 
 export function Spin({dark}={}) {
-  return <span style={{display:"inline-block",width:11,height:11,border:"2px solid "+(dark?T.ink:T.white)+"30",borderTopColor:dark?T.ink:T.white,borderRadius:"50%",animation:"sp 0.7s linear infinite",flexShrink:0}}/>;
+  return <span style={{display:"inline-block",width:11,height:11,border:"2px solid "+alpha(dark?T.ink:T.onFill,"30"),borderTopColor:dark?T.ink:T.onFill,borderRadius:"50%",animation:"sp 0.7s linear infinite",flexShrink:0}}/>;
 }
 export function Pill({label,color}) {
-  return <span style={{fontSize:10,fontWeight:700,padding:"4px 10px",borderRadius:99,background:(color||T.ink3)+"1a",color:color||T.ink3,whiteSpace:"nowrap",border:`1px solid ${(color||T.ink3)}28`}}>{label}</span>;
+  return <span style={{fontSize:10,fontWeight:700,padding:"4px 10px",borderRadius:99,background:T.white,color:T.ink,whiteSpace:"nowrap",border:`1px solid ${color||T.ink3}`}}>{label}</span>;
 }
 // FIX-9 Part A.7 — A CARD FORWARDS ITS data-* PROPS.
 // `<Card data-testid="connection-card">` silently dropped the attribute,
@@ -1092,10 +989,10 @@ export function Pill({label,color}) {
 // arbitrary props onto it is how an unknown React attribute reaches the DOM.
 export function Card({children,selected,accent,onClick,style={},variant,...rest}) {
   const base = variant==="dark"
-    ? {background:T.ink,border:`1px solid ${selected?T.gold500:T.bgElevated}`,color:T.inkInverse}
+    ? {background:T.inkFill,border:`1px solid ${selected?T.gold500:T.bgElevated}`,color:T.inkInverse}
     : variant==="elevated"
-    ? {background:T.white,border:`1px solid ${selected?accent||T.greenDk:T.bg3}`,boxShadow:T.shadowMd}
-    : {background:T.white,border:`1px solid ${selected?accent||T.greenDk:T.bg3}`,boxShadow:T.shadow};
+    ? {background:T.white,border:`1px solid ${selected?accent||T.greenLine:T.bg3}`,boxShadow:T.shadowMd}
+    : {background:T.white,border:`1px solid ${selected?accent||T.greenLine:T.bg3}`,boxShadow:T.shadow};
   const passThrough = Object.fromEntries(
     Object.entries(rest).filter(([k]) => k.startsWith("data-") || k.startsWith("aria-") || k === "id" || k === "role" || k === "title"));
   // POLISH-3: a Card that opens something opens from anywhere on it, by
@@ -1150,15 +1047,15 @@ export function SectionLabel({children}) {
 // FIX-2 C — the AI button is BRASS: brass is what the agent is doing, and
 // emerald is the one primary action on the screen, which a "Suggest" never is.
 export function AIBtn({onClick,loading,label="✦ Suggest",small}) {
-  return <button onClick={onClick} disabled={loading} style={{background:loading?T.gold100:T.gold500,border:"none",borderRadius:small?8:10,padding:small?"6px 12px":"9px 16px",color:T.ink,fontSize:small?12:13,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:loading?0.65:1,whiteSpace:"nowrap",boxShadow:"none",letterSpacing:"0.01em"}}>
+  return <button onClick={onClick} disabled={loading} style={{background:loading?T.gold100:T.gold500,border:"none",borderRadius:small?8:10,padding:small?"6px 12px":"9px 16px",color:loading?T.ink3:T.onBrass,fontSize:small?12:13,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:6,opacity:loading?0.65:1,whiteSpace:"nowrap",boxShadow:"none",letterSpacing:"0.01em"}}>
     {loading?<><Spin dark/>Thinking…</>:label}
   </button>;
 }
 export function AIPanel({text,onClose}) {
   if(!text) return null;
   // FIX-2 C — what the agent suggests is BRASS on white, not an ink room.
-  return <div className="fade-in modal-anim" style={{background:T.gold50,border:"1px solid "+T.bg2,borderLeft:"3px solid "+T.gold500,borderRadius:14,padding:"18px 20px",position:"relative",marginTop:12}}>
-    <div style={{fontSize:10,fontWeight:800,color:T.gold700,marginBottom:10,display:"flex",alignItems:"center",gap:6}}><span>✦</span> Suggested</div>
+  return <div className="fade-in modal-anim" style={{background:T.gold50,border:"1px solid "+T.hair,borderLeft:"3px solid "+T.gold500,borderRadius:14,padding:"18px 20px",position:"relative",marginTop:12}}>
+    <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:10,display:"flex",alignItems:"center",gap:6}}><span>✦</span> Suggested</div>
     <div style={{fontSize:13,color:T.ink,lineHeight:1.8,whiteSpace:"pre-wrap"}}>{text}</div>
     {onClose&&<button onClick={onClose} style={{position:"absolute",top:12,right:14,background:T.white,border:"1px solid "+T.bg3,borderRadius:6,color:T.ink3,cursor:"pointer",fontSize:14,lineHeight:1,width:24,height:24,display:"flex",alignItems:"center",justifyContent:"center",padding:0}}>×</button>}
   </div>;
@@ -1171,7 +1068,7 @@ export function MetricCard({label,value,sub,color,trend}) {
     {trend!==undefined&&(
       trend===0
         ?<span style={{fontSize:11,color:T.ink3,fontWeight:600}}>No change</span>
-        :<span style={{fontSize:11,color:trend>0?T.greenMid:T.terracotta,fontWeight:600}}>{trend>0?"↑":"↓"} {Math.abs(trend)}%</span>
+        :<span style={{fontSize:11,color:trend>0?T.greenText:T.terraText,fontWeight:600}}>{trend>0?"↑":"↓"} {Math.abs(trend)}%</span>
     )}
   </div>;
 }
@@ -1183,7 +1080,7 @@ export function EmptyState({title,message,action,onAction}) {
     <div aria-hidden style={{width:32,height:3,borderRadius:2,background:T.gold500,opacity:0.9,marginBottom:6}}/>
     <div style={{fontSize:15,fontWeight:700,color:T.ink2}}>{title||"Nothing here yet"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:340,lineHeight:1.65}}>{message||"Nothing here yet. This is where it starts."}</div>
-    {action&&<button onClick={onAction} style={{marginTop:8,background:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 10px rgba(26,107,74,0.2)"}}>{action}</button>}
+    {action&&<button onClick={onAction} style={{marginTop:8,background:T.greenDk,border:"none",borderRadius:10,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:"0 2px 10px rgba(var(--t-shade,15,26,18),0.2)"}}>{action}</button>}
   </div>;
 }
 // ── DriftBadge (BUILD-76 Part 2) ───────────────────────────────────────────
@@ -1198,9 +1095,9 @@ export function DriftBadge({drift,style}) {
   return (
     <span title={drift.reason} style={{
       display:"inline-flex",alignItems:"center",gap:4,flexShrink:0,
-      background:T.gold100,border:"1px solid "+T.gold500+"55",borderRadius:99,
+      background:T.gold500,border:"1px solid "+alpha(T.gold500, "55"),borderRadius:99,
       padding:"1px 8px",fontSize:9.5,fontWeight:800,
-      color:T.gold600,lineHeight:1.6,whiteSpace:"nowrap",...style,
+      color:T.onBrass,lineHeight:1.6,whiteSpace:"nowrap",...style,
     }}>
       <span aria-hidden style={{fontSize:8,lineHeight:1}}>◉</span>
       {/* FIX-10 Part A — the words come from shared/driftWords.js, the one
@@ -1223,9 +1120,9 @@ export function GoldMoment({moment,title,line,onDismiss}) {
   useEffect(()=>{ if(show){ try{localStorage.setItem(key,new Date().toISOString());}catch{} } },[]);
   if(!show) return null;
   return (
-    <div className="gold-moment" style={{position:"relative",background:`linear-gradient(135deg,${T.gold50},${T.gold100})`,border:"1px solid "+T.gold500+"55",borderRadius:14,padding:"16px 44px 16px 18px",display:"flex",gap:14,alignItems:"center",overflow:"hidden"}}>
+    <div className="gold-moment" style={{position:"relative",background:`linear-gradient(135deg,${T.gold50},${T.gold100})`,border:"1px solid "+alpha(T.gold500, "55"),borderRadius:14,padding:"16px 44px 16px 18px",display:"flex",gap:14,alignItems:"center",overflow:"hidden"}}>
       <div className="gold-moment-bar" style={{position:"absolute",left:0,top:0,bottom:0,width:4,background:T.gold}}/>
-      <div style={{width:34,height:34,borderRadius:"50%",background:T.gold,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:T.ink,fontSize:15}}>✦</div>
+      <div style={{width:34,height:34,borderRadius:"50%",background:T.gold,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,color:T.onBrass,fontSize:15}}>✦</div>
       <div style={{minWidth:0}}>
         <div style={{fontFamily:"var(--font-serif)",fontSize:17,color:T.ink,lineHeight:1.3}}>{title}</div>
         {line&&<div style={{fontSize:13,color:T.ink2,marginTop:3,lineHeight:1.55}}>{line}</div>}
@@ -1247,13 +1144,13 @@ export function StartHere({line,actionLabel,onAction,dismissKey}) {
   if(!show) return null;
   const dismiss = ()=>{ if(key){ try{localStorage.setItem(key,"1");}catch{} } setShow(false); };
   return (
-    <div className="fade-in" style={{background:T.gold50,border:"1px solid "+T.gold500+"55",borderLeft:"4px solid "+T.gold,borderRadius:12,padding:"14px 18px",display:"flex",alignItems:"center",gap:14,flexWrap:"wrap"}}>
+    <div className="fade-in" style={{background:T.gold50,border:"1px solid "+alpha(T.gold500, "55"),borderLeft:"4px solid "+T.gold,borderRadius:12,padding:"14px 18px",display:"flex",alignItems:"center",gap:14,flexWrap:"wrap"}}>
       <div style={{flex:"1 1 280px",minWidth:0}}>
-        <div style={{fontSize:10,fontWeight:800,color:T.gold600,marginBottom:4}}>Start here</div>
+        <div style={{fontSize:10,fontWeight:800,color:T.brassText,marginBottom:4}}>Start here</div>
         <div style={{fontSize:13.5,color:T.ink2,lineHeight:1.6}}>{line}</div>
       </div>
       <div style={{display:"flex",gap:10,alignItems:"center",flexShrink:0}}>
-        {actionLabel&&<button onClick={()=>{if(key){try{localStorage.setItem(key,"1");}catch{}}onAction&&onAction();}} style={{background:T.gold,border:"none",borderRadius:10,padding:"9px 16px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer"}}>{actionLabel}</button>}
+        {actionLabel&&<button onClick={()=>{if(key){try{localStorage.setItem(key,"1");}catch{}}onAction&&onAction();}} style={{background:T.gold,border:"none",borderRadius:10,padding:"9px 16px",color:T.onBrass,fontSize:13,fontWeight:700,cursor:"pointer"}}>{actionLabel}</button>}
         {dismissKey&&<button onClick={dismiss} style={{background:"none",border:"none",color:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer",textDecoration:"underline"}}>Got it</button>}
       </div>
     </div>
@@ -1308,15 +1205,15 @@ export function GivingHistoryChart({gifts:all}) {
     <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{display:"block",overflow:"visible"}}>
       <defs>
         <linearGradient id="giftGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={T.greenDk} stopOpacity="0.22"/>
-          <stop offset="100%" stopColor={T.greenDk} stopOpacity="0.01"/>
+          <stop offset="0%" stopColor={T.greenText} stopOpacity="0.22"/>
+          <stop offset="100%" stopColor={T.greenText} stopOpacity="0.01"/>
         </linearGradient>
       </defs>
       {area&&<path d={area} fill="url(#giftGrad)"/>}
-      {sorted.length>1&&<polyline points={pts} stroke={T.greenDk} strokeWidth="2" fill="none" strokeLinejoin="round"/>}
+      {sorted.length>1&&<polyline points={pts} stroke={T.greenText} strokeWidth="2" fill="none" strokeLinejoin="round"/>}
       {sorted.map((g,i)=>(
         <g key={i}>
-          <circle cx={xs[i]} cy={ys[i]} r={4} fill={T.greenDk} stroke={T.white} strokeWidth={1.5}/>
+          <circle cx={xs[i]} cy={ys[i]} r={4} fill={T.greenText} stroke={T.white} strokeWidth={1.5}/>
           <title>${g.amount.toLocaleString()} · {displayDate(g.date)}</title>
         </g>
       ))}
@@ -1377,7 +1274,7 @@ export function GivingByYearChart({gifts, onOpenYear, currency=fmtFull}) {
                onKeyDown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open();}}}:{})}>
             {open&&<rect x={x-3} y={pad.t} width={bw+6} height={ph} fill="transparent"/>}
             {v>0
-              ? <rect x={x} y={top} width={bw} height={h} rx={3} fill={T.greenDk}/>
+              ? <rect x={x} y={top} width={bw} height={h} rx={3} fill={T.greenText}/>
               : <rect x={x} y={pad.t+ph-3} width={bw} height={3} rx={1.5} fill={T.bg3}/>}
             <text x={x+bw/2} y={H-10} textAnchor="middle" fontSize={10} fill={T.ink3}>{y}</text>
             <title>{v>0?`${currency(v)} in ${y}${open?", open these gifts":""}`:`Nothing recorded in ${y}`}</title>
@@ -1405,7 +1302,7 @@ export function TpYesNo({val,set}){
 // Grants renders grant_interactions through this too and passes nothing.
 export function TouchpointTimeline({interactions,onDelete,renderActions}){
   if(!interactions?.length)return<div style={{fontSize:13,color:T.ink3,textAlign:"center",padding:"16px 0"}}>No touchpoints logged yet.</div>;
-  const typeColor={call:T.green500,email:T.greenDk,meeting:T.greenMid,gift:T.gold600,event:T.gold500,note:T.ink3,stewardship:T.gold,ask:T.gold500,voice_memo:T.green500,pledge_reminder:T.terracotta};
+  const typeColor={call:T.greenText,email:T.greenText,meeting:T.greenText,gift:T.brassText,event:T.brassText,note:T.ink3,stewardship:T.brassText,ask:T.brassText,voice_memo:T.greenText,pledge_reminder:T.terraText};
   const typeLabel={voice_memo:"Voice Memo",pledge_reminder:"Pledge Reminder",ask:"Ask made"};
   const sorted=[...interactions].sort((a,b)=>new Date(b.date)-new Date(a.date));
   return(
@@ -1427,7 +1324,7 @@ export function TouchpointTimeline({interactions,onDelete,renderActions}){
         return(
           <div key={int.id||i} className="tp-row" style={{display:"flex",gap:12,paddingBottom:16,position:"relative"}}>
             {i<sorted.length-1&&<div style={{position:"absolute",left:12,top:26,width:2,bottom:0,background:T.bg3}}/>}
-            <div style={{width:26,height:26,borderRadius:"50%",background:c+"28",border:`2px solid ${c}`,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",zIndex:1,marginTop:2}}>
+            <div style={{width:26,height:26,borderRadius:"50%",background:T.white,border:`2px solid ${c}`,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",zIndex:1,marginTop:2}}>
               {int.type==="email"
                 ?<span style={{fontSize:11,lineHeight:1,color:c}}>✉</span>
                 :<div style={{width:10,height:10,borderRadius:"50%",background:c}}/>}
@@ -1437,9 +1334,9 @@ export function TouchpointTimeline({interactions,onDelete,renderActions}){
                 <span style={{fontSize:11,fontWeight:700,textTransform:"capitalize",color:c}}>{typeLabel[int.type]||int.type}</span>
                 {direction&&(
                   <span style={{fontSize:10,fontWeight:700,padding:"1px 7px",borderRadius:99,
-                    background:direction==="inbound"?T.green100:T.gold100,
-                    color:direction==="inbound"?T.greenDk:T.gold700,
-                    border:"1px solid "+(direction==="inbound"?T.green200:T.gold300)}}>
+                    background:direction==="inbound"?T.wash:T.gold100,
+                    color:direction==="inbound"?T.greenText:T.brassText,
+                    border:"1px solid "+(direction==="inbound"?T.bg3:T.gold300)}}>
                     {direction==="inbound"?"Received":"Sent"}
                   </span>
                 )}
@@ -1460,7 +1357,7 @@ export function TouchpointTimeline({interactions,onDelete,renderActions}){
             {renderActions&&int.id?renderActions(int):onDelete&&int.id&&(
               <button className="tp-del-btn" title="Delete this entry" aria-label="Delete this entry"
                 onClick={()=>onDelete(int)}
-                style={{background:"transparent",border:"none",cursor:"pointer",color:T.terracotta,fontSize:14,padding:"2px 4px",alignSelf:"flex-start",flexShrink:0,lineHeight:1}}>
+                style={{background:"transparent",border:"none",cursor:"pointer",color:T.terraText,fontSize:14,padding:"2px 4px",alignSelf:"flex-start",flexShrink:0,lineHeight:1}}>
                 ✕
               </button>
             )}
@@ -1622,20 +1519,20 @@ export function VoiceMemoModal({donor,donors,onClose,onSaved}){
           </div>
         ):(
           <>
-            <div style={{fontSize:12,color:T.ink3,marginBottom:14}}>About <strong style={{color:T.ink}}>{selectedDonor.name}</strong>{!donor&&<button onClick={()=>setSelectedDonor(null)} style={{marginLeft:8,background:"none",border:"none",color:T.greenDk,fontSize:12,fontWeight:600,cursor:"pointer",padding:0}}>Change</button>}</div>
+            <div style={{fontSize:12,color:T.ink3,marginBottom:14}}>About <strong style={{color:T.ink}}>{selectedDonor.name}</strong>{!donor&&<button onClick={()=>setSelectedDonor(null)} style={{marginLeft:8,background:"none",border:"none",color:T.greenText,fontSize:12,fontWeight:600,cursor:"pointer",padding:0}}>Change</button>}</div>
 
-            {error&&<div style={{marginBottom:12,fontSize:13,color:T.terra700,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 12px"}}>{error}</div>}
+            {error&&<div style={{marginBottom:12,fontSize:13,color:T.terraText,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 12px"}}>{error}</div>}
 
             {(phase==="idle")&&(
               <div style={{textAlign:"center",padding:"24px 0"}}>
-                <button onClick={startRecording} style={{width:64,height:64,borderRadius:"50%",background:T.terracotta,border:"none",color:T.white,fontSize:24,cursor:"pointer",boxShadow:"0 4px 16px rgba(184,89,63,0.35)"}}>●</button>
+                <button onClick={startRecording} style={{width:64,height:64,borderRadius:"50%",background:T.terracotta,border:"none",color:T.onFill,fontSize:24,cursor:"pointer",boxShadow:"0 4px 16px rgba(184,89,63,0.35)"}}>●</button>
                 <div style={{fontSize:12,color:T.ink3,marginTop:12}}>Tap to start recording</div>
               </div>
             )}
 
             {phase==="recording"&&(
               <div style={{textAlign:"center",padding:"24px 0"}}>
-                <button onClick={stopRecording} style={{width:64,height:64,borderRadius:12,background:T.terracotta,border:"none",color:T.white,fontSize:20,cursor:"pointer",boxShadow:"0 4px 16px rgba(184,89,63,0.35)"}}>■</button>
+                <button onClick={stopRecording} style={{width:64,height:64,borderRadius:12,background:T.terracotta,border:"none",color:T.onFill,fontSize:20,cursor:"pointer",boxShadow:"0 4px 16px rgba(184,89,63,0.35)"}}>■</button>
                 <div style={{fontSize:18,fontWeight:700,color:T.ink,marginTop:12,fontVariantNumeric:"tabular-nums"}}>{mm}:{ss}</div>
                 <div style={{fontSize:12,color:T.ink3,marginTop:4}}>Recording. Tap to stop</div>
               </div>
@@ -1645,7 +1542,7 @@ export function VoiceMemoModal({donor,donors,onClose,onSaved}){
               <div style={{padding:"12px 0"}}>
                 {audioUrl&&<audio controls src={audioUrl} style={{width:"100%",marginBottom:14}}/>}
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={transcribeAndSuggest} style={{flex:1,background:T.green,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:14,fontWeight:700,cursor:"pointer"}}>Transcribe</button>
+                  <button onClick={transcribeAndSuggest} style={{flex:1,background:T.green,border:"none",borderRadius:10,padding:"11px",color:T.onFill,fontSize:14,fontWeight:700,cursor:"pointer"}}>Transcribe</button>
                   <button onClick={reRecord} style={{background:T.bg,border:"none",borderRadius:10,padding:"11px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Re-record</button>
                 </div>
               </div>
@@ -1664,7 +1561,7 @@ export function VoiceMemoModal({donor,donors,onClose,onSaved}){
                   style={{width:"100%",boxSizing:"border-box",border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px",fontSize:13,color:T.ink,background:T.bg,outline:"none",marginBottom:14,resize:"vertical",fontFamily:"inherit",lineHeight:1.55}}/>
 
                 {(suggestedDetail||suggestedAction)&&(
-                  <div style={{background:T.green100,border:"1px solid "+T.green200,borderRadius:10,padding:"12px 14px",marginBottom:14}}>
+                  <div style={{background:T.wash,border:"1px solid "+T.bg3,borderRadius:10,padding:"12px 14px",marginBottom:14}}>
                     <div style={{fontSize:10,fontWeight:800,color:T.ink3,marginBottom:8}}>Worth saving? (your call)</div>
                     {suggestedDetail&&(
                       <label style={{display:"flex",alignItems:"flex-start",gap:8,fontSize:13,color:T.ink,cursor:"pointer",marginBottom:suggestedAction?8:0}}>
@@ -1682,7 +1579,7 @@ export function VoiceMemoModal({donor,donors,onClose,onSaved}){
                 )}
 
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={save} disabled={phase==="saving"||!transcript.trim()} style={{flex:1,background:T.green,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:14,fontWeight:700,cursor:phase==="saving"?"not-allowed":"pointer",opacity:phase==="saving"?0.7:1}}>
+                  <button onClick={save} disabled={phase==="saving"||!transcript.trim()} style={{flex:1,background:T.green,border:"none",borderRadius:10,padding:"11px",color:T.onFill,fontSize:14,fontWeight:700,cursor:phase==="saving"?"not-allowed":"pointer",opacity:phase==="saving"?0.7:1}}>
                     {phase==="saving"?"Saving…":"Save to timeline"}
                   </button>
                   <button onClick={close} style={{background:T.bg,border:"none",borderRadius:10,padding:"11px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
@@ -1762,7 +1659,7 @@ export function PersonMark({ id, name, kind, url, size = 34, style = {}, title, 
       style={{
         ...base,
         background: tint || "var(--org-accent, " + T.greenDk + ")",
-        color: tintFg || (tint ? T.ink : "var(--org-accent-fg, " + T.white + ")"),
+        color: tintFg || (tint ? T.ink : "var(--org-accent-fg, " + T.onFill + ")"),
         fontSize: Math.max(9, Math.round(size * 0.4)),
         fontWeight: 800, letterSpacing: "0.02em",
       }}>
@@ -1836,7 +1733,7 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
     <div className={`fr-welcome${leaving ? " fr-leaving" : ""}`} role="dialog" aria-modal="true"
       aria-label={`Welcome to Steward, ${firstName || ""}`} data-testid="first-run-welcome"
       style={{
-        position: "fixed", inset: 0, zIndex: 900, background: T.ink,
+        position: "fixed", inset: 0, zIndex: 900, background: T.inkFill,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 24, overflow: "hidden",
       }}>
       {/* A soft warm centre, so the ink is a lit room rather than a flat wall.
@@ -1880,7 +1777,7 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
         )}
         <div className="fr-title" style={{
           fontFamily: "var(--font-serif)", fontSize: 54, lineHeight: 1.08,
-          color: T.bg, letterSpacing: "-0.02em", marginBottom: 6,
+          color: T.inkInverse, letterSpacing: "-0.02em", marginBottom: 6,
         }}>
           Welcome, {firstName || "and hello"}.
         </div>
@@ -1897,7 +1794,7 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
         {line ? (
           <div className="fr-line" style={{
             fontFamily: "var(--font-serif)", fontSize: 26, lineHeight: 1.45,
-            color: T.bg, marginBottom: 26, maxWidth: 440, marginLeft: "auto", marginRight: "auto",
+            color: T.inkInverse, marginBottom: 26, maxWidth: 440, marginLeft: "auto", marginRight: "auto",
           }}>{line}</div>
         ) : mission ? (
           <div className="fr-line" style={{
@@ -1948,12 +1845,12 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
               fontSize: 10, fontWeight: 800, 
               color: T.gold500, paddingTop: 3, whiteSpace: "nowrap",
             }}>Next</span>
-            <span style={{ fontSize: 14, lineHeight: 1.6, color: T.bg }}>{nextStep}</span>
+            <span style={{ fontSize: 14, lineHeight: 1.6, color: T.inkInverse }}>{nextStep}</span>
           </div>
         )}
         <button onClick={close} data-testid="first-run-go" autoFocus style={{
           background: T.greenDk, border: "none", borderRadius: 12, padding: "14px 34px",
-          color: T.white, fontSize: 15, fontWeight: 800, cursor: "pointer", letterSpacing: "0.01em",
+          color: T.onFill, fontSize: 15, fontWeight: 800, cursor: "pointer", letterSpacing: "0.01em",
         }}>Show me</button>
       </div>
     </div>

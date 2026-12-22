@@ -17,7 +17,7 @@ const inp = { padding: "8px 10px", border: `1px solid ${T.bg3}`, borderRadius: 8
 const lab = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: T.ink2, marginBottom: 10 };
 const two = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0 10px" };
 const head = { fontSize: 12, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: ".06em", margin: "8px 0 8px" };
-const primary = { background: T.green600, color: T.white, border: 0, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" };
+const primary = { background: T.greenDk, color: T.onFill, border: 0, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: "transparent", border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" };
 const small = { ...quiet, padding: "2px 8px", fontSize: 12 };
 
@@ -100,7 +100,7 @@ export default function StartLinkPanel({ org, onClose }) {
 
   return (
     <div role="dialog" aria-label="Make an order" onClick={onClose}
-      style={{ position: "fixed", inset: 0, background: "rgba(15,26,18,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 400, padding: 16 }}>
+      style={{ position: "fixed", inset: 0, background: "rgba(var(--t-shade,15,26,18),0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 400, padding: 16 }}>
       <div style={box} onClick={e => e.stopPropagation()} data-testid="start-link-panel">
         <div style={{ fontSize: 17, fontWeight: 700, color: T.ink, marginBottom: 4 }}>Order for {org.name}</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 14 }}>

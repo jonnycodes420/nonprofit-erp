@@ -33,7 +33,7 @@ export function GiftCheckCard({ isAdmin, isReadOnly }) {
           <AmountInput aria-label="Ask from this amount" data-testid="gift-check-over" value={over} onChange={e => { typing.current = true; setOver(e.target.value); }} disabled={off} maxLength={16} placeholder="Steward decides"
             style={{ border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 14, width: 160, fontFamily: "inherit" }} /></label>
         {!off && <button type="button" data-testid="gift-check-save" onClick={save} disabled={saving}
-          style={{ background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>{saving ? "Saving" : "Save"}</button>}
+          style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>{saving ? "Saving" : "Save"}</button>}
       </div>
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink3, marginTop: 8 }}>{msg}</div>}
     </div>

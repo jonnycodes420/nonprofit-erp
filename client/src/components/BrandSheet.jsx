@@ -24,7 +24,7 @@ export function EditBrandButton({ field = "logo", onChanged, style }) {
   return (
     <>
       <button type="button" data-testid="edit-brand" data-brand-opens={field} onClick={() => setOpen(true)}
-        style={{ border: "1px solid " + T.green, background: T.white, color: T.green, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", ...style }}>Edit Brand</button>
+        style={{ border: "1px solid " + T.greenLine, background: T.white, color: T.greenText, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", ...style }}>Edit Brand</button>
       {open && <BrandSheet field={field} onChanged={onChanged} onClose={() => setOpen(false)} />}
     </>
   );
@@ -51,7 +51,7 @@ function BrandSheet({ field, onChanged, onClose }) {
   return (
     <Modal title="Brand" subtitle="What you change here changes on every page and email." width={820} onClose={onClose} dialogStyle={{ fontFamily: "var(--font-sans)" }}
       footer={<div style={{ display: "flex", justifyContent: "flex-end" }}><button type="button" data-testid="brand-sheet-back" onClick={onClose}
-        style={{ border: "none", background: T.greenDk, color: T.white, borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Back to the editor</button></div>}>
+        style={{ border: "none", background: T.greenDk, color: T.onFill, borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Back to the editor</button></div>}>
       <div data-testid="brand-sheet">
         {!data ? <div style={{ fontSize: 13.5, color: T.ink3, padding: "20px 0" }}>{err || "Opening Brand…"}</div> : (
           <Suspense fallback={<div style={{ fontSize: 13.5, color: T.ink3, padding: "20px 0" }}>Opening Brand…</div>}>

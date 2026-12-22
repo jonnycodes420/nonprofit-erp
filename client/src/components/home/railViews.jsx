@@ -11,7 +11,7 @@ export function railDonorView({ d, isReadOnly, lifetime, name, onNavigate, railB
           <div style={{fontSize:12.5,color:T.ink3,marginBottom:18}}>
             {d?.stage?stageName(d.stage):"On file"}{d?.email?` \u00b7 ${d.email}`:""}
           </div>
-          <div style={{display:"flex",flexDirection:"column",gap:12,paddingBottom:18,marginBottom:18,borderBottom:"1px solid "+T.bg2}}>
+          <div style={{display:"flex",flexDirection:"column",gap:12,paddingBottom:18,marginBottom:18,borderBottom:"1px solid "+T.hair}}>
             {!!lifetime&&(
               <div style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:13.5}}>
                 <span style={{color:T.ink3}}>Lifetime giving</span><span style={{fontWeight:600,color:T.ink}}>{fmtFull(lifetime)}</span>
@@ -30,7 +30,7 @@ export function railDonorView({ d, isReadOnly, lifetime, name, onNavigate, railB
           {th&&(
             <div style={{marginBottom:18}}>
               <div style={{fontSize:11,color:T.ink3,marginBottom:6}}>Next step</div>
-              <div style={{fontSize:14,fontWeight:600,color:th.overdue?T.gold700:T.ink,lineHeight:1.4}}>
+              <div style={{fontSize:14,fontWeight:600,color:th.overdue?T.brassText:T.ink,lineHeight:1.4}}>
                 {th.nextStep.label}{th.overdue?" \u00b7 overdue":` \u00b7 due ${displayDateShort(th.nextStep.due,new Date())}`}
               </div>
               {th.rank?.why&&<div style={{marginTop:6,fontSize:12.5,color:T.ink3,lineHeight:1.5}}>{th.rank.why}</div>}
@@ -39,12 +39,12 @@ export function railDonorView({ d, isReadOnly, lifetime, name, onNavigate, railB
           <div style={{display:"flex",flexDirection:"column",gap:8}}>
             {th&&(
               <button onClick={()=>setConvoFor({donor:{id:th.donorId,name:th.donorName},thread:th})} disabled={isReadOnly}
-                style={{background:T.greenDk,border:"none",borderRadius:8,padding:"10px 14px",color:T.white,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>
+                style={{background:T.greenDk,border:"none",borderRadius:8,padding:"10px 14px",color:T.onFill,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>
                 Log a touch
               </button>
             )}
             <DonorLink id={railView.donorId} onOpen={()=>onNavigate("donors",{selectDonorId:railView.donorId})}
-              style={{background:"transparent",border:"1px solid "+T.bg2,borderRadius:8,padding:"10px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>
+              style={{background:"transparent",border:"1px solid "+T.hair,borderRadius:8,padding:"10px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>
               Open the record
             </DonorLink>
           </div>
@@ -81,7 +81,7 @@ export function railRow() {
 export function railBack({ setRailView }) {
   const railBack=(label)=>(
     <button onClick={()=>setRailView({kind:"today"})}
-      style={{background:"transparent",border:"none",padding:0,margin:"0 0 14px",color:T.greenDk,fontSize:12.5,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:6}}>
+      style={{background:"transparent",border:"none",padding:0,margin:"0 0 14px",color:T.greenText,fontSize:12.5,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",gap:6}}>
       <span aria-hidden>{"\u2190"}</span>{label}
     </button>
   );

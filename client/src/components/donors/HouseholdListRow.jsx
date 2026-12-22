@@ -33,7 +33,7 @@ export function HouseholdListRow({ unit, open, onToggle, colGrid, gridMin, onOpe
       {open && others.length > 0 && (
         <div style={{ gridColumn: "2 / -1", padding: "0 12px 8px", fontSize: 11.5, color: T.ink3 }}>
           Also in this household, not in this list's filter: {others.map((p, i) => <span key={p.id}>{i ? ", " : ""}
-            <button type="button" onClick={() => onOpenPerson && onOpenPerson(p)} style={{ background: "none", border: "none", padding: 0, color: T.greenDk, cursor: "pointer", fontSize: 11.5, fontFamily: "inherit" }}>{p.name}</button></span>)}
+            <button type="button" onClick={() => onOpenPerson && onOpenPerson(p)} style={{ background: "none", border: "none", padding: 0, color: T.greenText, cursor: "pointer", fontSize: 11.5, fontFamily: "inherit" }}>{p.name}</button></span>)}
         </div>
       )}
     </div>

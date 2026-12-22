@@ -21,7 +21,7 @@ import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
-  padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.white : T.ink, cursor: "pointer" });
+  padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink, cursor: "pointer" });
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const BLANK = { kind: "ticket", name: "", price: "", fmv: "", memberPrice: "", capacity: "", recognition: "", benefits: "" };
 

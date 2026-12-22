@@ -50,15 +50,15 @@ export function SkippedThanks({ isReadOnly = false, roTip }) {
       </button>
       {open && <>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{data.sentence}</div>
-        <div style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12 }}>
+        <div style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12 }}>
           {data.drafts.map((d, i) => (
-            <div key={d.id} data-testid="ty-skipped-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderTop: i ? "1px solid " + T.bg2 : "none", flexWrap: "wrap" }}>
+            <div key={d.id} data-testid="ty-skipped-row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderTop: i ? "1px solid " + T.hair : "none", flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 13, color: T.ink }}>
                 {d.sentence}
                 <div style={{ fontSize: 12, color: T.ink3 }}>Skipped {displayDate(String(d.skippedAt || "").slice(0, 10))}{d.by ? ` by ${d.by}` : ""}.</div>
               </div>
               <button type="button" data-testid="ty-skipped-restore" disabled={isReadOnly || busy === d.id} title={isReadOnly ? roTip : undefined}
-                onClick={() => restore(d)} style={{ ...btn, background: T.white, border: "1px solid " + T.green, color: T.green }}>{busy === d.id ? "Restoring…" : "Restore"}</button>
+                onClick={() => restore(d)} style={{ ...btn, background: T.white, border: "1px solid " + T.greenLine, color: T.greenText }}>{busy === d.id ? "Restoring…" : "Restore"}</button>
             </div>
           ))}
         </div>

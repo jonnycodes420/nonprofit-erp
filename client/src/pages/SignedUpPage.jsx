@@ -74,7 +74,7 @@ export default function SignedUpPage() {
 
   const name = state.orgName || "your organization";
   return (
-    <div data-type-app="" style={{ minHeight: "100vh", fontFamily: "var(--font-sans)", background: T.cream || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+    <div data-type-app="" style={{ minHeight: "100vh", fontFamily: "var(--font-sans)", background: T.bg || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div data-testid="signed-up" style={{ background: T.white || "#fff", borderRadius: 16, padding: "36px 32px", maxWidth: 460, width: "100%", textAlign: "center", color: T.ink }}>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 26, marginBottom: 18 }}>Steward</div>
         {state.phase === "waiting" && (
@@ -92,7 +92,7 @@ export default function SignedUpPage() {
             {mail
               ? <p data-testid="signed-up-mail" style={{ color: T.ink, margin: 0 }}>{mail}</p>
               : <button onClick={emailMe} disabled={sending}
-                  style={{ background: T.green, color: T.white || "#fff", border: "none", borderRadius: 10, padding: "12px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
+                  style={{ background: T.green, color: T.onFill || "#fff", border: "none", borderRadius: 10, padding: "12px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
                   {sending ? "Sending..." : "Email me a sign-in link"}
                 </button>}
           </>

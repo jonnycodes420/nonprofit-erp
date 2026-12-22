@@ -61,7 +61,7 @@ const DASH_CSS = `
 .dash-tiles{display:flex;flex-wrap:wrap;gap:12px}
 .dash-tiles>.fig-tile{flex:1 1 150px}
 .dash-tiles.wide>.fig-tile{flex-basis:200px}
-.dash-card{background:${T.bgCard};border:1px solid ${T.bg2};border-radius:14px;padding:18px 20px;min-width:0}
+.dash-card{background:${T.bgCard};border:1px solid ${T.hair};border-radius:14px;padding:18px 20px;min-width:0}
 .dash-answer{font-family:var(--font-serif);font-size:32px;line-height:1.2;color:${T.ink};margin:4px 0 8px;overflow-wrap:anywhere}
 @media (max-width:1100px){.dash-two,.dash-two.even{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.dash-page{flex-direction:column;gap:14px}.dash-rail{flex:none;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:6px}.dash-answer{font-size:25px}.dash-card{padding:14px 14px}}
@@ -105,7 +105,7 @@ export function RowsCard({ m, empty, children }) {
 export function Row({ r, first, indent }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: "9px 0",
-                  borderTop: first ? "none" : "1px solid " + T.bg2, paddingLeft: indent ? 14 : 0 }}>
+                  borderTop: first ? "none" : "1px solid " + T.hair, paddingLeft: indent ? 14 : 0 }}>
       <span style={{ fontSize: 13.5, color: T.ink, fontWeight: r.group ? 700 : 400, minWidth: 0, overflowWrap: "anywhere" }}>
         {r.label}{r.definition ? <Def text={r.definition} /> : null}
         {r.whenLabel ? <span style={{ color: T.ink3 }}> · due {r.whenLabel}</span> : null}
@@ -156,7 +156,7 @@ export function GivingLine({ m }) {
         <line x1={L} x2={W - R} y1={H - BOT} y2={H - BOT} stroke={T.bg3} strokeWidth={1} />
         {third && <polyline points={line("yearBefore")} fill="none" stroke={T.ink3} strokeWidth={2} strokeDasharray="2 4" />}
         <polyline points={line("lastYear")} fill="none" stroke={T.gold} strokeWidth={2.5} strokeDasharray="6 5" />
-        <polyline points={line("thisYear")} fill="none" stroke={T.greenDk} strokeWidth={3} />
+        <polyline points={line("thisYear")} fill="none" stroke={T.greenText} strokeWidth={3} />
         {pts.map((p, i) => (
           <text key={p.month} x={x(i)} y={H - 10} textAnchor="middle" fontSize={12} fill={T.ink3}>{p.label}</text>
         ))}
@@ -170,7 +170,7 @@ export function GivingLine({ m }) {
         ))}
         {pts.map((p, i) => p.thisYear && (
           <Figure key={"t" + p.month} variant="point" figureKey={"this-" + p.month} cx={x(i) - split(p)} cy={y(p.thisYear.value)} r={5.5}
-            color={T.greenDk} value={p.thisYear.value} kind="money" label={p.thisYear.label} definition={m.definition} source={p.thisYear.source} />
+            color={T.greenText} value={p.thisYear.value} kind="money" label={p.thisYear.label} definition={m.definition} source={p.thisYear.source} />
         ))}
       </svg>
     </div>
@@ -261,7 +261,7 @@ export function LevelBars({ m }) {
           const n = (r.also || []).find(a => a.key === "count");
           const w = total > 0 ? Math.max(0, Math.min(100, (Math.max(0, Number(r.value) || 0) / total) * 100)) : 0;
           return (
-            <div key={r.key} style={{ padding: "10px 0", borderTop: i === 0 ? "none" : "1px solid " + T.bg2 }}>
+            <div key={r.key} style={{ padding: "10px 0", borderTop: i === 0 ? "none" : "1px solid " + T.hair }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
                 <span style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{r.label}</span>
                 <span style={{ fontSize: 13.5, color: T.ink }}>
@@ -301,7 +301,7 @@ export function RetentionChoice({ m }) {
           const on = o.key === cur.key;
           return (
             <button key={o.key} role="radio" aria-checked={on} data-retention-def={o.key} onClick={() => choose(o.key)}
-              style={{ border: "1px solid " + (on ? T.greenDk : T.bg3), background: on ? T.bg2 : "transparent", color: on ? T.greenDk : T.ink,
+              style={{ border: "1px solid " + (on ? T.greenLine : T.bg3), background: on ? T.bg2 : "transparent", color: on ? T.greenText : T.ink,
                        borderRadius: 99, padding: "5px 12px", fontSize: 12.5, fontWeight: on ? 700 : 500, cursor: "pointer", fontFamily: "inherit" }}>
               {o.label}
             </button>
@@ -367,7 +367,7 @@ export function PeopleBody({ get, openPerson }) {
         <RowsCard m={get("topDonors")} empty="Nobody has given yet this fiscal year.">
           {(r, i) => (
             <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: "9px 0",
-                                  borderTop: i === 0 ? "none" : "1px solid " + T.bg2 }}>
+                                  borderTop: i === 0 ? "none" : "1px solid " + T.hair }}>
               <DonorLink id={r.id} onOpen={openPerson ? () => openPerson(r.id) : undefined}
                 style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 13.5, color: T.ink, cursor: "pointer",
                          textAlign: "left", minWidth: 0, overflowWrap: "anywhere" }}>{r.label}</DonorLink>
@@ -493,18 +493,18 @@ export function Dashboards({ data, onNavigate, dashKey, dashLabel = null }) {
               </div>
             </div>
             <button onClick={exportPdf} disabled={!board}
-              style={{ background: T.bgCard, border: "1px solid " + T.greenDk, borderRadius: 8, padding: "8px 14px",
-                       color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: board ? "pointer" : "not-allowed", flexShrink: 0 }}>
+              style={{ background: T.bgCard, border: "1px solid " + T.greenLine, borderRadius: 8, padding: "8px 14px",
+                       color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: board ? "pointer" : "not-allowed", flexShrink: 0 }}>
               Export PDF
             </button>
             {key === "board" && <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>
               <button type="button" data-testid="make-board-deck" onClick={makeDeck} disabled={!board || deckBusy}
-                style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", color: T.white, fontSize: 12.5, fontWeight: 700, cursor: board ? "pointer" : "not-allowed" }}>
+                style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", color: T.onFill, fontSize: 12.5, fontWeight: 700, cursor: board ? "pointer" : "not-allowed" }}>
                 {deckBusy ? "Making the deck…" : "Make the board deck"}
               </button>
               <ScheduleButton target="board-deck" label="Send the deck on a schedule" />
               {deckSaid && <div role={deckSaid.ok ? "status" : "alert"} data-testid="board-deck-said" style={{ flexBasis: "100%", fontSize: 12.5, color: T.ink, lineHeight: 1.5 }}>
-                {deckSaid.sentence}{deckSaid.ok && deckSaid.url && <> <a href={deckSaid.url} target="_blank" rel="noopener noreferrer" data-testid="board-deck-open" style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a></>}
+                {deckSaid.sentence}{deckSaid.ok && deckSaid.url && <> <a href={deckSaid.url} target="_blank" rel="noopener noreferrer" data-testid="board-deck-open" style={{ color: T.greenText, fontWeight: 700 }}>Open it</a></>}
               </div>}
             </div>}
           </div>
@@ -518,7 +518,7 @@ export function Dashboards({ data, onNavigate, dashKey, dashLabel = null }) {
             <div style={{ fontSize: 12, color: T.ink3, marginTop: 12, lineHeight: 1.6 }}>
               Drift watches every {t("giver", 1)}’s own giving pattern{". "}
               <button onClick={() => onNavigate && onNavigate("dashboard")}
-                style={{ background: "none", border: "none", color: T.greenDk, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>
+                style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>
                 See who is drifting today
               </button>
             </div>

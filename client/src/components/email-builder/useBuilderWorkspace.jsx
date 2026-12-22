@@ -379,8 +379,8 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
         tiles={tilesFor(blockTypes, me.role).map(t => ({ key: t.k, name: t.name, def: t.def, list: t.list }))}
         onPickElement={t => add(t.def, { at: plusAt.at, list: t.list })}
         onPickBlock={p => { const at = plusAt.at; setPlusAt(null); addFromBlocks(p, at); }} />}
-      {toast && <div role="status" data-testid="builder-toast" key={toast.n} style={{ position: "fixed", bottom: 22, left: "50%", transform: "translateX(-50%)", zIndex: 600, background: T.ink, color: T.white,
-        padding: "10px 16px", borderRadius: 10, fontSize: 13.5, maxWidth: "min(90vw, 520px)", boxShadow: "0 8px 30px rgba(15,26,18,0.25)" }}>{toast.msg}</div>}
+      {toast && <div role="status" data-testid="builder-toast" key={toast.n} style={{ position: "fixed", bottom: 22, left: "50%", transform: "translateX(-50%)", zIndex: 600, background: T.inkFill, color: T.onFill,
+        padding: "10px 16px", borderRadius: 10, fontSize: 13.5, maxWidth: "min(90vw, 520px)", boxShadow: "0 8px 30px rgba(var(--t-shade,15,26,18),0.25)" }}>{toast.msg}</div>}
     </>
   );
   const workspace = {

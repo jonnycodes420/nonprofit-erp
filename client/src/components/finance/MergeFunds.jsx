@@ -8,7 +8,7 @@ import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { useLiveRev } from "../../lib/liveRead";   // FIX-71 item 2
 
-const btn = (primary) => ({ background: primary ? T.green : "transparent", color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
+const btn = (primary) => ({ background: primary ? T.green : "transparent", color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
   borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer" });
 
 export default function MergeFunds({ funds, onChanged, isReadOnly }) {

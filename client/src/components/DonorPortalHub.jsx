@@ -22,7 +22,7 @@ import { displayDate } from "../../../shared/displayDate";
 import { countLabel } from "../../../shared/countWords.js";
 import { displayOrgDate } from "../lib/orgDay";
 
-const btnPrimary = { display: "inline-block", background: T.gold500, border: "none", borderRadius: 9, padding: "10px 18px", color: T.ink, fontSize: 13, fontWeight: 700, cursor: "pointer", textDecoration: "none" };
+const btnPrimary = { display: "inline-block", background: T.gold500, border: "none", borderRadius: 9, padding: "10px 18px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer", textDecoration: "none" };
 const btnSecondary = { ...btnPrimary, background: T.bg2, border: "1px solid " + T.bg3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginBottom: 18 };
 const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 6 };
@@ -150,7 +150,7 @@ export function DonorPortalHub({ auth, isReadOnly, onNavigate }) {
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Your donor portal</span>
-              {ps && <Pill label={ps.enabled ? "Live" : "Off"} color={ps.enabled ? T.greenDk : T.ink3} />}
+              {ps && <Pill label={ps.enabled ? "Live" : "Off"} color={ps.enabled ? T.greenText : T.ink3} />}
             </div>
             {ps && !ps.enabled && (
               <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>Turn it on, donors sign in by email link, no password to manage.</div>
@@ -204,7 +204,7 @@ export function DonorPortalHub({ auth, isReadOnly, onNavigate }) {
                 </div>
               </div>
             )}
-            {err && <div style={{ marginTop: 10, fontSize: 13, color: T.terracotta, fontWeight: 600 }}>{err}</div>}
+            {err && <div style={{ marginTop: 10, fontSize: 13, color: T.terraText, fontWeight: 600 }}>{err}</div>}
           </div>
         )}
       </div>

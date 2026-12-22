@@ -12,7 +12,7 @@ import { privacyLineParts } from "../../../shared/clientSafe";
 const ErasedRecords = lazy(() => import("./settings/ErasedRecords").then(m => ({ default: m.ErasedRecords })));
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
-const primary = { background: T.green, color: T.white, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const primary = { background: T.green, color: T.onFill, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 9, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const linkBtn = { background: "none", border: "none", padding: 0, color: T.ink, fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit", fontSize: "inherit" };
 const said = (e, fallback) => (e && e.body && e.body.sentence) || errorMessage(e, fallback);
@@ -36,7 +36,7 @@ export function PrivacyLine({ data }) {
       {privacyLineParts(data).map((p, i) => p.open
         ? <button key={i} type="button" data-testid={"privacy-open-" + p.open} onClick={() => show(p.open)} style={linkBtn}>{p.text}</button>
         : <span key={i}>{p.text}</span>)}
-      {data.aiOffSentence && <div data-testid="privacy-ai-off" style={{ color: T.gold700, marginTop: 4 }}>{data.aiOffSentence}</div>}
+      {data.aiOffSentence && <div data-testid="privacy-ai-off" style={{ color: T.brassText, marginTop: 4 }}>{data.aiOffSentence}</div>}
       {open && <div data-testid="privacy-list" style={{ marginTop: 8, padding: "10px 12px", background: T.bg, borderRadius: 10 }}>
         {!rows ? "Loading…" : rows.error ? rows.error : <>
           <div style={{ color: T.ink3, marginBottom: 6 }}>{rows.sentence}</div>
@@ -156,7 +156,7 @@ export function PrivacyPanel({ isAdmin, isReadOnly, onNavigate, aiStatus }) {
             <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.55, marginTop: 4 }}>{p.description}</div>
           </div>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700, color: T.ink, cursor: isAdmin && !isReadOnly ? "pointer" : "default" }}>
-            <input type="checkbox" data-testid="privacy-toggle" checked={!!p.on} disabled={!isAdmin || isReadOnly || busy} onChange={flip} style={{ width: 18, height: 18, accentColor: T.green }} />
+            <input type="checkbox" data-testid="privacy-toggle" checked={!!p.on} disabled={!isAdmin || isReadOnly || busy} onChange={flip} style={{ width: 18, height: 18, accentColor: T.greenLine }} />
             {p.on ? "On" : "Off"}
           </label>
         </div>
@@ -194,7 +194,7 @@ export function PrivacyPanel({ isAdmin, isReadOnly, onNavigate, aiStatus }) {
         <div style={{ fontSize: 15, fontWeight: 700, color: T.ink }}>Email removed from clients</div>
         <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.55, margin: "4px 0 8px" }}>{removals.sentence}</div>
         {removals.rows.map(r => (
-          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "6px 0", borderTop: "1px solid " + T.bg2, fontSize: 13 }}>
+          <div key={r.id} style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "6px 0", borderTop: "1px solid " + T.hair, fontSize: 13 }}>
             <span style={{ flex: "1 1 200px", minWidth: 0 }}>{r.name || "Someone"} · {r.count} {r.count === 1 ? "email" : "emails"} · {when(r.at)}</span>
             {!isReadOnly && <button type="button" onClick={() => undoRemoval(r.id)} style={quiet}>Undo</button>}
           </div>))}
@@ -232,7 +232,7 @@ export function ClientFlag({ donorId, isClient, onChange, isReadOnly }) {
   return (
     <div data-testid="client-flag" style={{ fontSize: 12.5, color: "inherit", lineHeight: 1.5 }}>
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700, cursor: isReadOnly ? "default" : "pointer" }}>
-        <input type="checkbox" checked={on} disabled={isReadOnly || busy} onChange={flip} style={{ accentColor: T.green }} />
+        <input type="checkbox" checked={on} disabled={isReadOnly || busy} onChange={flip} style={{ accentColor: T.greenLine }} />
         Client (never capture)
       </label>
       {on && logged > 0 && !isReadOnly && <button type="button" data-testid="client-remove-email" onClick={remove} disabled={busy} style={{ ...quiet, marginTop: 6 }}>

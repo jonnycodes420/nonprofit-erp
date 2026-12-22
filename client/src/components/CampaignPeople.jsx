@@ -18,7 +18,7 @@ import { DonorLink } from "./RecordLink";
 const money = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "18px 20px", boxShadow: T.shadow, minWidth: 0 };
 const h = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 10 };
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
 
 const qs = params => new URLSearchParams(params).toString();
 
@@ -32,7 +32,7 @@ function People({ title, testid, fig, source, label, empty, kind = "count" }) {
       </div>
       {(fig.rows || []).length === 0 && <div style={{ fontSize: 13, color: T.ink3 }}>{empty}</div>}
       {(fig.rows || []).map(r => (
-        <div key={r.id} data-testid={testid + "-row"} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderTop: "1px solid " + T.bg2, fontSize: 13.5 }}>
+        <div key={r.id} data-testid={testid + "-row"} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderTop: "1px solid " + T.hair, fontSize: 13.5 }}>
           {r.donorId ? <DonorLink id={r.donorId} style={{ color: T.ink, fontWeight: 600, minWidth: 0 }}>{r.name}</DonorLink> : <span>{r.name}</span>}
           <span style={{ color: T.ink, whiteSpace: "nowrap" }}>{money(r.amount)}</span>
         </div>
@@ -70,7 +70,7 @@ export function CampaignPeople({ g }) {
       <div style={card} data-testid="campaign-reports">
         <div style={h}>Reports</div>
         {reports.map(r => (
-          <div key={r.key} style={{ padding: "7px 0", borderTop: "1px solid " + T.bg2 }}>
+          <div key={r.key} style={{ padding: "7px 0", borderTop: "1px solid " + T.hair }}>
             <button type="button" data-testid={"campaign-report-" + r.key} style={linkBtn} onClick={() => download(r)}>{r.label}</button>
             <span style={{ fontSize: 11.5, color: T.ink3 }}> · a spreadsheet file (CSV)</span>
           </div>

@@ -10,27 +10,20 @@ import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../
 import PhotoField from "../components/PhotoField";
 import { PortalBannerCrop, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import MediaPicker from "../components/MediaPicker";
+import { T } from "../theme/tokens.js";
+export { useStaffLook } from "../theme/theme";
 
 const WIDGET_META = Object.fromEntries(WIDGETS.map(w => [w.key, { label: w.label, hint: w.hint }]));
+// APPEAR-1: the editor's rails and notes read the theme's tokens. `preview` and `paper` are a donor page's own
+// defaults, saved and drawn as they are, so they stay plain colours.
 export const E = {
-  ink: "#0f1a12", cream: "#f0ede6", gold: "#c9a84c", bg3: "#dcd8cc", terra: "#8a3a24", green: "#0d5c3a",
-  // The editor chrome's own four, named rather than repeated thirty-four times.
-  line: "#3a4a3e", muted: "#6b6b64", panel: "#1b2a20", preview: "#1a6b4a",
-
-  // FIX-2 C — named here once, where they were inline.
-  white: "#ffffff",
-  paper: "#faf9f6",
-  hair: "#e7e4dc",
-  editInk: "#101a13",
-  editPanel2: "#2a3a2e",
-  sage: "#8fa896",
-  terra100: "#f6e3dd",
-  editGround: "#f7f5ef",
-  editLine: "#e0dcd0",
-  body: "#1c1c1a",
+  ink: T.ink, body: T.ink, muted: T.ink3, white: T.white, cream: T.wash, hair: T.hair, editLine: T.hair, bg3: T.bg3,
+  gold: T.gold500, terra: T.terraText, terra100: T.terra100,
+  green: T.greenDk, greenText: T.greenText, greenLine: T.greenLine, inkFill: T.inkFill, onFill: T.onFill,
+  preview: "#1a6b4a", paper: "#faf9f6",
 };
-export const btnQuiet = { background: "transparent", color: E.cream, border: "1px solid " + E.line, borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
-export const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", fontSize: 13, border: "1px solid " + E.bg3, borderRadius: 8, fontFamily: "inherit" };
+export const btnQuiet = { background: "transparent", color: E.ink, border: "1px solid " + E.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
+export const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", fontSize: 13, border: "1px solid " + E.bg3, borderRadius: 8, fontFamily: "inherit", background: E.white, color: E.ink };
 export const lbl = { fontSize: 11, fontWeight: 700, color: E.muted, textTransform: "uppercase", letterSpacing: "0.06em", margin: "10px 0 4px" };
 
 export default function WidgetOptions({ w, funds, camps, volData, onChange, onClose }) {
@@ -112,7 +105,7 @@ export default function WidgetOptions({ w, funds, camps, volData, onChange, onCl
               <div key={i} style={{ position: "relative" }}>
                 <img src={String(u).startsWith("data:") ? u : resolveAssetUrl(u)} alt="" style={{ height: 48, borderRadius: 6 }} />
                 <button onClick={() => onChange({ images: w.images.filter((_, j) => j !== i) })}
-                  style={{ position: "absolute", top: -6, right: -6, background: E.ink, color: E.white, border: "none", borderRadius: "50%", width: 16, height: 16, fontSize: 9, cursor: "pointer", lineHeight: 1 }}>✕</button>
+                  style={{ position: "absolute", top: -6, right: -6, background: E.inkFill, color: E.onFill, border: "none", borderRadius: "50%", width: 16, height: 16, fontSize: 9, cursor: "pointer", lineHeight: 1 }}>✕</button>
               </div>
             ))}
           </div>

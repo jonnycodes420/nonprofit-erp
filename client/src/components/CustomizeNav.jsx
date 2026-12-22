@@ -20,9 +20,9 @@ import { NEVER_HIDDEN } from "../lib/navGroups";
 import { NavAddList } from "./NavAddList";   // NAV-2: everything else, each with Add
 
 const rowStyle = (visible, dragOver) => ({
-  display: "flex", alignItems: "center", gap: 10,
+  display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap",   // a long name in Larger text moves the buttons down, never under them
   background: dragOver ? T.bg2 : T.white,
-  border: `1px solid ${dragOver ? T.greenDk : T.bg3}`,
+  border: `1px solid ${dragOver ? T.greenLine : T.bg3}`,
   borderRadius: 10, padding: "8px 10px", marginBottom: 6,
   opacity: visible ? 1 : 0.55,
 });
@@ -75,17 +75,17 @@ export function NavLayoutList({ groups: all, labelOf, onMove, onToggle, testId =
             style={rowStyle(it.visible, over === it.id && drag && drag.groupId === g.id)}>
             <span aria-hidden="true" style={{ color: T.ink3, fontSize: 13, cursor: "grab", letterSpacing: "0.1em" }}>⋮⋮</span>
             <span style={{ color: it.visible ? T.ink : T.ink3, display: "flex" }}><NavIcon id={it.id} size={17} /></span>
-            <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600, color: it.visible ? T.ink : T.ink3 }}>{name}</span>
+            <span style={{ flex: "1 0 auto", fontSize: 13.5, fontWeight: 600, color: it.visible ? T.ink : T.ink3 }}>{name}</span>
             <button type="button" aria-label={`Move ${name} up`} disabled={idx === 0}
               onClick={() => step(g.id, it.id, -1)} style={miniBtn(idx === 0)}>↑</button>
             <button type="button" aria-label={`Move ${name} down`} disabled={idx === g.items.length - 1}
               onClick={() => step(g.id, it.id, 1)} style={miniBtn(idx === g.items.length - 1)}>↓</button>
             {pinned
-              ? <span style={{ fontSize: 11, color: T.ink3, fontWeight: 600, width: 62, textAlign: "right" }}>Always on</span>
+              ? <span style={{ fontSize: 11, color: T.ink3, fontWeight: 600, minWidth: 52, textAlign: "right" }}>Always on</span>
               : <button type="button" data-nav-toggle={it.id} aria-pressed={!it.visible}
                   onClick={() => onToggle(it.id, !it.visible)}
-                  style={{ background: "none", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700,
-                           cursor: "pointer", width: 62, textAlign: "right", padding: 0 }}>
+                  style={{ background: "none", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700,
+                           cursor: "pointer", minWidth: 52, marginLeft: "auto", textAlign: "right", padding: 0 }}>
                   Take off
                 </button>}
           </div>;
@@ -107,11 +107,11 @@ export function CustomizeNav({ groups, labelOf, onMove, onToggle, onReset, onClo
       <div style={{ flex: 1 }} />
       <button type="button" onClick={onClose}
         style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 20px",
-                 color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+                 color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
         Done
       </button>
     </div>}>
-    {error && <div role="status" style={{ background: T.gold700, color: T.gold50, borderRadius: 10, padding: "8px 12px",
+    {error && <div role="status" style={{ background: T.brassDeep, color: T.inkInverse, borderRadius: 10, padding: "8px 12px",
       fontSize: 12.5, marginBottom: 12 }}>{error}</div>}
     <NavLayoutList groups={groups} labelOf={labelOf} onMove={onMove} onToggle={onToggle} />
     <NavAddList groups={groups} labelOf={labelOf} onAdd={id => onToggle(id, true)}

@@ -78,6 +78,8 @@ export const WRITE_TO_READ = [
 // fails CI on a write in client/src that announces nothing (lib/changes.js kindsOfWrite
 // answers "other") unless it is named here, with why no figure on any screen shows it.
 export const NO_SCREEN_READS = [
+  // APPEAR-1: a look is on the page before it is saved, and no screen reads it.
+  { method: "PUT", re: /^\/me\/appearance$/, why: "the look is already on the page; no screen's figures read it" },
   // FIX-74 item 5: claiming a first connection's moment marks it shown; the toast is the only thing that shows it.
   { method: "POST", re: /^\/connections\/moments\/claim$/, why: "it only marks a first connection's toast as shown; no screen shows that mark" },
   // DONOR-1: a saved folder of templates shows only in the Templates list, which drops it itself.

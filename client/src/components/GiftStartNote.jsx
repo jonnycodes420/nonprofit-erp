@@ -29,7 +29,7 @@ export function GiftStartActions({ t, isReadOnly, onChanged, compact = false }) 
   return (
     <>
       <button type="button" className="attn-row-action" data-testid="thread-gift-start-note" onClick={show} disabled={isReadOnly}
-        style={compact ? { ...COMPACT, opacity: isReadOnly ? 0.45 : 1 } : { background: T.greenDk, border: "1.5px solid " + T.greenDk, borderRadius: 8, padding: "7px 14px", color: T.white, fontSize: 12, fontWeight: 700,
+        style={compact ? { ...COMPACT, opacity: isReadOnly ? 0.45 : 1 } : { background: T.greenDk, border: "1.5px solid " + T.greenDk, borderRadius: 8, padding: "7px 14px", color: T.onFill, fontSize: 12, fontWeight: 700,
                  cursor: isReadOnly ? "not-allowed" : "pointer", whiteSpace: "nowrap", opacity: isReadOnly ? 0.45 : 1 }}>Read the note</button>
       {open && (
         <Suspense fallback={null}>

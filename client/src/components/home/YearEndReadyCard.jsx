@@ -8,7 +8,7 @@ import { apiFetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";
 import { T } from "../shared";
 
-const LNK = { font: "inherit", fontSize: 13, fontWeight: 700, background: "none", border: "none", padding: 0, color: T.greenDk, textDecoration: "underline", cursor: "pointer", textAlign: "left" };
+const LNK = { font: "inherit", fontSize: 13, fontWeight: 700, background: "none", border: "none", padding: 0, color: T.greenText, textDecoration: "underline", cursor: "pointer", textAlign: "left" };
 const n = v => Number(v || 0).toLocaleString("en-US");
 
 export default function YearEndReadyCard({ onNavigate, style, eyebrow }) {

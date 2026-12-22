@@ -19,7 +19,7 @@ export function PlannedTouchOffer({ task, onJustDone, onLogged, onClose }) {
   const kind = kindForCare(task.touch_type);
   if (logging) return <LogConversationModal donor={{ id: task.donor_id, name: task.donor_name || "" }} initialKind={kind} completesTaskId={task.id}
     onClose={onClose} onSaved={onLogged} />;
-  const btn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 14px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" };
+  const btn = { background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 14px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" };
   const quiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "9px 14px", color: T.ink2, fontSize: 13, cursor: "pointer" };
   return (
     <Modal onClose={onClose} width={420} title={`${label}${task.donor_name ? ` with ${task.donor_name}` : ""}`}>

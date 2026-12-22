@@ -46,11 +46,11 @@ export function TouchTypesCard({ isAdmin, isReadOnly }) {
             onKeyDown={e => { if (e.key === "Enter") add(); }}
             style={{ padding: "8px 10px", border: "1px solid " + T.bg3, borderRadius: 8, fontSize: 13, background: T.white, color: T.ink, minWidth: 200 }} />
           <button type="button" onClick={add} disabled={!label.trim()} data-testid="touch-type-add"
-            style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: label.trim() ? 1 : 0.5 }}>Add</button>
+            style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer", opacity: label.trim() ? 1 : 0.5 }}>Add</button>
         </div>
       ) : <div style={{ fontSize: 12, color: T.ink3 }}>An admin can add your organization's own kinds.</div>}
-      {msg && <div style={{ fontSize: 12, color: T.greenDk, marginTop: 8 }}>{msg}</div>}
-      {err && <div role="alert" style={{ fontSize: 12, color: T.gold700, marginTop: 8 }}>{err}</div>}
+      {msg && <div style={{ fontSize: 12, color: T.greenText, marginTop: 8 }}>{msg}</div>}
+      {err && <div role="alert" style={{ fontSize: 12, color: T.brassText, marginTop: 8 }}>{err}</div>}
     </div>
   );
 }

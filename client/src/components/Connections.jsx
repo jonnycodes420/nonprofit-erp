@@ -38,7 +38,7 @@ import { useStatementUpload, lastFileLine } from "./connections/statementUpload"
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
-  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.white : T.ink,
+  borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: primary ? T.onFill : T.ink,
   cursor: "pointer", fontFamily: "inherit" });
 const money = cents => {
   const n = Math.round(Number(cents) || 0) / 100;
@@ -47,9 +47,9 @@ const money = cents => {
 // Brass for what needs a look, ink for what is fine, quiet grey for what is
 // not connected. Never red: nothing here is destructive, and red on a screen
 // somebody opens every morning stops meaning anything by Thursday.
-const DOT = { broken: T.gold700, quiet: T.gold600, healthy: T.greenDk, not_connected: T.ink3 };
+const DOT = { broken: T.brassText, quiet: T.brassText, healthy: T.greenText, not_connected: T.ink3 };
 // HONEST-1: the detail's badge is the card's one flow, the same as the Settings card above it.
-const FLOW_DOT = { working: T.greenDk, waiting: T.ink, needs_you: T.gold700, not_connected: T.ink3, unavailable: T.ink3 };
+const FLOW_DOT = { working: T.greenText, waiting: T.ink, needs_you: T.brassText, not_connected: T.ink3, unavailable: T.ink3 };
 // HONEST-4 item 2: a reason's link lands on the control that fixes it, once the panel has drawn.
 const goTo = anchor => setTimeout(() => {
   const el = typeof document !== "undefined" ? document.getElementById(anchor) : null;
@@ -101,7 +101,7 @@ function ItemMapping({ isReadOnly, isAdmin }) {
     <Card data-testid="pos-mapping" data-open="false" style={{ padding: "12px 16px" }}>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13.5, color: T.ink }}>What the register sells</strong>
-        <span style={{ fontSize: 12.5, color: d.unmapped ? T.gold700 : T.ink3 }}>
+        <span style={{ fontSize: 12.5, color: d.unmapped ? T.brassText : T.ink3 }}>
           {mapped} {mapped === 1 ? "item" : "items"} mapped
           {unclassified.length ? `, ${unclassified.length} not classified: ${unclassified.join(", ")}` : ""}.
         </span>
@@ -126,7 +126,7 @@ function ItemMapping({ isReadOnly, isAdmin }) {
         return (
           <div key={it.itemKey} data-testid="pos-item-row" style={{ display: "flex", gap: 10, alignItems: "center",
             flexWrap: "wrap", padding: "7px 0", borderTop: "1px solid " + T.bg3, fontSize: 13 }}>
-            <strong data-testid="pos-item-name" data-mapped={it.mapped ? "1" : "0"} style={{ minWidth: 150, color: it.mapped ? T.ink : T.gold700 }}>{it.itemName}</strong>
+            <strong data-testid="pos-item-name" data-mapped={it.mapped ? "1" : "0"} style={{ minWidth: 150, color: it.mapped ? T.ink : T.brassText }}>{it.itemName}</strong>
             <span style={{ color: T.ink3, minWidth: 130 }}>{it.times} {it.times === 1 ? "sale" : "sales"} · {money(it.cents)}</span>
             <select disabled={isReadOnly || !isAdmin} value={v.class}
               onChange={e => e.target.value && set(it.itemKey, { class: e.target.value })}
@@ -188,7 +188,7 @@ function Bookkeeping({ isReadOnly, isAdmin }) {
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ fontSize: 13.5, color: T.ink }}>Where the money posts</strong>
         {d.connections.map(c => (
-          <span key={c.id} style={{ fontSize: 12.5, color: c.ready ? T.ink3 : T.gold700 }}>
+          <span key={c.id} style={{ fontSize: 12.5, color: c.ready ? T.ink3 : T.brassText }}>
             {c.vendorLabel}: {c.sends === false ? "sending is not available yet" : c.ready ? "every fund, the fee and each bank account are mapped" : "not sending yet"}.
           </span>))}
         <button style={{ ...btn(false), marginLeft: "auto" }} data-testid="bookkeeping-open"
@@ -220,7 +220,7 @@ function Bookkeeping({ isReadOnly, isAdmin }) {
             <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
               <strong style={{ fontSize: 15, color: T.ink }}>{c.vendorLabel}</strong>
               <span style={{ fontSize: 11.5, fontWeight: 800, 
-                color: c.ready ? T.greenDk : T.gold700 }}>{c.sends === false ? "Sending not available yet" : c.ready ? "Ready to send" : "Not sending yet"}</span>
+                color: c.ready ? T.greenText : T.brassText }}>{c.sends === false ? "Sending not available yet" : c.ready ? "Ready to send" : "Not sending yet"}</span>
               {c.sends !== false && <button style={{ ...btn(false), marginLeft: "auto" }} data-testid="bookkeeping-agreement"
                 onClick={() => openAgreement(c)}>Do the two agree?</button>}
               <button style={{ ...btn(false), ...(c.sends === false ? { marginLeft: "auto" } : {}) }} onClick={() => setOpenMap("")}>Close</button>
@@ -275,7 +275,7 @@ function Bookkeeping({ isReadOnly, isAdmin }) {
                   <span style={{ display: "block", fontSize: 12, color: T.ink3, marginTop: 2 }}>{d.donorNamesDefault}</span>
                 </span>
               </label>
-              {!c.ready && c.sends !== false && <div style={{ fontSize: 12.5, color: T.gold700, marginTop: 8, lineHeight: 1.5 }}>{c.sentence}</div>}
+              {!c.ready && c.sends !== false && <div style={{ fontSize: 12.5, color: T.brassText, marginTop: 8, lineHeight: 1.5 }}>{c.sentence}</div>}
               {!isReadOnly && isAdmin && draft?.id === c.id && (
                 <button style={{ ...btn(true), marginTop: 10 }} data-testid="bookkeeping-save" onClick={() => save(c)}>Save the mapping</button>)}
             </div>
@@ -287,11 +287,11 @@ function Bookkeeping({ isReadOnly, isAdmin }) {
                   <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>{agree.sentence}</div>
                   <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginTop: 6 }}>{agree.definition}</div>
                   {(agree.onlyInSteward || []).map(r => (
-                    <div key={r.payoutId} style={{ fontSize: 12.5, color: T.gold700, padding: "3px 0" }}>
+                    <div key={r.payoutId} style={{ fontSize: 12.5, color: T.brassText, padding: "3px 0" }}>
                       Steward sent {money(r.netCents)} for {r.payoutId} and it is not there.
                     </div>))}
                   {(agree.differing || []).map(r => (
-                    <div key={r.payoutId} style={{ fontSize: 12.5, color: T.gold700, padding: "3px 0" }}>
+                    <div key={r.payoutId} style={{ fontSize: 12.5, color: T.brassText, padding: "3px 0" }}>
                       {r.payoutId}: Steward {money(r.stewardCents)}, the books {money(r.vendorCents)}.
                     </div>))}
                   {(agree.held || []).map(r => (
@@ -367,7 +367,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>Asking {card.label}…</div>
       ) : askFailed ? (
         <div data-testid="email-ask-failed"
-             style={{ fontSize: 12.5, color: T.gold700, marginTop: 6, lineHeight: 1.5 }}>
+             style={{ fontSize: 12.5, color: T.brassText, marginTop: 6, lineHeight: 1.5 }}>
           {askFailed}
         </div>
       ) : !audiences.length ? (
@@ -377,7 +377,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
       ) : (
         <select data-testid="email-audience" value={audienceId} onChange={e => setAudienceId(e.target.value)}
           style={{ marginTop: 8, width: "100%", maxWidth: 380, padding: "8px 10px", fontFamily: "inherit",
-                   fontSize: 13, border: "1px solid " + T.bg3, borderRadius: 8, background: "#fff", color: T.ink }}>
+                   fontSize: 13, border: "1px solid " + T.bg3, borderRadius: 8, background: T.white, color: T.ink }}>
           <option value="">Choose one</option>
           {card.audienceId && !audiences.some(a => a.id === card.audienceId) && <option value={card.audienceId}>{card.audienceName || card.audienceId} (not listed there now)</option>}
           {audiences.map(a => (
@@ -427,7 +427,7 @@ function EmailToolMapping({ card, onSaved, onError }) {
                 onChange={e => setGroups(prev => ({ ...prev, [g.id]: e.target.value }))}
                 placeholder="Tag in the email tool"
                 style={{ flex: "0 1 200px", padding: "6px 9px", fontFamily: "inherit", fontSize: 12.5,
-                         border: "1px solid " + T.bg3, borderRadius: 7, background: "#fff", color: T.ink }} />
+                         border: "1px solid " + T.bg3, borderRadius: 7, background: T.white, color: T.ink }} />
             )}
           </div>
         ))}
@@ -438,14 +438,14 @@ function EmailToolMapping({ card, onSaved, onError }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {push && <button data-testid="email-preview" disabled={!chosen.length || busy === "preview"}
           onClick={runPreview}
-          style={{ background: "#fff", color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8,
+          style={{ background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8,
                    padding: "8px 14px", fontWeight: 600, fontSize: 12.5,
                    cursor: chosen.length ? "pointer" : "not-allowed", opacity: chosen.length ? 1 : 0.5 }}>
           {busy === "preview" ? "Counting…" : "Preview"}
         </button>}
         <button data-testid="email-save" disabled={!canSave || busy === "save"}
           onClick={save}
-          style={{ background: T.greenDk, color: "#fff", border: "none", borderRadius: 8,
+          style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8,
                    padding: "8px 14px", fontWeight: 700, fontSize: 12.5,
                    cursor: canSave ? "pointer" : "not-allowed",
                    opacity: canSave ? 1 : 0.5 }}>
@@ -600,14 +600,14 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
       {(d.cards || []).filter(c => !onlyIds || onlyIds.includes(c.id)).map(c => (
         <Card key={c.id} data-testid="connection-card" data-status={c.status} data-flow={c.flow ? c.flow.state : undefined} style={{ padding: "14px 16px" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
-            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: dotOf(c) || T.ink3, display: "inline-block" }} />
+            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: dotOf(c) || T.greyFill, display: "inline-block" }} />
             <strong style={{ fontSize: 15, color: T.ink }}>{c.label}</strong>
             <span data-testid="connection-status" data-state={c.badge ? c.badge.state : undefined} style={{ fontSize: 11.5, fontWeight: 800,
-              color: c.badge ? (c.badge.state === "attention" ? T.gold700 : c.badge.state === "connected" ? T.greenDk : T.ink3) : dotOf(c) || T.ink3 }}>
+              color: c.badge ? (c.badge.state === "attention" ? T.brassText : c.badge.state === "connected" ? T.greenText : T.ink3) : dotOf(c) || T.ink3 }}>
               {c.badge ? c.badge.words : c.flow ? c.flow.label : (d.statuses?.[c.status]?.label) || c.status}</span>
             {c.badge && c.badge.next && <span data-testid="connection-next" style={{ fontSize: 12.5, color: T.ink2 }}>{c.badge.next.sentence}{" "}
               {!isReadOnly && isAdmin ? <button type="button" data-testid="connection-check-run" disabled={busy === c.id} title={busy === c.id ? "Checking now." : "Run the connection check for your organization now."} onClick={() => checkAll(c)}
-                style={{ background: "none", border: 0, padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontSize: 12.5, textDecoration: "underline" }}>{busy === c.id ? "Checking…" : c.badge.next.label}</button> : null}</span>}
+                style={{ background: "none", border: 0, padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontSize: 12.5, textDecoration: "underline" }}>{busy === c.id ? "Checking…" : c.badge.next.label}</button> : null}</span>}
             {!isReadOnly && isAdmin && c.connected && c.kind === "source" && (
               <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
                 <button style={btn(false)} data-testid="connection-log" onClick={() => openLog(c)}>History</button>
@@ -666,7 +666,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                   style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap",
                     padding: "8px 0", borderTop: "1px solid " + T.bg3 }}>
                   <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, marginTop: 5,
-                    background: part.connected ? T.greenDk : T.ink3, display: "inline-block", flexShrink: 0 }} />
+                    background: part.connected ? T.greenDk : T.greyFill, display: "inline-block", flexShrink: 0 }} />
                   <strong style={{ fontSize: 13, color: T.ink }}>{part.label}</strong>
                   <span style={{ fontSize: 12.5, color: T.ink3, flex: "1 1 220px", minWidth: 0, lineHeight: 1.5 }}>
                     {part.sentence}
@@ -683,7 +683,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
               and what this connection will be allowed to see if it opens. */}
           {!c.connected && c.oauthProvider && oauthReady(c) === false && (
             <div data-testid="connection-not-ready"
-                 style={{ fontSize: 12, color: T.gold700, lineHeight: 1.5, marginTop: 6 }}>
+                 style={{ fontSize: 12, color: T.brassText, lineHeight: 1.5, marginTop: 6 }}>
               {oauth[c.oauthProvider].sentence}
             </div>)}
           {!c.connected && c.oauthProvider && oauthReady(c) === true && oauth[c.oauthProvider].note && (
@@ -705,7 +705,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                 {" "}
                 <button data-testid="connection-paypal-why" aria-expanded={!!whyOpen[c.id]}
                   onClick={() => setWhyOpen(w => ({ ...w, [c.id]: !w[c.id] }))}
-                  style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700,
+                  style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700,
                     textDecoration: "underline dotted", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5 }}>
                   Why?
                 </button>
@@ -746,7 +746,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
               {" · "}
               <button data-testid="email-refused-open" aria-expanded={openId === c.id + ":refused"}
                 onClick={() => setOpenId(openId === c.id + ":refused" ? "" : c.id + ":refused")}
-                style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700,
+                style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700,
                   textDecoration: "underline dotted", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5 }}>
                 {openId === c.id + ":refused" ? "Hide them" : "See them"}
               </button>
@@ -763,7 +763,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                       <span style={{ flex: "1 1 160px", minWidth: 0 }}>
                         {r.donorId && onNavigate
                           ? <button onClick={() => onNavigate("donors", { selectDonorId: r.donorId })}
-                              style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700,
+                              style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700,
                                 cursor: "pointer", fontFamily: "inherit", fontSize: 12.5 }}>{r.name || r.email}</button>
                           : (r.name || r.email)}
                       </span>
@@ -795,7 +795,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>sent this month</div>
               </div>
               {c.held30 > 0 && <div>
-                <div style={{ fontSize: 18, fontWeight: 800, color: T.gold700, fontFamily: "var(--font-serif)" }}>{c.held30}</div>
+                <div style={{ fontSize: 18, fontWeight: 800, color: T.brassText, fontFamily: "var(--font-serif)" }}>{c.held30}</div>
                 <div style={{ fontSize: 11.5, color: T.ink3 }}>held, not sent</div>
               </div>}
               <div>
@@ -874,7 +874,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
               </div>
             </>}
           </div>
-          {c.heldSentence && <div style={{ fontSize: 12.5, color: T.gold700, marginTop: 6 }}>{c.heldSentence}</div>}
+          {c.heldSentence && <div style={{ fontSize: 12.5, color: T.brassText, marginTop: 6 }}>{c.heldSentence}</div>}
           {/* HONEST-4 item 1: the panel says the same proof as the card: the last real activity, and what moved. */}
           {c.proof && <div data-testid="connection-proof" data-example={c.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 8 }}>
             {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}</div>}
@@ -911,13 +911,13 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                   <div key={r.id} style={{ display: "flex", gap: 10, fontSize: 12.5, color: T.ink, padding: "3px 0" }}>
                     <span style={{ color: T.ink3, width: 86 }}>{r.on}</span>
                     <span style={{ flex: 1, minWidth: 0 }}>{r.who || "At the register"}</span>
-                    {r.giftCents > 0 && <span style={{ color: T.greenDk, fontWeight: 700 }}>{money(r.giftCents)} given</span>}
+                    {r.giftCents > 0 && <span style={{ color: T.greenText, fontWeight: 700 }}>{money(r.giftCents)} given</span>}
                     <span style={{ fontWeight: 700 }}>{money(r.totalCents)}</span>
                   </div>))}
                 <div style={{ display: "flex", gap: 10, fontSize: 12.5, borderTop: "1px solid " + T.bg3,
                   marginTop: 6, paddingTop: 6, fontWeight: 800, color: T.ink }}>
                   <span style={{ flex: 1 }}>{sales.count} {sales.count === 1 ? "sale" : "sales"}</span>
-                  {sales.giftCents > 0 && <span style={{ color: T.greenDk }}>{money(sales.giftCents)} given</span>}
+                  {sales.giftCents > 0 && <span style={{ color: T.greenText }}>{money(sales.giftCents)} given</span>}
                   <span>{money(sales.totalCents)}</span>
                 </div>
               </>}
@@ -930,7 +930,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
                 <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, marginBottom: 8 }}>{log.definition}</div>
                 {!(log.lines || []).length && <div style={{ fontSize: 12.5, color: T.ink3 }}>Steward has not checked this one yet.</div>}
                 {(log.lines || []).map(l => (
-                  <div key={l.id} style={{ fontSize: 12.5, color: l.ok ? T.ink : T.gold700, padding: "4px 0", lineHeight: 1.5 }}>
+                  <div key={l.id} style={{ fontSize: 12.5, color: l.ok ? T.ink : T.brassText, padding: "4px 0", lineHeight: 1.5 }}>
                     <span style={{ color: T.ink3, marginRight: 8 }}>{shortDate(l.at)}</span>{l.sentence}
                     {!!(l.skipped || []).length && (
                       <span style={{ color: T.ink3 }}> Skipped: {l.skipped.join(", ")}.</span>)}
@@ -1014,7 +1014,7 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
   const canPress = card.button && !(card.button.adminOnly && !isAdmin) && !(card.button.writes && isReadOnly);
   return (
     <div id={"conn-" + card.key} data-testid="conn-card" data-key={card.key} data-status={card.status}
-      style={{ background: T.white, border: "1px solid " + (open ? T.ink3 : T.bg2), borderRadius: 12,
+      style={{ background: T.white, border: "1px solid " + (open ? T.ink3 : T.hair), borderRadius: 12,
         padding: "16px 18px", display: "flex", gap: 14, alignItems: "flex-start", minWidth: 0, scrollMarginTop: 80, gridColumn: inside ? "1 / -1" : undefined }}>
       <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 10, background: T.bg, color: T.ink,
         display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -1031,8 +1031,8 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
               aria-expanded={card.button.opens ? !!open : undefined}
               disabled={!!card.button.disabled} title={card.button.title || undefined}
               onClick={onButton}
-              style={{ background: isConnect ? T.greenDk : T.white, color: isConnect ? T.white : T.ink,
-                border: "1px solid " + (isConnect ? T.greenDk : T.ink), borderRadius: 9, padding: "8px 15px",
+              style={{ background: isConnect ? T.greenDk : T.white, color: isConnect ? T.onFill : T.ink,
+                border: "1px solid " + (isConnect ? T.greenLine : T.ink), borderRadius: 9, padding: "8px 15px",
                 minHeight: 36, fontSize: 13, fontWeight: 700, cursor: card.button.disabled ? "not-allowed" : "pointer",
                 opacity: card.button.disabled ? 0.5 : 1, fontFamily: "inherit", whiteSpace: "nowrap", flexShrink: 0 }}>
               {card.button.label}
@@ -1041,17 +1041,17 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
         <div data-testid="conn-status" style={{ display: "flex", gap: 7, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
           <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, flexShrink: 0, boxSizing: "border-box",
             // HONEST-4 item 1: the dot is the action colour only when the status function says Connected.
-            background: att ? T.gold600 : badge && badge.state === "connected" ? T.greenDk : bucket === "working" && !badge ? T.ink : "transparent",
+            background: att ? T.brassDeep : badge && badge.state === "connected" ? T.greenDk : bucket === "working" && !badge ? T.inkFill : "transparent",
             border: bucket === "waiting" ? "1.5px solid " + T.ink : card.status === "not_connected" || card.status === "example" ? "1.5px solid " + T.ink3 : "none" }} />
           <span data-testid="conn-badge" data-state={badge ? badge.state : card.status} title={badge ? badge.definition : undefined}
-            style={{ fontSize: 12, fontWeight: 700, color: att ? T.gold700 : card.status === "not_connected" ? T.ink3 : T.ink }}>
+            style={{ fontSize: 12, fontWeight: 700, color: att ? T.brassText : card.status === "not_connected" ? T.ink3 : T.ink }}>
             {badge ? badge.label : STATUS_WORD[card.status]}</span>
-          {badge && badge.reason && <span data-testid="conn-badge-reason" style={{ fontSize: 12, color: att ? T.gold700 : T.ink3 }}>· {badge.reason}</span>}
+          {badge && badge.reason && <span data-testid="conn-badge-reason" style={{ fontSize: 12, color: att ? T.brassText : T.ink3 }}>· {badge.reason}</span>}
           {card.shape && card.shape.last && <span data-testid="conn-last" style={{ fontSize: 12, color: T.ink3 }}>· {card.shape.last.words}</span>}
         </div>
         {card.flow && card.status !== "not_connected"
-          ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.gold700 : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (!open) onButton(); goTo(anchor); } : null} /></div>
-          : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.gold700 : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
+          ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (!open) onButton(); goTo(anchor); } : null} /></div>
+          : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
         {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
           {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}</div>}
         <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
@@ -1257,13 +1257,13 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const paused = eps.find(e => e.paused);
     const lastHook = eps.map(e => e.lastDeliveredAt).filter(Boolean).sort().pop();
     const hookDetail = () => (
-      <div data-testid="webhooks-detail" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px" }}>
+      <div data-testid="webhooks-detail" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px" }}>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55, marginBottom: 10 }}>{hooks?.definition}</div>
         {!eps.length && <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>Nothing is set up yet. An endpoint is added through the Steward API with an API key, or by Zapier when a Zap starts. <a href="/connections#api" style={{ color: T.ink, fontWeight: 700 }}>How the API works</a></div>}
         {eps.map(e => (
-          <div key={e.id} data-testid="webhook-row" style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+          <div key={e.id} data-testid="webhook-row" style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid " + T.hair }}>
             <code style={{ fontSize: 12.5, color: T.ink, overflowWrap: "anywhere", flex: "1 1 240px", minWidth: 0 }}>{e.url}</code>
-            <span style={{ fontSize: 12.5, color: e.paused ? T.gold700 : T.ink3, flex: "1 1 200px", minWidth: 0 }}>{e.sentence}</span>
+            <span style={{ fontSize: 12.5, color: e.paused ? T.brassText : T.ink3, flex: "1 1 200px", minWidth: 0 }}>{e.sentence}</span>
             {e.paused && !isReadOnly && <button type="button" onClick={() => resume(e.id)} disabled={busy === "hook:" + e.id}
               style={{ background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 9, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
               {busy === "hook:" + e.id ? "Turning on…" : "Turn back on"}</button>}
@@ -1283,7 +1283,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       reason: zap.length ? `${zap.length} ${zap.length === 1 ? "Zap is" : "Zaps are"} listening.` : "",
       button: { kind: zap.length ? "manage" : "connect", label: zap.length ? "Manage" : "Connect", opens: true, onClick: () => toggle("zapier"),
         detail: () => (
-          <div data-testid="zapier-detail" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "16px 18px", fontSize: 13, color: T.ink, lineHeight: 1.6 }}>
+          <div data-testid="zapier-detail" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px", fontSize: 13, color: T.ink, lineHeight: 1.6 }}>
             <p style={{ margin: "0 0 8px" }}>{ZAPIER.sentence}</p>
             <ol style={{ margin: 0, paddingLeft: 20 }}>
               {ZAPIER.steps.map(x => <li key={x}>{x}</li>)}
@@ -1302,7 +1302,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const shown = filter ? cards.filter(c => bucketOfCard(c) === filter) : cards;
   const order = c => { const i = GIVING_ORDER.indexOf(c.key); return i < 0 ? 99 : i; };
   const sumBtn = (on) => ({ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer",
-    textDecoration: "underline", textUnderlineOffset: 3, color: on ? T.gold700 : T.ink });
+    textDecoration: "underline", textUnderlineOffset: 3, color: on ? T.brassText : T.ink });
 
   return (
     <div data-testid="connections-page" style={{ display: "flex", flexDirection: "column", gap: 26 }}>

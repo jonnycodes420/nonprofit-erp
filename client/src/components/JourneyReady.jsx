@@ -14,7 +14,7 @@ import { useLiveRead } from "../lib/liveRead";
 import { emptyStepWhy } from "../../../shared/journeyShape";
 
 const BTN = { font: "inherit", fontSize: 13, fontWeight: 600, borderRadius: 9, padding: "9px 15px", cursor: "pointer", border: "1px solid " + T.bg3, background: "transparent", color: T.ink };
-const BTN_GO = { ...BTN, background: T.greenDk, borderColor: T.greenDk, color: T.white, fontWeight: 700 };
+const BTN_GO = { ...BTN, background: T.greenDk, borderColor: T.greenDk, color: T.onFill, fontWeight: 700 };
 
 export function ReadyJourneys({ presets = [], onPick }) {
   const ready = presets.filter(p => p.lifecycle);
@@ -29,7 +29,7 @@ export function ReadyJourneys({ presets = [], onPick }) {
                      cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{p.name}</div>
             <div style={{ fontSize: 12, color: T.ink3, marginTop: 3, lineHeight: 1.45 }}>{p.blurb}</div>
-            <div style={{ fontSize: 11.5, color: T.greenDk, fontWeight: 700, marginTop: 6 }}>{p.touches}</div>
+            <div style={{ fontSize: 11.5, color: T.greenText, fontWeight: 700, marginTop: 6 }}>{p.touches}</div>
           </button>
         ))}
       </div>
@@ -70,7 +70,7 @@ export function TurnOnDialog({ id, busy, onConfirm, onClose }) {
               </div>
             ))}
             {people.length > 5 && !showAll && (
-              <button type="button" onClick={() => setShowAll(true)} style={{ ...BTN, border: "none", padding: "4px 0", color: T.greenDk }}>Show all {people.length}</button>
+              <button type="button" onClick={() => setShowAll(true)} style={{ ...BTN, border: "none", padding: "4px 0", color: T.greenText }}>Show all {people.length}</button>
             )}
           </div>
         )}
@@ -123,7 +123,7 @@ export function TurnOnControl({ journey, steps, onChanged }) {
         {journey.enabled ? "Turn it off" : "Turn it on"}
       </button>
       {shown && <span id="jb-turn-on-why" role="alert" data-testid="jb-turn-on-why"
-        style={{ fontSize: 12.5, color: T.terra700, lineHeight: 1.45, flex: "1 1 220px", minWidth: 0 }}>{why}</span>}
+        style={{ fontSize: 12.5, color: T.terraText, lineHeight: 1.45, flex: "1 1 220px", minWidth: 0 }}>{why}</span>}
       {asking && <TurnOnDialog id={journey.id} busy={busy} onClose={() => setAsking(false)} onConfirm={() => set(true)} />}
     </>
   );

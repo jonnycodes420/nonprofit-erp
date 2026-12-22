@@ -77,7 +77,7 @@ export default function CheckSnapSheet({ donor, initialFiles, onClose, onOpenTha
     return () => window.removeEventListener(OPEN_EVENT + ":more", on);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
+  const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
     borderRadius: 10, padding: "11px 16px", fontSize: 14, fontWeight: 700, cursor: busy ? "default" : "pointer", fontFamily: "inherit", opacity: busy ? 0.6 : 1 });
 
   return (

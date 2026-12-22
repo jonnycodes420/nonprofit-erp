@@ -13,7 +13,7 @@ import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../lib/domainError";
 import { censusById } from "../../../shared/numberCensus.js";
-import { T, interactive, activeMark, fmtFull, daysDiff, askClaude, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
+import { T, alpha, interactive, activeMark, fmtFull, daysDiff, askClaude, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
 import { PlanFollowUpModal } from "./PlanFollowUp";
 import { EveryoneBreakdown } from "./EveryoneBreakdown";   // INTEGRITY-2
 import AtlasListChip from "./donors/AtlasListChip";   // SENDS-3 item 4
@@ -58,7 +58,7 @@ const searchWhy = d => [d.matchWhy && d.matchWhy !== "name" ? "Matched " + d.mat
 
 // FIX-2 C — a stage is a word on a cream chip, not a green badge: emerald is
 // the one action on the screen. Lapsed alone keeps a colour, and it is brass.
-const stageChip=s=>s&&s.id==="lapsed"?{background:T.gold100,color:T.gold700}:{background:T.bg2,color:T.ink};
+const stageChip=s=>s&&s.id==="lapsed"?{background:T.gold100,color:T.brassText}:{background:T.bg2,color:T.ink};
 // ── BUILD-88a A.4 — A NUMBER NOBODY CAN DEFINE IS NOT SHOWN ───────────────
 // The wealth score rendered a figure out of 10, a capacity tier and a
 // confidence word, with nothing on the screen saying how any of them is arrived
@@ -220,23 +220,23 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
       {(aiLoading||aiText)&&<AIPanel text={aiText} onClose={()=>setAiText("")}/>}
       <div style={{background:T.white,borderRadius:14,overflow:"hidden",border:"1px solid "+T.bg3}}>
         <div className="reEngage-header" style={{display:"grid",gridTemplateColumns:colWidths,gap:0,padding:"10px 18px",background:T.greenDk,borderBottom:"1px solid "+T.bg3}}>
-          <div className="re-col-name" style={{...HEAD,color:T.white}}>Donor</div>
-          <div className="re-col-lifetime" style={{...HEAD,color:T.white,textAlign:"right"}}>Lifetime giving</div>
-          <div className="re-col-lastgift" style={{...HEAD,color:T.white,textAlign:"right"}}>Last gift</div>
-          <div className="re-col-days" style={{...HEAD,color:T.white,textAlign:"right"}}>Since last gift</div>
-          <div className="re-col-score" style={{...HEAD,color:T.white,textAlign:"right"}}>
+          <div className="re-col-name" style={{...HEAD,color:T.onFill}}>Donor</div>
+          <div className="re-col-lifetime" style={{...HEAD,color:T.onFill,textAlign:"right"}}>Lifetime giving</div>
+          <div className="re-col-lastgift" style={{...HEAD,color:T.onFill,textAlign:"right"}}>Last gift</div>
+          <div className="re-col-days" style={{...HEAD,color:T.onFill,textAlign:"right"}}>Since last gift</div>
+          <div className="re-col-score" style={{...HEAD,color:T.onFill,textAlign:"right"}}>
             {canStrength&&<>{GIVING_STRENGTH_LABEL}<ColDef text={GIVING_STRENGTH_DEF} testid="re-def-giving-strength" dark/></>}
           </div>
-          <div className="re-col-actions" style={{...HEAD,color:T.white,textAlign:"right"}}></div>
+          <div className="re-col-actions" style={{...HEAD,color:T.onFill,textAlign:"right"}}></div>
         </div>
         {lapsed.map((d,idx)=>{
           const days=(d.lastGift||d.lastTouchpoint)?daysDiff(d.lastGift||d.lastTouchpoint):null;
           const sc=givingStrengthOf(d);
-          const scColor=sc>70?T.greenDk:sc>45?T.gold600:T.gold700;
-          const rowBg=days>730?T.gold+"14":T.gold600+"09";
-          const rowBorderColor=days>730?T.gold+"40":T.gold600+"25";
+          const scColor=sc>70?T.greenText:sc>45?T.brassText:T.brassText;
+          const rowBg=days>730?T.wash:T.wash;
+          const rowBorderColor=days>730?alpha(T.gold, "40"):alpha(T.gold600, "25");
           // FIX-58: attention is brass, never red; the longest lapse reads darkest.
-          const daysColor=days>730?T.gold700:days>365?T.gold600:T.ink3;
+          const daysColor=days>730?T.brassText:days>365?T.brassText:T.ink3;
           // SWEEP-2: plain words for how long, not "Critical" and "At Risk"
           const urgencyLabel=days>730?"Over 2 years":days>365?"Over a year":"Under a year";
           const giftDate=fmtGiftDate(d.lastGift);
@@ -262,7 +262,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
               </div>
               <div className="re-col-score" style={{textAlign:"right"}}>
                 {!canStrength?null:sc!=null
-                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{fontSize:13,fontWeight:800,color:scColor,background:scColor+"18",borderRadius:7,padding:"3px 9px",display:"inline-block",cursor:"help"}}>{sc}</span>
+                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{fontSize:13,fontWeight:800,color:T.ink,background:T.white,border:"1px solid "+scColor,borderRadius:7,padding:"3px 9px",display:"inline-block",cursor:"help"}}>{sc}</span>
                   :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} style={{color:T.ink3,fontSize:11}}>{givingStrengthPending(d)?"Not yet":"No gifts yet"}</span>}
               </div>
               <div className="re-col-actions" style={{display:"flex",gap:6,justifyContent:"flex-end"}}>
@@ -305,7 +305,7 @@ function AssignModal({donor,orgTeam,onSave,onClose}){
           {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name} ({roleWord(u.role)})</option>)}
         </select>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={save} disabled={loading||!selectedId} style={{flex:1,background:selectedId?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"11px",color:T.white,fontSize:13,fontWeight:700,cursor:selectedId?"pointer":"not-allowed"}}>
+          <button onClick={save} disabled={loading||!selectedId} style={{flex:1,background:selectedId?T.greenDk:T.bg2,border:"none",borderRadius:10,padding:"11px",color:T.onFill,fontSize:13,fontWeight:700,cursor:selectedId?"pointer":"not-allowed"}}>
             {loading?"Saving…":"Assign"}
           </button>
           <button onClick={onClose} style={{background:T.bg,border:"none",borderRadius:10,padding:"11px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
@@ -352,7 +352,7 @@ function BulkTag({ids,disabled,onDone}){
       <input autoFocus data-testid="bulk-tag-input" value={tag} onChange={e=>setTag(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")go();if(e.key==="Escape")setOpen(null);}}
         placeholder={open==="remove"?"Tag to remove":"Tag"} aria-label={open==="remove"?"Tag to remove":"Tag"} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 9px",fontSize:12,color:T.ink,width:130,outline:"none"}}/>
       <button type="button" data-testid="bulk-tag-apply" onClick={go} disabled={busy||!tag.trim()}
-        style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer",opacity:busy||!tag.trim()?0.6:1}}>{open==="remove"?"Remove from":"Tag"} {ids.length.toLocaleString("en-US")}</button>
+        style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",opacity:busy||!tag.trim()?0.6:1}}>{open==="remove"?"Remove from":"Tag"} {ids.length.toLocaleString("en-US")}</button>
       <button type="button" onClick={()=>setOpen(null)} style={{background:"none",border:"none",color:T.inkInverse,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>Cancel</button>
     </span>
   );
@@ -385,7 +385,7 @@ function BulkAutoEmail({ids,disabled,onDone}){
     <span style={{display:"inline-flex",gap:6,alignItems:"center"}} data-testid="bulk-auto-email-confirm">
       <span style={{fontSize:12,color:T.inkInverse}}>{ask.sentence}</span>
       <button type="button" data-testid="bulk-auto-email-yes" onClick={confirm} disabled={busy}
-        style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer",opacity:busy?0.6:1}}>Yes, {ask.count.toLocaleString("en-US")}</button>
+        style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer",opacity:busy?0.6:1}}>Yes, {ask.count.toLocaleString("en-US")}</button>
       <button type="button" onClick={()=>setAsk(null)} style={{background:"none",border:"none",color:T.inkInverse,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>Cancel</button>
     </span>
   );
@@ -622,12 +622,12 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     display:"flex",flexDirection:"column",alignItems:sp.align==="right"?"flex-end":sp.align==="center"?"center":"flex-start",justifyContent:"center",fontVariantNumeric:"tabular-nums",
     ...(k===NAME_KEY?{...pinned(CHECK_W),boxShadow:"inset -1px 0 0 "+T.bg3}:null)};};
   const oneLine={display:"block",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
-  const dropItem={display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:"9px 14px",fontSize:13,color:T.ink,cursor:"pointer",borderBottom:"1px solid "+T.bg2,fontFamily:"var(--font-sans)"};
+  const dropItem={display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:"9px 14px",fontSize:13,color:T.ink,cursor:"pointer",borderBottom:"1px solid "+T.hair,fontFamily:"var(--font-sans)"};
 
   if(totalDonors===0&&!hasSampleData){
     return(
       <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"60px 20px",gap:0,textAlign:"center"}}>
-        <div style={{marginBottom:18,color:T.greenDk,opacity:0.7}}>
+        <div style={{marginBottom:18,color:T.greenText,opacity:0.7}}>
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
             <circle cx="9" cy="7" r="4"/>
@@ -638,7 +638,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         <div style={{fontFamily:"var(--font-serif)",fontSize:22,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:10}}>No donors yet.</div>
         <div style={{fontSize:14,color:T.ink3,maxWidth:300,lineHeight:1.65,marginBottom:24}}>Everyone who believes in your work belongs here, with one story each. Bring in a spreadsheet from Import above, or add one name to begin.</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>
-          {onAddDonor&&<button onClick={onAddDonor} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"var(--font-sans)"}}>Add a donor →</button>}
+          {onAddDonor&&<button onClick={onAddDonor} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"var(--font-sans)"}}>Add a donor →</button>}
           {onLoadSampleData&&<button onClick={onLoadSampleData} disabled={sampleLoading} style={{background:"transparent",color:T.ink,border:"1.5px solid "+T.ink,borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1,fontFamily:"var(--font-sans)"}}>{sampleLoading?"Loading…":"Explore with sample data"}</button>}
         </div>
       </div>
@@ -656,7 +656,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     ?<div data-testid="dir-empty-contacts" style={{textAlign:"center",padding:"40px 16px"}}>
       <div style={{fontFamily:"var(--font-serif)",fontSize:20,color:T.ink,marginBottom:8}}>{`No ${(giverWords&&giverWords.plural)||"donors"} yet.`}</div>
       <div style={{fontSize:14,color:T.ink,marginBottom:14}}>{`Your ${contactsN.toLocaleString("en-US")} ${contactsN===1?"contact is":"contacts are"} under Contacts.`}</div>
-      {setPeopleView&&<button type="button" data-testid="dir-empty-see-contacts" onClick={()=>setPeopleView("contacts")} style={{background:T.greenDk,color:T.white,border:"none",borderRadius:10,padding:"9px 18px",fontSize:13,fontWeight:600,cursor:"pointer"}}>See your contacts</button>}
+      {setPeopleView&&<button type="button" data-testid="dir-empty-see-contacts" onClick={()=>setPeopleView("contacts")} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:10,padding:"9px 18px",fontSize:13,fontWeight:600,cursor:"pointer"}}>See your contacts</button>}
     </div>
     :<EmptyState title={peopleView==="contacts"?"No contacts yet":"No one here yet"} message={peopleView==="contacts"?"A contact is anyone with no gift yet: a guest, a volunteer, a name on a mailing list.":"Bring in a spreadsheet from Import above, or add one name to begin."}/>;
 
@@ -675,11 +675,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
       {fromAtlas&&<AtlasListChip actionId={fromAtlas} onClear={clearFromAtlas}/>}
       {fromImport&&<div data-testid="dir-from-import" style={{fontSize:13,color:T.ink,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
         Showing the people one import brought in.
-        {clearFromImport&&<button type="button" onClick={clearFromImport} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:13,fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>Show everyone</button>}
+        {clearFromImport&&<button type="button" onClick={clearFromImport} style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:13,fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>Show everyone</button>}
       </div>}
 
       {/* Toast */}
-      {toast&&<div style={{background:T.ink,color:T.inkInverse,borderRadius:10,padding:"10px 16px",fontSize:13,fontWeight:600,textAlign:"center"}}>{toast}</div>}
+      {toast&&<div style={{background:T.inkFill,color:T.inkInverse,borderRadius:10,padding:"10px 16px",fontSize:13,fontWeight:600,textAlign:"center"}}>{toast}</div>}
 
       {/* Filters */}
       <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
@@ -737,7 +737,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         </div>
         {household&&<span data-testid="dir-household" style={{fontSize:12,color:T.ink,fontWeight:700,background:T.bg,border:"1px solid "+T.bg3,borderRadius:99,padding:"3px 10px",display:"inline-flex",gap:8,alignItems:"center"}}>
           One household
-          {clearHousehold&&<button onClick={clearHousehold} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,fontSize:12,cursor:"pointer"}}>Show everyone</button>}
+          {clearHousehold&&<button onClick={clearHousehold} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,fontSize:12,cursor:"pointer"}}>Show everyone</button>}
         </span>}
         {/* BUILD-94 Part 2 — this list holds volunteers, staff and board now.
             It reads "donors" ONLY while every row on it is one: an org that
@@ -752,11 +752,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         </span>
         {setHouseholdsTogether&&<label data-testid="dir-households-together" title={units?units.unitSentence:"A household becomes one row, its people's giving added; open it to see each person."}
           style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:12,color:T.ink,cursor:"pointer"}}>
-          <input type="checkbox" checked={!!householdsTogether} onChange={e=>setHouseholdsTogether(e.target.checked)} style={{accentColor:T.greenDk}}/>
+          <input type="checkbox" checked={!!householdsTogether} onChange={e=>setHouseholdsTogether(e.target.checked)} style={{accentColor:T.greenLine}}/>
           Show households together
         </label>}
         {clientFilterCount>0&&<span title="Advanced and custom-field filters apply within the loaded page only, server-side filtering for these is not available yet."
-          style={{fontSize:11,color:T.terracotta,fontWeight:700,background:T.terracotta+"14",border:"1px solid "+T.terracotta+"40",borderRadius:99,padding:"3px 10px"}}>
+          style={{fontSize:11,color:T.terraText,fontWeight:700,background:T.wash,border:"1px solid "+alpha(T.terracotta, "40"),borderRadius:99,padding:"3px 10px"}}>
           filtering current page
         </span>}
         <div style={{flex:1}}/>
@@ -806,7 +806,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
             return(
               <div key={o.id} style={{display:"flex",alignItems:"center",gap:7}}>
                 <label style={{position:"relative",display:"inline-flex",cursor:teamPortfolios&&isAdmin?"pointer":"default"}} title={teamPortfolios&&isAdmin?"Set portfolio color":undefined}>
-                  <span style={{width:14,height:14,borderRadius:"50%",background:col||T.bg3,border:"1px solid "+(col?col+"88":T.bg3),display:"inline-block"}}/>
+                  <span style={{width:14,height:14,borderRadius:"50%",background:col||T.bg3,border:"1px solid "+(col||T.bg3),display:"inline-block"}}/>
                   {teamPortfolios&&isAdmin&&<input type="color" value={col||T.greenDk} onChange={e=>saveOfficerColor(o.id,e.target.value)} style={{position:"absolute",inset:0,opacity:0,width:14,height:14,cursor:"pointer"}}/>}
                 </label>
                 <span style={{fontSize:12,color:T.ink,fontWeight:600}}>{o.name}</span>
@@ -829,7 +829,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
       {mergePair&&<MergeWithModal donor={mergePair[0]} other={mergePair[1]} onMerged={()=>{setSelIds(new Set());if(onBulkDone)onBulkDone();}} onClose={()=>setMergePair(null)}/>}
       {/* Bulk action bar — shown when ≥1 rows selected */}
       {(selIds.size>0||matchingIds)&&(
-        <div data-testid="dir-bulk-bar" style={{background:T.ink,borderRadius:12,padding:"10px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+        <div data-testid="dir-bulk-bar" style={{background:T.inkFill,borderRadius:12,padding:"10px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
           <span style={{fontSize:13,fontWeight:700,color:T.inkInverse,whiteSpace:"nowrap"}}>{matchingIds?`All ${matchingIds.length.toLocaleString("en-US")} matching selected`:`${selFiltered.length} selected`}</span>
           <button onClick={()=>{setSelIds(new Set());setMatchingIds(null);}} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:0,textDecoration:"underline",whiteSpace:"nowrap"}}>Clear</button>
           <div style={{flex:1,minWidth:8}}/>
@@ -886,14 +886,14 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
 
           {/* Add to pipeline — the deliberate act that puts prospects on the board (Team). */}
           {teamPortfolios&&<button onClick={bulkAddPipeline} disabled={busy}
-            style={{background:T.gold500,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",opacity:busy?0.6:1}}>
+            style={{background:T.gold500,border:"none",borderRadius:8,padding:"7px 12px",color:T.onBrass,fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",opacity:busy?0.6:1}}>
             + Add to pipeline
           </button>}
 
           {/* Move to stage — managed stage changes are Team (major-gifts). */}
           {teamPortfolios&&<div style={{position:"relative"}}>
             <button onClick={()=>{setStageDrop(v=>!v);setAssignDrop(false);}} disabled={busy}
-              style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",opacity:busy?0.6:1}}>
+              style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.onFill,fontSize:12,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",opacity:busy?0.6:1}}>
               Move to stage ▾
             </button>
             {stageDrop&&(
@@ -916,7 +916,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
           {isAdmin&&teamPortfolios&&(orgTeam.length>0||pendingInvites.length>0)&&(
             <div style={{position:"relative"}}>
               <button onClick={()=>{setAssignDrop(v=>!v);setStageDrop(false);}} disabled={busy}
-                style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.white,fontSize:12,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",opacity:busy?0.6:1}}>
+                style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 12px",color:T.onFill,fontSize:12,fontWeight:600,cursor:"pointer",whiteSpace:"nowrap",opacity:busy?0.6:1}}>
                 Assign owner ▾
               </button>
               {assignDrop&&(
@@ -928,7 +928,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                     </button>
                   ))}
                   {pendingInvites.map(u=>(
-                    <button key={u.id} onClick={()=>bulkAssign(u.id,u.name)} style={{...dropItem,color:T.gold700}}
+                    <button key={u.id} onClick={()=>bulkAssign(u.id,u.name)} style={{...dropItem,color:T.brassText}}
                       onMouseEnter={e=>e.target.style.background=T.bg2} onMouseLeave={e=>e.target.style.background="none"}>
                       {u.name} invited
                     </button>
@@ -957,7 +957,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         <div style={{fontSize:12.5,color:T.ink,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
           All {filtered.length} on this page are selected.
           <button type="button" data-testid="dir-select-all-matching" onClick={selectAllMatching} disabled={matchingBusy}
-            style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>
+            style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>
             {matchingBusy?"Gathering everyone…":`Select all ${serverTotal.toLocaleString("en-US")} matching`}
           </button>
         </div>
@@ -966,7 +966,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
       {/* Donor table */}
       {loading
         ?<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:10,padding:"48px 0",color:T.ink3,fontSize:13}}>
-          <span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.green,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading donors…
+          <span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.greenLine,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading donors…
         </div>
         :filtered.length===0
         ?emptyList
@@ -978,7 +978,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
           <div className="dir-header-row" style={{display:"grid",gridTemplateColumns:colGrid,minWidth:gridMin,gap:0,padding:"10px 0",background:T.ground,borderBottom:"2px solid "+T.bg3,alignItems:"stretch"}}>
             <div style={{display:"flex",alignItems:"center",justifyContent:"center",...pinned(0)}}>
               <input type="checkbox" checked={allChecked} ref={el=>{if(el)el.indeterminate=someChecked;}} onChange={toggleAll}
-                style={{width:15,height:15,cursor:"pointer",accentColor:T.greenDk}}/>
+                style={{width:15,height:15,cursor:"pointer",accentColor:T.greenLine}}/>
             </div>
             {visCols.map(k=>{
               const f=fieldByKey[k]||{key:k,label:k};
@@ -998,7 +998,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                   className={k==="stage"?"dir-col-stage":k==="owner"?"dir-col-owner":""}
                   style={{...HEAD,...cellBox(k),position:k===NAME_KEY?"sticky":"relative",flexDirection:"row",alignItems:"center",
                     justifyContent:align==="right"?"flex-end":align==="center"?"center":"flex-start",
-                    color:(room&&roomSort)||sortMark(k)?T.greenDk:T.ink3,cursor:sortable?"pointer":k===NAME_KEY?"default":"grab",userSelect:"none",whiteSpace:"nowrap",
+                    color:(room&&roomSort)||sortMark(k)?T.greenText:T.ink3,cursor:sortable?"pointer":k===NAME_KEY?"default":"grab",userSelect:"none",whiteSpace:"nowrap",
                     background:dragCol===k?T.bg2:k===NAME_KEY?T.ground:"transparent"}}>
                   {/* TABLE-1: a heading is one line; cut short with its full name on hover, never wrapped. */}
                   <span title={!sortable&&f.sortNote?`${label}. ${f.sortNote}`:label} style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis"}}>{label}{room?(roomSort?" ↓":""):sortMark(k)}</span>
@@ -1020,18 +1020,18 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
               open={openUnits.has(d.__unit.householdId)} onOpenPerson={p=>onSelectDonor(p)}
               onToggle={()=>setOpenUnits(x=>{const y=new Set(x);if(y.has(d.__unit.householdId))y.delete(d.__unit.householdId);else y.add(d.__unit.householdId);return y;})}/>;
             const stage=STAGES.find(s=>s.id===(d.stage||"cultivate"))||STAGES[2];
-            const sc=givingStrengthOf(d);const scColor=sc>70?T.greenDk:sc>45?T.gold600:T.gold700;
+            const sc=givingStrengthOf(d);const scColor=sc>70?T.greenText:sc>45?T.brassText:T.brassText;
             const isLast=idx===filtered.length-1;
             const checked=selIds.has(d.id);
-            const rowBg=checked?T.green100:idx%2===0?T.white:T.ground;
+            const rowBg=checked?T.wash:idx%2===0?T.white:T.ground;
             return[
               <div key={d.id} {...interactive(()=>onSelectDonor(d),{row:true,href:donorHref(d.id),role:"link"})} className="dir-donor-row click-row-focus"
                 style={{display:"grid",gridTemplateColumns:colGrid,minWidth:gridMin,gap:0,padding:compact?"4px 0":"11px 0",background:rowBg,borderBottom:isLast?"none":"1px solid "+T.bg3,cursor:"pointer",alignItems:"stretch",transition:"background 0.1s, padding 0.12s"}}
-                onMouseEnter={e=>e.currentTarget.style.background=checked?T.green100:T.bg}
+                onMouseEnter={e=>e.currentTarget.style.background=checked?T.wash:T.bg}
                 onMouseLeave={e=>e.currentTarget.style.background=rowBg}>
                 <div onClick={e=>toggleOne(d.id,e)} style={{display:"flex",alignItems:"center",justifyContent:"center",padding:"4px",...pinned(0)}}>
                   <input type="checkbox" checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}}
-                    style={{width:15,height:15,cursor:"pointer",accentColor:T.greenDk}} onClick={e=>e.stopPropagation()}/>
+                    style={{width:15,height:15,cursor:"pointer",accentColor:T.greenLine}} onClick={e=>e.stopPropagation()}/>
                 </div>
                 {(()=>{
                   // LIST-1: the cells the list always drew keep their own
@@ -1074,11 +1074,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                     const assign=e=>{e.stopPropagation();onAssign(d);};
                     if(!label)return canAssign
                       ?<button type="button" data-testid="dir-owner-assign" onClick={assign} title="Give this person an owner"
-                        style={{background:"transparent",border:"none",padding:0,color:T.greenDk,fontSize:12,fontWeight:600,cursor:"pointer",textDecoration:"underline",textUnderlineOffset:2,fontFamily:"inherit"}}>Assign</button>
+                        style={{background:"transparent",border:"none",padding:0,color:T.greenText,fontSize:12,fontWeight:600,cursor:"pointer",textDecoration:"underline",textUnderlineOffset:2,fontFamily:"inherit"}}>Assign</button>
                       :<span data-testid="dir-no-owner" style={{...oneLine,fontSize:12,color:T.ink3}}>{d.ownerLabel||"No owner"}</span>;
-                    const name=<span style={{...oneLine,fontSize:12,color:T.ink}}>{label}{pending&&<span style={{color:T.gold600,fontWeight:600}}> · pending</span>}</span>;
+                    const name=<span style={{...oneLine,fontSize:12,color:T.ink}}>{label}{pending&&<span style={{color:T.brassText,fontWeight:600}}> · pending</span>}</span>;
                     return(<div data-testid="dir-owner" title={label+(pending?" (invite pending)":"")} style={{display:"flex",alignItems:"center",gap:6,minWidth:0,maxWidth:"100%"}}>
-                      <div style={{width:22,height:22,borderRadius:"50%",background:pending?(T.gold500+"33"):(oc?oc:T.bg2),display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:pending?T.gold600:(oc?T.white:T.ink3),flexShrink:0,boxShadow:oc&&!pending?"0 0 0 2px "+oc+"33":"none"}}>{label[0]}</div>
+                      <div style={{width:22,height:22,borderRadius:"50%",background:pending?(T.wash):(oc?oc:T.bg2),display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,fontWeight:800,color:pending?T.brassText:(oc?T.onFill:T.ink3),flexShrink:0,boxShadow:oc&&!pending?"0 0 0 2px "+T.bg2:"none"}}>{label[0]}</div>
                       {canAssign&&teamPortfolios
                         ?<button type="button" data-testid="dir-owner-change" onClick={assign} title={`${label}. Click to change the owner.`}
                           style={{background:"transparent",border:"none",padding:0,minWidth:0,cursor:"pointer",textAlign:"left",fontFamily:"inherit"}}>{name}</button>
@@ -1098,14 +1098,14 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                     const quiet=d.engagement===0, unscored=d.engagement==null;
                     const word=quiet?"Quiet":unscored?"Not scored":d.closeness?(d.closeness==="on_track"?"On track":d.closeness.charAt(0).toUpperCase()+d.closeness.slice(1)):((bandFor(d.engagement)||{}).label||"");
                     const tip=quiet?(d.lastTouchpoint?"Nothing logged in 24 months":"Nothing logged yet"):unscored?"Worked out overnight and after each gift or touch":`${d.engagement} out of 100: ${word}`;
-                    const color=quiet||unscored?T.ink3:d.engagementBand==="close"?T.greenDk:d.engagementBand==="distant"&&d.closeness!=="on_track"?T.gold700:T.ink3;
+                    const color=quiet||unscored?T.ink3:d.engagementBand==="close"?T.greenText:d.engagementBand==="distant"&&d.closeness!=="on_track"?T.brassText:T.ink3;
                     return(<span data-testid="dir-engagement" title={tip} style={{...oneLine,fontSize:12}}>
                       <span style={{display:"inline-block",minWidth:"2.2em",fontWeight:800,color:quiet||unscored?T.ink3:T.ink}}>{quiet||unscored?"—":d.engagement}</span>{" "}
                       <span data-testid="dir-closeness" style={{color}}>{word}</span>
                     </span>);
                   },
                   generosity:()=>(sc!=null
-                    ?<span data-testid="dir-giving-strength" title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:scColor+"18",color:scColor,borderRadius:7,padding:"3px 8px",fontSize:12,fontWeight:800,cursor:"help"}}>{sc}</span>
+                    ?<span data-testid="dir-giving-strength" title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:T.white,color:T.ink,border:"1px solid "+scColor,borderRadius:7,padding:"3px 8px",fontSize:12,fontWeight:800,cursor:"help"}}>{sc}</span>
                     :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} aria-label={givingStrengthNone(d)} style={{color:T.ink3,fontSize:12}}>—</span>),
                   room_to_give:()=>(
                 /* FIX-33: the word rides on the row (GET /donors), from the same
@@ -1132,9 +1132,9 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                  the donor; in Select mode tapping toggles selection. */
               <div key={d.id+"-m"} className="dir-row-mobile"
                 onClick={e=>selectMode?toggleOne(d.id,e):rowClick(donorHref(d.id),()=>onSelectDonor(d))(e)}
-                style={{display:"none",alignItems:"center",gap:12,padding:"13px 14px",background:checked?T.green100:idx%2===0?T.white:T.ground,borderBottom:isLast?"none":"1px solid "+T.bg3,cursor:"pointer",minHeight:64}}>
+                style={{display:"none",alignItems:"center",gap:12,padding:"13px 14px",background:checked?T.wash:idx%2===0?T.white:T.ground,borderBottom:isLast?"none":"1px solid "+T.bg3,cursor:"pointer",minHeight:64}}>
                 {selectMode&&<input type="checkbox" checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}} onClick={e=>e.stopPropagation()}
-                  style={{width:20,height:20,cursor:"pointer",accentColor:T.greenDk,flexShrink:0}}/>}
+                  style={{width:20,height:20,cursor:"pointer",accentColor:T.greenLine,flexShrink:0}}/>}
                 <PersonMark id={d.id} name={d.name} kind={d.kind} size={34}
                   tint={T.bg2} tintFg={T.ink}/>
                 <div style={{flex:1,minWidth:0}}>
@@ -1150,7 +1150,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                   </div>
                 </div>
                 {!canMajorGifts?null:sc!=null
-                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:scColor+"18",color:scColor,borderRadius:8,padding:"5px 10px",fontSize:13,fontWeight:800,flexShrink:0}}>{sc}</span>
+                  ?<span title={givingStrengthSentence(sc,d.generosityParts)} aria-label={givingStrengthSentence(sc,d.generosityParts)} style={{background:T.white,color:T.ink,border:"1px solid "+scColor,borderRadius:8,padding:"5px 10px",fontSize:13,fontWeight:800,flexShrink:0}}>{sc}</span>
                   :<span data-testid="giving-strength-none" title={givingStrengthNone(d)} style={{color:T.ink3,fontSize:11,flexShrink:0}}>{givingStrengthPending(d)?"Not yet":"No gifts yet"}</span>}
               </div>
             ];

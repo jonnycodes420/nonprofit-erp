@@ -15,13 +15,11 @@ import { lazy, Suspense, useState } from "react";
 import { apiFetch } from "../../api";
 import { retryImport } from "../../lib/lazyRetry";
 import { setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
-import { T } from "../shared";
+import { T, alpha } from "../shared";
 
 const MediaPicker = lazy(() => retryImport(() => import("../MediaPicker")));
 const FONT = "var(--font-serif)";
 const act = { background: "transparent", border: "none", padding: 0, color: T.inkInverse, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3, textShadow: "0 1px 2px rgba(15,26,18,0.45)" };
-const rgb = hex => [1, 3, 5].map(i => parseInt(String(hex).slice(i, i + 2), 16)).join(",");
-const GROUND = rgb(T.ground);
 let seen = null;   // the photo already drawn this visit: coming back to Home neither waits nor fades
 
 // The wallpaper, and the cards that sit on it. `.home-walled` is Home's dash-root.
@@ -33,18 +31,18 @@ export const WALL_CSS = `
 .home-walled>:not(.home-wall){position:relative;z-index:1;}
 .home-wall{position:absolute;top:0;left:0;right:0;height:max(720px,100vh);z-index:0;overflow:hidden;background:${T.ground};pointer-events:none;}
 .home-wall img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;}
-.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(15,26,18,0.64) 0%,rgba(15,26,18,0.6) 27%,rgba(15,26,18,0.3) 36%,rgba(15,26,18,0.06) 42%,rgba(15,26,18,0) 47%),linear-gradient(180deg,rgba(${GROUND},0) 46%,rgba(${GROUND},0.55) 57%,rgba(${GROUND},0.9) 65%,rgb(${GROUND}) 71%);}
+.home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(var(--t-shade,15,26,18),0.64) 0%,rgba(var(--t-shade,15,26,18),0.6) 27%,rgba(var(--t-shade,15,26,18),0.3) 36%,rgba(var(--t-shade,15,26,18),0.06) 42%,rgba(var(--t-shade,15,26,18),0) 47%),linear-gradient(180deg,${alpha(T.ground, "00")} 46%,${alpha(T.ground, "8c")} 57%,${alpha(T.ground, "e6")} 65%,${T.ground} 71%);}
 .home-wall img[data-lift]{top:-26%;height:126%;}   /* a landscape: its sky is the top half, so the land rises into the gap between the greeting and the cards */
 .home-greet{width:100%;max-width:1152px;margin:0 auto;box-sizing:border-box;padding:56px 0 min(124px,14vh);position:relative;}
-.home-greet h1{font-family:${FONT};font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-0.015em;margin:0;color:${T.inkInverse};text-shadow:0 1px 12px rgba(15,26,18,0.35);overflow-wrap:anywhere;text-wrap:balance;}
-.home-greet-line{font-size:16.5px;line-height:1.5;margin-top:12px;color:${T.inkInverse};max-width:640px;min-height:1.5em;text-shadow:0 1px 6px rgba(15,26,18,0.45);}
+.home-greet h1{font-family:${FONT};font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-0.015em;margin:0;color:${T.inkInverse};text-shadow:0 1px 12px rgba(var(--t-shade,15,26,18),0.35);overflow-wrap:anywhere;text-wrap:balance;}
+.home-greet-line{font-size:16.5px;line-height:1.5;margin-top:12px;color:${T.inkInverse};max-width:640px;min-height:1.5em;text-shadow:0 1px 6px rgba(var(--t-shade,15,26,18),0.45);}
 .home-greet-act{position:absolute;top:8px;right:0;display:flex;align-items:center;gap:18px;}
 .home-walled .home-shell{background:transparent;border:none;overflow:visible;gap:24px;}
 .home-walled .home-shell-top{gap:24px;}
-.home-walled .home-shell-top>:first-child,.home-walled .home-shell-lower{background:${T.white};border-radius:16px;box-shadow:0 1px 2px rgba(15,26,18,0.06),0 10px 30px rgba(15,26,18,0.12);}
+.home-walled .home-shell-top>:first-child,.home-walled .home-shell-lower{background:${T.white};border-radius:16px;box-shadow:0 1px 2px rgba(var(--t-shade,15,26,18),0.06),0 10px 30px rgba(var(--t-shade,15,26,18),0.12);}
 .home-walled .home-shell-lower{border-top:none;padding-top:32px;}
 .home-walled .home-rail{background:transparent;border:none;padding:0;}
-.home-walled .home-rail [data-testid="home-rail"]>*{box-shadow:0 1px 2px rgba(15,26,18,0.06),0 10px 30px rgba(15,26,18,0.12);border-color:transparent;}
+.home-walled .home-rail [data-testid="home-rail"]>*{box-shadow:0 1px 2px rgba(var(--t-shade,15,26,18),0.06),0 10px 30px rgba(var(--t-shade,15,26,18),0.12);border-color:transparent;}
 @media (min-width:1100px){.home-walled .home-shell-top{column-gap:24px;}}
 @media (max-width:768px){
   .home-wall{height:max(560px,85vh);}
@@ -53,6 +51,7 @@ export const WALL_CSS = `
   .home-greet-line{font-size:14.5px;margin-top:6px;}
   .home-greet-act{position:static;margin-top:12px;flex-wrap:wrap;}
   .home-walled .home-rail{padding:0!important;}
+  .home-walled .ask-try{color:${T.inkInverse}!important;text-shadow:0 1px 6px rgba(15,26,18,0.6);}   /* on a phone the Ask box sits on the photo */
 }`;
 
 // The photo, behind everything on Home. `wait`: Home's own reads first, so on a slow phone the photo never takes

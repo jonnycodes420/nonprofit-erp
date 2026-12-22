@@ -100,9 +100,9 @@ function Opens({ source, title, explanation, children, style, testid, onSelectDo
 }
 
 const TAG_TONE = {
-  level: { background: T.green100, color: T.greenDk, border: `1px solid ${T.green200}` },
+  level: { background: T.wash, color: T.greenText, border: `1px solid ${T.bg3}` },
   lifecycle: { background: T.white, color: T.ink, border: `1px solid ${T.bg3}` },
-  retained: { background: T.white, color: T.greenDk, border: `1px solid ${T.green200}` },
+  retained: { background: T.white, color: T.greenText, border: `1px solid ${T.bg3}` },
 };
 
 // POLISH-3 · the tags as separate chips, so the header can put them on one
@@ -112,7 +112,7 @@ export function statusTagItems(status, onOpenDonor) {
   return status.tags.map(t => (
     <Opens key={"st:" + t.key} source={t.source} title={`Donors tagged ${t.label}`} explanation={t.sentence} testid={`dp-tag-${t.key}`} onSelectDonor={onOpenDonor}
       style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 10px", borderRadius: 99, whiteSpace: "nowrap",
-        ...(t.key === "lapsed" ? { background: T.gold100, color: T.gold700, border: `1px solid ${T.gold300}` } : TAG_TONE[t.kind]) }}>
+        ...(t.key === "lapsed" ? { background: T.gold100, color: T.brassText, border: `1px solid ${T.gold300}` } : TAG_TONE[t.kind]) }}>
       {t.label}
     </Opens>
   ));
@@ -125,7 +125,7 @@ export function StatusTags({ status, onOpenDonor }) {
       {status.tags.map(t => (
         <Opens key={t.key} source={t.source} title={`Donors tagged ${t.label}`} explanation={t.sentence} testid={`dp-tag-${t.key}`} onSelectDonor={onOpenDonor}
           style={{ fontSize: 10.5, fontWeight: 700, padding: "3px 10px", borderRadius: 99,
-            ...(t.key === "lapsed" ? { background: T.gold100, color: T.gold700, border: `1px solid ${T.gold300}` } : TAG_TONE[t.kind]) }}>
+            ...(t.key === "lapsed" ? { background: T.gold100, color: T.brassText, border: `1px solid ${T.gold300}` } : TAG_TONE[t.kind]) }}>
           {t.label}
         </Opens>
       ))}
@@ -156,7 +156,7 @@ export function ImportRefusalsLine({ status }) {
     <div data-testid="dp-import-refusals" style={{ fontSize: 12, color: T.ink3, marginTop: 3, lineHeight: 1.45 }}>
       {r.line}{" "}
       <button type="button" data-testid="dp-import-refusals-open" onClick={show}
-        style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer", font: "inherit", color: T.greenDk, fontWeight: 700, textDecoration: "underline" }}>
+        style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer", font: "inherit", color: T.greenText, fontWeight: 700, textDecoration: "underline" }}>
         See them
       </button>
       {open && (
@@ -187,13 +187,13 @@ export function ClosenessLine({ status, onOpenDonor }) {
   const c = status && status.closeness;
   // FIX-33: a booked meeting shows even when there is no closeness word yet.
   if (!c) return status && status.meetingSet
-    ? <div data-testid="dp-meeting-set" style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 700, marginTop: 5 }}>{status.meetingSet.sentence}.</div>
+    ? <div data-testid="dp-meeting-set" style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700, marginTop: 5 }}>{status.meetingSet.sentence}.</div>
     : null;
   return (
     <div data-testid="dp-closeness" style={{ fontSize: 12.5, color: T.ink3, marginTop: 5, lineHeight: 1.5 }}>
       {status.updating
         ? <span data-testid="dp-closeness-updating" title="Steward is recomputing this after the latest change." style={{ fontWeight: 700, color: T.ink3 }}>Updating…</span>
-        : <span title={c.sentence} style={{ fontWeight: 700, color: c.key === "cooling" ? T.gold700 : T.ink }}>{c.label}</span>}
+        : <span title={c.sentence} style={{ fontWeight: 700, color: c.key === "cooling" ? T.brassText : T.ink }}>{c.label}</span>}
       {c.facts.length ? (status.updating ? " · " : ": ") : ""}
       {c.facts.map((f, i) => (
         <span key={i}>
@@ -205,7 +205,7 @@ export function ClosenessLine({ status, onOpenDonor }) {
           </span>
         </span>
       ))}
-      {status.meetingSet && <span data-testid="dp-meeting-set" style={{ fontWeight: 700, color: T.greenDk }}> {status.meetingSet.sentence}.</span>}
+      {status.meetingSet && <span data-testid="dp-meeting-set" style={{ fontWeight: 700, color: T.greenText }}> {status.meetingSet.sentence}.</span>}
     </div>
   );
 }
@@ -281,7 +281,7 @@ export function ProfileGlance({ status, onOpenDonor, birthday }) {
         <div data-testid="dp-next-line" style={{ marginTop: 10, fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>
           <span style={{ fontWeight: 600 }}>{status.next.text}</span>{" "}
           <button type="button" data-testid="dp-next-why" onClick={() => setWhy(w => !w)} aria-expanded={why}
-            style={{ background: "transparent", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
+            style={{ background: "transparent", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
             Why?
           </button>
           {why && (
@@ -323,7 +323,7 @@ export function NextLine({ status }) {
     <div data-testid="dp-next-line" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
       <span style={{ fontWeight: 600 }}>{status.next.text}</span>{" "}
       <button type="button" data-testid="dp-next-why" onClick={() => setWhy(w => !w)} aria-expanded={why}
-        style={{ background: "transparent", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
+        style={{ background: "transparent", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
         Why?
       </button>
       {why && (

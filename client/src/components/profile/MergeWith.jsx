@@ -33,7 +33,7 @@ export function MergeWithModal({ donor, other = null, onClose, onMerged }) {
       footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         {done && <button type="button" data-testid="mw-undo" disabled={undoing} onClick={undo}
           style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer" }}>{undoing ? "Undoing…" : "Undo"}</button>}
-        <button type="button" onClick={onClose} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer" }}>Done</button>
+        <button type="button" onClick={onClose} style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer" }}>Done</button>
       </div>}>
       <div data-testid="mw-done" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{done ? done.sentence : msg}</div>
     </Modal>

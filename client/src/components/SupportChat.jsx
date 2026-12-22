@@ -16,9 +16,10 @@
 import { useState, useRef, useEffect } from "react";
 
 // The T tokens (shared.jsx), by value, so the website can use this file without the app's shared module.
-const C = { ink: "#0f1a12", ink3: "#5a554f", white: "#ffffff", cream: "#f0ede6", line: "#d4cfc6", green: "#0d5c3a", brass: "#c9a84c" };
+// The public site draws this too, so it names the tokens' own variables and loads none of the staff theme.
+const C = { ink: "var(--t-ink,#0f1a12)", inkFill: "var(--t-inkfill,#0f1a12)", ink3: "var(--t-ink3,#5a554f)", white: "var(--t-white,#ffffff)", onFill: "#ffffff", onBrass: "#0f1a12", cream: "var(--t-bg,#f0ede6)", line: "var(--t-bg3,#d4cfc6)", green: "#0d5c3a", greenText: "var(--t-greentext,#0d5c3a)", greenLine: "var(--t-greenline,#0d5c3a)", brass: "#c9a84c", brassText: "var(--t-brasstext,#6f5717)" };
 const btn = { background: C.white, border: "1px solid " + C.line, borderRadius: 8, padding: "7px 12px", fontSize: 13, fontWeight: 700, color: C.ink, cursor: "pointer", fontFamily: "inherit" };
-const primary = { ...btn, background: C.green, borderColor: C.green, color: C.white };
+const primary = { ...btn, background: C.green, borderColor: C.greenLine, color: C.onFill };
 const label = { fontSize: 11, color: C.ink3, fontWeight: 700 };
 
 export function SupportChat({ visitor = false, screen = null, send, onOpenRoute, onOpenArticle, page = null }) {
@@ -121,7 +122,7 @@ function Answer({ r, text, visitor, onOpenRoute, onOpenArticle, onJonathan }) {
           const name = c.title + (c.heading && c.source !== "help" && c.source !== "helpdoc" ? ": " + c.heading : "");
           return slug && onOpenArticle
             ? <button type="button" key={c.id} onClick={() => onOpenArticle(slug)} style={{ ...btn, padding: "3px 8px", fontSize: 12, fontWeight: 600 }}>{name}</button>
-            : <a key={c.id} href={c.link} target={visitor ? undefined : "_blank"} rel="noreferrer" style={{ fontSize: 12, fontWeight: 600, color: C.green }}>{name}</a>;
+            : <a key={c.id} href={c.link} target={visitor ? undefined : "_blank"} rel="noreferrer" style={{ fontSize: 12, fontWeight: 600, color: C.greenText }}>{name}</a>;
         })}
       </div>}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>

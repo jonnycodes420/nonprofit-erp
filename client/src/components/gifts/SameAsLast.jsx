@@ -23,7 +23,7 @@ export default function SameAsLast({ carried, onClear, testid }) {
       {shown.map(([k, label]) => {
         const fundName = k === "fund" ? ((funds.find(f => f.id === carried.fund.fund_id) || {}).name || "") : "";
         return (
-          <span key={k} data-testid={`${testid}-${k}-same`} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 99, padding: "3px 10px", fontSize: 12, color: T.ink }}>
+          <span key={k} data-testid={`${testid}-${k}-same`} style={{ display: "inline-flex", alignItems: "center", gap: 5, background: T.white, border: "1px solid " + T.gold500, borderRadius: 99, padding: "3px 10px", fontSize: 12, color: T.ink }}>
             <span style={{ color: T.ink3 }}>{label}</span> {stickyWord(k, carried[k], { fundName, dateWord: displayDate })}
             <button type="button" aria-label={`Clear the carried ${label.toLowerCase()}`} onClick={() => onClear(k)}
               style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: T.ink3, fontSize: 14, lineHeight: 1 }}>×</button>

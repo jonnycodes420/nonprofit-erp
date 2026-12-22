@@ -22,7 +22,7 @@ import { retryImport } from "../lib/lazyRetry";
 const GiftConfirm = lazy(() => retryImport(() => import("./atlas/GiftConfirm")).then(m => ({ default: m.GiftConfirm })));   // ATLAS-5: Answer opens the question still asking
 
 const TAP = { gift: "Record", pledge: "Record", receipt: "Send both", held_back: "Keep as a note" };
-const small = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const small = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 8, padding: "4px 10px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", minHeight: 30, fontFamily: "inherit" });
 
 // "Marked Undine..." reads "Atlas marked Undine..."; anything else ("Harbor
@@ -97,7 +97,7 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
   };
   const draftLines = (shown.length ? shown : notes).slice(0, 6).filter(draftOf);
   return (
-    <div data-testid="atlas-notes" data-place={place} style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.greenDk, borderRadius: 10,
+    <div data-testid="atlas-notes" data-place={place} style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.mark, borderRadius: 10,
       padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8, transition: "opacity 1.2s", opacity: fading && !shown.length ? 0 : 1, margin: "0 0 14px", ...style }}>
       {(shown.length ? shown : notes).slice(0, 6).map(n => <NoteLine key={n.id} n={n} busy={busy} onAct={act} onOpen={open} onDismiss={dismiss} onGift={setGift} />)}
       {gift && <Suspense fallback={null}><GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} /></Suspense>}
@@ -153,11 +153,11 @@ export function AtlasBell({ onNavigate }) {
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
-        {n > 0 && <span data-testid="atlas-bell-count" style={{ position: "absolute", top: 0, right: 0, minWidth: 16, height: 16, borderRadius: 8, background: "#C9A84C", color: T.ink, fontSize: 10.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n}</span>}
+        {n > 0 && <span data-testid="atlas-bell-count" style={{ position: "absolute", top: 0, right: 0, minWidth: 16, height: 16, borderRadius: 8, background: T.gold, color: T.ink, fontSize: 10.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n}</span>}
       </button>
       {open && <div data-testid="atlas-bell-list" role="dialog" aria-label={`What ${name} did`}
           style={{ position: "fixed", right: 16, top: 58, zIndex: 391, width: "min(380px, calc(100vw - 32px))", maxHeight: "70vh", overflowY: "auto",
-            background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 12px 32px rgba(15,26,18,0.18)", padding: "12px 14px" }}>
+            background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 12, boxShadow: "0 12px 32px rgba(var(--t-shade,15,26,18),0.18)", padding: "12px 14px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{name}{n ? ` · ${n} waiting for you` : ""}</div>
             <button ref={closeRef} type="button" data-testid="atlas-bell-close" aria-label="Close" title="Close (Esc)" onClick={close}
@@ -165,7 +165,7 @@ export function AtlasBell({ onNavigate }) {
           </div>
           {!data.items.length && <div style={{ fontSize: 13.5, color: T.ink3 }}>Nothing yet. Tell {name} what happened and it shows here.</div>}
           {data.items.map(it => (
-            <div key={it.id} data-testid="atlas-bell-item" data-kind={it.kind} data-waits={it.waits ? "1" : "0"} style={{ padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+            <div key={it.id} data-testid="atlas-bell-item" data-kind={it.kind} data-waits={it.waits ? "1" : "0"} style={{ padding: "8px 0", borderTop: "1px solid " + T.hair }}>
               <NoteLine n={it} busy={busy} onAct={act} onOpen={go} onAnswer={answer} onGift={setGift} />
               <div style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>{new Date(it.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{it.state === "undone" || it.allUndone ? " · undone" : it.state === "discarded" ? " · discarded" : ""}{(it.undoable || it.undoAll) && it.undoUntil ? <span data-testid="atlas-bell-undo-until">{` · Undo available until ${new Date(it.undoUntil).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`}</span> : null}</div>
             </div>))}

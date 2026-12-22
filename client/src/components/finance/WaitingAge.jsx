@@ -17,7 +17,7 @@ export default function WaitingAge({ age, count, onDeposits }) {
       <Figure variant="inline" kind="count" value={age.over90.n} unit={age.over90.n === 1 ? "gift" : "gifts"} label="Waiting to post more than 90 days" definition={`${age.sentence} Dated before ${displayDate(age.over90.olderThan)}.`} source={{ ...src(age.over90.olderThan), params: { ...src(age.over90.olderThan).params, measure: "count" } }} />
       {` (`}<Figure variant="inline" kind="money" value={age.over90.cents / 100} label="Waiting to post more than 90 days, dollars" definition={age.sentence} source={src(age.over90.olderThan)} />{`) more than 90. `}
       <span data-testid="waiting-step">Match these to a bank deposit, the oldest first: <Figure variant="inline" kind="count" value={count} unit={count === 1 ? "gift waiting to post" : "gifts waiting to post"} label="Waiting to post, oldest first" definition={age.sentence} source={{ key: "ledger-status", params: { status: "waiting", measure: "count" } }} />{", then "}
-        <button type="button" data-testid="waiting-to-deposits" onClick={onDeposits} style={{ background:"none", border:"none", padding:0, color:T.greenDk, fontWeight:700, fontSize:12.5, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>open the deposit sheet</button>.</span>
+        <button type="button" data-testid="waiting-to-deposits" onClick={onDeposits} style={{ background:"none", border:"none", padding:0, color:T.greenText, fontWeight:700, fontSize:12.5, cursor:"pointer", fontFamily:"inherit", textDecoration:"underline" }}>open the deposit sheet</button>.</span>
     </div>
   );
 }

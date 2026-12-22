@@ -3,7 +3,7 @@
 // waits until she says so; Close leaves it, and nothing is written.
 import { T } from "../shared";
 
-const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: on ? "none" : "1px solid " + T.bg3,
+const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" });
 
 export function ImportedBefore({ q, setAnswer, onClose, disabled }) {

@@ -9,7 +9,7 @@ import { T } from "../shared";
 import { DonorLink } from "../RecordLink";
 import { useLive } from "../../lib/liveRead";
 
-const LNK = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
+const LNK = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3 };
 
 export default function HandledMoves({ isReadOnly, onNavigate, onReopened, initial = null }) {
   const [data, setData] = useState(initial);
@@ -26,7 +26,7 @@ export default function HandledMoves({ isReadOnly, onNavigate, onReopened, initi
     finally { setBusy(null); }
   };
   return (
-    <section aria-label="Marked done or set aside this week" data-testid="moves-handled" style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "14px 18px" }}>
+    <section aria-label="Marked done or set aside this week" data-testid="moves-handled" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "14px 18px" }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 2 }}>Marked done or set aside this week</div>
       <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 8 }}>{data.sentence}</div>
       {data.rows.map(r => (

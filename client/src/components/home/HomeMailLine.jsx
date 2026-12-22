@@ -4,7 +4,7 @@
 import { T } from "../shared";
 import { useMailTypes } from "../../lib/mailTypes";
 
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
 
 export function HomeMailLine({ onNavigate }) {
   const { status } = useMailTypes();

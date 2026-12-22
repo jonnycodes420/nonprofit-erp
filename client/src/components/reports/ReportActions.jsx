@@ -18,7 +18,7 @@ import { orgTodayCivil } from "../../lib/orgToday";
 import { addCivilDays } from "../../../../shared/threadShape";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 
-const BTN = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
+const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
 const CHIP = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", textAlign: "left" };
 const FIELD = { padding: "8px 10px", borderRadius: 8, border: "1px solid " + T.bg3, background: T.white, color: T.ink, fontSize: 13, boxSizing: "border-box", width: "100%" };
 const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
@@ -158,7 +158,7 @@ function MailingForm({ info, spec, onClose }) {
   };
   return <div data-testid="ra-mailing-form">
     <Head title="Start a mailing draft">An email draft addressed to the {people(info.count)} on this report{info.cannotMail ? `, less ${info.cannotMail} marked do not contact or deceased` : ""}. It is a draft: nothing is sent until you write it and press Send in Email.</Head>
-    {done && <div data-testid="ra-mailing-done" style={{ fontSize: 13, color: T.greenDk, fontWeight: 600, marginTop: 12 }}>{done.message}</div>}
+    {done && <div data-testid="ra-mailing-done" style={{ fontSize: 13, color: T.greenText, fontWeight: 600, marginTop: 12 }}>{done.message}</div>}
     {err && <div style={{ fontSize: 13, color: T.ink, marginTop: 8 }}>{err}</div>}
     <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
       {!done && <button type="button" data-testid="ra-mailing-go" disabled={busy} style={{ ...BTN, opacity: busy ? 0.6 : 1 }} onClick={go}>{busy ? "Starting…" : `Start a draft to ${people(info.count)}`}</button>}

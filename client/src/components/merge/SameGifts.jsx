@@ -21,7 +21,7 @@ const side = g => [g.fund, g.from].filter(Boolean).join(", ");
 
 export function SameGifts({ list, two, onAnswer }) {
   if (!(list || []).length) return null;
-  const btn = on => ({ background: on ? T.green100 : T.white, border: "1px solid " + (on ? T.greenDk : T.bg3), borderRadius: 8, padding: "5px 10px", fontSize: 12.5, fontWeight: on ? 700 : 400, color: T.ink, cursor: "pointer" });
+  const btn = on => ({ background: on ? T.wash : T.white, border: "1px solid " + (on ? T.greenLine : T.bg3), borderRadius: 8, padding: "5px 10px", fontSize: 12.5, fontWeight: on ? 700 : 400, color: T.ink, cursor: "pointer" });
   return (
     <div data-same-gifts data-testid="merge-same-gifts" style={{ background: T.gold50, border: `1px solid ${T.gold300}`, borderRadius: 8, padding: "8px 12px", marginBottom: 10 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>Same gift? ({list.length})</div>

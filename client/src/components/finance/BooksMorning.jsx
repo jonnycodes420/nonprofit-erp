@@ -15,7 +15,7 @@ import { displayDateShort } from "../../../../shared/displayDate";
 import { countLabel } from "../../../../shared/countWords.js";
 import SyncPreview from "../qbo/SyncPreview";
 
-const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.green : T.ink),
+const btn = primary => ({ background: primary ? T.green : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.ink),
   borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
 const small = { fontSize: 12.5, color: T.ink3, lineHeight: 1.5 };
 const said = e => errorMessage(e, "That didn't go through. Try again in a minute.");
@@ -51,7 +51,7 @@ function RecordGift({ row, onDone }) {
         style={{ ...btn(false), textAlign: "left", border: "1px solid " + T.bg3 }}>{d.name}</button>)}
       {q.trim() && !hits.length && <span style={small}>Nobody by that name yet. Add them on Donors, then record this.</span>}
       <button type="button" style={{ ...btn(false), border: "none", color: T.ink3, textAlign: "left", padding: "4px 0" }} onClick={() => { setOpen(false); setErr(""); }}>Cancel</button>
-      {err && <span role="alert" data-testid="books-record-err" style={{ fontSize: 12.5, color: T.gold700, lineHeight: 1.5 }}>{err}</span>}
+      {err && <span role="alert" data-testid="books-record-err" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5 }}>{err}</span>}
     </div>);
 }
 
@@ -88,7 +88,7 @@ export default function BooksMorning({ onNavigate }) {
   const [msg, setMsg] = useState("");
   const [sending, setSending] = useState(false);
   if (error && !d && error.status === 403) return null;   // a viewer sees no connection
-  if (error && !d) return <Card data-testid="books-morning" style={{ padding: "14px 16px" }}><div style={{ ...small, color: T.gold700 }}>The QuickBooks check couldn't be read just now. Reload the page to try again.</div></Card>;
+  if (error && !d) return <Card data-testid="books-morning" style={{ padding: "14px 16px" }}><div style={{ ...small, color: T.brassText }}>The QuickBooks check couldn't be read just now. Reload the page to try again.</div></Card>;
   if (!d || d.state === "none") return null;
   const admin = !!(d.can && d.can.send), write = !!(d.can && d.can.record);
   const act = async (key, fn) => { setBusy(key); setMsg(""); try { const r = await fn(); if (r && r.sentence) setMsg(r.sentence); } catch (e) { setMsg(said(e)); } setBusy(""); reload(); };
@@ -105,7 +105,7 @@ export default function BooksMorning({ onNavigate }) {
         {canRun && <button type="button" data-testid="books-run" style={btn(false)} disabled={busy} onClick={run}>{busy === "run" ? "Checking…" : "Check now"}</button>}
       </div>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
-        <span data-testid="books-sentence" style={{ fontSize: 13.5, color: ["failed", "disconnected", "needs_accounts"].includes(d.state) ? T.gold700 : T.ink, lineHeight: 1.5, flex: "1 1 260px" }}>{d.sentence}</span>{fix}
+        <span data-testid="books-sentence" style={{ fontSize: 13.5, color: ["failed", "disconnected", "needs_accounts"].includes(d.state) ? T.brassText : T.ink, lineHeight: 1.5, flex: "1 1 260px" }}>{d.sentence}</span>{fix}
       </div>
       {msg && <div role="status" data-testid="books-msg" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, marginTop: 6 }}>{msg}</div>}
       {d.state === "ok" && <>
@@ -125,7 +125,7 @@ export default function BooksMorning({ onNavigate }) {
           action={admin && d.sendIds.length > 0 && <button type="button" data-testid="books-send" style={btn(true)} onClick={() => setSending(true)}>Send {countLabel(d.sendIds.length, ...(d.sendIds.some(id => /^refund:/.test(id)) ? ["entry", "entries"] : ["gift"]))} to QuickBooks</button>}>
           {r => <Row key={r.id} r={r} onNavigate={onNavigate} />}
         </Differences>
-        <div data-testid="books-checked" style={{ ...small, marginTop: 14, color: d.late ? T.gold700 : T.ink3 }}>{d.late ? "This morning's check hasn't run yet. " : ""}{d.checked} {d.cantSee} {d.leftOut}</div>
+        <div data-testid="books-checked" style={{ ...small, marginTop: 14, color: d.late ? T.brassText : T.ink3 }}>{d.late ? "This morning's check hasn't run yet. " : ""}{d.checked} {d.cantSee} {d.leftOut}</div>
       </>}
       {d.state !== "disconnected" && d.state !== "demo" && <div style={{ ...small, marginTop: 6 }}>
         {d.auto ? "Runs each morning at 5. It only reads QuickBooks." : "The morning check is off."}

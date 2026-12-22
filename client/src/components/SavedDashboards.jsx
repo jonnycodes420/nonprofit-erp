@@ -35,8 +35,8 @@ const SD_CSS = `
 `;
 
 const btn = (on = false) => ({
-  background: on ? T.greenDk : T.white, color: on ? T.white : T.greenDk,
-  border: `1.5px solid ${T.greenDk}`, borderRadius: 10, padding: "8px 16px",
+  background: on ? T.greenDk : T.white, color: on ? T.onFill : T.greenText,
+  border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "8px 16px",
   fontSize: 12.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
 });
 const quiet = {
@@ -176,7 +176,7 @@ export function SavedDashboardView({ id, name = null, onNavigate, onEdit, onDele
   // the tiles below are replaced now, so the header and the filters you are
   // working in never move. (Found by typing a date in a browser; no server
   // test can see this.)
-  if (err) return <Card style={{ padding: "22px 24px" }}><div style={{ fontSize: 13, color: T.terracotta }}>{err}</div></Card>;
+  if (err) return <Card style={{ padding: "22px 24px" }}><div style={{ fontSize: 13, color: T.terraText }}>{err}</div></Card>;
   if (loading && !data) return <Card style={{ padding: 30 }}>{name && <div data-testid="sdash-loading-name" style={{ fontSize: 17, fontWeight: 800, color: T.ink, marginBottom: 12 }}>{name}</div>}<Spin /></Card>;
   if (!data) return null;
 
@@ -214,7 +214,7 @@ function TileGrid({ sections, onNavigate }) {
           <div className="dash-tiles wide">
             {s.figures.map(x => <Tile key={x.key} m={{ ...x, key: x.key }} />)}
           </div>
-          {f && f.note && <div style={{ fontSize: 11.5, color: T.gold, marginTop: 8 }}>{f.note}</div>}
+          {f && f.note && <div style={{ fontSize: 11.5, color: T.brassText, marginTop: 8 }}>{f.note}</div>}
         </section>;
       }
       if (s.kind === "chart") {
@@ -236,7 +236,7 @@ function TileGrid({ sections, onNavigate }) {
       if (s.kind === "missing") {
         return <section key={s.key} className="dash-card">
           <Eyebrow>{s.title}</Eyebrow>
-          <div style={{ fontSize: 12.5, color: T.gold, lineHeight: 1.6 }}>{s.definition}</div>
+          <div style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.6 }}>{s.definition}</div>
         </section>;
       }
       return null;
@@ -334,7 +334,7 @@ export function DashboardBuilder({ editId, onSaved, onCancel }) {
         <Eyebrow>In this order</Eyebrow>
         {!tiles.length && <div style={{ fontSize: 12.5, color: T.ink3 }}>Nothing on it yet.</div>}
         {tiles.map((t, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0",
-          borderTop: i === 0 ? "none" : `1px solid ${T.bg2}` }}>
+          borderTop: i === 0 ? "none" : `1px solid ${T.hair}` }}>
           <span style={{ fontSize: 13, color: T.ink, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{labelOf(t)}</span>
           <button type="button" aria-label="Move up" onClick={() => move(i, -1)} style={{ ...quiet, padding: "4px 9px" }}>↑</button>
           <button type="button" aria-label="Move down" onClick={() => move(i, 1)} style={{ ...quiet, padding: "4px 9px" }}>↓</button>
@@ -342,7 +342,7 @@ export function DashboardBuilder({ editId, onSaved, onCancel }) {
         </div>)}
       </div>
     </div>
-    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 18, paddingTop: 16, borderTop: `1px solid ${T.bg2}` }}>
+    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 18, paddingTop: 16, borderTop: `1px solid ${T.hair}` }}>
       <input type="text" aria-label="Dashboard name" placeholder="Name this dashboard" value={name}
         onChange={e => setName(e.target.value)} style={{ ...fieldStyle, flex: "1 1 240px" }} />
       <label style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, color: T.ink2 }}>
@@ -355,7 +355,7 @@ export function DashboardBuilder({ editId, onSaved, onCancel }) {
         {saving ? "Saving…" : "Save dashboard"}
       </button>
     </div>
-    {err && <div style={{ fontSize: 12.5, color: T.terracotta, marginTop: 10 }}>{err}</div>}
+    {err && <div style={{ fontSize: 12.5, color: T.terraText, marginTop: 10 }}>{err}</div>}
   </Card>;
 }
 
@@ -447,14 +447,14 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
         </div>
       </div>
       {pdfSaid && <div role={pdfSaid.ok ? "status" : "alert"} data-testid="board-pack-said" style={{ fontSize: 12.5, color: T.ink, marginTop: 10, lineHeight: 1.5 }}>
-        {pdfSaid.sentence}{pdfSaid.ok && pdfSaid.url && <> <a href={pdfSaid.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenDk, fontWeight: 700 }}>Open it</a></>}</div>}
+        {pdfSaid.sentence}{pdfSaid.ok && pdfSaid.url && <> <a href={pdfSaid.url} target="_blank" rel="noopener noreferrer" style={{ color: T.greenText, fontWeight: 700 }}>Open it</a></>}</div>}
       {loading && <div style={{ padding: 24 }}><Spin /></div>}
       {!loading && pack && <>
         <div style={{ fontSize: 12.5, color: T.ink3, margin: "14px 0 10px" }}>
           {pack.period.label} · produced {pack.producedOnLabel}. Every number opens: click it to see the rows behind it.
         </div>
         <TileGrid sections={pack.sections} onNavigate={onNavigate} />
-        <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${T.bg2}` }}>
+        <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${T.hair}` }}>
           <Eyebrow>What each number means</Eyebrow>
           {pack.definitions.map((d, i) => <div key={i} style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.6, marginBottom: 7 }}>
             <strong style={{ color: T.ink }}>{`${d.label}.`}</strong>{` ${d.definition}`}
@@ -497,19 +497,19 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
           ? <>It goes to {recipients.join(", ")}.{" "}</>
           : <>Nobody is listed yet.{" "}</>}
         <button type="button" onClick={onOpenSettings}
-          style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700,
+          style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700,
                    cursor: "pointer", textDecoration: "underline" }}>
           {recipients.length ? "Change who gets it" : "Add the staff and board addresses"}
         </button>
       </div>
-      {sch && sch.sends && sch.sends.length > 0 && <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${T.bg2}` }}>
+      {sch && sch.sends && sch.sends.length > 0 && <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${T.hair}` }}>
         <Eyebrow>Already sent</Eyebrow>
         {sch.sends.map((s, i) => <div key={i} style={{ fontSize: 12.5, color: T.ink2, padding: "4px 0" }}>
           {s.periodLabel || s.periodKey} · {s.recipients} {s.recipients === 1 ? "recipient" : "recipients"}
         </div>)}
       </div>}
-      {msg && <div style={{ fontSize: 12.5, color: T.greenDk, marginTop: 10, fontWeight: 700 }}>{msg}</div>}
-      {err && <div style={{ fontSize: 12.5, color: T.terracotta, marginTop: 10 }}>{err}</div>}
+      {msg && <div style={{ fontSize: 12.5, color: T.greenText, marginTop: 10, fontWeight: 700 }}>{msg}</div>}
+      {err && <div style={{ fontSize: 12.5, color: T.terraText, marginTop: 10 }}>{err}</div>}
     </Card>
   </div>;
 }

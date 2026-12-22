@@ -96,7 +96,7 @@ export default function AttributionField({ kind, value, onChange, onTyped, testi
         placeholder={`${LABEL[kind]}${createable ? ": search or add" : ": search"}`} aria-label={LABEL[kind]}
         data-testid={testid} style={box} autoComplete="off" />
       {open && (rows.length > 0 || (typed && !exact)) && (
-        <div role="listbox" style={{ position: "absolute", zIndex: 30, left: 0, right: 0, top: "100%", marginTop: 2, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, boxShadow: "0 6px 18px rgba(15,26,18,.12)", maxHeight: 220, overflowY: "auto" }}>
+        <div role="listbox" style={{ position: "absolute", zIndex: 30, left: 0, right: 0, top: "100%", marginTop: 2, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),.12)", maxHeight: 220, overflowY: "auto" }}>
           {rows.map(r => {
             const out = kind === "campaign" ? outsideWindow(r, date) : "";
             return (
@@ -112,7 +112,7 @@ export default function AttributionField({ kind, value, onChange, onTyped, testi
             </div>)}
           {createable && choice.offerCreate && (
             <button type="button" data-testid={`${testid}-create`} disabled={busy} onMouseDown={e => e.preventDefault()} onClick={create}
-              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: rows.length ? "1px solid " + T.bg3 : "none", padding: "8px 10px", fontSize: fs, color: T.greenDk, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: rows.length ? "1px solid " + T.bg3 : "none", padding: "8px 10px", fontSize: fs, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
               {busy ? "Adding…" : rows.length ? `Create '${typed}'` : `No ${NEW_WORD[kind]} called '${typed}'. Create it?`}
             </button>)}
           {!createable && typed && !rows.length && (

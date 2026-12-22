@@ -5,7 +5,7 @@ import { DonorLink } from "../RecordLink";
 export function MiniEmpty({ cPad, sLink }) {
   const MiniEmpty=({icon,text,cta,onCta})=>(
     <div style={{...cPad,display:"flex",alignItems:"center",gap:12}}>
-      <div style={{fontSize:20,opacity:0.3,color:T.greenDk,flexShrink:0,lineHeight:1}}>{icon}</div>
+      <div style={{fontSize:20,opacity:0.3,color:T.greenText,flexShrink:0,lineHeight:1}}>{icon}</div>
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontSize:13,color:T.ink3,lineHeight:1.5}}>{text}</div>
         {cta&&<button onClick={onCta} style={{...sLink,marginTop:3,fontSize:12}}>{cta}</button>}
@@ -46,7 +46,7 @@ export function DonorChip() {
 
 export function MoreChip() {
   const MoreChip=({count,onClick})=>(
-    <button onClick={onClick} style={{background:"transparent",border:"1px dashed "+T.bg3,borderRadius:99,padding:"4px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.greenDk,whiteSpace:"nowrap"}}>
+    <button onClick={onClick} style={{background:"transparent",border:"1px dashed "+T.bg3,borderRadius:99,padding:"4px 10px",cursor:"pointer",fontSize:11,fontWeight:700,color:T.greenText,whiteSpace:"nowrap"}}>
       +{count} more →
     </button>
   );

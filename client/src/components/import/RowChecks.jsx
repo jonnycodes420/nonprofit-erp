@@ -7,7 +7,7 @@ import { T } from "../shared";
 const box = { background: T.white, border: "1px solid " + T.gold500, borderRadius: 10, padding: "12px 14px" };
 const h3 = { fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 4px" };
 const small = { fontSize: 12, color: T.ink3, lineHeight: 1.5 };
-const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.greenDk : T.bg3), borderRadius: 9,
+const btn = on => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.greenLine : T.bg3), borderRadius: 9,
   padding: "4px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" });
 const money = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const longDay = d => { const [y, m, dd] = String(d || "").split("-").map(Number); return y ? new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : ""; };

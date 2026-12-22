@@ -72,7 +72,7 @@ function GrantLogModal({grant,onSave,onClose}){
           <textarea value={note} onChange={e=>setNote(e.target.value)} rows={4} placeholder="What happened? Key takeaways, next steps…" style={{...inp,resize:"vertical",lineHeight:1.55}}/>
         </div>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={save} disabled={loading||!note.trim()} style={{flex:1,background:note.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"12px",color:note.trim()?T.ink:T.ink3,fontSize:14,fontWeight:700,cursor:note.trim()?"pointer":"not-allowed"}}>{loading?"Saving…":"Save Touchpoint"}</button>
+          <button onClick={save} disabled={loading||!note.trim()} style={{flex:1,background:note.trim()?T.gold500:T.bg2,border:"none",borderRadius:10,padding:"12px",color:note.trim()?T.onBrass:T.ink3,fontSize:14,fontWeight:700,cursor:note.trim()?"pointer":"not-allowed"}}>{loading?"Saving…":"Save Touchpoint"}</button>
           <button onClick={onClose} style={{background:T.bg,border:"none",borderRadius:10,padding:"12px 16px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </div>
@@ -219,16 +219,16 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
           <div style={{fontSize:11,color:T.ink3,marginTop:2}}>{grant.program} · {fmtFull(grant.amount)} ask</div>
           <div data-testid="grant-funder-line" style={{fontSize:12,color:T.ink2,marginTop:4,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
             {grant.funderId
-              ?<span>Funder: {onOpenFunder?<button type="button" onClick={()=>onOpenFunder(grant.funderId)} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",fontSize:12}}>{grant.funder}</button>:grant.funder}</span>
-              :<span>Not linked to a funder record{!isReadOnly&&<> · <button type="button" data-testid="grant-link-funder" onClick={()=>setLinking({})} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",fontSize:12}}>Link to funder</button></>}</span>}
-            {awardLine&&<span data-testid="grant-award-missing">· {awardLine.text}{!isReadOnly&&awardLine.action&&<> <button type="button" onClick={()=>setAwarding({target:"awarded"})} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",fontSize:12}}>{awardLine.action}</button></>}</span>}
+              ?<span>Funder: {onOpenFunder?<button type="button" onClick={()=>onOpenFunder(grant.funderId)} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,cursor:"pointer",fontSize:12}}>{grant.funder}</button>:grant.funder}</span>
+              :<span>Not linked to a funder record{!isReadOnly&&<> · <button type="button" data-testid="grant-link-funder" onClick={()=>setLinking({})} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,cursor:"pointer",fontSize:12}}>Link to funder</button></>}</span>}
+            {awardLine&&<span data-testid="grant-award-missing">· {awardLine.text}{!isReadOnly&&awardLine.action&&<> <button type="button" onClick={()=>setAwarding({target:"awarded"})} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,cursor:"pointer",fontSize:12}}>{awardLine.action}</button></>}</span>}
           </div>
-          {note&&<div role="status" style={{fontSize:12,color:T.ink,marginTop:4}}>{note.sentence}{!isReadOnly&&!grant.funderId&&<> <button type="button" onClick={()=>{setLinking({then:note.then});setNote(null);}} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,cursor:"pointer",fontSize:12}}>Link to funder</button></>}</div>}
+          {note&&<div role="status" style={{fontSize:12,color:T.ink,marginTop:4}}>{note.sentence}{!isReadOnly&&!grant.funderId&&<> <button type="button" onClick={()=>{setLinking({then:note.then});setNote(null);}} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,cursor:"pointer",fontSize:12}}>Link to funder</button></>}</div>}
         </div>
         <div style={{display:"flex",gap:6,flexShrink:0}}>
           {grant.funderId&&onOpenFunder&&<button onClick={()=>onOpenFunder(grant.funderId)} data-testid="grant-open-funder" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:13,cursor:"pointer"}}>Funder</button>}
           <button onClick={()=>{setEf(efOf(grant));setEditing(true);}} data-testid="grant-edit-open" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Edit</button>
-          {isAdmin&&<button onClick={()=>onDelete(grant.id)} style={{background:"transparent",border:"1px solid "+T.terracotta,borderRadius:8,padding:"7px 14px",color:T.terracotta,fontSize:13,cursor:"pointer"}}>Delete</button>}
+          {isAdmin&&<button onClick={()=>onDelete(grant.id)} style={{background:"transparent",border:"1px solid "+T.terracotta,borderRadius:8,padding:"7px 14px",color:T.terraText,fontSize:13,cursor:"pointer"}}>Delete</button>}
         </div>
       </div>
 
@@ -279,7 +279,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             <textarea value={ef.requirements} onChange={e=>setEf(p=>({...p,requirements:e.target.value}))} rows={3} placeholder="Key eligibility criteria, required attachments, page limits…" style={{...ta,boxSizing:"border-box"}}/>
           </div>
           <div style={{display:"flex",gap:8,marginTop:4}}>
-            <button onClick={saveEdit} style={{background:T.gold500,border:"none",borderRadius:8,padding:"9px 16px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save Changes</button>
+            <button onClick={saveEdit} style={{background:T.gold500,border:"none",borderRadius:8,padding:"9px 16px",color:T.onBrass,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save Changes</button>
             <button onClick={()=>setEditing(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 16px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
           </div>
         </div>
@@ -292,8 +292,8 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             {/* PLEDGES-3, MONEY-4: one rule for the tiles (shared/grantAwardLine.js grantMoneyTiles): Awarded, Received
                 and Remaining read the payments; an awarded grant counts to its report, not its closed application. */}
             {grantMoneyTiles(grant,(d,o)=>deadlineWord(d,orgTodayCivil(),o),{pursuing:actionable}).map(t=>[t.label,t.value!=null?t.value:t.word,
-              t.key==="received"?T.greenMid:(t.key==="funded"||t.key==="remaining")?(t.pct==null?T.ink3:T.ink)
-              :(t.key==="deadline"||t.key==="report")&&t.days!=null&&t.days<14?T.gold600:T.ink]).map(([l,v,c])=>(
+              t.key==="received"?T.greenText:(t.key==="funded"||t.key==="remaining")?(t.pct==null?T.ink3:T.ink)
+              :(t.key==="deadline"||t.key==="report")&&t.days!=null&&t.days<14?T.brassText:T.ink]).map(([l,v,c])=>(
               <div key={l} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
                 <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>{l}</div>
                 <div style={{fontSize:20,fontWeight:800,color:c,fontFamily:"var(--font-serif)",lineHeight:1.1}}>{v}</div>
@@ -316,7 +316,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             {/* MONEY-4: an application deadline disappears once the application is closed (awarded or later); report deadlines stay. */}
             {actionable&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
               <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>Application Deadline</div>
-              <div style={{fontSize:14,fontWeight:600,color:actionable&&days<14?T.terracotta:actionable&&days<30?T.gold600:T.ink}}>{grant.deadline?fmtDayLong(grant.deadline):"Not set"}</div>
+              <div style={{fontSize:14,fontWeight:600,color:actionable&&days<14?T.terraText:actionable&&days<30?T.brassText:T.ink}}>{grant.deadline?fmtDayLong(grant.deadline):"Not set"}</div>
             </div>}
             <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
               <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>Program Officer</div>
@@ -324,7 +324,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             </div>
             {grant.reportDue&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
               <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>Report Due</div>
-              <div style={{fontSize:14,fontWeight:600,color:reportDays!==null&&reportDays<14?T.terracotta:reportDays!==null&&reportDays<30?T.gold600:T.ink}}>{fmtDayLong(grant.reportDue)}</div>
+              <div style={{fontSize:14,fontWeight:600,color:reportDays!==null&&reportDays<14?T.terraText:reportDays!==null&&reportDays<30?T.brassText:T.ink}}>{fmtDayLong(grant.reportDue)}</div>
             </div>}
           </div>
 
@@ -349,13 +349,13 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
           {grant.history&&grant.history.length>0&&<div>
             <div style={{fontSize:10,fontWeight:700,color:T.ink3,marginBottom:8}}>Prior Awards</div>
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-              {grant.history.map((h,i)=><Pill key={i} label={h} color={T.greenMid}/>)}
+              {grant.history.map((h,i)=><Pill key={i} label={h} color={T.greenText}/>)}
             </div>
           </div>}
         </div>
 
         {/* RIGHT */}
-        <div style={{minWidth:0,padding:"22px 24px 24px 20px",display:"flex",flexDirection:"column",gap:18,background:T.white,borderLeft:"1px solid "+T.bg2}}>
+        <div style={{minWidth:0,padding:"22px 24px 24px 20px",display:"flex",flexDirection:"column",gap:18,background:T.white,borderLeft:"1px solid "+T.hair}}>
           <div>
             <div style={{fontSize:10,fontWeight:800,color:T.ink3,marginBottom:8}}>Move Stage</div>
             <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
@@ -384,7 +384,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
           <div>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
               <div style={{fontSize:10,fontWeight:800,color:T.ink3}}>Notes</div>
-              {notes!==grant.notes&&<button onClick={saveNotes} disabled={savingNotes} style={{background:T.gold500,border:"none",borderRadius:7,padding:"4px 10px",color:T.ink,fontSize:11,fontWeight:700,cursor:"pointer"}}>{savingNotes?"Saving…":"Save"}</button>}
+              {notes!==grant.notes&&<button onClick={saveNotes} disabled={savingNotes} style={{background:T.gold500,border:"none",borderRadius:7,padding:"4px 10px",color:T.onBrass,fontSize:11,fontWeight:700,cursor:"pointer"}}>{savingNotes?"Saving…":"Save"}</button>}
             </div>
             <textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Add notes about this grant…" style={{width:"100%",boxSizing:"border-box",background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 12px",color:T.ink,fontSize:13,lineHeight:1.6,outline:"none",resize:"vertical",minHeight:90}}/>
           </div>
@@ -392,7 +392,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
           <div>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
               <div style={{fontSize:10,fontWeight:800,color:T.ink3}}>Activity Timeline</div>
-              <button onClick={()=>setLogOpen(true)} style={{background:T.gold500,border:"none",borderRadius:7,padding:"5px 12px",color:T.ink,fontSize:11,fontWeight:700,cursor:"pointer"}}>+ Log</button>
+              <button onClick={()=>setLogOpen(true)} style={{background:T.gold500,border:"none",borderRadius:7,padding:"5px 12px",color:T.onBrass,fontSize:11,fontWeight:700,cursor:"pointer"}}>+ Log</button>
             </div>
             <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,
                          padding:interactions?.length?"14px 16px 2px":"4px 16px"}}>
@@ -437,9 +437,9 @@ async function resolveAwardAdoption(grantId, prevStatus, nextStatus) {
 const deadlineMeta = g => {
   if (!g.deadline || !GRANT_ACTIONABLE.has(g.status)) return null;
   const days = daysToDue(g.deadline);
-  if (days < 0) return { label: "Overdue", color: T.terracotta };
-  if (days === 0) return { label: "Due today", color: T.terracotta };
-  return { label: `${days}d`, color: days < 30 ? T.gold600 : T.ink3 };
+  if (days < 0) return { label: "Overdue", color: T.terraText };
+  if (days === 0) return { label: "Due today", color: T.terraText };
+  return { label: `${days}d`, color: days < 30 ? T.brassText : T.ink3 };
 };
 
 // ── Grants ─────────────────────────────────────────────────────────────────
@@ -598,7 +598,7 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
           </div>
         </div>
         <div style={{display:"flex",gap:8}}>
-          <button onClick={addGrant} disabled={addLoading} data-testid="grant-new-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 18px",color:T.white,fontSize:13,fontWeight:700,cursor:"pointer"}}>{addLoading?"Saving…":"Save grant"}</button>
+          <button onClick={addGrant} disabled={addLoading} data-testid="grant-new-save" style={{background:T.greenDk,border:"none",borderRadius:8,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>{addLoading?"Saving…":"Save grant"}</button>
           <button onClick={()=>setShowAdd(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
         <FieldMsg {...grantReq.msg("save")}/>
@@ -657,13 +657,13 @@ Focus on grants under $200K that match this org's size and mission. Include a mi
             <div style={{fontSize:13,color:T.ink}}>{activeGrants}</div></div>
         </div>
       </div>
-      <button onClick={find} disabled={loading} style={{background:loading?T.bg2:T.gold500,border:"none",borderRadius:12,padding:"13px 22px",color:loading?T.ink3:T.ink,fontSize:14,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:8,opacity:loading?0.7:1}}>
+      <button onClick={find} disabled={loading} style={{background:loading?T.bg2:T.gold500,border:"none",borderRadius:12,padding:"13px 22px",color:loading?T.ink3:T.onBrass,fontSize:14,fontWeight:700,cursor:loading?"not-allowed":"pointer",display:"flex",alignItems:"center",gap:8,opacity:loading?0.7:1}}>
         {loading?<><Spin/>Scanning grant landscape…</>:"✦ Find Matching Grants"}
       </button>
     </Card>
 
-    {(loading||results)&&<Card style={{background:T.gold50,border:"1px solid "+T.bg2,borderLeft:"3px solid "+T.gold500}}>
-      <div style={{fontSize:11,fontWeight:700,color:T.gold700,marginBottom:14}}>✦ Grant Matches, Ranked by Alignment</div>
+    {(loading||results)&&<Card style={{background:T.gold50,border:"1px solid "+T.hair,borderLeft:"3px solid "+T.gold500}}>
+      <div style={{fontSize:11,fontWeight:700,color:T.brassText,marginBottom:14}}>✦ Grant Matches, Ranked by Alignment</div>
       {loading&&!results&&<div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><Spin dark/>Analyzing your org and searching grant landscape…</div>}
       {results&&<div style={{fontSize:13,color:T.ink,lineHeight:1.85,whiteSpace:"pre-wrap"}}>{results}</div>}
     </Card>}

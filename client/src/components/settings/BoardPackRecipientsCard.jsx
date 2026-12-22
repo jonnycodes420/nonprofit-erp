@@ -46,8 +46,8 @@ export function BoardPackRecipientsCard({orgId,isAdmin,isReadOnly,focused,onNavi
   const locked=!isAdmin||isReadOnly||saving||list===null;
   return(
     <div ref={cardRef} id="settings-board-pack" data-testid="settings-board-pack"
-      style={{background:T.white,border:"1px solid "+(ring?T.green600:T.bg3),borderRadius:16,padding:"24px 28px",marginBottom:20,
-              boxShadow:ring?`0 0 0 3px ${T.green600}33`:"none",transition:"box-shadow 0.4s, border-color 0.4s"}}>
+      style={{background:T.white,border:"1px solid "+(ring?T.greenLine:T.bg3),borderRadius:16,padding:"24px 28px",marginBottom:20,
+              boxShadow:ring?`0 0 0 3px ${T.mark}`:"none",transition:"box-shadow 0.4s, border-color 0.4s"}}>
       <SectionLabel>Who gets the board pack</SectionLabel>
       <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginTop:6,marginBottom:14}}>
         The staff and board addresses Steward emails your board pack to. It goes to these people and nobody else,
@@ -56,7 +56,7 @@ export function BoardPackRecipientsCard({orgId,isAdmin,isReadOnly,focused,onNavi
       {list!==null&&list.length===0&&<div style={{fontSize:13,color:T.ink3,marginBottom:12}}>Nobody is listed yet.</div>}
       {(list||[]).map((a,i)=>(
         <div key={a+i} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",
-                               borderTop:i===0?"none":"1px solid "+T.bg2}}>
+                               borderTop:i===0?"none":"1px solid "+T.hair}}>
           <span style={{fontSize:13,color:T.ink,flex:1,minWidth:0,overflowWrap:"anywhere"}}>{a}</span>
           <button type="button" onClick={()=>drop(i)} disabled={locked}
             style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"5px 11px",
@@ -72,14 +72,14 @@ export function BoardPackRecipientsCard({orgId,isAdmin,isReadOnly,focused,onNavi
                   color:T.ink,fontSize:13,fontFamily:"inherit",flex:"1 1 240px",maxWidth:320}}/>
         <button type="button" onClick={add} disabled={locked||!adding.trim()}
           style={{background:T.greenDk,border:"1.5px solid "+T.greenDk,borderRadius:10,padding:"9px 18px",
-                  color:T.white,fontSize:12.5,fontWeight:700,cursor:locked||!adding.trim()?"not-allowed":"pointer",
+                  color:T.onFill,fontSize:12.5,fontWeight:700,cursor:locked||!adding.trim()?"not-allowed":"pointer",
                   opacity:locked||!adding.trim()?0.6:1}}>Add</button>
-        {savedAt>0&&<span style={{fontSize:12,color:T.greenDk}}>Saved</span>}
+        {savedAt>0&&<span style={{fontSize:12,color:T.greenText}}>Saved</span>}
         <button type="button" onClick={()=>onNavigate&&onNavigate("reports",{report:"board-pack"})}
-          style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,
+          style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,
                   cursor:"pointer",textDecoration:"underline"}}>Open the board pack</button>
       </div>
-      {err&&<div style={{fontSize:12,color:T.terracotta,marginTop:8}}>{err}</div>}
+      {err&&<div style={{fontSize:12,color:T.terraText,marginTop:8}}>{err}</div>}
       {!isAdmin&&<div style={{fontSize:12,color:T.ink3,marginTop:8}}>Only an admin can change this.</div>}
     </div>
   );

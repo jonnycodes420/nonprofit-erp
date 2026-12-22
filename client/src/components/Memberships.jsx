@@ -32,13 +32,13 @@ import { amountsOk } from "../lib/amountInput";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const STATUS_LABEL = { active: "Active", grace: "Grace", lapsed: "Lapsed", cancelled: "Canceled", renewed: "Renewed" };
-const STATUS_COLOR = { active: T.greenDk, grace: T.gold500, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
+const STATUS_COLOR = { active: T.greenText, grace: T.brassText, lapsed: T.ink3, cancelled: T.ink3, renewed: T.ink3 };
 const usd = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const inp = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 10px", fontSize: 12, color: T.ink, background: T.white };
 const quietBtn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" };
 // PROFILE-1 (header) — the About card's one small link per cell.
-const aboutLink = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" };
-const primaryBtn = { background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer" };
+const aboutLink = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" };
+const primaryBtn = { background: T.gold500, border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, color: T.onBrass, cursor: "pointer" };
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : String(Date.now()) + Math.random());
 
 function StatusPill({ status }) {
@@ -126,7 +126,7 @@ export function MembershipPanel({ donor, isReadOnly, onChanged, bare = false }) 
         <button style={{ ...quietBtn, alignSelf: "flex-start" }} data-testid="membership-add"
           onClick={() => setForm({ levelId: levels[0].id, paymentMethod: "", key: newKey() })}>Add a membership</button>)}
       {cur && !form && (
-        <button style={{ background: "transparent", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", alignSelf: "flex-start", padding: 0 }}
+        <button style={{ background: "transparent", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", alignSelf: "flex-start", padding: 0 }}
           data-testid="membership-card"
           onClick={() => downloadFile(`/memberships/${cur.id}/card.pdf`, "member-card.pdf", { open: true })}>Member card (PDF)</button>)}
       {!isReadOnly && cur && cur.expires_on && levels.length > 0 && !form && (
@@ -286,7 +286,7 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
           <div style={{ fontSize: 13, color: T.ink3 }}>No levels yet. Add one with its price, its term and the value of what members receive, and receipts will state the deductible part.</div>)}
         {levels.map((l, i) => {
           const c = l.counts || {};
-          const linkBtn = { background: "transparent", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 };
+          const linkBtn = { background: "transparent", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 };
           return (
             <div key={l.id}>
             <div data-testid="level-row" style={{ display: "flex", gap: 14, alignItems: "baseline", flexWrap: "wrap", padding: "8px 0", borderBottom: "1px solid " + T.bg3, opacity: l.active ? 1 : 0.6 }}>
@@ -298,14 +298,14 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
               <span style={{ fontWeight: 700, color: T.ink, minWidth: 140 }}>{l.name}{!l.active ? " (retired)" : l.hidden ? " (hidden)" : ""}</span>
               <span style={{ fontSize: 13, color: T.ink }} title={l.fmvSentence} aria-label={l.fmvSentence} tabIndex={0}>{usd(l.price)} · {l.termLabel}</span>
               <span style={{ fontSize: 12, color: T.ink3 }}>{l.scope === "household" ? "Household" : "Individual"}</span>
-              {orgSlug && l.active && <button style={{ background: "transparent", border: "none", color: T.greenDk, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+              {orgSlug && l.active && <button style={{ background: "transparent", border: "none", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                 data-testid="level-link"
                 onClick={async () => { const url = `${window.location.origin}/give/${orgSlug}?membership=${l.id}`;
                   try { await navigator.clipboard.writeText(url); setMsg(`Link copied: ${url}`); } catch { setMsg(url); } }}>Copy join link</button>}
               {!isReadOnly && l.active && (
                 <button style={linkBtn} data-testid="level-hide" onClick={() => setHidden(l, !l.hidden)}>{l.hidden ? "Show on page" : "Hide from page"}</button>)}
               {isAdmin && !isReadOnly && l.active && !l.hidden && (
-                <button style={{ ...linkBtn, color: l.highlighted ? T.ink : T.greenDk }} data-testid="level-highlight" aria-pressed={!!l.highlighted}
+                <button style={{ ...linkBtn, color: l.highlighted ? T.ink : T.greenText }} data-testid="level-highlight" aria-pressed={!!l.highlighted}
                   onClick={() => setHighlight(l, !l.highlighted)}>{l.highlighted ? "Highlighted · undo" : "Highlight"}</button>)}
               <RemoveMenu kind="membership_level" id={l.id} disabled={isReadOnly || !isAdmin || !l.active} onDone={loadLevels} />
               {!isReadOnly && (

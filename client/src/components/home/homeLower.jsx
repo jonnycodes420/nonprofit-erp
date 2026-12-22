@@ -152,7 +152,7 @@ export function cardsBlock({ goal, goalForm, goalModalMode, inp, layoutError, re
           chrome is absolutely positioned (outline + floating pill) so
           entering/leaving edit mode causes zero layout shift. */}
       {sectionStack&&sectionStack.top}
-      {layoutError&&<div role="alert" style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",background:T.terracotta,color:T.white,padding:"10px 16px",borderRadius:8,fontSize:13,fontWeight:600,zIndex:500,boxShadow:T.shadowLg,maxWidth:"90vw"}}>{layoutError}</div>}
+      {layoutError&&<div role="alert" style={{position:"fixed",bottom:20,left:"50%",transform:"translateX(-50%)",background:T.terracotta,color:T.onFill,padding:"10px 16px",borderRadius:8,fontSize:13,fontWeight:600,zIndex:500,boxShadow:T.shadowLg,maxWidth:"90vw"}}>{layoutError}</div>}
 
       {/* Set-goal modal */}
       {showSetGoal&&(
@@ -182,7 +182,7 @@ export function cardsBlock({ goal, goalForm, goalModalMode, inp, layoutError, re
               </div>
             </div>
             <div style={{display:"flex",gap:8,marginTop:6}}>
-              <button onClick={saveGoal} disabled={savingGoal||!goalForm.label.trim()||!goalForm.goalAmount} style={{flex:1,background:(savingGoal||!goalForm.label.trim()||!goalForm.goalAmount)?T.bg2:T.gold,border:"none",borderRadius:10,padding:"11px",color:T.ink,fontSize:14,fontWeight:700,cursor:(savingGoal||!goalForm.label.trim()||!goalForm.goalAmount)?"not-allowed":"pointer"}}>
+              <button onClick={saveGoal} disabled={savingGoal||!goalForm.label.trim()||!goalForm.goalAmount} style={{flex:1,background:(savingGoal||!goalForm.label.trim()||!goalForm.goalAmount)?T.bg2:T.gold,border:"none",borderRadius:10,padding:"11px",color:(savingGoal||!goalForm.label.trim()||!goalForm.goalAmount)?T.ink3:T.onBrass,fontSize:14,fontWeight:700,cursor:(savingGoal||!goalForm.label.trim()||!goalForm.goalAmount)?"not-allowed":"pointer"}}>
                 {savingGoal?"Saving…":goalModalMode==="edit"?"Save changes":"Set goal"}
               </button>
               <button onClick={()=>setShowSetGoal(false)} style={{background:T.bg,border:"none",borderRadius:10,padding:"11px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
@@ -200,13 +200,13 @@ export function boardRecurringLine({ onNavigate, recurringAttention, recurringFa
       {surface!=="home"&&recurringAttention>0&&(
         <div {...interactive(()=>onNavigate("fundraising",{frSection:"recurring"}),{label:"Open recurring giving"})}
           style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"10px 16px",display:"flex",alignItems:"center",gap:10}}>
-          <span aria-hidden style={{color:T.terracotta,fontSize:13,lineHeight:1}}>◑</span>
+          <span aria-hidden style={{color:T.terraText,fontSize:13,lineHeight:1}}>◑</span>
           <span style={{flex:1,fontSize:13,color:T.ink2}}>
             {recurringFailed>0
               ?<><strong style={{color:T.ink}}>{recurringFailed}</strong> {plural(recurringFailed, "card")} stopped this month.{recurringAttention>recurringFailed?<> {recurringAttention-recurringFailed} more recurring {plural(recurringAttention-recurringFailed, "item")} need{recurringAttention-recurringFailed===1?"s":""} a person.</>:null}</>
               :<><strong style={{color:T.ink}}>{recurringAttention}</strong> recurring {plural(recurringAttention, "item")} need{recurringAttention===1?"s":""} a person: expiring cards or waiting proposals.</>}
           </span>
-          <span style={{fontSize:12,fontWeight:700,color:T.greenDk,whiteSpace:"nowrap"}}>Open Recurring →</span>
+          <span style={{fontSize:12,fontWeight:700,color:T.greenText,whiteSpace:"nowrap"}}>Open Recurring →</span>
         </div>
       )}
     </>

@@ -15,14 +15,14 @@ import { civilDaysAgo, daysAgo } from "../lib/orgToday";
 import { retryImport } from "../lib/lazyRetry";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
-export const DARK_BRASS = T.gold700;      // the artboards' #8A6D1F
+export const DARK_BRASS = T.brassText;      // the artboards' #8A6D1F
 export const LABEL = { fontSize: 12, color: T.ink3 };
 export const SERIF = "var(--font-serif)";
-export const btnPrimary = { padding: "12px 18px", minHeight: 44, border: 0, borderRadius: 10, background: T.greenDk, color: T.white,
+export const btnPrimary = { padding: "12px 18px", minHeight: 44, border: 0, borderRadius: 10, background: T.greenDk, color: T.onFill,
   font: "600 15px var(--font-sans)", cursor: "pointer" };
 export const btnOutline = { padding: "12px 18px", minHeight: 44, border: "1.5px solid " + T.ink, borderRadius: 10, background: T.white, color: T.ink,
   font: "600 15px var(--font-sans)", cursor: "pointer" };
-export const input = { font: "16px var(--font-sans)", color: T.ink, border: "1px solid " + T.bg2, borderRadius: 12, padding: 12,
+export const input = { font: "16px var(--font-sans)", color: T.ink, border: "1px solid " + T.hair, borderRadius: 12, padding: 12,
   minHeight: 44, boxSizing: "border-box", width: "100%", background: T.white };
 export const MEAL_WORDS = ["coffee", "lunch", "breakfast", "dinner", "tea", "drinks", "call", "visit", "tour"];
 const AfterMeetingForm = lazy(() => retryImport(() => import("./MeetingPanels")).then(m => ({ default: m.AfterMeetingForm })));
@@ -65,14 +65,14 @@ export function AddToRecord({ eventId, candidates = [], onDone, compact = true }
       setOpen(false); onDone && onDone(r.sentence || `On ${p.name || p.title}'s record now.`); }
     catch (e) { setMsg(e?.sentence || errorMessage(e, "That did not link.")); }
   };
-  const small = { background: "none", border: "none", padding: 0, color: T.greenDk, fontWeight: 700, cursor: "pointer", font: "inherit", textDecoration: "underline" };
+  const small = { background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", font: "inherit", textDecoration: "underline" };
   if (!open) return <button type="button" data-testid="add-to-record" onClick={() => setOpen(true)} style={compact ? small : btnOutline}>Add to a donor's record</button>;
   return (
     <div data-testid="add-to-record-picker" style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 220 }}>
       {candidates.length > 0 && <div style={{ fontSize: 13, color: T.ink3 }}>The title could be about more than one person. Which one?</div>}
       {candidates.map(c => <button key={c.id} type="button" onClick={() => pick(c)} style={{ ...btnOutline, padding: "8px 12px", minHeight: 36, fontSize: 14, textAlign: "left" }}>{c.name}</button>)}
       <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Find a person" aria-label="Find a person" style={{ ...input, padding: 8, minHeight: 36 }}/>
-      {found.map(f => <button key={f.id} type="button" onClick={() => pick(f)} style={{ ...btnOutline, padding: "8px 12px", minHeight: 36, fontSize: 14, textAlign: "left", border: "1px solid " + T.bg2 }}>{f.title}{f.email ? <span style={{ color: T.ink3 }}> · {f.email}</span> : null}</button>)}
+      {found.map(f => <button key={f.id} type="button" onClick={() => pick(f)} style={{ ...btnOutline, padding: "8px 12px", minHeight: 36, fontSize: 14, textAlign: "left", border: "1px solid " + T.hair }}>{f.title}{f.email ? <span style={{ color: T.ink3 }}> · {f.email}</span> : null}</button>)}
       <button type="button" onClick={() => setOpen(false)} style={{ ...small, color: T.ink3 }}>Not now</button>
       {msg && <div style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
     </div>
@@ -112,7 +112,7 @@ export function MorningBrief({ userName, onOpenPerson, compact = false, skipMeet
       {toLog.slice(0, 1).map(m => logging === m.id
         ? <Suspense key={m.id} fallback={null}><AfterMeetingForm meeting={m} onDone={s => { setDone(s); setLogging(null); load(); }}/></Suspense>
         : <div key={m.id} data-testid="after-prompt" style={compact
-            ? { background: T.ground, border: "1px solid " + T.bg2, borderRadius: 14, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }
+            ? { background: T.ground, border: "1px solid " + T.hair, borderRadius: 14, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }
             : { background: T.white, borderRadius: 20, padding: "18px 22px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: compact ? 10.5 : 12, color: DARK_BRASS, fontWeight: 600 }}>{relDay(m.startsAt)} · {m.title}</div>
@@ -120,11 +120,11 @@ export function MorningBrief({ userName, onOpenPerson, compact = false, skipMeet
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" onClick={() => setLogging(m.id)} style={compact ? { ...btnPrimary, padding: "8px 14px", fontSize: 13.5 } : btnPrimary}>Write it down</button>
-              <button type="button" onClick={() => apiFetch(`/calendar/events/${m.id}/dismiss`, { method: "POST", body: "{}" }).then(load)} style={{ ...btnOutline, border: "1px solid " + T.bg2 }}>Not now</button>
+              <button type="button" onClick={() => apiFetch(`/calendar/events/${m.id}/dismiss`, { method: "POST", body: "{}" }).then(load)} style={{ ...btnOutline, border: "1px solid " + T.hair }}>Not now</button>
             </div>
           </div>)}
       {lead && (
-        <section data-testid="today-meeting" style={{ background: T.ink, color: T.inkInverse, borderRadius: 20, padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>
+        <section data-testid="today-meeting" style={{ background: T.inkFill, color: T.inkInverse, borderRadius: 20, padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ fontSize: 12, color: T.gold }}>{inLabel(lead.startsAt)}{lead.location ? ` · ${lead.location}` : ""}</div>
           <div style={{ fontFamily: SERIF, fontSize: 28, lineHeight: 1.15 }}>{lead.title}{lead.people?.[0] && !lead.title.includes(lead.people[0].name) ? ` with ${lead.people[0].name}` : ""}</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 15, lineHeight: 1.45 }}>

@@ -46,12 +46,12 @@ export const NARROW_AT = 900;
 let stockSeq = 0;   // which of Steward's photos a new photo block takes next
 const RAIL_W = 320;
 const ED = {
-  bar: T.ink, barFg: T.inkInverse, barLine: T.green650, quietFg: T.inkInverse,
-  rail: T.ground, railLine: T.bg2, canvas: T.green950, sheetScrim: "rgba(15,26,18,0.45)",
+  bar: T.shell, barFg: T.inkInverse, barLine: T.green650, quietFg: T.inkInverse,
+  rail: T.ground, railLine: T.hair, canvas: T.green950, sheetScrim: "rgba(var(--t-shade,15,26,18),0.45)",
 };
 const quiet = on => ({ background: on ? T.green800 : "transparent", color: ED.quietFg, border: "1px solid " + (on ? T.gold : ED.barLine),
   borderRadius: 9, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-const primaryBtn = disabled => ({ background: disabled ? T.green650 : T.gold, color: T.ink, border: "none", borderRadius: 9, padding: "8px 16px",
+const primaryBtn = disabled => ({ background: disabled ? T.green650 : T.gold, color: disabled ? T.inkInverse : T.onBrass, border: "none", borderRadius: 9, padding: "8px 16px",
   fontSize: 13, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.75 : 1 });
 
 // Shared bits every rail uses, so the three editors read alike.
@@ -211,7 +211,7 @@ export function DeviceFrame({ device, narrow, children, label, testid = "editor-
     return (
       <div data-testid="editor-frame-scroll" style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", display: "flex", containerType: "size" }}>
         <div style={{ margin: "auto", padding: 24 }}>
-          <div style={{ background: T.ink, borderRadius: 40, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,0.45)" }}>
+          <div style={{ background: T.inkFill, borderRadius: 40, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,0.45)" }}>
             <div data-testid={testid} data-device="phone" style={{ width: 390, maxWidth: "calc(100cqw - 68px)", height: "clamp(360px, calc(100cqh - 94px), 844px)",
               background: T.white, borderRadius: 30, overflow: "hidden", display: "flex", flexDirection: "column" }}>
               <div style={{ flex: 1, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, display: "flex", flexDirection: "column" }}>{whole}</div>
@@ -224,7 +224,7 @@ export function DeviceFrame({ device, narrow, children, label, testid = "editor-
   }
   return (
     <div data-testid={testid} data-device={device} style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", display: "flex", flexDirection: "column", background: T.white,
-      ...(soft && !narrow ? { borderRadius: "10px 10px 0 0", boxShadow: "0 4px 24px rgba(15,26,18,0.10), 0 0 0 1px rgba(15,26,18,0.05)" } : {}) }}>
+      ...(soft && !narrow ? { borderRadius: "10px 10px 0 0", boxShadow: "0 4px 24px rgba(var(--t-shade,15,26,18),0.10), 0 0 0 1px rgba(var(--t-shade,15,26,18),0.05)" } : {}) }}>
       {whole}
     </div>
   );
@@ -302,7 +302,7 @@ function RailsLayout({
       <div ref={bar.ref} data-testid="editor-topbar" data-type-app="" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "10px 16px", background: ED.bar, color: ED.barFg, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
         <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "var(--font-serif)", fontSize: 16, minWidth: 0, maxWidth: narrow ? "52vw" : "max(340px, 28vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-        {badge && <span data-testid="editor-badge" style={{ fontSize: 11, fontWeight: 700, background: T.gold, color: T.ink, borderRadius: 20, padding: "3px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
+        {badge && <span data-testid="editor-badge" style={{ fontSize: 11, fontWeight: 700, background: T.gold, color: T.onBrass, borderRadius: 20, padding: "3px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         {!narrow && <div style={{ marginLeft: 8 }}>{deviceBtns}</div>}
         <span data-testid="editor-status" style={{ marginLeft: "auto", fontSize: 12, color: T.green200, whiteSpace: "nowrap" }}>{status}</span>
         {!narrow && quietActions}
@@ -342,11 +342,11 @@ function RailsLayout({
 // ── BUILDER-1 · THE BUILDER LAYOUT ─────────────────────────────────────────
 // Four colours: ink words on white panes, the canvas on cream, emerald for the
 // one action and the selection, brass only for the type badge.
-const BL = { pane: T.white, line: T.bg2, canvas: T.bg, dim: T.ink3 };
+const BL = { pane: T.white, line: T.hair, canvas: T.bg, dim: T.ink3 };
 const PANE_L = 260, PANE_R = 300;
-const bQuiet = on => ({ background: on ? T.ink : T.white, color: on ? T.white : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9,
+const bQuiet = on => ({ background: on ? T.inkFill : T.white, color: on ? T.onFill : T.ink, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9,
   padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
-const bPrimary = disabled => ({ background: T.green, color: T.white, border: "1.5px solid " + T.green, borderRadius: 9, padding: "7px 16px", fontSize: 13, fontWeight: 700,
+const bPrimary = disabled => ({ background: T.green, color: T.onFill, border: "1.5px solid " + T.green, borderRadius: 9, padding: "7px 16px", fontSize: 13, fontWeight: 700,
   cursor: disabled ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap", opacity: disabled ? 0.5 : 1 });
 export const builderQuiet = bQuiet;
 
@@ -397,7 +397,7 @@ function MoreMenu({ items, look = bQuiet }) {
     <div ref={ref} style={{ position: "relative" }}>
       <button type="button" data-testid="editor-more" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(o => !o)} style={look(open || active)}>More {"\u25BE"}</button>
       {open && <div role="menu" data-testid="editor-more-menu" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10,
-        boxShadow: "0 12px 32px rgba(15,26,18,0.16)", padding: 6, minWidth: 170 }}>
+        boxShadow: "0 12px 32px rgba(var(--t-shade,15,26,18),0.16)", padding: 6, minWidth: 170 }}>
         {items.map(a => (
           <button key={a.id} type="button" role="menuitem" data-testid={a.testid || "editor-" + a.id} disabled={a.disabled} onClick={() => { setOpen(false); a.onClick(); }}
             style={{ display: "block", width: "100%", textAlign: "left", background: a.active ? T.bg : "none", border: "none", borderRadius: 7, padding: "8px 10px", fontSize: 13, fontWeight: 600,
@@ -431,13 +431,13 @@ function BuilderLayout({
     <div role="group" aria-label="Preview width" style={{ display: "inline-flex", border: "1px solid " + T.bg3, borderRadius: 9, overflow: "hidden", background: T.white }}>
       {!narrow && devices.map(d => (
         <button key={d} type="button" data-testid={"editor-device-" + d} aria-pressed={device === d} onClick={() => onDevice && onDevice(d)}
-          style={{ border: 0, background: device === d ? T.ink : T.white, color: device === d ? T.white : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+          style={{ border: 0, background: device === d ? T.inkFill : T.white, color: device === d ? T.onFill : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
           {d === "phone" ? "Phone" : d === "desktop" ? "Desktop" : d}
         </button>
       ))}
       {allToggles.map(t => (
         <button key={t.id} type="button" data-testid={"editor-toggle-" + t.id} aria-pressed={!!t.on} onClick={t.onClick}
-          style={{ border: 0, borderLeft: "1px solid " + T.bg3, background: t.on ? T.ink : T.white, color: t.on ? T.white : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
+          style={{ border: 0, borderLeft: "1px solid " + T.bg3, background: t.on ? T.inkFill : T.white, color: t.on ? T.onFill : T.ink, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>{t.label}</button>
       ))}
     </div>
   );
@@ -464,7 +464,7 @@ function BuilderLayout({
       <div ref={bar.ref} data-testid="editor-topbar" data-type-app="" style={{ display: "flex", alignItems: "center", gap: 10, padding: narrow ? "8px 12px" : "9px 16px", background: T.white, borderBottom: "1px solid " + BL.line, flexWrap: "wrap", flexShrink: 0 }}>
         {backEl}
         <span data-testid="editor-name" title={typeof name === "string" ? name : undefined} style={{ fontFamily: "var(--font-serif)", fontSize: 19, minWidth: 0, maxWidth: narrow ? "48vw" : "max(300px, 24vw)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-        {badge && <span data-testid="editor-badge" style={{ fontSize: 11.5, fontWeight: 700, background: T.gold50, border: "1px solid " + T.gold, color: T.ink, borderRadius: 99, padding: "1px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
+        {badge && <span data-testid="editor-badge" style={{ fontSize: 11.5, fontWeight: 700, background: T.gold500, border: "1px solid " + T.gold, color: T.onBrass, borderRadius: 99, padding: "1px 10px", whiteSpace: "nowrap" }}>{badge}</span>}
         <span style={{ flex: 1 }} />
         {!crumb && <span data-testid="editor-status" style={{ fontSize: 12, color: BL.dim, whiteSpace: "nowrap" }}>{status}</span>}
         {!narrow && seg}
@@ -558,7 +558,7 @@ export function PhotoTools({ has, focus, onFocus, onReplace, onRemove, testid = 
     const r = e.currentTarget.getBoundingClientRect();
     onFocus(Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * 1000) / 1000, Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * 1000) / 1000);
   };
-  const chip = { background: T.ink, color: T.inkInverse, border: "none", borderRadius: 7, padding: "5px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-sans)" };
+  const chip = { background: T.inkFill, color: T.inkInverse, border: "none", borderRadius: 7, padding: "5px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "var(--font-sans)" };
   return (
     <div data-editor-tools="photo" data-editor-only="" data-testid={testid} className="se-photo-tools" onClick={has ? pick : undefined} title={has ? "Click the part of the photo that must always show" : undefined}
       style={{ position: "absolute", inset: 0, cursor: has ? "crosshair" : "default", borderRadius: "inherit" }}>

@@ -56,7 +56,7 @@ export function ApiKeysPanel({ isReadOnly }) {
       {!isReadOnly && scopes.length > 0 && <div data-testid="api-key-scopes" style={{ display: "grid", gap: 6, marginBottom: 12 }}>
         {scopes.map(sc => (
           <label key={sc.key} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: T.ink, cursor: "pointer" }}>
-            <input type="checkbox" checked={picked.includes(sc.key)} onChange={() => toggle(sc.key)} style={{ marginTop: 2, accentColor: T.green }} />
+            <input type="checkbox" checked={picked.includes(sc.key)} onChange={() => toggle(sc.key)} style={{ marginTop: 2, accentColor: T.greenLine }} />
             <span><span style={{ fontWeight: 700 }}>{sc.label}</span> <span style={{ color: T.ink3 }}>{sc.description}</span></span>
           </label>))}
       </div>}
@@ -70,7 +70,7 @@ export function ApiKeysPanel({ isReadOnly }) {
       </div>}
       {keys && !keys.length && <div style={{ fontSize: 13, color: T.ink3 }}>No keys yet.</div>}
       {keys && keys.map(k => (
-        <div key={k.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid " + T.bg2, fontSize: 13, color: T.ink }}>
+        <div key={k.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid " + T.hair, fontSize: 13, color: T.ink }}>
           <span style={{ fontWeight: 700 }}>{k.name}</span>
           <code style={{ fontSize: 12, color: T.ink3 }}>{k.prefix}…</code>
           {Array.isArray(k.scopes) && <span style={{ fontSize: 12, color: T.ink3 }}>{k.scopes.join(", ")}</span>}

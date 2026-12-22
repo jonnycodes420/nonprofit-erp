@@ -18,9 +18,9 @@ import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", marginBottom: 14 };
 const label = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
-const btnPrimary = { background: T.greenDk, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer", fontFamily: "inherit" };
+const btnPrimary = { background: T.greenDk, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer", fontFamily: "inherit" };
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
 const blank = d => ({ opportunityId: "", date: d || "", startTime: "", endTime: "", capacity: "" });
 
@@ -62,11 +62,11 @@ export function EventVolunteerTeam({ eventId, initial }) {
       <div style={{ ...label, marginBottom: 6 }}>Volunteer team</div>
       <div data-testid="ev-volunteer-sentence" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{data.sentence}</div>
       {data.shifts.map(s => (
-        <div key={s.id} data-testid="ev-volunteer-shift" style={{ borderTop: "1px solid " + T.bg2, padding: "10px 0", display: "flex", flexDirection: "column", gap: 4 }}>
+        <div key={s.id} data-testid="ev-volunteer-shift" style={{ borderTop: "1px solid " + T.hair, padding: "10px 0", display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
             <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{s.name}</span>
             <span style={{ fontSize: 12.5, color: T.ink3 }}>{displayDate(s.date)}, {s.startTime} to {s.endTime}{s.published ? "" : " · draft"}</span>
-            <span style={{ fontSize: 12.5, color: s.needed != null && s.filled < s.needed ? T.gold700 : T.ink3 }}>{s.sentence}</span>
+            <span style={{ fontSize: 12.5, color: s.needed != null && s.filled < s.needed ? T.brassText : T.ink3 }}>{s.sentence}</span>
           </div>
           <div style={{ fontSize: 13, color: T.ink, display: "flex", gap: 6, flexWrap: "wrap" }}>
             {s.people.length ? s.people.map((p, i) => <span key={p.id}>{person(p)}{p.role ? ` (${p.role})` : ""}{i < s.people.length - 1 ? "," : ""}</span>)

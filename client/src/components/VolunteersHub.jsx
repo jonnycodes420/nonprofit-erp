@@ -105,10 +105,10 @@ const KIND_LABEL = Object.fromEntries(NOTE_KINDS.map(k => [k.id, k.label]));
 const hrs = h => String(Math.round(Number(h || 0)) / 100);
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
-const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.white, cursor: "pointer" };
+const btnPrimary = { background: T.green, border: "none", borderRadius: 9, padding: "9px 16px", fontSize: 13, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const btnQuiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 600, color: T.ink, cursor: "pointer" };
-const btnLink = { background: "transparent", border: "none", padding: 0, color: T.green, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left" };
-const card = { background: T.white, border: "1px solid " + T.bg2, borderRadius: 14, padding: "18px 20px" };
+const btnLink = { background: "transparent", border: "none", padding: 0, color: T.greenText, fontSize: 13, fontWeight: 700, cursor: "pointer", textAlign: "left" };
+const card = { background: T.white, border: "1px solid " + T.hair, borderRadius: 14, padding: "18px 20px" };
 const eyebrow = { fontSize: 10, fontWeight: 800, color: T.ink3 };
 
 function useNarrow() {
@@ -225,7 +225,7 @@ export function VolunteersHub({ isReadOnly, onNavigate, role }) {
       </div>
       {sec.parts.length > 1 && (
         <div data-vol-parts="" role="navigation" aria-label={sec.label}
-          style={{ display: "flex", flexWrap: "wrap", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.bg2, width: "fit-content", maxWidth: "100%" }}>
+          style={{ display: "flex", flexWrap: "wrap", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.hair, width: "fit-content", maxWidth: "100%" }}>
           {sec.parts.map(p => {
             const on = part === p.id;
             return (
@@ -331,7 +331,7 @@ function RosterView({ roster, narrow, onOpen, onAdd, onImport, onSignupLink, isR
   return (
     <div style={card} data-testid="vol-roster">
       {!narrow && (
-        <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, padding: "0 4px 10px", borderBottom: "1px solid " + T.bg2 }}>
+        <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, padding: "0 4px 10px", borderBottom: "1px solid " + T.hair }}>
           <span style={eyebrow}>Volunteer</span>
           <span style={eyebrow} title={d.hoursThisYear}>Hours in {roster.year}</span>
           <span style={eyebrow} title={d.lastShift}>Last shift</span>
@@ -339,7 +339,7 @@ function RosterView({ roster, narrow, onOpen, onAdd, onImport, onSignupLink, isR
         </div>
       )}
       {roster.people.map(p => (
-        <div key={p.id} data-testid="vol-roster-row" style={{ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "center", padding: "11px 4px", borderBottom: "1px solid " + T.bg2 }}>
+        <div key={p.id} data-testid="vol-roster-row" style={{ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "center", padding: "11px 4px", borderBottom: "1px solid " + T.hair }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
             <VolLink p={p} onOpen={onOpen} style={{ ...btnLink, color: T.ink, fontSize: 14 }} />
             {narrow && <span style={{ fontSize: 12, color: T.ink3 }}>Last shift {p.lastShift || "none yet"}{p.alsoGives ? " · also gives" : ""}</span>}
@@ -349,7 +349,7 @@ function RosterView({ roster, narrow, onOpen, onAdd, onImport, onSignupLink, isR
             : <>
                 <span style={{ fontSize: 13, color: T.ink, fontWeight: 700 }}>{hrs(p.hundredthsThisYear)}</span>
                 <span style={{ fontSize: 13, color: p.lastShift ? T.ink : T.ink3 }}>{p.lastShift || "None yet"}</span>
-                <span style={{ fontSize: 13, color: p.alsoGives ? T.green : T.ink3, fontWeight: p.alsoGives ? 700 : 400 }}>{p.alsoGives ? "Yes" : "Not yet"}</span>
+                <span style={{ fontSize: 13, color: p.alsoGives ? T.greenText : T.ink3, fontWeight: p.alsoGives ? 700 : 400 }}>{p.alsoGives ? "Yes" : "Not yet"}</span>
               </>}
         </div>
       ))}
@@ -416,7 +416,7 @@ function ShiftsView({ roster, narrow, isReadOnly, onChanged, onOpen }) {
         {!data ? <div style={{ fontSize: 13, color: T.ink3 }}>Loading…</div>
           : !data.shifts.length ? <div style={{ fontSize: 13, color: T.ink3 }}>No shifts logged yet.</div>
           : data.shifts.map(s => (
-            <div key={s.id} data-testid="vol-shift-row" style={{ display: "grid", gridTemplateColumns: narrow ? "1fr auto" : "96px minmax(140px,1.4fr) 64px 1.4fr 1.4fr auto", gap: 10, alignItems: "center", padding: "9px 0", borderBottom: "1px solid " + T.bg2, fontSize: 13 }}>
+            <div key={s.id} data-testid="vol-shift-row" style={{ display: "grid", gridTemplateColumns: narrow ? "1fr auto" : "96px minmax(140px,1.4fr) 64px 1.4fr 1.4fr auto", gap: 10, alignItems: "center", padding: "9px 0", borderBottom: "1px solid " + T.hair, fontSize: 13 }}>
               {narrow ? <>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                   <VolLink p={{ id: s.person_id, name: s.person_name }} onOpen={onOpen} style={{ ...btnLink, color: T.ink }} />
@@ -511,7 +511,7 @@ function GiversView({ narrow, onOpenRecord, onOpen }) {
     <div style={card} data-testid="vol-givers">
       <div style={{ fontSize: 14, color: T.ink, lineHeight: 1.6, marginBottom: 10 }}>{data.sentence}</div>
       {data.people.map(p => (
-        <div key={p.id} data-testid="vol-giver-row" style={{ display: "grid", gridTemplateColumns: narrow ? "1fr auto" : "minmax(180px,2fr) 1fr 1fr auto", gap: 12, alignItems: "center", padding: "11px 0", borderBottom: "1px solid " + T.bg2, fontSize: 13 }}>
+        <div key={p.id} data-testid="vol-giver-row" style={{ display: "grid", gridTemplateColumns: narrow ? "1fr auto" : "minmax(180px,2fr) 1fr 1fr auto", gap: 12, alignItems: "center", padding: "11px 0", borderBottom: "1px solid " + T.hair, fontSize: 13 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
             <VolLink p={p} onOpen={onOpen} style={{ ...btnLink, color: T.ink, fontSize: 14 }} />
             {narrow && <span style={{ fontSize: 12, color: T.ink3 }}>{hrs(p.hundredths)} hours in all · last gift {p.lastGiftDate || "not recorded"}</span>}
@@ -639,9 +639,9 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
               return (
                 <div key={c.id} data-testid="vol-credential" style={{ fontSize: 13, color: T.ink, lineHeight: 1.8 }}>
                   <span aria-hidden="true" style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99,
-                    marginRight: 7, background: expired ? T.terracotta : soon ? T.gold600 : T.greenDk }} />
+                    marginRight: 7, background: expired ? T.terracotta : soon ? T.brassDeep : T.greenDk }} />
                   <strong style={{ fontWeight: 700 }}>{kind}</strong>
-                  <span style={{ color: expired ? T.terra700 : soon ? T.gold700 : T.ink3 }}>
+                  <span style={{ color: expired ? T.terraText : soon ? T.brassText : T.ink3 }}>
                     {expired
                       ? ` · expired ${displayDate(c.expires_on)}`
                       : ` · ${soon ? "expires" : "valid until"} ${displayDate(c.expires_on)}${soon ? `, in ${countLabel(days, "day")}` : ""}`}
@@ -687,12 +687,12 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
             sat open on every volunteer whether or not anybody had ever written
             a note, which is most of the drawer's height spent on an empty
             textarea. The count is on the label, so folding hides nothing. */}
-        <div style={{ borderTop: "1px solid " + T.bg2, paddingTop: 12 }}>
+        <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
           <button data-testid="vol-notes-toggle" onClick={() => setNotesOpen(o => !o)}
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit",
               display: "flex", gap: 8, alignItems: "baseline" }}>
             <span style={eyebrow}>Notes ({notes ? notes.notes.length : 0})</span>
-            <span style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 700 }}>
+            <span style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700 }}>
               {notesOpen ? "Hide" : (notes && notes.notes.length ? "Show" : "Add a note")}
             </span>
           </button>
@@ -713,7 +713,7 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
           )}
           {notesOpen && notes && !notes.notes.length && <div style={{ fontSize: 13, color: T.ink3 }}>No notes yet.</div>}
           {notesOpen && notes && notes.notes.map(n => (
-            <div key={n.id} data-testid="vol-note" style={{ padding: "9px 0", borderBottom: "1px solid " + T.bg2 }}>
+            <div key={n.id} data-testid="vol-note" style={{ padding: "9px 0", borderBottom: "1px solid " + T.hair }}>
               <div style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 12, color: T.ink3, flexWrap: "wrap" }}>
                 <strong style={{ color: T.ink }}>{KIND_LABEL[n.kind] || n.kind}</strong>
                 {n.note_date && <span>{displayDate(n.note_date)}</span>}
@@ -832,9 +832,9 @@ function OpportunitiesView({ isReadOnly, narrow }) {
             {o.slots.map(s => (
               <div key={s.id} data-testid="vol-slot-row"
                 style={{ display: "grid", gridTemplateColumns: narrow ? "1fr" : "minmax(160px,1.6fr) 1fr auto",
-                         gap: 10, alignItems: "center", padding: "10px 2px", borderTop: "1px solid " + T.bg2 }}>
+                         gap: 10, alignItems: "center", padding: "10px 2px", borderTop: "1px solid " + T.hair }}>
                 <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink }}>{s.when}</div>
-                <div style={{ fontSize: 12.5, color: s.full ? T.gold700 : T.ink3 }} title="Capacity is decided when somebody signs up, not when this page was drawn.">{s.sentence}</div>
+                <div style={{ fontSize: 12.5, color: s.full ? T.brassText : T.ink3 }} title="Capacity is decided when somebody signs up, not when this page was drawn.">{s.sentence}</div>
                 <div style={{ display: "flex", gap: 6 }}>
                   <RecordLink to={tabHref("volunteers", { slotId: s.id })} data-testid={"vol-slot-open-" + s.id} data-record-link="slot"
                     onOpen={() => setOpenSlot(s.id)} style={{ ...btnQuiet, padding: "6px 11px", fontSize: 12, display: "inline-block" }}>Who is coming</RecordLink>
@@ -971,10 +971,10 @@ function GroupsView({ isReadOnly, narrow, onOpenRecord }) {
   return (
     <div data-testid="vol-groups" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Sentence>{data.sentence}</Sentence>
-      {note && <div role="alert" style={{ fontSize: 13, color: T.terra700 }}>{note}</div>}
+      {note && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{note}</div>}
       {out && (
         <div role="status" data-testid="vol-group-result"
-          style={{ background: T.green100, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", fontSize: 13.5, color: T.ink, lineHeight: 1.65 }}>
+          style={{ background: T.wash, border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", fontSize: 13.5, color: T.ink, lineHeight: 1.65 }}>
           {out.message}
         </div>
       )}
@@ -1048,10 +1048,10 @@ function GroupsView({ isReadOnly, narrow, onOpenRecord }) {
           <RecordLink key={g.id} to={tabHref("volunteers", { groupId: g.id })} data-testid="vol-group-row" data-record-link="group"
             onOpen={() => setOpenGroup(g.id)}
             style={{ display: "flex", width: "100%", boxSizing: "border-box", textAlign: "left", gap: 12, alignItems: "baseline",
-              padding: "10px 2px", borderBottom: "1px solid " + T.bg2, flexWrap: "wrap", cursor: "pointer", fontFamily: "inherit" }}>
+              padding: "10px 2px", borderBottom: "1px solid " + T.hair, flexWrap: "wrap", cursor: "pointer", fontFamily: "inherit" }}>
             <span style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{g.name}</span>
             <span style={{ fontSize: 12.5, color: T.ink3 }}>{(data.kinds.find(k => k.key === g.kind) || {}).label || g.kind}</span>
-            <span style={{ fontSize: 12.5, color: T.greenDk, fontWeight: 700, marginLeft: "auto" }}>
+            <span style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700, marginLeft: "auto" }}>
               {g.people} {g.people === 1 ? "person" : "people"}</span>
           </RecordLink>
         ))}
@@ -1136,7 +1136,7 @@ function GroupPanel({ groupId, isReadOnly, onClose, onOpenRecord, onSignUp }) {
                 onClick={() => setAdding(a => !a)}>{adding ? "Cancel" : "Add people"}</button>}
             </div>
             {adding && !isReadOnly && (
-              <div style={{ borderTop: "1px solid " + T.bg2, paddingTop: 10, marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 10, marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
                 <input aria-label="Search your volunteers" placeholder="Search your volunteers…" value={pick.q}
                   onChange={e => setPick({ ...pick, q: e.target.value })} style={inp} data-testid="vol-group-search" />
                 {matches.map(m => (
@@ -1160,10 +1160,10 @@ function GroupPanel({ groupId, isReadOnly, onClose, onOpenRecord, onSignUp }) {
             {!g.members.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 8 }}>Nobody in this group yet.</div>}
             {g.members.map(m => (
               <div key={m.id} data-testid="vol-group-member" style={{ display: "flex", gap: 10, alignItems: "baseline",
-                padding: "8px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap", fontSize: 13 }}>
+                padding: "8px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap", fontSize: 13 }}>
                 <DonorLink id={m.id} onOpen={() => onOpenRecord && onOpenRecord(m.id)} style={{ ...btnLink, fontSize: 13, fontWeight: 700 }}>{m.name}</DonorLink>
-                {m.gives && <span title="They also give" style={{ fontSize: 11, fontWeight: 700, color: T.greenDk,
-                  background: T.green100, borderRadius: 99, padding: "1px 8px" }}>gives</span>}
+                {m.gives && <span title="They also give" style={{ fontSize: 11, fontWeight: 700, color: T.greenText,
+                  background: T.wash, borderRadius: 99, padding: "1px 8px" }}>gives</span>}
                 <span style={{ color: T.ink3 }}>{m.hoursThisYear} {m.hoursThisYear === 1 ? "hour" : "hours"} this year</span>
                 <span style={{ color: T.ink3 }}>{m.lastShift ? `last on ${displayDate(m.lastShift)}` : "no shifts yet"}</span>
                 {!isReadOnly && <button onClick={() => remove(m)} data-testid="vol-group-remove"
@@ -1245,10 +1245,10 @@ function KioskView({ isReadOnly, initialSlot = "" }) {
                 <button key={p.signupId} data-testid={"kiosk-tap-" + p.signupId}
                   disabled={isReadOnly || out || busy === p.signupId} onClick={() => tap(p)}
                   style={{ textAlign: "left", minHeight: 74, borderRadius: 12, padding: "14px 16px", cursor: out ? "default" : "pointer",
-                           fontFamily: "inherit", border: "1.5px solid " + (inNow ? T.greenDk : T.bg3),
-                           background: out ? T.bg2 : inNow ? T.green100 : T.white, opacity: busy === p.signupId ? 0.6 : 1 }}>
+                           fontFamily: "inherit", border: "1.5px solid " + (inNow ? T.greenLine : T.bg3),
+                           background: out ? T.bg2 : inNow ? T.wash : T.white, opacity: busy === p.signupId ? 0.6 : 1 }}>
                   <div style={{ fontSize: 16, fontWeight: 700, color: T.ink }}>{p.name}</div>
-                  <div style={{ fontSize: 12.5, color: out ? T.ink3 : inNow ? T.greenDk : T.ink3, marginTop: 3 }}>
+                  <div style={{ fontSize: 12.5, color: out ? T.ink3 : inNow ? T.greenText : T.ink3, marginTop: 3 }}>
                     {out ? "Checked out" : inNow ? "Here. Tap to check out." : p.status === "waitlisted" ? "On the waiting list" : "Tap to check in"}
                   </div>
                 </button>
@@ -1267,7 +1267,7 @@ function CredentialsView({ isReadOnly, onOpenRecord }) {
   const [adding, setAdding] = useState(false);
   if (err) return <div style={card}><div role="alert" style={{ fontSize: 13 }}>{err}</div></div>;
   if (!data) return <div style={{ fontSize: 13, color: T.ink3, padding: 20 }}>Loading…</div>;
-  const tone = st => st === "lapsed" ? T.gold700 : st === "expiring" ? T.gold600 : T.ink3;
+  const tone = st => st === "lapsed" ? T.brassText : st === "expiring" ? T.brassText : T.ink3;
   return (
     <div data-testid="vol-credentials" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Sentence>{data.sentence}</Sentence>
@@ -1277,7 +1277,7 @@ function CredentialsView({ isReadOnly, onOpenRecord }) {
         <div style={card} data-testid="vol-cred-needs-you">
           <div style={eyebrow}>Needs you</div>
           {data.needsYou.map(c => (
-            <div key={c.personId + c.kind} style={{ padding: "10px 0", borderBottom: "1px solid " + T.bg2 }}>
+            <div key={c.personId + c.kind} style={{ padding: "10px 0", borderBottom: "1px solid " + T.hair }}>
               <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{c.nextStep ? c.nextStep.label : c.name}</div>
               <div style={{ fontSize: 12.5, color: tone(c.status), marginTop: 2 }}>{c.sentence}</div>
             </div>
@@ -1290,7 +1290,7 @@ function CredentialsView({ isReadOnly, onOpenRecord }) {
         {!data.credentials.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 8 }}>Nothing recorded yet.</div>}
         {data.credentials.map(c => (
           <div key={c.personId + c.kind} data-testid="vol-cred-row"
-            style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "10px 0", borderBottom: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+            style={{ display: "flex", gap: 12, alignItems: "baseline", padding: "10px 0", borderBottom: "1px solid " + T.hair, flexWrap: "wrap" }}>
             <DonorLink id={c.personId} onOpen={() => onOpenRecord && onOpenRecord(c.personId)} style={{ ...btnLink, color: T.ink, fontSize: 13.5, minWidth: 140 }}>{c.name}</DonorLink>
             <span style={{ fontSize: 12.5, color: T.ink3, minWidth: 130 }}>{c.kind === "waiver" ? "Waiver" : "Background check"}</span>
             <span style={{ fontSize: 12.5, color: tone(c.status) }}>{c.sentence}</span>
@@ -1339,7 +1339,7 @@ function AddCredentialModal({ onClose, onSaved }) {
       <label style={lbl}>Your reference (optional)</label>
       <input value={f.reference} onChange={e => set("reference", e.target.value)} style={inp} />
       <div style={{ fontSize: 12, color: T.ink3, marginTop: 4 }}>Steward records that the check happened. It never holds the report.</div>
-      {err && <div role="alert" style={{ fontSize: 13, color: T.terracotta, marginTop: 10 }}>{err}</div>}
+      {err && <div role="alert" style={{ fontSize: 13, color: T.terraText, marginTop: 10 }}>{err}</div>}
       <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
         <button data-testid="cred-save" disabled={!f.personId || !f.signedOn || busy} onClick={save}
           style={{ ...btnPrimary, opacity: (!f.personId || !f.signedOn || busy) ? 0.5 : 1 }}>{busy ? "Saving…" : "Record it"}</button>
@@ -1375,7 +1375,7 @@ function HoursReportView({ narrow }) {
       {items.map(r => (
         <button key={keyOf(r)} data-testid="vol-report-row" onClick={() => openRows(r.rows, labelOf(r))}
           style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "baseline", gap: 12,
-                   padding: "9px 2px", borderBottom: "1px solid " + T.bg2, background: "none", border: "none",
+                   padding: "9px 2px", borderBottom: "1px solid " + T.hair, background: "none", border: "none",
                    borderBottomStyle: "solid", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
           <span style={{ fontSize: 13.5, color: T.ink }}>{labelOf(r)}</span>
           <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{r.hours} hours</span>
@@ -1404,7 +1404,7 @@ function HoursReportView({ narrow }) {
           <Sentence>{rows.sentence}</Sentence>
           <div style={{ maxHeight: 360, overflowY: "auto" }}>
             {rows.rows.map(r => (
-              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: "1px solid " + T.bg2, fontSize: 13 }}>
+              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: "1px solid " + T.hair, fontSize: 13 }}>
                 <span>{r.date} · {r.name}</span>
                 <span style={{ fontWeight: 700 }}>{r.hours} h</span>
               </div>
@@ -1450,7 +1450,7 @@ function CrossoverView({ onOpenRecord, openKey }) {
         ))}
       </div>
       {data.nextStep && (
-        <div style={{ ...card, borderLeft: "3px solid " + T.greenDk }}>
+        <div style={{ ...card, borderLeft: "3px solid " + T.greenLine }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{data.nextStep.label}</div>
           <div style={{ fontSize: 13, color: T.ink3, marginTop: 3, lineHeight: 1.5 }}>{data.nextStep.why}</div>
         </div>
@@ -1459,7 +1459,7 @@ function CrossoverView({ onOpenRecord, openKey }) {
         <Modal onClose={() => setRows(null)} title={`${rows.label} · ${rows.count}`}>
           <div style={{ maxHeight: 360, overflowY: "auto" }}>
             {rows.rows.map(r => (
-              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: "1px solid " + T.bg2, fontSize: 13.5 }}>
+              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: "1px solid " + T.hair, fontSize: 13.5 }}>
                 <DonorLink id={r.id} onOpen={() => onOpenRecord && onOpenRecord(r.id)} style={{ ...btnLink, color: T.ink }}>{r.name}</DonorLink>
                 <span style={{ color: T.ink3 }}>{r.hours} hours{r.lifetimeGiving ? ` · ${fmtUsd(r.lifetimeGiving)}` : ""}</span>
               </div>

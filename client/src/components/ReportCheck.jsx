@@ -16,7 +16,7 @@ import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
 import { Figure } from "./Figure";
 
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "6px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "6px 11px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
 const day = iso => { try { return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); } catch { return ""; } };
 const money = c => fmtFull(Math.round(c) / 100);
 const shown = (l, c) => l.kind === "money" ? money(c) : Number(c).toLocaleString("en-US");
@@ -89,7 +89,7 @@ export default function ReportCheck({ report, onNavigate, onChanged }) {
               <div role="rowheader" style={{ flex: "1 1 220px", minWidth: 0, color: T.ink, fontWeight: 600 }}>{l.label}{l.note && <div style={{ fontWeight: 400, color: T.ink3, fontSize: 11.5, marginTop: 2 }}>{l.note}</div>}</div>
               <div role="cell" style={{ flex: "0 0 auto", minWidth: 110, color: T.ink }}><span style={{ color: T.ink3 }}>Report </span>{shown(l, l.reportCents)}</div>
               <div role="cell" style={{ flex: "0 0 auto", minWidth: 130, color: T.ink }}>{l.status === "not_checked" ? null : <><span style={{ color: T.ink3 }}>Steward </span><StewardCell l={l} /></>}</div>
-              <div role="cell" style={{ flex: "0 0 auto", minWidth: 120, fontWeight: 700, color: l.status === "differs" ? T.gold700 : T.ink }}>
+              <div role="cell" style={{ flex: "0 0 auto", minWidth: 120, fontWeight: 700, color: l.status === "differs" ? T.brassText : T.ink }}>
                 {STATUS[l.status]}{l.status === "differs" && l.stewardCents !== null && l.stewardCents !== undefined ? ` by ${shown(l, Math.abs(l.reportCents - l.stewardCents))}` : ""}
                 {l.action && l.action.kind === "connect_quickbooks" && <div><button type="button" style={{ ...btn(false), marginTop: 4 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>Connect QuickBooks</button></div>}
                 {l.imports && l.imports.length > 0 && <div style={{ marginTop: 4 }}><button type="button" style={btn(false)} data-testid="report-check-open-import" onClick={() => onNavigate && onNavigate("settings", { section: "data", focus: l.imports[0].id })}>Open the import that brought these gifts</button></div>}

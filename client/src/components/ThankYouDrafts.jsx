@@ -48,7 +48,7 @@ const CAPTURE_CHANGED = "steward:capture-changed";
 const announce = () => { try { window.dispatchEvent(new Event(THANK_YOUS_CHANGED)); } catch { /* no window */ } };
 
 const btn = { borderRadius: 8, padding: "7px 14px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
-const primary = { ...btn, background: T.green, border: "1px solid " + T.green, color: T.white, textDecoration: "none", display: "inline-flex", alignItems: "center" };
+const primary = { ...btn, background: T.green, border: "1px solid " + T.green, color: T.onFill, textDecoration: "none", display: "inline-flex", alignItems: "center" };
 const plain = { ...btn, background: T.white, border: "1px solid " + T.ink, color: T.ink };
 const quiet = { ...btn, background: "none", border: "none", color: T.ink3, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2, padding: "7px 4px" };
 
@@ -142,7 +142,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
     const isOpen = open === d.id, mail = mailtoFor(d), who = displayName(d.donorName);
     return (
       <div key={d.id} ref={el => { refs.current[d.id] = el; }} data-thank-you={d.id} data-testid="ty-draft-row" data-open={isOpen ? "1" : undefined}
-        style={{ padding: "12px 14px", borderTop: i ? "1px solid " + T.bg2 : "none", boxShadow: highlightId === d.id ? "inset 3px 0 0 " + T.gold : "none" }}>
+        style={{ padding: "12px 14px", borderTop: i ? "1px solid " + T.hair : "none", boxShadow: highlightId === d.id ? "inset 3px 0 0 " + T.gold : "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           {selection && selection.selecting && <SelectBox checked={selection.has("thank_you", d.id)} onChange={on => selection.toggle("thank_you", d.id, on)} label={`Select the thank-you to ${who}`} />}
           {!donorId && <PersonMark id={d.donorId} name={d.donorName} size={28} />}
@@ -158,7 +158,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
                   style={{ color: "inherit" }}>{(d.alsoGifts || []).length ? giftsOnDate(d) : giftOnDate(Math.round(Number(d.amount) * 100), d.giftDate)}</RecordLink>{(d.alsoGifts || []).length > 0 && <span data-testid="ty-draft-also">{`, ${(d.alsoGifts || []).length + 1} gifts on one thank-you`}</span>}{d.fundName ? ` · ${d.fundName}` : ""}
               </span>
             </div>
-            {d.amountNote && <div data-testid="ty-draft-amount-note" role="note" style={{ fontSize: 12.5, color: d.amountNoteKind === "changed" ? T.gold700 : T.ink3, fontWeight: d.amountNoteKind === "changed" ? 700 : 400, marginTop: 2 }}>{d.amountNote}</div>}{/* MONEY-2 item 3: seen without opening the draft */}
+            {d.amountNote && <div data-testid="ty-draft-amount-note" role="note" style={{ fontSize: 12.5, color: d.amountNoteKind === "changed" ? T.brassText : T.ink3, fontWeight: d.amountNoteKind === "changed" ? 700 : 400, marginTop: 2 }}>{d.amountNote}</div>}{/* MONEY-2 item 3: seen without opening the draft */}
             {d.sameAs && <SamePerson donorId={d.donorId} sameAs={d.sameAs} onChanged={() => { reload(); announce(); }} />}
             {!isOpen && <div data-testid="ty-draft-preview" style={{ fontSize: 12.5, color: T.ink3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(d.body)}</div>}
           </div>
@@ -174,7 +174,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
               There is no email address on file for {who}. Copy the words and send them however you reach {who}.</div>}
             {/* FIX-75 item 3: no Brand kit signer, so it is signed with the org's name only, and Send waits. */}
             {d.signer && d.signer.missing && <div data-testid="ty-draft-no-signer" role="note" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginTop: 6 }}>
-              No signer set. <a href="/app/settings?section=brandkit" style={{ color: T.greenDk, fontWeight: 700 }}>Add one in Brand kit</a>.</div>}
+              No signer set. <a href="/app/settings?section=brandkit" style={{ color: T.greenText, fontWeight: 700 }}>Add one in Brand kit</a>.</div>}
             {/* FIX-75 item 1: while the person may be on file twice, Send waits behind one more click (Merge is first, above). */}
             {d.sameAs && !sendAnyway.has(d.id) && !(d.signer && d.signer.missing) ? <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
               <button type="button" data-testid="ty-draft-send-anyway" onClick={() => setSendAnyway(prev => new Set(prev).add(d.id))} style={plain}>Send anyway</button>
@@ -209,7 +209,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
       </div>
       {!rows.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}
       {rows.length > 0 && (
-        <div style={{ background: T.white, border: "1px solid " + T.bg2, borderRadius: 12 }}>
+        <div style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12 }}>
           {rows.map(row)}
         </div>
       )}

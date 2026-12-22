@@ -374,7 +374,7 @@ async function seed() {
     // HOW IT GOES RED ON MAIN: the header is 277px (two-row header, four tall
     // tiles), and PROFILE-3 pinned the band, the numbers and the tabs together,
     // so after 600px the tabs are still 277px down and no name sits beside them.
-    const railHex = ((readSource("client/src/components/shared.jsx").match(/railGreen:\s*"(#[0-9a-fA-F]{6})"/) || [])[1] || "").toLowerCase();
+    const railHex = ((readSource("client/src/theme/tokens.js").match(/railGreen:\s*"(#[0-9a-fA-F]{6})"/) || [])[1] || "").toLowerCase();
     const hexRgb = h => h ? `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})` : null;
     ok("§P4 the rail is still RAIL.bg (T.railGreen)", /bg:\s*T\.railGreen/.test(readSource("client/src/components/ProfileRail.jsx")) && !!railHex
        && geom.rail && geom.railBg === hexRgb(railHex), { railBg: geom.railBg, want: hexRgb(railHex) });

@@ -3,7 +3,7 @@
 //
 // What it proves:
 //   - The enriched green + gold ramps and the locked accents are defined ONCE
-//     in client/src/components/shared.jsx's `T` (single source of truth), with
+//     in client/src/theme/tokens.js (single source of truth), with
 //     the exact values this test records.
 //   - terracotta is UNCHANGED (#b8593f) — its "needs-attention / negative"
 //     semantic must survive a richness pass; a treasurer needs red to mean red.
@@ -30,16 +30,16 @@ const contrast = (a, b) => { const l1 = L(a), l2 = L(b), hi = Math.max(l1, l2), 
 const CREAM = "#f0ede6", WHITE = "#ffffff";
 const RAMP = {
   green950: "#0e1a13", green900: "#102418", green800: "#14352a", green700: "#1b5138",
-  green600: "#1e6b45", green500: "#2f8f62", green200: "#dce7df", green100: "#edf3ee",
+  green600: "#1e6b45", green500: "#2f8f62",
   gold600: "#a97f22", gold500: "#c9a84c", gold300: "#e7cf91", gold100: "#f6eccf",
   terracotta: "#b8593f",
 };
 
-// ── 1. shared.jsx defines every ramp token with exactly these values ────────
-const sharedSrc = fs.readFileSync(path.join(__dirname, "..", "client", "src", "components", "shared.jsx"), "utf8");
+// ── 1. theme/tokens.js defines every ramp token with exactly these values ────────
+const sharedSrc = fs.readFileSync(path.join(__dirname, "..", "client", "src", "theme", "tokens.js"), "utf8");
 for (const [name, hex] of Object.entries(RAMP)) {
   const re = new RegExp(`${name}\\s*:\\s*"${hex}"`, "i");
-  ok(re.test(sharedSrc), `T.${name} defined as ${hex} in shared.jsx`);
+  ok(re.test(sharedSrc), `T.${name} defined as ${hex} in theme/tokens.js`);
 }
 // terracotta semantic lock — value must be exactly the historical accent.
 ok(/terracotta:\s*"#b8593f"/.test(sharedSrc), "terracotta unchanged (#b8593f) — semantic preserved");
@@ -100,7 +100,32 @@ const offenders = [...walk(path.join(root, "client", "src")), ...walk(path.join(
   .map(f => path.relative(root, f));
 ok(offenders.length === 0, `every count's plural comes from shared/countWords.js (inline in: ${offenders.join(", ")})`);
 
-import(path.join(root, "shared", "countWords.js")).then(cw => {
+// ── 6. APPEAR-1 · EVERY TEXT PAIR READS IN BOTH THEMES ─────────────────────
+// Each text role on every ground it is drawn on, and each word on a fill, at 4.5:1, in Light and in Dark; and no
+// staff file writes words in a token that is a fill (which turns a dark screen's text invisible).
+// Planted: DARK.ink3 "#6f6455", or color: T.greenDk on any screen, turns this red.
+const theme = import(path.join(root, "client", "src", "theme", "tokens.js")).then(({ LIGHT, DARK, T, cssName }) => {
+  for (const [name, t] of [["Light", LIGHT], ["Dark", { ...LIGHT, ...DARK }]]) {
+    for (const fg of ["ink", "ink2", "ink3", "greenText", "brassText", "terraText", "markText"])
+      for (const bg of ["white", "bg", "ground", "bg2", "wash", "gold100", "gold50", "terra100"]) check(`${name}: ${fg} on ${bg}`, t[fg], t[bg], BODY);
+    for (const bg of ["greenDk", "inkFill", "greyFill", "brassDeep", "terracotta", "espresso", "shell", "railGreen"]) check(`${name}: onFill on ${bg}`, t.onFill, t[bg], BODY);
+    for (const bg of ["shell", "inkFill", "bgElevated", "railGreen"]) check(`${name}: inkInverse on ${bg}`, t.inkInverse, t[bg], BODY);
+    check(`${name}: onBrass on gold500`, t.onBrass, t.gold500, BODY);
+    check(`${name}: the wordmark on the top bar`, t.wordmark, t.shell, BODY);
+  }
+  ok(Object.keys(DARK).every(k => LIGHT[k] && T[k] === `var(${cssName(k)},${LIGHT[k]})`), "every dark token has a light value, and light is what a page with no theme draws");
+  const skel = fs.readFileSync(path.join(root, "client", "src", "components", "SkeletonShell.jsx"), "utf8");
+  const wrong = [...skel.matchAll(/var\((--t-\w+),(#\w+)\)/g)].filter(m => !Object.keys(DARK).some(k => cssName(k) === m[1] && LIGHT[k] === m[2])).map(m => m[0]);
+  ok(/var\(--t-/.test(skel) && !wrong.length, `the loading shell's colours are the tokens' own (${wrong.join(", ")})`);
+  const FILL_AS_TEXT = /(?<![a-zA-Z-])color: ?T\.(white|greenDk|green|greenMid|gold700|bg|terracotta)\b/;
+  const inked = walk(path.join(root, "client", "src")).filter(f => !/\/marketing\/|\/looks\//.test(f)).flatMap(f => {
+    const src = fs.readFileSync(f, "utf8");
+    return /import \{[^}]*\bT\b[^}]*\} from "[^"]*publicTheme"/.test(src) ? [] : src.split("\n").flatMap((l, i) => (!/^\s*\/\//.test(l) && FILL_AS_TEXT.test(l) ? [`${path.relative(root, f)}:${i + 1}`] : []));
+  });
+  ok(!inked.length, `no words are drawn in a fill's colour (${inked.slice(0, 12).join(", ")})`);
+});
+
+theme.then(() => import(path.join(root, "shared", "countWords.js"))).then(cw => {
   ok(cw.countLabel(1, "sustainer") === "1 sustainer", `countLabel(1) is "1 sustainer" (got ${cw.countLabel(1, "sustainer")})`);
   ok(cw.countLabel(1200, "sustainer") === "1,200 sustainers", "countLabel(1200) is \"1,200 sustainers\"");
   ok(cw.countWords(3, "donor") === "three donors" && cw.countWords(12, "donor") === "12 donors", "countWords spells under ten only");

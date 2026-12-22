@@ -7,7 +7,7 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 import { disambiguator } from "../../../shared/dupeNames.js";
 
-const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
+const linkBtn = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 11.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" };
 
 export default function DupeName({ row, rows, path, onRenamed, canRename = true, opts }) {
   const [editing, setEditing] = useState(false);

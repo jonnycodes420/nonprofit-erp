@@ -19,7 +19,7 @@ import DateInput from "../inputs/LazyDateInput";
 const inp = { background: T.bg, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "9px 11px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "var(--font-sans)", width: "100%", boxSizing: "border-box" };
 const lbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 11, fontWeight: 700, color: T.ink3 };
 const outlineBtn = { background: T.white, border: `1px solid ${T.ink}`, borderRadius: 8, padding: "5px 12px", minHeight: 44, fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" };
-const textBtn = { background: "none", border: "none", padding: "5px 8px", minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 700, color: T.greenDk, cursor: "pointer", fontFamily: "inherit" };
+const textBtn = { background: "none", border: "none", padding: "5px 8px", minHeight: 44, minWidth: 44, fontSize: 12, fontWeight: 700, color: T.greenText, cursor: "pointer", fontFamily: "inherit" };
 const RECUR_KNOWN = [`{"every":"week"}`, `{"every":"month"}`, `{"every":"month","nth":1,"weekday":1}`, `{"every":"quarter"}`, `{"every":"year"}`];
 
 // The one save of an opened task. Both the Tasks page and the profile reach PATCH /tasks/:id here.
@@ -65,7 +65,7 @@ export function TaskSheet({ t, team = [], onClose, onChanged, onError, onFinish,
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button onClick={onClose} style={textBtn}>{isReadOnly ? "Close" : "Cancel"}</button>
-          {!isReadOnly && <button onClick={save} disabled={busy} data-testid="sheet-save" style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{busy ? "Saving…" : "Save"}</button>}
+          {!isReadOnly && <button onClick={save} disabled={busy} data-testid="sheet-save" style={{ background: T.greenDk, border: "none", borderRadius: 8, padding: "9px 16px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{busy ? "Saving…" : "Save"}</button>}
         </div>
       </div>}>
       <fieldset disabled={!!isReadOnly} style={{ border: "none", margin: 0, padding: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>

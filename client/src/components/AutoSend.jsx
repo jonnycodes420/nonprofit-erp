@@ -18,7 +18,7 @@ import { errorMessage } from "../lib/domainError";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const CAP = { fontSize: 11, fontWeight: 800, color: T.ink3 };
-const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.white : T.ink, border: "1px solid " + (primary ? T.greenDk : T.bg3),
+const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
   borderRadius: 10, padding: "8px 14px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", minHeight: 40, fontFamily: "inherit" });
 const said = (e, fallback) => (e && e.sentence) || errorMessage(e, fallback);
 
@@ -56,7 +56,7 @@ export function AutoSendSteps({ journeyId, isAdmin, onChanged }) {
       <div style={{ ...CAP, marginBottom: 8 }}>Sending on its own</div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginBottom: 8 }}>{err}</div>}
       {emailSteps.map(s => (
-        <div key={s.seq} data-testid="auto-send-step" style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid " + T.bg2 }}>
+        <div key={s.seq} data-testid="auto-send-step" style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid " + T.hair }}>
           <div style={{ flex: "1 1 240px", minWidth: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Step {s.seq + 1}: {s.label}</div>
             <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>
@@ -126,7 +126,7 @@ export function SendingTomorrow({ journeyId, isReadOnly, refresh = 0, counts }) 
             : d.paused ? `Automatic sending is paused, so these ${n} wait.` : `${n} ${n === 1 ? "email goes" : "emails go"} ${d.when} at ${d.time}.`}
         </div>
         {d.sends.map(s => (
-          <div key={s.id} data-testid="sending-tomorrow-row" style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderTop: "1px solid " + T.bg2, fontSize: 13.5 }}>
+          <div key={s.id} data-testid="sending-tomorrow-row" style={{ display: "flex", gap: 10, alignItems: "center", padding: "6px 0", borderTop: "1px solid " + T.hair, fontSize: 13.5 }}>
             <span style={{ flex: "1 1 auto", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><b>{s.name}</b> <span style={{ color: T.ink3 }}>· step {s.step}{s.subject ? ` · ${s.subject}` : ""}</span></span>
             {!isReadOnly && <button type="button" data-testid="sending-tomorrow-skip" disabled={busy} onClick={() => act(`/journey-sends/${s.id}/skip`)} style={{ ...btn(false), minHeight: 32, padding: "4px 12px" }}>Skip</button>}
           </div>
@@ -152,7 +152,7 @@ export function PauseAllSending({ isAdmin }) {
     setBusy(false);
   };
   return (
-    <div data-testid="pause-all-sending" style={{ border: "1px solid " + (d.paused ? "#C9A84C" : T.bg3), borderRadius: 12, padding: "12px 14px", margin: "0 0 16px", background: T.white }}>
+    <div data-testid="pause-all-sending" style={{ border: "1px solid " + (d.paused ? T.gold : T.bg3), borderRadius: 12, padding: "12px 14px", margin: "0 0 16px", background: T.white }}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 240px", fontSize: 13.5, color: T.ink2, lineHeight: 1.5 }}>
           {d.paused ? `All automatic sending is paused${d.pausedByName ? ` (by ${d.pausedByName})` : ""}. Nothing sends on its own until it is turned back on.`

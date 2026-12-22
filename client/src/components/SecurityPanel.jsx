@@ -21,7 +21,7 @@ import { countLabel } from "../../../shared/countWords.js";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginTop: 16 };
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
-const primary = { ...btn, background: T.greenDk, borderColor: T.greenDk, color: T.white };
+const primary = { ...btn, background: T.greenDk, borderColor: T.greenDk, color: T.onFill };
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, color: T.ink, width: 140, fontFamily: "inherit" };
 const small = { fontSize: 13, color: T.ink3, lineHeight: 1.55 };
 const IDLE_CHOICES = [15, 30, 60, 120, 240, 480];
@@ -148,7 +148,7 @@ export function SecurityPanel({ isAdmin }) {
           {!st.mustKeep && <button type="button" onClick={off} disabled={busy || !code} style={{ ...btn, marginTop: 8 }}>Turn two-factor off</button>}
           {st.mustKeep && <div style={{ ...small, marginTop: 6 }}>It stays on: {st.orgRequires || st.orgRequiresForAdmins ? "your organization requires it." : "super-admin accounts always use it."}</div>}
         </>}
-        {isAdmin && st && !st.demo && <div style={{ marginTop: 16, borderTop: "1px solid " + T.bg2, paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+        {isAdmin && st && !st.demo && <div style={{ marginTop: 16, borderTop: "1px solid " + T.hair, paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: T.ink }}>
             <input type="checkbox" data-testid="require-mfa" checked={!!st.orgRequires} disabled={busy} onChange={e => setRule("requireMfa", e.target.checked)} />
             Require two-factor for everyone on the team
@@ -180,7 +180,7 @@ export function SecurityPanel({ isAdmin }) {
       {isAdmin && !st?.demo && team && team.length > 1 && <div style={card}>
         <SectionLabel>Your team</SectionLabel>
         {team.map(u => (
-          <div key={u.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+          <div key={u.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
             <span style={{ fontSize: 14, color: T.ink }}><strong>{u.name || u.email}</strong> <span style={{ color: T.ink3 }}>· two-factor {u.mfa_enabled ? "on" : u.mfa_must_setup ? "reset, waiting for setup" : "off"}</span></span>
             <span style={{ display: "flex", gap: 6 }}>
               {u.mfa_enabled && <button type="button" onClick={() => resetMate(u)} disabled={busy} style={btn}>Reset two-factor</button>}
@@ -194,7 +194,7 @@ export function SecurityPanel({ isAdmin }) {
         <SectionLabel>Where you're signed in</SectionLabel>
         {sessions?.sentence && <div style={{ ...small, marginBottom: 8 }}>{sessions.sentence}</div>}
         {(sessions?.sessions || []).map(s => (
-          <div key={s.id} data-testid="session-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.bg2, flexWrap: "wrap" }}>
+          <div key={s.id} data-testid="session-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
             <span style={{ fontSize: 14, color: T.ink }}>
               <strong>{`${s.browser} on ${s.os}`}</strong>{s.thisBrowser ? " · this browser" : ""}
               <span style={{ color: T.ink3 }}> · {ago(s.lastActiveAt)}{s.ipPrefix ? ` · ${s.ipPrefix}` : ""}</span>

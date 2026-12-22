@@ -75,7 +75,7 @@ export function DonorImport(props) {
   if (gate === "open") return <DonorImportFile {...props} />;
   if (gate === "checking") return null;
   return (
-    <Modal className="commit-screen" onClose={props.onClose} width={520} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal className="commit-screen" onClose={props.onClose} width={520} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding={28} ariaLabel="Sample data is loaded" dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div data-testid="import-clear-sample">
         <div style={{fontFamily:"var(--font-serif)",fontSize:22,color:T.ink,marginBottom:8}}>Sample data is loaded</div>
@@ -83,14 +83,14 @@ export function DonorImport(props) {
           {count.toLocaleString()} sample donor{count===1?" is":"s are"} in your workspace. Importing your real file clears them first, with
           their gifts and conversations, so nothing invented ends up in your totals. Your file is not touched.
         </div>
-        {err && <div style={{fontSize:13,color:T.terracotta,marginBottom:12}}>{err}</div>}
+        {err && <div style={{fontSize:13,color:T.terraText,marginBottom:12}}>{err}</div>}
         <div style={{display:"flex",gap:10,justifyContent:"flex-end"}}>
           <button onClick={props.onClose} disabled={busy}
             style={{background:"none",border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 16px",fontSize:14,fontWeight:600,color:T.ink,cursor:"pointer",fontFamily:"inherit"}}>
             Keep the sample
           </button>
           <button data-testid="import-clear-sample-yes" onClick={clearAndOpen} disabled={busy}
-            style={{background:T.green,border:"none",borderRadius:10,padding:"10px 16px",fontSize:14,fontWeight:700,color:T.white,cursor:busy?"not-allowed":"pointer",opacity:busy?0.7:1,fontFamily:"inherit"}}>
+            style={{background:T.green,border:"none",borderRadius:10,padding:"10px 16px",fontSize:14,fontWeight:700,color:T.onFill,cursor:busy?"not-allowed":"pointer",opacity:busy?0.7:1,fontFamily:"inherit"}}>
             {busy ? "Clearing…" : "Clear the sample and import"}
           </button>
         </div>
@@ -1317,8 +1317,8 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
               const badge = g.matchType === "email" ? "matched by email" : "matched by name";
               return (
                 <div key={g.userId} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-                  <span style={{fontSize:12.5,color:T.ink,fontWeight:700,whiteSpace:"nowrap"}}>{g.userName}{groupPending&&<span style={{color:T.gold600,fontWeight:600}}> · pending</span>}</span>
-                  <span style={{fontSize:10.5,color:T.green600,fontWeight:600}}>{countLabel(g.totalCount, "donor")} · {badge}{g.spellingCount>1?` · from ${g.spellingCount} spellings`:""}</span>
+                  <span style={{fontSize:12.5,color:T.ink,fontWeight:700,whiteSpace:"nowrap"}}>{g.userName}{groupPending&&<span style={{color:T.brassText,fontWeight:600}}> · pending</span>}</span>
+                  <span style={{fontSize:10.5,color:T.greenText,fontWeight:600}}>{countLabel(g.totalCount, "donor")} · {badge}{g.spellingCount>1?` · from ${g.spellingCount} spellings`:""}</span>
                   {g.spellingCount>1 && (
                     <span style={{fontSize:10.5,color:T.ink3,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:230}} title={g.values.map(v=>v.value).join(", ")}>
                       ({g.values.map(v=>v.value).join(", ")})
@@ -1326,7 +1326,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
                   )}
                   <span style={{flex:1}}/>
                   <select value={cur} onChange={e=>setGroupOwner(g, e.target.value)}
-                    style={{background:T.white,border:`1px solid ${cur?T.green600:T.bg3}`,borderRadius:7,padding:"5px 8px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",maxWidth:230}}>
+                    style={{background:T.white,border:`1px solid ${cur?T.greenLine:T.bg3}`,borderRadius:7,padding:"5px 8px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",maxWidth:230}}>
                     <option value="">Leave unassigned</option>
                     {orgUsers.map(u => <option key={u.id} value={u.id}>{officerOptionLabel(u)}</option>)}
                   </select>
@@ -1338,19 +1338,19 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
               return (
                 <div key={mm.value} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
                   <span style={{fontSize:12.5,color:T.ink,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:160}} title={mm.value}>{mm.value}</span>
-                  <span style={{fontSize:10.5,color:T.gold600,fontWeight:600}}>no match · ×{mm.count}</span>
+                  <span style={{fontSize:10.5,color:T.brassText,fontWeight:600}}>no match · ×{mm.count}</span>
                   <span style={{flex:1}}/>
                   <select value={ownerMap[mm.value] ?? ""} onChange={e=>setOwnerMap(p=>({...p,[mm.value]:e.target.value}))}
-                    style={{background:T.white,border:`1px solid ${ownerMap[mm.value]?T.green600:T.bg3}`,borderRadius:7,padding:"5px 8px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",maxWidth:230}}>
+                    style={{background:T.white,border:`1px solid ${ownerMap[mm.value]?T.greenLine:T.bg3}`,borderRadius:7,padding:"5px 8px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",maxWidth:230}}>
                     <option value="">Leave unassigned</option>
                     {orgUsers.map(u => <option key={u.id} value={u.id}>{officerOptionLabel(u)}</option>)}
                   </select>
                   {!ownerMap[mm.value] && !invited && (
                     <button onClick={()=>{ setInviteFor(mm.value); setInviteEmail(mm.value.includes("@")?mm.value:""); setInviteErr(""); }}
-                      style={{background:"transparent",border:`1px solid ${T.gold500}`,borderRadius:7,padding:"4px 10px",color:T.gold600,fontSize:11,fontWeight:700,cursor:"pointer"}}>Invite</button>
+                      style={{background:"transparent",border:`1px solid ${T.gold500}`,borderRadius:7,padding:"4px 10px",color:T.brassText,fontSize:11,fontWeight:700,cursor:"pointer"}}>Invite</button>
                   )}
-                  {invited === true && <span style={{fontSize:11,color:T.green600,fontWeight:700}}>✓ invited</span>}
-                  {invited && invited !== true && <span style={{fontSize:11,color:T.gold700,fontWeight:700}}>
+                  {invited === true && <span style={{fontSize:11,color:T.greenText,fontWeight:700}}>✓ invited</span>}
+                  {invited && invited !== true && <span style={{fontSize:11,color:T.brassText,fontWeight:700}}>
                     Invite created, but the email did not go.{invited.link ? <> Copy this link to them: <span style={{fontWeight:400,userSelect:"all",overflowWrap:"anywhere"}}>{invited.link}</span></> : null}</span>}
                 </div>
               );
@@ -1363,10 +1363,10 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
               <div style={{display:"flex",gap:6}}>
                 <input value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="officer@email.org" style={{...inp,flex:1}}/>
                 <button onClick={sendOfficerInvite} disabled={!inviteEmail.trim()||inviteBusy}
-                  style={{background:inviteEmail.trim()?T.green600:T.bg2,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:inviteEmail.trim()?"pointer":"not-allowed"}}>{inviteBusy?"Sending…":"Send invite"}</button>
+                  style={{background:inviteEmail.trim()?T.greenDk:T.bg2,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:inviteEmail.trim()?"pointer":"not-allowed"}}>{inviteBusy?"Sending…":"Send invite"}</button>
                 <button onClick={()=>{setInviteFor(null);setInviteEmail("");setInviteErr("");}} style={{background:"transparent",border:`1px solid ${T.bg3}`,borderRadius:8,padding:"8px 10px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
               </div>
-              {inviteErr && <div style={{color:T.terracotta,fontSize:11,marginTop:6}}>{inviteErr}</div>}
+              {inviteErr && <div style={{color:T.terraText,fontSize:11,marginTop:6}}>{inviteErr}</div>}
             </div>
           )}
         </div>
@@ -1378,7 +1378,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
         <div style={eyebrow}>Assign these donors to an officer</div>
         <div style={{fontSize:12,color:T.ink3,marginBottom:10}}>No owner/officer column detected. Route them all now, or leave unassigned and split them from the Directory later.</div>
         <select value={bulkAssign} onChange={e=>setBulkAssign(e.target.value)}
-          style={{background:T.white,border:`1px solid ${bulkAssign?T.green600:T.bg3}`,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:13,outline:"none",cursor:"pointer",width:"100%"}}>
+          style={{background:T.white,border:`1px solid ${bulkAssign?T.greenLine:T.bg3}`,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:13,outline:"none",cursor:"pointer",width:"100%"}}>
           <option value="">Leave unassigned (assign later from the Directory)</option>
           {myId && <option value="__me__">Assign all to me</option>}
           {orgUsers.filter(u=>u.id!==myId).map(u => <option key={u.id} value={u.id}>Assign all to {u.name}{u.pending?" (invited, pending)":""}</option>)}
@@ -1427,7 +1427,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
   ].map(role => [role, txRoleLabel(role)]);
 
   return (
-    <Modal className="commit-screen" onClose={onClose} width={700} zIndex={300} backdrop="rgba(15,26,18,0.72)" blur={false}
+    <Modal className="commit-screen" onClose={onClose} width={700} zIndex={300} backdrop="rgba(var(--t-shade,15,26,18),0.72)" blur={false}
       padding={28} ariaLabel={"Import donors"} dialogStyle={{borderRadius:20,border:"1px solid "+T.bg3}}>
       <div>
 
@@ -1470,7 +1470,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
             <button onClick={()=>{setParsed(null);setErr("");}} disabled={loading}
               style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:10,padding:"11px 18px",color:T.ink3,fontSize:13,cursor:loading?"not-allowed":"pointer",opacity:loading?0.5:1}}>← Back</button>
             <button type="button" data-commit data-testid="import-commit" onClick={doImport} disabled={loading||donorCount===0||cfUndecided>0||shapeBlocked}
-              style={{flex:1,background:loading||donorCount===0||cfUndecided>0||shapeBlocked?T.bg2:T.green600,border:"none",borderRadius:10,padding:"11px 20px",color:T.white,fontSize:14,fontWeight:700,cursor:loading||donorCount===0||cfUndecided>0||shapeBlocked?"not-allowed":"pointer",opacity:loading||donorCount===0||cfUndecided>0||shapeBlocked?0.6:1}}>
+              style={{flex:1,background:loading||donorCount===0||cfUndecided>0||shapeBlocked?T.bg2:T.greenDk,border:"none",borderRadius:10,padding:"11px 20px",color:T.onFill,fontSize:14,fontWeight:700,cursor:loading||donorCount===0||cfUndecided>0||shapeBlocked?"not-allowed":"pointer",opacity:loading||donorCount===0||cfUndecided>0||shapeBlocked?0.6:1}}>
               {loading?"Importing…":`Import ${countLabel(donorCount, "donor")}${giftCount>0?` + ${giftCount.toLocaleString()} gifts`:""} →`}
             </button>
           </div>

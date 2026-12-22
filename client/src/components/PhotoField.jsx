@@ -151,9 +151,9 @@ export function PhotoList({ value, onChange, name = "", max = 5, disabled = fals
             onDragStart={() => setDrag(i)} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); move(drag, i); setDrag(null); }}
             onClick={() => setSel(i)} aria-label={`Photo ${i + 1}${i === 0 ? ", the main one" : ""}. Drag to reorder.`}
             style={{ position: "relative", width: 64, height: 64, padding: 0, borderRadius: 8, overflow: "hidden", cursor: disabled ? "default" : "grab",
-              border: i === sel ? "2px solid " + T.greenDk : "1px solid " + T.bg3, background: T.bg }}>
+              border: i === sel ? "2px solid " + T.greenLine : "1px solid " + T.bg3, background: T.bg }}>
             <img src={pictureSrc(p, 160)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: focusOf(p), display: "block" }} />
-            {i === 0 && <span style={{ position: "absolute", left: 3, bottom: 3, fontSize: 9.5, fontWeight: 800, background: T.ink, color: T.white, borderRadius: 4, padding: "1px 4px" }}>Main</span>}
+            {i === 0 && <span style={{ position: "absolute", left: 3, bottom: 3, fontSize: 9.5, fontWeight: 800, background: T.inkFill, color: T.onFill, borderRadius: 4, padding: "1px 4px" }}>Main</span>}
           </button>
         ))}
         {!disabled && list.length > 1 && <span style={{ fontSize: 11.5, color: T.ink3 }}>Drag to reorder. The first is the main photo.</span>}

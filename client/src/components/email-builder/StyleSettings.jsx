@@ -6,6 +6,7 @@
 // (white, cream or the brand band), and hidden on phones or on desktop.
 // Only what shared/emailBlockStyle.js STYLE_CAPS says this type's render
 // draws is offered, so nothing here is something an inbox can't show.
+import { LIGHT } from "../../theme/tokens";
 import { useEffect, useState } from "react";
 import { T } from "../shared";
 import { capsOf, LIMITS, EMAIL_INNER } from "../../../../shared/emailBlockStyle.js";
@@ -39,8 +40,8 @@ export function StyleSettings({ b, setStyle, brand = {} }) {
   if (!caps.size) return <Sec><div style={paneNote}>This part of the email is drawn the same on every email, so it has no style to set.</div></Sec>;
   const pad = st.pad || PAD_DEFAULT[b.type] || [16, 32, 16, 32];
   const width = st.width || EMAIL_INNER;
-  const bgOpts = [{ id: "white", hex: T.white, label: "White" }, { id: "cream", hex: T.bg, label: "Cream" }, brand.band && { id: "band", hex: brand.band, label: "Your brand band" }].filter(Boolean);
-  const borderOpts = [{ id: "hair", hex: T.bg2, label: "Light gray" }, brand.band && { id: "band", hex: brand.band, label: "Your main color" }, brand.accent && { id: "accent", hex: brand.accent, label: "Your accent color" }].filter(Boolean);
+  const bgOpts = [{ id: "white", hex: LIGHT.white, label: "White" }, { id: "cream", hex: LIGHT.bg, label: "Cream" }, brand.band && { id: "band", hex: brand.band, label: "Your brand band" }].filter(Boolean);
+  const borderOpts = [{ id: "hair", hex: LIGHT.bg2, label: "Light gray" }, brand.band && { id: "band", hex: brand.band, label: "Your main color" }, brand.accent && { id: "accent", hex: brand.accent, label: "Your accent color" }].filter(Boolean);
   return (
     <div data-testid="block-style">
       {caps.has("align") && (

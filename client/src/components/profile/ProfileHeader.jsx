@@ -85,7 +85,7 @@ function MoreMenu({groups,onPick,onClose}){
   );
   return (
     <div ref={ref} className="dph-more-menu" role="menu" aria-label="More" data-testid="dp-more-menu" data-opens={pos.up?"up":"down"} onKeyDown={onKeyDown}
-      style={{position:"absolute",...(pos.up?{bottom:`calc(100% + ${MENU_GAP}px)`}:{top:`calc(100% + ${MENU_GAP}px)`}),...(pos.left!=null?{left:pos.left,right:"auto"}:{right:0}),zIndex:250,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(15,26,18,0.18)",
+      style={{position:"absolute",...(pos.up?{bottom:`calc(100% + ${MENU_GAP}px)`}:{top:`calc(100% + ${MENU_GAP}px)`}),...(pos.left!=null?{left:pos.left,right:"auto"}:{right:0}),zIndex:250,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)",
         minWidth:220,width:cols.length>1?480:"auto",maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",maxHeight:pos.maxHeight,overflowY:"auto",overscrollBehavior:"contain",padding:6,
         display:"grid",gridTemplateColumns:cols.length>1?"1fr 1fr":"1fr",columnGap:8,alignItems:"start"}}>
       {cols.map((c,i)=><div key={i}>{c.map(group)}</div>)}
@@ -153,7 +153,7 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
                 an emerald "Request Gift"), so nothing on it was the obvious thing
                 to press. Emerald means "this is the button" and exactly one thing
                 may mean that; the rest are outlines. */}
-            <button onClick={()=>setConvoOpen(true)} disabled={isReadOnly} className="dph-primary" data-testid="dp-primary" style={{whiteSpace:"nowrap",minHeight:40,boxSizing:"border-box",background:T.greenDk,border:"none",borderRadius:9,padding:"0 16px",color:T.white,fontSize:13,fontWeight:800,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>
+            <button onClick={()=>setConvoOpen(true)} disabled={isReadOnly} className="dph-primary" data-testid="dp-primary" style={{whiteSpace:"nowrap",minHeight:40,boxSizing:"border-box",background:T.greenDk,border:"none",borderRadius:9,padding:"0 16px",color:T.onFill,fontSize:13,fontWeight:800,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>
               Log a touch
             </button>
             {/* BUILD-85 — plan forward. Offered only when there is NO open thread,
@@ -168,7 +168,7 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
           {onAddTask&&<button type="button" onClick={onAddTask} disabled={isReadOnly} data-testid="dp-task" className="dph-act" aria-label="Add a task" title="Add a task" style={ACT}><ActIcon kind="task"/><span className="dph-act-label">Task</span></button>}
             {/* VOICE-1 — Tell Steward about this person: the memo is about them by default. */}
             <button onClick={()=>openTellSteward(donor)} disabled={isReadOnly} data-testid="dp-tell-steward" className="dph-act dph-atlas" aria-label={`Tell ${atlasName()} about ${donor.name || "this person"}`} title={atlasName()}
-              style={{background:T.white,border:"1px solid "+T.greenDk,borderRadius:9,padding:"0 14px",minHeight:40,boxSizing:"border-box",color:T.greenDk,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1,display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
+              style={{background:T.white,border:"1px solid "+T.greenLine,borderRadius:9,padding:"0 14px",minHeight:40,boxSizing:"border-box",color:T.greenText,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1,display:"inline-flex",alignItems:"center",gap:7,whiteSpace:"nowrap"}}>
               <MicGlyph size={15}/><span className="dph-act-label">{atlasName()}</span>
             </button>
             {/* SHELVED — voice capture works but unproven adoption assumption, revisit later.
@@ -257,11 +257,11 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
             {prospectBriefOpen&&<ProspectBriefModal donorId={donor.id} name={donor.name} onClose={()=>setProspectBriefOpen(false)} onSaved={()=>{if(onInteractionAdded)onInteractionAdded();}}/>}
             {filingLookupOpen&&<PublicFilingLookupModal donorId={donor.id} onClose={()=>setFilingLookupOpen(false)} onLoaded={r=>setPublicFiling(r)}/>}
             {whyStopOpen&&<WhyPanel payload={{key:"stopped",donor:donor.id}} isReadOnly={isReadOnly} onClose={()=>setWhyStopOpen(false)}/>}
-            {volSt.from==="menu"&&(volSt.sentence||volSt.error)&&<div role="status" data-testid="dp-former-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:340,boxShadow:"0 12px 32px rgba(15,26,18,0.18)"}}>
+            {volSt.from==="menu"&&(volSt.sentence||volSt.error)&&<div role="status" data-testid="dp-former-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:340,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)"}}>
               {volSt.error||volSt.sentence}
-              {volSt.undo&&!isReadOnly&&<> <button type="button" data-testid="dp-former-undo" disabled={!!volSt.busy} onClick={()=>undoFormer(donor.id)} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}
+              {volSt.undo&&!isReadOnly&&<> <button type="button" data-testid="dp-former-undo" disabled={!!volSt.busy} onClick={()=>undoFormer(donor.id)} style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Undo</button></>}
             </div>}
-            {yourPageMsg&&<div role="status" data-testid="dp-your-page-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:320,boxShadow:"0 12px 32px rgba(15,26,18,0.18)"}}>{yourPageMsg}</div>}
+            {yourPageMsg&&<div role="status" data-testid="dp-your-page-msg" style={{position:"absolute",top:"calc(100% + 6px)",right:0,zIndex:61,background:T.white,border:"1px solid "+T.bg3,borderRadius:10,padding:"9px 12px",fontSize:12.5,color:T.ink,maxWidth:320,boxShadow:"0 12px 32px rgba(var(--t-shade,15,26,18),0.18)"}}>{yourPageMsg}</div>}
             {editingInt&&(()=>{let m={};try{m=typeof editingInt.metadata==="string"?JSON.parse(editingInt.metadata||"{}"):(editingInt.metadata||{});}catch{m={};}
               return m.via==="thread_log"
                 ?<LogConversationModal donor={{id:donor.id,name:donor.name}} org={org} editing={editingInt} onSaved={onIntEdited} onClose={()=>setEditingInt(null)}/>
@@ -288,8 +288,8 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
                   <div key={t} data-testid={`dp-suggested-${t}`}>
                     <AIPanel text={aiMap[`${donor.id}_${t}`]} onClose={()=>{}}/>
                     <div style={{fontSize:12,color:T.ink3,marginTop:6}}>
-                      From <button onClick={()=>{setSuggestOpen(false);setDpTab("conversations");}} style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,textDecoration:"underline dotted",cursor:"pointer",fontFamily:"inherit",fontSize:12}}>this record</button>
-                      {t==="email"&&aiMap[`${donor.id}_email`]?<> · <button onClick={()=>copyDraftEmail(aiMap[`${donor.id}_email`])} data-testid="dp-copy-draft" style={{background:"none",border:"none",padding:0,color:T.greenDk,fontWeight:700,textDecoration:"underline dotted",cursor:"pointer",fontFamily:"inherit",fontSize:12}}>{draftCopied?"Copied ✓":"Copy the draft"}</button></>:null}
+                      From <button onClick={()=>{setSuggestOpen(false);setDpTab("conversations");}} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,textDecoration:"underline dotted",cursor:"pointer",fontFamily:"inherit",fontSize:12}}>this record</button>
+                      {t==="email"&&aiMap[`${donor.id}_email`]?<> · <button onClick={()=>copyDraftEmail(aiMap[`${donor.id}_email`])} data-testid="dp-copy-draft" style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,textDecoration:"underline dotted",cursor:"pointer",fontFamily:"inherit",fontSize:12}}>{draftCopied?"Copied ✓":"Copy the draft"}</button></>:null}
                     </div>
                   </div>
                 ):null)}
@@ -302,7 +302,7 @@ function ProfileHeader({onRecordChanged,setMergeOpen,setRelatedOpen,setRelPicker
                 {SUGGEST_KINDS.map(t=>aiErr[`${donor.id}_${t}`]?(
                   <div key={t+"-err"} data-testid={`dp-suggested-error-${t}`}
                     style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",
-                      background:T.gold50,border:"1px solid "+T.bg2,borderLeft:"3px solid "+T.gold500,
+                      background:T.gold50,border:"1px solid "+T.hair,borderLeft:"3px solid "+T.gold500,
                       borderRadius:14,padding:"12px 16px",marginTop:12}}>
                     <span style={{fontSize:13,color:T.ink,lineHeight:1.6,flex:"1 1 240px"}}>
                       {aiErr[`${donor.id}_${t}`]}

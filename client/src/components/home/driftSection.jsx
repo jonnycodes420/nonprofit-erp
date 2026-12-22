@@ -1,6 +1,6 @@
 import { countLabel, countWords } from "../../../../shared/countWords";
 import { driftCounts, earlySignsPhrase, EARLY_SIGNS_HEADING, driftSinceYesterday, EARLY_SIGNS_MEANING } from "../../../../shared/driftWords";
-import { T, fmtFull, PersonMark } from "../shared";
+import { alpha, T, fmtFull, PersonMark } from "../shared";
 import { apiFetch } from "../../api";
 import { OneLineEmpty } from "./homeParts";
 import { Fragment } from "react";
@@ -73,7 +73,7 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
                 ?`${fmtFull(driftData.atRiskAmount)} at risk, the sum of what these donors usually give · ${countLabel(driftData.counts.driftingHigh, "donor")} past their own pattern`
                 :"watching every donor's own giving pattern"}
               {driftData.handled&&driftData.handled.sentence && <span data-testid="drift-handled"> · {driftData.handled.sentence}</span>}
-              {driftData.importCaveat && <span style={{color:T.gold700}}> · {driftData.importCaveat}</span>}
+              {driftData.importCaveat && <span style={{color:T.brassText}}> · {driftData.importCaveat}</span>}
               {/* POLISH-1 Part 6: when the count moved overnight with nothing
                   new, the line says who crossed and who left. */}
               {driftSinceYesterday(driftData.sinceYesterday) && <span data-testid="drift-since-yesterday"> · {driftSinceYesterday(driftData.sinceYesterday)}</span>}
@@ -132,8 +132,8 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
                       <div className="attn-donor-name" style={{fontSize:13,fontWeight:700,color:T.ink}}>{displayName(r.donorName)}</div>
                       <div style={{fontSize:12,color:T.ink2,marginTop:2,lineHeight:1.45}}>{r.reason}</div>
                       {/* ENGAGE-1 — engagement on the row; an early sign says when they have gone quiet too. */}
-                      {r.engagement!=null&&<div style={{fontSize:11.5,color:r.earlySign?T.gold700:T.ink3,marginTop:2}}>{r.earlySign||`Engagement ${r.engagement}`}</div>}
-                      {r.meetingSet&&<div data-testid="drift-meeting-set" style={{fontSize:11.5,color:T.greenDk,fontWeight:700,marginTop:2}}>{r.meetingSet}</div>}
+                      {r.engagement!=null&&<div style={{fontSize:11.5,color:r.earlySign?T.brassText:T.ink3,marginTop:2}}>{r.earlySign||`Engagement ${r.engagement}`}</div>}
+                      {r.meetingSet&&<div data-testid="drift-meeting-set" style={{fontSize:11.5,color:T.greenText,fontWeight:700,marginTop:2}}>{r.meetingSet}</div>}
                     </div>
                     {/* BUILD-83 Part 4 — the figure is the donor's USUAL gift, the
                         amount their own sentence names, and it carries its label.
@@ -155,7 +155,7 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
                           record. Dismiss is secondary and writes its reason. */}
                       <button onClick={()=>onNavigate("donors",{selectDonorId:r.donorId,openConversation:true})} disabled={isReadOnly}
                         title={isReadOnly?"Reactivate your subscription to make changes.":"Log the call and the next step comes back"}
-                        className="attn-row-action" style={{background:"transparent",border:"1px solid "+T.greenDk,borderRadius:8,padding:"7px 12px",color:T.greenDk,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",whiteSpace:"nowrap",opacity:isReadOnly?0.45:1}}>
+                        className="attn-row-action" style={{background:"transparent",border:"1px solid "+T.greenLine,borderRadius:8,padding:"7px 12px",color:T.greenText,fontSize:12,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",whiteSpace:"nowrap",opacity:isReadOnly?0.45:1}}>
                         Log the call
                       </button>
                       <button onClick={()=>openDriftLine(r.donorId)} disabled={isReadOnly}
@@ -175,7 +175,7 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
                       style={{flex:1,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,background:T.bg,outline:"none"}}/>
                     <button onClick={()=>submitDriftDone(r.donorId,driftLine)} disabled={driftBusy||!driftLine.trim()}
                       title={!driftLine.trim()?"A reason is what makes this a record instead of a disappearance":""}
-                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:(driftBusy||!driftLine.trim())?"not-allowed":"pointer",opacity:driftLine.trim()?1:0.45}}>Save</button>
+                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:(driftBusy||!driftLine.trim())?"not-allowed":"pointer",opacity:driftLine.trim()?1:0.45}}>Save</button>
                     <button onClick={()=>setDriftLineFor(null)} disabled={driftBusy}
                       style={{background:"transparent",border:"none",padding:"8px 4px",color:T.ink3,fontSize:12,fontWeight:700,cursor:driftBusy?"wait":"pointer"}}>Cancel</button>
                   </div>
@@ -226,8 +226,8 @@ export function driftSection({ cPad, cardWrap, driftAllData, driftBusy, driftDat
             {driftData.institutional.slice(0,8).map(inst=>(
               <div key={inst.donorId} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:12.5,color:T.ink2,padding:"3px 0"}}>
                 <DonorLink id={inst.donorId} onOpen={()=>onNavigate("donors",{selectDonorId:inst.donorId})} data-testid="institution-link"
-                  style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:T.gold700,fontWeight:600,textDecoration:"underline",
-                    textDecorationColor:"rgba(138,109,31,0.4)",textUnderlineOffset:3,background:"none",border:"none",padding:0,font:"inherit",cursor:"pointer",textAlign:"left"}}>{inst.name}</DonorLink>
+                  style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:T.brassText,fontWeight:600,textDecoration:"underline",
+                    textDecorationColor:alpha(T.brassText, "66"),textUnderlineOffset:3,background:"none",border:"none",padding:0,font:"inherit",cursor:"pointer",textAlign:"left"}}>{inst.name}</DonorLink>
                 <span style={{flexShrink:0,fontVariantNumeric:"tabular-nums",color:T.ink3}}>
                   {/* FIX-1 — the server's word (a grant only from a foundation or DAF) and the date as it reads */}
                   {fmtFull(inst.totalGiving)}{inst.lastGiftLabel?` · ${inst.lastWord||"last gift"} ${inst.lastGiftLabel}`:""}

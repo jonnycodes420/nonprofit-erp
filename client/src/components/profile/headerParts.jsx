@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { T } from "../shared";
 
-const INK60 = "rgba(15,26,18,0.6)";
+const INK60 = T.ink3;
 
 // Note, Email and Task: an outline button with an icon; the word shows when
 // the header has room for it (a container query in shared.jsx hides it below).
@@ -45,7 +45,7 @@ function ContactLine({ donor, isReadOnly, onAdd, since = null }) {
   const items = [
     ...(since ? [<span key="since" data-testid="dp-donor-since">{since}</span>] : []),
     ...bits.map(([k, v]) => <Copyable key={k} text={v} label={k} testid={"dp-contact-" + k} />),
-    ...(canAdd ? [<button key="add" type="button" data-testid="dp-contact-add" onClick={onAdd} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenDk, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>Add email or phone</button>] : []),
+    ...(canAdd ? [<button key="add" type="button" data-testid="dp-contact-add" onClick={onAdd} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenText, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>Add email or phone</button>] : []),
   ];
   if (!items.length) return null;
   return (

@@ -13,14 +13,14 @@ const TRACK = ["Received", "Matched", "Ready for you to check", "Loaded"];
 
 function Track({ reached }) {
   return <div data-testid="setup-track" data-reached={reached} style={{ display: "flex", marginTop: 14, fontSize: 13 }}>
-    {TRACK.map((t, i) => <div key={t} data-done={i < reached ? "1" : "0"} style={{ flex: 1, textAlign: "center", padding: "8px 4px", borderTop: `3px solid ${i < reached ? C.emerald : C.line}`,
+    {TRACK.map((t, i) => <div key={t} data-done={i < reached ? "1" : "0"} style={{ flex: 1, textAlign: "center", padding: "8px 4px", borderTop: `3px solid ${i < reached ? C.greenLine : C.line}`,
       color: i < reached ? C.ink : C.dim, fontWeight: i < reached ? 600 : 400 }}>{t}</div>)}
   </div>;
 }
 
 function Opt({ id, on, title, words, onPick, logo }) {
   return <button type="button" data-testid={`setup-way-${id}`} aria-pressed={on} onClick={onPick}
-    style={{ textAlign: "left", border: `1.5px solid ${on ? C.emerald : C.line2}`, boxShadow: on ? "0 0 0 3px rgba(13,92,58,.12)" : "none", borderRadius: 12, padding: 16, background: C.white, cursor: "pointer", font: "inherit", color: C.ink, display: "flex", flexDirection: "column", gap: 6 }}>
+    style={{ textAlign: "left", border: `1.5px solid ${on ? C.greenLine : C.line2}`, boxShadow: on ? "0 0 0 3px rgba(201,168,76,.28)" : "none", borderRadius: 12, padding: 16, background: C.white, cursor: "pointer", font: "inherit", color: C.ink, display: "flex", flexDirection: "column", gap: 6 }}>
     {logo ? <img src={logo} alt="" width={22} height={22} /> : null}
     <b style={{ fontSize: 15 }}>{title}</b><span style={{ fontSize: 13, color: C.dim, lineHeight: 1.45 }}>{words}</span>
   </button>;
@@ -71,7 +71,7 @@ export function BringDonors({ step, reload, go }) {
         <p style={{ ...side, margin: "4px 0 0" }}>{stripe.words}</p>
         {!stripe.connected && <div style={{ marginTop: 12 }}><button type="button" style={btn("primary")} onClick={() => go("gifts")}>Connect Stripe</button></div>}
         <Track reached={loaded ? 4 : stripe.connected ? (step.peopleIn ? 3 : 1) : 0} />
-        {stripe.connected && step.peopleIn && !loaded ? <p style={{ marginTop: 12 }}><a href="/onboard/totals" style={{ color: C.emerald, fontWeight: 700 }}>Does this match your old system?</a></p> : null}
+        {stripe.connected && step.peopleIn && !loaded ? <p style={{ marginTop: 12 }}><a href="/onboard/totals" style={{ color: C.greenText, fontWeight: 700 }}>Does this match your old system?</a></p> : null}
       </>}
       {way === "send" && <>
         {w.send.waiting.map(b => <div key={b.bookingId} data-testid="setup-booking-file" style={{ background: C.cream, borderRadius: 10, padding: "12px 14px", fontSize: 14, marginBottom: 12 }}>
@@ -79,7 +79,7 @@ export function BringDonors({ step, reload, go }) {
           <div style={{ marginTop: 8 }}><button type="button" disabled={busy} style={btn("primary")} onClick={() => post(`/onboarding/concierge/booking/${encodeURIComponent(b.bookingId)}`)}>Use this file</button></div>
         </div>)}
         {job ? <><span style={label}>{job.fileName}</span><Track reached={reachedJob(job)} />
-          {job.key === "ready" && <p style={{ marginTop: 12 }}><a href="/onboard/totals" style={{ color: C.emerald, fontWeight: 700 }}>Does this match your old system?</a></p>}</> : null}
+          {job.key === "ready" && <p style={{ marginTop: 12 }}><a href="/onboard/totals" style={{ color: C.greenText, fontWeight: 700 }}>Does this match your old system?</a></p>}</> : null}
         <label style={{ ...label, marginTop: job || w.send.waiting.length ? 16 : 0 }}>{job ? "Send another file" : "Your donor file"}
           <input type="file" data-testid="setup-send-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm,.ods" onChange={e => setFile(e.target.files && e.target.files[0])} style={{ display: "block", marginTop: 8, fontSize: 14, maxWidth: "100%" }} /></label>
         <div style={{ marginTop: 10 }}><button type="button" disabled={!file || busy} style={btn(file ? "primary" : "quiet")} onClick={send}>{busy ? "Sending…" : "Send it to us"}</button></div>
@@ -120,7 +120,7 @@ export function FundsCampaigns({ reload }) {
       <span style={quiet}>{count(f.gifts, "gift")} · {f.restricted ? "restricted" : "unrestricted"} · <button type="button" style={link} onClick={() => restrict(f)}>{f.restricted ? "mark unrestricted" : "mark restricted"}</button></span>
     </div>) : <p style={side}>No funds yet. Gifts go to your general fund until you add one.</p>}</div>
     <span style={{ ...label, marginTop: 20 }}>Campaigns</span>
-    <div>{d.campaigns.length ? d.campaigns.map(c => <div key={c.id} data-campaign={c.id} style={{ ...row, ...(c.duplicateOf ? { background: "rgba(201,168,76,.15)", padding: "11px 10px", borderRadius: 8 } : {}) }}>
+    <div>{d.campaigns.length ? d.campaigns.map(c => <div key={c.id} data-campaign={c.id} style={{ ...row, ...(c.duplicateOf ? { background: C.brassWash, padding: "11px 10px", borderRadius: 8 } : {}) }}>
       {rename && rename.id === c.id
         ? <span style={{ display: "flex", gap: 8, flex: "1 1 100%", flexWrap: "wrap" }}><input aria-label="New name" value={rename.name} onChange={e => setRename({ ...rename, name: e.target.value })} style={{ ...input, marginTop: 0, flex: "1 1 200px" }} />
           <button type="button" style={btn("primary")} disabled={!rename.name.trim()} onClick={() => saveName(c)}>Save</button><button type="button" style={link} onClick={() => setRename(null)}>Cancel</button></span>

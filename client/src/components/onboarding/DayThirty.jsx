@@ -26,7 +26,7 @@ export function Readout({ r, onPerson, compact = false }) {
       {r.people.length ? <span><Figure variant="inline" kind="money" value={r.totalCents / 100} label="Gave again since you started" definition={r.sentences.gave} source={r.sources.gave} why={false} /> given again</span> : null}
     </div>
     {r.people.length ? <ul data-testid="readout-people" style={{ listStyle: "none", margin: 0, padding: 0 }}>
-      {r.people.map(p => <li key={p.id} style={{ padding: "6px 0", borderTop: "1px solid " + T.bg2, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
+      {r.people.map(p => <li key={p.id} style={{ padding: "6px 0", borderTop: "1px solid " + T.hair, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
         {link(p)}<span style={{ fontSize: 13, color: T.ink2 }}>gave again since you started: {usd(p.cents)}{p.gifts > 1 ? ` in ${p.gifts} gifts` : ""}, last on {dayWords(p.last)}</span>
       </li>)}
     </ul> : <>

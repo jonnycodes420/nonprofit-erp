@@ -87,7 +87,7 @@ export default function FunnelChart({ counts, metric = "count", onStageClick, sh
             style={{
               cursor: onStageClick ? "pointer" : "default", borderRadius: 8,
               padding: "4px 6px", margin: "-4px -6px",
-              background: isHover ? s.color + "0d" : "transparent", transition: "background 0.15s ease",
+              background: isHover ? T.wash : "transparent", transition: "background 0.15s ease",
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 5 }}>
@@ -118,14 +118,14 @@ export default function FunnelChart({ counts, metric = "count", onStageClick, sh
             marginTop: 2, borderTop: "1px dashed " + T.bg3,
             cursor: drift.onClick ? "pointer" : "default", borderRadius: 8,
             padding: `${rowGap}px 6px 4px`, margin: "2px -6px 0",
-            background: hovered === "drift" ? T.gold500 + "14" : "transparent", transition: "background 0.15s ease",
+            background: hovered === "drift" ? T.wash : "transparent", transition: "background 0.15s ease",
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 11, marginBottom: 5 }}>
-            <span style={{ fontWeight: 800, color: T.gold600 }}>◉ Drifting, Still Reachable</span>
+            <span style={{ fontWeight: 800, color: T.brassText }}>◉ Drifting, Still Reachable</span>
             <span style={{ color: T.ink3, display: "flex", alignItems: "center", gap: 5 }}>
               {drift.count} · {drift.amount > 0 ? fmt(drift.amount) : "Not set"} at risk
-              <Chevron color={T.gold600} show={hovered === "drift"} />
+              <Chevron color={T.brassText} show={hovered === "drift"} />
             </span>
           </div>
           <div style={{ background: T.bg, borderRadius: 5, height: barHeight, overflow: "hidden" }}>
@@ -143,7 +143,7 @@ export default function FunnelChart({ counts, metric = "count", onStageClick, sh
             marginTop: 2, paddingTop: rowGap, borderTop: "1px dashed " + T.bg3,
             cursor: onStageClick ? "pointer" : "default", borderRadius: 8,
             padding: `${rowGap}px 6px 4px`, margin: "2px -6px -4px",
-            background: hovered === "lapsed" ? lapsedStage.color + "0d" : "transparent", transition: "background 0.15s ease",
+            background: hovered === "lapsed" ? T.wash : "transparent", transition: "background 0.15s ease",
           }}
         >
           {/* Demoted whenever the drifting row leads (BUILD-76): lapsed is the

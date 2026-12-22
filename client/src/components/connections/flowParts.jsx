@@ -44,7 +44,7 @@ export function FlowSentence({ flow, style, onFix = null }) {
 export function FileRow({ card, onUpload, canPress }) {
   return (
     <div data-testid="file-row" data-key={card.key} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap",
-      background: T.white, border: "1px solid " + T.bg2, borderRadius: 12, padding: "12px 16px", minWidth: 0 }}>
+      background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "12px 16px", minWidth: 0 }}>
       <div style={{ flex: "1 1 200px", minWidth: 0 }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{card.name}</div>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{card.line}</div>
@@ -104,10 +104,10 @@ export function ConnectionLines({ onNavigate, providers = null, states = ["needs
     return (
       <div key={c.id} data-testid={testid} data-provider={c.provider} data-state={c.flow.state}
         style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap", padding: "10px 14px", borderRadius: 10,
-          background: T.white, border: "1px solid " + (brass ? T.gold600 : T.bg2), margin: "8px 0" }}>
-        <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: brass ? T.gold600 : T.ink, flexShrink: 0 }} />
+          background: T.white, border: "1px solid " + (brass ? T.gold600 : T.hair), margin: "8px 0" }}>
+        <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: brass ? T.brassDeep : T.inkFill, flexShrink: 0 }} />
         <span style={{ flex: "1 1 260px", minWidth: 0 }}>
-          <FlowSentence flow={c.flow} style={{ fontSize: 13.5, color: brass ? T.gold700 : T.ink, lineHeight: 1.5 }}
+          <FlowSentence flow={c.flow} style={{ fontSize: 13.5, color: brass ? T.brassText : T.ink, lineHeight: 1.5 }}
             onFix={onNavigate && step ? () => onNavigate("settings", { section: step.section, focus: step.focus }) : null} />
           {brass && reach && <span data-testid={testid + "-reach"} style={{ display: "block", fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 2 }}>{reach}</span>}
         </span>

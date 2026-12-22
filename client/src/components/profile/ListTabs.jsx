@@ -1,6 +1,6 @@
 // components/profile/ListTabs.jsx (PROFILE-3): part of the donor profile, cut from DonorProfile.jsx.
 import { TAB_KIND, TAB_SUBCHIPS } from "./profileShared";
-import { Spin, T, firstNameOf } from "../shared";
+import { Spin, T, alpha, firstNameOf } from "../shared";
 import Uploader from "../Uploader";
 import { InboxNudge } from "../InboxConnect";
 import { ThankYouDrafts } from "../ThankYouDrafts";
@@ -37,7 +37,7 @@ function ListTabsBody({household,contactPerson,onEdit,onSelectRelatedDonor,conta
               <button onClick={()=>setStwOpen(v=>!v)} data-testid="dp-log-stewardship" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 12px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer"}}>Log stewardship</button>
               <button onClick={onLogTouchpoint} data-testid="dp-log-touchpoint" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 12px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer"}}>Log a touchpoint</button>
             </div>}
-            {dpTab==="conversations"&&stwOpen&&<div style={{background:T.white,border:"1px solid "+T.greenDk+"30",borderRadius:12,padding:"14px 16px"}}>
+            {dpTab==="conversations"&&stwOpen&&<div style={{background:T.white,border:"1px solid "+T.greenLine,borderRadius:12,padding:"14px 16px"}}>
                 <div style={{fontSize:12,fontWeight:700,color:T.ink,marginBottom:10}}>Log Stewardship Touch</div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
                   <select value={stwForm.type} onChange={e=>setStwForm(p=>({...p,type:e.target.value}))} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none"}}>
@@ -48,7 +48,7 @@ function ListTabsBody({household,contactPerson,onEdit,onSelectRelatedDonor,conta
                   <input value={stwForm.note} onChange={e=>setStwForm(p=>({...p,note:e.target.value}))} placeholder="Optional note" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",gridColumn:"1/-1"}}/>
                 </div>
                 <div style={{display:"flex",gap:8}}>
-                  <button onClick={saveStewardship} disabled={stwSaving} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.white,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  <button onClick={saveStewardship} disabled={stwSaving} style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>Save</button>
                   <button onClick={()=>setStwOpen(false)} style={{background:T.bg,border:"none",borderRadius:8,padding:"7px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>Cancel</button>
                 </div>
               </div>}
@@ -79,7 +79,7 @@ function ListTabsBody({household,contactPerson,onEdit,onSelectRelatedDonor,conta
                     </div>
                     <div style={{display:"flex",gap:6,flexShrink:0}}>
                       {!m.has_file&&opensMaterial(m)&&<button onClick={()=>viewMaterial(m)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:7,padding:"5px 10px",color:T.ink3,fontSize:11,cursor:"pointer"}}>View</button>}
-                      {m.kind!=="check_image"&&<button onClick={()=>deleteMaterial(m.id)} style={{background:"none",border:"1px solid "+T.terracotta+"30",borderRadius:7,padding:"5px 10px",color:T.terracotta,fontSize:11,cursor:"pointer"}}>Delete</button>}
+                      {m.kind!=="check_image"&&<button onClick={()=>deleteMaterial(m.id)} style={{background:"none",border:"1px solid "+alpha(T.terracotta, "30"),borderRadius:7,padding:"5px 10px",color:T.terraText,fontSize:11,cursor:"pointer"}}>Delete</button>}
                     </div>
                   </div>
                 ))}

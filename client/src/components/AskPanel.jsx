@@ -23,8 +23,8 @@ import { drawable, NOT_THROUGH } from "../../../shared/askDrawable.js";   // ATL
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
-const CHIP = { background: T.white, color: T.greenDk, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
-const BTN = { background: T.greenDk, color: T.white, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+const CHIP = { background: T.white, color: T.greenText, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
+const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const INPUT = { flex: 1, minWidth: 0, border: "1px solid " + T.bg3, borderRadius: 999, padding: "8px 14px", fontSize: 14, fontFamily: "inherit", background: T.white, color: T.ink };
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const spell = n => (n >= 0 && n < 10 ? WORDS[n] : String(n));
@@ -97,10 +97,10 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
   return (
     <FigureContext.Provider value={{ openPerson, panelZ: 1260 }}>{/* ATLAS-28: an amount's rows open over this panel (1200), not under it */}
     <div role="dialog" aria-modal="true" aria-label="Ask" data-testid="ask-panel"
-      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(15,26,18,0.35)" }}
+      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width: "min(600px, 100vw)", height: "100%", display: "flex", flexDirection: "column", background: T.white, boxShadow: "-8px 0 30px rgba(15,26,18,0.15)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 20px", borderBottom: "1px solid " + T.bg2 }}>
+      <div style={{ width: "min(600px, 100vw)", height: "100%", display: "flex", flexDirection: "column", background: T.white, boxShadow: "-8px 0 30px rgba(var(--t-shade,15,26,18),0.15)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 20px", borderBottom: "1px solid " + T.hair }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3 }}>Ask about your file</div>
           <button type="button" aria-label="Close" onClick={onClose} style={{ background: "none", border: "none", fontSize: 22, lineHeight: 1, cursor: "pointer", color: T.ink3 }}>×</button>
         </div>
@@ -109,7 +109,7 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
             <div key={i} data-testid="ask-turn" ref={i === thread.length - 1 ? lastTurnRef : null} style={{ display: "flex", flexDirection: "column", gap: 10, scrollMarginTop: 8 }}>
               <div data-testid="ask-question" style={{ alignSelf: "flex-end", maxWidth: "85%", background: T.bg, borderRadius: 12, padding: "8px 12px", fontSize: 14, color: T.ink }}>{x.q}</div>
               {/* POLISH-4: a refusal is labelled as one, never "Answer ready". ATLAS-23 item 1: nor is a reply with no sentence. */}
-              {i === thread.length - 1 && (x.a || x.err) && !busy && <div role="status" data-testid="ask-ready" style={{ ...LABEL, color: x.a && (x.a.refused || !drawable(x.a)) || x.err ? T.ink3 : T.greenDk }}>{x.a && (x.a.refused || !drawable(x.a)) || x.err ? "No answer" : "Answer ready"}</div>}
+              {i === thread.length - 1 && (x.a || x.err) && !busy && <div role="status" data-testid="ask-ready" style={{ ...LABEL, color: x.a && (x.a.refused || !drawable(x.a)) || x.err ? T.ink3 : T.greenText }}>{x.a && (x.a.refused || !drawable(x.a)) || x.err ? "No answer" : "Answer ready"}</div>}
               {x.err && <div style={{ fontSize: 14, color: T.ink2 }}>{x.err}</div>}
               {!x.a && !x.err && <div style={{ fontSize: 14, color: T.ink3 }}>Working it out from your own records…</div>}
               {x.a && !drawable(x.a) && <div data-testid="ask-not-through" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 14, color: T.ink2 }}>
@@ -122,7 +122,7 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
           <div ref={endRef} />
         </div>
         <form onSubmit={e => { e.preventDefault(); const q = text.trim(); if (q) { setText(""); followUp(q); } }}
-          style={{ display: "flex", gap: 8, padding: "12px 20px 16px", borderTop: "1px solid " + T.bg2 }}>
+          style={{ display: "flex", gap: 8, padding: "12px 20px 16px", borderTop: "1px solid " + T.hair }}>
           <input aria-label="Ask a follow-up" data-testid="ask-followup" value={text} onChange={e => setText(e.target.value)}
             placeholder={thread.length ? "And last year? Only monthly donors? Who are they?" : "Ask anything about your file"} style={INPUT} />
           <button type="submit" disabled={busy || !text.trim()} style={{ ...BTN, opacity: busy || !text.trim() ? 0.5 : 1 }}>Ask</button>
@@ -148,7 +148,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
   const [allPeople, setAllPeople] = useState(false);
   if (!answer) return null;
   if (answer.kind !== "answer") return <WhyAnswerBody answer={answer} isReadOnly={isReadOnly} onStepTaken={onStepTaken} />;
-  if (!answer.answered) return <div data-testid="ask-refused" style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}{answer.page&&<> <a href={answer.page.href} data-testid="ask-open-page" style={{color:T.greenDk,fontWeight:700}}>Open {answer.page.label}</a></>}</div>;
+  if (!answer.answered) return <div data-testid="ask-refused" style={{ fontSize: 15, fontWeight: 300, color: T.ink2, lineHeight: 1.55 }}>{answer.sentence}{answer.page&&<> <a href={answer.page.href} data-testid="ask-open-page" style={{color:T.greenText,fontWeight:700}}>Open {answer.page.label}</a></>}</div>;
   const figs = answer.figures || {};
   const plan = answer.plan;
   const pin = async () => {
@@ -208,12 +208,12 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
         </div>
       )}
       {t && answer.chart !== "bars" && (
-        <div data-testid="ask-table" style={{ border: "1px solid " + T.bg2, borderRadius: 10, overflow: "hidden" }}>
+        <div data-testid="ask-table" style={{ border: "1px solid " + T.hair, borderRadius: 10, overflow: "hidden" }}>
           <div style={{ display: "grid", gridTemplateColumns: t.compareLabel ? "minmax(0,1fr) auto auto" : "minmax(0,1fr) auto", gap: 12, padding: "8px 12px", background: T.bg, fontSize: 11, fontWeight: 700, color: T.ink3 }}>
             <span>{t.dimension}</span><span>{t.valueLabel || answer.planWords.split(" · ")[1] || "This period"}</span>{t.compareLabel && <span>{t.compareLabel}</span>}
           </div>
           {t.rows.map(r => (
-            <div key={r.label} style={{ display: "grid", gridTemplateColumns: t.compareLabel ? "minmax(0,1fr) auto auto" : "minmax(0,1fr) auto", gap: 12, padding: "7px 12px", borderTop: "1px solid " + T.bg2, fontSize: 13.5, alignItems: "center" }}>
+            <div key={r.label} style={{ display: "grid", gridTemplateColumns: t.compareLabel ? "minmax(0,1fr) auto auto" : "minmax(0,1fr) auto", gap: 12, padding: "7px 12px", borderTop: "1px solid " + T.hair, fontSize: 13.5, alignItems: "center" }}>
               <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{r.label}</span><F fig={r.value} variant="cell" />{t.compareLabel && (r.compare ? <F fig={r.compare} variant="cell" /> : <span />)}
             </div>
           ))}
@@ -223,7 +223,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
       {answer.people && answer.people.length > 0 && (
         <div data-testid="ask-people">
           {answer.people.slice(0, compact ? 5 : allPeople ? 50 : 10).map(p => (
-            <div key={p.donorId} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 2px", borderTop: "1px solid " + T.bg2, fontSize: 13.5 }}>
+            <div key={p.donorId} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 2px", borderTop: "1px solid " + T.hair, fontSize: 13.5 }}>
               <DonorLink id={p.donorId} style={{ fontWeight: 700, color: T.ink, textDecoration: "underline dotted" }}>{p.name}</DonorLink>
               {/* SWEEP-1: "$0" beside each of 165 who came and didn't give says nothing */}
               {/* TRUTH-5: the amount says what it is ("$2,144 in Dec 2025"); Lifetime is labeled Lifetime */}
@@ -232,7 +232,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
             </div>
           ))}
           {!compact && !allPeople && answer.people.length > 10 && <button type="button" data-testid="ask-more-people" onClick={() => setAllPeople(true)}
-            style={{ background: "none", border: "none", padding: "6px 0 0", color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Show {Math.min(50, answer.people.length)}</button>}
+            style={{ background: "none", border: "none", padding: "6px 0 0", color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Show {Math.min(50, answer.people.length)}</button>}
           {answer.peopleCount > answer.people.length && answer.peopleSource && (
             <div style={{ fontSize: 12.5, color: T.ink3, paddingTop: 6 }}>
               All <F fig={{ label: "The people behind this answer", value: answer.peopleCount, kind: "count", definition: "Everyone behind this answer, once each.", source: answer.peopleSource }} /> open from here.
@@ -251,7 +251,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
       {answer.counted && <div data-testid="ask-counted" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>Counted: {answer.counted}</div>}
       {!inRail && answer.planWords && <div>
         <button type="button" data-testid="ask-show-plan" onClick={() => setShowPlan(v => !v)}
-          style={{ background: "none", border: "none", padding: 0, color: T.greenDk, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+          style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
           {showPlan ? "Hide how Steward read this" : "How Steward read this"}</button>
         {showPlan && <div data-testid="ask-plan-words" style={{ fontSize: 13, color: T.ink2, marginTop: 4 }}>{answer.planWords}</div>}
       </div>}
@@ -281,7 +281,7 @@ export function AskAnswer({ answer, isReadOnly, onAsk, onStepTaken, compact = fa
           <button type="button" style={{ ...CHIP, padding: "4px 10px" }} onClick={() => setDash(null)}>Cancel</button>
         </div>
       )}
-      {note && <div data-testid="ask-note" style={{ fontSize: 13, color: T.greenDk, fontWeight: 600 }}>{note}</div>}
+      {note && <div data-testid="ask-note" style={{ fontSize: 13, color: T.greenText, fontWeight: 600 }}>{note}</div>}
     </div>
   );
 }

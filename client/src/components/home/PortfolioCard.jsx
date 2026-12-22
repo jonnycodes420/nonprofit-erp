@@ -61,7 +61,7 @@ export function PortfolioCard({ onNavigate, openProfile }) {
             <span style={{ color: T.ink, fontWeight: 700 }}>{dollars(p.givenCents)}</span> given this fiscal year</div>
           {p.overdue > 0
             ? <button type="button" data-testid="portfolio-overdue" title={S.overdue} onClick={() => go("tasks", { scope: "mine", view: "overdue" })}
-                style={{ ...link, fontSize: 13.5, color: T.ink, fontWeight: 600 }}><span style={{ color: T.gold700, marginRight: 4 }}>●</span>{p.overdue.toLocaleString("en-US")} with a next step overdue</button>
+                style={{ ...link, fontSize: 13.5, color: T.ink, fontWeight: 600 }}><span style={{ color: T.brassText, marginRight: 4 }}>●</span>{p.overdue.toLocaleString("en-US")} with a next step overdue</button>
             : <div data-testid="portfolio-overdue" title={S.overdue} style={{ fontSize: 13.5, color: T.ink2 }}>No next step is overdue.</div>}
         </div>
       </div>
@@ -90,7 +90,7 @@ export function PortfolioCard({ onNavigate, openProfile }) {
               {p.next.map(n => (
                 <li key={n.kind + n.id}>
                   <button type="button" onClick={() => openProfile && openProfile(n.donorId)} style={{ ...link, width: "100%", display: "flex", gap: 10, alignItems: "baseline" }}>
-                    <span style={{ flexShrink: 0, width: 52, fontSize: 12.5, fontWeight: 700, color: n.overdue ? T.gold700 : T.ink2 }}>{n.due ? displayDateShort(n.due, new Date()) : "No date"}</span>
+                    <span style={{ flexShrink: 0, width: 52, fontSize: 12.5, fontWeight: 700, color: n.overdue ? T.brassText : T.ink2 }}>{n.due ? displayDateShort(n.due, new Date()) : "No date"}</span>
                     <span style={{ minWidth: 0, lineHeight: 1.4 }}>{n.label}<span style={{ color: T.ink3 }}> · {n.name}</span></span>
                   </button>
                 </li>

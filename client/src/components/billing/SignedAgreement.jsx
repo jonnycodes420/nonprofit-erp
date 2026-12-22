@@ -6,7 +6,7 @@ import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
 
-const link = { background: "none", border: 0, padding: 0, color: T.green600, fontWeight: 600, cursor: "pointer", fontSize: 13 };
+const link = { background: "none", border: 0, padding: 0, color: T.greenText, fontWeight: 600, cursor: "pointer", fontSize: 13 };
 
 export function SignedAgreement({ isAdmin }) {
   const [a, setA] = useState(null);
@@ -32,7 +32,7 @@ export function SignedAgreement({ isAdmin }) {
         <button style={link} onClick={() => setOpen(v => !v)} data-testid="billing-agreement-view">{open ? "Hide" : "View"}</button>
         <button style={link} onClick={pdf} data-testid="billing-agreement-pdf">Download PDF</button>
       </div>
-      {open ? <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", background: T.bg, border: `1px solid ${T.bg2}`, borderRadius: 10, padding: 14, marginTop: 8 }}>{a.text}</pre> : null}
+      {open ? <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", background: T.bg, border: `1px solid ${T.hair}`, borderRadius: 10, padding: 14, marginTop: 8 }}>{a.text}</pre> : null}
     </div>
   );
 }

@@ -19,7 +19,7 @@ import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: the mornin
 
 const card = { border: "1px solid " + T.bg3, borderRadius: 14, padding: "12px 14px", background: T.white };
 const eyebrow = { fontSize: 12, fontWeight: 700, color: T.ink2, marginBottom: 6 };   // HOME-8: the rail cards' one eyebrow (home/HomeCards.jsx EYEBROW)
-const link = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13.5, color: T.greenDk, fontWeight: 700, cursor: "pointer", textAlign: "left" };
+const link = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13.5, color: T.greenText, fontWeight: 700, cursor: "pointer", textAlign: "left" };
 
 // The rail's own reads: the calls, the goal under them, the To confirm count
 // and the automatic email line. Each one settles (answer or failure) once, and
@@ -130,7 +130,7 @@ export function TodayCard({ items }) {
   const late = live.some(i => i.key === "overdue") && !live.some(i => i.key === "due");   // FIX-72: nothing due today, some past due
   return (
     <div data-testid="home-today" style={card}>
-      <div data-testid="home-today-label" style={{ ...eyebrow, ...(late ? { color: T.gold700 } : {}) }}>{late ? "Overdue" : "Today"}</div>
+      <div data-testid="home-today-label" style={{ ...eyebrow, ...(late ? { color: T.brassText } : {}) }}>{late ? "Overdue" : "Today"}</div>
       {live.length === 0
         ? <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>Nothing due today.</div>
         : <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6 }}>
@@ -169,7 +169,7 @@ export function HomeRailSkeleton() {
   return (
     <div data-testid="home-rail-loading" aria-busy="true" aria-label="Loading Today" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={card}>{line(44, 9)}{line("70%")}</div>
-      <div style={{ padding: "4px 0" }}>{line(120, 18)}{[0, 1, 2].map(i => <div key={i} style={{ padding: "8px 0", borderTop: i ? "1px solid " + T.bg2 : "none" }}>{line("80%")}{line("45%", 10)}</div>)}</div>
+      <div style={{ padding: "4px 0" }}>{line(120, 18)}{[0, 1, 2].map(i => <div key={i} style={{ padding: "8px 0", borderTop: i ? "1px solid " + T.hair : "none" }}>{line("80%")}{line("45%", 10)}</div>)}</div>
       <div style={card}>{line("75%")}</div>
       {line("90%")}
     </div>

@@ -25,11 +25,11 @@ import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one mon
 import { amountsOk } from "../../lib/amountInput";
 
 const FREQS = [["monthly", "Monthly"], ["weekly", "Weekly"], ["quarterly", "Quarterly"], ["annually", "Annually"]];
-const STATE = { active: { label: "On track", color: T.greenDk }, behind: { label: "Behind", color: T.gold700 },
+const STATE = { active: { label: "On track", color: T.greenText }, behind: { label: "Behind", color: T.brassText },
                 complete: { label: "Complete", color: T.ink3 }, cancelled: { label: "Cancelled", color: T.ink3 } };
 const input = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", color: T.ink, fontSize: 12, outline: "none" };
 const btn = (primary) => ({ background: primary ? T.greenDk : T.bg, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px",
-  color: primary ? T.white : T.ink2, fontSize: 12, fontWeight: 700, cursor: "pointer" });
+  color: primary ? T.onFill : T.ink2, fontSize: 12, fontWeight: 700, cursor: "pointer" });
 
 export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
   const [plans, setPlans] = useState(null);
@@ -93,7 +93,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
           <div key={p.id} id={`offline-plan-${p.id}`} data-testid="offline-plan" style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + st.color, borderRadius: 10, padding: "10px 14px", marginBottom: 6 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{fmtFull(p.amount)} {p.every}</span>
-              <span data-testid="offline-plan-state" style={{ background: st.color + "15", color: st.color, border: "1px solid " + st.color + "40", borderRadius: 99, padding: "2px 8px", fontSize: 10, fontWeight: 800 }}>{st.label}</span>
+              <span data-testid="offline-plan-state" style={{ background: T.white, color: T.ink, border: "1px solid " + st.color, borderRadius: 99, padding: "2px 8px", fontSize: 10, fontWeight: 800 }}>{st.label}</span>
               <span style={{ fontSize: 11, color: T.ink3 }}>{p.label}{p.method ? ` · ${p.method}` : ""}{p.fund_name ? ` · ${p.fund_name}` : ""}</span>
             </div>
             <div data-testid="offline-plan-sentence" style={{ fontSize: 12, color: T.ink2, marginTop: 4 }}>{p.sentence}</div>

@@ -18,7 +18,7 @@ import { receiptOffered } from "../../../../shared/giftWords.js";   // FEEL-1
 import ReceiptDrift from "../ReceiptDrift";   // PLEDGES-3: a receipt whose gift changed says so
 import { useChanged } from "../../lib/changes";
 
-const linkBtn = { background: "none", border: "none", padding: "2px 4px", color: T.greenDk, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2, fontFamily: "inherit" };
+const linkBtn = { background: "none", border: "none", padding: "2px 4px", color: T.greenText, fontSize: 11.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2, fontFamily: "inherit" };
 const yearOf = d => (d ? String(d).slice(0, 4) : "");
 
 // The year a statement should open on: this year if it has gifts, else the
@@ -135,7 +135,7 @@ export function ReceiptCell({ g, rc, isReadOnly }) {
   const busy = rc.receiptBusyId === g.id;
   return <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
     <button type="button" data-testid="dp-receipt-make" onClick={() => rc.sendReceipt(g.id)} disabled={busy || isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : "Makes the receipt. You choose to download or email it next."}
-      style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 6, color: isReadOnly ? T.ink3 : T.greenDk, fontSize: 11, fontWeight: 600, cursor: isReadOnly ? "not-allowed" : "pointer", padding: "3px 8px", opacity: busy ? 0.6 : 1 }}>{busy ? "Making…" : "Send receipt"}</button>
+      style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 6, color: isReadOnly ? T.ink3 : T.greenText, fontSize: 11, fontWeight: 600, cursor: isReadOnly ? "not-allowed" : "pointer", padding: "3px 8px", opacity: busy ? 0.6 : 1 }}>{busy ? "Making…" : "Send receipt"}</button>
     {note && <span role="alert" style={{ fontSize: 11.5, color: T.ink, whiteSpace: "normal", maxWidth: 220 }}>{note}</span>}
   </span>;
 }
@@ -163,7 +163,7 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <span style={{ fontSize: 11, color: T.ink3 }}>Tax year</span>
         <input type="number" data-testid="dp-year-end-year" value={rc.yearEndYear} onChange={e => rc.setYearEndYear(e.target.value)} style={{ width: 100, background: T.bg, border: "1px solid " + T.bg3, borderRadius: 6, padding: "6px 8px", color: T.ink, fontSize: 12, outline: "none" }} />
-        <button type="button" data-testid="dp-year-end-make" onClick={() => rc.sendYearEndStatement(forHousehold ? household.id : null)} disabled={rc.yearEndBusy || isReadOnly} style={{ background: T.greenDk, border: "none", borderRadius: 6, padding: "7px 12px", color: T.white, fontSize: 12, fontWeight: 700, cursor: rc.yearEndBusy ? "not-allowed" : "pointer" }}>
+        <button type="button" data-testid="dp-year-end-make" onClick={() => rc.sendYearEndStatement(forHousehold ? household.id : null)} disabled={rc.yearEndBusy || isReadOnly} style={{ background: T.greenDk, border: "none", borderRadius: 6, padding: "7px 12px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: rc.yearEndBusy ? "not-allowed" : "pointer" }}>
           {rc.yearEndBusy ? "Making it…" : s ? "Make it again" : "Make the statement"}
         </button>
         <button type="button" onClick={() => rc.setShowYearEnd(false)} style={{ background: T.bg, border: "none", borderRadius: 6, padding: "7px 10px", color: T.ink3, fontSize: 12, cursor: "pointer" }}>Close</button>
@@ -194,7 +194,7 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
           <table style={{ width: "100%", fontSize: 12.5, borderCollapse: "collapse" }}>
             <tbody>
               {(snap.lineItems || []).map((l, i) => (
-                <tr key={i} data-testid="dp-year-end-line" style={{ borderTop: "1px solid " + T.bg2 }}>
+                <tr key={i} data-testid="dp-year-end-line" style={{ borderTop: "1px solid " + T.hair }}>
                   <td style={{ padding: "4px 0", color: T.ink }}>{l.date}{l.giver ? <span style={{ color: T.ink3 }}> · {l.giver}</span> : null}{l.kind === "property" ? <span> · {l.description}</span> : null}</td>
                   <td style={{ padding: "4px 0", textAlign: "right", color: T.ink }}>{l.kind === "property" ? "No value stated" : fmtFull(l.amount)}</td>
                 </tr>))}

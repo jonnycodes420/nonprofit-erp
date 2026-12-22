@@ -51,7 +51,7 @@ export function ImportsHistory(){
       <div style={{fontSize:13,color:T.ink3,marginBottom:16,lineHeight:1.6,maxWidth:560}}>
         Every file you have loaded, newest first. Open one to see the receipt exactly as it read when it committed. Undo removes everything this import added. {/* POLISH-15 item 5 */}<span data-testid="imports-window-lengths">An import can be undone for {windowWords("sheet")} after it is imported (a bank deposit for {windowWords("deposit")}); each row says its date, in your organization's time zone.</span>
       </div>
-      {err&&<div style={{fontSize:12.5,color:T.terra700,marginBottom:12}}>{err}</div>}
+      {err&&<div style={{fontSize:12.5,color:T.terraText,marginBottom:12}}>{err}</div>}
       {rows===null&&<div style={{fontSize:13,color:T.ink3}}>Loading…</div>}
       {rows&&rows.length===0&&<div data-testid="imports-empty" style={{fontSize:13,color:T.ink3}}>No imports yet. Each file you load will appear here with its name, what it brought in, and until when you can undo it.</div>}
       {rows&&rows.length>0&&(
@@ -68,15 +68,15 @@ export function ImportsHistory(){
                 <tr key={r.id} data-testid="imports-row" data-archived={r.archived?"1":"0"}>
                   <td style={td}>
                     <button onClick={()=>(r.state==="in_progress"||r.state==="failed")?null:openOne(r.id)} data-testid="imports-open"
-                      style={{background:"none",border:"none",padding:0,font:"inherit",fontWeight:700,color:T.green,cursor:"pointer",textAlign:"left"}}>
+                      style={{background:"none",border:"none",padding:0,font:"inherit",fontWeight:700,color:T.greenText,cursor:"pointer",textAlign:"left"}}>
                       {r.name}
                     </button>
-                    {r.reconciled===false&&r.state!=="undone"&&<div style={{fontSize:11.5,color:T.terra700,marginTop:2}}>Does not reconcile, open for the finding.</div>}
+                    {r.reconciled===false&&r.state!=="undone"&&<div style={{fontSize:11.5,color:T.terraText,marginTop:2}}>Does not reconcile, open for the finding.</div>}
                     {r.beforeChecks&&<div data-testid="imports-before-checks" style={{fontSize:11.5,color:T.ink3,marginTop:2}}>{r.beforeChecks}{" · "}
                       <button type="button" data-testid="imports-archive" onClick={()=>archive(r.id,!r.archived)}
-                        style={{background:"none",border:"none",padding:0,font:"inherit",color:T.greenDk,textDecoration:"underline",cursor:"pointer"}}>{r.archived?"Unarchive":"Archive"}</button></div>}
+                        style={{background:"none",border:"none",padding:0,font:"inherit",color:T.greenText,textDecoration:"underline",cursor:"pointer"}}>{r.archived?"Unarchive":"Archive"}</button></div>}
                     {/* FIX-52: a spreadsheet import still being written, or one rolled back */}
-                    {(r.state==="in_progress"||r.state==="failed")&&<div data-testid="imports-state" style={{fontSize:11.5,color:r.state==="failed"?T.terra700:T.greenDk,marginTop:2}}>{r.sentence}</div>}
+                    {(r.state==="in_progress"||r.state==="failed")&&<div data-testid="imports-state" style={{fontSize:11.5,color:r.state==="failed"?T.terraText:T.greenText,marginTop:2}}>{r.sentence}</div>}
                     {r.state==="undone"&&<div data-testid="imports-undone" style={{fontSize:11.5,color:T.ink3,marginTop:2}}>Undone{r.reversedAt?` ${displayOrgDateShort(r.reversedAt, orgTodayCivil())}`:""}{r.undoWindow?` (undo was open for ${r.undoWindow} from the import).`:"."}</div>}
                     {/* POLISH-11 item 5: what Undo can still do, on the row itself */}
                     {r.state==="done"&&<div data-testid="imports-undo-window" style={{fontSize:11.5,color:T.ink3,marginTop:2}}>
@@ -102,7 +102,7 @@ export function ImportsHistory(){
                     {r.hasMoveReport&&(
                       <button onClick={()=>setMoveReportId(r.id)} data-testid="imports-move-report"
                         style={{background:"none",border:"none",padding:0,marginTop:3,font:"inherit",
-                                fontSize:11.5,color:T.greenDk,textDecoration:"underline",cursor:"pointer"}}>
+                                fontSize:11.5,color:T.greenText,textDecoration:"underline",cursor:"pointer"}}>
                         Move Report
                       </button>
                     )}
@@ -118,7 +118,7 @@ export function ImportsHistory(){
             </tbody>
           </table>
           {rows.some(r=>r.archived)&&<button type="button" data-testid="imports-show-archived" onClick={()=>setShowArchived(v=>!v)}
-            style={{background:"none",border:"none",padding:"10px 0 0",font:"inherit",fontSize:12.5,color:T.greenDk,cursor:"pointer"}}>
+            style={{background:"none",border:"none",padding:"10px 0 0",font:"inherit",fontSize:12.5,color:T.greenText,cursor:"pointer"}}>
             {showArchived?"Hide archived":`Show archived (${rows.filter(r=>r.archived).length})`}</button>}
         </div>
       )}
@@ -140,21 +140,21 @@ export function ImportsHistory(){
               {/* HARDEN-1: a file of people is counted in people, never "0 rows in the file" */}
               {/* IMPORT-7: a spreadsheet's receipt says each sheet's rows, each count named */}
               {/* MONEY-4: the receipt foots in rows AND dollars, from the same footing the Imports list's flag reads (server/imports/footing.js). */}
-              {open.footing&&!open.peopleSentence&&<div data-testid="import-receipt-footing" style={{fontSize:12.5,color:open.footing.balanced?T.ink3:T.terra700,marginBottom:12}}>
+              {open.footing&&!open.peopleSentence&&<div data-testid="import-receipt-footing" style={{fontSize:12.5,color:open.footing.balanced?T.ink3:T.terraText,marginBottom:12}}>
                 <div data-testid="import-receipt-footing-rows">{open.footing.rowsSentence}</div>
                 {open.footing.fileTotalSentence&&<div data-testid="import-receipt-file-total">{open.footing.fileTotalSentence}</div>}
                 <div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>
                 {open.footing.dollars&&open.footing.dollars.moneySentence&&<div data-testid="import-receipt-footing-money">{open.footing.dollars.moneySentence}.</div>}
                 {/* ATLAS-14: Atlas proposes a fix for each set-aside row it can read again; nothing is written before Approve */}
                 {open.footing.rows&&open.footing.rows.setAside>0&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}
-                  style={{background:"none",border:"none",padding:0,marginTop:4,font:"inherit",color:T.greenDk,textDecoration:"underline",cursor:"pointer"}}>Ask Atlas which set-aside rows it can fix</button>}
+                  style={{background:"none",border:"none",padding:0,marginTop:4,font:"inherit",color:T.greenText,textDecoration:"underline",cursor:"pointer"}}>Ask Atlas which set-aside rows it can fix</button>}
               </div>}
               {open.sheetRows&&open.sheetRows.sheets.length ? <div data-testid="import-receipt-balance" style={{fontSize:12.5,color:T.ink3,marginBottom:12}}>
                 {open.sheetRows.sheets.map(x=><div key={x.sheet} data-testid="import-receipt-sheet">{String(x.sentence||"").replace(/ [✓✗]$/,"")}</div>)}
                 {open.sheetRows.file.sentence&&<div style={{fontWeight:700}}>{String(open.sheetRows.file.sentence).replace(/ [✓✗]$/,"")}</div>}
               </div> : (open.footing&&!open.peopleSentence)||open.beforeChecks ? null :
               open.peopleSentence ? <div data-testid="import-receipt-balance" style={{fontSize:12.5,color:T.ink3,marginBottom:12}}>{open.peopleSentence}</div> :
-              <div data-testid="import-receipt-balance" style={{fontSize:12.5,color:open.reconciled?T.ink3:T.terra700,marginBottom:12}}>
+              <div data-testid="import-receipt-balance" style={{fontSize:12.5,color:open.reconciled?T.ink3:T.terraText,marginBottom:12}}>
                 {fmtCount(open.rowsIn)} gift rows in the file = {fmtCount(open.giftsCreated)} {open.pledgesCreated?"gifts":"written"}{open.pledgesCreated?<> + {fmtCount(open.pledgesCreated)} pledges</>:null} + {fmtCount(open.rowsSetAside)} set aside + {fmtCount(open.rowsErrored)} errored {open.reconciled?"✓":"✗"}
               </div>}
               {open.pledgesCreated>0&&(
@@ -167,7 +167,7 @@ export function ImportsHistory(){
               ))}
               {open.beforeChecks&&<div data-testid="import-receipt-before-checks" style={{fontSize:12.5,color:T.ink3,marginBottom:12}}>{open.beforeChecks}. Steward did not yet foot imports then, so this receipt has no rows-and-dollars check.</div>}
               {(open.findings||[]).map((f,i)=>(
-                <div key={i} data-testid="import-finding" style={{fontSize:12.5,color:T.terra700,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 10px",marginBottom:8}}>{f}</div>
+                <div key={i} data-testid="import-finding" style={{fontSize:12.5,color:T.terraText,background:T.terra100,border:"1px solid "+T.terra200,borderRadius:8,padding:"8px 10px",marginBottom:8}}>{f}</div>
               ))}
               {open.summary&&open.summary.leadSentence&&(
                 <div style={{fontSize:14,color:T.ink,lineHeight:1.6,marginBottom:12}}>{open.summary.leadSentence}</div>
