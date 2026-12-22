@@ -305,6 +305,10 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   not only its result file, so a killed shard is red. An attempt that stopped at setup before any
   suite ran is a note, not a red. `npm run affected` runs with `SHARD_RETRY=0` and its last line
   says "not green" on any red, touched or not.
+- **Every suite has its own time limit (CI-SUITE-LIMIT).** Three times its recorded seconds, from 5 to
+  45 minutes, its retry included; 20 for one never timed (`tests/lib/suiteLimit.js`). A suite past it is
+  stopped, its log ends with a STALLED line, it is red by name and never retried, and the shard runs the
+  rest. The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
 - **A flaky suite is fixed or quarantined, and a quarantine ends (SIGNAL-1).** `tests/quarantine.json`:
   suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
   yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a

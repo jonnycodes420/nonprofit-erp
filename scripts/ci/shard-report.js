@@ -111,7 +111,7 @@ try {
   // shard within 6% of the mean on the last four. A new suite takes its
   // first time as it is.
   for (const r of results) {
-    if (r.missing) continue;
+    if (r.missing || r.stalled) continue;   // a stalled suite's time is its limit, not its time
     prev[r.name] = Number.isFinite(prev[r.name]) ? Math.round((prev[r.name] + r.secs) / 2) : r.secs;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
