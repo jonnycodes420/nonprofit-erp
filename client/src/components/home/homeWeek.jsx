@@ -45,6 +45,6 @@ export function homeWork({ threadSection, setPlanFor, auth, today, threadList, t
   );
 }
 
-export function homeRailMain({ railReads, taskCounts, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
-  return <RailCards cards={railReads.cards} taskCounts={taskCounts} owners={railReads.owners} OwnersCard={OwnersCard} onNavigate={onNavigate} openProfile={openProfile} isAdmin={isAdmin} isReadOnly={isReadOnly} />;
+export function homeRailMain({ railReads, taskCounts, tasksIn, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
+  return <RailCards cards={railReads.cards} taskCounts={taskCounts} tasksIn={tasksIn} owners={railReads.owners} OwnersCard={OwnersCard} onNavigate={onNavigate} openProfile={openProfile} isAdmin={isAdmin} isReadOnly={isReadOnly} />;
 }

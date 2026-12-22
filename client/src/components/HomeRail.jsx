@@ -5,6 +5,8 @@
 // Now every read the rail needs is asked for at once, in its own bundle beside
 // the deck's (lib/homeReads.js RAIL_READS, started with Home). Until they are
 // all back the rail draws placeholders in its final shape, so nothing jumps.
+// FIX-78: but never for longer than RAIL_WAIT_MS. Then it draws what it has,
+// and a card whose read is still out says "Still loading" until it lands.
 // Then: Today as one card with no zeros, the calls with the top three, To
 // confirm as one line, and the automatic email line as SEND-GATE-2 placed it.
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +22,14 @@ import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: the mornin
 const card = { border: "1px solid " + T.bg3, borderRadius: 14, padding: "12px 14px", background: T.white };
 const eyebrow = { fontSize: 12, fontWeight: 700, color: T.ink2, marginBottom: 6 };   // HOME-8: the rail cards' one eyebrow (home/HomeCards.jsx EYEBROW)
 const link = { background: "none", border: "none", padding: 0, fontFamily: "inherit", fontSize: 13.5, color: T.greenText, fontWeight: 700, cursor: "pointer", textAlign: "left" };
+
+// FIX-78 item 2: the longest the rail holds its placeholders before it draws what it has.
+export const RAIL_WAIT_MS = 4000;
+const STILL = "Still loading";
+// A rail card whose read hasn't landed yet, drawn after RAIL_WAIT_MS in the card's own place.
+export function RailWaiting({ title }) {
+  return <div data-testid="home-rail-waiting" aria-busy="true" style={card}><div style={eyebrow}>{title}</div><div style={{ fontSize: 13.5, color: T.ink2 }}>{STILL}</div></div>;
+}
 
 // The rail's own reads: the calls, the goal under them, the To confirm count
 // and the automatic email line. Each one settles (answer or failure) once, and
@@ -125,14 +135,15 @@ export function OwnersCard({ owners, onNavigate, isAdmin = true }) {
 }
 
 // Today: only what is not zero, as short lines with counts. Nothing due is one line.
-export function TodayCard({ items }) {
+export function TodayCard({ items, waiting = false }) {   // FIX-78: `waiting`, a count's read is still out
   const live = items.filter(i => typeof i.n === "number" && i.n > 0);
   const late = live.some(i => i.key === "overdue") && !live.some(i => i.key === "due");   // FIX-72: nothing due today, some past due
   return (
     <div data-testid="home-today" style={card}>
       <div data-testid="home-today-label" style={{ ...eyebrow, ...(late ? { color: T.brassText } : {}) }}>{late ? "Overdue" : "Today"}</div>
+      {waiting && <div data-testid="home-rail-waiting" aria-busy="true" style={{ fontSize: 13.5, color: T.ink2 }}>{STILL}</div>}
       {live.length === 0
-        ? <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>Nothing due today.</div>
+        ? !waiting && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>Nothing due today.</div>
         : <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6 }}>
             {live.map((i, k) => (
               <span key={i.key}>{k > 0 && <span aria-hidden style={{ color: T.ink3 }}> · </span>}
