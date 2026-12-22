@@ -12,15 +12,27 @@
 // Somebody without the permission who arrives here goes Home.
 //
 // JSX-free, so Node reads it (tests/asks1-three-asks.test.js).
+//
+// FIX-79 · MAJOR GIFTS LIVES IN ONE PLACE. Fundraising had a "Major gifts" tab
+// (At a glance, Proposals) while the rail had Major Gifts (Top 100 …): two
+// screens under one name, and a director looking for the Top 100 found the
+// wrong one. At a glance and Proposals are tabs of this page now, after Plans,
+// and Fundraising's Major gifts tab is this page or nothing (navMoves.js).
 export const MG_TAB = "majorgifts";
 export const MG_VIEWS = [
   { id: "top100", label: "Top 100" },
   { id: "portfolios", label: "Portfolios" },
   { id: "pipeline", label: "Pipeline" },
   { id: "plans", label: "Plans" },
+  { id: "glance", label: "At a glance" },   // FIX-79: was Fundraising → Major gifts → At a glance
+  { id: "proposals", label: "Proposals" },   // FIX-79: was Fundraising → Major gifts → Proposals
 ];
 export const MG_DEFAULT = "top100";
 const IDS = new Set(MG_VIEWS.map(v => v.id));
+// FIX-79: Fundraising's Major gifts section id. As an address (?fr=majorgifts) it is the page, on its first tab.
+export const MG_SECTION = "majorgifts";
+// A Fundraising part id or section id that is this page.
+export function isMgPart(id) { return id === MG_SECTION || IDS.has(id); }
 
 // The view a request names, or Top 100.
 export function mgView(id) { return IDS.has(id) ? id : MG_DEFAULT; }
@@ -58,13 +70,22 @@ export function routeMajorGifts(tab, opts, can, place = {}) {
     const { frSection, ...rest } = o;
     t = MG_TAB; o = { ...rest, subtab: frSection };
   }
+  // FIX-79: Fundraising's Major gifts section itself (the old At a glance address). On the rail it is
+  // the page, on its first tab; off the rail (or not yet known) it stays Fundraising's section, which
+  // draws the same page (App moves it once the rail is known to have Major Gifts).
+  else if (t === "fundraising" && o.frSection === MG_SECTION && place && place.onRail === true) {
+    const rest = { ...o }; delete rest.frSection;
+    t = MG_TAB; o = rest;
+  }
   if (t === MG_TAB && can === false) return { tab: "dashboard", opts: {} };
   // only once the permission is known: until then the rail page waits (it draws nothing), and App moves it
   if (t === MG_TAB && can === true && place && place.onRail === false) {
     const { subtab, ...rest } = o;
     return { tab: "fundraising", opts: { ...rest, frSection: mgViewIn(mgView(subtab), mgShownViews(place.views)) } };
   }
-  if (t === MG_TAB) o = { ...o, subtab: mgView(o.subtab) };
+  // FIX-79: the tab is the one the page will open on (Pipeline with the Top 100 off), so the address never passes
+  // through ?subtab=top100 on its way. With the org's list not yet read, the view asked for, or Top 100.
+  if (t === MG_TAB) o = { ...o, subtab: place && Array.isArray(place.views) ? mgViewIn(mgView(o.subtab), mgShownViews(place.views)) : mgView(o.subtab) };
   return { tab: t, opts: o };
 }
 

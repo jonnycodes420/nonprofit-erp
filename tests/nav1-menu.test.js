@@ -26,6 +26,17 @@
 //       not for someone without the permission; the keep-in-use script turns on
 //       only orgs with data, dry run writes nothing, --apply writes one audit row
 //
+//   §10 FIX-79 (22 Dec): Major gifts lives in one place. At a glance and Proposals are tabs of
+//       the Major Gifts page after Plans; with Major Gifts on the rail Fundraising has no Major
+//       gifts tab and its old addresses (?fr=majorgifts, ?fr=proposals, ?tab=fundraising&subtab=)
+//       open the page (Top 100 first); off the rail, Fundraising's Major gifts tab IS the page,
+//       Top 100 first. A "Major Gifts shows" list saved before gains the two new tabs.
+//
+// FIX-79 HOW IT GOES RED: run against main bff8e940d: MG_VIEWS has four (§10 "six tabs" red),
+//   ?fr=majorgifts stays Fundraising on the rail (§10 route red), Fundraising always lists a Major
+//   gifts section (§10 "no Major gifts tab" red), a saved ["top100"] reads as Top 100 alone
+//   (§10 legacy red), and the browser leg finds Fundraising's own At a glance on both settings.
+//
 // NAV-2 HOW IT GOES RED: on main navGroups has no DEFAULT_OFF (§1/§9 "four off" red),
 //   routeMajorGifts ignores the rail (§9 "opens inside Fundraising" red), and
 //   scripts/ops/nav2-keep-in-use.js does not exist (§9 script red); §7's Add click finds no button.
@@ -96,7 +107,7 @@ const call = async (tok, method, p, body) => {
   console.log("\n§1 · the defaults");
   const d = await call(admin, "GET", "/org/menu");
   ok("§1 GET /org/menu answers", d.status === 200, d);
-  ok("§1 no saved layout and all four Major Gifts tabs", d.body && d.body.layout === null && JSON.stringify(d.body.mgViews) === JSON.stringify(["top100", "portfolios", "pipeline", "plans"]), d.body);
+  ok("§1 no saved layout and all six Major Gifts tabs (FIX-79: At a glance and Proposals after Plans)", d.body && d.body.layout === null && JSON.stringify(d.body.mgViews) === JSON.stringify(["top100", "portfolios", "pipeline", "plans", "glance", "proposals"]), d.body);
   const def = shownIds(N.personNavLayout(null, null));
   // NAV-2: the four that start off are off an org that never saved a layout (it was every entry on, NAV-1)
   ok("§1 the default rail has no Auctions, Peer-to-peer, Memberships or Major Gifts", ["auctions", "p2p", "memberships", "majorgifts"].every(i => !def.includes(i)), def);
@@ -141,16 +152,16 @@ const call = async (tok, method, p, body) => {
   const top = await call(admin, "PUT", "/org/menu", { mgViews: ["top100"] });
   ok("§3 Top 100 only is stored", top.status === 200 && JSON.stringify(top.body.mgViews) === '["top100"]', top.body);
   const [row] = await q(`SELECT mg_views FROM orgs WHERE id=$1`, [ORG]);
-  ok("§3 …as the org's setting", row.mg_views === '["top100"]', row);
+  ok("§3 …as the org's setting (FIX-79: in the form that means exactly what it says)", row.mg_views === '{"v":2,"views":["top100"]}', row);
   const one = MG.mgShownViews(top.body.mgViews);
   ok("§3 one view shown, so the page draws no strip (MajorGiftsPage: shown.length > 1)", one.length === 1 && one[0].id === "top100", one);
   ok("§3 a link asking for Pipeline lands on Top 100", MG.mgViewIn("pipeline", one) === "top100");
-  ok("§3 the default shows all four", MG.mgShownViews(undefined).length === 4 && MG.mgShownViews(["top100", "portfolios", "pipeline", "plans"]).length === 4);
+  ok("§3 the default shows all six", MG.mgShownViews(undefined).length === 6 && MG.mgShownViews(["top100", "portfolios", "pipeline", "plans"]).length === 4);
   const none = await call(admin, "PUT", "/org/menu", { mgViews: [] });
   ok("§3 none at all is refused", none.status === 400, none.status);
-  const all = await call(admin, "PUT", "/org/menu", { mgViews: ["plans", "top100", "pipeline", "portfolios"] });
+  const all = await call(admin, "PUT", "/org/menu", { mgViews: ["proposals", "plans", "top100", "glance", "pipeline", "portfolios"] });
   const [row2] = await q(`SELECT mg_views FROM orgs WHERE id=$1`, [ORG]);
-  ok("§3 all four is stored as the default (NULL), in the canonical order", all.status === 200 && row2.mg_views === null && all.body.mgViews.join() === "top100,portfolios,pipeline,plans", { row2, b: all.body });
+  ok("§3 all of them is stored as the default (NULL), in the canonical order", all.status === 200 && row2.mg_views === null && all.body.mgViews.join() === "top100,portfolios,pipeline,plans,glance,proposals", { row2, b: all.body });
   ok("§3 the page source hides the strip with one view", /shown\.length > 1 && <SectionTabs/.test(fs.readFileSync(path.join(ROOT, "client/src/components/MajorGiftsPage.jsx"), "utf8")));
 
   console.log("\n§4 · super-admin, for any org");
@@ -216,7 +227,7 @@ const call = async (tok, method, p, body) => {
     await shot("1b-majorgifts-in-fundraising");
     ok("§7 NAV-2: /app/majorgifts off the rail opens Fundraising → Major gifts, on the one view the org shows (Top 100)", /\/app\/fundraising\?fr=top100/.test(page.url()) && await page.locator('[data-fr-view="top100"]').count() === 1, page.url());
     const mgParts = await page.$$eval("[data-fr-part]", els => els.map(e => e.getAttribute("data-fr-part"))).catch(() => []);
-    ok("§7 …with the views the org shows (Top 100 only, as set) after At a glance and Proposals", mgParts.join() === "majorgifts,proposals,top100", mgParts);
+    ok("§7 FIX-79: …and it is the Major Gifts page itself (Top 100 only, as set), with no Fundraising parts of its own", mgParts.length === 0 && await page.locator('[data-testid="major-gifts-page"] [data-mg-view="top100"]').count() === 1, mgParts);
     // NAV-2 item 2: Settings → Menu → Add to your sidebar, one click, no reload
     await page.goto(`${APP}/app/settings?section=menu`, { waitUntil: "networkidle", timeout: 60000 });
     await page.locator('[data-testid="org-menu-add"]').waitFor({ timeout: 20000 }).catch(() => {});
@@ -270,8 +281,22 @@ const call = async (tok, method, p, body) => {
     await page.goto(`${APP}/app/majorgifts`, { waitUntil: "networkidle", timeout: 60000 });
     await page.locator('[data-testid="major-gifts-page"]').waitFor({ timeout: 20000 }).catch(() => {});
     const tabs = await page.locator('[data-testid="major-gifts-page"] [aria-label="Major gifts"]').innerText().catch(() => "");
-    await shot("5-majorgifts-all-four");
-    ok("§7 the default shows all four tabs", ["Top 100", "Portfolios", "Pipeline", "Plans"].every(t => tabs.includes(t)), tabs);
+    await shot("5-majorgifts-all-six");
+    ok("§7 the default shows all six tabs", ["Top 100", "Portfolios", "Pipeline", "Plans", "At a glance", "Proposals"].every(t => tabs.includes(t)), tabs);
+    // FIX-79 · Major Gifts is on the rail here (added above): Fundraising has no Major gifts tab, and its old addresses open the page.
+    const strip = async () => page.$$eval('[data-fr-strip] [data-fr-section]', els => els.map(e => e.getAttribute("data-fr-section"))).catch(() => []);
+    await page.goto(`${APP}/app/fundraising`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.locator("[data-fr-strip]").waitFor({ timeout: 20000 }).catch(() => {});
+    const onRailStrip = await strip();
+    await shot("7-fix79-fundraising-on-rail");
+    ok("§10 FIX-79: Major Gifts on the rail, Fundraising has no Major gifts tab", onRailStrip.length > 1 && !onRailStrip.includes("majorgifts"), onRailStrip);
+    for (const [addr, want] of [["/app/fundraising?fr=majorgifts", "top100"], ["/dashboard?tab=fundraising&subtab=majorgifts", "top100"], ["/app/fundraising?fr=proposals", "proposals"]]) {
+      await page.goto(APP + addr, { waitUntil: "networkidle", timeout: 60000 });
+      await page.locator(`[data-mg-view="${want}"]`).waitFor({ timeout: 20000 }).catch(() => {});
+      if (want === "top100") await shot("8-fix79-old-address-" + (addr.startsWith("/dashboard") ? "dashboard" : "fr"));
+      ok(`§10 FIX-79: on the rail, ${addr} lands on Major Gifts › ${want}`, new RegExp(`/app/majorgifts\\?subtab=${want}$`).test(page.url())
+        && await page.locator(`[data-testid="major-gifts-page"] div[data-mg-view="${want}"]`).count() === 1 && !(await strip()).length, page.url());
+    }
     await page.goto(`${APP}/app/settings?section=menu`, { waitUntil: "networkidle", timeout: 60000 });
     await page.locator('[data-testid="org-menu-list"]').waitFor({ timeout: 20000 }).catch(() => {});
     await page.locator('[data-testid="org-menu-list"] [data-nav-toggle="auctions"]').click().catch(() => {});
@@ -280,6 +305,17 @@ const call = async (tok, method, p, body) => {
     await shot("6-settings-menu-auctions-off");
     ok("§7 Settings → Menu: Take off on Auctions takes it off the rail without a reload", !/Auctions/.test(afterHide) && /Major Gifts/.test(afterHide), afterHide);
     await call(admin, "PUT", "/org/menu", { layout: null });
+    // FIX-79 · off the rail now (no saved layout): Fundraising's Major gifts tab is the Major Gifts page, Top 100 first.
+    await page.goto(`${APP}/app/fundraising?fr=majorgifts`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.locator('[data-testid="major-gifts-page"]').waitFor({ timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    const offStrip = await strip();
+    const offTabs = await page.$$eval('[data-testid="major-gifts-page"] [aria-label="Major gifts"] [role=tab]', els => els.map(e => e.textContent.trim())).catch(() => []);
+    await shot("9-fix79-fundraising-off-rail");
+    ok("§10 FIX-79: off the rail, Fundraising has its Major gifts tab, open", offStrip.includes("majorgifts") && await page.locator('[data-fr-strip] [data-fr-section="majorgifts"][aria-selected="true"]').count() === 1, offStrip);
+    ok("§10 …drawing the Major Gifts page: the same six tabs in the same order, Top 100 first and open", offTabs.join() === "Top 100,Portfolios,Pipeline,Plans,At a glance,Proposals"
+      && await page.locator('[data-testid="major-gifts-page"] div[data-mg-view="top100"]').count() === 1 && /\/app\/fundraising\?fr=top100$/.test(page.url()), { offTabs, url: page.url() });
+    ok("§10 …and nothing else under that name (no Fundraising part strip, one page)", await page.locator("[data-fr-part]").count() === 0 && await page.locator('[data-testid="major-gifts-page"]').count() === 1);
     ok("§7 no console error or page error on the walk", errors.length === 0, errors.slice(0, 5));
     await browser.close();
   }
@@ -315,10 +351,41 @@ const call = async (tok, method, p, body) => {
   ok("§9 Fundraising adds the views only off the rail and only with the permission", MG.mgInFundraising(true, false, off.views).map(v => v.id).join() === "portfolios,pipeline,plans"
     && MG.mgInFundraising(false, false, off.views) === null && MG.mgInFundraising(null, false, off.views) === null && MG.mgInFundraising(true, true, off.views) === null && MG.mgInFundraising(true, null, off.views) === null);
   const mgSec = FS.FR_SECTIONS.find(x => x.id === "majorgifts");
-  ok("§9 Fundraising's Major gifts section: At a glance, Proposals, then the org's views", MV.frShown(mgSec, { mgViews: MG.mgInFundraising(true, false, off.views) }).parts.map(x => x.id).join() === "majorgifts,proposals,portfolios,pipeline,plans");
-  ok("§9 …and just At a glance and Proposals with Major Gifts on the rail", MV.frShown(mgSec, { mgViews: null }).parts.map(x => x.id).join() === "majorgifts,proposals");
-  ok("§9 both ways draw the same components (Fundraising renders Top100View, PortfolioView, Pipeline, PlansView for those parts)",
-    ["top100\" && <Top100View", "portfolios\" && (", "pipeline\" && (", "plans\" && ("].every(k => fs.readFileSync(path.join(ROOT, "client/src/components/Fundraising.jsx"), "utf8").includes(`subtab === "${k}`)));
+  ok("§9 FIX-79: Fundraising's Major gifts section is the org's views, in the page's order, and nothing else", MV.frShown(mgSec, { mgViews: MG.mgInFundraising(true, false, off.views) }).parts.map(x => x.id).join() === "portfolios,pipeline,plans");
+
+  console.log("\n§10 · FIX-79: Major gifts lives in one place");
+  ok("§10 the Major Gifts page has six tabs: At a glance and Proposals after Plans", MG.MG_VIEWS.map(v => v.id).join() === "top100,portfolios,pipeline,plans,glance,proposals", MG.MG_VIEWS);
+  const six = MG.MG_VIEWS.map(v => v.id);
+  const onRail = { onRail: true, views: six };
+  const old1 = MG.routeMajorGifts("fundraising", { frSection: "majorgifts" }, true, onRail);
+  ok("§10 on the rail, the old Fundraising → Major gifts address opens Major Gifts › Top 100", old1.tab === "majorgifts" && old1.opts.subtab === "top100", old1);
+  const old2 = MG.routeMajorGifts("fundraising", { frSection: "proposals" }, true, onRail);
+  const noTop = MG.routeMajorGifts("fundraising", { frSection: "majorgifts" }, true, { onRail: true, views: six.filter(v => v !== "top100") });
+  ok("§10 …with the Top 100 off it opens on Pipeline straight away, never through ?subtab=top100 (CI first-frame leg, smoke-walk org)", noTop.tab === "majorgifts" && noTop.opts.subtab === "pipeline", noTop);
+  ok("§10 …and the old Proposals link opens Major Gifts › Proposals", old2.tab === "majorgifts" && old2.opts.subtab === "proposals", old2);
+  const U10 = await esm("client/src/lib/appUrls.js");
+  const legacy = U10.parseAppUrl("/dashboard", "?tab=fundraising&subtab=majorgifts");
+  const legacy2 = U10.parseAppUrl("/app/fundraising", "?subtab=majorgifts");
+  ok("§10 the ?tab=fundraising&subtab=majorgifts forms read as that same address", legacy && legacy.tab === "fundraising" && legacy.opts.frSection === "majorgifts" && legacy.legacy
+    && legacy2 && legacy2.opts.frSection === "majorgifts" && legacy2.legacy, { legacy, legacy2 });
+  ok("§10 on the rail (or not yet known), Fundraising has no Major gifts tab", !MV.frSectionsShown(FS.FR_SECTIONS, MG.mgInFundraising(true, true, six)).some(x => x.id === "majorgifts")
+    && !MV.frSectionsShown(FS.FR_SECTIONS, MG.mgInFundraising(true, null, six)).some(x => x.id === "majorgifts"));
+  const offSix = MG.mgInFundraising(true, false, six);
+  const fr = MV.frShown(FS.FR_SECTIONS.find(x => x.id === "majorgifts"), { mgViews: offSix });
+  ok("§10 off the rail, Fundraising's Major gifts tab has the page's tabs, Top 100 first, and opens on it",
+    MV.frSectionsShown(FS.FR_SECTIONS, offSix).some(x => x.id === "majorgifts") && fr.mg === true && fr.parts.map(x => x.id).join() === six.join() && MG.mgViewIn(MG.mgView(undefined), fr.parts) === "top100", fr);
+  const off2 = MG.routeMajorGifts("fundraising", { frSection: "majorgifts" }, true, { onRail: false, views: six });
+  ok("§10 …and its address stays Fundraising's", off2.tab === "fundraising" && off2.opts.frSection === "majorgifts", off2);
+  const FRsrc = fs.readFileSync(path.join(ROOT, "client/src/components/Fundraising.jsx"), "utf8");
+  ok("§10 both ways draw the one page: Fundraising renders MajorGiftsPage, and none of its views on its own",
+    /<MajorGiftsPage embedded/.test(FRsrc) && !/<(Top100View|PortfolioView|PlansView|Pipeline|MajorGiftsDashboard|ProposalsView)\b/.test(FRsrc));
+  // A "Major Gifts shows" list saved before FIX-79 never had the choice: it gains At a glance and Proposals.
+  await q(`UPDATE orgs SET mg_views='["top100","plans"]', top100_enabled=true WHERE id=$1`, [ORG]);
+  const lm = await call(admin, "GET", "/org/menu");
+  ok("§10 a list saved before (Top 100 and Plans) reads with At a glance and Proposals added: nothing is lost", lm.body && lm.body.mgViews.join() === "top100,plans,glance,proposals", lm.body);
+  const lm2 = await call(admin, "PUT", "/org/menu", { mgViews: ["top100", "plans"] });
+  ok("§10 …and a list saved now means exactly what it says", lm2.status === 200 && lm2.body.mgViews.join() === "top100,plans", lm2.body);
+  await q(`UPDATE orgs SET mg_views=NULL WHERE id=$1`, [ORG]);
   // The keep-in-use script, on made-up orgs
   const KO = ["org_nav2_auc", "org_nav2_t100", "org_nav2_none", "org_nav2_chose", "org_nav2_mem"];
   const wipe = async () => { for (const o of KO) {

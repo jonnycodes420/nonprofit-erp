@@ -42,7 +42,7 @@ import { useIsPhone } from "./lib/stickyRail";
 import { quietly } from "./lib/chunkReload.js";   // FIX-68
 import { sentHome } from "./lib/sentHome.js";   // FIX-68: a redirect to Home nobody asked for is reported
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
-import { routeMajorGifts, mgInFundraising } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2
+import { routeMajorGifts, mgInFundraising, isMgPart } from "./lib/majorGiftsTab";   // ASKS-1, NAV-2, FIX-79
 import { startPageReads } from "./lib/pageReads";   // PROFILE-SPEED-1
 export * from "./lib/homeInShell";   // SPLIT-6: what Home shares with other sections stays in App's chunk (a build hint)
 const CLIP_X = typeof CSS !== "undefined" && CSS.supports && CSS.supports("overflow-x", "clip") ? "clip" : "hidden";   // HOME-4, see BASE
@@ -485,6 +485,16 @@ function AppShell() {
   useEffect(()=>{
     if(tab!=="majorgifts"||canMG!==true||mgOnRail!==false)return;
     navigateTo("majorgifts",{subtab:mgIntent?.view,scope:mgIntent?.scope,stageTop:mgIntent?.stageTop||undefined},{fromUrl:true});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[tab,canMG,mgOnRail]);
+  // FIX-79: …and the mirror. Fundraising opened on a Major gifts address (?fr=majorgifts, ?fr=proposals, a
+  // bookmark) while Major Gifts is on this person's rail (known once the menu is read): Fundraising has no
+  // Major gifts tab then, so the address opens the Major Gifts page on that tab, replacing it.
+  useEffect(()=>{
+    if(tab!=="fundraising"||canMG!==true||mgOnRail!==true)return;
+    const fr=new URLSearchParams(window.location.search).get("fr");
+    if(!isMgPart(fr))return;
+    navigateTo("fundraising",{frSection:fr},{fromUrl:true});
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[tab,canMG,mgOnRail]);
 

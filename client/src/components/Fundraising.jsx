@@ -12,18 +12,16 @@ import { RecurringView } from "./RecurringGiving";
 import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pledges
 import { MembersView } from "./Memberships";
 import { EventsDesk } from "./EventsDesk";
-import { ProposalsView, PortfolioView, PlansView, MajorGiftsDashboard } from "./MajorGifts";
-import { Top100View } from "./majorGifts/Top100";   // TOP100-1
+import { MajorGiftsPage } from "./MajorGiftsPage";   // FIX-79: Fundraising's Major gifts tab is that page
 import { QrCodeBlock, EmbedCodeBlock } from "./ShareBlocks";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "./Uploader";
 import { textToStory, storyToText } from "../lib/storyBlocks";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import { PortalBannerCrop, PORTAL_CAMPAIGN_HERO_RATIO } from "./PortalBanner";
 import { errorMessage } from "../lib/domainError";
-import { Pipeline } from "./Pipeline";
 import { FR_SECTIONS as ALL_FR_SECTIONS, resolveFr } from "../lib/fundraisingSections";
 import { useMajorGiftsSections } from "../lib/majorGifts";   // ACCESS-4
-import { frShown } from "../lib/navMoves";   // NAV-1 (menu): Peer-to-peer only with a P2P page
+import { frShown, frSectionsShown } from "../lib/navMoves";   // NAV-1 (menu): Peer-to-peer only with a P2P page
 import { PeerToPeerView } from "./PeerToPeer";
 import { AuctionsView } from "./Auctions";
 import { StartedNotFinished } from "./StartedNotFinished";
@@ -44,7 +42,7 @@ import { EventStory } from "./EventRaised";   // FUNDRAISING-2
 import { PledgesView } from "./Pledges";   // FUNDRAISING-2
 import { countLabel } from "../../../shared/countWords.js";
 import { RowsPanel } from "./fundraising/RowsPanel";   // FLOWS-2
-import { MG_VIEWS } from "../lib/majorGiftsTab";   // ASKS-1
+import { MG_SECTION, isMgPart, mgView, mgViewIn } from "../lib/majorGiftsTab";   // ASKS-1, FIX-79
 import { LostAndFoundPart } from "./fundraising/LostAndFoundPart";   // FLOWS-2
 import { RollupThermometer } from "./fundraising/RollupThermometer";   // FLOWS-2: moved out, verbatim
 import PageCard from "./publicPages/PageCard";   // FIX-68: the page itself, first on its card
@@ -121,7 +119,10 @@ export function StatTile({ label, value, sub, accent, onClick: go, ariaLabel, so
 
 
 export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, initialSection, initialScope, hasP2p, mgViews, mgStageTop }) {   // NAV-2: mgViews while Major Gifts is off the rail
-  const FR_SECTIONS = useMajorGiftsSections(ALL_FR_SECTIONS);   // ACCESS-4: Major gifts only with the Major gifts tick
+  const FR_CAN = useMajorGiftsSections(ALL_FR_SECTIONS);   // ACCESS-4: Major gifts only with the Major gifts tick
+  // FIX-79: …and only while Major Gifts is off the rail (mgViews a list). On the rail it is the page of its
+  // own, and Fundraising has no Major gifts tab: never two screens under one name.
+  const FR_SECTIONS = frSectionsShown(FR_CAN, mgViews);
   // BUILD-57 — deep-linkable (Home's Recurring tab lands on the recurring
   // section via navigateTo("fundraising",{frSection:"recurring"})); consumed
   // on mount only, navNonce remounts like the other intent tabs.
@@ -187,11 +188,13 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   // Any id, old or new, opens its section on its part; ASKS-1: one that is now
   // a Major Gifts tab (Top 100, Portfolios, Pipeline, Plans) opens that page.
   const goto = id => {
-    if (onNavigate && !mgViews && MG_VIEWS.some(v => v.id === id)) return onNavigate("majorgifts", { subtab: id });   // NAV-2: off the rail, they are parts here
+    if (onNavigate && !mgViews && isMgPart(id)) return onNavigate("majorgifts", id === MG_SECTION ? {} : { subtab: id });   // NAV-2: off the rail, they are parts here
     const r = resolveFr(id); setSection(r.section); setPartOf(m => ({ ...m, [r.section]: r.part }));
   };
   const sec = frShown(FR_SECTIONS.find(s => s.id === section) || FR_SECTIONS[0], { hasP2p, mgViews });
-  const subtab = partOf[sec.id] || sec.parts[0].id;   // the old view that is open
+  // FIX-79: in Major gifts the part is the page's tab, chosen as the page chooses it (Top 100 first when on)
+  const subtab = sec.mg ? mgViewIn(mgView(partOf[sec.id]), sec.parts) : (partOf[sec.id] || sec.parts[0].id);   // the old view that is open
+  const strip = !sec.mg && sec.parts.length > 1;   // Major gifts draws the page's own tabs
   const setSubtab = goto;
   const openCampaign = id => { goUrl(campaignHref(id)); goto("campaigns"); };
   const closeCampaign = () => goUrl(tabHref("fundraising", { frSection: "campaigns" }));
@@ -200,7 +203,8 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
   // inside the part pushes its own URL, which this leaves alone.
   // FIX-74 item 1: an address that names Major gifts draws nothing until access is known, rather than
   // Overview for one frame (and rewriting the address to it) before jumping.
-  const mgWaiting = !!FR_SECTIONS.waiting && section === "majorgifts";
+  // FIX-79: …and while it is not yet known whether Major Gifts is on the rail; on it, App opens the page instead.
+  const mgWaiting = section === MG_SECTION && !mgViews && (!!FR_CAN.waiting || FR_CAN.some(s => s.id === MG_SECTION));
   // FIX-74 item 1: a click on a section is a step Back undoes; only the address it opened on is replaced.
   const urlFirst = useRef(true);
   useEffect(() => {
@@ -244,8 +248,8 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           at 390 (.fr-tabbar tightens it on a phone); nothing scrolls sideways. */}
       <SectionTabs tabs={FR_SECTIONS.map(s => ({ id: s.id, label: s.label }))} active={sec.id}
         onSelect={id => setSection(id)} className="finance-tabbar fr-tabbar" dataKey="fr-section"
-        stripProps={{ "data-fr-strip": "", "aria-label": "Fundraising" }} style={{ marginBottom: sec.parts.length > 1 ? 12 : 18 }} />
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", margin: sec.parts.length > 1 ? "0 0 10px" : "-8px 0 16px" }}>
+        stripProps={{ "data-fr-strip": "", "aria-label": "Fundraising" }} style={{ marginBottom: strip ? 12 : 18 }} />
+      <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", margin: strip ? "0 0 10px" : "-8px 0 16px" }}>
         {/* THREAD-2b 3 — the builder LIVES in Settings, because a journey is a
             rule the organisation keeps rather than a thing you do to one
             donor. But Fundraising is where somebody is when they think about
@@ -256,7 +260,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           Journeys →
         </button><button data-testid="fr-public-pages-link" onClick={() => onNavigate && onNavigate("communications", { subtab: "made" })} style={{ background: "none", border: "1px solid " + T.bg3, borderRadius: 9, padding: "6px 13px", color: T.ink2, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Giving pages and emails →</button>
       </div>
-      {sec.parts.length > 1 && (
+      {strip && (
         <div data-fr-parts="" role="navigation" aria-label={sec.label}
           style={{ display: "flex", flexWrap: "wrap", gap: 2, marginBottom: 18, borderBottom: "1px solid " + T.hair, width: "fit-content", maxWidth: "100%" }}>
           {sec.parts.map(p => {
@@ -295,11 +299,13 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
 
       {!loading && subtab === "lostfound" && <LostAndFoundPart org={data && data.org} onNavigate={onNavigate} />}
 
-      {/* FIX-1 §B — the sidebar's Pipeline, folded into Major gifts. The SAME
-          board (one GET /pipeline, one Team gate server-side, the Core locked
-          preview); `embedded` only drops its own page title under this one. */}
-      {!loading && subtab === "pipeline" && (
-        <Pipeline embedded isReadOnly={isReadOnly} onNavigate={onNavigate} initialScope={initialScope} stageTop={mgStageTop} />
+      {/* FIX-79 — Major gifts, while Major Gifts is off the rail, is the Major Gifts page itself: the
+          same tabs in the same order (Top 100 first when on), At a glance and Proposals after Plans. Each
+          tab is the component it was, with the same props (BUILD-99, FIX-1 §B, TOP100-1). Fundraising
+          keeps the address (?fr=<tab>). */}
+      {!loading && sec.mg && mgViews && (
+        <MajorGiftsPage embedded views={mgViews.map(v => v.id)} initialView={subtab} isReadOnly={isReadOnly} onNavigate={onNavigate}
+          initialScope={initialScope} stageTop={mgStageTop} onView={v => setPartOf(m => (m[MG_SECTION] === v ? m : { ...m, [MG_SECTION]: v }))} />
       )}
 
       {/* BUILD-88b B.1 — DepositsView is deliberately NOT wired to Fundraising's
@@ -318,27 +324,6 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
 
       {!loading && subtab === "deposits" && (
         <DepositsView isReadOnly={isReadOnly} roTip={roTip} />
-      )}
-
-      {/* BUILD-99 Part 1 — deliberately NOT wired to Fundraising's own `load`,
-          for the reason the deposit sheet is not (above): a parent reload
-          unmounts the view and takes the confirmation with it. It reloads itself. */}
-      {!loading && subtab === "majorgifts" && (
-        <MajorGiftsDashboard onNavigate={onNavigate} />
-      )}
-
-      {!loading && subtab === "proposals" && (
-        <ProposalsView isReadOnly={isReadOnly} onNavigate={onNavigate} />
-      )}
-
-      {!loading && subtab === "portfolios" && (
-        <PortfolioView isReadOnly={isReadOnly} onNavigate={onNavigate} />
-      )}
-
-      {!loading && subtab === "top100" && <Top100View isReadOnly={isReadOnly} onNavigate={onNavigate} />}   {/* TOP100-1 */}
-
-      {!loading && subtab === "plans" && (
-        <PlansView isReadOnly={isReadOnly} />
       )}
 
       {!loading && subtab === "events" && (
