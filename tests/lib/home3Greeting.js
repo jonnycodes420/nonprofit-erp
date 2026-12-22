@@ -112,6 +112,12 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
     await page.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
     await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
     if (later) {
+      // SHIFT-2: a checklist that misses Home's first frame is drawn in the rail for that visit, where there is no
+      // "I'll finish later"; the next visit puts it on top. So visit again, as the checks above do, before pressing it.
+      for (let again = 0; again < 3 && !(await page.locator('[data-testid="setup-later"]').count()); again++) {
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
+      }
       // The reload waits for the save's own answer: a fixed 0.5 s let a slow runner reload over it (APPEAR-1).
       const saved = page.waitForResponse(r => r.request().method() !== "GET" && /setup/.test(r.url()), { timeout: 20000 }).catch(() => {});
       await page.click('[data-testid="setup-later"]', { timeout: 10000 }).catch(() => {});
