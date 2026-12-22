@@ -9,7 +9,8 @@
 //   §3 no Thread item shows a blank name, "null" or "Unknown"; a person with
 //      no name on file shows their email; "   " and "null" are refused as names
 //   §4 the morning email and the task-assignment email link every name and
-//      end with one button to the main thing, and every link resolves
+//      end with one button to the main thing, and every link resolves (since THREAD-4 the morning
+//      email names Home's five and her day, so those are the names it must link)
 //   §5 a link to another org's record is refused (404), and a name in a step
 //      never links to another org's record of the same name
 //
@@ -178,16 +179,23 @@ const BLANK = /(^|\s)(null|undefined|unknown|untitled)(\s|$)/i;
   }
 
   console.log("§4 staff emails link every name and end with one button");
+  // THREAD-4: the morning email names Home's five calls and her day, not the Thread's items. One giver
+  // three days back puts someone in the five, so "every name links" is never checked on an empty list.
+  const day3 = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 3); return d.toISOString().slice(0, 10); })();
+  const giver = await api("POST", "/donors", tok, { name: "Rosalind Teague", email: "rosalind@thread2.example", stage: "donor" });
+  await api("POST", `/donors/${giver.id}/gifts`, tok, { amount: 1800, date: day3, type: "check" });
+  const homeFive = (((await api("GET", `/home/five?asOf=${today}`, tok)) || {}).open || []).slice(0, 5);
   captured.length = 0;
   await api("POST", "/nudges/run", tok, { today, force: true });
   const brief = captured.find(c => c.to.includes("t2-admin@thread2.example"));
   ok("the morning email was sent", !!brief, captured.map(c => c.to + " " + c.subject).join("; "));
   const links = brief ? hrefs(brief.html) : [];
-  for (const [k, who] of [["nadia", "Nadia Okafor"], ["gift", "Henry Vale"], ["blank", "blank@thread2.example"]]) {
-    ok(`the email links ${who} to their record`, links.some(a => a.text === who && pathOf(a.href).startsWith(`/donors/${P[k]}`)), links.map(a => a.text).join(" | "));
+  ok("Home's five is not empty here (the giver three days back)", homeFive.some(r => r.donorId === giver.id), homeFive.map(r => r.name).join(" | "));
+  for (const r of homeFive) {
+    ok(`the email links ${r.name} (in the five) to their record`, links.some(a => a.text === r.name && pathOf(a.href) === `/donors/${r.donorId}`), links.map(a => a.text).join(" | "));
   }
-  ok("a step in the email links its task", links.some(a => /^\/app\/tasks\?task=/.test(pathOf(a.href))));
-  ok("the morning email ends with one button", brief && (brief.html.match(/data-email-button/g) || []).length === 1 && /Open /.test(brief.html.split("data-email-button")[1] || ""));
+  ok("the email links Omar Lind's meeting (Your day) to his record", links.some(a => a.text === "Coffee with Omar" && pathOf(a.href) === `/donors/${P.meet}`), links.map(a => a.text + " " + pathOf(a.href)).join(" | "));
+  ok("the morning email has one button, Open today in Steward", brief && (brief.html.match(/data-email-button/g) || []).length === 1 && /^[^>]*>Open today in Steward</.test(brief.html.split("data-email-button")[1] || ""));
   ok("no blank or null name in the morning email", brief && !/>\s*(null|undefined|Unknown)?\s*<\/a>/.test(brief.html) && !/ · \s*· /.test(brief.html));
 
   captured.length = 0;

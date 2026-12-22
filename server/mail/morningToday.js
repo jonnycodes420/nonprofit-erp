@@ -306,7 +306,7 @@ function renderHtml(org, u, p, { emailOn = true } = {}) {
     const url = `${base}/donors/${encodeURIComponent(r.donorId)}`;
     return `<tr><td style="padding:20px 0;${i < p.five.length - 1 ? `border-bottom:1px solid ${RULE};` : ""}" data-five="${esc(r.donorId)}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
       <td width="30" valign="top" style="font-family:${SERIF};font-weight:400;font-size:26px;line-height:1;color:${BRASS};">${i + 1}</td>
-      <td valign="top"><div style="font-family:${SERIF};font-weight:400;font-size:21px;color:${INK};">${esc(r.name)}${whole(r.stakeCents) > 0 ? ` <span style="font-family:${SANS};color:${EMERALD};font-size:17px;white-space:nowrap;">&nbsp;${esc(money(r.stakeCents))}</span>` : ""}</div>
+      <td valign="top"><div style="font-family:${SERIF};font-weight:400;font-size:21px;color:${INK};"><a href="${url}" style="color:${INK};text-decoration:none;">${esc(r.name)}</a>${whole(r.stakeCents) > 0 ? ` <span style="font-family:${SANS};color:${EMERALD};font-size:17px;white-space:nowrap;">&nbsp;${esc(money(r.stakeCents))}</span>` : ""}</div>
         ${r.what ? `<div style="font-family:${SANS};font-size:14.5px;line-height:1.55;color:${SOFT};margin-top:6px;">${esc(r.what)}</div>` : ""}
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;"><tr><td style="border:1px solid ${EMERALD};border-radius:999px;padding:7px 16px;">
           <a href="${url}" style="font-family:${SANS};font-size:13.5px;color:${EMERALD};text-decoration:none;">Open ${esc(possessive(r.callName || firstOf(r.name)))} profile &rarr;</a></td></tr></table>
@@ -319,7 +319,7 @@ function renderHtml(org, u, p, { emailOn = true } = {}) {
   const wins = p.wins.length ? pad(`${section("Worth doing today")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" data-section="wins">${winRows}</table>`, "padding-top:28px;") : "";
 
   const button = pad(`<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr><td bgcolor="${EMERALD}" style="background:${EMERALD};border-radius:999px;padding:15px 36px;">
-      <a href="${base}/dashboard" style="font-family:${SANS};font-size:16px;color:${WHITE};text-decoration:none;">Open today in Steward</a></td></tr></table>`, "padding-top:32px;padding-bottom:36px;text-align:center;");
+      <a href="${base}/dashboard" data-email-button style="font-family:${SANS};font-size:16px;color:${WHITE};text-decoration:none;">Open today in Steward</a></td></tr></table>`, "padding-top:32px;padding-bottom:36px;text-align:center;");
 
   const quiet = `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${p.older > 0 ? ` ${plural(p.older, "older item is", "older items are")} waiting whenever you have a minute.` : ""}`;
   const settings = `${base}/app/settings?section=myemail`;
