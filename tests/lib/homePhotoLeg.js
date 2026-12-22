@@ -28,7 +28,8 @@ async function open(browser, a, holdMs, atMs, look, APP) {
     await page.waitForTimeout(Math.max(0, holdMs - atMs));
     await route.continue().catch(() => {});
   });
-  await page.goto(APP + "/app/dashboard", { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
+  await page.goto(APP + "/dashboard",   // Home's own address (main.jsx starts Home's reads for it)
+    { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
   return { ctx, page, seen };
 }
 

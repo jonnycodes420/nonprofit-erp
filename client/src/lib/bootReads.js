@@ -71,7 +71,7 @@ const HOME_SHAPE_MS = 800;
 export function homeShape(page = null) {
   if (!deckCode) return null;
   return Promise.race([
-    Promise.all([deckCode, page, landed("/home/five"), landed("/home/lead")]),   // HOME-7: the five set the first look's shape
+    Promise.all([deckCode, page, landed("/home/five"), landed("/home/lead"), landed("/org/hero")]),   // HOME-7: the five set the first look's shape; FIX-78: the photo's address, so the greeting never draws a frame before it
     new Promise(r => setTimeout(r, HOME_SHAPE_MS)),
   ]);
 }
