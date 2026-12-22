@@ -909,7 +909,7 @@
    "link": "/help/settings",
    "route": "/app/settings",
    "screen": "settings",
-   "text": "1. Click Settings at the bottom of the sidebar.\n2. Pick a section from the list.\n3. Make your change and click its save button. Most sections save card by card, not all at once."
+   "text": "1. Click Settings at the bottom of the sidebar, then All settings.\n2. Pick a setting from the list beside the menu, or type what you want in Search settings.\n3. Make your change and click its save button. Most sections save card by card, not all at once."
   },
   {
    "id": "help:settings:3",
@@ -1009,7 +1009,7 @@
    "link": "/help/settings-organisation-team",
    "route": "/app/settings?section=org",
    "screen": "settings:org",
-   "text": "The first card shows your own name, email and role, and your organization's name and mission. \"Staff and board\" lists the people you have marked as staff or board. To add one, open their record and tap the Staff and board chip under their name.\nUnder \"Brand Identity\", drop in your logo, pick your color and click \"Save branding\". \"Reset to Steward gold\" undoes the color."
+   "text": "The first card shows your organization's name and mission. \"Staff and board\" lists the people you have marked as staff or board. To add one, open their record and tap the Staff and board chip under their name.\nYour logo is in Settings, Brand kit, Logo and colors: under \"Brand Identity\", drop in your logo, pick your color and click \"Save branding\". \"Reset to Steward gold\" undoes the color."
   },
   {
    "id": "help:settings-organisation-team:2",
@@ -1314,28 +1314,28 @@
   {
    "id": "help:settings-data-account:0",
    "source": "help",
-   "title": "Your Data and Account",
+   "title": "Export and Sending address",
    "heading": "",
    "link": "/help/settings-data-account",
    "route": "/app/settings?section=data",
    "screen": "settings:data",
-   "text": "Your Data exports everything you hold; Account holds billing, notifications, your sending address and sign out."
+   "text": "Export gives you everything you hold; Sending address is where your email comes from."
   },
   {
    "id": "help:settings-data-account:1",
    "source": "help",
-   "title": "Your Data and Account",
+   "title": "Export and Sending address",
    "heading": "Export your data",
    "link": "/help/settings-data-account",
    "route": "/app/settings?section=data",
    "screen": "settings:data",
-   "text": "1. Open Settings, then Your Data.\n2. Click \"Export all data (CSV)\" (admins) or \"Export as JSON\".\n3. When it says \"Your export is ready.\", the file downloads. \"Download it again\" fetches it a second time."
+   "text": "1. Open Settings, then Export.\n2. Click \"Export all data (CSV)\" (admins) or \"Export as JSON\".\n3. When it says \"Your export is ready.\", the file downloads. \"Download it again\" fetches it a second time."
   },
   {
    "id": "help:settings-data-account:2",
    "source": "help",
-   "title": "Your Data and Account",
-   "heading": "Other things on Your Data",
+   "title": "Export and Sending address",
+   "heading": "Other things on Export",
    "link": "/help/settings-data-account",
    "route": "/app/settings?section=data",
    "screen": "settings:data",
@@ -1344,32 +1344,32 @@
   {
    "id": "help:settings-data-account:3",
    "source": "help",
-   "title": "Your Data and Account",
-   "heading": "Account",
+   "title": "Export and Sending address",
+   "heading": "Your own settings",
    "link": "/help/settings-data-account",
    "route": "/app/settings?section=data",
    "screen": "settings:data",
-   "text": "Billing shows your plan and card, with \"Manage billing →\", \"Choose a plan →\" and \"Cancel subscription\". \"Email notifications\" lets you choose which emails you get: gifts to your donors, task assignments, the daily reminder, The Thread, and \"Your meetings today\", which is off unless you tick it and sends you, and only you, the same meeting briefs Home shows. \"Show other income on the board dashboard\" adds one figure you keep elsewhere, shown beside giving and never added to it. \"Sign out\" is at the bottom."
+   "text": "Your name, your email preferences, how Steward looks, your menu and your password are in Settings, Your preferences. Your plan, card and invoices are in Settings, Billing. Sign out is in the menu that opens when you click Settings. \"Show other income on the board dashboard\", in Settings, Organization, adds one figure you keep elsewhere, shown beside giving and never added to it."
   },
   {
    "id": "help:settings-data-account:4",
    "source": "help",
-   "title": "Your Data and Account",
+   "title": "Export and Sending address",
    "heading": "Send from your own address",
    "link": "/help/settings-data-account",
    "route": "/app/settings?section=data",
    "screen": "settings:data",
-   "text": "1. Under \"Send from your own address\", type the address you want mail to come from and click \"Use this address\". Admins only.\n2. Add the records shown to your domain's DNS. \"Copy\" copies each value.\n3. Click \"Check\". It can take a few minutes for the records to be seen.\n4. \"Use Steward's address instead\" goes back to the default."
+   "text": "1. Open Settings, Sending address. Under \"Send from your own address\", type the address you want mail to come from and click \"Use this address\". Admins only.\n2. Add the records shown to your domain's DNS. \"Copy\" copies each value.\n3. Click \"Check\". It can take a few minutes for the records to be seen.\n4. \"Use Steward's address instead\" goes back to the default."
   },
   {
    "id": "help:settings-data-account:5",
    "source": "help",
-   "title": "Your Data and Account",
+   "title": "Export and Sending address",
    "heading": "Your voice",
    "link": "/help/settings-data-account",
    "route": "/app/settings?section=data",
    "screen": "settings:data",
-   "text": "Paste a few of your own thank-yous under \"Your voice, for the thank-yous Steward drafts\" and click \"Save my voice\"."
+   "text": "In Settings, Your words, paste a few of your own thank-yous under \"Your voice, for the thank-yous Steward drafts\" and click \"Save my voice\"."
   },
   {
    "id": "help:settings-security:0",
@@ -1379,7 +1379,7 @@
    "link": "/help/settings-security",
    "route": "/app/settings?section=security",
    "screen": "settings:security",
-   "text": "Security holds two-factor sign-in, the team rule, where you are signed in, and your password."
+   "text": "Your preferences, Sign-in holds your two-factor, where you are signed in and your password. Security holds the rules for your team."
   },
   {
    "id": "help:settings-security:1",
@@ -1389,7 +1389,7 @@
    "link": "/help/settings-security",
    "route": "/app/settings?section=security",
    "screen": "settings:security",
-   "text": "\"Two-factor sign-in\" says whether it is on for you. Admins also see \"Require two-factor for everyone on the team\" and a \"Your team\" card with each person's two-factor state. \"Where you're signed in\" lists every browser used in the last week. \"Change your password\" is at the bottom."
+   "text": "In Settings, Your preferences, Sign-in, \"Two-factor sign-in\" says whether it is on for you. In Settings, Security, admins see \"Require two-factor for everyone on the team\" and a \"Your team\" card with each person's two-factor state. \"Where you're signed in\" lists every browser used in the last week. \"Change your password\" is at the bottom."
   },
   {
    "id": "help:settings-security:2",
@@ -1809,7 +1809,7 @@
    "link": "/help/thank-a-gift",
    "route": null,
    "screen": null,
-   "text": "Click \"Teach Steward your voice →\", or open Settings, Account, paste a few of your own thank-yous and click \"Save my voice\"."
+   "text": "Click \"Teach Steward your voice →\", or open Settings, Your words, paste a few of your own thank-yous and click \"Save my voice\"."
   },
   {
    "id": "help:thank-a-gift:6",
@@ -2271,7 +2271,7 @@
    "link": "/help/brand-kit",
    "route": "/app/settings?section=brandkit",
    "screen": "settings:brandkit",
-   "text": "The brand kit lives in Settings. Set it once and every template, printed letter and receipt reads it: two colors from a safe palette, the signature block, your organization's address and the tax language. Your logo is the logo you already uploaded."
+   "text": "The brand kit lives in Settings. Set it once and every template, printed letter and receipt reads it: two colors from a safe palette, the signature block, your organization's address and the tax language. Your logo is on its Logo and colors tab."
   },
   {
    "id": "helpdoc:brand-kit:2",
@@ -2281,7 +2281,7 @@
    "link": "/help/brand-kit",
    "route": "/app/settings?section=brandkit",
    "screen": "settings:brandkit",
-   "text": "1. Open Settings, then Brand kit.\n2. Pick a \"Main color\" and a \"Second color\". Only colors that stay readable on paper and on screen are offered.\n3. Click \"Save brand kit\"."
+   "text": "1. Open Settings, then Brand kit, Logo and colors.\n2. Pick a \"Main color\" and a \"Second color\". Only colors that stay readable on paper and on screen are offered.\n3. Click \"Save brand kit\"."
   },
   {
    "id": "helpdoc:brand-kit:3",

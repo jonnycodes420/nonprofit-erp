@@ -157,7 +157,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     ok("§5 (browser) and the pledge is written off", pl && pl.status === "written_off", pl);
 
     // §8 · the brand preview reads the saved name and logo.
-    await page.goto(`${APP}/app/settings`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.goto(`${APP}/app/settings?section=brandkit&subtab=logo`, { waitUntil: "networkidle", timeout: 60000 });
     const bname = page.locator('[data-testid="brand-preview-name"]');
     await page.getByText("Brand Identity", { exact: true }).first().scrollIntoViewIfNeeded({ timeout: 15000 }).catch(() => {});
     const shownName = await bname.first().textContent({ timeout: 15000 }).catch(() => "");

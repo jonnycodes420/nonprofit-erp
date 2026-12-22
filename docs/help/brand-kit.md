@@ -6,10 +6,10 @@ route: /app/settings?section=brandkit
 summary: The brand kit holds the colors, signature, address and tax language that every template, printed letter and receipt uses.
 ---
 ## What this screen is for
-The brand kit lives in Settings. Set it once and every template, printed letter and receipt reads it: two colors from a safe palette, the signature block, your organization's address and the tax language. Your logo is the logo you already uploaded.
+The brand kit lives in Settings. Set it once and every template, printed letter and receipt reads it: two colors from a safe palette, the signature block, your organization's address and the tax language. Your logo is on its Logo and colors tab.
 
 ## Choose your colors
-1. Open Settings, then Brand kit.
+1. Open Settings, then Brand kit, Logo and colors.
 2. Pick a "Main color" and a "Second color". Only colors that stay readable on paper and on screen are offered.
 3. Click "Save brand kit".
 

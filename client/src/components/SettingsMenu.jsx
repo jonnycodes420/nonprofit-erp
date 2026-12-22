@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Settings as Gear, UserRound, Mail, ListChecks, Wallet, Users, Star, CircleHelp, ArrowLeftRight, LogOut } from "lucide-react";
 import { apiFetch } from "../api";
 import { T } from "./shared";
+import { useChanged } from "../lib/changes";
 import { useSigner, waitingWords } from "../lib/signer";
 import { useMyOrgs } from "../lib/myOrgs";
 import { roleWord } from "../../../shared/viewOnly.js";
@@ -27,9 +28,11 @@ export default function SettingsMenu({ anchor, auth, logout, billing, customize,
   const [fresh, setFresh] = useState(false);
   const [bad, setBad] = useState("");
   const [at, setAt] = useState(null);
+  const readTeam = () => { if (!viewer) apiFetch("/org/team").then(r => setTeam(Array.isArray(r) ? r.length : null)).catch(() => {}); };
+  useChanged(["org"], readTeam);
   useEffect(() => {
     let live = true;
-    if (!viewer) apiFetch("/org/team").then(r => live && setTeam(Array.isArray(r) ? r.length : null)).catch(() => {});
+    readTeam();
     const newest = typeof __WN_LATEST__ !== "undefined" ? __WN_LATEST__ : "";
     let seen = ""; try { seen = localStorage.getItem("npe_whats_new_seen") || ""; } catch { /* private window */ }
     if (newest && newest !== seen) apiFetch("/changelog/hidden").then(d => live && setFresh(!(d.hidden || []).includes(newest))).catch(() => {});

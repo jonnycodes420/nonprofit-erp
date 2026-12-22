@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
+import { useChanged } from "../../lib/changes";
 import { errorMessage } from "../../lib/domainError";
 
 export function YourVoiceCard({focused}){
@@ -10,9 +11,12 @@ export function YourVoiceCard({focused}){
   const [voice,setVoice]=useState(null);
   const [voiceDraft,setVoiceDraft]=useState(["","",""]);
   const [voiceSaved,setVoiceSaved]=useState("");
-  useEffect(()=>{apiFetch("/org/voice-samples").then(r=>{
-    setVoice(r); setVoiceDraft([(r.samples||[])[0]||"",(r.samples||[])[1]||"",(r.samples||[])[2]||""]);
-  }).catch(()=>setVoice({samples:[],ready:false,needs:3}));},[]);
+  const typing=useRef(false);   // words being typed are never read over
+  const read=()=>apiFetch("/org/voice-samples").then(r=>{
+    setVoice(r); if(!typing.current)setVoiceDraft([(r.samples||[])[0]||"",(r.samples||[])[1]||"",(r.samples||[])[2]||""]);
+  }).catch(()=>setVoice(v=>v||{samples:[],ready:false,needs:3}));
+  useEffect(()=>{read();},[]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(["org"],read);
   // FIX-55: Home's "Teach Steward your voice" lands here (its old address, section account and focus voice, is an alias).
   const voiceRef=useRef(null);
   useEffect(()=>{ if(focused&&voice!==null&&voiceRef.current&&voiceRef.current.scrollIntoView) voiceRef.current.scrollIntoView({behavior:"smooth",block:"start"}); },[voice]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -20,7 +24,7 @@ export function YourVoiceCard({focused}){
     setVoiceSaved("");
     try{ const r=await apiFetch("/org/voice-samples",{method:"PUT",body:JSON.stringify({samples:voiceDraft})});
          setVoice(v=>({...(v||{}),...r,samples:voiceDraft.filter(x=>x.trim().length>=40)}));
-         setVoiceSaved(r.ready?"Saved. Steward will write in your voice.":`Saved. ${r.needs} more to go.`); }
+         typing.current=false; setVoiceSaved(r.ready?"Saved. Steward will write in your voice.":`Saved. ${r.needs} more to go.`); }
     catch(e){ setVoiceSaved(errorMessage(e,"Those could not be saved.")); }
   }
   if(voice===null)return null;
@@ -45,7 +49,7 @@ export function YourVoiceCard({focused}){
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:8,marginTop:10,maxWidth:620}}>
               {[0,1,2].map(i=>(
-                <textarea key={i} value={voiceDraft[i]||""} onChange={e=>setVoiceDraft(p2=>{const n=[...p2];n[i]=e.target.value;return n;})}
+                <textarea key={i} value={voiceDraft[i]||""} onChange={e=>{ typing.current=true; setVoiceDraft(p2=>{const n=[...p2];n[i]=e.target.value;return n;}); }}
                   aria-label={`Thank-you sample ${i+1}`} data-testid={`voice-sample-${i}`}
                   placeholder={i===0?"Dear Anna,\n\nThank you so much for the gift…\n\nWith gratitude,\nAda":"Another one you have sent"}
                   style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 11px",color:T.ink,fontSize:12.5,lineHeight:1.5,minHeight:i===0?110:70,resize:"vertical",fontFamily:"inherit",boxSizing:"border-box"}}/>

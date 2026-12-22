@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { T, SectionLabel } from "../shared";
 import { apiFetch } from "../../api";
+import { useChanged } from "../../lib/changes";
 import { errorMessage, rethrowProgrammerError } from "../../lib/domainError";
 import { displayOrgDate } from "../../lib/orgDay";
 
@@ -13,7 +14,9 @@ export function SendingDomainCard(){
   const [sdBusy,setSdBusy]=useState(false);
   const [sdErr,setSdErr]=useState("");
   const [sdCopied,setSdCopied]=useState(null);
-  useEffect(()=>{apiFetch("/org/sending-domain").then(setSd).catch(()=>setSd(null));},[]);
+  const read=()=>apiFetch("/org/sending-domain").then(setSd).catch(()=>{});   // a read that fails later leaves what is shown
+  useEffect(()=>{read();},[]);
+  useChanged(["org"],read);
   async function claimDomain(){
     setSdBusy(true);setSdErr("");
     try{ setSd(await apiFetch("/org/sending-domain",{method:"POST",body:JSON.stringify({fromEmail:sdEmail.trim()})})); }

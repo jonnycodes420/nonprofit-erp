@@ -1,9 +1,10 @@
-// settings/OtherIncomeCard.jsx · SETTINGS-1 moved it out of Settings.jsx as it was. Other income this year
+// settings/OtherIncomeCard.jsx · SETTINGS-1 moved it out of Settings.jsx, and it hears an org change now. Other income this year
 // (BUILD-88a A.6), on Settings, Organization. Admins only; the server refuses anybody else.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { useChanged } from "../../lib/changes";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
 
@@ -14,11 +15,14 @@ export function OtherIncomeCard({orgId}){
   const [otherIncomeOn,setOtherIncomeOn]=useState(null);
   const [otherIncome,setOtherIncome]=useState("");
   const [otherIncomeSaved,setOtherIncomeSaved]=useState("");
-  useEffect(()=>{apiFetch("/org").then(o=>{
+  const typing=useRef(false);   // a figure being typed is never read over
+  const read=()=>apiFetch("/org").then(o=>{
     setOtherIncomeOn(!!(o?.otherIncomeEnabled??o?.other_income_enabled));
     const v=o?.otherIncomeThisYear??o?.other_income_this_year;
-    setOtherIncome(v==null?"":String(v));
-  }).catch(()=>{});},[]);
+    if(!typing.current)setOtherIncome(v==null?"":String(v));
+  }).catch(()=>{});
+  useEffect(()=>{read();},[]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(["org"],read);
   async function toggleOtherIncome(){
     const next=!otherIncomeOn; setOtherIncomeOn(next);
     try{ await apiFetch(`/orgs/${orgId}`,{method:"PATCH",body:JSON.stringify({otherIncomeEnabled:next})}); }
@@ -28,7 +32,7 @@ export function OtherIncomeCard({orgId}){
     if (!amountsOk(otherIncome)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setOtherIncomeSaved("");
     try{ await apiFetch(`/orgs/${orgId}`,{method:"PATCH",body:JSON.stringify({otherIncomeThisYear:otherIncome})});
-         setOtherIncomeSaved("Saved"); }
+         typing.current=false; setOtherIncomeSaved("Saved"); }
     catch(e){ setOtherIncomeSaved(errorMessage(e,"That figure could not be saved.")); }
   }
   if(otherIncomeOn===null)return null;
@@ -49,7 +53,7 @@ export function OtherIncomeCard({orgId}){
             </label>
             {otherIncomeOn&&(
               <div style={{display:"flex",gap:8,alignItems:"center",marginTop:10,marginLeft:28,flexWrap:"wrap"}}>
-                <AmountInput value={otherIncome} onChange={e=>setOtherIncome(e.target.value)}
+                <AmountInput value={otherIncome} onChange={e=>{ typing.current=true; setOtherIncome(e.target.value); }}
                   aria-label="Other income this year" data-testid="other-income-amount" placeholder="e.g. 41,250"
                   style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,outline:"none",width:160}}/>
                 <button onClick={saveOtherIncome}
