@@ -18,7 +18,7 @@ const RECORDER = `(() => { window.__ff = []; let last = "";
   const tick = () => {
     const lists = [...document.querySelectorAll('[role=tablist]')].filter(t => t.offsetParent);
     const sel = lists.map(t => id(t.querySelector('[role=tab][aria-selected=true]'))).filter(Boolean);
-    const st = document.querySelector('[data-settings-id][aria-current]'); if (st) sel.unshift(st.dataset.settingsId);   // SETTINGS-1: Settings' own rail
+    const st = document.querySelector('[data-settings-id][aria-current]'); if (st && !sel.length) sel.push(st.dataset.settingsId);   // SETTINGS-1: a setting with no tabs is named by the rail
     const dr = document.querySelector('[data-testid=sending-drafts]'), camp = [...document.querySelectorAll('h2,h3')].some(h => /^Campaign emails/.test(h.textContent.trim()));
     const order = camp ? (dr && dr.offsetParent ? "drafts-first" : "campaigns-alone") : "";
     const rep = document.querySelector('[data-testid^="rail-item-"][aria-current="page"], .reports-rail-item[aria-current="page"]');
