@@ -27,3 +27,11 @@ with "Still loading" and fills in after. Red on main 2dbb35d (no `<img>`, the sk
 381 KB against a 334 KB bar. The ~47 KB is the photo. perf-app now leaves the wallpaper's own address out of `firstKB` and
 prints it beside it (`+ photo 48 KB`): the bar is the code, fonts and reads the first look waits for. Measured on one machine:
 main 332 KB, branch 333 KB plus the photo. Phone usable: main 4,633 ms, branch 4,643 ms. To confirm with Jonathan.
+
+**The staging walk found the photo second on a cold cache.** On staging (fd6a41b) the greeting drew at about 1.1 s and
+the photo began to fade in some 200 ms later. The photo's address rode in the shell's bundle, which answers last of the
+boot's bundles (1.0 to 1.5 s against 0.5 to 0.7 s for the first). The greeting waited for that bundle, up to the 800 ms
+cap, and the photo only started downloading as the greeting drew. The address now rides in the first bundle
+(`BOOT_BUNDLE`), and the photo starts downloading as soon as that answers. `homePhotoLeg.js` §shell holds the shell's
+bundle 2.5 s and checks that the photo is in the page in the frame the greeting first draws: red on main's build
+(`{"img":false}`), green with the fix.
