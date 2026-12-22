@@ -16,7 +16,7 @@ gaps. It changes no total.
    gifts than its files. They stay unsignable. A sheet signed before this build that still matches is read as it was signed.
 4. **"Something went wrong" after an import.** Sentry holds no staging events, so the fleet's own error could not be read.
    Reproduced in a browser: with the date box's code file dropped once, the whole Donors page was replaced by that message.
-   Twenty-odd parts loaded with a bare `lazy(() => import())`. All go through `retryImport` now, so the page and the import
+   Twenty-three parts loaded with a bare `lazy(() => import())`. All go through `retryImport` now, so the page and the import
    stand and only that part shows "Steward was updated. Reload". This is the one path found that matches; it is not proven to
    be the one the fleet met.
 5. **Trash** read 184,371 = 184,387 deleted, less 2 erased and 14 merged. Right. Nothing changed.
