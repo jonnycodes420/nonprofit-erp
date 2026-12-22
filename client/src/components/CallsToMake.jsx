@@ -45,6 +45,10 @@ export function CallsToMake({ isAdmin = false, isReadOnly = false, onOpenPerson,
     apiFetch("/home/annual-goal").then(r => setGoal(r && r.goal ? r.goal : null)).catch(() => setGoal(null));
   }, []);
   useLive("home.calls", ["gift", "person"], () => { if (!preload) load(); });
+  // FIX-78: the rail can draw before its reads are all in (HomeRail.jsx RAIL_WAIT_MS); the calls fill in when they land.
+  const preCalls = preload ? preload.calls : undefined, preGoal = preload ? preload.goal : undefined;
+  useEffect(() => { if (preload && preCalls !== undefined) setData(preCalls); }, [preCalls]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (preload && preGoal !== undefined) setGoal(preGoal); }, [preGoal]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   async function act(row, kind) {
     setBusy(row.giftId + kind); setErr(null);

@@ -276,7 +276,9 @@ ok("sequence rows are cream cards, not near-black panels", comms.includes('<div 
 // gone (PhotoHero.jsx), and Home's wallpaper, its greeting and the photo read may be drawn only by Home's own files
 // (home/HomeHero.jsx, home/homeWeek.jsx, Dashboard.jsx on surface "home"); the Volunteers screen reads the photo only
 // for the picture of a page not made yet. Plant to see red: put <PhotoHero …> or <HW.HomeWallpaper/> back on Communications.
-const HERO_HOME = new Set(["components/home/HomeHero.jsx", "components/home/homeWeek.jsx", "components/home/HomeFirstLook.jsx", "components/Dashboard.jsx", "lib/orgPhoto.js", "components/volunteers/VolunteerPagesTop.jsx"]);
+const HERO_HOME = new Set(["components/home/HomeHero.jsx", "components/home/homeWeek.jsx", "components/home/HomeFirstLook.jsx", "components/Dashboard.jsx", "lib/orgPhoto.js", "components/volunteers/VolunteerPagesTop.jsx",
+  // FIX-78: the photo's address is asked for as the app loads, in the shell's bundle, and kept for Home. These read it; none draws anything.
+  "lib/heroPhotoEarly.js", "lib/bootReads.js", "lib/homeReads.js"]);
 const heroElsewhere = files.filter(rel => !HERO_HOME.has(rel) && /PhotoHero|photo-hero|HomeWallpaper|home-wall\b|HomeHero|useHeroPhoto|\/org\/hero/.test(read("src/" + rel)));
 ok("HUB-1: the photo header is drawn on Home only, never on a hub", !heroElsewhere.length && !/PhotoHero/.test(read("src/components/home/HomeHero.jsx")), heroElsewhere);
 

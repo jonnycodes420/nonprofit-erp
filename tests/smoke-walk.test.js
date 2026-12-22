@@ -1269,6 +1269,7 @@ async function homeSaysNothingWrong(browser) {
       await ctx.close();
     }
   }
+  await require("./lib/homePhotoLeg").homePhotoFirst(browser, { ok, APP, a: cases[0][1] });   // FIX-78: Home opens on its photo, and the rail can't hold it back
 }
 
 // SWEEP-2 · DONORS, DATA HEALTH AND IMPORTS, EVERY SCREEN, ON TWO ORGS.

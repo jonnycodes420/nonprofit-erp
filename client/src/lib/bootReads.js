@@ -7,6 +7,7 @@
 import { apiFetch, prefetch, landed } from "../api";
 import { retryImport } from "./lazyRetry";
 import { BOOT_READS, SHELL_READS, RAIL_READS, bootBundles } from "./homeReads";
+import { heroLanded } from "./heroPhotoEarly";
 
 export { BOOT_READS, SHELL_READS };   // PERF-2: the lists live in lib/homeReads.js
 let started = null, at = 0;
@@ -26,8 +27,9 @@ export function startBootReads() {
 
 // The shell's own reads (top bar, rail badges, Atlas): one bundle, parked.
 // Every path is in routes/homeBundle.js HOME_READS (lists: lib/homeReads.js).
+// FIX-78: GET /org/hero is one of them; its answer is kept for Home, and on Home the photo starts downloading.
 export function startShellReads(home) {
-  prefetch(bootBundles(home)[1], { keep: true }).catch(() => {});
+  prefetch(bootBundles(home)[1], { keep: true }).then(b => heroLanded(b, home)).catch(() => {});
 }
 
 // On Home, its first bundle too, with the scoped reads in it (PERF-2). Its
