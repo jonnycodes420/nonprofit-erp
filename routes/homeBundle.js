@@ -34,6 +34,7 @@ const HOME_READS = new Set([
   "/org/sample-data-status", "/org/welcome", "/atlas/activity", "/changelog/hidden", "/thank-yous/clock",
   "/volunteer-hub/crossover", "/atlas/notes",
   "/me/mfa",   // PERF-2: the idle guard's read (IdleGuard.jsx), in the shell's bundle
+  "/org/hero",   // FIX-78: Home's photo, in the shell's bundle so it never waits for Home to draw
   // PERF-2: the app's boot reads (client/src/lib/bootReads.js BOOT_READS), one
   // request instead of seven, so a phone does not queue them behind each other.
   "/org", "/grants", "/volunteers", "/tasks", "/board", "/financials", "/billing/status",

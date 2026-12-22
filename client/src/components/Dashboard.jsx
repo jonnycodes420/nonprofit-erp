@@ -32,7 +32,7 @@ import { openTellSteward } from "./TellStewardOpen";   // AGENT-5: one input, At
 import { SetupFirstCard, SetupRailCard, setupStage } from "./HomeSetup";   // HOME-4
 const GettingSetUp = lazy(() => import("./onboarding/HomeOnboarding"));   // ONBOARD-2: lazy, so Home's first look stays in budget
 const FirstWin = lazy(() => import("./onboarding/FirstWin"));   // ONBOARD-3: the totals check, the first 30 minutes, day 30
-import { HomeRailSkeleton, TodayCard, ToConfirmLine, useRailReads, HomeRailColumn, OwnersCard } from "./HomeRail";   // HOME-4, PROFILE-2
+import { HomeRailSkeleton, TodayCard, ToConfirmLine, useRailReads, HomeRailColumn, OwnersCard, RailWaiting, RAIL_WAIT_MS } from "./HomeRail";   // HOME-4, PROFILE-2; FIX-78
 import { plural } from "../../../shared/countWords";
 import { HOME_GRID_CSS } from "./home/homeGrid";   // HOME-6
 import * as HW from "./home/homeWeek";   // HOME-7: the panel, the cards and the rail
@@ -154,6 +154,13 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const [stageCounts,setStageCounts]=useState({counts:[],placed:[],suggested:[],anyPlaced:true});
   const [stewardMetrics,setStewardMetrics]=useState(null);
   const [recurringHealth,setRecurringHealth]=useState(null);
+  // FIX-78 item 2: each of the rail's own reads says it has finished (with data, an empty answer or an error), and
+  // the rail reads these flags, never whether an answer is null: an empty answer left it in its skeleton for good.
+  // After RAIL_WAIT_MS the rail draws what it has anyway; a card still waiting says so (HomeRail.jsx RailWaiting).
+  const [railIn,setRailIn]=useState({});
+  const railDone=k=>setRailIn(s=>s[k]?s:{...s,[k]:true});
+  const [railLate,setRailLate]=useState(false);
+  useEffect(()=>{if(surface!=="home")return;const t=setTimeout(()=>setRailLate(true),RAIL_WAIT_MS);return()=>clearTimeout(t);},[surface]);
   // BUILD-88b B.3 — the thank-you queue.
   const [thankYous,setThankYous]=useState(null);
   const [tyOpen,setTyOpen]=useState(null);
@@ -310,9 +317,9 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
 // TASKS-2 — Home's "Due today" is the Tasks Today count, from the one server
   // rule (GET /tasks/counts), and reloads whenever the Thread does.
   const [taskCounts,setTaskCounts]=useState(null);
-  const loadTaskCounts=()=>apiFetch("/tasks/counts?scope=mine").then(setTaskCounts).catch(()=>setTaskCounts(c=>c||{failed:true}));
+  const loadTaskCounts=()=>apiFetch("/tasks/counts?scope=mine").then(setTaskCounts).catch(()=>setTaskCounts(c=>c||{failed:true})).finally(()=>railDone("tasks"));
   // HOME-4: no mount effect of its own; loadThreads (on mount) asks for the counts once.
-  const loadThreads=(sc=threadScope)=>{loadTaskCounts();return apiFetch(`/threads?scope=${sc}`).then(r=>setThreadsData(r)).catch(()=>setThreadsData(d=>d||{failed:true,bands:[],list:[]}));};
+  const loadThreads=(sc=threadScope)=>{loadTaskCounts();return apiFetch(`/threads?scope=${sc}`).then(r=>setThreadsData(r)).catch(()=>setThreadsData(d=>d||{failed:true,bands:[],list:[]})).finally(()=>railDone("threads"));};
   // HOME-6: "40 follow-ups" opens all 40, not the Thread's first page of 12.
   const [railOpenAll,setRailOpenAll]=useState(null);
   useEffect(()=>{
@@ -516,7 +523,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       setScope(prev=>prev!==undefined?prev:initialScope(r));
     }).catch(()=>{setMyStats(null);setScope(prev=>prev!==undefined?prev:initialScope(null));});
     apiFetch("/donors/stage-counts").then(r=>setStageCounts(r&&r.counts?r:{counts:Array.isArray(r)?r:[],placed:[],suggested:[],anyPlaced:true})).catch(()=>{});
-    apiFetch("/recurring/health").then(r=>setRecurringHealth(r)).catch(()=>setRecurringHealth(h=>h||{failed:true,atRisk:[]}));
+    apiFetch("/recurring/health").then(r=>setRecurringHealth(r)).catch(()=>setRecurringHealth(h=>h||{failed:true,atRisk:[]})).finally(()=>railDone("recurring"));
     apiFetch("/impact").then(r=>setImpact(r)).catch(()=>{});
     apiFetch("/fundraising/overview").then(r=>setFundOverview(r||null)).catch(()=>setFundOverview(null));
     loadGoal();
@@ -1210,7 +1217,9 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // line) and the ones Home already makes for it (follow-ups, tasks due, cards
   // failed, setup). The rail draws once all of them have settled. Each Today
   // line keeps BUILD-92 B3's definition, on its title.
-  const railReady=railReads.ready&&setupLoaded&&threadsData!=null&&taskCounts!=null&&recurringHealth!=null;
+  // FIX-78 item 2: by the flags each read sets when it finishes, and never later than RAIL_WAIT_MS after Home opens.
+  const railAllIn=railReads.ready&&setupLoaded&&!!railIn.threads&&!!railIn.tasks&&!!railIn.recurring;
+  const railReady=railAllIn||railLate;
   // SHIFT-2: the setup card above Your moves is drawn only when the checklist
   // was in at Home's first frame (setupParked). Read after it, the card goes to
   // the rail for this visit (the rail draws only once the checklist is in), so
@@ -1284,17 +1293,18 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
        definition:"People on file whose birthday is today or in the six days after it.",onOpen:()=>setRailView({kind:"list",key:"birthdays"})},
     ];
     // HOME-7: Today, Year-end so far, Thank-yous, Retention, Your givers, Connections (home/HomeCards.jsx).
-    if(surface==="home"&&!editMode&&railReads.cards) return (
-      <div data-testid="home-rail" data-ready="1" style={{display:"flex",flexDirection:"column",gap:12}}>
+    // FIX-78: drawn late (railAllIn false), data-ready is "0" until every read is in, and a card still out says so.
+    if(surface==="home"&&!editMode&&railReads.cards!==null) return (
+      <div data-testid="home-rail" data-ready={railAllIn?"1":"0"} style={{display:"flex",flexDirection:"column",gap:12}}>
         {setupWhere==="rail"&&<SetupRailCard status={setupStatus} onNavigate={onNavigate} isAdmin={isAdmin} onSetCardState={setSetupCardState}/>}
-        {HW.homeRailMain({ railReads, taskCounts, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly })}
+        {railReads.cards===undefined?<RailWaiting title="Today"/>:HW.homeRailMain({ railReads, taskCounts, tasksIn:!!railIn.tasks, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly })}
         <HomeMailLine onNavigate={onNavigate}/>
       </div>
     );
     return (
-      <div data-testid="home-rail" data-ready="1" style={{display:"flex",flexDirection:"column",gap:12}}>
+      <div data-testid="home-rail" data-ready={railAllIn?"1":"0"} style={{display:"flex",flexDirection:"column",gap:12}}>
         {setupWhere==="rail"&&<SetupRailCard status={setupStatus} onNavigate={onNavigate} isAdmin={isAdmin} onSetCardState={setSetupCardState}/>}
-        <TodayCard items={todayItems}/>
+        <TodayCard items={todayItems} waiting={!railIn.threads||!railIn.tasks||!railIn.recurring}/>
         {isAdmin&&!isReadOnly&&<OwnersCard owners={railReads.owners} onNavigate={onNavigate}/>}
         <CallsToMake limit={3} isAdmin={isAdmin} isReadOnly={isReadOnly} preload={railReads} onOpenPerson={id=>onNavigate("donors",{selectDonorId:id})}/>
         {!editMode&&<>
@@ -1352,7 +1362,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   return(
     <div className={surface==="home"?"dash-root dash-bleed home-walled":"dash-root dash-bleed"} style={{background:surface==="home"?T.ground:T.bgDeep,margin:"-20px calc(-1 * var(--page-r,24px)) -28px -24px",padding:"20px var(--page-r,24px) 28px 24px",display:"flex",flexDirection:"column",gap:16,minHeight:"calc(100vh - 92px)"}}>
       {/* HUB-1: only Home has a photo: wallpaper behind the whole page, fading into cream; the greeting sits on it. */}
-      {surface==="home"&&<><style>{HW.WALL_CSS}</style><HW.HomeWallpaper wait={!scopedHome&&!railReady}/></>}{/* HUB-1: Home's photo, as wallpaper behind the whole page */}
+      {surface==="home"&&<><style>{HW.WALL_CSS}</style><HW.HomeWallpaper/></>}{/* HUB-1: Home's photo, as wallpaper behind the whole page */}
       {surface==="home"&&<HW.HomeHero greeting={greeting} firstName={firstName} day={todayLongStr} orgName={data.org?.name} scoped={scopedHome} editMode={editMode} enterEdit={enterEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} resetLayout={resetLayout} layoutReady={layout!==undefined} isAdmin={isAdmin}/>}
       {/* BUILD-87 F.3.1 — ONE CONTENT COLUMN. Home was as wide as the window,
           which on a 27" monitor stretched a four-section morning screen across

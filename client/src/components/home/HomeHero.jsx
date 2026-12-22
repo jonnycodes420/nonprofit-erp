@@ -54,15 +54,19 @@ export const WALL_CSS = `
   .home-walled .ask-try{color:${T.inkInverse}!important;text-shadow:0 1px 6px rgba(15,26,18,0.6);}   /* on a phone the Ask box sits on the photo */
 }`;
 
-// The photo, behind everything on Home. `wait`: Home's own reads first, so on a slow phone the photo never takes
-// the line its numbers are waiting for.
-export function HomeWallpaper({ wait }) {
+// The photo, behind everything on Home. FIX-78: it waits for nothing on the page. It used to wait for every read
+// the right column makes (`wait`), so it came a second after the greeting, over plain grey. Its address is asked for
+// as the app loads (lib/heroPhotoEarly.js), the picture downloads at low priority so Home's numbers still go first
+// on a slow phone, and it fades in as soon as it decodes. One already in the browser's memory (the usual morning)
+// is drawn at once, with no fade.
+export function HomeWallpaper() {
   const photo = useHeroPhoto();
   const [broken, setBroken] = useState(null);   // the address that didn't load
   const show = photo && broken !== photo.url;
+  const now = el => { if (el && photo && seen !== photo.url && el.complete && el.naturalWidth) { seen = photo.url; el.style.opacity = "1"; } };
   return (
     <div className="home-wall" aria-hidden="true" data-testid="home-wallpaper" data-hero-photo={show ? (photo.stock ? "stock" : "own") : "none"}>
-      {show && (!wait || seen === photo.url) && <img src={sizedPhoto(photo.url)} alt="" decoding="async" data-lift={photo.landscape ? "" : undefined} style={{ opacity: seen === photo.url ? 1 : 0 }}
+      {show && <img ref={now} src={sizedPhoto(photo.url)} alt="" decoding="async" fetchpriority="low" data-lift={photo.landscape ? "" : undefined} style={{ opacity: seen === photo.url ? 1 : 0 }}
         onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }}
         onError={() => setBroken(photo.url)} />}
       <div className="home-wall-shade" />

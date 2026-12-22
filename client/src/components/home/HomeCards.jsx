@@ -125,7 +125,7 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
 // ── THE RAIL ───────────────────────────────────────────────────────────────
 const timeOf = at => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
-export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {
+export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {   // FIX-78: tasksIn, the tasks read has finished
   if (!cards) return null;
   const { meetings = [], yearEnd: ye, thankYous: ty, retention: rt, connections: cn = [] } = cards;
   // NUMBERS-13 item 3: the card's tasks are the Tasks page's Today and Overdue, the same read the sidebar's badge makes
@@ -143,7 +143,7 @@ export function RailCards({ cards, taskCounts, owners, OwnersCard, onNavigate, o
         {overdue > 0 && <button type="button" data-testid="home-today-overdue" style={{ ...LNK, fontSize: 13.5, color: T.brassText || T.gold }} onClick={() => onNavigate && onNavigate("tasks", { view: "overdue", scope: "mine" })}>{overdue.toLocaleString("en-US")} overdue</button>}
         <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>Your tasks, as Tasks counts them.</div>
       </div>}
-      {!meetings.length ? (!(dueToday > 0 || overdue > 0) && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>{tc ? "Nothing due today." : "Your tasks did not load."}</div>)
+      {!meetings.length ? (!(dueToday > 0 || overdue > 0) && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>{tc ? "Nothing due today." : tasksIn ? "Your tasks did not load." : "Still loading"}</div>)
         : meetings.map(m => (
           <div key={m.id} style={{ display: "flex", gap: 10, padding: "6px 0", fontSize: 13.5 }}>
             <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? timeOf(m.startsAt) : ""}</span>

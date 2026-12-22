@@ -224,7 +224,7 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     requests++; bytes += e.encodedDataLength; if (types.get(e.requestId) === "Script") js += e.encodedDataLength;
     const q = asked.get(e.requestId) || {};
     if (/\/assets\/Dashboard-[^/]*\.js/.test(q.url || "")) homeCodeIn = Math.min(homeCodeIn, e.timestamp);
-    if (navAt != null) done.push([types.get(e.requestId), e.encodedDataLength, (e.timestamp - navAt) * 1000, types.get(e.requestId) === "Font" && q.at > homeCodeIn]);
+    if (navAt != null) done.push([types.get(e.requestId), e.encodedDataLength, (e.timestamp - navAt) * 1000, types.get(e.requestId) === "Font" && q.at > homeCodeIn, q.url || ""]);
   });
   const errors = [];
   page.on("pageerror", e => errors.push(String(e.message || e)));
@@ -247,7 +247,9 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     let quiet = 0;
     for (const [, end] of rs) if (rs.filter(([s, e]) => s < end && e >= end).length >= 3) quiet = Math.max(quiet, end);
     const fcp = (performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || 0;
-    return { ...window.__perf, netQuiet: quiet, fcp };
+    // FIX-78: Home's photo, which now comes with the greeting (at low priority), is counted on its own line, not in firstKB.
+    const wall = document.querySelector('[data-testid="home-wallpaper"] img');
+    return { ...window.__perf, netQuiet: quiet, fcp, wallSrc: wall ? wall.src : "" };
   });
   const out = {
     ready: !!r.readyAt, readyAt: Math.round(r.readyAt), lcp: Math.round(r.lcp), longEnd: Math.round(r.longEnd), net: Math.round(r.netQuiet || 0),
@@ -256,7 +258,10 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     // PERF-2: the JavaScript in by the time the screen was there, and any bundle asked for twice
     jsFirstKB: Math.round(done.filter(([t, , at]) => t === "Script" && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
     // PERF-3: every byte in by then: the document, scripts, styles, fonts and reads
-    firstKB: Math.round(done.filter(([, , at, homeDrew]) => !homeDrew && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
+    // FIX-78: but not Home's photo. The bar is the code, fonts and reads Home's first look waits for; the photo is asked for at
+    // low priority beside them so it is on screen with the greeting (about 47 KB at a phone's width, 334 -> 381 on PR #886).
+    firstKB: Math.round(done.filter(([, , at, homeDrew, url]) => !homeDrew && !(r.wallSrc && url === r.wallSrc) && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
+    photoKB: Math.round(done.filter(([, , , , url]) => r.wallSrc && url === r.wallSrc).reduce((n, [, b]) => n + b, 0) / 1024),
     twice: sent.filter(x => x.method === "GET" && /\/home\/bundle\?/.test(x.url)).flatMap(x => new URL(x.url).searchParams.getAll("p")).filter((p, i, a) => a.indexOf(p) !== i),
   };
   out.usable = r.readyAt ? Math.max(out.readyAt, out.longEnd, out.lcp, Math.round(r.netQuiet || 0)) : 0;
@@ -388,7 +393,7 @@ async function measureN(browser, machine, auth, url, ready, rows, opts) {
   for (let i = 0; i < RUNS; i++) runs.push(await measure(browser, machine, auth, url, ready, rows, opts));
   const m = { ...runs[0], ready: runs.every(r => r.ready), errors: runs.flatMap(r => r.errors), fail5xx: runs.flatMap(r => r.fail5xx),
     lateRail: runs.flatMap(r => lateRailReads(r)), twice: runs.flatMap(r => r.twice), scripts: runs.flatMap(r => r.scripts) };
-  for (const k of ["usable", "readyAt", "lcp", "longEnd", "net", "jsKB", "jsFirstKB", "firstKB", "totalKB", "requests"]) m[k] = median(runs.map(r => r[k]));
+  for (const k of ["usable", "readyAt", "lcp", "longEnd", "net", "jsKB", "jsFirstKB", "firstKB", "photoKB", "totalKB", "requests"]) m[k] = median(runs.map(r => r[k]));
   m.cls = Math.max(...runs.map(r => r.cls));   // PERF-3: the worst run, not the median
   m.shifts = runs.reduce((w, r) => (r.cls > w.cls ? r : w), runs[0]).shifts;   // what moved in that run
   return m;
@@ -523,7 +528,7 @@ function preloaderAllowed() {
   {
     console.log("\n  screen            usable ms  ready ms  LCP ms  long ms  net ms  JS KB  JS first  total KB  requests");
     for (const [name, r] of [["Home, desktop", homeD], ["Home, phone", homeP], ["Home, phone warm", homeW], ["Donors, desktop", list], ["Profile, desktop", prof]])
-      console.log(`  ${name.padEnd(17)} ${String(r.usable).padStart(9)} ${String(r.readyAt).padStart(9)} ${String(r.lcp).padStart(7)} ${String(r.longEnd).padStart(8)} ${String(r.net).padStart(7)} ${String(r.jsKB).padStart(6)} ${String(r.jsFirstKB).padStart(9)} ${String(r.totalKB).padStart(9)} ${String(r.requests).padStart(9)}  first ${r.firstKB} KB, CLS ${r.cls}`);
+      console.log(`  ${name.padEnd(17)} ${String(r.usable).padStart(9)} ${String(r.readyAt).padStart(9)} ${String(r.lcp).padStart(7)} ${String(r.longEnd).padStart(8)} ${String(r.net).padStart(7)} ${String(r.jsKB).padStart(6)} ${String(r.jsFirstKB).padStart(9)} ${String(r.totalKB).padStart(9)} ${String(r.requests).padStart(9)}  first ${r.firstKB} KB${r.photoKB ? ` (+ photo ${r.photoKB} KB)` : ""}, CLS ${r.cls}`);
     console.log(`  Donors list, 100 rows, server: ${listServer} ms (median of 5)\n`);
   }
   for (const [name, r] of [["Home (desktop)", homeD], ["Home (phone)", homeP], ["Home (phone, warm)", homeW], ["Home (phone, header late)", homeL], ["Donors list", list], ["donor profile", prof]])
