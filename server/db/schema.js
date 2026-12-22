@@ -153,6 +153,9 @@ async function initSchema() {
   // SCALE-4: a gift's day (LEFT(date, 10)) indexed for retention's windows; boot never waits for it.
   require("./scale4Indexes").ensureScale4Indexes(pool)
     .catch(err => console.error("[scale4-indexes] not built (server continues):", err.message));
+  // FIX-80: the queue's waiting rows by org, and an import's events; boot never waits for them.
+  require("./fix80Indexes").ensureFix80Indexes(pool)
+    .catch(err => console.error("[fix80-indexes] not built (server continues):", err.message));
   return ran;
 }
 module.exports = { initSchema, runSchemaInit };

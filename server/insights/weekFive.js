@@ -37,6 +37,7 @@ const FIVE = 5;
 // The deck's own rule for a Planned sign (insights.js computeInsights' plannedWhy), said as Home says it.
 const PLANNED_SENTENCE = "A sign is something in their own record: a gift of stock, an IRA or investment distribution, a donor-advised fund or family foundation gift, a memorial or honor gift, or 5 or more years in a row of giving. " + require("./legacy").SENTENCE + " Steward never guesses wealth or age.";
 const SENTENCE = "Largest first by what is at stake: the ask for a major gift, the gifts waiting to be thanked, else each person's last 12 months of giving (for someone who has lapsed, the 12 months up to their last gift).";
+const DRIFT_PREPARING = "Drift is being worked out again. It shows here in a moment.";   // FIX-80
 const PILL = { thank: "Thank first", impact_note: "What it did", year_end: "Year-end", pledges: "Pledge", sponsors: "Sponsor", lapsing: "Lapsing", second_gift: "Second gift", gave_before: "Gave before",
   upgraded: "Moving up", major_slipping: "Major gift", planned: "Planned", came_no_gift: "Came, didn't give" };
 const pillOf = m => (m.kind === "drift" ? (/Early/.test(m.label || "") ? "Early sign" : "Drifting") : PILL[m.kind] || String(m.label || "").replace(/^.*· /, ""));
@@ -274,7 +275,9 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
 
   app.get("/home/five", requireAuth, wrap(async (req, res) => {
     const ctx = await context(req);
-    if (ctx.preparing) return res.json({ preparing: true, sentence: SENTENCE, open: [], done: [], more: 0, drift: { count: 0, people: [] } });
+    // FIX-80 item 4: while Insights are rebuilt (an erasure deletes them) Drift is not known, so it has no
+    // number, never 0: "Drift 0" and "Nobody is past their own giving rhythm" were said all morning on staging.
+    if (ctx.preparing) return res.json({ preparing: true, sentence: SENTENCE, open: [], done: [], more: 0, drift: { preparing: true, count: null, people: [], sentence: DRIFT_PREPARING } });
     const rows = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
     if (rows.length) return res.json(await view(req, ctx, rows));
     res.json(await view(req, ctx, (await fresh(req.user.orgId, ctx, ctx.ranked, FIVE)).map((c, i) => asRow(ctx, c, i + 1)), { preview: true }));

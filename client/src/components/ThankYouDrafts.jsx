@@ -22,6 +22,8 @@
 import { useEffect, useRef, useState } from "react";
 import { T, PersonMark } from "./shared";
 import { apiFetch } from "../api";
+import { fmtFull } from "../lib/money";   // FIX-80
+import { displayDateShort } from "../../../shared/displayDate.js";   // FIX-80
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { errorMessage } from "../lib/domainError";
 import { DonorLink, RecordLink } from "./RecordLink";
@@ -76,10 +78,12 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   // said only org-wide and only when the two counts differ.
   const [queue, setQueue] = useState(null);   // FIX-70 item 2: the queue's gifts, dollars and sentence, from the one backlog (shared/numbers/thankBacklog.js)
   const [old, setOld] = useState(null);
+  const [onWay, setOnWay] = useState([]);   // FIX-80 item 5: gifts whose draft is still on the queue past two minutes
 
   const read = useLiveRead("comms.thank-yous", ["draft"],
     () => apiFetch("/thank-yous").then(r => { if (!donorId) setQueue((r && r.backlog) || null); const mine = d => !donorId || d.donorId === donorId;
       setOld(r && r.before ? { ...r.before, drafts: r.before.drafts.filter(mine) } : null);
+      setOnWay(((r && r.onTheWay) || []).filter(mine));
       return ((r && r.drafts) || []).filter(mine); }).catch(() => []),
     [donorId]);
   const { reload } = read;
@@ -195,7 +199,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
     );
   };
   if (rows == null) return null;
-  if (!rows.length && !oldRows.length && hideWhenEmpty) return skipped ? <SkippedThanks {...skipped} /> : null;
+  if (!rows.length && !oldRows.length && !onWay.length && hideWhenEmpty) return skipped ? <SkippedThanks {...skipped} /> : null;
   return (
     <section data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div>
@@ -207,7 +211,13 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
         </div>
         {queue && queue.sentence && <div data-testid="ty-backlog-line" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{queue.sentence}</div>}
       </div>
-      {!rows.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}
+      {onWay.length > 0 && (
+        <ul data-testid="ty-on-the-way" style={{ listStyle: "none", margin: 0, padding: 0, fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>
+          {onWay.map(w => <li key={w.giftId} data-testid="ty-on-the-way-row">
+            {donorId ? "" : <b style={{ color: T.ink }}>{w.donorName}</b>}{donorId ? "" : " · "}{fmtFull(w.amount)}{w.giftDate ? ` on ${displayDateShort(w.giftDate)}` : ""} · {w.sentence}</li>)}
+        </ul>
+      )}
+      {!rows.length && !onWay.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}
       {rows.length > 0 && (
         <div style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12 }}>
           {rows.map(row)}

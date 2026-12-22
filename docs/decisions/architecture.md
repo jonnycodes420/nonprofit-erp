@@ -4,6 +4,14 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 
 ## Rules
 
+- **FIX-80 (2026-12-22): a person's work goes first on the queue, and bulk work keeps moving.** A job's priority says
+  whose it is (`jobQueue.PRIORITY`): an erasure's Insights rebuild NOW (0), Insights 1, an undo 2, what follows a person's
+  own action PERSON (3), periodic jobs 5, and what follows an import, a sync, an undo or a backfill BULK (7). The relay
+  decides bulk from the event (`outbox.bulkOf`: an importId, a history read, a bulk door, or more than 50 people); a new
+  bulk door goes in `BULK_DOORS`. Per org, bulk takes at most cap - 1 places, and while bulk waits a person's work takes
+  at most cap - 1 too, so neither starves the other. The claim counts running rows once per org and skips an org at its
+  cap before choosing; never put a per-row count back inside the pick (1.4 s a claim with 5,000 waiting). An undone
+  import closes its waiting jobs (`outbox.closeImport`).
 - **PRODUCTS-1 (2026-12-16): Steward is six products on one shared core, and stays one app, one deploy and one database.**
   Core holds people, gifts and the ledger, funds, sign-in, orgs, audit, the figures, Data Health, the timeline and signals.
   Money, Outreach, Programs, Imports and Atlas sit around it. Every module and table has one product

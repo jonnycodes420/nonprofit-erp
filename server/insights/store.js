@@ -107,21 +107,23 @@ JQ.handle("handler:insights", (p) => build(p.orgId, p.asOf || null));
 // build waits BUILD_DEBOUNCE_MS (asks in that time are the same build), and at
 // least twice the org's last build time, so one busy org's builds never take
 // more than a third of the worker.
-async function schedule(orgId, { asOf = null, laterMs = null } = {}) {
+// FIX-80: never behind bulk work (PRIORITY.INSIGHTS, ahead of a person's own jobs and any import's).
+// `now`: built at once, ahead of everything else for the org (PRIORITY.NOW), a waiting build brought forward to
+// it. An erasure (Core, server/donors/personData.js) asks for the same job by its key, at NOW, through the queue.
+async function schedule(orgId, { asOf = null, laterMs = null, now = false } = {}) {
   if (!orgId) return null;
   try {
-    let wait = laterMs;
+    let wait = now ? 0 : laterMs;
     if (wait == null) {
       await ensure();
       const [last] = await query(`SELECT MAX(ms)::int AS ms FROM stored_insights WHERE org_id = ?`, [orgId]);
       wait = Math.max(BUILD_DEBOUNCE_MS(), 2 * ((last && last.ms) || 0));
     }
     const key = asOf ? `insights:${orgId}:${asOf}` : `insights:${orgId}`;
-    const id = await JQ.enqueue({ name: "handler:insights", orgId, key, payload: { orgId, asOf }, runAfterMs: wait });
-    // A caller who will wait for the build (a button, a TEST_MODE read) brings
-    // a build already waiting out its debounce forward to now.
-    if (!id && wait === 0) await query(`UPDATE job_queue SET run_after = LEAST(run_after, NOW()) WHERE key = ? AND status = 'waiting'`, [key]);
-    return id;
+    const priority = now ? JQ.PRIORITY.NOW : JQ.PRIORITY.INSIGHTS;
+    // A caller who will wait for the build (a button, a TEST_MODE read) brings a build already waiting
+    // out its debounce forward to now, at its own priority.
+    return await JQ.enqueue({ name: "handler:insights", orgId, key, payload: { orgId, asOf }, runAfterMs: wait, priority, forward: wait === 0 });
   } catch (e) { console.error("[insights] enqueue:", e.message); return null; }
 }
 

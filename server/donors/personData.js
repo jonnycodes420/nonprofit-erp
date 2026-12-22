@@ -191,6 +191,12 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     return { erased: true, rowsTouched: n, record };
   });
   if (out) await ERASE.sweep(withTransaction, orgId, forgetInsights);
+  // FIX-80 item 4: the org's Insights were just deleted, so Home's five is gone until they are built
+  // again: the rebuild goes now, ahead of everything else for the org (never the deleted answer back).
+  // The job is Insights' own (server/insights/store.js handles "handler:insights", key insights:<org>).
+  const JQ = require("../jobs/jobQueue");
+  if (out) await JQ.enqueue({ name: "handler:insights", orgId, key: `insights:${orgId}`, payload: { orgId, asOf: null }, priority: JQ.PRIORITY.NOW, forward: true })
+    .catch(e => console.error("[erase] insights rebuild:", e.message));
   return out;
 }
 

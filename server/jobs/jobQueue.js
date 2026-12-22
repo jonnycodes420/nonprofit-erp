@@ -47,6 +47,11 @@ const { query, run, uuid, isPoolFull } = require("../../db");
 const HOLD = require("../perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
 
 const MAX_ATTEMPTS = 5;
+// FIX-80 · WHO GOES FIRST. Lower runs first. A person's work (a gift typed, a click) is PERSON; what
+// follows an import, a sync, an undo or a backfill is BULK (server/shared/outbox.js bulkOf). The
+// Insights rebuild is never behind either, and the one an erasure owes goes ahead of everything for
+// its org (Home's five is gone until it lands). Periodic jobs keep DEFAULT.
+const PRIORITY = Object.freeze({ NOW: 0, INSIGHTS: 1, UNDO: 2, PERSON: 3, DEFAULT: 5, BULK: 7 });
 const ORG_CAP = () => Math.max(1, Number(process.env.JOB_ORG_CAP) || 2);
 const CONCURRENCY = () => Math.max(1, Number(process.env.WORKER_CONCURRENCY) || 4);
 const POLL_MS = () => Math.max(50, Number(process.env.JOB_POLL_MS) || 1000);
@@ -154,7 +159,9 @@ function handle(name, fn, { timeoutMs = null, long = false } = {}) {
 // Enqueue one run. At most one WAITING row per key: a second enqueue while one
 // waits is the same run, so it is dropped. One already RUNNING does not stop a
 // new waiting row, which is how "more work arrived while it ran" is not lost.
-async function enqueue({ name, orgId = null, key = null, payload = null, runAfterMs = 0, round = null, priority = 5 }) {
+// FIX-80 `forward`: when a run is already waiting for the key, it is brought forward to this one's time and
+// priority (never pushed back), for a caller who needs it now (an erasure's Insights rebuild, a button).
+async function enqueue({ name, orgId = null, key = null, payload = null, runAfterMs = 0, round = null, priority = 5, forward = false }) {
   const id = "job_" + uuid().replace(/-/g, "").slice(0, 20);
   const k = key || (orgId ? `${name}:${orgId}` : name);
   const rows = await query(
@@ -164,7 +171,20 @@ async function enqueue({ name, orgId = null, key = null, payload = null, runAfte
     [id, name, orgId, k, payload == null ? null : JSON.stringify(payload), priority, Math.max(0, runAfterMs | 0), round,
      "system:job-queue", "Steward (background work)"]);
   if (rows.length && runsJobs()) { if (runAfterMs > 0) pokeAt(runAfterMs); else pokeOne(); }
+  if (!rows.length && forward) {
+    await query(`UPDATE job_queue SET run_after = LEAST(run_after, NOW() + (?::int * INTERVAL '1 millisecond')), priority = LEAST(priority, ?)
+                  WHERE key = ? AND status = 'waiting'`, [Math.max(0, runAfterMs | 0), priority, k]);
+    if (runsJobs()) pokeOne();
+  }
   return rows.length ? rows[0].id : null;
+}
+
+// FIX-80: how long the oldest run of `name` below priority `below` has been waiting or running, in ms (0: none).
+// The public /status page reads it for thank-you drafts held up behind other work. Reads only.
+async function oldestWaitingMs(name, { below = PRIORITY.BULK } = {}) {
+  const [r] = await query(`SELECT (EXTRACT(EPOCH FROM NOW() - MIN(created_at)) * 1000)::bigint AS ms FROM job_queue
+                            WHERE name = ? AND status IN ('waiting','running') AND priority < ?`, [name, below]);
+  return r && r.ms != null ? Number(r.ms) : 0;
 }
 
 // Claim the next runnable row: one this process has a handler for (a process
@@ -196,32 +216,57 @@ async function claimNow({ shortOnly = false } = {}) {
   // SCALE-4: a short job's place under the per-org cap is not taken by the
   // org's long jobs, so what follows a gift never waits behind them.
   const longs = [...new Set([...longNames, ...seenLong])];
-  // The cheap filters and the order first, over at most CLAIM_TRIES rows; the
-  // per-org cap is then counted ONCE for just those orgs, and the chosen row is
-  // locked last. (Counting inside the first WHERE ran the count for every due
-  // row before the sort: flows2 found the web starved behind it.)
+  // FIX-80 · ONE PASS OVER THE RUNNING ROWS, NOT ONE PER WAITING ROW. The pick used to walk every
+  // waiting row and, for each, count the org's running jobs again: 1,000,000 counts and 1.4 s a claim
+  // with 5,000 rows waiting and their org at its cap (staging's Postgres at a full core all night while
+  // the worker sat idle, the claim itself the slow query). Now the running rows are counted ONCE per
+  // org (`run`), an org with no place left is skipped before the order (so a whole import of one org
+  // never hides another org's work past CLAIM_TRIES), and the lock is taken from the candidates.
+  //
+  // FIX-80 · ONE PLACE IS ALWAYS OPEN TO A PERSON'S WORK. A job at BULK priority or lower (what follows
+  // an import, a sync, an undo or a backfill: outbox.js bulkOf) takes at most cap - 1 of its org's
+  // places, so a backlog never fills them all. And while the org has bulk work waiting, a person's work
+  // takes at most cap - 1 too, so bulk keeps one place and is never starved by steady typing. With a
+  // cap of 1 the one place is shared in priority order.
+  const K = ORG_CAP(), B = PRIORITY.BULK, split = K >= 2;
   const rows = await query(
-    `WITH c AS (
+    `WITH run AS (
+       SELECT r.org_id, COUNT(*)::int AS n_all,
+              COUNT(*) FILTER (WHERE NOT (r.name = ANY(?::text[])))::int AS n_short,
+              COUNT(*) FILTER (WHERE r.priority >= ?)::int AS n_bulk,
+              COUNT(*) FILTER (WHERE r.priority < ? AND NOT (r.name = ANY(?::text[])))::int AS n_person
+         FROM job_queue r WHERE r.status = 'running' AND r.org_id IS NOT NULL GROUP BY r.org_id),
+     c AS (
        SELECT j.id, j.org_id, j.name, j.priority, j.run_after, j.created_at FROM job_queue j
         WHERE j.status = 'waiting' AND j.run_after <= NOW() AND j.name = ANY(?::text[])
           AND NOT EXISTS (SELECT 1 FROM job_queue r WHERE r.key = j.key AND r.status = 'running')
+          AND NOT EXISTS (SELECT 1 FROM run WHERE run.org_id = j.org_id
+                            AND (run.n_short >= ? OR (?::boolean AND j.priority >= ? AND run.n_bulk >= ? - 1)))
         ORDER BY j.priority, j.run_after, j.created_at
         LIMIT ?),
-     busy AS (
-       SELECT r.org_id, r.name FROM job_queue r
-        WHERE r.status = 'running' AND r.org_id IN (SELECT org_id FROM c WHERE org_id IS NOT NULL)),
+     bw AS (
+       SELECT o.org_id, EXISTS (SELECT 1 FROM job_queue w WHERE w.status = 'waiting' AND w.org_id = o.org_id
+                                   AND w.priority >= ? AND w.run_after <= NOW()) AS bulk_waiting
+         FROM (SELECT DISTINCT org_id FROM c WHERE org_id IS NOT NULL) o),
+     ok AS (
+       SELECT c.* FROM c LEFT JOIN run ON run.org_id = c.org_id LEFT JOIN bw ON bw.org_id = c.org_id
+        WHERE c.org_id IS NULL OR run.org_id IS NULL
+           OR ((CASE WHEN c.name = ANY(?::text[]) THEN run.n_all ELSE run.n_short END) < ?
+               AND NOT (?::boolean AND c.priority >= ? AND run.n_bulk >= ? - 1)
+               AND NOT (?::boolean AND c.priority < ? AND bw.bulk_waiting AND run.n_person >= ? - 1))),
      pick AS (
-       SELECT j.id FROM job_queue j
-        WHERE j.status = 'waiting' AND j.id IN (
-          SELECT c.id FROM c
-           WHERE c.org_id IS NULL OR (SELECT COUNT(*) FROM busy b WHERE b.org_id = c.org_id
-                                        AND (c.name = ANY(?::text[]) OR NOT (b.name = ANY(?::text[])))) < ?)
-        ORDER BY j.priority, j.run_after, j.created_at
-        LIMIT 1 FOR UPDATE SKIP LOCKED)
+       SELECT j.id FROM ok JOIN job_queue j ON j.id = ok.id
+        WHERE j.status = 'waiting'
+        ORDER BY ok.priority, ok.run_after, ok.created_at
+        LIMIT 1 FOR UPDATE OF j SKIP LOCKED)
      UPDATE job_queue u SET status = 'running', attempts = u.attempts + 1, locked_by = ?, started_at = NOW(),
             heartbeat_at = NOW(), finished_at = NULL
        FROM pick WHERE u.id = pick.id AND u.status = 'waiting' RETURNING u.*`,
-    [names, CLAIM_TRIES, longs, longs, ORG_CAP(), `${WORKER_ID}#${++claimSeq}`]);
+    [longs, B, B, longs,
+     names, K, split, B, K, CLAIM_TRIES,
+     B,
+     longs, K, split, B, K, split, B, K,
+     `${WORKER_ID}#${++claimSeq}`]);
   return rows[0] || null;
 }
 
@@ -623,5 +668,5 @@ async function keyBusy(key) {
 
 const idle = () => ({ emptyPolls: idleStats.emptyPolls, timedPolls: idleStats.timedPolls, idleMs, listening: !!(wake && wake.state.listening), pollMaxMs: POLL_MAX_MS() });
 const lanes = () => ({ concurrency: CONCURRENCY(), shortLanes: SHORT_LANES(), longRunning, long: [...new Set([...longNames, ...seenLong])].sort() });
-module.exports = { idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
+module.exports = { PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
   scheduleDue, claim, poke, reapStale, failUnhandled, giveBack, queueLevel, MAX_ATTEMPTS, WORKER_ID, STALE_MS, TIMEOUT_MS };

@@ -723,7 +723,13 @@ app.get("/status/summary", wrap(async (req, res) => {
   // from the stored checks at every read, never kept).
   const lastCheckedAt = services.reduce((m, s) => (s.checkedAt && (!m || new Date(s.checkedAt) > new Date(m)) ? s.checkedAt : m), null);
   const heartbeat = SH.heartbeatOf(lastCheckedAt, Date.now());   // HONEST-8 item 1: no check stored in two hours is said first
-  res.json({ services, incidents, open, heading: SH.statusHeading(services, open, lastDay, { heartbeat }), lastDay, lastCheckedAt, heartbeat,
+  // FIX-80 item 5: thank-you drafts slow (the oldest person-made draft job past ten minutes) is said in the heading, read
+  // live from the queue, so it clears itself once that job has run. Names no org.
+  const drafts = await require("../outreach/draftsOnTheWay").slow().catch(() => ({ slow: false }));
+  const heading = SH.statusHeading(services, open, lastDay, { heartbeat });
+  // With the checks themselves stale (HONEST-8) that stays the heading, and the drafts' sentence leads its note.
+  const headingNow = !drafts.slow ? heading : { ...heading, h: heading.stale ? heading.h : drafts.h, note: [drafts.note, heading.note].filter(Boolean).join(" "), allClear: false };
+  res.json({ services, incidents, open, heading: headingNow, drafts, lastDay, lastCheckedAt, heartbeat,
     checksBegan: SH.firstOfAll(services),
     // FIX-67 item 4: the page's lede says the checks' measured spacing (the app's own stored checks), never "every minute".
     checksCadence: CAD.cadenceWords(cadence.app),
