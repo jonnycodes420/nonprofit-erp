@@ -64,8 +64,8 @@ async function build() {
   if (!tok) throw new Error("sign-in failed: " + JSON.stringify(lg.body));
 
   // §1 the fund a donor picks, by its staff-side name (no public name set)
-  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'Studio Scholarships',TRUE)`, [FUND, ORG]);
-  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'Community Residencies and Teaching Artists',TRUE)`, [FUND_LONG, ORG]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ($1,$2,'Studio Scholarships','Studio Scholarships',TRUE)`, [FUND, ORG]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ($1,$2,'Community Residencies and Teaching Artists','Community Residencies and Teaching Artists',TRUE)`, [FUND_LONG, ORG]);
 
   const person = (k, name, types = ["donor"], email) => q(
     `INSERT INTO donors (id,org_id,name,email,kind,person_types,created_by,created_by_name)

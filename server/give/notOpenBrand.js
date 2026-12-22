@@ -29,7 +29,7 @@ async function donorPagePhoto(org) {
   if (header) return { url: String(header), alt: "" };
   if (!org || !org.id) return null;
   const p = await require("../org/brandUses").stockPhotoFor(org.id, require("../shared/publicUrl").publicApiUrl()).catch(() => null);
-  return p ? { url: p.url, alt: p.alt || "" } : null;
+  return p ? { url: p.url + "?w=800", alt: p.alt || "" } : null;   // perf-giving: the 800 px cut (stockAt), never the original on a phone
 }
 
 async function notOpenBrandFull(query, org, giveThemePayload) {
