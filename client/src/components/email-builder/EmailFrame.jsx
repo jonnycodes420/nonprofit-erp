@@ -17,6 +17,7 @@
 // editor's undo and redo, not the browser's.
 import { useEffect, useRef } from "react";
 import { T } from "../shared";
+import { CHIP_STYLE } from "../../../../shared/emailBlocks.js";
 import { attachDnD } from "./frameDnD";   // BUILDER-2B: drag, drop and the "+"
 import { FRAME_SANDBOX, framedHtml } from "./frameDoc";   // POLISH-15: the frame answers in Safari too
 
@@ -339,7 +340,7 @@ export function insertChip(caret, token, label) {
   if (!el.contains(range.startContainer)) return false;
   const chip = doc.createElement("span");
   chip.className = "st-chip"; chip.setAttribute("data-st-token", token); chip.setAttribute("contenteditable", "false");
-  chip.setAttribute("style", `background:${T.wash};color:${T.greenText};border-radius:4px;padding:0 3px;`);
+  chip.setAttribute("style", CHIP_STYLE);
   chip.textContent = label;
   const after = doc.createTextNode(" ");
   try {

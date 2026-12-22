@@ -482,7 +482,7 @@ async function emailEditorEverywhere(browser) {
   const gpId = gp.body && (gp.body.id || (gp.body.page && gp.body.page.id));
   await page.goto(`${APP}/portal-editor?page=${encodeURIComponent(gpId || "")}`, { waitUntil: "domcontentloaded", timeout: 45000 });
   await page.locator('[data-testid="real-preview"] [data-testid="giving-page"]').first().waitFor({ timeout: 20000 }).catch(() => {});
-  shellOk("a giving page", await shellOf(null));
+  shellOk("a giving page", await shellOf(null)); await looks.readBothWays(page, ok, "§look the page editor");
   const ev = await api("POST", "/events", a.token, { name: "Coat drive night", date: "2027-01-15", eventType: "community" });
   const evId = ev.body && (ev.body.id || (ev.body.event && ev.body.event.id));
   await page.goto(`${APP}/app/events?event=${encodeURIComponent(evId || "")}`, { waitUntil: "domcontentloaded", timeout: 45000 });
