@@ -153,10 +153,12 @@ const moveRows = (org, id) => q(`SELECT action, before_fields, after_fields FROM
         && await stateOf(P) === "active",
       { undo: u.body && u.body.sentence, state: await stateOf(I), rows });
     const mv = await moveRows(ORG, I);
-    const undid = await q(`SELECT 1 FROM fin_audit_log WHERE org_id=$1 AND entity_type='import' AND entity_id=$2`, [ORG, j.importId]);
+    // FIX-77 item 6: the commit has its own one entry ("imported"), so the undo's is counted apart from it.
+    const onImport = await q(`SELECT action FROM fin_audit_log WHERE org_id=$1 AND entity_type='import' AND entity_id=$2`, [ORG, j.importId]);
+    const undid = onImport.filter(r => r.action !== "imported"), committed = onImport.filter(r => r.action === "imported");
     ok("§4 the undo writes one audit row for the person it moved (id, active → trash) and one for the undo; none for the person it only matched",
-      mv.length === 1 && mv[0].before_fields.state === "active" && mv[0].after_fields.state === "trash" && undid.length === 1 && (await moveRows(ORG, P)).length === 0,
-      { mv, undid: undid.length });
+      mv.length === 1 && mv[0].before_fields.state === "active" && mv[0].after_fields.state === "trash" && undid.length === 1 && committed.length === 1 && (await moveRows(ORG, P)).length === 0,
+      { mv, undid: undid.map(r => r.action), committed: committed.length });
 
     // ── §5 Empty trash: one row per person, by id
     const H = await person(ORG, "d_i3n_h", "Hollis Drey", "hdrey@example.test");

@@ -28,6 +28,11 @@ const {
 } = ctx;
 let app = routers.r1;
 
+// FIX-77 item 2: the people with a planned gift on file, their expectancies and stages, for Atlas's planned-giving briefing.
+app.get("/planned-giving/people", requireAuth, wrap(async (req, res) => {
+  res.json(await require("./plannedOnFile").plannedBriefing(query, req.user.orgId));
+}));
+
 app.get("/donors/:id/planned-gifts", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
   // MONEY-5 item 3: the date is the civil day it was indicated, never a moment at UTC midnight.

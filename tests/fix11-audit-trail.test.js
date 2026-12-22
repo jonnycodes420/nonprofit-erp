@@ -344,6 +344,43 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
     !!impRow.summary && /3 donors/.test(impRow.summary) && Number(impRow.record_count) === 3,
     { summary: impRow.summary, count: impRow.record_count });
 
+  // ── §4b · FIX-77 item 6: EACH IMPORT HAS ONE PLAIN ENTRY: who, which file, how many people and gifts ──
+  // Staging (68f0a5df): a spreadsheet import left "created · commit" with no file or counts, and the classic importer's
+  // record step "created import" with no summary. Planted: drop importCommitted from runJob → the sheet half goes red.
+  {
+    const runId = "imp_f77rec" + testNow().toString(36);
+    const rec = await mfetch("POST", "/imports", token, { id: runId, sourceFilename: "spring-appeal.csv", shape: "gift_file_with_donors",
+      rowsIn: 3, giftsCreated: 3, donorsCreated: 2, donorsMerged: 1, dollarsIn: 1250.5, dollarsCreated: 1250.5 });
+    await new Promise(r => setTimeout(r, 700));
+    const mine = (await rowsFor(ORG_A)).filter(r => r.entity_id === runId);
+    ok("§4b the classic importer's run leaves ONE entry for the import",
+      rec.status < 300 && mine.length === 1, { status: rec.status, rows: mine.map(r => `${r.action}|${r.summary}`) });
+    ok("§4b …which names the file, who ran it, its people and its gifts",
+      mine.length === 1 && mine[0].action === "imported" && mine[0].entity_type === "import" && mine[0].user_id === `u_${ORG_A}_admin`
+      && mine[0].summary === "Imported spring-appeal.csv: 2 people added, 1 person matched to people already here, 3 gifts ($1,250.50).",
+      mine[0] && { action: mine[0].action, who: mine[0].user_id, summary: mine[0].summary });
+
+    const { sheetFromText } = await import("../shared/sheetRead.js");
+    const text = "Name,Email,Amount,Date\nMarisol Fenwright,marisol.f@f77audit.invalid,40,2026-11-02\nTobias Quell,tobias.q@f77audit.invalid,60,2026-11-03\n";
+    const start = await mfetch("POST", "/sheet-import/commit", token, { fileName: "fall-gifts.csv", sheets: [sheetFromText("Sheet1", text)], background: true });
+    const sheetId = start.body && start.body.importId;
+    let job = null;
+    for (let i = 0; sheetId && i < 200; i++) {
+      const j = await mfetch("GET", `/sheet-import/jobs/${encodeURIComponent(sheetId)}`, token);
+      if (j.status === 200 && j.body.status !== "running") { job = j.body; break; }
+      await new Promise(r => setTimeout(r, 150));
+    }
+    await new Promise(r => setTimeout(r, 500));
+    const sheetRows = (await rowsFor(ORG_A)).filter(r => r.entity_id === sheetId && r.action === "imported");
+    ok("§4b a spreadsheet import (its job finishes after the request answered) leaves ONE plain entry",
+      start.status === 202 && job && job.status === "done" && sheetRows.length === 1,
+      { start: start.status, job: job && job.status, rows: sheetRows.map(r => r.summary) });
+    ok("§4b …naming the file, who ran it, and its people and gifts",
+      sheetRows.length === 1 && sheetRows[0].user_id === `u_${ORG_A}_admin`
+      && sheetRows[0].summary === "Imported fall-gifts.csv: 2 people added, 2 gifts ($100).",
+      sheetRows[0] && { who: sheetRows[0].user_id, summary: sheetRows[0].summary });
+  }
+
   // ── §5 · APPEND-ONLY, FROM THE APPLICATION'S OWN CONNECTIONS ────────────
   const victim = (await rowsFor(ORG_A))[0];
   let updBlocked = false, delBlocked = false;

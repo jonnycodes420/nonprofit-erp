@@ -9,6 +9,8 @@ import { Figure } from "../Figure";
 import { downloadFile } from "../../lib/downloadFile";
 import { errorMessage } from "../../lib/domainError";
 import { useLiveRead } from "../../lib/liveRead";
+import { RecordLink } from "../RecordLink";
+import { tabHref } from "../../lib/appUrls";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px", marginBottom: 14 };
 const quiet = { background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 9, padding: "6px 11px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
@@ -68,6 +70,26 @@ export function ErasedRecords({ isAdmin }) {
       </div>}
       {!isAdmin && rows.length > 0 && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6 }}>An admin can download a certificate.</div>}
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8 }}>{msg}</div>}
+    </div>
+  );
+}
+
+// FIX-77 item 6: Your Data said nothing about erasure. The same line and count as Privacy, and the way to the records.
+export function DataErased({ onNavigate }) {
+  const d = useErasures();
+  if (!d || d.failed || !d.line) return null;
+  const n = Number(d.line.people) || 0, rec = Number(d.line.records != null ? d.line.records : (d.rows || []).length) || 0;
+  const to = tabHref("settings", { section: "privacy" });
+  return (
+    <div data-testid="data-erased" style={{ ...card, padding: "18px 28px" }}>
+      <div style={{ fontSize: 15, fontWeight: 700, color: T.ink, marginBottom: 4 }}>Erased at a person's request</div>
+      <ErasedLine line={d.line} />
+      <div style={{ fontSize: 13, color: T.ink3, marginTop: 6, lineHeight: 1.55 }}>
+        {n ? "Erased people are not in the trash and can't be restored. " : ""}
+        <RecordLink to={to} data-testid="data-erasure-records" onOpen={onNavigate ? () => onNavigate("settings", { section: "privacy" }) : undefined}
+          style={{ color: T.greenText, fontWeight: 700, textDecoration: "underline" }}>{rec ? `Erasure records (${rec.toLocaleString("en-US")})` : "Erasure records"}</RecordLink>
+        {" "}are in Settings, Privacy.
+      </div>
     </div>
   );
 }

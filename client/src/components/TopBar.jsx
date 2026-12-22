@@ -107,7 +107,7 @@ const SEARCH_KINDS = [
   // SEARCH-2: the records that hang off a person open on that person's
   // profile, on their own row (the profile reads the #anchor).
   { kind:"gift", key:"gifts", group:"Gifts", row:g=>({ title:fmtCents(g.amount)+" from "+g.title,
-      sub:[shortDay(g.date), g.checkNumber?"check "+g.checkNumber:g.method].filter(Boolean).join(" · "),
+      sub:[shortDay(g.date), g.receiptNumber?"receipt "+g.receiptNumber:null, g.checkNumber?"check "+g.checkNumber:g.method].filter(Boolean).join(" · "),
       tab:"donors", opts:{selectDonorId:g.donorId, anchor:"gift-"+g.id} }) },
   { kind:"plan", key:"plans", group:"Monthly plans", row:r=>({ title:fmtCents(r.amount)+(r.interval==="year"?" a year":" a month")+" from "+r.title,
       sub:{active:"Active",past_due:"Payment failed",recovering:"Recovering",recovered:"Card fixed",paused:"Paused",canceled:"Canceled"}[r.status]||r.status||"",
@@ -536,6 +536,7 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
       {meOpen && <div role="menu" style={{position:"absolute",top:"calc(100% + 8px)",right:0,background:T.inkFill,border:"1px solid "+T.green650,borderRadius:12,boxShadow:"0 12px 40px rgba(0,0,0,0.45)",padding:"6px 0",width:230,zIndex:130}}>
         {[["Account settings","Your name, password and sign-in",()=>onNavigate("settings",{section:"account"})],
           ["Your email","Your weekly and daily email: what's in them and when",()=>onNavigate("settings",{section:"myemail"})],
+          ["Notifications","Big gifts, refunds, declined cards, imports",()=>onNavigate("settings",{section:"notifications"})],
           ...(manyOrgs?[["Switch organization",`You're in ${auth?.org?.name||"this organization"}`,()=>setSwitchOpen(true)]]:[]),
           ...(viewer?[]:[["Connect your inbox","Gmail or Outlook, so conversations log themselves",()=>onNavigate("settings",{section:"connections",focus:"inbox"})]]),
           ["Two-factor and sessions","A code at sign-in, and every browser you're signed in on",()=>onNavigate("settings",{section:"security"})],

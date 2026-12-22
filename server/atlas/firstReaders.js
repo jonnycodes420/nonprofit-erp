@@ -7,8 +7,10 @@
 //                 queue, who to thank first. ATLAS-28: read here and by the Ask box (homeAsk.js), so neither refuses the other's.
 //   which_one     "what about the other one?" is a question back (otherOne.js) item 4
 //   budget_ask    a budget question, with or without a budget (budgetAsk.js)  item 5
+//   briefing      FIX-77 item 2: "Brief me on planned giving", a briefing on an area (briefing.js TOPICS), before a person.
 //   about         "Brief me on …", "a briefing on …", "prep me for …": the person brief, every part of it (briefAsk.js,
 //                 answers.personAnswer), item 5. "Tell me about …" stays with the agent, which reads the same brief facts.
+//   list follow   FIX-77 item 3: a place on the list just given, its head, or its people in one city (listFollow.js).
 //   drafts        FIX-76 item 6: "how many thank-you drafts are waiting" is the drafts count Acknowledgments shows, said as
 //                 drafts (screenCount.js, which "drafts"). Staging's agent answered it with the 269 gifts in the queue.
 // Each answers one step, run by rowsSteps.js (the brief by its own "about" step).
@@ -17,11 +19,18 @@ const BRIEF_WORDS = /^\s*(?:(?:hey|ok|okay|so)\s+)?(?:atlas[,]?\s+)?(?:(?:please
 
 function read(text, { prior = null, all = [], orgName = null } = {}) {
   const t = String(text || "");
+  // FIX-77 item 3: "name the sixth", "the first three", "just the ones in Lexington" work on the list Atlas just gave.
+  const lf = require("./listFollow").read(t, prior);
+  if (lf) return lf;
   const one = require("./otherOne").read(t, prior) || require("./groundTruth").read(t, { orgName }) || require("./budgetAsk").read(t);
   if (one) return one;
   const sc = require("./screenCount").read(t);
   if (sc && sc.family === "unthanked" && sc.which === "drafts") return sc;
   if (BRIEF_WORDS.test(t)) {
+    // FIX-77 item 2: a briefing on planned giving is read in code before the model, which has no tool for it and asked what
+    // it meant. Other topics (retention, lapsed) go the usual way, so a spent budget still says its sentence first.
+    const topic = require("./briefing").read(t);
+    if (topic && topic.topic && (topic.facets || []).includes("planned")) return topic;
     const b = require("./briefAsk").read(t, all);
     if (b && b.length === 1 && b[0].exactId) return b[0];
     if (b && b.length === 1) { const p = (all || []).find(x => x && x.name === b[0].who); if (p) return { ...b[0], exactId: p.id }; }
@@ -29,8 +38,9 @@ function read(text, { prior = null, all = [], orgName = null } = {}) {
   return null;
 }
 
-const KINDS = ["typed_sums", "erased_ask", "which_one", "budget_ask"];
-const RUN = { typed_sums: () => require("./typedSums").run, erased_ask: () => require("./erasedAsk").run, which_one: () => require("./otherOne").run, budget_ask: () => require("./budgetAsk").run };
+const KINDS = ["typed_sums", "erased_ask", "which_one", "budget_ask", "list_pick", "list_where"];
+const RUN = { typed_sums: () => require("./typedSums").run, erased_ask: () => require("./erasedAsk").run, which_one: () => require("./otherOne").run, budget_ask: () => require("./budgetAsk").run,
+  list_pick: () => require("./listFollow").run, list_where: () => require("./listFollow").run };   // FIX-77 item 3
 async function run(st, deps) {
   return RUN[st.kind](st)(st, deps);
 }

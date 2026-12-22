@@ -20,6 +20,7 @@ import SupportAccessCard from "./SupportAccessCard";   // FIX-57
 import { PrivacyPanel } from "./PrivacyPanel";
 import { MenuSection } from "./settings/OrgMenuEditor";   // NAV-1 (menu)
 import { MyEmailPanel } from "./MyEmail";   // STAFF-MAIL-1
+import { BellNotices } from "./settings/BellNotices";   // FIX-77 item 4
 import { MailTypesSettings, GoingOut } from "./MailTypes";   // SEND-GATE-2
 import JourneyBuilder from "./JourneyBuilder";
 import { displayDate } from "../../../shared/displayDate";
@@ -515,7 +516,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   }
 
   return(
-    <div style={{display:"flex",flexDirection:"column",gap:20}} data-viewer-ok={["account","profile","appearance","myemail","security"].includes(section)?"1":undefined}>
+    <div style={{display:"flex",flexDirection:"column",gap:20}} data-viewer-ok={["account","profile","appearance","myemail","notifications","security"].includes(section)?"1":undefined}>
       <PageTitle main="Workspace" accent="settings."/>
       {/* Value-first landing (BUILD-31 Part 2.1): the first thing an org sees is
           what Steward has done for them, not a near-empty Organization card.
@@ -881,6 +882,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       {section==="privacy"&&<PrivacyPanel isAdmin={isAdmin} isReadOnly={isReadOnly} onNavigate={onNavigate} aiStatus={aiStatus}/>}
       {(section==="menu"||section==="majorgifts")&&isAdmin&&<MenuSection section={section} isReadOnly={isReadOnly}/>}
       {section==="myemail"&&<MyEmailPanel isAdmin={isAdmin}/>}
+      {section==="notifications"&&<BellNotices/>}
       {section==="automatic"&&<MailTypesSettings onNavigate={onNavigate}/>}
       {section==="going-out"&&<GoingOut onNavigate={onNavigate} isReadOnly={isReadOnly}/>}
       {section==="atlas"&&<AtlasSettings isAdmin={isAdmin} isReadOnly={isReadOnly} onNavigate={onNavigate}/>}

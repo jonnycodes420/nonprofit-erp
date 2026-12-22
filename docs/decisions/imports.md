@@ -13,6 +13,13 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   difference (the line's, each named part's and Not explained's) is Steward's number less the file's: +$1.00 means Steward holds
   a dollar more. One sentence over the totals says so (`words.js` `DIFF_SENTENCE`). The fleet read −$1 for a gift raised $1 in
   Steward, because it was the other way round. Never flip a sign on the screen only: flip it in `migrationSheet.js`.
+- **A sheet signs off on what was imported (FIX-77).** With a report setting the totals, the Totals open with "What you imported":
+  the files' own total beside Steward's, footed by the same parts, so the sheet foots to what came in whatever a report says.
+  Each line carries `sign` (`words.js` `signOf`): it can be signed and why, or it can't, why, and what fixes it. A line whose
+  parts can't foot (FIX-71) is never signed as if it did: Sign off names it as not signed, on the screen, in the stored sheet
+  (`notSigned`) and on the PDF. Sign off waits only for an import still running or a What you imported that doesn't foot.
+  Edits made in Steward after the import ("changed") are shown apart (`sinceImport`), never as a fault in the import. A sheet
+  is signed, and frozen, while every gift, file, report and count reads as signed (`state_key`); any change says so.
 - **An import's check page is one money table (FIX-65).** `server/imports/checkTable.js`: Your file · In Steward · ✓, a row for
   the gifts Steward holds as the file says them (a refund on the row of the gift it took back), one for gifts that were already
   here, and one per named difference (`groupOf`'s groups). Each figure is source `import-check`, the sum of exactly the rows it

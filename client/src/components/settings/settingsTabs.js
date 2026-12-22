@@ -79,6 +79,8 @@ export const SETTINGS_TABS=[
   // STAFF-MAIL-1 — the morning email (what is in it, when) and every other
   // staff email, each off until the person turns it on.
   {id:"myemail",label:"Your email"},
+  // FIX-77 item 4 — what rings each person's bell (gifts, refunds, declined cards, imports). In the app only.
+  {id:"notifications",label:"Notifications"},
   // SEC-1 — two-factor, the team rule, sessions and the password, in one place.
   {id:"security",label:"Security"},
 ];

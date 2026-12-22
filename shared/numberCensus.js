@@ -260,6 +260,7 @@ export const FIGURE_MODULES = {
   "server/numbers/screenTotals.js": "the totals a screen reads, each asked of the modules above",
   "shared/numbers/ago.js": "the words for how many days ago: today, yesterday, N days ago",
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
+  "shared/numbers/bellMoney.js": "the gifts of the org's big-gift size and the refunds that ring the bell lately (FIX-77)",
   "shared/numbers/unpostedGifts.js": "counted gifts the ledger does not carry yet, by month (Monthly Breakdown and revenue)",
   "shared/numbers/campaignOpens.js": "how many of a campaign's emails were opened, per campaign",
   "shared/numbers/countsInTotals.js": "whether a gift counts in a total: confirmed, received, not undone, its person not erased; the Waiting to confirm line",

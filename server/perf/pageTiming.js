@@ -20,7 +20,7 @@ const PAGES = new Set(["home", "donors", "profile", "fundraising", "giving-repor
   "tasks", "communications", "grants", "finance", "events", "groups", "calendar", "volunteers", "giving-page-editor"]);
 // Settings' sections (client/src/components/settings/settingsTabs.js), a fixed list.
 const SETTINGS_PARTS = new Set(["org", "team", "connections", "giving", "customization", "words", "journeys", "portal", "automatic",
-  "going-out", "receipts", "brandkit", "imports", "atlas", "audit", "privacy", "data", "profile", "account", "myemail", "security"]);
+  "going-out", "receipts", "brandkit", "imports", "atlas", "audit", "privacy", "data", "profile", "account", "myemail", "notifications", "security"]);
 // The seven the walk times, in its order.
 const MAIN = ["home", "donors", "profile", "fundraising", "giving-report", "journeys", "settings"];
 const KEEP_MS = 24 * 60 * 60 * 1000;

@@ -792,7 +792,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
       case "about": {
         // ATLAS-3: what Steward knows about them, not only their numbers.
         const pa = await (st.news ? require("../server/atlas/whatsNew").answer : AN.personAnswer)({ query, orgId, donorId: id, name: nm(id), today });   // SIGNALS-1: "what's new with ..."
-        const aid = await log({ kind: "answer", state: "done", line: pa ? pa.spoke : `I couldn't read ${nm(id)}'s record just now.`, ...person(id) });
+        const aid = await log({ kind: "answer", state: "done", line: pa ? `${st.lead ? st.lead + " " : ""}${pa.spoke}` : `I couldn't read ${nm(id)}'s record just now.`, ...person(id) });   // FIX-77 item 3: "The sixth on that list is …"
         if (pa) await saveAnswer(orgId, m.id, aid, { type: "person", ...pa });
         break;
       }
@@ -1461,7 +1461,8 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
   // FIX-71: a big import or undo that ended says so here (server/core/bigJobs.js), in its place by time (not to someone who sees only their own people: imports are closed to them)
   const jobs = require("../server/auth/portfolio").isScoped(req.user) ? [] : await require("../server/core/bigJobs").bellLines(query, orgId).catch(e => { console.error("[atlas/activity] jobs:", e.message); return []; });
-  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(jobs.length ? [...jobs, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
+  const told = [...jobs, ...await require("../server/core/bell").bellNotices(query, req.user, { jobs }).catch(e => { console.error("[atlas/activity] bell:", e.message); return []; })];   // FIX-77 item 4: money notices, each switched by this person
+  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(told.length ? [...told, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
   res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length, items,
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
 }));
