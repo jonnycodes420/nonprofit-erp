@@ -45,6 +45,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   Far larger than usual (above), then already on file (`giftOnFile.js`: a gift of theirs of the same amount within
   7 days, however it came in, and the question names where it came from: "A $20 gift from Stripe on Dec 18 already exists.
   Same gift?" (FIX-73), answered by `confirmOnFile: true`).
+  The exact copy is asked first and by every door, whatever the form sent (`askExactCopy`, answered by `secondGift: true`):
+  the same person, or a record of the same name, amount and day, **however each was paid** (FIX-81, the import's own rule):
+  "This looks like a gift you already have: $250 on Nov 18, by check. Is this a second one?", with "It's the same, don't
+  save" and "Save as a second gift". It asks; it never blocks.
   The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
   and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves
   through `lib/farOutside.js` `sendAsking`, and the question draws above every sheet (`ConfirmDialog` `CONFIRM_Z`).
@@ -215,6 +219,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)
 - **A refund cancels the gift's waiting thank-you as a delete does** (in full: voided; in part: noted), each a
   write_effects effect so Undo refund restores it (`server/donors/refundThanks.js`). (SAFE-4)
+- **A gift in the trash or erased waits for no books (FIX-81).** The QuickBooks and Xero waiting lists (`qboSync.js`
+  `pendingWhere`, `xeroSync.js` `pendingRowsSql`, and both `undatedWaiting`) read the person through `money.js` `LIVE`, so
+  their counts, dollars, figures and syncs leave out a person trashed or erased; a restore puts the gift back. What was
+  already sent stays as it was sent, and a refund of a gift already sent still goes. (`tests/books-waiting.test.js`)
 - **"On a deposit" is one fragment (FIX-59, NUMBERS-3).** A gift is on a deposit when a deposit run holds it or it
   has a `deposited_on`: `shared/numbers/deposited.js` `DEPOSITED` / `NOT_DEPOSITED`, read by Finance, month close,
   the bookkeeper's file, the deposits file and QuickBooks. Finance's "Imported gifts waiting for a deposit · They

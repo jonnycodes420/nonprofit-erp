@@ -33,7 +33,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 - **A person's next move is one rule (FIX-66 item 4): `shared/numbers/nextMove.js`.** It reads `mayAsk.js`: a gift waiting
   to confirm, then a gift owed thanks, is the move, and every ask is held until it is done (a proposal keeps its amount and
   says "Thank them first"). A suggested ask is never below the person's last twelve months of giving; a typed one below it
-  says so. Home, Major Gifts (proposals, board, Top 100), the profile (one Next line), This week's five and Atlas read it.
+  says so. An open next step is the next move only when nothing is held (`stepLeads`, FIX-81): over a gift not thanked the
+  thank-you leads and the step is said as what comes after. A gift partly refunded counts at what is left of it in every ask.
+  Home, Major Gifts (proposals, board, Top 100), the profile (one Next line), This week's five and Atlas read it.
 - **One thank-you draft per person per day (ONE-MOVE-1).** A second gift that day joins the open draft
   (`thank_you_drafts.also_gift_ids`), written again for the day's total; every door that marks a draft sent thanks all of
   its gifts (`server/outreach/draftGifts.js`), and Undo restores each. An unsent draft she has looked at is "read", never "opened".

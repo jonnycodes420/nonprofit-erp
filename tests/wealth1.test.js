@@ -173,8 +173,8 @@ const settle = async (fn, want) => { let rows = []; for (let i = 0; i < 20; i++)
 
   // ── §5 the suggestion ─────────────────────────────────────────────────────
   const sg = await call(admin, "GET", `/donors/${P("cato")}/wealth-score`);
-  ok("§5 beside an empty score: \"Steward suggests 4: gave $12,000 in last year\"", sg.status === 200 && sg.body.score === null && sg.body.suggestion
-    && sg.body.suggestion.score === 4 && sg.body.suggestion.sentence === `Steward suggests 4: gave $12,000 in ${year - 1}.`, sg.body);
+  ok("§5 beside an empty score: \"Steward suggests a score of 4 out of 5 …: gave $12,000 in last year\"", sg.status === 200 && sg.body.score === null && sg.body.suggestion
+    && sg.body.suggestion.score === 4 && sg.body.suggestion.sentence === `Steward suggests a score of 4 out of 5 (could give $10,000 to $25,000 a year): gave $12,000 in ${year - 1}.`, sg.body);
   await call(admin, "GET", `/donors/${P("cato")}/wealth-score`);
   ok("§5 reading it twice wrote nothing", (await stored("cato")) === null);
   const notCounted = await call(admin, "GET", `/donors?where=${enc({ join: "and", conditions: [{ field: "wealth_score", op: "eq", value: 4 }] })}`);

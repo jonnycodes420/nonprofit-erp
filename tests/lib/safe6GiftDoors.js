@@ -67,7 +67,7 @@ async function safe6GiftDoors({ ok, api, q, freshOrg, surfaces }) {
     amount: "25", date: dec5, type: "cash", payment_method: "Check", askIfOnFile: true, idempotencyKey: "s6-uer" });
   ok("§S6.2 + New person's \"Use that record\" with the $25 already on file asks \"Same gift?\" and writes nothing (main: written)",
     uer.status === 409 && uer.body.code === "already_on_file" && (/^A \$25 gift .*entered by hand, dated [A-Z][a-z]{2} \d{1,2}, already exists\. Same gift\?$/.test(uer.body.sentence || "")
-      || /^Same gift\? You recorded \$25 by check on [A-Z][a-z]{2} \d{1,2}\.$/.test(uer.body.sentence || ""))   // FIX-75 item 2: the exact copy's words
+      || /^This looks like a gift you already have: \$25( for [^.]+)? on [A-Z][a-z]{2} \d{1,2}(, [^.]+)?\. Is this a second one\?$/.test(uer.body.sentence || ""))   // FIX-81: the exact copy's words
     && (await giftsOf(fen)) === g0, { status: uer.status, body: uer.body });
 
   // 4. To confirm (POST /capture/:id/confirm).

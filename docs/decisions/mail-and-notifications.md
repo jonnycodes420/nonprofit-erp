@@ -28,7 +28,7 @@ comparison, the larger in dollars, only when its rows are enough: `NOTICE_MIN_CA
 day** (Home's `/home/cards` meetings, one line each from the person's record; the only part a person can leave out),
 **Five calls** (Home's `/home/five`, read in-process as her, so the order and the holds are Home's), **Worth doing
 today** (up to three: thank-you drafts ready, a match to ask about, volunteers never asked), the button, and a quiet
-line (last week, and the older items waiting: her Thread steps plus her due tasks by Tasks' own rule). Every link is a
+line (last week, and her tasks due or overdue: `/tasks/counts?scope=mine` read as her, so the number is the one Tasks shows, FIX-81). Every link is a
 GET that writes nothing. An empty morning (no five, no day, no wins) sends nothing. One ledger: `thread_nudge`,
 `day:<date>`. It never goes from an org whose Kind is set to Demo or Fixture (`neverSends`; staging's walk org is Kind
 Fixture), and "Send me a test" still goes, to her own address only. The older section ticks (steps, tasks, readouts,

@@ -131,7 +131,7 @@ async function run() {
     ok("§3 the morning email reached her at the sink", !!brief, captured.map(c => c.body && c.body.to));
     if (process.env.FIX34E_DUMP && html) require("fs").writeFileSync(process.env.FIX34E_DUMP, html);
     // THREAD-4: tasks are counted in the quiet line, not listed; the meeting is under Your day.
-    ok("§3 it counts today's task among the items waiting", /\d+ older items? (?:is|are) waiting/.test(html.replace(/<[^>]+>/g, " ")) && !/Ring the hall about chairs/.test(html), html.slice(-600));
+    ok("§3 it counts today's task among the items waiting", /\d+ tasks? (?:is|are) due or overdue in Tasks/.test(html.replace(/<[^>]+>/g, " ")) && !/Ring the hall about chairs/.test(html), html.slice(-600));
     ok("§3 it carries today's meeting", /data-section="day"/.test(html) && /Your day/.test(html) && /Coffee with Christine/.test(html));
     const link = (/href="[^"]*\/unsubscribe\?token=([^"&]+)"/.exec(html) || [])[1];
     ok("§3 it has an unsubscribe line", !!link);

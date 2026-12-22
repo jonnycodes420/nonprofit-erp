@@ -2176,6 +2176,7 @@
     "money": [
       "atlas14/browser.js",
       "bill1-first-charge.test.js",
+      "books-waiting.test.js",
       "build103-soft-credit.test.js",
       "campaign2-goal-bar.test.js",
       "check2-match.test.js",

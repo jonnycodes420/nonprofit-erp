@@ -56,4 +56,26 @@ async function stagesByIds(query, orgId, ids) {
   return new Map(rows.map(r => [r.id, P.label(r.stage)]));
 }
 
-module.exports = { inCityByIds, stagesByIds, textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };
+// FIX-81: id -> the cents of their largest gift, after its refunds, for a screening's capacity (server/wealth/prospect.js).
+async function largestGifts(query, orgId, ids) {
+  if (!ids.length) return new Map();
+  const { COUNTED } = require("../../shared/numbers/giftCount"), { NET_AMOUNT } = require("../../shared/numbers/refunds");
+  const rows = await query(`SELECT g.donor_id, MAX(ROUND(${NET_AMOUNT("g")} * 100))::float8 AS cents FROM gifts g
+     WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} GROUP BY g.donor_id`, [orgId, ids]);
+  return new Map(rows.map(r => [r.donor_id, r.cents]));
+}
+// FIX-81: the gift a thank-you to this person is about: their newest still waiting for one, or their newest. { date, cents } or null.
+async function giftToThank(query, orgId, donorId) {
+  const { COUNTED } = require("../../shared/numbers/giftCount"), { NET_AMOUNT } = require("../../shared/numbers/refunds");
+  const owed = (await require("../../shared/numbers/mayAsk").newestOwed(query, orgId, [donorId])).get(donorId) || "";
+  const [g] = await query(`SELECT LEFT(g.date, 10) AS date, ROUND(${NET_AMOUNT("g")} * 100)::float8 AS cents FROM gifts g
+     WHERE g.org_id = ? AND g.donor_id = ? AND g.date IS NOT NULL AND ${COUNTED("g")}
+     ORDER BY (g.id = ?) DESC, g.date DESC, g.created_at DESC, g.id DESC LIMIT 1`, [orgId, donorId, owed]);
+  return g && g.cents > 0 ? g : null;
+}
+// FIX-81: of these ids, the ones a letter can be written to by name (never the anonymous record).
+async function namedByIds(query, orgId, ids) {
+  return new Set((await query(`SELECT id FROM donors WHERE ${HERE} AND id = ANY(?::text[]) AND COALESCE(kind, 'person') <> 'anonymous'`, [orgId, ids])).map(r => r.id));
+}
+
+module.exports = { largestGifts, giftToThank, namedByIds, inCityByIds, stagesByIds, textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };

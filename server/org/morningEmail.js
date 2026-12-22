@@ -72,7 +72,7 @@ function mount(ctx) {
     res.json({
       // THREAD-4: the whole email as it lands, byte for byte (the Resend client adds the type faces to every send).
       today: t.today, subject: t.mail.subject, html: require("../shared/staffType").withFaces(t.mail.html), text: t.mail.text, items: MT.itemCount(t.p),
-      older: { total: t.p.older, ...t.p.olderParts },   // the quiet line's count: her Thread steps + her due tasks (Tasks' own rule)
+      older: { total: t.p.older },   // the quiet line's count: the number Tasks shows as due or overdue
       wouldSend: !t.why, why: t.why, whyWords: t.why ? WHY[t.why] : null,
       to: t.u.email, lastSent: await lastSent(query, t.org.id, t.u.id),
       testsLeft: Math.max(0, TESTS_A_DAY - used), testsADay: TESTS_A_DAY,

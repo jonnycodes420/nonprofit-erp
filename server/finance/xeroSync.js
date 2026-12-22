@@ -32,6 +32,7 @@ const crypto = require("crypto");
 const { query, run, uuid } = require("../../db");
 const { NON_CASH_TYPES } = require("./depositsFile");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { LIVE } = require("../../shared/numbers/money");   // FIX-81 item 6: a gift of a person in the trash or erased waits for nobody, one rule
 
 const VENDOR = "xero";
 const NO_FUND = "__none";
@@ -135,7 +136,7 @@ async function mappingGaps(orgId, map) {
 // failed one, or one stuck mid-send.
 function pendingRowsSql(orgId, since, { giftIds = null } = {}) {
   const args = [orgId, since];
-  let where = `g.org_id = ? AND d.deleted_at IS NULL AND g.amount > 0
+  let where = `g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
      AND COALESCE(g.is_sample, false) = false AND g.date >= ?
      AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})
      AND ${require("../../shared/numbers/money").MONEY("g")}   -- FIX-70: a gift nobody has confirmed is not sent to the books, as QuickBooks (qboSync.js)
@@ -169,7 +170,7 @@ async function undatedWaiting(orgId) {
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(ROUND(SUM(g.amount::numeric) * 100), 0)::bigint AS cents
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.amount > 0
+      WHERE g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
         AND COALESCE(g.is_sample, false) = false AND (g.date IS NULL OR g.date = '')
         AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})`, [orgId]);
   const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;

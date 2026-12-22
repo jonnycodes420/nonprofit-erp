@@ -1,9 +1,9 @@
 // tests/duplicate-gift.test.js: FIX-75's one new suite. Guards money (a gift written twice), donor mail (one person
 // thanked three times) and what a donor reads (whose name signs it, for which org).
 //
-//   §1 A HAND COPY IS CAUGHT. The same amount, day and method, on the same person or a record of theirs under the same
-//      name, is refused with "Same gift? You recorded $100 by check on Dec 17." and writes nothing; "It's a second gift"
-//      (secondGift) saves it. A different method or day is not a copy.
+//   §1 A HAND COPY IS CAUGHT. The same amount and day, however each was paid (FIX-81), on the same person or a record of theirs
+//      under the same name, is refused with "This looks like a gift you already have: $100 on Dec 17, by check. Is this a
+//      second one?" and writes nothing; "Save as a second gift" (secondGift) saves it. A different day is not a copy.
 //   §2 ONE PERSON ON THREE RECORDS GETS ONE THANK-YOU. Staging's F8 shape: $100 check + $40 on one record, the $100 check
 //      on two more, every pair answered "Not a duplicate" before the shared gift was in front of her. One draft is in the
 //      queue, thanking $140; it asks "This may be the same person as … Merge first?"; Data health lists the pairs again.
@@ -49,22 +49,24 @@ async function freshOrg() {
   const first = await gift(a, 100, { paymentMethod: "check" });
   ok("§1 the first $100 check is written", first.status === 201 || first.status === 200, [first.status, first.body]);
   const copy = await gift(a, 100, { paymentMethod: "check" });
-  const words = `Same gift? You recorded $100 by check on ${dayWords(day)}.`;
+  const words = `This looks like a gift you already have: $100 on ${dayWords(day)}, by check. Is this a second one?`;
   ok(`§1 the same $100 check again asks "${words}" and writes nothing`, copy.status === 409 && copy.body.code === "already_on_file" && copy.body.sentence === words
-    && copy.body.answers && copy.body.answers.yes === "It's a second gift" && copy.body.answers.no === "Don't add it" && (await giftsOf(a)).length === 1, [copy.status, copy.body, await giftsOf(a)]);
+    && copy.body.answers && copy.body.answers.yes === "Save as a second gift" && copy.body.answers.no === "It's the same, don't save" && (await giftsOf(a)).length === 1, [copy.status, copy.body, await giftsOf(a)]);
   const cash = await gift(a, 40);
   ok("§1 a $40 gift the same day is not a copy", cash.status === 201 || cash.status === 200, [cash.status, cash.body]);
   const b = await person("F8 Duplicate Person");
   const onB = await gift(b, 100, { paymentMethod: "check" });
-  ok("§1 the $100 check on a second record of the same name asks, naming the record it is on", onB.status === 409 && /^Same gift\? You recorded \$100 by check for F8 Duplicate Person on /.test(onB.body.sentence || "") && (await giftsOf(b)).length === 0, [onB.status, onB.body]);
+  ok("§1 the $100 check on a second record of the same name asks, naming the record it is on", onB.status === 409 && /^This looks like a gift you already have: \$100 for F8 Duplicate Person on /.test(onB.body.sentence || "") && (await giftsOf(b)).length === 0, [onB.status, onB.body]);
   const yes = await gift(b, 100, { paymentMethod: "check", secondGift: true });
   const c = await person("F8 Duplicate Person");
   const yesC = await gift(c, 100, { paymentMethod: "check", secondGift: true });
-  ok("§1 \"It's a second gift\" saves it", [yes.status, yesC.status].every(s => s === 201 || s === 200) && (await giftsOf(b)).length === 1 && (await giftsOf(c)).length === 1, [yes.status, yes.body, yesC.status]);
+  ok("§1 \"Save as a second gift\" saves it", [yes.status, yesC.status].every(s => s === 201 || s === 200) && (await giftsOf(b)).length === 1 && (await giftsOf(c)).length === 1, [yes.status, yes.body, yesC.status]);
   const solo = await person("Petra Lapwing");
   await gift(solo, 75, { paymentMethod: "check" });
   const card = await gift(solo, 75, { paymentMethod: "card" });
-  ok("§1 the same $75 by card is not a copy of the check", card.status === 201 || card.status === 200, [card.status, card.body]);
+  ok("§1 FIX-81: the same $75 the same day by card asks too, naming the check on file (main: saved with no question)", card.status === 409 && card.body.same === "exact" && /, by check\. Is this a second one\?$/.test(card.body.sentence || "") && (await giftsOf(solo)).length === 1, [card.status, card.body]);
+  const later = await gift(solo, 75, { paymentMethod: "check", date: dayOffset(-1) });
+  ok("§1 the same $75 on another day is not a copy", later.status === 201 || later.status === 200, [later.status, later.body]);
 
   // ── §2 ONE PERSON ON THREE RECORDS GETS ONE THANK-YOU ───────────────────
   // Staging, 20 Dec 16:53 UTC: every pair answered "Not a duplicate" by a check that never saw the shared gift.

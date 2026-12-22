@@ -280,6 +280,11 @@ async function seed() {
   ok("§7 a stage change from no stage is its own type and never says null", mv.status === 200 && sc && sc.type === "stage_change" && !/null/i.test(sc.note) && /Not set/.test(sc.note), sc);
   await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name)
            VALUES ('th_hf1',$1,'d_hf1','task','Send the proposal',$2,$2,$3,'Admin User')`, [ORG, civilPlusDays(-16), `u_${ORG}`]);
+  // FIX-81: their gifts aren't thanked, so the thank-you leads, and the step said as what comes after obeys the same rule.
+  const st7a = (await api("GET", "/donors/d_hf1/status", tok7)).body;
+  ok("§7 over a gift not thanked the thank-you leads, and what comes after is not \"Send the proposal\" either", st7a.next && /^thank them/.test(st7a.next.step)
+    && /After that: Write the proposal, then send it, was due /.test(st7a.next.why) && !/Send the proposal/.test(st7a.next.why), st7a.next);
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id='d_hf1'`, [ORG]);
   const st7b = (await api("GET", "/donors/d_hf1/status", tok7)).body;
   ok("§7 with no proposal open, the next step is not \"Send the proposal\"", st7b.next && st7b.next.step === "Write the proposal, then send it" && /no proposal is open/.test(st7b.next.why), st7b.next);
   const NA = await import("../shared/nextStepAgree.js");

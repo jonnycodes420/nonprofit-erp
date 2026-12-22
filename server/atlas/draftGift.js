@@ -19,8 +19,12 @@ async function giftNamed({ query, orgId, donorId, words, amountFromWords }) {
   const rows = await giftsOfAmount(query, orgId, donorId, cents);
   const year = (said.match(/\b(19|20)\d\d\b/) || [])[0];
   const g = (year && rows.find(r => r.date.startsWith(year))) || rows[0];
-  if (!g) return null;
-  const amount = formatCentsPlain(cents), on = shortDay(g.date);
+  return g ? shape(cents, g.date) : null;
+}
+
+// One gift as a draft names it.
+function shape(cents, date) {
+  const g = { date }, amount = formatCentsPlain(cents), on = shortDay(date);
   return { amount, date: g.date, on, line: `The gift this email is about: ${amount} on ${on}. Say its amount and its date in the email.`, fact: `Thank you for your gift of ${amount} on ${on}. It made a real difference here.` };
 }
 
@@ -31,4 +35,4 @@ function names(body, gift) {
   return t.includes(gift.amount) && new RegExp(`\\b(?:${m}|${m.slice(0, 3)}\\.?|Sept\\.?)\\s+${d}\\b`).test(t);
 }
 
-module.exports = { giftNamed, names };
+module.exports = { giftNamed, shape, names };
