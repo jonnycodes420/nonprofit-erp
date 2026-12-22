@@ -23,7 +23,7 @@ function stepsFor(row) {
   const g = row.gates;
   const part = (s, k) => (g[s].parts || []).find(p => p.key === k) || {};
   const steps = [];
-  steps.push({ id: "paper", stage: "paper", done: g.paper.met, words: "Sign your agreement and add a card", button: "Open billing", go: ["settings", { section: "account" }] });
+  steps.push({ id: "paper", stage: "paper", done: g.paper.met, words: "Sign your agreement and add a card", button: "Open billing", go: ["settings", { section: "billing" }] });
   steps.push({ id: "data", stage: "data", done: g.data.met, words: "Check your import and say it matches", button: "Check the import", go: ["settings", { section: "imports" }] });
   steps.push({ id: "stripe", stage: "connections", done: !!part("connections", "stripe").ok, words: "Connect Stripe so gifts land in your bank", button: "Connect Stripe", go: ["settings", { section: "connections", focus: "giving" }] });
   const page = part("connections", "page");

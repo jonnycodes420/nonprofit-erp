@@ -9,10 +9,10 @@
 // say so in one sentence, from here. Staff mail, never donor mail.
 "use strict";
 
-const STAFF_OFF = "Steward isn't emailing anyone about this because staff email is off. Turn it on in Settings → Notifications.";
+const STAFF_OFF = "Steward isn't emailing anyone about this because staff email is off. Turn it on in Settings → Your preferences, Notifications.";
 const DEMO = "Steward isn't emailing anyone about this: email is off in the demo.";
 const NOT_YET = "Steward isn't emailing anyone about this yet: staff email starts once setup is finished.";
-const PREF_OFF = "Steward isn't emailing anyone about this: nobody has \"A connection stops working\" turned on in Settings → Notifications.";
+const PREF_OFF = "Steward isn't emailing anyone about this: nobody has \"A connection stops working\" turned on in Settings → Your preferences, Notifications.";
 
 // The sentence, or null when the quiet sweep's email will reach the admin it assigns.
 async function alertReach(query, orgId) {

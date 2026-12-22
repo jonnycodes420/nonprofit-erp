@@ -87,7 +87,7 @@ async function run({ ok, api, q }) {
     ok("§1 no report has the meetings table under it", seen.every(s => s.table === 0) && (await page.locator('[data-testid="meetings-by-staff"]').count()) === 0, seen);
     await page.goto(APP + "/app/settings?section=connections", { waitUntil: "networkidle", timeout: 25000 }).catch(() => {});
     const tabs = await page.evaluate(async () => {
-      const bar = document.querySelector(".settings-tabbar"), btns = bar ? [...bar.querySelectorAll("button")] : [];
+      const bar = document.querySelector(".settings-tabbar"), btns = bar ? [...bar.querySelectorAll("a[data-settings-id]")] : [];
       const lined = () => btns.filter(b => { const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(b).boxShadow); return m && Number(m[1].split(",")[3] ?? 1) > 0; }).length;
       const out = [];
       for (const b of btns.slice(0, 3)) { b.click(); for (let i = 0; i < 6; i++) { await new Promise(requestAnimationFrame); out.push(lined()); } }

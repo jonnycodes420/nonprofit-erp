@@ -47,7 +47,7 @@ function mount(ctx) {
 
   app.post("/onboard/first-password", requireAuth, wrap(async (req, res) => {
     const u = await me(req);
-    if (!u || !u.first_password_due) return res.status(409).json({ error: "not_due", message: "Your password is already set. Change it in Settings, Security." });
+    if (!u || !u.first_password_due) return res.status(409).json({ error: "not_due", message: "Your password is already set. Change it in Settings, Your preferences, Sign-in." });
     const password = String((req.body || {}).password || "");
     if (password.length < MIN) return res.status(400).json({ error: "password_too_short", field: "password", message: `Your password needs at least ${MIN} characters.` });
     if (PLANT === "randomhash") await run(`UPDATE users SET first_password_due = false WHERE id = ?`, [u.id]);

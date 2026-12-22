@@ -130,7 +130,7 @@ app.post("/me/mfa/disable", requireAuth, wrap(async (req, res) => {
   req.audit.action("two-factor turned off"); req.audit.entity("user", u.id, u.email);
   // Sign-in mail, always on: the person hears that their account lost a lock.
   const emailed = await TF.mailUser(u, resend, "Two-factor was turned off on your Steward account",
-    `Two-factor sign-in was turned off on your Steward account on ${new Date().toUTCString()}. If this was not you, change your password and turn it back on in Settings, Security.`);
+    `Two-factor sign-in was turned off on your Steward account on ${new Date().toUTCString()}. If this was not you, change your password and turn it back on in Settings, Your preferences, Sign-in.`);
   res.json({ enabled: false, emailed });
 }));
 

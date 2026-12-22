@@ -177,7 +177,7 @@ async function walk(page, fx) {
   }, () => !!document.querySelector('[data-testid="dp-journey-progress"]'));
 
   // 9 · the org's name, in Settings, then Home: the greeting's org line says the new name (no reload).
-  await open("/app/settings");
+  await open("/app/settings?section=org");
   await seen("org rename: Settings → name → Save", "PATCH", /\/orgs\/[^/]+$/, async () => {
     await page.click('[data-testid="settings-org-name-edit"]');
     await page.fill('[data-testid="settings-org-name-input"]', fx.newOrgName);

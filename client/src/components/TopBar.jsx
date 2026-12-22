@@ -437,6 +437,13 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
   const wnUnseen = !!wnNewest && wnNewest !== wnSeen && wnHidden!==null;
   const markSeen = id => { if(!id) return; setWnSeen(id); try { localStorage.setItem(LAST_SEEN_KEY,id); } catch { /* private window */ } };
   const openWn = () => { setWnOpen(true); markSeen(wnNewest); };
+  // SETTINGS-1: the Settings menu opens Help, What's new and the switcher here, where they live.
+  useEffect(()=>{
+    const hear = e => { if (e.detail==="help") setHelpOpen(true); else if (e.detail==="whatsnew") openWnRef.current(); else if (e.detail==="switch") setSwitchOpen(true); };
+    window.addEventListener("steward:topbar",hear);
+    return ()=>window.removeEventListener("steward:topbar",hear);
+  },[]);
+  const openWnRef = useRef(openWn); openWnRef.current = openWn;
   const meRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -534,12 +541,12 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
         {wnUnseen && <span data-testid="whats-new-dot" aria-label="Something new" style={{width:7,height:7,borderRadius:99,background:T.gold,flexShrink:0}}/>}
       </button>
       {meOpen && <div role="menu" style={{position:"absolute",top:"calc(100% + 8px)",right:0,background:T.inkFill,border:"1px solid "+T.green650,borderRadius:12,boxShadow:"0 12px 40px rgba(0,0,0,0.45)",padding:"6px 0",width:230,zIndex:130}}>
-        {[["Account settings","Your name, password and sign-in",()=>onNavigate("settings",{section:"account"})],
-          ["Your email","Your weekly and daily email: what's in them and when",()=>onNavigate("settings",{section:"myemail"})],
-          ["Notifications","Big gifts, refunds, declined cards, imports",()=>onNavigate("settings",{section:"notifications"})],
+        {[["My profile","Your name, your title and how you sign",()=>onNavigate("settings",{section:"preferences",subtab:"profile"})],
+          ["Your email","Your weekly and daily email: what's in them and when",()=>onNavigate("settings",{section:"preferences",subtab:"myemail"})],
+          ["Notifications","Big gifts, refunds, declined cards, imports",()=>onNavigate("settings",{section:"preferences",subtab:"notifications"})],
           ...(manyOrgs?[["Switch organization",`You're in ${auth?.org?.name||"this organization"}`,()=>setSwitchOpen(true)]]:[]),
           ...(viewer?[]:[["Connect your inbox","Gmail or Outlook, so conversations log themselves",()=>onNavigate("settings",{section:"connections",focus:"inbox"})]]),
-          ["Two-factor and sessions","A code at sign-in, and every browser you're signed in on",()=>onNavigate("settings",{section:"security"})],
+          ["Two-factor and sessions","A code at sign-in, and every browser you're signed in on",()=>onNavigate("settings",{section:"preferences",subtab:"signin"})],
           ["Recent changes","Your last 50 changes, each with Undo",openRecentChanges],
           ["What's new"+(wnUnseen?" ·":""),"What we shipped lately",openWn]]
           .map(([label,sub,go])=><button key={label} role="menuitem" data-viewer-ok="1" data-testid={label==="Connect your inbox"?"topbar-connect-inbox":label==="Recent changes"?"topbar-recent-changes":label==="Switch organization"?"topbar-switch-org":undefined}

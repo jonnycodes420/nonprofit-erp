@@ -722,8 +722,8 @@
    {
     "h": "Find a setting",
     "steps": [
-     "Click Settings at the bottom of the sidebar.",
-     "Pick a section from the list.",
+     "Click Settings at the bottom of the sidebar, then All settings.",
+     "Pick a setting from the list beside the menu, or type what you want in Search settings.",
      "Make your change and click its save button. Most sections save card by card, not all at once."
     ]
    },
@@ -802,8 +802,8 @@
    {
     "h": "Organization",
     "p": [
-     "The first card shows your own name, email and role, and your organization's name and mission. \"Staff and board\" lists the people you have marked as staff or board. To add one, open their record and tap the Staff and board chip under their name.",
-     "Under \"Brand Identity\", drop in your logo, pick your color and click \"Save branding\". \"Reset to Steward gold\" undoes the color."
+     "The first card shows your organization's name and mission. \"Staff and board\" lists the people you have marked as staff or board. To add one, open their record and tap the Staff and board chip under their name.",
+     "Your logo is in Settings, Brand kit, Logo and colors: under \"Brand Identity\", drop in your logo, pick your color and click \"Save branding\". \"Reset to Steward gold\" undoes the color."
     ]
    },
    {
@@ -1054,37 +1054,37 @@
  },
  {
   "slug": "settings-data-account",
-  "title": "Your Data and Account",
+  "title": "Export and Sending address",
   "screens": [
    "settings:data",
    "settings:account"
   ],
-  "summary": "Your Data exports everything you hold; Account holds billing, notifications, your sending address and sign out.",
+  "summary": "Export gives you everything you hold; Sending address is where your email comes from.",
   "sections": [
    {
     "h": "Export your data",
     "steps": [
-     "Open Settings, then Your Data.",
+     "Open Settings, then Export.",
      "Click \"Export all data (CSV)\" (admins) or \"Export as JSON\".",
      "When it says \"Your export is ready.\", the file downloads. \"Download it again\" fetches it a second time."
     ]
    },
    {
-    "h": "Other things on Your Data",
+    "h": "Other things on Export",
     "p": [
      "\"Reading and drafting\" is the one switch for all of Steward's AI: check reading, drafts, briefs, scores, board summaries, Ask Steward and voice memos. Only admins can change it. When it is off, nothing is sent to Anthropic or OpenAI, and each of those features says \"AI is turned off for your organization\" and shows what it can without AI. \"Demo Data\" loads or clears sample donors so you can try things safely."
     ]
    },
    {
-    "h": "Account",
+    "h": "Your own settings",
     "p": [
-     "Billing shows your plan and card, with \"Manage billing →\", \"Choose a plan →\" and \"Cancel subscription\". \"Email notifications\" lets you choose which emails you get: gifts to your donors, task assignments, the daily reminder, The Thread, and \"Your meetings today\", which is off unless you tick it and sends you, and only you, the same meeting briefs Home shows. \"Show other income on the board dashboard\" adds one figure you keep elsewhere, shown beside giving and never added to it. \"Sign out\" is at the bottom."
+     "Your name, your email preferences, how Steward looks, your menu and your password are in Settings, Your preferences. Your plan, card and invoices are in Settings, Billing. Sign out is in the menu that opens when you click Settings. \"Show other income on the board dashboard\", in Settings, Organization, adds one figure you keep elsewhere, shown beside giving and never added to it."
     ]
    },
    {
     "h": "Send from your own address",
     "steps": [
-     "Under \"Send from your own address\", type the address you want mail to come from and click \"Use this address\". Admins only.",
+     "Open Settings, Sending address. Under \"Send from your own address\", type the address you want mail to come from and click \"Use this address\". Admins only.",
      "Add the records shown to your domain's DNS. \"Copy\" copies each value.",
      "Click \"Check\". It can take a few minutes for the records to be seen.",
      "\"Use Steward's address instead\" goes back to the default."
@@ -1093,7 +1093,7 @@
    {
     "h": "Your voice",
     "p": [
-     "Paste a few of your own thank-yous under \"Your voice, for the thank-yous Steward drafts\" and click \"Save my voice\"."
+     "In Settings, Your words, paste a few of your own thank-yous under \"Your voice, for the thank-yous Steward drafts\" and click \"Save my voice\"."
     ]
    }
   ]
@@ -1102,14 +1102,15 @@
   "slug": "settings-security",
   "title": "Security",
   "screens": [
-   "settings:security"
+   "settings:security",
+   "settings:preferences"
   ],
-  "summary": "Security holds two-factor sign-in, the team rule, where you are signed in, and your password.",
+  "summary": "Your preferences, Sign-in holds your two-factor, where you are signed in and your password. Security holds the rules for your team.",
   "sections": [
    {
     "h": "What you see",
     "p": [
-     "\"Two-factor sign-in\" says whether it is on for you. Admins also see \"Require two-factor for everyone on the team\" and a \"Your team\" card with each person's two-factor state. \"Where you're signed in\" lists every browser used in the last week. \"Change your password\" is at the bottom."
+     "In Settings, Your preferences, Sign-in, \"Two-factor sign-in\" says whether it is on for you. In Settings, Security, admins see \"Require two-factor for everyone on the team\" and a \"Your team\" card with each person's two-factor state. \"Where you're signed in\" lists every browser used in the last week. \"Change your password\" is at the bottom."
     ]
    },
    {
@@ -1194,6 +1195,7 @@
   "title": "How Steward sends",
   "screens": [
    "settings:automatic",
+   "settings:sending",
    "settings:going-out"
   ],
   "summary": "Steward sends nothing on its own until you turn it on in Settings, What Steward sends automatically. Each email type starts off.",
@@ -1439,7 +1441,7 @@
    {
     "h": "Make the drafts sound like you",
     "p": [
-     "Click \"Teach Steward your voice →\", or open Settings, Account, paste a few of your own thank-yous and click \"Save my voice\"."
+     "Click \"Teach Steward your voice →\", or open Settings, Your words, paste a few of your own thank-yous and click \"Save my voice\"."
     ]
    },
    {

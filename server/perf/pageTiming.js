@@ -19,7 +19,7 @@ const express = require("express");
 const PAGES = new Set(["home", "donors", "profile", "fundraising", "giving-report", "reports", "journeys", "settings",
   "tasks", "communications", "grants", "finance", "events", "groups", "calendar", "volunteers", "giving-page-editor"]);
 // Settings' sections (client/src/components/settings/settingsTabs.js), a fixed list.
-const SETTINGS_PARTS = new Set(["org", "team", "connections", "giving", "customization", "words", "journeys", "portal", "automatic",
+const SETTINGS_PARTS = new Set(["preferences", "sending", "menu", "majorgifts", "trash", "billing", "org", "team", "connections", "giving", "customization", "words", "journeys", "portal", "automatic",
   "going-out", "receipts", "brandkit", "imports", "atlas", "audit", "privacy", "data", "profile", "account", "myemail", "notifications", "security"]);
 // The seven the walk times, in its order.
 const MAIN = ["home", "donors", "profile", "fundraising", "giving-report", "journeys", "settings"];

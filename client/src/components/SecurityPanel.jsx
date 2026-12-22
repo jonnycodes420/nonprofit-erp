@@ -25,6 +25,7 @@ const primary = { ...btn, background: T.greenDk, borderColor: T.greenDk, color: 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, color: T.ink, width: 140, fontFamily: "inherit" };
 const small = { fontSize: 13, color: T.ink3, lineHeight: 1.55 };
 const IDLE_CHOICES = [15, 30, 60, 120, 240, 480];
+const idleWords = m => (m < 60 ? `${m} minutes` : m === 60 ? "1 hour" : `${m / 60} hours`);
 const ago = ts => {
   const m = Math.floor((Date.now() - new Date(ts)) / 60000);
   if (m < 2) return "active now";
@@ -54,7 +55,10 @@ export function RecoveryCodes({ codes, sentence }) {
   );
 }
 
-export function SecurityPanel({ isAdmin }) {
+// SETTINGS-1: "mine" is this person's own part (Your preferences, Sign-in), "org" the team's rules (Security).
+// With no part, both.
+export function SecurityPanel({ isAdmin, part }) {
+  const mine = part !== "org", org = part !== "mine";
   const [st, setSt] = useState(null);
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState("");
@@ -66,8 +70,8 @@ export function SecurityPanel({ isAdmin }) {
   const [pw, setPw] = useState({ current: "", next: "" });
   const load = () => {
     apiFetch("/me/mfa").then(setSt).catch(e => { setSt(false); setMsg(errorMessage(e, "Could not read your sign-in settings.")); });
-    apiFetch("/me/sessions").then(r => setSessions(r)).catch(() => setSessions({ sessions: [] }));
-    if (isAdmin) apiFetch("/org/team").then(r => setTeam(Array.isArray(r) ? r : [])).catch(() => setTeam([]));
+    if (mine) apiFetch("/me/sessions").then(r => setSessions(r)).catch(() => setSessions({ sessions: [] }));
+    if (org && isAdmin) apiFetch("/org/team").then(r => setTeam(Array.isArray(r) ? r : [])).catch(() => setTeam([]));
   };
   useEffect(() => { load(); }, []);
   const act = async (fn, fallback) => { setMsg(""); setBusy(true); try { await fn(); } catch (e) { setMsg(e?.message && e.message !== "Request failed" ? e.message : errorMessage(e, fallback)); } setBusy(false); };
@@ -115,7 +119,7 @@ export function SecurityPanel({ isAdmin }) {
 
   return (
     <div data-testid="security-panel">
-      <div style={card}>
+      {mine && <div style={card}>
         <SectionLabel>Two-factor sign-in</SectionLabel>
         {st?.demo && <div data-testid="security-demo" style={{ ...small, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 8, padding: "10px 12px", marginBottom: 10 }}>{st.demoSentence}</div>}
         <div style={{ fontSize: 14, color: T.ink, marginBottom: 8 }}>
@@ -148,7 +152,17 @@ export function SecurityPanel({ isAdmin }) {
           {!st.mustKeep && <button type="button" onClick={off} disabled={busy || !code} style={{ ...btn, marginTop: 8 }}>Turn two-factor off</button>}
           {st.mustKeep && <div style={{ ...small, marginTop: 6 }}>It stays on: {st.orgRequires || st.orgRequiresForAdmins ? "your organization requires it." : "super-admin accounts always use it."}</div>}
         </>}
-        {isAdmin && st && !st.demo && <div style={{ marginTop: 16, borderTop: "1px solid " + T.hair, paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+      </div>}
+
+      {org && <div style={card}>
+        <SectionLabel>The rules for your team</SectionLabel>
+        {st?.demo && !mine && <div style={{ ...small, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 8, padding: "10px 12px" }}>{st.demoSentence}</div>}
+        {!st && <div style={small}>{st === false ? "The rules could not be read just now. Reload the page to try again." : "Reading your team's rules…"}</div>}
+        {/* Somebody who can't change the rules reads what they are. */}
+        {!isAdmin && st && <div data-testid="security-rules-read" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6 }}>
+          {st.orgRequires ? "Two-factor is required for everyone on the team." : st.orgRequiresForAdmins ? "Two-factor is required for admins." : "Two-factor is not required."}
+          {` People are signed out after ${idleWords(st.idleMinutes || 60)} with no activity. An admin can change these.`}</div>}
+        {isAdmin && st && !st.demo && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: T.ink }}>
             <input type="checkbox" data-testid="require-mfa" checked={!!st.orgRequires} disabled={busy} onChange={e => setRule("requireMfa", e.target.checked)} />
             Require two-factor for everyone on the team
@@ -163,7 +177,7 @@ export function SecurityPanel({ isAdmin }) {
             Sign people out after
             <select data-testid="idle-minutes" value={st.idleMinutes || 60} disabled={busy} onChange={e => setRule("idleMinutes", Number(e.target.value))}
               style={{ ...inp, width: "auto" }}>
-              {IDLE_CHOICES.map(m => <option key={m} value={m}>{m < 60 ? `${m} minutes` : m === 60 ? "1 hour" : `${m / 60} hours`}</option>)}
+              {IDLE_CHOICES.map(m => <option key={m} value={m}>{idleWords(m)}</option>)}
             </select>
             with no activity
           </label>
@@ -175,9 +189,9 @@ export function SecurityPanel({ isAdmin }) {
           </label>
           <div style={small}>Off, a staff member's export of more than 1,000 people needs an admin. Every export is in the Audit log under Exports either way.</div>
         </div>}
-      </div>
+      </div>}
 
-      {isAdmin && !st?.demo && team && team.length > 1 && <div style={card}>
+      {org && isAdmin && !st?.demo && team && team.length > 1 && <div style={card}>
         <SectionLabel>Your team</SectionLabel>
         {team.map(u => (
           <div key={u.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>
@@ -190,7 +204,7 @@ export function SecurityPanel({ isAdmin }) {
         ))}
       </div>}
 
-      <div style={card}>
+      {mine && <div style={card}>
         <SectionLabel>Where you're signed in</SectionLabel>
         {sessions?.sentence && <div style={{ ...small, marginBottom: 8 }}>{sessions.sentence}</div>}
         {(sessions?.sessions || []).map(s => (
@@ -203,9 +217,9 @@ export function SecurityPanel({ isAdmin }) {
           </div>
         ))}
         {!st?.demo && (sessions?.sessions || []).length > 1 && <button type="button" onClick={signOutOthers} disabled={busy} style={{ ...btn, marginTop: 10 }}>Sign out everywhere else</button>}
-      </div>
+      </div>}
 
-      {!st?.demo && <form onSubmit={changePw} style={card}>
+      {mine && !st?.demo && <form onSubmit={changePw} style={card}>
         <SectionLabel>Change your password</SectionLabel>
         <div style={{ ...small, marginBottom: 8 }}>Every other browser signed in to your account is signed out. This one stays.</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -215,7 +229,7 @@ export function SecurityPanel({ isAdmin }) {
         </div>
       </form>}
 
-      {isAdmin && <div style={card}>
+      {org && isAdmin && <div style={card}>
         <SectionLabel>Your data</SectionLabel>
         <div style={{ ...small, marginBottom: 8 }}>
           Everything Steward holds for your organization, every table, in one file. Passwords and sign-in secrets are left out.

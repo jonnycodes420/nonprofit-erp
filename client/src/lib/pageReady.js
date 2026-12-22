@@ -20,7 +20,7 @@
 //
 // Behaviour-neutral: it watches, it never holds anything back.
 //
-// SPEED-3: Settings says which section (`part`, from ?section=, "org" when
+// SPEED-3: Settings says which section (`part`, from ?section=, "preferences" when
 // none), and a move between sections is timed like a move between pages. The
 // giving page editor (/portal-editor) is a page of its own; it draws outside
 // the app's content column, so it is timed from its own root.
@@ -65,7 +65,7 @@ function counts(input, init) {
 // Settings' section, as the address names it; null on every other page.
 export function pagePart(pathname, search = "") {
   if (!/^\/app\/settings\/?$/.test(pathname)) return null;
-  return new URLSearchParams(search).get("section") || "org";
+  return new URLSearchParams(search).get("section") || "preferences";
 }
 // The editor draws outside the content column: its own root, drawn once it has loaded.
 const ROOT = { "giving-page-editor": '[data-page-root="giving-page-editor"]',

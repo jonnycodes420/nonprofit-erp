@@ -513,3 +513,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **One write: `january_checks`.** A run is kept by the 6 AM New York job (`januaryChecks`, once a day, claimed by a partial unique index) or by Recheck (POST, super-admin). GET /ops/january only reads the newest. Nothing is sent and nothing is charged. `tests/onboard6-january.test.js`.
 - **The order signer's mobile is required** (ONBOARD-6 item 7): a 10-digit US number (eleven with a leading 1), refused blank or otherwise with `phone_required`, stored formatted. Only for reaching the signer about the account, never marketing, and the page says so. The billing contact's phone is not asked. The January 1 card's People check is amber when the org's newest order signature has none.
 
+## Settings: one list, two rails (SETTINGS-1)
+
+- **Every setting is in exactly one group** of `SETTINGS_GROUPS` (`client/src/components/settings/settingsTabs.js`). The rail, the
+  search and the phone's list read it. A new setting goes in the list and in Settings.jsx; `tests/settings1-sections.test.js` is red on
+  a duplicate, an orphan, or a panel drawn in two places.
+- **An old section id is never removed from `SECTION_ALIAS`.** Those links are in people's inboxes. The address is
+  `/app/settings?section=<id>&subtab=<tab>`; with no section, a computer opens Your preferences and a phone opens the list.
+- A person's own choices go under Your preferences. The rules for everyone go under their group.
+- Who signs reads one check, `signerFor(...).missing` (`server` through `GET /brand-kit`), in `client/src/lib/signer.js`: the dot, the notice and the menu.
+- Up to 1200px wide the main menu is icons while Settings is open, and goes back to how the person had it after.
+

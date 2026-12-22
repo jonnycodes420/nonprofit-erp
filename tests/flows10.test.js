@@ -217,13 +217,14 @@ const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
         await page.goto(`${APP}/donors/${ids.odile}`, { waitUntil: "domcontentloaded" });
         await page.locator(`[data-nav-id="${id}"]`).first().click({ timeout: 10000 });
         await page.waitForTimeout(700);
+        if (id === "settings") await page.locator('[data-testid="settings-menu-all"]').click({ timeout: 10000 }).then(() => page.waitForTimeout(700)).catch(() => {});   // SETTINGS-1: Settings opens its menu first
         if (new URL(page.url()).pathname === `/donors/${ids.odile}`) bad.push(id);
       }
       ok("§10 every rail link leaves the profile, Donors too", bad.length === 0, bad);
     });
 
     await step("§13", async () => {
-      await page.goto(`${APP}/app/settings?section=org`, { waitUntil: "networkidle", timeout: 60000 });
+      await page.goto(`${APP}/app/settings?section=brandkit&subtab=logo`, { waitUntil: "networkidle", timeout: 60000 });
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", "base64");
       await page.locator('input[type="file"]').first().setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png });
       await page.waitForTimeout(1500);

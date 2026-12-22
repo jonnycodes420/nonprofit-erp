@@ -1,0 +1,148 @@
+{
+ "from": "client/src/components/settings/settingsTabs.js at 093e9aaca, before SETTINGS-1, read by its own list and its own three flags",
+ "portalTierOnly": [
+  "portal"
+ ],
+ "ids": {
+  "org": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "team": {
+   "admin": true,
+   "staff": true,
+   "viewer": false
+  },
+  "connections": {
+   "admin": true,
+   "staff": true,
+   "viewer": false
+  },
+  "giving": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "customization": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "menu": {
+   "admin": true,
+   "staff": false,
+   "viewer": false
+  },
+  "majorgifts": {
+   "admin": true,
+   "staff": false,
+   "viewer": false
+  },
+  "words": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "journeys": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "automatic": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "going-out": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "receipts": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "brandkit": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "imports": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "trash": {
+   "admin": true,
+   "staff": false,
+   "viewer": false
+  },
+  "atlas": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "audit": {
+   "admin": true,
+   "staff": false,
+   "viewer": false
+  },
+  "privacy": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "data": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "profile": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "appearance": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "account": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "billing": {
+   "admin": true,
+   "staff": false,
+   "viewer": false
+  },
+  "myemail": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "notifications": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "security": {
+   "admin": true,
+   "staff": true,
+   "viewer": true
+  },
+  "integrations": {
+   "admin": true,
+   "staff": true,
+   "viewer": false
+  },
+  "sources": {
+   "admin": true,
+   "staff": true,
+   "viewer": false
+  }
+ }
+}

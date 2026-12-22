@@ -182,9 +182,9 @@ async function goTab(page, vp, tabId) {
 
   // Settings: tabs render + Tax Receipts section reachable
   await goTab(page, vp, "settings");
-  const settingsTabs = page.locator(".settings-tabbar button");
-  t("settings: 8 section tabs", (await settingsTabs.count()) === 8, `got ${await settingsTabs.count()}`);
-  await page.click('.settings-tabbar button:has-text("Tax Receipts")');
+  const settingsTabs = page.locator(".settings-tabbar a[data-settings-id]");
+  t("settings: the rail lists the settings", (await settingsTabs.count()) > 15, `got ${await settingsTabs.count()}`);
+  await page.click('.settings-tabbar [data-settings-id="receipts"]');
   await page.waitForTimeout(900);
   t("settings: Tax Receipts tab shows manager", await page.locator('text=Year-End Giving Statements').first().isVisible().catch(() => false));
 

@@ -61,6 +61,8 @@ const FAKE = {
     suggestions: [{ system: "bloomerang", systemLabel: "Bloomerang", imports: [{ id: "imp_a", fileName: "constituents.csv", on: "2026-12-11T15:00:00Z" }, { id: "imp_b", fileName: "transactions.csv", on: "2026-12-11T15:05:00Z" }] }] },
   "/org/invites": { invites: [{ id: "inv_fake", email: "wren.halloway@example.org", role: "staff", createdAt: "2026-11-05T15:00:00Z", expiresAt: "2026-11-12T15:00:00Z", expired: false, invitedBy: "Allie Test", link: "http://localhost/invite/fake" }] },
   // ACCESS-1: the admin's switch for view-only exports, on
+  "/org/sending-domain": { status: "none", fromEmail: "", records: [] },   // SETTINGS-1
+  "/org": { other_income_enabled: false, other_income_this_year: null },
   "/org/wealth-scores": { team: false, maySee: true },   // WEALTH-1
   "/org/viewer-exports": { on: true, label: "Viewers can export", description: "People with view-only access can download the lists and reports they can see." },
   "/settings/inbound-email": { address: "log-wrenfield@log.stewardapp.dev", unmatched: [] },

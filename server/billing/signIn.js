@@ -112,7 +112,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
         const left = await TF.recoveryLeft(user.id);
         say("signed in with a recovery code", { recoveryCodesLeft: left });
         await TF.mailUser(user, resend, "A recovery code was used on your Steward account",
-          `Someone signed in to your Steward account with one of your recovery codes. ${left} ${left === 1 ? "code is" : "codes are"} left. If it was not you, change your password and make new codes in Settings, Security.`);
+          `Someone signed in to your Steward account with one of your recovery codes. ${left} ${left === 1 ? "code is" : "codes are"} left. If it was not you, change your password and make new codes in Settings, Your preferences, Sign-in.`);
       }
       if (req.body.trustBrowser === true) trustToken = await TF.trustBrowser(user, req);
     }
@@ -136,10 +136,10 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
     const dev = await TF.rememberDevice(user, req, req.body && req.body.deviceId);
     if (dev.isNew && !TF.isDemoOrg(org)) {
       const where = TF.deviceLabel(req);
-      const secure = `${publicAppUrl()}/settings?section=security`;
+      const secure = `${publicAppUrl()}/settings?section=preferences&amp;subtab=signin`;
       TF.mailUser(user, resend, `New sign-in to Steward from ${where}`,
         `New sign-in to Steward from <strong>${where}</strong> on ${new Date().toUTCString()}.`
-        + `<br><br>Not you? <a href="${secure}" style="color:#0D5C3A">Secure your account</a>: change your password, then sign out every other browser in Settings, Security.`)
+        + `<br><br>Not you? <a href="${secure}" style="color:#0D5C3A">Secure your account</a>: change your password, then sign out every other browser in Settings, Your preferences, Sign-in.`)
         .catch(e => console.error("[new-device] mail failed:", e.message));
     }
   } catch (e) { console.error("[new-device] could not record the browser:", e.message); }

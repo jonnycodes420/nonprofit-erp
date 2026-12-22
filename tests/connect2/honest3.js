@@ -98,7 +98,7 @@ async function run({ ok, login, api, q, BASE }) {
   const AR = require(path.join(ROOT, "server", "connections", "alertReach.js"));
   const qq = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); };
   ok("§3 with staff email off org-wide, the reach sentence says nobody is being emailed and where to turn it on",
-    (await AR.alertReach(qq, ORG)) === AR.STAFF_OFF && /Settings → Notifications/.test(AR.STAFF_OFF));
+    (await AR.alertReach(qq, ORG)) === AR.STAFF_OFF && /Settings → Your preferences, Notifications/.test(AR.STAFF_OFF));
   ok("§3 the quiet sweep emails (pref- and switch-gated) and writes the sentence on its task; new orgs start with alerts on",
     /sweepQuietConnections\(\{ live: true, notify: true \}\)/.test(read("routes/jobs.js")) && /notes: reach/.test(read("server/boot/helpers-1.js"))
     && (whole("routes/billing.js").match(/newOrgAlertDefaults\(run, userId\)/g) || []).length === 2 && /newOrgAlertDefaults\(run, userId\)/.test(whole("routes/webhooks.js")));

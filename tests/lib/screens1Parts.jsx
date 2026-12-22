@@ -55,6 +55,10 @@ import * as PortalWebsiteSnippet from "../../client/src/components/settings/Port
 import * as ProcessingRatesCard from "../../client/src/components/settings/ProcessingRatesCard.jsx";
 import * as SavedMappings from "../../client/src/components/settings/SavedMappings.jsx";
 import * as settingsTabs from "../../client/src/components/settings/settingsTabs.js";
+import * as SettingsShell from "../../client/src/components/settings/SettingsShell.jsx";   // SETTINGS-1
+import * as SendingDomainCard from "../../client/src/components/settings/SendingDomainCard.jsx";
+import * as YourVoiceCard from "../../client/src/components/settings/YourVoiceCard.jsx";
+import * as OtherIncomeCard from "../../client/src/components/settings/OtherIncomeCard.jsx";
 import * as StaffBoardList from "../../client/src/components/settings/StaffBoardList.jsx";
 import * as MajorGiftsCheckbox from "../../client/src/components/settings/MajorGiftsCheckbox.jsx";   // WEALTH-1
 import * as TeamAccess from "../../client/src/components/settings/TeamAccess.jsx";   // ACCESS-2
@@ -183,7 +187,12 @@ export const CASES = [
   ["settings/PortalWebsiteSnippet", () => <PortalWebsiteSnippet.PortalWebsiteSnippetCard ps={{ enabled: true, network_listed: true, org_slug: "wrenfield", display_name: "Wrenfield Commons Trust", portal_url: "https://www.stewardapp.dev/portal/wrenfield" }}/>, /See your giving with Wrenfield Commons Trust/],
   ["settings/ProcessingRatesCard", () => <ProcessingRatesCard.ProcessingRatesCard orgId="org_fake" isAdmin isReadOnly={false}/>, /How Donors Can Pay/],
   ["settings/SavedMappings", () => <SavedMappings.SavedMappings isReadOnly={false}/>, /Saved mappings[\s\S]*Gift Date/],
-  ["settings/settingsTabs", () => <div>{settingsTabs.SETTINGS_TABS.map(t => t.label).join(", ")}</div>, /Organization, Team/],
+  ["settings/settingsTabs", () => <div>{settingsTabs.SETTINGS_TABS.map(t => t.label).join(", ")}</div>, /Your preferences, Organization, Your words/],
+  ["settings/SettingsShell", () => { const groups = settingsTabs.groupsFor({ isAdmin: true, viewer: false, portalTier: false }), item = groups[1].items[0];
+    return <SettingsShell.SettingsShell groups={groups} item={item} tab={null} phone={false} isAdmin values={{}} labelOf={t => t.label} hrefOf={id => "/app/settings?section=" + id} setSection={noop} toList={noop} onNavigate={noop} signer={null} orgName="Wrenfield" held="" refusal=""><p>A panel</p></SettingsShell.SettingsShell>; }, /Back to Home[\s\S]*Your preferences[\s\S]*A panel/],
+  ["settings/SendingDomainCard", () => <SendingDomainCard.SendingDomainCard/>, /Send from your own address/],
+  ["settings/YourVoiceCard", () => <YourVoiceCard.YourVoiceCard focused={false}/>, /Your voice, for the thank-yous Steward drafts/],
+  ["settings/OtherIncomeCard", () => <OtherIncomeCard.OtherIncomeCard orgId="org_fake"/>, /Show other income on the board dashboard/],
   ["settings/StaffBoardList", () => <StaffBoardList.StaffBoardList onNavigate={noop}/>, /Staff and board/],
   ["settings/WealthScoresTeamCard", () => <WealthScoresTeamCard.WealthScoresTeamSetting isAdmin/>, /Everyone on the team can see Wealth Scores/],
   ["settings/MajorGiftsCheckbox", () => <MajorGiftsCheckbox.MajorGiftsCheckbox m={{ id: "u_fake", role: "member", can_major_gifts: false }} isAdmin setTeam={() => {}}/>, /Major gifts/],

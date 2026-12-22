@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { AtlasSettings } from "./AtlasSettings";   // AGENT-5
 import { BrandKitManager } from "./BrandKit";
-import { useUrlWriter } from "./RecordLink";
-import { tabHref } from "../lib/appUrls";
-import { T, alpha, activeMark, Pill, SectionLabel, PageTitle, SectionTabs, fmt, quietPhrase, Modal } from "./shared";
+import { RecordLink, useUrlWriter } from "./RecordLink";
+import { T, alpha, activeMark, Pill, SectionLabel, fmt, quietPhrase, Modal } from "./shared";
 import { MoveCard } from "./MoveIn";
 import { YourWords } from "./YourWords";
 import { apiFetch, billingErrorMessage } from "../api";
@@ -12,14 +11,14 @@ import UpgradeModal from "./UpgradeModal";
 import { BillingInvoices, PlanTalkLink } from "./settings/BillingMore";   // HONEST-2 item 3
 import { FlowWord } from "./connections/flowParts";   // HONEST-2 item 1
 import { leaveIfClean } from "../lib/dirtyGuard";
-import { errorMessage, rethrowProgrammerError } from "../lib/domainError";
+import { errorMessage } from "../lib/domainError";
 import { ApiKeysPanel } from "./ApiKeysPanel";
 import { ConnectionsPage } from "./Connections";
 import { SecurityPanel } from "./SecurityPanel";
 import SupportAccessCard from "./SupportAccessCard";   // FIX-57
 import { PrivacyPanel } from "./PrivacyPanel";
 import { MenuSection } from "./settings/OrgMenuEditor";   // NAV-1 (menu)
-import { MyEmailPanel } from "./MyEmail";   // STAFF-MAIL-1
+import { MyEmailPanel, useMorningEmailValue } from "./MyEmail";   // STAFF-MAIL-1
 import { BellNotices } from "./settings/BellNotices";   // FIX-77 item 4
 import { MailTypesSettings, GoingOut } from "./MailTypes";   // SEND-GATE-2
 import JourneyBuilder from "./JourneyBuilder";
@@ -62,7 +61,16 @@ import { GivingSourcesManager } from "./settings/GivingSourcesManager";
 import { BccAddressCard } from "./settings/BccAddressCard";
 import { AuditLog } from "./settings/AuditLog";
 import { StaffBoardList } from "./settings/StaffBoardList"; import { TouchTypesCard } from "./settings/TouchTypesCard";   // TOUCH-1
-import { SETTINGS_TABS, SECTION_ALIAS, BILLING_STATUS_META } from "./settings/settingsTabs";
+import { SETTINGS_TABS, DEFAULT_SECTION, BILLING_STATUS_META, landing, groupsFor, canOpen, heldBack } from "./settings/settingsTabs";
+import { SettingsShell } from "./settings/SettingsShell";   // SETTINGS-1: the second rail, the search, the phone's list
+import { SendingDomainCard } from "./settings/SendingDomainCard";
+import { YourVoiceCard } from "./settings/YourVoiceCard";
+import { OtherIncomeCard } from "./settings/OtherIncomeCard";
+import { CustomizeNavBody } from "./CustomizeNav";
+import { useSigner, waitingWords } from "../lib/signer";
+import { useIsPhone } from "../lib/stickyRail";
+import { useLook } from "../theme/theme";
+import { retryImport } from "../lib/lazyRetry";
 import { displayOrgDate } from "../lib/orgDay";
 import { impactExample } from "../lib/impactExample";
 import SettingsSetup from "./onboarding/SettingsSetup";   // ONBOARD-2
@@ -75,10 +83,12 @@ export { PortalWebsiteSnippet, PortalWebsiteSnippetCard } from "./settings/Porta
 export { ImpactUpdatesManager } from "./settings/ImpactUpdatesManager";
 export { GivingSourcesManager } from "./settings/GivingSourcesManager";
 
-export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
+const MediaLibrary=lazy(()=>retryImport(()=>import("./MediaLibrary")));   // Brand kit, Photos: the same library Communications opens
+
+export function Settings({auth,logout,initialSection,initialTab,initialFocus,onNavigate,menu}) {
   const { refreshOrg } = useAuth() || {};   // FLOWS-2: a saved org name is read back into the app
   // THE TDZ RULE. Every const the tab filter reads is declared above it: the
-  // Audit log tab is admin-only, so `visibleTabs` now reads `isAdmin`, which
+  // Audit log tab is admin-only, so the list she has reads `isAdmin`, which
   // used to be declared six lines further down. A component-scope const read
   // above its declaration is a blank screen, and this is the fifth time that
   // class has cost a build (see CLAUDE.md and scripts/ci/tdz-scan.js).
@@ -88,24 +98,37 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   const isAdmin=userRole==="admin";
   const isPortalTier=auth?.org?.plan==="portal";
   const trashN=useTrashCount(!!isAdmin);   // FLOWS-4: Settings → Trash carries its count
-  const visibleTabs=SETTINGS_TABS.filter(t=>(!t.portalTierOnly||isPortalTier)&&(!t.adminOnly||isAdmin)&&(!t.viewerHidden||userRole!==VIEWER)).map(t=>t.id==="trash"?{...t,label:trashLabel(trashN)}:t);   // ACCESS-1: a viewer has no Team or Connections
-  const wantSection=SECTION_ALIAS[initialSection]?.section||initialSection;
-  const wantFocus=initialFocus||SECTION_ALIAS[initialSection]?.focus||null;
-  const [section,setSection]=useState(visibleTabs.some(t=>t.id===wantSection)||wantSection==="billing"?wantSection:"org");   // TRUST-3: Billing, for someone it isn't for, says so
-  // FIX-14 Part 5: the section on screen is in the address bar, replaced
-  // (a section switch is not a step Back should undo). A URL that already
-  // names this section keeps its #focus card.
-  // FIX-74 item 1: a click on a section is a step, so Back and Forward move between sections; only the
-  // address the screen opened on is replaced (an alias or a missing section becomes the one on screen).
+  const viewer=userRole===VIEWER;   // ACCESS-1: a viewer has no Team or Connections
+  const who={isAdmin,viewer,portalTier:isPortalTier};
+  const groups=groupsFor(who);
+  const phone=useIsPhone();
+  // SETTINGS-1: where she is, { section, tab, focus }. With no section named, a desk opens Your preferences
+  // and a phone opens the list. A setting she can't open says so on its own page (TRUST-3), never another page.
+  const [at,setAt]=useState(()=>landing(initialSection,initialTab,initialFocus));
+  const here=at||(phone?null:landing(DEFAULT_SECTION));
+  const item=here?SETTINGS_TABS.find(t=>t.id===here.section):null;
+  const tab=here?here.tab:null, wantFocus=here?here.focus:null;
+  const refused=!!item&&!canOpen(item,who);
+  // Billing and the Audit log have sentences of their own below; the rest share one.
+  const section=!item||(refused&&item.id!=="billing"&&item.id!=="audit")?null:item.id;
+  // The address: a click is a step Back undoes (FIX-74); the one the page opened on is replaced when it was an
+  // old id, keeping what else it carried (?daily=1 from the weekly email, ?import= from a receipt).
   const goUrl=useUrlWriter();
-  const urlFirst=useRef(true);
+  const hrefOf=(id,t)=>"/app/settings?section="+encodeURIComponent(id)+(t?"&subtab="+encodeURIComponent(t):"");
   useEffect(()=>{
-    const first=urlFirst.current; urlFirst.current=false;
-    if(!/^\/app\/settings\/?$/.test(window.location.pathname))return;
-    const at=new URLSearchParams(window.location.search).get("section");
-    if(at===section||(!at&&section==="org"))return;
-    goUrl(tabHref("settings",{section}),first);
-  },[section]);  // eslint-disable-line react-hooks/exhaustive-deps
+    if(!at||!/^\/app\/settings\/?$/.test(window.location.pathname))return;
+    const q=new URLSearchParams(window.location.search);
+    if(q.get("section")===at.section&&(!at.tab||!q.get("subtab")||q.get("subtab")===at.tab))return;
+    q.set("section",at.section); if(at.tab)q.set("subtab",at.tab); else q.delete("subtab");
+    goUrl("/app/settings?"+q.toString(),true);
+  },[]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const setSection=(id,t)=>leaveIfClean(()=>{
+    const to=landing(id,t); if(!to)return;
+    setAt(to); goUrl(hrefOf(to.section,to.tab)); window.scrollTo(0,0);
+  });
+  const toList=()=>leaveIfClean(()=>{ setAt(null); goUrl("/app/settings"); window.scrollTo(0,0); });
+  const signer=useSigner();
+  const mail=useMorningEmailValue(), look=useLook();
 
   const [team,setTeam]=useState([]);
   const [showInvite,setShowInvite]=useState(false);
@@ -165,78 +188,6 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
   const [impactOpen,setImpactOpen]=useState(false);
   const [portalLoading,setPortalLoading]=useState(false);
 
-  // BUILD-88a A.6 — "Other income this year": one figure the org keeps
-  // elsewhere, off by default, shown under giving on the board and never added
-  // to it.
-  const [otherIncomeOn,setOtherIncomeOn]=useState(null);
-  const [otherIncome,setOtherIncome]=useState("");
-  const [otherIncomeSaved,setOtherIncomeSaved]=useState("");
-  useEffect(()=>{apiFetch("/org").then(o=>{
-    setOtherIncomeOn(!!(o?.otherIncomeEnabled??o?.other_income_enabled));
-    const v=o?.otherIncomeThisYear??o?.other_income_this_year;
-    setOtherIncome(v==null?"":String(v));
-  }).catch(()=>{});},[]);
-  async function toggleOtherIncome(){
-    const next=!otherIncomeOn; setOtherIncomeOn(next);
-    try{ await apiFetch(`/orgs/${auth?.org?.id}`,{method:"PATCH",body:JSON.stringify({otherIncomeEnabled:next})}); }
-    catch{ setOtherIncomeOn(!next); }
-  }
-  // BUILD-88c C.1 — the org's own sending domain.
-  const [sd,setSd]=useState(null);
-  const [sdEmail,setSdEmail]=useState("");
-  const [sdBusy,setSdBusy]=useState(false);
-  const [sdErr,setSdErr]=useState("");
-  const [sdCopied,setSdCopied]=useState(null);
-  useEffect(()=>{apiFetch("/org/sending-domain").then(setSd).catch(()=>setSd(null));},[]);
-  async function claimDomain(){
-    setSdBusy(true);setSdErr("");
-    try{ setSd(await apiFetch("/org/sending-domain",{method:"POST",body:JSON.stringify({fromEmail:sdEmail.trim()})})); }
-    catch(e){ setSdErr(errorMessage(e,"That address could not be set up.")); }
-    setSdBusy(false);
-  }
-  async function checkDomain(){
-    setSdBusy(true);setSdErr("");
-    try{ const r=await apiFetch("/org/sending-domain/check",{method:"POST"}); setSd(r);
-         if(!r.verified)setSdErr("The records have not reached the internet yet. Give it a few minutes and check again."); }
-    catch(e){ setSdErr(errorMessage(e,"Steward could not check that just now.")); }
-    setSdBusy(false);
-  }
-  async function releaseDomain(){
-    setSdBusy(true);setSdErr("");
-    try{ await apiFetch("/org/sending-domain",{method:"DELETE"});
-         setSd(await apiFetch("/org/sending-domain")); setSdEmail(""); }
-    catch(e){ setSdErr(errorMessage(e,"That could not be released.")); }
-    setSdBusy(false);
-  }
-  async function copyRecord(i,value){
-    try{ await navigator.clipboard.writeText(String(value||"")); setSdCopied(i); setTimeout(()=>setSdCopied(null),2500); }
-    catch(e){ rethrowProgrammerError(e); setSdErr("Your browser would not let Steward reach the clipboard. Select the value and copy it."); }
-  }
-
-  // BUILD-88b B.3 — her voice: three samples, and Steward takes two lines.
-  const [voice,setVoice]=useState(null);
-  const [voiceDraft,setVoiceDraft]=useState(["","",""]);
-  const [voiceSaved,setVoiceSaved]=useState("");
-  useEffect(()=>{apiFetch("/org/voice-samples").then(r=>{
-    setVoice(r); setVoiceDraft([(r.samples||[])[0]||"",(r.samples||[])[1]||"",(r.samples||[])[2]||""]);
-  }).catch(()=>setVoice({samples:[],ready:false,needs:3}));},[]);
-  // FIX-55: Home's "Teach Steward your voice" lands here (section account, focus voice).
-  const voiceRef=useRef(null);
-  useEffect(()=>{ if(wantFocus==="voice"&&voice!==null&&voiceRef.current&&voiceRef.current.scrollIntoView) voiceRef.current.scrollIntoView({behavior:"smooth",block:"start"}); },[voice]); // eslint-disable-line react-hooks/exhaustive-deps
-  async function saveVoice(){
-    setVoiceSaved("");
-    try{ const r=await apiFetch("/org/voice-samples",{method:"PUT",body:JSON.stringify({samples:voiceDraft})});
-         setVoice(v=>({...(v||{}),...r,samples:voiceDraft.filter(x=>x.trim().length>=40)}));
-         setVoiceSaved(r.ready?"Saved. Steward will write in your voice.":`Saved. ${r.needs} more to go.`); }
-    catch(e){ setVoiceSaved(errorMessage(e,"Those could not be saved.")); }
-  }
-  async function saveOtherIncome(){
-    if (!amountsOk(otherIncome)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
-    setOtherIncomeSaved("");
-    try{ await apiFetch(`/orgs/${auth?.org?.id}`,{method:"PATCH",body:JSON.stringify({otherIncomeThisYear:otherIncome})});
-         setOtherIncomeSaved("Saved"); }
-    catch(e){ setOtherIncomeSaved(errorMessage(e,"That figure could not be saved.")); }
-  }
   const [portalError,setPortalError]=useState("");
   const [portalUrl,setPortalUrl]=useState("");   // fallback link when the pop-up is blocked
   const [upgradeModal,setUpgradeModal]=useState(null);
@@ -515,18 +466,32 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
     navigator.clipboard.writeText(inviteResult.link).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),2000);});
   }
 
+  const labelOf=t=>t.id==="trash"?trashLabel(trashN):t.label;   // FLOWS-4: the Trash carries its count
+  // What a search can say a setting is set to: only what this page has already read.
+  const cfCount=e=>customFields[e].filter(f=>!f.archivedAt).length;
+  const values={
+    mail,
+    look:{light:"Light",dark:"Dark",match:"Match my computer"}[look.theme], text:look.textSize&&look.textSize[0].toUpperCase()+look.textSize.slice(1), motion:look.reduceMotion?"On":"Off",
+    org:auth?.org?.name||"", signer:signer?(signer.missing?"Nobody yet":signer.name):"",
+    team:team.length?(team.length===1?"1 person":team.length+" people"):"",
+    donorFields:cfCount("donor")?countLabel(cfCount("donor"),"field"):"", giftFields:cfCount("gift")?countLabel(cfCount("gift"),"field"):"",
+    ai:aiStatus&&aiStatus.configured?(aiStatus.enabled?"On":"Off"):"", plan:billing&&billing.plan?planDisplayName(billing.plan):"",
+  };
+  const admins=team.filter(m=>m.role==="admin").map(m=>m.name).filter(Boolean);
+  const askWho=admins.length&&admins.length<3?admins.join(" or ")+" can":"An admin can";
+  const held=heldBack(who)&&`${heldBack(who)} ${askWho} change them.`;
+  const refusal=!item?"":item.portalTierOnly?"Donor portal isn't part of your plan.":`${item.label} is for ${item.adminOnly?"admins":"people who can make changes"}. ${askWho} help.`;
+  const card={background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"};
+
   return(
-    <div style={{display:"flex",flexDirection:"column",gap:20}} data-viewer-ok={["account","profile","appearance","myemail","notifications","security"].includes(section)?"1":undefined}>
-      <PageTitle main="Workspace" accent="settings."/>
+    <SettingsShell groups={groups} item={item} tab={tab} phone={phone} isAdmin={isAdmin} labelOf={labelOf} dot={!!(signer&&signer.missing)}
+      values={values} hrefOf={hrefOf} onGo={setSection} onHome={()=>onNavigate&&onNavigate("dashboard")} onList={toList}
+      orgName={auth?.org?.name||""} held={held} onSignOut={logout} refusal={refused&&section===null?refusal:""} viewerOk={section==="preferences"||section==="security"}>
       {/* Value-first landing (BUILD-31 Part 2.1): the first thing an org sees is
           what Steward has done for them, not a near-empty Organization card.
           Honest numbers only — forward-looking copy when there's nothing yet. */}
-      {/* BUILD-92 B2 — NOT on "Where giving comes in". That page answers one
-          question, it is the page Jonathan shares his screen on during an
-          onboarding hour, and a banner about platform fees above it argues
-          with it (and renders an em dash while it does). Every other section
-          keeps it. */}
-      {impact&&section!=="connections"&&(()=>{
+      {/* SETTINGS-1: on Organization only, the page it was written for. It sat over every section but Connections. */}
+      {impact&&section==="org"&&(()=>{
         // BUILD-73 Part 3 — this banner leads with MONEY AT RISK, not with
         // anything Steward claims to have done. The value math describes the
         // size of the problem; it never describes Steward's results. Same
@@ -551,22 +516,10 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           </div>
         );
       })()}
-      <SectionTabs className="settings-tabbar" style={{marginBottom:-2}} tabs={visibleTabs} active={section} onSelect={id=>leaveIfClean(()=>setSection(id))}/>
 
       {/* ── Organization ──────────────────────────────────────────────────── */}
       {section==="org"&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
-        <SectionLabel>Your Account</SectionLabel>
-        <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:20}}>
-          <div style={{width:52,height:52,borderRadius:"50%",background:T.bg2,border:"2px solid "+T.bg3,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:700,color:T.ink,flexShrink:0}}>
-            {(userName[0]||"U").toUpperCase()}
-          </div>
-          <div>
-            <div style={{fontSize:18,fontWeight:700,color:T.ink,letterSpacing:"-0.01em"}}>{userName}</div>
-            <div style={{fontSize:13,color:T.ink3,marginTop:2}}>{userEmail}</div>
-            <div style={{marginTop:6}}><Pill label={userRole} color={userRole==="admin"?T.ink:T.ink3}/></div>
-          </div>
-        </div>
-        <div style={{background:T.bg,borderRadius:10,padding:"14px 16px"}}>
+        <div>
           {/* FLOWS-2: the name is editable here (settings/OrgNameCard.jsx says why it vanished) */}
           <OrgNameCard key={auth?.org?.id||"org"} org={auth?.org||{}} isAdmin={isAdmin} isReadOnly={isReadOnly} onSaved={refreshOrg}/>
           {auth?.org?.mission&&<div style={{fontSize:12,color:T.ink3,marginTop:4,lineHeight:1.5}}>{auth.org.mission}</div>}
@@ -574,7 +527,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </div>}
 
       {/* FIX-1 D — the organisation's own people: staff and board. */}
-      {section==="org"&&<><StaffBoardList onNavigate={onNavigate}/><VerificationSheets/></>}
+      {section==="org"&&<StaffBoardList onNavigate={onNavigate}/>}
       {/* ONBOARD-1 — the same "Set up Steward for me" a new org lands on. */}
       {section==="org"&&isAdmin&&<div data-testid="settings-setup-door" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"18px 24px",marginTop:16,display:"flex",gap:14,alignItems:"center",flexWrap:"wrap"}}>
         <div style={{flex:"1 1 260px"}}>
@@ -591,11 +544,12 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           and sitting under Giving Pages instead. */}
       {section==="org"&&<div style={{marginTop:16}}>
         <BoardPackRecipientsCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly}
-          focused={initialFocus==="board-pack"} onNavigate={onNavigate}/>
+          focused={wantFocus==="board-pack"} onNavigate={onNavigate}/>
       </div>}
 
-      {/* ── Branding — merged into the Organization tab (BUILD-31 Part 2.4) ── */}
-      {section==="org"&&<div style={{marginTop:16}}><BrandingManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly}/></div>}
+      {/* Moved from Account by SETTINGS-1: the setup card and other income are the organization's. */}
+      {section==="org"&&isAdmin&&<OtherIncomeCard orgId={auth?.org?.id}/>}
+      {section==="org"&&<SettingsSetup onNavigate={onNavigate}/>}
 
       {/* ── Team ──────────────────────────────────────────────────────────── */}
       {section==="team"&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
@@ -698,7 +652,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
 
       {/* ── Giving Pages ──────────────────────────────────────────────────── */}
       {section==="giving"&&<>
-        <TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={initialFocus==="timezone"}/>
+        <TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={wantFocus==="timezone"}/>
         <CoverFeesCard orgId={auth?.org?.id} isAdmin={isAdmin}/>
         <GivingLevelsCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
         <GiftCheckCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
@@ -745,6 +699,7 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
           <YourWords mode="settings"/>
         </div>
       )}{section==="words"&&<TouchTypesCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
+      {section==="words"&&isAdmin&&<YourVoiceCard focused={wantFocus==="voice"}/>}
       {section==="customization"&&<>
       {/* BUILD-80 Part 10 — kept-raw values: what the migration stored that
           doesn't type, each fixable in place through the validated seam. */}
@@ -862,10 +817,49 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </>}
 
       {/* ── Tax Receipts ──────────────────────────────────────────────────── */}
-      {section==="receipts"&&<TaxReceiptsManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focus={initialFocus}/>}
-      {section==="brandkit"&&<BrandKitManager isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
-      {section==="profile"&&<MyProfile isReadOnly={isReadOnly}/>}
-      {section==="appearance"&&<AppearancePage/>}
+      {section==="receipts"&&<TaxReceiptsManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focus={wantFocus}/>}
+      {/* SETTINGS-1: the Brand kit's cards, sorted into tabs. Each tab saves its own boxes. */}
+      {section==="brandkit"&&tab==="signs"&&signer&&signer.missing&&<div data-testid="signer-missing" style={{background:T.wash,borderLeft:"3px solid "+T.mark,padding:"14px 16px",fontSize:14.5,color:T.ink,lineHeight:1.5}}>
+        <strong>No one signs your letters yet.</strong><div>{waitingWords(signer)}</div></div>}
+      {section==="brandkit"&&tab==="logo"&&<BrandingManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
+      {section==="brandkit"&&tab!=="photos"&&<BrandKitManager key={tab} part={tab} isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
+      {section==="brandkit"&&tab==="photos"&&<Suspense fallback={null}><MediaLibrary/></Suspense>}
+
+      {/* ── Your preferences: hers alone, one tab each ─────────────────────── */}
+      {section==="preferences"&&tab==="profile"&&<><div style={card}>
+        <SectionLabel>Your account</SectionLabel>
+        <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:0}}>
+          <div style={{width:52,height:52,borderRadius:"50%",background:T.bg2,border:"2px solid "+T.bg3,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,fontWeight:700,color:T.ink,flexShrink:0}}>
+            {(userName[0]||"U").toUpperCase()}
+          </div>
+          <div>
+            <div style={{fontSize:18,fontWeight:700,color:T.ink,letterSpacing:"-0.01em"}}>{userName}</div>
+            <div style={{fontSize:13,color:T.ink3,marginTop:2}}>{userEmail}</div>
+            <div style={{marginTop:6}}><Pill label={userRole} color={userRole==="admin"?T.ink:T.ink3}/></div>
+          </div>
+        </div>
+      </div>
+      <MyProfile isReadOnly={isReadOnly}/>
+      {/* On-brand Account panel (BUILD-31 Part 2.3): plain white/cream section,
+          ink label, sign-out as a QUIET terracotta outline (destructive-but-not-
+          alarming) — not a near-black block with alarm-red text that read as an
+          error state. Terms/Privacy are ordinary links. */}
+      <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
+        <SectionLabel>Account</SectionLabel>
+        <button onClick={logout} style={{background:"none",border:"1px solid "+T.terracotta,borderRadius:8,padding:"9px 18px",color:T.terraText,fontSize:13,fontWeight:600,cursor:"pointer"}}>
+          Sign out
+        </button>
+        <div style={{marginTop:20,display:"flex",gap:20}}>
+          <a href="/terms" target="_blank" rel="noopener noreferrer" style={{fontSize:12,color:T.ink3,textDecoration:"none",borderBottom:"1px solid "+T.bg3}}>Terms of Service</a>
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{fontSize:12,color:T.ink3,textDecoration:"none",borderBottom:"1px solid "+T.bg3}}>Privacy Policy</a>
+        </div>
+      </div>
+      </>}
+      {section==="preferences"&&tab==="myemail"&&<MyEmailPanel isAdmin={isAdmin}/>}
+      {section==="preferences"&&tab==="notifications"&&<BellNotices/>}
+      {section==="preferences"&&tab==="appearance"&&<AppearancePage/>}
+      {section==="preferences"&&tab==="yourmenu"&&menu&&<div style={card}><CustomizeNavBody {...menu}/></div>}
+      {section==="preferences"&&tab==="signin"&&<SecurityPanel isAdmin={isAdmin} part="mine"/>}
 
       {/* ── Your Data ─────────────────────────────────────────────────────── */}
 
@@ -875,14 +869,14 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       {/* ── Audit log ─────────────────────────────────────────────────────── */}
       {section==="audit"&&(isAdmin
         ? <AuditLog onNavigate={onNavigate}/>
-        : <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px",fontSize:13,color:T.ink3}}>
+        : <div data-testid="settings-audit-admins" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px",fontSize:13,color:T.ink3}}>
             The audit log is available to your organization's admins.
           </div>)}
 
+      {/* TRUST-2 — the data agreement, once an attorney has read it and it is published. */}
+      {section==="privacy"&&<DpaDownload/>}
       {section==="privacy"&&<PrivacyPanel isAdmin={isAdmin} isReadOnly={isReadOnly} onNavigate={onNavigate} aiStatus={aiStatus}/>}
       {(section==="menu"||section==="majorgifts")&&isAdmin&&<MenuSection section={section} isReadOnly={isReadOnly}/>}
-      {section==="myemail"&&<MyEmailPanel isAdmin={isAdmin}/>}
-      {section==="notifications"&&<BellNotices/>}
       {section==="automatic"&&<MailTypesSettings onNavigate={onNavigate}/>}
       {section==="going-out"&&<GoingOut onNavigate={onNavigate} isReadOnly={isReadOnly}/>}
       {section==="atlas"&&<AtlasSettings isAdmin={isAdmin} isReadOnly={isReadOnly} onNavigate={onNavigate}/>}
@@ -995,21 +989,14 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
 
       {/* ── Account ───────────────────────────────────────────────────────── */}
       {/* ── SEC-1 · Security ─────────────────────────────────────────────── */}
-      {section==="security"&&<SecurityPanel isAdmin={isAdmin}/>}
+      {section==="security"&&<div style={{...card,fontSize:14,color:T.ink,lineHeight:1.55}}>Your own two-factor, password and signed-in browsers have their own page.
+        <RecordLink to={hrefOf("preferences","signin")} onOpen={()=>setSection("preferences","signin")} data-testid="security-mine-link" style={{display:"block",width:"fit-content",marginTop:8,color:T.greenText,fontWeight:700}}>Open your Sign-in →</RecordLink></div>}
+      {section==="security"&&<SecurityPanel isAdmin={isAdmin} part="org"/>}
       {/* FIX-57: whether Steward support may open this account. */}
       {section==="security"&&isAdmin&&<SupportAccessCard/>}
 
-      {section==="account"&&<>
-      <SettingsSetup onNavigate={onNavigate}/>
-      {/* TRUST-2 — the DPA, once an attorney has read it and it is published. */}
-      <DpaDownload/>
-      {/* FIX-11 Part 5 — YOUR BCC ADDRESS, where you would look for it.
-          INT-4 built the whole inbound path and nothing on any screen said the
-          address existed, so nobody could use it. The user chip in the top bar
-          already comes here, which makes this the profile menu's destination
-          and the right home for a thing that is personal to how you work. */}
-      <BccAddressCard/>
-      </>}
+      {/* ── Sending address: the organization's own address, and the one that logs what she sends (FIX-11 Part 5) ── */}
+      {section==="sending"&&<>{isAdmin&&<SendingDomainCard/>}<BccAddressCard/></>}
       {/* HONEST-2 item 3 (W-1126-Integrations-03): Billing is its own section. "Choose a plan" sent her to
           the public pricing page and back to Organization; every plan link in the app comes here now. */}
       {section==="billing"&&!isAdmin&&<div data-testid="settings-billing-admins" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px",fontSize:14,color:T.ink}}>Billing is open to your organization's admins.</div>}
@@ -1192,151 +1179,6 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
       </div>
       <BillingInvoices isAdmin={isAdmin}/>
       </>}
-      {section==="account"&&<>
-
-      {/* The organisation's own email settings, admins only. The per-person
-          email list that lived here moved to Settings → My email (STAFF-MAIL-1). */}
-      {isAdmin&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px",marginBottom:20}}>
-        <SectionLabel>Your organization's email</SectionLabel>
-        {/* ── BUILD-88c C.1 — SEND FROM YOUR OWN ADDRESS ─────────────────────
-            Every email has left through Steward's domain with the organisation's
-            NAME on it. That closed the "bare unfamiliar domain" trust gap and
-            did nothing about the other one: an unfamiliar SENDING domain costs
-            deliverability, and on a shared domain one organisation's spam
-            complaints drag down everybody else's. Publish three DNS records and
-            donors see your address instead. Nothing is blocked while you wait. */}
-        {isAdmin&&sd!==null&&(
-          <div style={{padding:"10px 0 0",borderTop:"1px solid "+T.hair}} data-testid="sending-domain">
-            <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Send from your own address</div>
-            <div style={{fontSize:12,color:T.ink3,marginTop:2,maxWidth:600,lineHeight:1.55}}>{sd.sentence}</div>
-            {!sd.domain&&(
-              <div style={{display:"flex",gap:8,alignItems:"center",marginTop:10,flexWrap:"wrap"}}>
-                <input value={sdEmail} onChange={e=>setSdEmail(e.target.value)} data-testid="sd-email"
-                  aria-label="The address donors should see" placeholder="ada@yourcharity.org"
-                  style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,outline:"none",width:260}}/>
-                <button onClick={claimDomain} disabled={sdBusy} data-testid="sd-claim"
-                  style={{background:T.inkFill,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:sdBusy?"not-allowed":"pointer"}}>
-                  {sdBusy?"Setting up…":"Use this address"}</button>
-              </div>
-            )}
-            {sd.domain&&(
-              <div style={{marginTop:10}}>
-                <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
-                  <span style={{fontSize:13,fontWeight:700,color:T.ink}}>{sd.fromEmail}</span>
-                  {sd.verified
-                    ?<span data-testid="sd-verified" style={{fontSize:11,fontWeight:800,background:T.bg2,color:T.ink3,border:"1px solid "+T.bg3,borderRadius:99,padding:"2px 9px"}}>
-                       Verified {displayOrgDate(sd.verifiedAt)}</span>
-                    :<span style={{fontSize:11,fontWeight:800,background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500,borderRadius:99,padding:"2px 9px"}}>
-                       Waiting for DNS</span>}
-                  {!sd.verified&&(
-                    <button onClick={checkDomain} disabled={sdBusy} data-testid="sd-check"
-                      style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 13px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:sdBusy?"not-allowed":"pointer"}}>
-                      {sdBusy?"Checking…":"Check"}</button>
-                  )}
-                  <button onClick={releaseDomain} disabled={sdBusy}
-                    style={{background:"none",border:"none",padding:0,color:T.ink3,fontSize:12,cursor:"pointer",textDecoration:"underline"}}>Use Steward's address instead</button>
-                </div>
-                {!sd.verified&&sd.records.length>0&&(
-                  <div style={{border:"1px solid "+T.bg3,borderRadius:10,overflow:"hidden"}}>
-                    <div style={{padding:"8px 12px",background:T.bg2,fontSize:11.5,color:T.ink3}}>
-                      Add these to {sd.domain}'s DNS, then press Check. They usually take a few minutes.
-                    </div>
-                    {sd.records.map((r,i)=>(
-                      <div key={i} data-testid="sd-record" style={{padding:"10px 12px",borderTop:"1px solid "+T.bg3,display:"flex",gap:10,alignItems:"flex-start",flexWrap:"wrap"}}>
-                        <span style={{fontSize:10.5,fontWeight:800,color:T.ink3,width:44,flexShrink:0}}>{r.type}</span>
-                        <div style={{flex:"1 1 260px",minWidth:0}}>
-                          <div style={{fontSize:12.5,color:T.ink,fontWeight:600,wordBreak:"break-all"}}>{r.name}</div>
-                          <div style={{fontSize:11.5,color:T.ink3,wordBreak:"break-all",fontFamily:"ui-monospace,SFMono-Regular,Menlo,monospace"}}>{r.value}{r.priority?` · priority ${r.priority}`:""}</div>
-                        </div>
-                        <button onClick={()=>copyRecord(i,r.value)} data-testid="sd-copy"
-                          style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:7,padding:"5px 11px",color:T.ink3,fontSize:11.5,fontWeight:700,cursor:"pointer",flexShrink:0}}>
-                          {sdCopied===i?"Copied ✓":"Copy"}</button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {sd.checkedAt&&!sd.verified&&(
-                  <div style={{fontSize:11.5,color:T.ink3,marginTop:6}}>Last checked {String(sd.checkedAt).slice(0,16).replace("T"," ")}.</div>
-                )}
-              </div>
-            )}
-            {sdErr&&<div role="alert" style={{fontSize:12.5,color:T.terraText,marginTop:8}}>{sdErr}</div>}
-          </div>
-        )}
-        {/* ── BUILD-88b B.3 — YOUR VOICE ────────────────────────────────────
-            Steward drafts the thank-yous; she sends them. Three notes she has
-            already written are enough to open and close them the way she does —
-            and until they exist the draft stays ONE plain sentence, because a
-            warm four-paragraph letter in nobody's voice is worse than a plain
-            line she finishes herself. Only the greeting and the sign-off are
-            lifted: copying somebody's habits is defensible, copying their
-            sentences into a letter they did not write is not. */}
-        {isAdmin&&voice!==null&&(
-          <div ref={voiceRef} id="settings-voice" data-testid="settings-voice" style={{padding:"10px 0 0",borderTop:"1px solid "+T.hair}}>
-            <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Your voice, for the thank-yous Steward drafts</div>
-            <div style={{fontSize:12,color:T.ink3,marginTop:2,maxWidth:560,lineHeight:1.55}}>
-              Paste three thank-yous you have already sent. Steward takes your greeting and your sign-off and
-              nothing else. {voice.ready
-                ? <>It has what it needs: {voice.greeting?<em>“{voice.greeting}”</em>:"your greeting"} … {voice.signoff?<em>“{voice.signoff}”</em>:"your sign-off"}.</>
-                : <>{voice.needs} more to go. Until then the drafts are one plain sentence.</>}
-            </div>
-            <div style={{display:"flex",flexDirection:"column",gap:8,marginTop:10,maxWidth:620}}>
-              {[0,1,2].map(i=>(
-                <textarea key={i} value={voiceDraft[i]||""} onChange={e=>setVoiceDraft(p2=>{const n=[...p2];n[i]=e.target.value;return n;})}
-                  aria-label={`Thank-you sample ${i+1}`} data-testid={`voice-sample-${i}`}
-                  placeholder={i===0?"Dear Anna,\n\nThank you so much for the gift…\n\nWith gratitude,\nAda":"Another one you have sent"}
-                  style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 11px",color:T.ink,fontSize:12.5,lineHeight:1.5,minHeight:i===0?110:70,resize:"vertical",fontFamily:"inherit",boxSizing:"border-box"}}/>
-              ))}
-              <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                <button onClick={saveVoice} data-testid="voice-save"
-                  style={{background:T.inkFill,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Save my voice</button>
-                {voiceSaved&&<span style={{fontSize:12,color:T.ink3}}>{voiceSaved}</span>}
-              </div>
-            </div>
-          </div>
-        )}
-        {/* BUILD-88a A.6 — Steward counts GIVING. An organisation with earned
-            income keeps that figure somewhere else; this is where it says so,
-            on its own line under giving on the board, never added to it. */}
-        {isAdmin&&otherIncomeOn!==null&&(
-          <div style={{padding:"10px 0 0",borderTop:"1px solid "+T.hair}}>
-            <label style={{display:"flex",alignItems:"flex-start",gap:12,cursor:"pointer"}}>
-              <input type="checkbox" checked={otherIncomeOn} onChange={toggleOtherIncome} data-testid="other-income-toggle"
-                style={{width:16,height:16,marginTop:2,cursor:"pointer",accentColor:T.greenLine}}/>
-              <div>
-                <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Show other income on the board dashboard</div>
-                <div style={{fontSize:12,color:T.ink3,marginTop:1}}>Steward counts gifts. Earned income, a store, tickets, program fees, is not tracked here, so this is one figure you type. It appears on its own line under giving and is never added to it.</div>
-              </div>
-            </label>
-            {otherIncomeOn&&(
-              <div style={{display:"flex",gap:8,alignItems:"center",marginTop:10,marginLeft:28,flexWrap:"wrap"}}>
-                <AmountInput value={otherIncome} onChange={e=>setOtherIncome(e.target.value)}
-                  aria-label="Other income this year" data-testid="other-income-amount" placeholder="e.g. 41,250"
-                  style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",color:T.ink,fontSize:13,outline:"none",width:160}}/>
-                <button onClick={saveOtherIncome}
-                  style={{background:T.greenDk,border:"none",borderRadius:8,padding:"8px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Save</button>
-                {otherIncomeSaved&&<span style={{fontSize:12,color:T.ink3}}>{otherIncomeSaved}</span>}
-              </div>
-            )}
-          </div>
-        )}
-      </div>}
-
-      {/* On-brand Account panel (BUILD-31 Part 2.3): plain white/cream section,
-          ink label, sign-out as a QUIET terracotta outline (destructive-but-not-
-          alarming) — not a near-black block with alarm-red text that read as an
-          error state. Terms/Privacy are ordinary links. */}
-      <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
-        <SectionLabel>Account</SectionLabel>
-        <button onClick={logout} style={{background:"none",border:"1px solid "+T.terracotta,borderRadius:8,padding:"9px 18px",color:T.terraText,fontSize:13,fontWeight:600,cursor:"pointer"}}>
-          Sign out
-        </button>
-        <div style={{marginTop:20,display:"flex",gap:20}}>
-          <a href="/terms" target="_blank" rel="noopener noreferrer" style={{fontSize:12,color:T.ink3,textDecoration:"none",borderBottom:"1px solid "+T.bg3}}>Terms of Service</a>
-          <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{fontSize:12,color:T.ink3,textDecoration:"none",borderBottom:"1px solid "+T.bg3}}>Privacy Policy</a>
-        </div>
-      </div>
-      </>}
 
       {showAddField&&(
         <Modal onClose={closeCfModal} width={440} zIndex={500} backdrop="rgba(0,0,0,0.45)" blur={false}
@@ -1489,6 +1331,6 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
         </Modal>
       )}
       {upgradeModal&&<UpgradeModal open={true} onClose={()=>setUpgradeModal(null)} reason={upgradeModal.reason} current={upgradeModal.current} limit={upgradeModal.limit} plan={upgradeModal.plan}/>}
-    </div>
+    </SettingsShell>
   );
 }

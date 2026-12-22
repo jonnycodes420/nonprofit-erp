@@ -151,7 +151,7 @@ async function mailCheck({ query, deps, org, now }) {
   if (!org.receipts_enabled) red.push("Tax receipts are not turned on.");
   const types = ((await deps.mailTypes.adminTypes(org.id)) || {}).types || [];
   const on = k => (types.find(t => t.key === k) || {}).on === true;
-  if (!on("gift_receipt")) red.push("Gift receipts are off in Settings, Emails, so a receipt isn't sent.");
+  if (!on("gift_receipt")) red.push("Gift receipts are off in Settings, Automatic email, so a receipt isn't sent.");
   if (!on("year_end")) amber.push("Year-end statements by email are off, so statements go on paper only.");
   const verified = !!(org.sending_domain && org.sending_domain_status === "verified" && org.sending_from_email);
   if (verified) good.push(`Sends from ${org.sending_from_email}, verified.`);
