@@ -64,12 +64,15 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const N = 10400, P = 400, HERE = 300;
   await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,created_by,created_by_name) SELECT 'd_f71_'||i,$1,'Person'||i||' Family'||i,'p'||i||'@big.test','person','prospect','system:test','Test' FROM generate_series(0,$2) i`, [ORG, HERE - 1]);
   const was = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
+  const COLS = `id,name,email,phone,city,tags,person_types,do_not_mail`, wasRows = await q(`SELECT ${COLS} FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%' ORDER BY id`, [ORG]);   // main-fix: what differs, when it does
   const grid = [["First Name", "Last Name", "Email", "Phone", "City", "Tags", "Gift Amount", "Gift Date"]];
   for (let i = 0; i < N; i++) { const k = i % P; grid.push(["Person" + k, "Family" + k, `p${k}@big.test`, `555-020-${String(k).padStart(4, "0")}`, "Ely", "Choir", String(25 + (i * 13) % 475), `202${3 + i % 3}-0${1 + i % 9}-1${i % 9}`]); }
   const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + testNow().toString(36) + "0000", background: true };
   const c = await api("POST", "/sheet-import/commit", tok, big), imp = c.body.importId;
   const card = async kind => ((await api("GET", "/import-jobs/big", tok)).body.jobs || []).find(j => j.importId === imp && j.kind === kind);
-  const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 90000); return { seen, end }; };
+  const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 180000); return { seen, end }; };
+  // 180 s, not 90: on a loaded CI runner (PAYCHECK-1's run, 21 Dec) the import climbed 0→99 in order and was still
+  // finishing its last step at 90 s; the retry ended in time. The order and the end are what §2 checks, not the clock.
   const home = (await api("GET", "/home/cards", tok)).body.jobs || [];
   const a = await follow("import");
   ok("§2 the import is a card on Home from its first second", c.status === 202 && home.some(j => j.importId === imp && j.status === "running" && /^Importing .old donors.csv.$/.test(j.title)), [c.status, home]);
@@ -92,7 +95,12 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§2 it sends a small number of statements, not one for each of the 300 people it puts back", st.trips > 0 && st.trips < 260, st);
   const now = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
   const left = await q(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int AS gifts, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND created_import_id=$2)::int AS people`, [ORG, imp]);
-  ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", now[0].h === was[0].h && left[0].gifts === 0 && left[0].people === 0, left);
+  // main-fix (21 Dec): red three times in CI on 21 Dec (main once, FIX-77 twice), never locally (0 of 3). Its detail names the people
+  // and columns that differ, so the writer that runs after the undo can be found.
+  const differs = now[0].h === was[0].h ? [] : await (async () => { const m = new Map((await q(`SELECT ${COLS} FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%' ORDER BY id`, [ORG])).map(r => [r.id, r])), out = [];
+    for (const r of wasRows) { const n = m.get(r.id); if (!n) { out.push([r.id, "gone"]); continue; } for (const k of Object.keys(r)) if (JSON.stringify(r[k]) !== JSON.stringify(n[k])) out.push([r.id, k, r[k], n[k]]); }
+    return { n: out.length, first: out.slice(0, 6) }; })();
+  ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", now[0].h === was[0].h && left[0].gifts === 0 && left[0].people === 0, { left, differs });
   const bell = ((await api("GET", "/atlas/activity", tok)).body.items || []).filter(i => i.kind === "job").map(i => i.line);
   ok("§2 the bell says each one finished", bell.some(l => /^Finished importing/.test(l)) && bell.some(l => /^Finished undoing/.test(l)), bell);
   const told = await until(async () => { const r = await q(`SELECT event_key, COUNT(*)::int AS n FROM notification_sends WHERE org_id=$1 AND event_key LIKE 'bigjob:%' GROUP BY 1`, [ORG]); const f = await q(`SELECT DISTINCT event_key FROM notification_failures WHERE org_id=$1 AND event_key LIKE 'bigjob:%'`, [ORG]);

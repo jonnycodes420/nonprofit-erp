@@ -90,6 +90,7 @@
     "server/webhooks/": "core",
     "shared/help/": "atlas",
     "shared/importShape/": "imports",
+    "shared/billing/": "core",
     "shared/numbers/": "core",
     "shared/sheetRead/": "imports",
     "server/core/": "core"
@@ -563,6 +564,7 @@
       "server/onboard/billingContact.js",
       "server/onboard/booksLink.js",
       "server/onboard/cardStep.js",
+      "server/onboard/checkStep.js",
       "server/onboard/order.js",
       "server/onboard/orderMail.js",
       "server/onboard/orderPdf.js",

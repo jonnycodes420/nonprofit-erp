@@ -61,7 +61,7 @@ export default function NextCharges({ fetcher, A, SH }) {
                     <td style={td}>{r.plan || "Not set"}</td>
                     <td data-testid="next-charge-amount" style={{ ...td, color: A.ink, fontWeight: 600, whiteSpace: "nowrap" }}>{["canceling", "none"].includes(r.state) ? "Nothing" : usd(r.amountCents)}</td>
                     <td data-testid="next-charge-date" style={{ ...td, whiteSpace: "nowrap" }}>{dayWords(r.on)}</td>
-                    <td data-testid="next-charge-card" style={{ ...td, whiteSpace: "nowrap" }}>{r.card.onFile ? (r.card.last4 ? `Ending ${r.card.last4}` : "On file") : "None"}</td>
+                    <td data-testid="next-charge-card" style={{ ...td, whiteSpace: "nowrap" }}>{r.payBy === "check" ? "Paying by check" : r.card.onFile ? (r.card.last4 ? `Ending ${r.card.last4}` : "On file") : "None"}</td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>{sourceWords(r.source)}</td>
                     <td data-testid="next-charge-state" style={td}>
                       {STATE[r.state] || r.state}

@@ -34,6 +34,7 @@
 //   ORDER4_PLANT=keeporder → §8 goes red (after Undo her order link still signs, for an org that is gone)
 //   ORDER1_PLANT=chargeearly → §8 goes red too (the new org's Checkout has no trial_end)
 //   ORDER5_PLANT=onebox      → §2 goes red (a signature without the Agreement box is accepted)
+//   PAYCHECK-1: a template with its own copy of Steward's address → §9 goes red (the address is in one file)
 //   ORDER5_PLANT=twocopies   → §3 and §5 go red (a signed copy at signing as well as when the card is in)
 // ORDER-5 (items 2 and 5): §2 needs all three boxes; §3 keeps the form's fields on the signature and draws them,
 //   the boxes, Steward's signature line and the Agreement's text on the PDF; signing alone sends nothing; §5 and §8
@@ -45,11 +46,14 @@ const zlib = require("zlib");
 const { ok, summary, login, api, q, closeDb, BILLING_MOCK_PORT, SINK_PORT, BASE } = require("./helpers");
 const O = require("../server/onboard/order");
 const TERMS = require("../shared/terms.json");
+const PAY = require("../shared/billing/payByCheck");   // PAYCHECK-1
+const { execFileSync } = require("child_process");
 
 const SECRET = "whsec_localtest";
 const stripe = require("stripe")("sk_test_dummy");
 const PASS = "loadtest1234";
 const ORD4_SIGNER = "ord4-signer@foxglove.example";
+const ORG_G = "org_ord1_gum", ORG_H = "org_ord1_hawthorn";   // PAYCHECK-1
 const ORG_A = "org_ord1_alder", ORG_B = "org_ord1_birch", ORG_C = "org_ord1_cedar", ORG_D = "org_ord1_dogwood", ORG_E = "org_ord1_elm";
 const SUPER = "ord1-super@example.org", STAFF = "ord1-staff@example.org";
 const PIPE = "spl_ord1";
@@ -58,7 +62,8 @@ const ALL = { agreement: true, renewal: true, charge: true };   // ORDER-5: the 
 
 // ── The billing Stripe mock: answers, and remembers every request ──
 const seen = [];
-const sessions = new Map();   // ORDER-4: the Checkout Sessions the mock made, as Stripe would hand them back
+const sessions = new Map();
+const madeSubs = new Map();   // PAYCHECK-1: the invoiced subscriptions a check order makes   // ORDER-4: the Checkout Sessions the mock made, as Stripe would hand them back
 function startBillingMock() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
@@ -77,7 +82,7 @@ function startBillingMock() {
         }
         if (req.method === "GET" && /^\/v1\/checkout\/sessions\//.test(u) && sessions.has(u.split("/")[4])) return send(sessions.get(u.split("/")[4]));   // ORDER-4
         if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return send({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: 19900, currency: "usd", recurring: { interval: "month", interval_count: 1 } });
-        if (req.method === "GET" && /^\/v1\/subscriptions\//.test(u)) {
+        if (req.method === "GET" && /^\/v1\/subscriptions\//.test(u) && !madeSubs.has(u.split("/")[3])) {
           const link = seen.filter(r => r.url === "/v1/checkout/sessions").pop();
           const te = link && link.form.get("subscription_data[trial_end]");
           return send({ id: u.split("/")[3], object: "subscription", status: "trialing", trial_end: te ? Number(te) : null,
@@ -85,6 +90,16 @@ function startBillingMock() {
         }
         if (req.method === "POST" && u === "/v1/invoiceitems") return send({ id: "ii_ord1_" + seen.length, object: "invoiceitem" });
         if (req.method === "POST" && u === "/v1/customers") return send({ id: "cus_ord1_new", object: "customer" });
+        // PAYCHECK-1: a check order's subscription (invoiced, never charged), a footer on a customer, a Checkout closed.
+        const f9 = seen[seen.length - 1].form;
+        if (req.method === "POST" && u === "/v1/subscriptions") {
+          const sub = { id: "sub_check_" + seen.length, object: "subscription", status: "trialing", trial_end: Number(f9.get("trial_end")), collection_method: f9.get("collection_method"), default_payment_method: null };
+          madeSubs.set(sub.id, sub); return send(sub);
+        }
+        if (req.method === "POST" && /^\/v1\/subscriptions\//.test(u)) return send({ id: u.split("/")[3], object: "subscription", collection_method: f9.get("collection_method") });
+        if (req.method === "GET" && madeSubs.has(u.split("/")[3])) return send(madeSubs.get(u.split("/")[3]));
+        if (req.method === "POST" && /^\/v1\/customers\/[^/]+$/.test(u)) return send({ id: u.split("/")[3], object: "customer" });
+        if (req.method === "POST" && /^\/v1\/checkout\/sessions\/[^/]+\/expire$/.test(u) && sessions.has(u.split("/")[4])) { sessions.get(u.split("/")[4]).status = "expired"; return send(sessions.get(u.split("/")[4])); }
         res.statusCode = 404; send({ error: { message: "mock: " + req.method + " " + req.url } });
       });
     });
@@ -178,7 +193,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const mock = await startBillingMock();
   const sink = await startSink();
   if (!sink) { console.error(`could not bind the mail sink on :${SINK_PORT}`); process.exit(1); }
-  for (const o of [ORG_A, ORG_B, ORG_C, ORG_D, ORG_E]) await wipe(o);
+  for (const o of [ORG_A, ORG_B, ORG_C, ORG_D, ORG_E, ORG_G, ORG_H]) await wipe(o);
   await q(`DELETE FROM users WHERE email LIKE 'ord1-%@example.org'`);
   for (const r of await q(`SELECT steward_org_id FROM sales_made_orgs WHERE sales_org_id = 'sor_ord1_f'`).catch(() => [])) await wipe(r.steward_org_id);   // §8's made orgs
   await q(`DELETE FROM sales_made_orgs WHERE sales_org_id = 'sor_ord1_f'`).catch(() => {});
@@ -275,7 +290,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   const [g] = await q(`SELECT * FROM order_signatures WHERE org_id=$1`, [ORG_A]);
   const want = { ...sA, signer: { ...sA.signer, name: "Marigold A. Petrakis" } };
   // ORDER-5: what she filled in and ticked, and the Agreement's text, are added to what was shown; the rest is as shown.
-  const asShown = x => x && ({ ...x, customer: null, agreed: null, billingEmail: null, signer: { ...x.signer, phone: null }, agreement: x.agreement && { ...x.agreement, text: null } });
+  const asShown = x => x && ({ ...x, customer: null, agreed: null, billingEmail: null, signer: { ...x.signer, phone: null }, agreement: x.agreement && { ...x.agreement, text: null }, payment: x.payment && { ...x.payment, payBy: null } });   // PAYCHECK-1: how she pays is hers to choose
   const sameButSigner = g && JSON.stringify(O.canonical({ ...asShown(g.snapshot), figures: { ...g.snapshot.figures, firstChargeAt: null, firstChargeOn: null }, lines: null, total: null }))
     === JSON.stringify(O.canonical({ ...asShown(want), figures: { ...want.figures, firstChargeAt: null, firstChargeOn: null }, lines: null, total: null }));
   ok("§3 the row keeps the order as shown, with the name she typed", g && sameButSigner && g.snapshot.lines.map(l => l.amount).join("|") === sA.lines.map(l => l.amount).join("|")
@@ -599,6 +614,64 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   ok("§8 an expired key signs nobody in, and \"Set your password\" goes to the signer only, because she signed",
     stale8.status === 410 && emailMe.status === 200 && emailMe.body.sent === true && sent8.length === 1 && [].concat(sent8[0].to).join() === ORD4_SIGNER
     && /Set your Steward password/.test(sent8[0].subject) && emailWrong.status === 410 && sink.captured.length === mail8c + 1, { stale: stale8.status, email: emailMe.body, sent: sent8.map(m => [m.to, m.subject]) });
+
+  // ── §9 · PAYCHECK-1: A MAILED CHECK IS A NORMAL WAY TO PAY ──────────────
+  // HOW IT GOES RED: on main the order lists no way to pay but a card, its emails and receipts carry no check line,
+  // a signer can't sign without the card box, Stripe's invoices have no footer, and the board says "chase the card".
+  // The planted defect (a template with its own copy of the address) goes red on the first check below.
+  const L = PAY.CHECK_LINE, ADDRESS = L.split("Steward Software LLC, ")[1].replace(/\.$/, "");
+  const copies = execFileSync("git", ["grep", "--untracked", "-l", "-F", ADDRESS.split(",")[0], "--", "server", "routes", "shared", "client/src", "scripts", "middleware", "server.js", "db.js"], { cwd: require("path").join(__dirname, ".."), encoding: "utf8" }).trim().split("\n");
+  ok("§9 PAYCHECK-1: Steward's address is in one file, shared/legalEntity.js; the check line (shared/billing/payByCheck.js) and every surface read it from there", copies.join() === "shared/legalEntity.js", copies);
+  ok("§9 the order email lists card, bank account and the check line", /Card<\/li><li>Bank account<\/li><li>/.test(sent6[0].html) && sent6[0].html.includes(L));
+  ok("§9 the signed copy carries the check line too", copies5[0].html.includes(L));
+  ok("§9 every Stripe customer Steward makes carries the line as its invoice footer (Stripe's email, page and PDF)",
+    seen.filter(r => r.method === "POST" && r.url === "/v1/customers").length > 0 && seen.filter(r => r.method === "POST" && r.url === "/v1/customers").every(r => r.form.get("invoice_settings[footer]") === L));
+  await mkOrg(ORG_G, "Gumtree Literacy");
+  const madeG = await api("POST", `/admin/orgs/${ORG_G}/start-links`, sup, { order: { ...ORDER_A, signerName: "Wilhelmina Quarry", signerEmail: "wq@gumtree-literacy.example", note: "" } });
+  const tokG = tokenOf(madeG.body.url), pageG = await pub("GET", `/public/start/${tokG}`);
+  const ways = (pageG.body.order || {}).ways || [];
+  ok("§9 the order page offers card, bank account and the check line, together", ways.map(w => w.key).join() === "card,bank,check" && ways[2].label === L
+    && /check/.test(pageG.body.order.snapshot.boxes.check) && /charges no card/.test(pageG.body.order.snapshot.boxes.check), ways);
+  const SIGN_G = { phone: "(859) 555-0142", name: "Wilhelmina Quarry", title: "Executive Director", payBy: "check", sha256: pageG.body.order.sha256 };
+  const noCheckBox = await pub("POST", `/public/start/${tokG}/sign`, { ...SIGN_G, boxes: ALL });
+  ok("§9 paying by check, the third box is the check one (the card box doesn't sign it)", noCheckBox.status === 400 && (noCheckBox.body.missing || []).join() === "check", noCheckBox.body);
+  const from9 = seen.length, mail9 = sink.captured.length;
+  const signG = await pub("POST", `/public/start/${tokG}/sign`, { ...SIGN_G, boxes: { agreement: true, renewal: true, check: true } });
+  const asked9 = seen.slice(from9).filter(r => r.method === "POST");
+  const subReq = asked9.find(r => r.url === "/v1/subscriptions");
+  const [lG] = await q(`SELECT status, pay_by, first_charge_at FROM start_links WHERE id=$1`, [madeG.body.id]);
+  const [oG] = await q(`SELECT subscription_status, paper_done_at, billing_card_saved_at, stripe_subscription_id FROM orgs WHERE id=$1`, [ORG_G]);
+  ok("§9 she signs paying by check with no card: no Checkout, one subscription Stripe invoices (30 days to pay) from the first charge date, and the order is done",
+    signG.status === 200 && signG.body.completed === true && !signG.body.checkoutUrl && /Paying by check/.test(signG.body.confirmation)
+    && !asked9.some(r => r.url === "/v1/checkout/sessions") && asked9.filter(r => r.url === "/v1/subscriptions").length === 1
+    && subReq.form.get("collection_method") === "send_invoice" && subReq.form.get("days_until_due") === "30"
+    && Number(subReq.form.get("trial_end")) === Math.floor(new Date(lG.first_charge_at).getTime() / 1000) && moneyMoves(from9).length === 0
+    && lG.status === "completed" && lG.pay_by === "check" && oG.subscription_status === "trialing" && !!oG.paper_done_at && !oG.billing_card_saved_at && /^sub_check_/.test(oG.stripe_subscription_id || ""),
+    { body: signG.body, lG, oG, asked: asked9.map(r => r.url) });
+  ok("§9 her existing Stripe customer gets the line as its invoice footer", asked9.some(r => r.url === `/v1/customers/cus_${ORG_G}` && r.form.get("invoice_settings[footer]") === L));
+  const copyG = sink.captured.slice(mail9).filter(m => String(m.subject || "").endsWith(madeG.body.orderNumber));
+  ok("§9 her signed copy goes now, saying she pays by check, with the line", copyG.length === 1 && copyG[0].html.includes("Paying by check") && copyG[0].html.includes(L), copyG.map(m => m.subject));
+  const pw = sink.captured.slice(mail9).filter(m => m.subject === "Set your Steward password");
+  const [admG] = await q(`SELECT email, role FROM users WHERE org_id=$1`, [ORG_G]);
+  ok("§9 she is the org's first admin, and with no Checkout key to land her signed in, her own address gets \"Set your Steward password\" (the sign answer holds no link)",
+    admG && admG.role === "admin" && pw.length === 1 && [].concat(pw[0].to).join() === "wq@gumtree-literacy.example" && !/reset-password/.test(JSON.stringify(signG.body)), { admG, pw: pw.map(m => m.to) });
+  const boardRow = ((await api("GET", `/ops/onboarding`, sup)).body.rows || []).find(r => r.orgId === ORG_G);
+  const chargeRow = ((await api("GET", `/admin/next-charges`, sup)).body.rows || []).find(r => r.orgId === ORG_G);
+  const linksG = (await api("GET", `/admin/orgs/${ORG_G}/start-links`, sup)).body.links || [];
+  ok("§9 the onboarding board shows \"Paying by check\" and chases no card; Next charges and the order list say the same",
+    boardRow && boardRow.gates && boardRow.gates.paper.met && boardRow.gates.paper.card === "Paying by check" && !/chase the card/.test(boardRow.next || "")
+    && chargeRow && chargeRow.payBy === "check" && linksG[0] && linksG[0].pay_by === "check", { board: boardRow && { paper: boardRow.gates && boardRow.gates.paper, next: boardRow.next }, chargeRow });
+  // The customer this brief is about: she reached the card page, then asked to mail a check.
+  await mkOrg(ORG_H, "Hawthorn Food Pantry");
+  const madeH = await api("POST", `/admin/orgs/${ORG_H}/start-links`, sup, { order: { ...ORDER_A, signerName: "Ignatius Fenwright", signerEmail: "if@hawthorn-pantry.example", note: "" } });
+  const tokH = tokenOf(madeH.body.url), pageH = await pub("GET", `/public/start/${tokH}`);
+  const cardH = await pub("POST", `/public/start/${tokH}/sign`, { phone: "(859) 555-0142", name: "Ignatius Fenwright", title: "Director", boxes: ALL, sha256: pageH.body.order.sha256 });
+  const from9b = seen.length;
+  const switched = await pub("POST", `/public/start/${tokH}/sign`, { payBy: "check" });
+  const asked9b = seen.slice(from9b).filter(r => r.method === "POST").map(r => r.url);
+  ok("§9 a signer who reached the card page picks a check instead: her open Checkout is closed and one invoiced subscription made",
+    cardH.status === 200 && !!cardH.body.checkoutUrl && switched.status === 200 && switched.body.completed === true && asked9b.some(u => /\/expire$/.test(u)) && asked9b.filter(u => u === "/v1/subscriptions").length === 1
+    && (await q(`SELECT pay_by FROM start_links WHERE org_id=$1 AND status='completed'`, [ORG_H]))[0].pay_by === "check", { status: switched.status, body: switched.body, asked9b });
 
   mock.close(); sink.srv.close();
   await closeDb();
