@@ -37,7 +37,7 @@ async function firstFrame(page, { APP, ok, donorId }) {
     ["/app/communications?subtab=sending", "sending", /subtab=sending/],
     ["/app/communications?view=templates", "templates", /subtab=templates|view=templates/],
     ["/app/communications?view=brand", "brand", /subtab=brand|view=brand/],
-    ["/app/fundraising?fr=majorgifts", "majorgifts", /fr=majorgifts/],
+    ["/app/fundraising?fr=majorgifts", "majorgifts", /fr=(majorgifts|top100|pipeline)$/],   // FIX-79: the section is the Major Gifts page; the address names its tab
     ["/app/fundraising?fr=campaigns", "campaigns", /fr=campaigns/],
     ["/app/settings?section=team", "team", /section=team/],
     ...(donorId ? [[`/donors/${donorId}#gifts`, "giving", /^\/donors\//]] : []),

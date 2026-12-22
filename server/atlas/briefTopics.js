@@ -73,7 +73,7 @@ async function facetLine(key, { get, query, orgId }) {
     const t = r.status < 300 && r.body && r.body.tiles && r.body.tiles.pipeline;
     if (!t) return cant;
     const k = Number(t.count) || 0;
-    return { label, line: k ? `${label}: ${k.toLocaleString("en-US")} ${k === 1 ? "ask is" : "asks are"} open, ${usd(require("../money/cents").storedCentsOr0(t.amount))} in all, the Major Gifts page's Open asks.` : `${label}: none, by the Major Gifts page.`, link: { tab: "fundraising", section: "majorgifts" } };
+    return { label, line: k ? `${label}: ${k.toLocaleString("en-US")} ${k === 1 ? "ask is" : "asks are"} open, ${usd(require("../money/cents").storedCentsOr0(t.amount))} in all, the Major Gifts page's Open asks.` : `${label}: none, by the Major Gifts page.`, link: { tab: "fundraising", section: "proposals" } };   // FIX-79: Open asks are Major Gifts → Proposals
   }
   const r = await get("/memberships");
   const by = r.status < 300 && r.body && r.body.byStatus;
