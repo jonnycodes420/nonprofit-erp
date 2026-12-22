@@ -20,6 +20,7 @@
 // A remote database needs --i-know-this-is-prod (scripts/lib/prodGuard.js).
 "use strict";
 const fs = require("fs");
+const { dbHost } = require("../lib/dbHost");
 const { Pool } = require("pg");
 
 const APPLY = process.argv.includes("--apply");
@@ -39,7 +40,7 @@ const LIST_SQL = `
 async function main() {
   const pool = new Pool({ connectionString: DB_URL, ssl: /localhost|127\.0\.0\.1/.test(DB_URL) ? false : { rejectUnauthorized: false } });
   try {
-    console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+    console.log(`Target DB: ${dbHost(DB_URL)}`);
     console.log(APPLY ? "MODE: APPLY (turns them off)\n" : "MODE: DRY RUN (no writes)\n");
     const rows = (await pool.query(LIST_SQL, [ORG])).rows;
     for (const r of rows) console.log(`  ${r.org_id}  ${r.id}  ${r.trigger}  active enrolments: ${r.active_enrollments}`);

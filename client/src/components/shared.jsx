@@ -296,6 +296,7 @@ export function GlobalStyles() {
     input,textarea,select{background:${T.gold50};border:1.5px solid ${T.bg3};border-radius:8px;color:${T.ink};transition:border-color 0.15s,box-shadow 0.15s;}
     input{accent-color:${T.greenDk};}
     input:focus,textarea:focus,select:focus{border-color:${T.greenLine}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.28)!important;outline:none!important;}
+    input:is([type=checkbox],[type=radio]):focus-visible{outline:2px solid ${T.gold500}!important;outline-offset:2px;box-shadow:none!important;}   /* Safari draws neither of the two above on a tick box */
     button{transition:all 0.15s ease;touch-action:manipulation;}
     button:not(:disabled):active{transform:scale(0.97);}
     .app-header{padding-top:env(safe-area-inset-top,0px);user-select:none;}

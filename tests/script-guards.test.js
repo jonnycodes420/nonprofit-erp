@@ -1004,6 +1004,33 @@ ok(nulFiles.length === 0,
      && !Object.keys(be).some(k => /RAILWAY|SUPABASE/.test(k)), "the drill's backend gets a clean env: dummy Resend and Stripe on local ports, no AI key, ticks off");
 }
 
+// ── A SCRIPT NAMES A DATABASE BY ITS HOST, NEVER BY ITS ADDRESS ────────────
+// tests/helpers.js, pointed at staging by mistake, refused and printed staging's whole address, password included, into a
+// log. Each refusal is run against a made-up remote address; then every script is read for an address in what it prints.
+{
+  const { spawnSync } = require("child_process");
+  const { dbHost } = require(path.join(root, "scripts", "lib", "dbHost.js"));
+  const bad = "postgresql://leakuser:leak/pw:9@db.example.invalid:6543/leakdb", good = "postgresql://leakuser:leakpw9@db.example.invalid:6543/leakdb";
+  ok(dbHost(good) === "db.example.invalid" && dbHost("") === "unset" && !/leak(pw|db)|pw:9/.test(dbHost(bad)), "dbHost gives the host alone, and nothing secret from an address it can't read");
+  for (const f of ["tests/helpers.js", "scripts/load/seed-many.js", "scripts/ops/seed-loadtest.js"]) for (const url of [good, bad]) {
+    const r = spawnSync("node", [f], { cwd: root, env: { ...process.env, BASE: "http://localhost:1", DATABASE_URL: url }, encoding: "utf8", timeout: 20000 });
+    const out = r.stdout + r.stderr;
+    ok(r.status === 1 && /Refusing/.test(out) && !/leak/.test(out) && (url !== good || out.includes("db.example.invalid")), `${f} refuses a remote database and prints only its host`);
+  }
+  const printsAddress = src => {
+    const names = new Set(["DATABASE_URL", "DATABASE_PUBLIC_URL", "connectionString", "DB_URL", "dbUrl"]);
+    for (const m of src.matchAll(/(?:const|let|var|,)\s*([A-Za-z_]\w*)\s*=\s*(?:process\.env\.DATABASE_\w*URL|["'`]postgres(?:ql)?:\/\/|[^;\n]*(?:\bwriterDbUrl\(|\?[^;\n]*DATABASE_\w*URL))/g)) names.add(m[1]);
+    const v = `(?:process\\.env\\.)?(?:${[...names].join("|")})\\b`;
+    const re = new RegExp(`\\+\\s*\\(?\\s*${v}|\\$\\{\\s*${v}|[(,]\\s*${v}\\s*[,)]`);
+    return src.split("\n").filter(l => /console\.\w+\(|std(?:out|err)\.write\(|new Error\(/.test(l) && re.test(l.slice(l.search(/console\.|std(?:out|err)\.|new Error/)).replace(/dbHost\([^)]*\)/g, "")));
+  };
+  ok(printsAddress('const DB_URL = process.env.DATABASE_URL;\nconsole.error("got " + DB_URL);').length === 1
+    && printsAddress('const url = process.env.DATABASE_URL;\nconsole.log(`DB: ${url.replace(/x/, "y")}`);').length === 1, "the reader catches a printed address, starred out or not");
+  const files = require("child_process").execFileSync("git", ["ls-files", "scripts/*.js", "scripts/*.mjs", "tests/*.js"], { cwd: root, encoding: "utf8" }).split("\n").filter(f => f && f !== "tests/script-guards.test.js");
+  const hits = files.flatMap(f => { const s = fs.readFileSync(path.join(root, f), "utf8"); return /DATABASE_|postgres|DbUrl/.test(s) ? printsAddress(s).map(l => f + ": " + l.trim().slice(0, 110)) : []; });
+  ok(files.length > 300 && hits.length === 0, "no script or suite prints a database address (use scripts/lib/dbHost.js):\n      " + hits.join("\n      "));
+}
+
 // ── FIX-23 · THE DEMO TEARDOWN IS COMPLETE BY CONSTRUCTION ─────────────────
 // On prod, seed-demo.js refused with "the teardown could not remove org
 // org_b72demo; still refusing: (the orgs row itself)": every table it knew to
