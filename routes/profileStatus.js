@@ -203,18 +203,20 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   // that isn't the thank-you (nextMove.js stepLeads), which used to be shown as the next move whatever was owed.
   const hold = (pm && pm.hold) || null;
   const open = steps.get(d.id) || null, thread = open && NM.stepLeads(hold, open.label) ? open : null;
-  if (thread) {
-    const dueWords = thread.due ? ((await import("../shared/displayDate.js")).displayDate(thread.due) || thread.due) : null;
-    step = thread.label;
-    why = !dueWords ? "This is the open next step." : thread.overdue
-      ? `This is the open next step, overdue since ${dueWords}.` : `This is the open next step, due ${dueWords}.`;
-    // FIX-24 2c: with no proposal open, the step cannot be "send the proposal".
+  // FIX-24 2c: with no proposal open, the step cannot be "send the proposal", whether it leads or comes after the thank-you.
+  let agreed = null, dueWords = null;
+  if (open) {
+    dueWords = open.due ? ((await import("../shared/displayDate.js")).displayDate(open.due) || open.due) : null;
     const NA = await import("../shared/nextStepAgree.js");
     const PS = await import("../shared/proposalShape.js");
     const [{ n: openProps }] = await query(`SELECT COUNT(*)::int AS n FROM opportunities WHERE org_id = ? AND donor_id = ? AND proposal_stage = ANY(?::text[])`,
       [orgId, d.id, PS.OPEN_STAGE_KEYS]);
-    const agreed = NA.stepAgainstProposals(step, openProps);
-    if (agreed.changed) { step = agreed.label; why = agreed.why; }
+    agreed = NA.stepAgainstProposals(open.label, openProps);
+  }
+  if (thread) {
+    step = agreed.changed ? agreed.label : thread.label;
+    why = agreed.changed ? agreed.why : !dueWords ? "This is the open next step." : thread.overdue
+      ? `This is the open next step, overdue since ${dueWords}.` : `This is the open next step, due ${dueWords}.`;
   }
   const owed = !thread && hold === "thank" ? (await require("../shared/numbers/mayAsk").owedFor(query, orgId, [d.id], today)).get(d.id) : null;
   if (!thread && owed) {
@@ -249,7 +251,7 @@ async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = fa
   const moveAsk = pm ? pm.ask : null;
   const ask = moveAsk ? moveAsk : (!pm && giftCount > 0) ? await E.suggestedAsk(query, orgId, d.id,
     { monthly, ...(viewerMaySee ? { screening: (await P.latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }) : null;
-  if (open && !thread) why = `${why} After that: ${String(open.label).trim().replace(/[.!?]+$/, "")}${open.due ? `, ${open.overdue ? "was due" : "due"} ${(await import("../shared/displayDate.js")).displayDate(open.due) || open.due}` : ""}.`;
+  if (open && !thread) why = `${why} After that: ${String(agreed.changed ? agreed.label : open.label).trim().replace(/[.!?]+$/, "")}${dueWords ? `, ${open.overdue ? "was due" : "due"} ${dueWords}` : ""}.`;
   const said = String(step).trim().replace(/[.!?]+$/, "");
   const text = `Next: ${said}.` + (ask && ask.noAsk ? ` ${ask.sentence}` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
   return { step, text, why, ask: ask ? { cents: ask.askCents, monthly: !!ask.monthly, sentence: ask.sentence, screening: !!ask.screening, noAsk: !!ask.noAsk, fromMove: ask.from === "move", gift: ask.gift || null } : null };
