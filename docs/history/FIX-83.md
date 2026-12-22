@@ -31,4 +31,4 @@ gaps. It changes no total.
 search2-everything (7), honor1-import-person (2), stale2 (the bare `lazy` scan).
 
 CI also caught an old dead button: "+ Link someone" in Household and related, drawn while its picker was already open, did
-nothing (smoke-walk passed only when a background request landed as it clicked). It is not drawn then; polish8 §3 holds it.
+nothing (smoke-walk passed only when a background request landed as it clicked). It is not drawn then, and the picker takes the cursor when it opens; polish8 §3 holds both.

@@ -107,7 +107,8 @@ const leg = k => !ONLY.length || ONLY.includes(k);
       const search = page.getByPlaceholder("Search people and organizations by name…");
       const seen = await search.isVisible().catch(() => false);
       const inView = seen && await search.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }).catch(() => false);
-      ok("§3 (browser) \"Link someone\" opens the Household dialog with the picker in view, and no second button that does nothing", seen && inView && dead === 0, { seen, inView, dead });
+      const focused = await page.waitForFunction(() => document.activeElement && document.activeElement.dataset.testid === "dp-rel-search", null, { timeout: 3000 }).then(() => true, () => false);
+      ok("§3 (browser) \"Link someone\" opens the Household dialog with the picker in view and ready to type in, and no second button that does nothing", seen && inView && focused && dead === 0, { seen, inView, focused, dead });
       if (seen) {
         await search.fill("Ines");
         await page.getByRole("button", { name: /Ines Calloway/ }).first().click({ timeout: 8000 });
