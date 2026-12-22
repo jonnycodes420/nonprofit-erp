@@ -2423,6 +2423,7 @@
       "why1-sentence-check.test.js"
     ],
     "all": [
+      "aaa-planted-hang.test.js",
       "access1-roles.test.js",
       "access2-portfolio.test.js",
       "access4-roles.test.js",
