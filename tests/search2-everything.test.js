@@ -194,13 +194,13 @@ async function clear(org) {
   rc = await rcOf("2025-09006");
   ok("a receipt that stands is found with nothing said against it", rc.length === 1 && rc[0].id === "g_s2_live" && !rc[0].receiptState, rc);
   rc = await rcOf("2025-09002");
-  ok("a refunded receipt whose person is in the Trash is found, and says both", rc.length === 1 && rc[0].kind === "receipt" && rc[0].id === "rc_s2_trash" && rc[0].state === "refunded" && rc[0].inTrash === true, rc);
+  ok("a refunded receipt whose person is in the Trash is found, and says both", rc.length === 1 && rc[0].kind === "receipt" && rc[0].id === "rc_s2_trash" && rc[0].state === "refunded" && rc[0].inTrash === true && /^Receipt 2025-09002 · /.test(rc[0].title) && /^Refunded · \$50\.00 · .* · in the Trash$/.test(rc[0].sub), rc);
   rc = await rcOf("2025-09003");
   ok("a voided receipt says voided", rc.length === 1 && rc[0].id === "rc_s2_void" && rc[0].state === "voided", rc);
   rc = await rcOf("2025-09004");
   ok("a year-end statement is found by its number", rc.length === 1 && rc[0].id === "rc_s2_year" && rc[0].statement === true && rc[0].taxYear === 2025 && !rc[0].state, rc);
   ok("an erased person's statement is never found", (await rcOf("2025-09005")).length === 0, await rcOf("2025-09005"));
-  for (const part of ["2025-0900", "2025-09", "09004"]) { const g = (await api("GET", `/search?q=${part}`, tok)).body; ok(`part of a number ("${part}") finds nothing and is told to type the whole one`, g.results.length === 0 && g.partOfReceipt === true, g); }
+  for (const part of ["2025-0900", "2025-09", "09004"]) { const g = (await api("GET", `/search?q=${part}`, tok)).body; ok(`part of a number ("${part}") finds nothing and is told to type the whole one`, g.results.length === 0 && g.partOfReceipt === true && /Type the whole number/.test(g.hint), g); }
   ok("words that find nothing are not called a receipt number", !(await api("GET", "/search?q=zzqqzz", tok)).body.partOfReceipt);
 
   // ── a coordinator cannot find a gift ────────────────────────────────────

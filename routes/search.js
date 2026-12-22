@@ -63,6 +63,12 @@ const RECEIPT_STATE = (rc, g) => `CASE WHEN ${rc}.voided_at IS NULL THEN '' WHEN
 // One org's receipt by its whole number: the one read of receipts here. Takes the org and the number.
 const BY_NUMBER = "(SELECT * FROM receipts WHERE org_id = ? AND UPPER(receipt_number::text) = ?)";
 
+// "Refunded · for 2025 · $50.00 · Dec 22, 2026 · in the Trash". Written here, not in the top bar, which ships with
+// Home's first look and is held to a size.
+const receiptSub = (x, day) => [x.state && x.state[0].toUpperCase() + x.state.slice(1), x.type !== "gift" && x.tax_year && `for ${x.tax_year}`,
+  `$${(storedCentsOr0(x.amount) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`, day, x.in_trash && "in the Trash"].filter(Boolean).join(" · ");
+const PART_HINT = ". That looks like part of a receipt number. Type the whole number, like 2026-00123.";
+
 const KINDS = ["people", "personGifts", "households", "campaigns", "events", "pages", "p2p", "grants", "auctions",
   "levels", "tasks", "reports", "dashboards", "boardFiles", "files", "grantFiles",
   "receipts", "gifts", "plans", "pledges", "journeys", "meetings", "emails", "notes", "imports"];
@@ -402,12 +408,14 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     system: s.source_system ? ((OR.SYSTEMS[s.source_system] || {}).label || null) : null });
   for (const f of r.files) results.push({ kind: "document", id: f.id, title: f.file_name, donorId: f.donor_id, donorName: f.donor_name || "" });
   for (const f of r.grantFiles) results.push({ kind: "grantDocument", id: f.id, title: f.file_name, grantId: f.grant_id, funder: f.funder || "" });
-  for (const x of r.receipts) results.push({ kind: "receipt", id: x.id, title: x.donor_name, number: x.receipt_number, statement: x.type !== "gift", taxYear: x.tax_year || null,
+  const { displayDate } = await import("../shared/displayDate.js");
+  for (const x of r.receipts) results.push({ kind: "receipt", id: x.id, title: `${x.type === "gift" ? "Receipt" : "Statement"} ${x.receipt_number} · ${x.donor_name}`,
+    sub: receiptSub(x, displayDate(day10(x.day))), number: x.receipt_number, statement: x.type !== "gift", taxYear: x.tax_year || null,
     amount: storedCentsOr0(x.amount) / 100, date: day10(x.day), state: x.state || "", inTrash: !!x.in_trash, donorId: x.donor_id });
   for (const g of r.gifts) results.push({ kind: "gift", id: g.id, title: g.donor_name, amount: Number(g.amount) || 0, date: day10(g.date),
     // SWEEP-2: "Needs you" is recordGift's word for no method given; a search result says nothing then
     // FIX-77: a gift found by its receipt's number carries that number, which is the one typed
-    checkNumber: g.check_number || "", receiptNumber: rcNo || "", receiptState: g.receipt_state || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
+    checkNumber: g.check_number || "", receiptNumber: rcNo || "", receipt: rcNo ? `receipt ${rcNo}${g.receipt_state ? `, ${g.receipt_state}` : ""}` : "", receiptState: g.receipt_state || "", method: g.payment_method && g.payment_method !== "Needs you" ? g.payment_method : "", donorId: g.donor_id });
   for (const s of r.plans) results.push({ kind: "plan", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
     interval: s.interval || "month", status: s.status || null, donorId: s.donor_id });
   for (const s of r.pledges) results.push({ kind: "pledge", id: s.id, title: s.donor_name, amount: Number(s.amount) || 0,
@@ -420,7 +428,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const n of r.notes) results.push({ kind: "note", id: n.id, title: snippet(n.note, q), date: day10(n.date), donorId: n.donor_id, donorName: n.donor_name || "" });
   for (const i of r.imports) results.push({ kind: "import", id: i.id, title: i.source_filename || i.name, name: i.name || "", date: i.day || null,
     rows: i.rows_in || 0, gifts: i.gifts_created || 0, undone: !!i.reversed_at });
-  res.json({ q, results, more, ...(!results.length && partOfReceipt(q) ? { partOfReceipt: true } : {}), inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
+  res.json({ q, results, more, ...(!results.length && partOfReceipt(q) ? { partOfReceipt: true, hint: PART_HINT } : {}), inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
 }));
 }
 
