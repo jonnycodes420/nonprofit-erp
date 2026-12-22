@@ -12,6 +12,8 @@ const vars = o => Object.entries(o).map(([k, v]) => `${cssName(k)}:${v}`).join("
 export const THEME_CSS =
   `@media not print{:root[data-theme=dark]{color-scheme:dark;background:${DARK.bg};${vars(DARK)};--t-shade:10,8,7}:root[data-theme=dark] body{background:${DARK.bg}!important}:root[data-theme=dark] ::placeholder{color:${DARK.ink3}}`
   + `[data-theme=dark] [data-theme=light]{color-scheme:light;color:${LIGHT.ink};${Object.keys(DARK).map(k => cssName(k) + ":initial").join(";")};--t-shade:initial}[data-theme=dark] [data-theme=light] ::placeholder{color:${LIGHT.ink3}}}`
+  // A tick or a dot is emerald on every staff page, also those outside the app's shell; a donor's page previewed inside one keeps its own.
+  + `:root[data-staff] input:not([data-theme=light] *,[data-testid=editor-canvas] *){accent-color:var(${cssName("greenLine")},${LIGHT.greenLine})}`
   + `:root[data-text=smaller]{font-size:93.75%}:root[data-text=larger]{font-size:112.5%}`
   + `:root[data-motion=reduce] *,:root[data-motion=reduce] ::before,:root[data-motion=reduce] ::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}`;
 

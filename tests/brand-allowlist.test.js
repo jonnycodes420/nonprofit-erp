@@ -200,6 +200,10 @@ const isBlue = h => { const [H, S, l] = hsl(h); return H > 175 && H < 330 && S >
       for (const m of line.matchAll(/T\.\w+ ?\+ ?["'][0-9a-fA-F]{2}["']|\$\{T\.\w+\}[0-9a-fA-F]{2}(?![0-9a-zA-Z%])|alpha\(T\.green\w*, ?["'][0-9a-fA-F]{2}["']\)/g)) tints.push(at + m[0]);
     });
   }
+  // The field chips the email editor draws are written in shared/, inside the preview's frame, where the walk can't read.
+  const chip = /CHIP_STYLE = "([^"]*)"/.exec(fs.readFileSync(path.join(ROOT, "..", "shared", "emailBlocks.js"), "utf8"));
+  if (!chip) tints.push("shared/emailBlocks.js: CHIP_STYLE not found");
+  else for (const m of chip[1].matchAll(/#[0-9a-fA-F]{6}\b/g)) if (isMint(m[0].toLowerCase()) || isBlue(m[0].toLowerCase())) tints.push("shared/emailBlocks.js CHIP_STYLE " + m[0]);
   ok("APPEAR-1: no light green, no blue and no emerald at part strength on any screen", tints.length === 0, tints.slice(0, 25));
 }
 

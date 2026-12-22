@@ -61,6 +61,7 @@ function lookFaults() {
       if (g && tint(g)) note(mint, "fill " + hex(g), el);
       if (g && dark && own[3] > 0.5 && lum(g) > 0.5 && r.width * r.height > 3000) note(white, hex(g), el);
     }
+    if (/^(checkbox|radio|range)$/.test(el.type || "") && s.accentColor === "auto" && s.appearance !== "none" && !el.disabled && !lightBox && !el.closest('[data-testid="editor-canvas"]')) note(mint, "the browser's own blue " + el.type, el);
     const edge = parse(s.borderTopColor);
     if (parseFloat(s.borderTopWidth) > 0 && edge && edge[3] > 0.5 && !lightBox && tint(edge)) note(mint, "edge " + hex(edge), el);
     const typed = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|hidden)$/.test(el.type || "");

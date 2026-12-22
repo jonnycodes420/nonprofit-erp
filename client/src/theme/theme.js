@@ -23,6 +23,7 @@ function paint() {
     const s = document.createElement("style"); s.id = SHEET_ID; s.textContent = THEME_CSS; document.head.appendChild(s);
   }
   const put = (k, v) => (v ? d.setAttribute(k, v) : d.removeAttribute(k));
+  put("data-staff", on ? "yes" : null);
   put("data-theme", on && isDark() ? "dark" : null);
   put("data-text", on && now.textSize !== "standard" ? now.textSize : null);
   put("data-motion", on && now.reduceMotion ? "reduce" : null);

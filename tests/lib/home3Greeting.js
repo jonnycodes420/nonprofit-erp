@@ -65,6 +65,12 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
     // Drift section and no empty Thread, setup where the org is, and an org
     // with no donors gets one friendly card and no pace sentence.
     await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 20000 }).catch(() => {});
+    // SHIFT-2: a checklist that misses Home's first frame (a slow runner) is drawn in the rail for that visit, and the
+    // next visit puts it on top (Dashboard.jsx, setupWhere). So a new org seen that way is visited again.
+    for (let again = 0; again < 3 && what !== "with data (the demo)" && await page.locator('[data-testid="home-setup-rail"]').count(); again++) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 20000 }).catch(() => {});
+    }
     const h = await page.evaluate(() => {
       const t = s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, " ").trim() : null; };
       const n = s => document.querySelectorAll(s).length;

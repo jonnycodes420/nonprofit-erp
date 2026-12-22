@@ -116,7 +116,7 @@ const keysOf = defs => (defs === EMAIL_MERGE_FIELDS ? MERGE_KEYS : new Set(defs.
 // (data-st-token holds it exactly as typed), filled with this person's value,
 // so typing around it never turns a field into somebody's name. The greeting
 // is a chip too: "Dear {{donor_name}}" shows the greeting and saves as typed.
-export const CHIP_STYLE = "background:#edf3ee;color:#0d5c3a;border-radius:4px;padding:0 3px;";
+export const CHIP_STYLE = "background:#f0ede6;color:#0d5c3a;border-radius:4px;padding:0 3px;box-shadow:inset 0 -1px 0 #c9a84c;";
 function chip(name, value) {
   return `<span class="st-chip" data-st-token="${esc(name)}" contenteditable="false" style="${CHIP_STYLE}">${esc(value)}</span>`;
 }
