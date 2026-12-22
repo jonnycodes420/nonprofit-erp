@@ -44,7 +44,7 @@ export function driftEmptyState({ driftData, driftHighRows, driftRows }) {
       body:`${med===1?"One donor is":`${med.toLocaleString()} donors are`} a little past their own giving rhythm, `
         +`not far enough past it to be sure: they are listed under ${EARLY_SIGNS_HEADING}, and they are not counted in the money at risk above. `
         +`Checked ${countLabel(driftData.giftedDonorCount??driftData.evaluated,"donor")} with giving history`
-        +(driftData.counts.lapsed>0?`, ${driftData.counts.lapsed.toLocaleString()} already lapsed`:"")
+        +(driftData.counts.lapsed>0?`, ${driftData.counts.lapsed.toLocaleString()} with no gift in over 12 months`:"")
         +(exParts.length?`, and ${exParts.join(", ")} excluded from drift`:"")
         +".",
     };
@@ -52,7 +52,7 @@ export function driftEmptyState({ driftData, driftHighRows, driftRows }) {
       head:"No donors drifting.",
       body:`Checked ${countLabel(driftData.giftedDonorCount??driftData.evaluated,"donor")} with giving history: `
         +`${(driftData.onPattern||0).toLocaleString()} giving on their own pattern`
-        +(driftData.counts.lapsed>0?`, ${driftData.counts.lapsed.toLocaleString()} already lapsed`:"")
+        +(driftData.counts.lapsed>0?`, ${driftData.counts.lapsed.toLocaleString()} with no gift in over 12 months`:"")
         +(exParts.length?`, and ${exParts.join(", ")} excluded from drift`:"")
         +". A gap in anyone's own rhythm will surface here.",
     };

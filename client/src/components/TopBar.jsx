@@ -9,8 +9,9 @@ import { AtlasBell } from "./AtlasNote";   // AGENT-5
 import { orgsSeenCount } from "../lib/orgBinding"; // HARDEN-1
 import { useMyOrgs } from "../lib/myOrgs";   // ACCESS-1
 import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
-const OrgSwitcher = lazy(() => import("./OrgSwitcher"));   // ACCESS-1: only when opened
-const WhatsNewPanel = lazy(() => import("./WhatsNewPanel"));   // PERF-5: the panel and every entry, only when opened
+import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
+const OrgSwitcher = lazy(() => retryImport(() => import("./OrgSwitcher")));   // ACCESS-1: only when opened
+const WhatsNewPanel = lazy(() => retryImport(() => import("./WhatsNewPanel")));   // PERF-5: the panel and every entry, only when opened
 
 
 const LAST_SEEN_KEY = "npe_whats_new_seen";
@@ -29,7 +30,7 @@ const LAST_SEEN_KEY = "npe_whats_new_seen";
 // server-side, org-scoped; nothing is fuzzy-matched over client caches.
 // HARDEN-2: the Help panel (Support chat and every help article) loads when
 // it is opened, not with the top bar on every first look.
-const HelpPanel = lazy(() => import("./HelpPanel").then(m => ({ default: m.HelpPanel })));
+const HelpPanel = lazy(() => retryImport(() => import("./HelpPanel")).then(m => ({ default: m.HelpPanel })));
 // RULES-1: a search row's roles are the ones the server SHOWS (isDonor.js typesOnRead: Donor only for someone
 // who has given). An empty list means a contact; typeLabels would read it back as ["donor"], so it is read as sent.
 const shownLabels = r => Array.isArray(r.person_types) ? PERSON_TYPES.filter(x => r.person_types.includes(x.key)).map(x => x.label) : typeLabels(r);
@@ -106,8 +107,11 @@ const SEARCH_KINDS = [
   { kind:"grantDocument", group:"Documents", row:f=>({ sub:f.funder, tab:"grants", opts:{grantId:f.grantId} }) },
   // SEARCH-2: the records that hang off a person open on that person's
   // profile, on their own row (the profile reads the #anchor).
+  // FIX-83: a statement, or a receipt whose person is in the Trash, by its whole number.
+  { kind:"receipt", key:"receipts", group:"Receipts and statements", row:x=>({ sub:x.sub,
+      ...(x.inTrash ? { tab:"settings", opts:{section:"trash"} } : { tab:"donors", opts:{selectDonorId:x.donorId, anchor:"gifts"} }) }) },
   { kind:"gift", key:"gifts", group:"Gifts", row:g=>({ title:fmtCents(g.amount)+" from "+g.title,
-      sub:[shortDay(g.date), g.receiptNumber?"receipt "+g.receiptNumber:null, g.checkNumber?"check "+g.checkNumber:g.method].filter(Boolean).join(" · "),
+      sub:[shortDay(g.date), g.receipt,g.checkNumber?"check "+g.checkNumber:g.method].filter(Boolean).join(" · "),
       tab:"donors", opts:{selectDonorId:g.donorId, anchor:"gift-"+g.id} }) },
   { kind:"plan", key:"plans", group:"Monthly plans", row:r=>({ title:fmtCents(r.amount)+(r.interval==="year"?" a year":" a month")+" from "+r.title,
       sub:{active:"Active",past_due:"Payment failed",recovering:"Recovering",recovered:"Card fixed",paused:"Paused",canceled:"Canceled"}[r.status]||r.status||"",
@@ -161,6 +165,7 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
   const [q,setQ] = useState("");
   const [results,setResults] = useState(null);   // [{kind,id,title,…}] | null
   const [more,setMore] = useState({});           // server kind -> it has more than it sent
+  const [hint,setHint] = useState();     // FIX-83: the server's word when what was typed is part of a receipt number
   const [inTrash,setInTrash] = useState(0);      // HONEST-16: people in the Trash who match
   const [expanded,setExpanded] = useState(null);  // { group, results } once "See all" is picked
   const [open,setOpen] = useState(false);
@@ -201,19 +206,19 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
     const seq = ++seqRef.current;
     setPending(true); setFailed(null);
     const t = setTimeout(async ()=>{
-      const land = (list, moreOf, trash = 0) => {
+      const land = (list, moreOf, trash = 0, say) => {
         if (seq < shownSeqRef.current) return; // a newer answer is already on screen
         // An older answer shows only while it is for the start of what she has typed now.
         if (seq !== seqRef.current && !qRef.current.trim().toLowerCase().startsWith(term.toLowerCase())) return;
         shownSeqRef.current = seq;
-        setResults(list); setMore(moreOf); setInTrash(trash); setExpanded(null);
+        setResults(list); setMore(moreOf); setInTrash(trash); setHint(say); setExpanded(null);
         if (!movedRef.current) setSel(0);
         setResultsFor(term);
         if (seq === seqRef.current) setPending(false);
       };
       try {
         const r = await apiFetch(`/search?q=${encodeURIComponent(term)}`);
-        land(Array.isArray(r?.results) ? r.results : [], r?.more || {}, r?.inTrash || 0);
+        land(Array.isArray(r?.results) ? r.results : [], r?.more || {}, r?.inTrash || 0, r?.hint);
       } catch {
         // FIX-71 item 1: a search that ran out of time said "No matches" for a donor who was there. It is not an answer.
         if (seq !== seqRef.current) return;
@@ -361,7 +366,7 @@ function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked
         {empty && <div data-testid="search-hint" style={{padding:"8px 14px 4px",fontSize:12.5,color:"rgba(240,237,230,0.7)"}}>Type a name, a gift, a note or a meeting.</div>}
         {!empty && !searching && failed && <div data-testid="search-failed" role="alert" style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)"}}>The search for “{failed}” did not finish, so nobody is ruled out.{" "}
           <button type="button" data-testid="search-again" onMouseDown={e=>e.preventDefault()} onClick={()=>setAgain(n=>n+1)} style={{background:"none",border:"none",padding:0,color:T.inkInverse,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit"}}>Try again</button></div>}
-        {!empty && !searching && !failed && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.62)"}}>No matches for “{q.trim()}”</div>}
+        {!empty && !searching && !failed && flat.length===0 && <div style={{padding:"10px 14px",fontSize:12.5,color:"rgba(240,237,230,0.62)"}}>No matches for “{q.trim()}”{hint}</div>}
         {/* HONEST-16: somebody who can't be found may be in the Trash, so that is said */}
         {!empty && !searching && inTrash>0 && <RecordLink to={tabHref("settings",{section:"trash"})} data-testid="search-in-trash" style={{display:"block",padding:"8px 14px",fontSize:12.5,color:"rgba(240,237,230,0.85)",textDecoration:"underline"}}>{inTrash===1?"1 person in the Trash matches":`${inTrash} people in the Trash match`}. Open Trash</RecordLink>}
         {groups.map(gr=><div key={gr.name}>

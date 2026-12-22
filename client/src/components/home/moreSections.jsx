@@ -5,9 +5,10 @@ import { displayName } from "../../../../shared/displayName.js";
 import { displayDateShort } from "../../../../shared/displayDate";
 import { openTellSteward } from "../TellStewardOpen";
 import { atlasName } from "../../lib/atlas";
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
 // FIX-63 item 5: only when there are old drafts, so Home's first look doesn't carry it.
-const BeforeSteward = lazy(() => import("../fundraising/BeforeSteward").then(m => ({ default: m.BeforeSteward })));
+const BeforeSteward = lazy(() => retryImport(() => import("../fundraising/BeforeSteward")).then(m => ({ default: m.BeforeSteward })));
 
 export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sHdr, sHdrPad, sLink, sSerif, t }) {
   return (

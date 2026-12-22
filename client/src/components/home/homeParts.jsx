@@ -98,7 +98,7 @@ export const PORTFOLIO_BREAKDOWNS = {
   moves: { endpoint: "/dashboard/my-stats/moves/breakdown", title: "Moves Made", explanation: "Every meaningful contact you've logged this fiscal year, calls, meetings, emails, and stewardship touches (visits are the meeting subset of this list)." },
   gifts: { endpoint: "/dashboard/my-stats/gifts/breakdown", title: "Gifts YTD", explanation: "Gifts received this fiscal year from donors assigned to you, largest first." },
   pipeline: { endpoint: "/dashboard/my-stats/pipeline/breakdown", title: "Pipeline", explanation: "Your assigned donors still in an active stage, ranked by lifetime giving." },
-  lapsed: { endpoint: "/dashboard/my-stats/lapsed/breakdown", title: "Lapsed", explanation: "Donors assigned to you who've lapsed, ranked by lifetime giving." },
+  lapsed: { endpoint: "/dashboard/my-stats/lapsed/breakdown", title: "Marked Lapsed", explanation: "People assigned to you who are marked Lapsed on your board, ranked by lifetime giving." },
 };
 
 // The impact line. BUILD-73 Part 3 rewrote what it LEADS with, and the reason

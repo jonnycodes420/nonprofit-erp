@@ -9,8 +9,9 @@
 import { lazy, Suspense, useState } from "react";
 import { T } from "./shared";
 import { apiFetch } from "../api";
+import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
-const NoteModal = lazy(() => import("./StartedNotFinished").then(m => ({ default: m.NoteModal })));
+const NoteModal = lazy(() => retryImport(() => import("./StartedNotFinished")).then(m => ({ default: m.NoteModal })));
 
 // `compact` draws it as Home's one-line Thread draws Done: underlined words, no filled button.
 const COMPACT = { background: "none", border: "none", padding: "0 6px", minHeight: 44, color: T.ink, fontSize: 14, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 2, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap" };

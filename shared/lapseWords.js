@@ -14,5 +14,9 @@ export const LAPSE_WORDS = Object.freeze({
     definition: "Lapsed: no gift in 12 to 24 months, after giving before." }),
   lost: Object.freeze({ word: "Lost", label: "Lost: over 24 months",
     definition: "Lost: no gift in over 24 months, after giving before." }),
+  // FIX-83 item 2: the mark on a Major Gifts board (donors.stage), not a gift window. The fleet read 1,830 of these
+  // beside Re-engage's 1,586 and both said "Lapsed". A count of them says "Marked Lapsed".
+  marked: Object.freeze({ word: "Marked Lapsed", label: "Marked Lapsed",
+    definition: "Marked Lapsed: people whose place on the Major Gifts board is Lapsed, put there by Steward after a long gap in giving or by a fundraiser. Re-engage counts everyone with no gift in over 12 months, marked or not." }),
 });
 export const lapseWord = key => LAPSE_WORDS[key] || null;

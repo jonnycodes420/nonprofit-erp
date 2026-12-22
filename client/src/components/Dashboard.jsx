@@ -30,8 +30,8 @@ import * as HL from "./home/HomeLater";   // SCREENS-1: the rest of Home, import
 import { PORTFOLIO_BREAKDOWNS, ImpactLine } from "./home/homeParts";
 import { openTellSteward } from "./TellStewardOpen";   // AGENT-5: one input, Atlas over the page
 import { SetupFirstCard, SetupRailCard, setupStage } from "./HomeSetup";   // HOME-4
-const GettingSetUp = lazy(() => import("./onboarding/HomeOnboarding"));   // ONBOARD-2: lazy, so Home's first look stays in budget
-const FirstWin = lazy(() => import("./onboarding/FirstWin"));   // ONBOARD-3: the totals check, the first 30 minutes, day 30
+const GettingSetUp = lazy(() => retryImport(() => import("./onboarding/HomeOnboarding")));   // ONBOARD-2: lazy, so Home's first look stays in budget
+const FirstWin = lazy(() => retryImport(() => import("./onboarding/FirstWin")));   // ONBOARD-3: the totals check, the first 30 minutes, day 30
 import { HomeRailSkeleton, TodayCard, ToConfirmLine, useRailReads, HomeRailColumn, OwnersCard, RailWaiting, RAIL_WAIT_MS } from "./HomeRail";   // HOME-4, PROFILE-2; FIX-78
 import { plural } from "../../../shared/countWords";
 import { HOME_GRID_CSS } from "./home/homeGrid";   // HOME-6

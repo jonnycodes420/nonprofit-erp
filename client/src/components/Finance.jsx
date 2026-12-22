@@ -32,7 +32,7 @@ import { orgTodayCivil } from "../lib/orgToday";
 import { RecurringView } from "./RecurringGiving";   // GIFTS-2: recurring giving is findable from Finance
 import MergeFunds from "./finance/MergeFunds"; import WaitingToConfirm from "./finance/WaitingToConfirm";   // TRUTH-3: funds are a managed list; FIX-66 item 1
 import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift can post, with Undo
-import { FinFundCards, Definitions4 } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
+import { FinFundCards, Definitions4, BridgeLine } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
 import PayoutLineWho from "./finance/PayoutLineWho";   // HONEST-11 item 4: an unmatched charge records as a gift
 import BooksMorning from "./finance/BooksMorning";   // BOOKS-1: QuickBooks this morning
@@ -1272,7 +1272,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                 <div key={k} data-testid={`ledger-status-${k}`} style={{ flex:"1 1 200px", minWidth:180 }} title={f.sentence}>
                   <div style={{ fontSize:12, fontWeight:700, color:T.ink3 }}>{label}</div>
                   <div style={{ fontSize:16, fontWeight:800, color:T.ink }}><Figure variant="inline" kind="money" value={f.amount} label={label} definition={f.sentence} source={{ key: "ledger-status", params: { status: k } }} /></div>
-                  <div style={{ fontSize:12, color:T.ink3, lineHeight:1.5 }}><Figure variant="inline" kind="count" value={f.count} label={`${label}, gifts`} definition={f.sentence} source={{ key: "ledger-status", params: { status: k, measure: "count" } }} unit={f.count === 1 ? "gift" : "gifts"} />{`. ${f.sentence}`}</div>
+                  <div style={{ fontSize:12, color:T.ink3, lineHeight:1.5 }}><Figure variant="inline" kind="count" value={f.count} label={`${label}, gifts`} definition={f.sentence} source={{ key: "ledger-status", params: { status: k, measure: "count" } }} unit={f.count === 1 ? "gift" : "gifts"} />{`. ${f.sentence}`}</div><BridgeLine bridge={f.bridge} label={label}/>
                 </div>
               );
             })}
@@ -1907,7 +1907,7 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
         line="Money moving through Steward: online gifts once Stripe is connected, and the income and spending you log. Imported giving history is giving, above, and never posts here."/>
       {!ledgerEmpty && <>
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))", gap:10 }}>
-          {d.figures.filter(f => !GIVING_FIGS.has(f.key)).map(f => <FinFigure key={f.key} f={f} onOpen={openFigure}/>)}
+          {d.figures.filter(f => !GIVING_FIGS.has(f.key)).map(f => <div key={f.key} style={{ display:"flex", flexDirection:"column", minWidth:0 }}><FinFigure f={f} onOpen={openFigure}/><BridgeLine bridge={f.bridge} label={f.label}/></div>)}
         </div>
         <Definitions4 items={d.figures.filter(f => !GIVING_FIGS.has(f.key)).map(f => [f.label, f.definition])}/>
       </>}

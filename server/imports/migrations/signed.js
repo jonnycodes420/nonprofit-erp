@@ -2,8 +2,11 @@
 //
 // Signing stores three things: the sheet as it read, its PDF, and a short state for each gift in the migration (its
 // amount, day, fund, donor, and whether it still counts). A later read compares the gifts as they stand with the gifts as
-// signed, so "Changed since signed" is worked out on the page and no write has to remember to raise it. A scheduled gift
+// signed, so what changed since is worked out on the page and no write has to remember to raise it. A scheduled gift
 // coming due is not a change: nothing was edited.
+//
+// FIX-83: the sheet compares what was brought over, so an edit, a merge or a deleted gift afterwards is listed under it and
+// the sheet stays signed. "Changed since signed" is for the files, the reports or the totals themselves.
 //
 // The signed copy is never changed, and a person may ask to be erased after it is signed. So it names no donor: a top
 // donor is written by their number in the old system. Their names are on the screen, where an erasure reaches them.
@@ -19,7 +22,21 @@ function giftState(L) {
 }
 const stateText = st => JSON.stringify(Object.keys(st).sort().map(k => [k, st[k]]));
 // What she is about to sign: every gift, every file, every report and what it is taken to count.
-const stateKey = L => sha(stateText(giftState(L)) + JSON.stringify([L.runs.map(r => r.id).sort(), L.reports.map(r => [r.id, r.total, r.counts])]));
+const filesAndReports = L => JSON.stringify([L.runs.map(r => r.id).sort(), L.reports.map(r => [r.id, r.total, r.counts])]);
+const stateKey = L => sha(stateText(giftState(L)) + filesAndReports(L));
+
+// FIX-83. The files on the move and the reports beside it are the ones she signed (what happened to the gifts is not asked here).
+const sameFiles = (sig, L) => sha(sig.gift_state + filesAndReports(L)) === sig.state_key;
+// Signed before FIX-83, by gifts as they stood that day, and it still reads exactly as signed: it is read that way, untouched.
+const readsAsSignedBefore = L => { const sig = L.signatures[0]; return !!sig && sig.as_brought !== true && sig.state_key === stateKey(L); };
+// The signed copy's totals are the totals the sheet has now.
+function sameTotals(sig, sheet) {
+  const of = secs => JSON.stringify(((secs || []).find(s => s.key === "totals") || { lines: [] }).lines.map(l => [l.key, l.old, l.steward, l.unexplained]));
+  return of(sig.signed_sections) === of(sheet.sections);
+}
+// What she read: the lines, the files and the reports. A gift edited while she reads moves none of them, so she can still sign.
+// The top donors are left out: two people merged while she reads puts their two lines on one, and no total moves.
+const readKey = (L, sheet) => sha(JSON.stringify(sheet.sections.filter(s => s.key !== "donors").map(s => s.lines.map(l => [l.key, l.old, l.steward, l.unexplained, l.wrong || null]))) + filesAndReports(L));
 
 // The gifts that differ from a signature: { edited, removed, added } as ids.
 function changedSince(sig, L) {
@@ -42,4 +59,4 @@ function forPaper(sheet) {
   return { ...sheet, reports: sheet.reports, hint: null, sections, notSigned };
 }
 
-module.exports = { giftState, stateText, stateKey, changedSince, anyChange, forPaper, sha };
+module.exports = { sameFiles, readsAsSignedBefore, sameTotals, readKey, giftState, stateText, stateKey, changedSince, anyChange, forPaper, sha };

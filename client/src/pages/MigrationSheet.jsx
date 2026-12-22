@@ -99,10 +99,11 @@ export default function MigrationSheet() {
     <div style={{ ...card, borderLeft: `4px solid ${d.changed || d.state === "differences" || d.state === "importing" ? C.brass : C.emerald}` }}>
       <div data-testid="sheet-state" style={{ fontSize: 13.5, fontWeight: 700 }}>{d.stateWords}</div>
       <div data-testid="sheet-headline" style={{ fontSize: 21, fontFamily: SERIF, marginTop: 4, lineHeight: 1.35 }}>{d.headline}</div>
-      {d.frozen && off && <p data-testid="sheet-frozen" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>Signed off by {off.name}, {off.title}, on {off.stamp}{off.by && off.by !== off.name ? ` (signed in as ${off.by})` : ""}. The sheet is frozen as signed: if a gift, a file or a report on it changes, it says so here.</p>}
+      {d.frozen && off && <p data-testid="sheet-frozen" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>Signed off by {off.name}, {off.title}, on {off.stamp}{off.by && off.by !== off.name ? ` (signed in as ${off.by})` : ""}. The sheet is frozen as signed: if a file or a report on it changes, it says so here.</p>}
       {d.changed && <p data-testid="sheet-changed" style={{ margin: "8px 0 0", fontSize: 14 }}>
-        {d.changedGifts ? <>Gifts edited in Steward since it was signed: <Figure variant="inline" why={false} kind="count" value={d.changedGifts} label="Gifts changed since signed" source={d.changedSource} />.</> : d.changedSentence} The signed PDF still says what it said. Read the sheet as it is now, and sign off a fresh one below.</p>}
-      {d.sinceImport && <p data-testid="sheet-since-import" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>{d.sinceImport.sentence} In all: <Num l={{ kind: "money" }} value={d.sinceImport.cents} source={d.sinceImport.source} label="Edited in Steward since the import" signed />.</p>}
+        {d.changedSentence} The signed PDF still says what it said. Read the sheet as it is now, and sign off a fresh one below.</p>}
+      {d.changedGifts > 0 && <p data-testid="sheet-changed-gifts" style={{ margin: "8px 0 0", fontSize: 14 }}>Gifts edited, added or removed in Steward since it was signed: <Figure variant="inline" why={false} kind="count" value={d.changedGifts} label="Gifts changed since signed" source={d.changedSource} />.</p>}
+      {d.sinceImport && <p data-testid="sheet-since-import" style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>{d.sinceImport.sentence} In all: <Num l={{ kind: "money" }} value={d.sinceImport.cents} source={d.sinceImport.source} label="Changed in Steward since the import" signed />.</p>}
       {d.hint && <div data-testid="sheet-hint" style={{ marginTop: 10, fontSize: 14, lineHeight: 1.5 }}>{d.hint.sentence}</div>}
     </div>
 

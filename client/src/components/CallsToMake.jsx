@@ -17,9 +17,10 @@ import { Figure, FigureContext } from "./Figure";
 import { DonorLink } from "./RecordLink";
 import { GoalRow } from "./GoalRow";   // PERF-2: not the dashboards
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
+import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
 // FIX-70 item 4: the one money box, loaded when "Gifts of $" is being changed, so Home's first look doesn't carry it.
-const LazyAmount = lazy(() => import("./inputs/AmountInput"));
+const LazyAmount = lazy(() => retryImport(() => import("./inputs/AmountInput")));
 const AmountInput = p => <Suspense fallback={<input type="text" disabled aria-busy="true" style={p.style}/>}><LazyAmount {...p}/></Suspense>;
 
 const dollars = c => "$" + (Math.round(Number(c) || 0) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });

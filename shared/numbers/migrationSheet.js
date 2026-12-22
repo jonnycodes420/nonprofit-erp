@@ -37,6 +37,7 @@ const GROUPS = {
   notgift: "Rows that aren't gifts",
   aside: "Set aside for another reason",
   changed: "Changed in Steward since the import",
+  written: "Brought over differently from the file",
   unexplained: "Not explained",
 };
 const ORDER = Object.keys(GROUPS);
@@ -58,13 +59,75 @@ const nameKey = s => String(s ?? "").trim().toLowerCase().replace(/[^a-z0-9 ]/g,
 const MONEY_KINDS = new Set(["gift", "refund", "installment"]);
 const NOT_A_GIFT = /\bnot a gift\b|in[- ]?kind|ticket|raffle|transfer|closed lost|withdraw|payout|\bfee\b|expense|invoice|paid out/i;
 
+// FIX-83 item 3. THE GIFTS AS THEY WERE BROUGHT OVER. The sheet answers one question: did what was brought over match the old
+// system? So each gift reads as its import left it (was_*, read back from the gift in the import's own transaction; a row from
+// before those were kept, the file's own amount, day and fund). An edit, a refund, a merge, a deleted gift or person afterwards
+// is Steward being used: laterOf lists it under the sheet, and no line moves. A row that never became a gift, or became one
+// with another amount, still differs here.
+function broughtOver(rows, ledger, runs) {
+  const at = new Map(runs.map((r, i) => [r.id, { i, day: r.day || civil(r.on), on: new Date(r.on).getTime() }])), then = new Map(), late = new Set();
+  const refunded = new Set(ledger.gifts.filter(g => at.has(g.import_id) && g.refund_of).map(g => g.refund_of));
+  const holder = new Map(); for (const m of ledger.merges || []) for (const id of m.gifts || []) holder.set(id, m.merged_id);
+  for (const r of rows) {
+    const run = at.get(r.importId), g = r.gift, id = g ? g.id : r.giftId; r.brought = true;
+    if (r.kind === "since") { r.sinceShown = true; continue; }
+    if (r.kind === "added" && g && new Date(g.created_at).getTime() > run.on + 864e5) { late.add(r); continue; }
+    const mine = MONEY_KINDS.has(r.kind) || r.kind === "added";
+    if (!mine || r.reason === "here" || !id || (g && !g.inM)) continue;
+    r.owner = true;
+    const cents = r.wasCents ?? r.cents, day = r.fixed ? g.day : r.wasDay ?? r.date ?? (g ? g.day : null), scheduled = !!day && day > run.day;
+    const money = r.wasMoney ?? (g ? g.money || g.scheduled : true), donorId = (r.fixed && g ? g.donor_id : r.donorId) || (g && g.donor_id) || null;
+    r.then = { cents, day, scheduled, money: money || !!(g && g.money), fund: r.kind === "added" || String(r.id).startsWith("g:") || r.fixed ? g.fund_id || null : r.wasFund !== undefined || r.fund || !g ? r.wasFund : g.fund_id || null, donorId, holder: holder.get(id) || donorId,
+      // refunded in full by the files themselves is as it came; refunded in Steward since is later
+      counted: cents > 0 && !scheduled && !(g && g.full_refund && refunded.has(id)) && !(g && g.money && !g.counted && !g.full_refund && g.cents === cents) };
+    then.set(id, r);
+  }
+  // a second file in the same move that updated a gift is part of the move: the gift as that file left it
+  for (const r of rows) {
+    const id = r.gift ? r.gift.id : r.giftId, first = id && then.get(id); if (!first || first === r) continue;
+    r.giftThen = first.then;
+    if (r.reason !== "here" || r.kind === "aside" || at.get(r.importId).i <= at.get(first.importId).i) continue;
+    const cents = r.wasCents ?? r.cents, day = r.wasDay ?? r.date ?? first.then.day;
+    if (cents !== first.then.cents || day !== first.then.day) Object.assign(first.then, { cents, day, later: true });
+  }
+  const kept = rows.filter(r => !late.has(r)); kept.late = [...late];
+  return kept;
+}
+const civil = on => { const d = new Date(on); return Number.isNaN(d.getTime()) ? "9999-12-31" : d.toISOString().slice(0, 10); };
+
+// What has happened in Steward to the gifts this move brought over, one row each: { r, cents, n, why }. Read, never a line.
+function laterOf(rows, D) {
+  const out = [], usd = c => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const add = (r, cents, why, n = 1) => out.push({ r, cents, why, n });
+  for (const r of rows.late || []) add(r, r.gift.live && r.gift.money ? r.gift.cents : 0, "added to this import in Steward later");
+  for (const r of rows) {
+    if (r.kind === "since") { add(r, -r.cents, r.words, Number(r.n) || 0); continue; }
+    const t = r.then, g = r.gift; if (!t || !r.owner) continue;
+    const was = t.money && !t.scheduled ? t.cents : 0, now = g && g.live && g.money ? g.cents : 0, said = [];
+    if (!g) said.push("deleted in Steward");
+    else if (!g.live) said.push(g.erased ? "the person was erased in Steward" : "the person was deleted in Steward");
+    else {
+      if (g.cents !== t.cents) said.push(`${usd(t.cents)} when it came in, ${usd(g.cents)} now`);
+      if ((g.day || null) !== (t.day || null)) said.push(`dated ${t.day || "no day"} when it came in, ${g.day || "no day"} now`);
+      if (D && D.fund.now(r) !== D.fund.now({ gift: g })) said.push("in another fund now");
+      if (t.money && !g.money && !g.scheduled) said.push(`${g.type || "a credit"} now, not money`);
+      if (t.counted && g.full_refund) said.push("refunded in full");
+    }
+    if (said.length) add(r, now - (t.scheduled && now ? t.cents : was), said.join("; "));
+  }
+  return out;
+}
+
+const laterTotal = rows => ({ gifts: rows.reduce((n, x) => n + x.n, 0), cents: rows.reduce((n, x) => n + x.cents, 0) });
+
 // The ledger: file rows beside their gifts. `ledger` is migrationLedger()'s answer; `runs` the imports, with their summaries.
-function rowsOf(ledger, runs) {
+function rowsOf(ledger, runs, { asBrought = false } = {}) {
   const gifts = new Map(ledger.gifts.map(g => [g.id, g])), mine = new Set(runs.map(r => r.id)), out = [], used = new Set();
   const giftView = g => g && { ...g, inM: mine.has(g.import_id) };
   const files = new Map(runs.map(r => [r.id, r.fileName]));
   const base = r => ({ id: `${r.import_id}:${r.n}`, importId: r.import_id, file: files.get(r.import_id), sheet: r.sheet, line: r.line, kind: r.kind, reason: r.reason, words: r.words,
-    donorId: r.donor_id, who: r.who, oldKey: r.old_key, oldId: r.old_id, date: r.date, cents: r.cents, fund: r.fund, campaign: r.campaign });
+    donorId: r.donor_id, who: r.who, oldKey: r.old_key, oldId: r.old_id, date: r.date, cents: r.cents, fund: r.fund, campaign: r.campaign,
+    giftId: r.gift_id || null, wasCents: r.was_cents ?? null, wasDay: r.was_day ?? null, wasFund: r.was_money == null ? undefined : r.was_fund || null, wasMoney: r.was_money ?? null });
   // a set-aside row she fixed became a gift (setAsideFix.js): the run says which
   const fixed = new Map(runs.flatMap(r => (r.fixedAside || []).filter(m => m.giftId).map(m => [`${r.id}|${m.sheet || ""}|${m.line}`, m.giftId])));
   for (const r of ledger.rows) {
@@ -91,7 +154,7 @@ function rowsOf(ledger, runs) {
     if (cents || n > 0) out.push({ id: `${r.id}:since`, importId: r.id, file: r.fileName, sheet: null, line: null, kind: "since", reason: null, n: Math.max(0, n), donorId: null, who: "Changed after the import", oldKey: null, oldId: null, date: null, cents, fund: null, campaign: null, gift: null, owner: false,
       words: `${n > 0 ? `${n.toLocaleString("en-US")} of the gifts this import brought in ${n === 1 ? "is" : "are"} no longer in Steward` : "gifts from this import were edited after it"}. Steward didn't keep this file's rows, so it can't say which` });
   }
-  return out;
+  return asBrought ? broughtOver(out, ledger, runs) : out;
 }
 
 // What the old number holds because of this row: { cents, n }, or null for nothing. counts = null reads the export file itself.
@@ -109,23 +172,26 @@ function oldPart(r, counts) {
     if (r.reason === "repeatId") return counts.repeats ? whole : null;
     if (r.reason === "future") return counts.future ? whole : null;
     // the old system's amount moved after the first file: one gift there, so only what it moved by is a difference
-    if (r.reason === "changed" && r.gift && r.gift.inM) return { cents: r.cents - r.gift.cents, n: 0 };
+    if (r.reason === "changed" && r.gift && r.gift.inM) return { cents: r.cents - (r.giftThen || r.gift).cents, n: 0 };
     if (r.reason === "deleted") return whole;
     return counts.others ? whole : null;
   }
   if (r.reason === "here" && r.gift && r.gift.inM) return null;   // a second file naming a gift the first brought in
-  if (r.gift && r.gift.scheduled) return counts.future ? whole : null;
+  if (r.then ? r.then.scheduled : r.gift && r.gift.scheduled) return counts.future ? whole : null;
   return whole;
 }
 // What Steward holds because of it: the gift as it stands now. A deleted or erased person's gift, and one dated ahead, hold nothing.
+// FIX-83: on the verification sheet, the gift as the import brought it over (`then`), so work done since moves no line.
 function nowPart(r) {
+  if (r.then) return r.owner && r.then.money && !r.then.scheduled ? { cents: r.then.cents, n: r.then.counted ? 1 : 0 } : null;
+  if (r.kind === "since" && r.sinceShown) return { cents: r.cents, n: r.n };
   const g = r.owner && r.gift;
   return g && g.live && g.money ? { cents: g.cents, n: g.counted ? 1 : 0 } : null;
 }
 
 // The one name a difference goes under, and why, in a few plain words.
 function groupOf(r) {
-  const g = r.gift;
+  const g = r.gift, t = r.then;
   if (r.kind === "added") return ["changed", "added to this import in Steward, not in the file"];
   if (r.kind === "since") return ["changed", r.words];
   if (r.kind === "soft") return ["soft", "a soft credit: recognition, not money"];
@@ -141,6 +207,14 @@ function groupOf(r) {
     return ["aside", r.words];
   }
   if (r.reason === "here") return g && g.inM ? ["again", "this gift came in with another of your files"] : ["already", "Steward had this gift before this move"];
+  if (t && r.owner) {
+    if (t.scheduled) return ["future", "in Steward as a scheduled gift: it counts on its date"];
+    if (r.kind === "refund") return ["refund", "Steward takes this refund off"];
+    if (!t.money) return ["notgift", `recorded in Steward as ${(g && g.type) || "a credit"}, not money`];
+    if (t.cents === r.cents && !t.counted) return ["refund", "refunded in full, so Steward doesn't count it as a gift"];
+    return ["written", t.later ? "a later file in this move changed it" : "brought over with another amount, day or fund than the file's"];
+  }
+  if (r.brought && !r.giftId) return ["aside", "no gift was made from this row"];
   if (g && g.scheduled) return ["future", "in Steward as a scheduled gift: it counts on its date"];
   if (g && !g.live) return ["deleted", g.erased ? "the person was erased in Steward" : "the person was deleted in Steward after the import"];
   if (r.kind === "refund") return ["refund", "Steward takes this refund off"];
@@ -157,7 +231,7 @@ function dimsOf(rows, { funds = [], fundMaps = [] }) {
   const votes = new Map(), owners = new Map();
   const vote = (m, k, v) => { if (!m.has(k)) m.set(k, new Map()); const x = m.get(k); x.set(v, (x.get(v) || 0) + 1); };
   const top = m => m && [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0][0];
-  for (const r of rows) if (r.owner && r.gift) { vote(votes, nameKey(r.fund), r.gift.fund_id || "none"); if (r.oldKey) vote(owners, r.oldKey, r.gift.donor_id); }
+  for (const r of rows) if (r.owner && (r.gift || r.then)) { if (r.gift || r.then.fund !== undefined) vote(votes, nameKey(r.fund), (r.then && r.then.fund !== undefined ? r.then.fund : r.gift.fund_id) || "none"); if (r.oldKey && (r.then ? r.then.donorId : r.gift.donor_id)) vote(owners, r.oldKey, r.then ? r.then.donorId : r.gift.donor_id); }
   const fundKey = label => {
     const k = nameKey(label);
     if (mapped.has(k) && names.has(mapped.get(k))) return "f:" + mapped.get(k);
@@ -169,14 +243,15 @@ function dimsOf(rows, { funds = [], fundMaps = [] }) {
   for (const r of rows) if (r.fund && !labels.has(fundKey(r.fund))) labels.set(fundKey(r.fund), r.fund);
   const donorOf = r => r.donorId || (owners.has(r.oldKey) ? top(owners.get(r.oldKey)) : null);
   return {
-    fund: { old: r => fundKey(r.fund), now: r => "f:" + (r.gift.fund_id || "none"), ofLabel: fundKey, label: k => (k === "f:none" ? "No fund named" : names.get(k.slice(2)) || labels.get(k) || "A fund no longer in Steward") },
-    campaign: { old: r => "c:" + hash(nameKey(r.campaign)), now: r => "c:" + hash(nameKey(r.gift.campaign)), ofLabel: l => "c:" + hash(nameKey(l)),
+    fund: { old: r => fundKey(r.fund), now: r => (!r.then && !r.gift ? fundKey(r.fund) : !r.then ? "f:" + (r.gift.fund_id || "none") : r.then.fund === undefined ? fundKey(r.fund) : "f:" + (r.then.fund || "none")), ofLabel: fundKey, label: k => (k === "f:none" ? "No fund named" : names.get(k.slice(2)) || labels.get(k) || "A fund no longer in Steward") },
+    campaign: { old: r => "c:" + hash(nameKey(r.campaign)), now: r => "c:" + hash(nameKey(r.then || !r.gift ? r.campaign : r.gift.campaign)), ofLabel: l => "c:" + hash(nameKey(l)),
       label: k => { const r = rows.find(x => "c:" + hash(nameKey(x.campaign)) === k); return (r && r.campaign) || "No campaign named"; } },
-    donor: { old: r => { const d = donorOf(r); return d ? "d:" + d : r.who ? "w:" + hash(nameKey(r.who)) : "w:none"; }, now: r => "d:" + r.gift.donor_id },
+    donor: { old: r => { const d = donorOf(r); return d ? "d:" + d : r.who ? "w:" + hash(nameKey(r.who)) : "w:none"; }, now: r => "d:" + (r.then ? r.then.donorId : (r.gift || {}).donor_id) },
     ownerOf: oldKey => (owners.has(oldKey) ? top(owners.get(oldKey)) : (rows.find(r => r.oldKey === oldKey && r.donorId) || {}).donorId || null),
   };
 }
 
+const dayOf = r => (r.then ? r.then.day : r.gift ? r.gift.day : r.date);
 const inSpan = (day, span) => !span || (!!day && day >= span.from && day <= span.to);
 
 // Every row that makes a line, with what it holds on each side. `pick` narrows to a fund, a donor or a span of days.
@@ -185,7 +260,7 @@ function cellsOf(rows, { counts, span, dim, key }) {
   for (const r of rows) {
     const o = oldPart(r, counts), w = nowPart(r);
     const old = o && inSpan(r.date, span) && (!dim || dim.old(r) === key) ? o : null;
-    const now = w && inSpan(r.gift.day, span) && (!dim || dim.now(r) === key) ? w : null;
+    const now = w && inSpan(dayOf(r), span) && (!dim || dim.now(r) === key) ? w : null;
     if (old || now) out.push({ r, old, now });
   }
   return out;
@@ -217,15 +292,17 @@ function lineOf({ key, label, kind, printed, cells, note, fileSide }) {
 
 // The donors line counts people, so its parts are people: an old record with nothing counted in Steward, two old records
 // that are one person here, and a person here the old side doesn't name.
+const holderOf = r => (r.then ? r.then.holder : r.gift.donor_id);
 function donorCells(cells) {
   const old = new Map(), now = new Set(), claimed = new Map(), out = [];
   for (const c of cells) {
-    if (c.now && c.now.n) now.add(c.r.gift.donor_id);
-    if (!c.old || c.old.n <= 0 || c.r.kind === "since") continue;   // gifts it can't name are nobody it can count
+    if (c.r.kind === "since") continue;   // gifts it can't name are nobody it can count
+    if (c.now && c.now.n) now.add(holderOf(c.r));
+    if (!c.old || c.old.n <= 0) continue;
     const k = c.r.oldKey || `row:${c.r.id}`;
     if (!old.has(k)) old.set(k, { row: c, donors: [] });
     const o = old.get(k);
-    if (c.now && c.now.n && !o.donors.includes(c.r.gift.donor_id)) o.donors.push(c.r.gift.donor_id);
+    if (c.now && c.now.n && !o.donors.includes(holderOf(c.r))) o.donors.push(holderOf(c.r));
   }
   for (const [k, o] of old) {
     const free = o.donors.find(d => !claimed.has(d));
@@ -233,7 +310,7 @@ function donorCells(cells) {
     const [g, why] = o.donors.length ? ["dup", "two records in your old system, one person in Steward"] : groupOf(o.row.r);
     out.push({ r: o.row.r, group: g, why, value: -1 });
   }
-  for (const d of now) if (!claimed.has(d)) { const c = cells.find(x => x.now && x.r.gift.donor_id === d); out.push({ r: c.r, group: "changed", why: "counted in Steward under someone your old system doesn't list", value: 1 }); }
+  for (const d of now) if (!claimed.has(d)) { const c = cells.find(x => x.now && x.r.kind !== "since" && holderOf(x.r) === d); out.push({ r: c.r, group: "changed", why: "counted in Steward under someone your old system doesn't list", value: 1 }); }
   return { old: old.size, steward: now.size, parts: out, now: [...now] };
 }
 
@@ -242,4 +319,4 @@ const oldCents = cells => cells.reduce((n, c) => n + (c.old ? c.old.cents : 0), 
 const oldGifts = rows => rows.reduce((n, r) => { const o = oldPart(r, null); return n + (o ? o.n : 0); }, 0);
 const fileCents = runs => runs.reduce((n, r) => n + r.moneyCents, 0);
 
-module.exports = { oldCents, oldGifts, fileCents, GROUPS, ORDER, COUNTS, countsOf, rowsOf, oldPart, nowPart, groupOf, dimsOf, cellsOf, foot, lineOf, donorCells, hash, nameKey };
+module.exports = { oldCents, oldGifts, fileCents, GROUPS, ORDER, COUNTS, countsOf, rowsOf, oldPart, nowPart, groupOf, dimsOf, cellsOf, laterOf, laterTotal, dayOf, holderOf, foot, lineOf, donorCells, hash, nameKey };

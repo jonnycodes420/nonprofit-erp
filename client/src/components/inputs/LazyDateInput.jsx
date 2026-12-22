@@ -3,8 +3,9 @@
 // shows a date box after a click ("Not now", a drift card's snooze), so Home
 // asks for its code then, not before. Same props as DateInput.
 import { lazy, Suspense } from "react";
+import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
-const DateInput = lazy(() => import("./DateInput"));
+const DateInput = lazy(() => retryImport(() => import("./DateInput")));
 
 export default function LazyDateInput(props) {
   return (

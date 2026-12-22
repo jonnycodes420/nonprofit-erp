@@ -14,7 +14,11 @@ const DF = require("../../shared/numbers/defaultFund");
 const { LEDGER_FUND_ROWS } = require("../../shared/numbers/fundLines");
 const { GAP_ROWS } = require("../../shared/numbers/fundGap");
 
+const BR = require("../../shared/numbers/fundBridge");
 const AG = require("../../shared/numbers/allGifts");
+const { PERSON_NAME } = require("../../shared/numbers/giftPerson");
+const DETAIL = { other_income: "Other income", no_fund: "Names no fund, posted here", other_fund: "Posted to another fund", other_day: "Dated or posted outside this period",
+  amount: "The gift and its ledger row differ", restricted: "Posted to a restricted fund", unplaced: "Posted to no fund", waiting: "Waiting to post", paid_out: "Paid out" };
 const STATUSES = ["posted", "waiting", "history"];
 
 module.exports = function ledgerSources({ FigureParamError }) {
@@ -147,6 +151,33 @@ module.exports = function ledgerSources({ FigureParamError }) {
                   FROM ${GAP_ROWS()} x JOIN gifts g ON g.id = x.gift_id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                  WHERE x.fund_id = ? AND x.kind = ?`,
           args: [defaultId, orgId, orgId, orgId, p.fund, p.kind],
+        };
+      },
+    },
+    // FIX-83 item 1: every row that is in one of two totals side by side and not in the other, signed, so they add up to
+    // the difference to the cent (shared/numbers/fundBridge.js).
+    "fund-bridge": {
+      label: "Why two totals differ",
+      measure: () => "sum",
+      params: { kind: "word:required", fund: "id", from: "date", to: "date" },
+      sentence: p => ({ received: "Every row in Posted in and not in Received, or the other way round. A minus is in Received and not in Posted in.",
+        unrestricted: "Every row in the Unrestricted balance and not in Posted, or the other way round. A minus takes the balance below Posted.",
+        posted: "Every gift in Posted and not in the default fund's Received, or the other way round. A minus is received and not posted yet." }[p.kind] || "Why two totals differ."),
+      sql: async (orgId, p) => {
+        if (!BR.KINDS.includes(p.kind)) throw new FigureParamError("kind is received, unrestricted or posted.");
+        if (p.kind === "received" && !p.fund) throw new FigureParamError("fund is needed.");
+        if (p.kind !== "unrestricted" && !(p.from && p.to)) throw new FigureParamError("from and to are needed.");
+        const b = BR.bridgeRows(p.kind, orgId, { from: p.from, to: p.to, defaultId: p.kind === "posted" ? await DF.defaultFundId(query, orgId) : null });
+        return {
+          sql: `SELECT b.id, b.type, g.donor_id,
+                       CASE WHEN b.type = 'gift' THEN ${PERSON_NAME("d")} ELSE b.name END AS name,
+                       COALESCE(g.date, b.date) AS date, ROUND(b.cents / 100.0, 2) AS amount,
+                       CASE b.why ${Object.keys(BR.WHY).map(k => `WHEN '${k}' THEN '${DETAIL[k]}'`).join(" ")} END AS detail
+                  FROM (${b.sql}) b
+                  LEFT JOIN gifts g ON b.type = 'gift' AND g.id = b.gift_id
+                  LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                 WHERE ${p.kind === "received" ? "b.fund_id = ?" : "TRUE"}`,
+          args: [...b.args, ...(p.kind === "received" ? [p.fund] : [])],
         };
       },
     },

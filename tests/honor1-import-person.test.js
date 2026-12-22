@@ -160,6 +160,16 @@ Solo Credenza,solo@honor1.test,45,2026-03-10,Solo Credenza`);
   const after = await one(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int g, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND name='Solo Credenza' AND deleted_at IS NULL)::int d`, [ORG]);
   ok("§2 … and importing it writes no gift and no $0 contact", after.g === 2 && after.d === 0, after);
   await agree(ORG, tok, "§2 after a soft credit with no gift");
+  // FIX-83: a "Soft Credit" column that holds the dollars, with no other amount in the file. Red on main: the column was
+  // read as a name, the file as a list of people, and Tansy was made a $0 contact.
+  const DOLLARS = sheet("soft-dollars.csv", `Name,Email,Date,Soft Credit
+Tansy Orrell,tansy@honor1.test,2026-03-11,$615.00`);
+  const ds = (await api("POST", "/sheet-import/understand", tok, DOLLARS)).body;
+  ok("§2 a lone row whose Soft Credit column holds dollars is set aside as a soft credit, never a person",
+    (ds.gifts || []).length === 0 && (ds.aside || []).length === 1 && /soft credit/.test(ds.aside[0].reason) && /\$615/.test(ds.aside[0].reason), [ds.aside, (ds.gifts || []).length]);
+  await api("POST", "/sheet-import/commit", tok, { ...DOLLARS, importId: "imp_honor1_dollars" });
+  const tansy = await q(`SELECT id FROM donors WHERE org_id=$1 AND name='Tansy Orrell'`, [ORG]);
+  ok("§2 … and importing it makes no $0 contact", tansy.length === 0, tansy);
   // FIX-76 item 4 (fleet, every build): a plain row that is only a soft credit, naming the hard gift it credits by the
   // file's own headers, lands as a soft credit on that gift and adds no dollars. Red on main: "Credit Type: Soft" and
   // "Soft Credit Amount" rows were each read as a gift of their own, and "Hard Credit Donor" was a column nobody read.

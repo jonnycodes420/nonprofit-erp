@@ -20,11 +20,12 @@ import { displayDate } from "../../../shared/displayDate.js";   // SWEEP-1: a wr
 import { moveSentence } from "../lib/moveSentence";
 import { alsoKey } from "../lib/alsoKey";   // TIDY-1: two pledges, two keys
 import { orgTodayCivil, orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
+import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 // ASKS-2: one decision for a group of rows. Loaded only when a review card or a
 // group's result is on screen, so Home's first look carries none of it (perf-app).
-const ReviewGroups = lazy(() => import("./ReviewGroups"));
-const GroupUndoBarLazy = lazy(() => import("./ReviewGroups").then(m => ({ default: m.GroupUndoBar })));
-const HandledMoves = lazy(() => import("./home/HandledMoves"));   // NUMBERS-13 item 4: the moves browser's Reopen
+const ReviewGroups = lazy(() => retryImport(() => import("./ReviewGroups")));
+const GroupUndoBarLazy = lazy(() => retryImport(() => import("./ReviewGroups")).then(m => ({ default: m.GroupUndoBar })));
+const HandledMoves = lazy(() => retryImport(() => import("./home/HandledMoves")));   // NUMBERS-13 item 4: the moves browser's Reopen
 let groupDecided = false;   // a group was decided this session: keep its Undo bar after the card goes
 const GroupUndoBar = ({ cards, ...p }) => (groupDecided || (cards || []).some(c => c.kind === "review"))
   ? <Suspense fallback={null}><GroupUndoBarLazy {...p} /></Suspense> : null;

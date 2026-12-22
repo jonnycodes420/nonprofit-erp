@@ -175,6 +175,34 @@ async function clear(org) {
   ok("… the whole dollars find it whatever the cents (readAmount)", (a => a.from <= 162 && a.to >= 162.99)(require("../server/donors/searchTerms").readAmount("162")));
   ok("… and not by an amount a dollar away", !has(await find("$4,322"), "gift", "g_s2_main"));
 
+  // ── FIX-83 item 6: a receipt or a statement by its whole number, and which it is ──
+  // RED ON MAIN: a statement, and a receipt whose person is in the Trash, were found by nothing; a refunded one did not say so.
+  await person("d_s2_erased", ORG, "Erskine Blotted", "eb@gone.test");
+  await gift("g_s2_back", ORG, SALT, 88.8, "2025-05-01"); await gift("g_s2_trash", ORG, GONE, 99.9, "2025-05-02"); await gift("g_s2_live", ORG, SALT, 77.7, "2025-05-03");
+  const paper = (id, donor, giftId, no, type = "gift", voided = null) => q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,voided_at,void_reason)
+     VALUES ($1,$2,$3,$4,$5,2025,$6,50,50,'{}'::jsonb,CASE WHEN $7::text IS NULL THEN NULL ELSE NOW() END,$7)`, [id, ORG, donor, giftId, type, no, voided]);
+  await paper("rc_s2_back", SALT, "g_s2_back", "2025-09001", "gift", "Refunded in full");
+  await paper("rc_s2_trash", GONE, "g_s2_trash", "2025-09002", "gift", "Refunded in full");
+  await paper("rc_s2_void", GONE, null, "2025-09003", "gift", "Made by mistake");
+  await paper("rc_s2_year", SALT, null, "2025-09004", "year_end");
+  await paper("rc_s2_erased", "d_s2_erased", null, "2025-09005", "year_end");
+  await paper("rc_s2_live", SALT, "g_s2_live", "2025-09006");
+  await q(`UPDATE donors SET erased_at=NOW(), deleted_at=NOW() WHERE id='d_s2_erased'`);
+  const rcOf = async no => (await find(no)).results;
+  let rc = await rcOf("2025-09001");
+  ok("a refunded gift's receipt is found by its number, once, and says refunded", rc.length === 1 && rc[0].id === "g_s2_back" && rc[0].receiptState === "refunded", rc);
+  rc = await rcOf("2025-09006");
+  ok("a receipt that stands is found with nothing said against it", rc.length === 1 && rc[0].id === "g_s2_live" && !rc[0].receiptState, rc);
+  rc = await rcOf("2025-09002");
+  ok("a refunded receipt whose person is in the Trash is found, and says both", rc.length === 1 && rc[0].kind === "receipt" && rc[0].id === "rc_s2_trash" && rc[0].state === "refunded" && rc[0].inTrash === true && /^Receipt 2025-09002 · /.test(rc[0].title) && /^Refunded · \$50\.00 · .* · in the Trash$/.test(rc[0].sub), rc);
+  rc = await rcOf("2025-09003");
+  ok("a voided receipt says voided", rc.length === 1 && rc[0].id === "rc_s2_void" && rc[0].state === "voided", rc);
+  rc = await rcOf("2025-09004");
+  ok("a year-end statement is found by its number", rc.length === 1 && rc[0].id === "rc_s2_year" && rc[0].statement === true && rc[0].taxYear === 2025 && !rc[0].state, rc);
+  ok("an erased person's statement is never found", (await rcOf("2025-09005")).length === 0, await rcOf("2025-09005"));
+  for (const part of ["2025-0900", "2025-09", "09004"]) { const g = (await api("GET", `/search?q=${part}`, tok)).body; ok(`part of a number ("${part}") finds nothing and is told to type the whole one`, g.results.length === 0 && g.partOfReceipt === true && /Type the whole number/.test(g.hint), g); }
+  ok("words that find nothing are not called a receipt number", !(await api("GET", "/search?q=zzqqzz", tok)).body.partOfReceipt);
+
   // ── a coordinator cannot find a gift ────────────────────────────────────
   const ctok = await login(COORD);
   const c1 = await api("GET", `/search?q=${encodeURIComponent("$4,321.17")}`, ctok);

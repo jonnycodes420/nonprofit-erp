@@ -19,11 +19,13 @@ function signOf(l, wrongKind, system) {
   if (!l.diff) return { ok: true, why: "Can be signed: it ties to the cent." };
   if (l.unexplained) { const n = Math.abs(l.unexplained), one = { gifts: "gift", donors: "donor" }[l.kind] || "";
     return { ok: true, why: `Can be signed: ${l.kind === "money" ? `${usd(n)} of it is` : `${n.toLocaleString("en-US")} ${n === 1 ? `${one} is` : `${l.kind} are`}`} not explained, and the signed copy says so.` }; }
-  if (l.reasons.every(r => r.key === "changed")) return { ok: true, why: "Can be signed: the difference is edits made in Steward since the import." };
   return { ok: true, why: "Can be signed: every part of the difference is named." };
 }
 // What changed in Steward after the import, in one sentence: apart from the import, never a fault in it.
-const sinceImportSentence = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} edited in Steward since the import. ${n === 1 ? "It is" : "They are"} shown apart from the import: changes made in Steward, not a fault in what came in.`;
+const sinceImportSentence = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} changed in Steward since the import. The sheet compares what was brought over, so ${n === 1 ? "this moves" : "these move"} no line on it.`;
+// FIX-83: why a signed sheet no longer reads as signed.
+const changedSentence = ({ files, gone }) => (gone.length ? `${gone.join(" and ")} ${gone.length === 1 ? "was" : "were"} undone after it was signed, so ${gone.length === 1 ? "its" : "their"} gifts left this move.`
+  : !files ? "The files or reports on this move changed since it was signed." : "The signed copy counted changes made in Steward after the import. The sheet now compares only what was brought over.");
 // Sign off waits only while an import is not finished, or when what was imported doesn't add up to its own files.
 const cantSignImport = l => `What you imported doesn't add up to your files yet, so this sheet can't be signed off. ${l.wrong} ${l.sign.fix}`;
 // The one sentence over the sheet.
@@ -36,4 +38,4 @@ function headline(sheet) {
   return t.unexplained ? `${parts}, and ${usd(Math.abs(t.unexplained))} of it is not explained.` : `${parts}, and every cent of it is named below.`;
 }
 const signerPlain = s => `${s.signer_name}, ${s.signer_title}`;
-module.exports = { usd, signed, DIFF_SENTENCE, amount, STATES, day, dayYear, stamp, headline, signOf, sinceImportSentence, cantSignImport, signerPlain };
+module.exports = { changedSentence, usd, signed, DIFF_SENTENCE, amount, STATES, day, dayYear, stamp, headline, signOf, sinceImportSentence, cantSignImport, signerPlain };
