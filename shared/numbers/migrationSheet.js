@@ -17,7 +17,7 @@
 // parts then pulled the other way: one sheet said $6,372,395.31 was not explained on a difference of $2,192,856.78. A
 // part that takes the line away from its difference is not a reason for it, so it is not named, and Not explained is
 // never more than the difference. When parts are left out and something is still not explained, her number and her files
-// contradict each other: the line says so (`wrong`) and the sheet can't be signed until it is settled.
+// contradict each other: the line says so (`wrong`), and it can't be signed until it is settled (FIX-77: Sign off names it as not signed).
 //
 // The old number is her old system's own report when there is one ("report"), or the export file's own rows ("file").
 // A report and an export do not count the same things, and most reports do not say what they count. COUNTS is what a

@@ -5,7 +5,7 @@
 // "Atlas" shows until the answer arrives.
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
-import { editPageHref } from "./appUrls";
+import { editPageHref, donorHref } from "./appUrls";
 
 let statusPromise = null;
 let known = { name: "Atlas", ai: "on", rules: [], aiOffLine: null };
@@ -60,6 +60,11 @@ export function followLink(link) {
   // ATLAS-29: a giving page's goal is set in its editor.
   if (link && link.tab === "givingpage" && /^[\w-]+$/.test(String(link.pageId || ""))) {
     window.location.assign(editPageHref(`page=${encodeURIComponent(link.pageId)}`));
+    return null;
+  }
+  // FIX-77 item 4: a money notice opens its row on the person's page (#gift-, #plan-), which scrolls to it and marks it.
+  if (link && link.tab === "donor" && link.donorId && /^(gift|plan)-[\w-]+$/.test(String(link.anchor || ""))) {
+    window.location.assign(`${donorHref(link.donorId)}#${encodeURIComponent(link.anchor)}`);
     return null;
   }
   if (link && link.tab === "careplan") {

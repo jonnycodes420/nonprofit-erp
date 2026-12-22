@@ -111,7 +111,7 @@ const CLOSED_SEGMENTS = new Set(`
   import-values imports insights interactions journey-sends journeys mail-types mailbox major-gifts matching-employers
   materials me media meetings membership-levels memberships metrics migrations milestone-drafts move network note-reminders
   nudges oauth offline-plans old-reports onboard onboarding opportunities org org-form org-summary orgs p2p-off p2p-teams
-  peer-fundraisers people perf photos pictures pipeline plan-steps planned-gifts plans pledges portal-audit
+  peer-fundraisers people perf photos pictures pipeline plan-steps planned-gifts planned-giving plans pledges portal-audit
   portal-engagement portal-page portal-settings portfolio pos privacy programs proposals prospects qbo readout-kinds
   readouts receipts recent-changes records recurring removals report-builder reports saved-dashboards saved-reports
   scores screening search send-plans sequences settings setup sheet-import sheets statement-mappings step-reminders stock-photos

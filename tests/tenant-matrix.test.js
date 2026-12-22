@@ -1027,6 +1027,14 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   ok("searching a B-only string at A returns zero rows", (searchRows.donors || searchRows).length === 0, search.text.slice(0, 120));
   const gsearch = await mfetch("GET", "/grants?search=ZZMARKB", aAdmin);
   ok("grant search for a B-only funder returns zero rows", !gsearch.text.toLowerCase().includes("zzmarkb"), gsearch.text.slice(0, 120));
+  // FIX-77 item 5: ⌘K finds a gift by its receipt number, exactly, and only this org's. A's own number finds A's gift
+  // (so the second line can't pass by finding nothing at all); B's number, typed at A, finds nothing of B's.
+  {
+    const gifts = async n => { const r = await mfetch("GET", `/search?q=${encodeURIComponent(n)}`, aAdmin); return { r, g: (JSON.parse(r.text).results || []).filter(x => x.kind === "gift") }; };
+    const own = await gifts("2026-00001"), other = await gifts("2026-00002");
+    ok("⌘K: A's receipt number finds A's gift", own.r.status === 200 && own.g.some(x => x.id === `g_${A}` && x.receiptNumber === "2026-00001"), own.r.text.slice(0, 200));
+    ok("⌘K: B's receipt number, searched at A, finds none of B's gifts", other.r.status === 200 && !other.g.length && !other.r.text.includes(`g_${B}`), other.r.text.slice(0, 200));
+  }
 
   for (const [label, path] of [["org JSON export", "/org/export"], ["donors CSV export", "/donors/export/csv"], ["giving-summary CSV", "/reports/giving-summary?format=csv&year=2026&yearMode=calendar"]]) {
     const res = await mfetch("GET", path, aAdmin);

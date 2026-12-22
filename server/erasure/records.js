@@ -165,7 +165,7 @@ async function line(query, orgId) {
   const people = num(p && p.n), e = all.erased, fin = AG.erasedLine(all, "finance");
   const lead = people ? `${n(people, "person", "people")} erased.` : "Nobody has been erased.";
   const who = e.people === people ? "they gave" : `that ${n(e.people, "of them", "of them")} gave`;
-  const rest = people && e.cents ? `${who} stays on file with no name, on Finance's erased line and in no total.` : people ? "None of them had gifts on file." : "";
+  const rest = people && e.cents ? `${who} stays on file with no name, on Finance's erased line and in no total.` : people === 1 ? "They had no gifts on file." : people ? "None of them had gifts on file." : "";   // FIX-77: one person is not "none of them"
   return {
     people, givers: e.people, gifts: e.gifts, cents: e.cents, amount: e.cents / 100, records: num(rc && rc.n),
     lead, rest, money: !!(people && e.cents),

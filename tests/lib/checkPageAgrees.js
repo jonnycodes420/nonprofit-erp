@@ -62,6 +62,10 @@ module.exports = async function checkPageAgrees({ q, get, agree, diffs, money, o
     if (pages.every(v => v && v.money && v.money.fileCents != null)) {
       agree(`verification sheet ${m.id}, Steward`, [["the sheet", total.steward], ["its imports' check pages, less gifts already here", pages.reduce((n, v) => n + v.money.heldCents - (v.money.alreadyCents || 0), 0)]], money);
       if (s.sections[0].from === "From your export file") agree(`verification sheet ${m.id}, the export file`, [["the sheet", total.old], ["its imports' check pages", pages.reduce((n, v) => n + v.money.fileCents, 0)]], money);
+      // FIX-77: with a report on the sheet, What you imported is the files' own total all the same, and its Steward side is the total's
+      const imp = s.sections[0].lines.find(l => l.key === "imported");
+      if (imp) agree(`verification sheet ${m.id}, What you imported`, [["the sheet", imp.old], ["its imports' check pages", pages.reduce((n, v) => n + v.money.fileCents, 0)]], money);
+      if (imp) agree(`verification sheet ${m.id}, What you imported in Steward`, [["the line", imp.steward], ["Total giving in Steward", total.steward]], money);
     }
     for (const l of s.sections.flatMap(x => x.lines)) if (l.old != null) agree(`verification sheet ${m.id}, "${l.label}"`, [["the difference, In Steward minus the file (FIX-65)", l.steward - l.old], ["its named parts and Not explained", l.reasons.reduce((n, r) => n + r.value, 0) + l.unexplained], ["the line's own difference", l.diff]], l.kind === "money" ? money : String);
   }

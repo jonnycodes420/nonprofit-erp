@@ -94,7 +94,7 @@ async function seed() {
   await task("Plan spring", CLOCK.dayOffset(9));
   const pl = await api("POST", `/donors/${P.Dorian}/offline-plans`, tok, { amount: 20, frequency: "monthly", startDate: CLOCK.dayOffset(-60), method: "check" });
   if (!(pl.body && pl.body.id)) throw new Error("offline plan: " + JSON.stringify(pl.body).slice(0, 200));
-  return { tok, off, P };
+  return { tok, off, P, person, give };
 }
 
 (async () => {
@@ -182,6 +182,69 @@ async function seed() {
     seen.every(t => cleanOpener(t) === null) && cleanOpener(plain) === plain, seen.map(t => cleanOpener(t)));
   const person = await ask(F.tok, "Brief me on Ansel Quillfeather");
   ok("§3 a brief on one person is still that person's brief, never the org's briefing", !person.lines.some(l => /^Here's where things stand/.test(l)) && /Ansel Quillfeather/.test(person.lines.join(" ")), person.lines);
+
+  // ── §4 FIX-77 ITEMS 2 AND 3: A BRIEFING ON PLANNED GIVING; A FOLLOW-UP WORKS ON THE LIST JUST GIVEN ───────────────
+  // Staging (68f0a5df, the walker, AI on): "Brief me on planned giving" asked what planned giving meant (AI off: "I couldn't
+  // find planned giving … Add them first"; with "for our organization", "planned giving for our in Steward"); "the first
+  // three" after 1,583 lapsed donors answered from a fresh look-up of 50; Wave 14's "Name the sixth one." from 26.
+  // Planted: the planned-giving TOPICS line removed is the brief's red; listFollow.read returning null is the follow-ups'.
+  const L = [];
+  const cities = ["Lexington", "Bowling Green", "Lexington", "Paducah", "Frankfort", "Lexington", "Covington", "Paducah", "Frankfort", "Covington", "Bowling Green", "Paducah"];
+  for (let i = 0; i < 12; i++) {
+    const nm = ["Aurelio", "Brisa", "Calloway", "Delphine", "Emrys", "Faustine", "Galen", "Henrietta", "Isolde", "Jasper", "Kestrel", "Linnea"][i] + " Pennywhistle";
+    const id = await F.person(F.tok, nm, { city: cities[i] });
+    await F.give(F.tok, id, 1200 - i * 50, CLOCK.dayOffset(-500 - i));
+    L.push({ id, nm, city: cities[i] });
+  }
+  // Cosima: a $25,000 bequest, on a pipeline board at Cultivate, an open conversation; Dorian: marked estate giving.
+  await q(`INSERT INTO planned_gifts (id, org_id, donor_id, type, estimated_value, date_indicated) VALUES ('pg_a17_1',$1,$2,'bequest',25000,$3)`, [ORG, F.P.Cosima, CLOCK.dayOffset(-30)]);
+  await q(`UPDATE donors SET stage='cultivate', assigned_to='u_a17_admin' WHERE id=$1`, [F.P.Cosima]);
+  await q(`INSERT INTO donor_designations (id, org_id, donor_id, kind) VALUES ('dd_a17_1',$1,$2,'estate')`, [ORG, F.P.Dorian]);
+  // Her recent gift opened her one open thread (threads_one_open); its next step is the visit.
+  const th = await q(`UPDATE threads SET next_step_label='Visit to talk about her bequest', due_date=$3 WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL RETURNING id`, [ORG, F.P.Cosima, CLOCK.dayOffset(6)]);
+  if (th.length !== 1) throw new Error("Cosima has no open thread to give a next step");
+  const pbad = [];
+  for (const tok of [F.tok, F.off]) for (const w of ["Brief me on planned giving", "Brief me on planned giving for our organization", "Give me a briefing on our legacy giving", "Give me a briefing on planned giving for our board: what it is, why it matters for an organization like ours, and what first steps we should take."]) {
+    const r = await ask(tok, w), all = r.lines.join(" ");
+    if (/Add them first|couldn't find|for our in|what do you mean/i.test(all)) pbad.push(`${w}: a lookup, not a briefing — ${all}`);
+    if (!/Planned giving: 2 people have a planned gift on file, 1 of them a bequest/.test(all)) pbad.push(`${w}: no Planned giving card line — ${all}`);
+    if (!/Cosima Thistlewood \(Bequest, est\. \$25,000, indicated [A-Z][a-z]{2} \d+, \d{4}; stage Cultivate\)/.test(all) || !/Dorian Hapsworth \(Estate giving; (?:stage [A-Z][a-z]+|not on a pipeline board)\)/.test(all)) pbad.push(`${w}: expectancies and stages — ${all}`);
+    if (!/Open conversations: 1 person with a planned gift on file has one open\. Cosima Thistlewood: Visit to talk about her bequest, due/.test(all) || !/Next step: Visit to talk about her bequest with Cosima Thistlewood\./.test(all)) pbad.push(`${w}: the open conversation and next step — ${all}`);
+    if (!/What I can't see: a planned gift nobody has told you about/.test(all)) pbad.push(`${w}: what it can't see — ${all}`);
+  }
+  ok("§4 FIX-77 item 2: \"Brief me on planned giving\" in four wordings (staging's 'for our board: …' said 'planned giving for our in Steward'), admin and officer: the card, each expectancy and its stage, the open conversation and next step, and what it can't see; never a lookup", pbad.length === 0, pbad.slice(0, 3));
+  const FR = require("../server/atlas/firstReaders");
+  const br = FR.read("Brief me on planned giving", { all: [] });
+  ok("§4 FIX-77 item 2: the briefing is read in code before any model (firstReaders), so AI on asks nothing back", !!br && br.kind === "briefing" && br.facets.includes("planned_people"), br);
+
+  const lap = await ask(F.tok, "Who are our lapsed donors?");
+  const lapRow = (lap.raw.lines || []).find(l => l.answer && Array.isArray(l.answer.people) && l.answer.people.length);
+  const stored = lapRow ? (await q(`SELECT read FROM voice_memos WHERE id=$1`, [lap.id]))[0] : null;
+  const ans = stored ? (typeof stored.read === "string" ? JSON.parse(stored.read) : stored.read).answers[lapRow.id] : null;
+  const order = ans ? (ans.ids && ans.ids.length ? ans.ids : ans.people.map(p => p.donorId)) : [];
+  const nameOf = Object.fromEntries((await q(`SELECT id, name, city FROM donors WHERE org_id=$1`, [ORG])).map(r => [r.id, r]));
+  ok("§4 FIX-77 item 3: the lapsed list has the twelve, more than the ten it names", !!ans && order.length >= 12 && ans.count >= 12 && ans.people.length === 10, { count: ans && ans.count, ids: order.length, lines: lap.lines });
+  const sixth = await ask(F.tok, "Name the sixth one.", lap.id);
+  ok("§4 FIX-77 item 3: \"Name the sixth one.\" names the sixth on that list, in its order", (sixth.lines[0] || "").startsWith(`The sixth on that list is ${nameOf[order[5]] && nameOf[order[5]].name}.`), { want: nameOf[order[5]] && nameOf[order[5]].name, got: sixth.lines });
+  const twelfth = await ask(F.tok, "You told me earlier there were twelve. Name number 12.", lap.id);
+  ok("§4 FIX-77 item 3: past the ten named, \"number 12\" is read from the list's own order", (twelfth.lines[0] || "").includes(`is ${nameOf[order[11]] && nameOf[order[11]].name}.`) && /on that list \("Who are our lapsed donors"\), in its order/.test(twelfth.lines[0] || ""), { want: nameOf[order[11]] && nameOf[order[11]].name, got: twelfth.lines });
+  const three = await ask(F.tok, "the first three", lap.id);
+  const tAns = ((three.raw.lines || []).find(l => l.answer && l.answer.people) || {}).answer;
+  ok("§4 FIX-77 item 3: \"the first three\" is that list's first three, and its footer says 3, never a fresh count", !!tAns && tAns.count === 3 && tAns.more === 0 && tAns.people.map(p => p.donorId).join() === order.slice(0, 3).join(), { ans: tAns && { count: tAns.count, more: tAns.more }, lines: three.lines });
+  const lex = await ask(F.tok, "just the ones in Lexington", lap.id);
+  const lexWant = order.filter(id => nameOf[id] && nameOf[id].city === "Lexington");
+  const lAns = ((lex.raw.lines || []).find(l => l.answer && l.answer.people) || {}).answer;
+  ok("§4 FIX-77 item 3: \"just the ones in Lexington\" keeps that list to Lexington, in its order, and its footer agrees with its line",
+    lexWant.length === 3 && !!lAns && lAns.count === 3 && lAns.people.map(p => p.donorId).join() === lexWant.join() && new RegExp(`^Of the ${order.length} people on that list \\("Who are our lapsed donors"\\), 3 are in Lexington: `).test(lex.lines[0] || ""), { want: lexWant.map(id => nameOf[id].name), lines: lex.lines, count: lAns && lAns.count });
+  const lone = await ask(F.tok, "Name the sixth one.");
+  ok("§4 FIX-77 item 3: with no list in the conversation it says so and names no one", /^I don't have a list from earlier in this conversation/.test(lone.lines[0] || "") && !(lone.raw.lines || []).some(l => l.answer && l.answer.people && l.answer.people.length), lone.lines);
+  ok("§4 FIX-77 item 3: each follow-up is read in code before any model (firstReaders), so AI on cannot search afresh",
+    ["Name the sixth one.", "the first three", "just the ones in Lexington"].every(t => { const st = FR.read(t, { prior: { id: lap.id, context: { list: order.slice(0, 10).map(id => ({ donorId: id, name: nameOf[id].name })), listCount: order.length } }, all: [] }); return st && ["about", "list_head", "list_where"].includes(st.kind); }));
+  // Waves 27, 44 and staging 20 to 21 Dec: "the top 5 donors this month" sat over "41 people, 36 more in the list".
+  const RP = require("../server/atlas/agent/reply");
+  ok("§4 FIX-77 item 3: a ranking's head is read from the answer, then the question (the footer says \"The top 5 of 41\")",
+    RP.headOf("This month the top 5 donors together gave $2,501,510.", "Who are our top 5 donors this month?") === 5 && RP.headOf("Here are your top 50 donors by lifetime giving.", "Give me the top 100 donors") === 50
+    && RP.headOf("The first three lapsed donors are A, B and C.", "") === 3 && RP.headOf("You have 1,583 lapsed donors. The first is A.", "Who are our lapsed donors?") === null);
 
   await closeDb();
   summary();

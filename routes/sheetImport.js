@@ -1320,7 +1320,7 @@ async function runJob(req, body, importId, who) {
     await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
       .catch(e => console.error("[sheet-import] after change:", e.message));
     await require("../server/shared/raceHold").at(`import-done:${orgId}`);
-    await finishJob(importId, "done", { status: out.status, body: out.body });
+    await finishJob(importId, "done", { status: out.status, body: out.body }); await require("../server/imports/importAudit").importCommitted(req, orgId, importId);   // FIX-77 item 6: the import's one plain audit entry
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
     console.error("[sheet-import] job failed, rolled back:", importId, e && (e.stack || e.message));

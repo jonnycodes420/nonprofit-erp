@@ -6,15 +6,20 @@
 //   §2 A BIG JOB. A file of more than 10,000 rows shows on Home with its progress while it runs (import, then undo), says
 //      in the bell that it ended, emails the person who started it once, and the undo asks the database for a small number
 //      of statements, not one for each person: 300 people who were already here are put back as they were.
+//   §4 THE BELL RINGS FOR MONEY (FIX-77 item 4). A gift of the org's big-gift size or more, a refund, a declined monthly
+//      card, an import done and an import undone are each a line in the bell that opens its record; a gift under the
+//      size, and the org next door, ring nothing. Each person turns each kind off for herself, and nothing is emailed.
 //   §3 NOTHING GOES STALE. The check that fails a list or a count that reads once and listens for nothing: every screen
 //      passes it, and a planted one does not.
 //
 // HOW IT GOES RED (each planted and seen red, 19 Dec): §1 drop trg_person_changed; §2 put a statement per person back in
 // server/core/importPutBack.js; §3 is its own plant. On main all three fail: there is no line, no card and no check.
+// §4 (FIX-77, 21 Dec): on main the bell has no gift, refund, card or import line and /me/bell-prefs is a 404 (red, 9 of 9);
+// planted, each red: bell.js reading prefs as all on (the switch), and bellMoney.js without its floor (the $50 gift).
 "use strict";
 const bcrypt = require("bcryptjs");
 const { testNow } = require("./clock");
-const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, civilToday } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const ORG = "org_fix71", NEXT = "org_fix71_next", PASSWORD = "fixseventyone123";
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -59,6 +64,47 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" });
   const kept = await q(`SELECT COUNT(*)::int AS n FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [ORG, id]), h3 = JSON.stringify((await api("GET", `/donors/${id}/history`, tok)).body);
   ok("§1 an erased person's old and new values are gone", er.status === 200 && kept[0].n === 0 && !/0259|0281|Duluth|marlowe@/i.test(h3), [er.status, er.body, kept, h3.slice(0, 300)]);
+
+  // ── §4 THE BELL RINGS FOR MONEY ─────────────────────────────────────────
+  const BELL = "org_fix71_bell", bt = await freshOrg(BELL, "Fix Seventy One Bell", "Rhea Tester");
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Ossian Tester','admin')`, ["u2_" + BELL, BELL, `${BELL}.two@test.local`, bcrypt.hashSync(PASSWORD, 4)]);
+  const bt2 = await login(`${BELL}.two@test.local`, PASSWORD);
+  await q(`UPDATE orgs SET call_gift_floor_cents=100000 WHERE id=$1`, [BELL]);
+  const today = civilToday();
+  const who = (await api("POST", "/donors", bt, { name: "Ada Quillfeather", email: "ada@quill.test" })).body;
+  const ada = who.id || (who.donor || {}).id;
+  const giftOf = r => (r.body && (r.body.gift || {}).id) || (r.body && r.body.id);
+  const big1 = await api("POST", `/donors/${ada}/gifts`, bt, { amount: 1500, date: today });
+  const small = await api("POST", `/donors/${ada}/gifts`, bt, { amount: 50, date: today });
+  const g1 = giftOf(big1);
+  const bellOf = async t => ((await api("GET", "/atlas/activity", t)).body.items || []).filter(i => /^bell:/.test(String(i.id)));
+  const b1 = await bellOf(bt);
+  const gifts1 = b1.filter(i => i.kind === "gift");
+  ok("§4 a gift of the org's size or more is a line in the bell that opens the gift; one under it is not", big1.status < 300 && small.status < 300 && gifts1.length === 1
+    && /^Ada Quillfeather gave \$1,500/.test(gifts1[0].line) && gifts1[0].link.tab === "donor" && gifts1[0].link.donorId === ada && gifts1[0].link.anchor === `gift-${g1}`, [big1.status, small.status, b1]);
+  const rf = await api("POST", `/gifts/${g1}/refund`, bt, { amount: 200, date: today, reason: "Part was a mistake" });
+  const refunds = (await bellOf(bt)).filter(i => i.kind === "refund");
+  ok("§4 a refund is a line that opens the gift it refunds", rf.status < 300 && refunds.length === 1 && /^\$200 was refunded to Ada Quillfeather/.test(refunds[0].line) && refunds[0].link.anchor === `gift-${g1}`, [rf.status, rf.body, refunds]);
+  await q(`INSERT INTO payment_recovery_events (id,org_id,donor_id,subscription_id,type,stripe_event_id,detail) VALUES ('pre_f77bell',$1,$2,'sub_f77bell','payment_failed','evt_f77bell','{"amount":25}')`, [BELL, ada]);
+  const cards = (await bellOf(bt)).filter(i => i.kind === "card_failed");
+  ok("§4 a declined monthly card is a line that opens the person", cards.length === 1 && /^Ada Quillfeather's monthly gift for \$25 was declined/.test(cards[0].line) && cards[0].link.donorId === ada, cards);
+  const fileB = await commit(bt, "bell test.csv", [["Name", "Email", "Gift Amount", "Gift Date"], ["Bram Oakhollow", "bram@oak.test", "40", today], ["Cleo Fernsby", "cleo@fern.test", "60", today]]);
+  const cb = await api("POST", "/sheet-import/commit", bt, fileB.b), bimp = cb.body.importId;
+  const imports = (await bellOf(bt)).filter(i => i.kind === "import");
+  ok("§4 an import that finished is a line naming its file that opens the import", cb.status === 201 && imports.length === 1 && /^The import of .bell test\.csv. finished: 2 people added, 2 gifts \(\$100\)\. By Rhea Tester\.$/.test(imports[0].line)
+    && imports[0].link.tab === "imports" && imports[0].link.importId === bimp, [cb.status, imports]);
+  const rv = await api("POST", `/imports/${bimp}/reverse`, bt, {});
+  const undone = await until(async () => { const l = (await bellOf(bt)).filter(i => i.kind === "import_undone"); return l.length && l; }, 20000) || [];
+  ok("§4 an import undone is a line that opens the import", rv.status < 300 && undone.length === 1 && /^The import of .bell test\.csv. was undone/.test(undone[0].line) && undone[0].link.importId === bimp, [rv.status, undone]);
+  const off = await api("PUT", "/me/bell-prefs", bt, { gift: false });
+  const big2 = await api("POST", `/donors/${ada}/gifts`, bt, { amount: 2000, date: today });
+  const mine = (await bellOf(bt)).filter(i => i.kind === "gift"), theirs = (await bellOf(bt2)).filter(i => i.kind === "gift");
+  ok("§4 she turns gifts off for herself: her bell has none, her colleague's still rings", off.status === 200 && off.body.kinds.gift === false && off.body.kinds.refund === true && big2.status < 300
+    && mine.length === 0 && theirs.length === 2 && /\$2,000/.test(theirs[0].line), [off.status, off.body, mine, theirs]);
+  ok("§4 … and her other kinds still ring", (await bellOf(bt)).some(i => i.kind === "refund"));
+  ok("§4 the org next door hears none of it", !(await bellOf(next)).length);
+  const [mailed] = await q(`SELECT (SELECT COUNT(*) FROM notification_sends WHERE org_id=$1)::int + (SELECT COUNT(*) FROM notification_failures WHERE org_id=$1)::int AS n`, [BELL]);
+  ok("§4 nothing is emailed for any of it", mailed.n === 0, mailed);
 
   // ── §2 A BIG JOB ────────────────────────────────────────────────────────
   const N = 10400, P = 400, HERE = 300;

@@ -81,4 +81,20 @@ const onFileRowsSql = orgId => ({
   args: [orgId], order: "name, id",
 });
 
-module.exports = { ON_FILE_DESIGNATIONS, ON_FILE_SENTENCE, HAS_PLANNED, plannedFor, plannedForOrg, onFileRowsSql, giftWords, dayWords };
+// FIX-77 item 2: what a briefing on planned giving reads (GET /planned-giving/people): each person with a planned gift on
+// file (this file's rule), their expectancies in their words, and their stage when they are on a pipeline board. Largest
+// expectancy first; a person with none valued, after, by name. Their open conversations are the Thread's, read there.
+async function plannedBriefing(query, orgId, limit = 5) {
+  const { sql, args } = onFileRowsSql(orgId);
+  const rows = await query(sql, args);
+  const each = await Promise.all(rows.map(async r => ({ r, p: await plannedFor(query, orgId, r.id) })));
+  const top = x => Math.max(0, ...x.p.gifts.map(g => Number(g.estimatedValue) || 0));
+  each.sort((a, b) => top(b) - top(a) || String(a.r.name).localeCompare(String(b.r.name)) || String(a.r.id).localeCompare(String(b.r.id)));
+  const shown = each.slice(0, limit);
+  const stages = await require("../donors/peopleByIds").stagesByIds(query, orgId, shown.map(x => x.r.id));
+  return { total: rows.length, sentence: ON_FILE_SENTENCE, bequests: each.filter(x => x.p.gifts.some(g => g.type === "bequest")).length,
+    people: shown.map(({ r, p }) => ({ donorId: r.id, name: r.name, expectancies: p.gifts.map(g => g.words),
+      designations: p.designations.filter(x => ON_FILE_DESIGNATIONS.includes(x.kind)).map(x => x.words), stage: stages.get(r.id) || null })) };
+}
+
+module.exports = { plannedBriefing, ON_FILE_DESIGNATIONS, ON_FILE_SENTENCE, HAS_PLANNED, plannedFor, plannedForOrg, onFileRowsSql, giftWords, dayWords };

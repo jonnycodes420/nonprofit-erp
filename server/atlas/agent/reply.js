@@ -14,6 +14,19 @@ const MAX_DRAFTS = 5;
 const WHY = { "do not call": "marked do not call", "do not email": "marked do not email", "do not contact": "marked do not contact" };
 const people = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const has = v => v && v !== "none";
+// FIX-77 item 3 (Waves 27, 44; staging 20 to 21 Dec): "the top 5 donors this month" sat over "41 people, 36 more in the
+// list", and "top 50 donors" over 2,823. When the answer names the head of a ranking, the list says it is that head of
+// how many, so its footer never contradicts its headline. Her answer's own words first, then her question's.
+const HEAD_WORD = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, fifty: 50 };
+const HEAD_RE = [/\btop (\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty)\b/i, /\b(?:the )?first (\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty)\b/i];
+function headOf(sentence, question) {
+  for (const re of HEAD_RE) for (const s of [sentence, question]) {
+    const m = re.exec(String(s || ""));
+    const n = m ? HEAD_WORD[m[1].toLowerCase()] || Number(m[1]) : 0;
+    if (n > 0) return n;
+  }
+  return null;
+}
 
 function personRow(p, scoped) {
   const bits = [p.records > 1 ? `Filed as ${p.records} records, added up` : null, p.lastContact ? (p.lastContact === "never contacted" ? "Never contacted" : `Last contact ${p.lastContact}`) : null, p.phone ? (p.phone === "no phone on file" ? "No phone on file" : p.phone) : null].filter(Boolean);
@@ -69,7 +82,9 @@ function answerOf(reply, ctx, { question, scoped }) {
   const basis = [th, basis0].filter(Boolean).join(" ") || null;
   if (!rows.length && !figures.length && !ask.length && !loosen.length && !leftOut && !basis) return null;
   const ids = list && list.ids.length ? [...new Set([...shown, ...list.ids])] : shown;
-  return { type: "agent", question, count, more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut, basis,
+  const h = rows.length ? headOf(sentence, question) : null, head = h && h < count ? h : null;
+  if (head && rows.length > head) rows.length = head;
+  return { type: "agent", question, count, ...(head ? { head } : {}), more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut, basis,
     reason: list ? (list.said || []).join("; ") : "", asked: list ? { filters: list.filters || null, purpose: list.purpose || null } : null };
 }
 
@@ -90,4 +105,4 @@ async function proposalOf(reply, ctx, { today, newId, draft }) {
   return { left, items: who.map((p, i) => ({ pid: newId("pi"), kind: "follow_up", donorId: p.donorId, name: p.name, title: step.kind === "call_list" ? `Call ${p.name}` : `Follow up with ${p.name}`, due: days[i] })) };
 }
 
-module.exports = { answerOf, sentenceOf, proposalOf, MAX_DRAFTS };
+module.exports = { headOf, answerOf, sentenceOf, proposalOf, MAX_DRAFTS };
