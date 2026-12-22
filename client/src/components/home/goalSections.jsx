@@ -2,6 +2,7 @@ import { T, Spin, fmtFull, interactive, fmt, quietPhrase } from "../shared";
 import { Figure } from "../Figure";
 import { countLabel } from "../../../../shared/countWords";
 import { driftCounts, earlySignsPhrase, EARLY_SIGNS_MEANING } from "../../../../shared/driftWords";
+import { PORTFOLIO_BREAKDOWNS } from "./homeParts";
 import { periodWords } from "../../../../shared/periodWords.js";   // POLISH-8: a goal names its period
 
 export function heroSection({ GoalStat, daysLeftInPeriod, deltaTxt, fgRollup, fundOverview, g0, goal, goalAmt, goalHeadSub, heroCtx, heroPace, heroPaceCol, isAdmin, isReadOnly, many, onNavigate, openEditGoal, openSetGoal, overAmt, paceLabel, paceSub, pct, period, raised, rawPct, reengStat, twStat }) {
@@ -193,7 +194,7 @@ export function myPortfolioSection({ StatIcon, hoveredStat, myStats, onNavigate,
                   {label:"Moves Made",icon:"moves",value:myStats.madeYtd,unit:(noOutreachYet&&myStats.madeYtd===0)?"not logged yet":"interactions",onClick:()=>openPortfolioBreakdown("moves")},
                   {label:"Gifts YTD",icon:"gifts",value:fmt(myStats.giftsYtd),unit:"raised",onClick:()=>openPortfolioBreakdown("gifts")},
                   {label:"Pipeline",icon:"pipeline",value:fmt(myStats.pipelineValue),unit:"value",onClick:()=>openPortfolioBreakdown("pipeline")},
-                  {label:"Marked Lapsed",icon:"lapsed",value:myStats.lapsedCount,unit:"on your board",warn:myStats.lapsedCount>0,onClick:()=>openPortfolioBreakdown("lapsed")},
+                  {label:PORTFOLIO_BREAKDOWNS.lapsed.title,icon:"lapsed",value:myStats.lapsedCount,unit:"on your board",warn:myStats.lapsedCount>0,onClick:()=>openPortfolioBreakdown("lapsed")},
                 ].map((m,i)=>(
                   <div key={m.label} onClick={m.onClick}
                     onMouseEnter={()=>setHoveredStat(i)} onMouseLeave={()=>setHoveredStat(h=>h===i?null:h)}

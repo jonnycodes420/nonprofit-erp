@@ -9,7 +9,7 @@ gaps. It changes no total.
    Posted (every fund, every year) and the default fund's Received (one fund, this year). The line opens figure source
    `fund-bridge`. On staging: $301.00 is gifts that name no fund; $27.50 is $40.00 other income less $12.50 paid out; $219.00
    is $70,550.00 posted to other funds less $70,331.00 waiting to post. Nothing was left unexplained.
-2. **Lapsed.** A count of people whose board place is Lapsed says "Marked Lapsed" (`LAPSE_WORDS.marked`). Counts by last gift
+2. **Lapsed.** A count of people whose board place is Lapsed says "Marked Lapsed" (`LAPSE_WORDS.marked`; Home and the search write their own words or take the server's, because CI measured Home's first look 2 KB over its 334 KB). Counts by last gift
    name their window. No rule changed.
 3. **The migration sheet** compares gifts as they were brought over (`import_file_rows.was_*`). Later edits, merges, deletions
    and undone imports are listed under it. The 16 unsignable lines on the fleet's sheet are real: its report covers different
