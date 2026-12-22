@@ -25,6 +25,9 @@ const SL = require("./startLink");
 const PRICING = require("../billing/pricing");
 const ORDER = require("./orderRoutes");   // ORDER-1
 const LT = require("./linkTruth");   // BILL-1
+const CHECK = require("./checkStep");   // PAYCHECK-1
+const PAY = require("../../shared/billing/payByCheck");
+const { withFooter } = require("../../shared/billing/invoiceFooter");
 
 const routers = { r1: express.Router() };
 const SIGNER_ACTOR = "system:onboard/start-link";
@@ -93,7 +96,7 @@ function mount(ctx) {
     const org = await orgFor(req.params.id);
     if (!org) return res.status(404).json({ error: "no_such_org" });
     const links = await query(`SELECT id, contact_name, contact_email, price_cents, price_basis, charge_mode, first_charge_on,
-        status, expires_at, signed_at, completed_at, created_at, created_by_name,
+        status, pay_by, expires_at, signed_at, completed_at, created_at, created_by_name,
         order_number, order_json, order_version, order_updated_at, deal_id, sent_at FROM start_links WHERE org_id=? ORDER BY created_at DESC`, [org.id]);
     const [admin] = await query(`SELECT name, email FROM users WHERE org_id=? AND role='admin' AND deactivated_at IS NULL AND is_super_admin IS NOT TRUE ORDER BY created_at LIMIT 1`, [org.id]);
     const deal = await require("../admin/sales/orderDeal").dealForOrg(query, org.id);   // ORDER-1: the deal that moves
@@ -132,7 +135,7 @@ function mount(ctx) {
       const [org] = await query(`SELECT name, logo_data FROM orgs WHERE id=?`, [link.org_id]);
       const sig = await ORDER.signatureOf(link.id);
       return res.json({ state, orgName: org.name, logo: org.logo_data || null, contactName: link.contact_name, contactEmail: link.contact_email,
-        expiresAt: link.expires_at, replaces: link.replaces || null, confirmation: sig ? ORDER.confirmation(sig) : null, ...(await ORDER.page(link, state)) });
+        expiresAt: link.expires_at, replaces: link.replaces || null, confirmation: sig ? ORDER.confirmation(sig, link.pay_by) : null, ...(await ORDER.page(link, state)) });
     }
     const { org, tz, doc } = await pageFor(link);
     let confirmation = null;
@@ -163,18 +166,21 @@ function mount(ctx) {
         const r = await ORDER.sign(req, link, b);
         if (!r.ok) return res.status(r.status).json(r.body);
       }
+      // PAYCHECK-1: she can still choose another way after signing (a card page she couldn't finish, a check instead).
+      else if (PAY.isWay(b.payBy)) await run(`UPDATE start_links SET pay_by=? WHERE id=? AND status='signed'`, [b.payBy, link.id]);
       const [fresh] = await query(`SELECT * FROM start_links WHERE id=?`, [link.id]);
+      if (fresh.pay_by === "check") return payByCheck(req, res, fresh);
       if (fresh.order_json.subscribed) {   // already paying: the card on file stays; no Checkout, no second subscription
         await run(`UPDATE start_links SET status='completed', completed_at=COALESCE(completed_at, NOW()) WHERE id=? AND status='signed'`, [link.id]);
         await require("./startComplete").stampPaperDone(link.org_id);
         // ORDER-5 item 5: already paying, so signing is the moment both exist: the one signed copy.
         await require("./signedCopy").sendOnce(ctx, link.id).catch(e => console.error(`[order] ${link.order_number}: the signed copy failed:`, e.message));
         const sig = await ORDER.signatureOf(link.id);
-        return res.json({ ok: true, checkoutUrl: null, completed: true, confirmation: ORDER.confirmation(sig), signed: (await ORDER.page(fresh, "completed")).order.signed });
+        return res.json({ ok: true, checkoutUrl: null, completed: true, confirmation: ORDER.confirmation(sig, fresh.pay_by), signed: (await ORDER.page(fresh, "completed")).order.signed });
       }
-      const [org] = await query(`SELECT id, name, ${billingCustomerColumn()} AS billing_customer_id FROM orgs WHERE id=?`, [link.org_id]);
+      const org = await orgOf(link.org_id);
       const sig = await ORDER.signatureOf(link.id);
-      const signedBody = { confirmation: ORDER.confirmation(sig), signed: (await ORDER.page(fresh, "signed")).order.signed };
+      const signedBody = { confirmation: ORDER.confirmation(sig, fresh.pay_by), signed: (await ORDER.page(fresh, "signed")).order.signed };
       // ORDER-3 item 4: past this line she has signed. Whatever fails, she reads one sentence and can try again.
       let session;
       try {
@@ -232,16 +238,50 @@ function mount(ctx) {
       confirmation: SL.confirmationSentence({ priceCents: sig.price_cents, firstChargeAt: sig.first_charge_at, tz }) });
   }));
 
+  // The org as both payment steps need it: its Stripe customer, and (PAYCHECK-1) the subscription a check moves to invoices.
+  async function orgOf(id) { return (await query(`SELECT id, name, stripe_subscription_id, ${billingCustomerColumn()} AS billing_customer_id FROM orgs WHERE id=?`, [id]))[0]; }
+
+  // PAYCHECK-1: signed, paying by check. No card and no Checkout; the order is done.
+  async function payByCheck(req, res, link) {
+    const org = await orgOf(link.org_id);
+    const sig = await ORDER.signatureOf(link.id);
+    const body = { payBy: "check", confirmation: ORDER.confirmation(sig, "check") };
+    try {
+      if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
+      const product = link.order_json.subscribed ? null
+        : (await require("../billing/bandProduct").productFor(billingStripe, link.tier_id, { mode: require("../billing/stripeKeys").billingStripeMode() })).id;
+      const r = await CHECK.start({ ...ctx, customerFor }, { link, org, product });
+      if (r.cardIn) {
+        await run(`UPDATE start_links SET pay_by='card' WHERE id=?`, [link.id]);
+        return res.status(409).json({ error: "card_already_in", message: "Your card was already added, so this order is paid by card. Reload the page." });
+      }
+      if (link.order_json.subscribed) {
+        await run(`UPDATE start_links SET status='completed', completed_at=COALESCE(completed_at, NOW()) WHERE id=? AND status='signed'`, [link.id]);
+        await require("./startComplete").stampPaperDone(link.org_id);
+        await require("./signedCopy").sendOnce(ctx, link.id).catch(e => console.error(`[order] ${link.order_number}: the signed copy failed:`, e.message));
+      }
+    } catch (err) {
+      return CARD.failed({ run, opsAlert, req, res, link, orgName: org && org.name, err, body: { ...body, signed: (await ORDER.page(link, "signed")).order.signed } });
+    }
+    await CARD.cleared(run, link.id);
+    const [done] = await query(`SELECT * FROM start_links WHERE id=?`, [link.id]);
+    if (req.audit) req.audit.summary = `Order ${link.order_number}: signed, paying by check`;
+    return res.json({ ok: true, checkoutUrl: null, completed: true, ...body, signed: (await ORDER.page(done, "completed")).order.signed });
+  }
+
+  // The org's Stripe customer, made when it has none, with the check line as its invoice footer (PAYCHECK-1).
+  async function customerFor(link, org) {
+    if (org.billing_customer_id) return org.billing_customer_id;
+    // ORDER-5 item 2: Stripe's own receipts go to the billing contact she named on the order (the signer when blank).
+    const [osg] = link.order_json ? await query(`SELECT billing_email FROM order_signatures WHERE start_link_id=?`, [link.id]) : [];
+    const c = await billingStripe.customers.create(withFooter({ email: (osg && osg.billing_email) || link.contact_email, name: org.name, metadata: { orgId: org.id } }));
+    await run(`UPDATE orgs SET ${billingCustomerColumn()}=? WHERE id=? AND ${billingCustomerColumn()} IS NULL`, [c.id, org.id]);
+    return c.id;
+  }
+
   // Subscription mode with trial_end on the org's own customer; setup mode at $0.
   async function checkoutParams({ link, org, token, tz }) {
-    let customer = org.billing_customer_id || null;
-    if (!customer) {
-      // ORDER-5 item 2: Stripe's own receipts go to the billing contact she named on the order (the signer when blank).
-      const [osg] = link.order_json ? await query(`SELECT billing_email FROM order_signatures WHERE start_link_id=?`, [link.id]) : [];
-      const c = await billingStripe.customers.create({ email: (osg && osg.billing_email) || link.contact_email, name: org.name, metadata: { orgId: org.id } });
-      customer = c.id;
-      await run(`UPDATE orgs SET ${billingCustomerColumn()}=? WHERE id=? AND ${billingCustomerColumn()} IS NULL`, [customer, org.id]);
-    }
+    const customer = await customerFor(link, org);
     const back = `${publicAppUrl()}/start/${token}`;
     const plan = `${link.tier_id}_monthly`;
     const metadata = { startLinkId: link.id, orgId: org.id, plan };
@@ -264,7 +304,7 @@ function mount(ctx) {
         ...base, ...(signin ? { success_url: signin.successUrl } : {}), metadata: signin ? { ...meta, ...signin.metadata } : meta,
         mode: "subscription", line_items: [pieces.lineItem], payment_method_collection: "always",
         subscription_data: ORDER.PLANT === "chargeearly" ? { metadata: meta } : { trial_end: LT.trialEnd(firstCharge), metadata: meta },
-        custom_text: { submit: { message: ORDER.confirmation(sig).replace(/^Signed\. /, "") } },
+        custom_text: { submit: { message: ORDER.confirmation(sig, link.pay_by).replace(/^Signed\. /, "") } },
       };
     }
     if (link.price_basis === "band") {

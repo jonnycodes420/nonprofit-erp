@@ -1052,7 +1052,13 @@ export function Settings({auth,logout,initialSection,initialFocus,onNavigate}) {
                   </div>
                 </div>
               )}
-              {billing.cardLast4&&(
+              {billing.payBy==="check"&&(
+                <div data-testid="billing-pay-by-check">
+                  <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>How You Pay</div>
+                  <div style={{fontSize:14,fontWeight:600,color:T.ink}}>Paying by check</div>
+                </div>
+              )}
+              {billing.payBy!=="check"&&billing.cardLast4&&(
                 <div>
                   <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:4}}>Card On File</div>
                   <div style={{fontSize:14,fontWeight:600,color:T.ink}}><span style={{textTransform:"capitalize"}}>{billing.cardBrand||"Card"}</span> ending {billing.cardLast4}</div>

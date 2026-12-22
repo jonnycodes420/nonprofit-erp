@@ -29,7 +29,7 @@ async function readFacts(query, orgIds) {
                   custom_price_cents, stripe_subscription_id, other_giving_sources, billing_card_last4,
                   (billing_card_last4 IS NOT NULL OR billing_card_saved_at IS NOT NULL) AS card_on_file
              FROM orgs WHERE id = ANY(?)`, ids),
-    safe(query(`SELECT DISTINCT ON (org_id) org_id, id, status, contact_name, contact_email, price_cents, order_json->>'interval' AS interval, first_charge_at, expires_at, signed_at, created_at
+    safe(query(`SELECT DISTINCT ON (org_id) org_id, id, status, pay_by, contact_name, contact_email, price_cents, order_json->>'interval' AS interval, first_charge_at, expires_at, signed_at, created_at
                   FROM start_links WHERE org_id = ANY(?) ORDER BY org_id, created_at DESC`, ids)),
     safe(query(`SELECT DISTINCT ON (org_id) org_id, signer_name, signer_title, signer_email, signed_at
                   FROM start_signatures WHERE org_id = ANY(?) ORDER BY org_id, signed_at DESC`, ids)),
@@ -81,7 +81,7 @@ async function readFacts(query, orgIds) {
       paperDoneAt: o.paper_done_at || (cl && cl.t) || null, dataInAt: o.data_in_at,
       signature: sig ? { name: sig.signer_name, title: sig.signer_title, at: sig.signed_at } : null,
       cardOnFile: !!o.card_on_file, cardLast4: o.billing_card_last4 || null,
-      startLink: link ? { status: link.status, contact: link.contact_name, createdAt: link.created_at, expiresAt: link.expires_at, signedAt: link.signed_at } : null,
+      startLink: link ? { status: link.status, payBy: link.pay_by || null, contact: link.contact_name, createdAt: link.created_at, expiresAt: link.expires_at, signedAt: link.signed_at } : null,
       stagedAt: (m.staged.get(o.id) || {}).t || null,
       importFooting: acc ? `${PLURAL(acc.donors_created || 0, "person").replace("persons", "people")}, ${PLURAL(acc.gifts_created || 0, "gift")}, ${usd(Math.round(Number(acc.dollars_created || 0) * 100))} of ${usd(Math.round(Number(acc.dollars_in || 0) * 100))} in the file${acc.rows_set_aside ? `, ${PLURAL(acc.rows_set_aside, "row")} set aside` : ""}` : null,
       stripeAccount: !!o.stripe_account_id, stripeOkAt: o.stripe_account_id ? st.stripe_ok_at || null : null,

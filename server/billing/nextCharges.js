@@ -17,6 +17,7 @@ const { centsOf } = require("../../shared/numbers/amount");
 const { periodEndOf, cardOf, iso, idOf, wholeCents } = require("./stripeDates");
 const { formatChargeDate, closePlan, planAmountUsd } = require("./closeLink");
 const ORG = require("../orgs/billingOrg");
+const { PAYING_BY_CHECK } = require("../../shared/billing/payByCheck");
 
 const ENDED = new Set(["canceled", "cancelled", "incomplete_expired"]);
 const PENDING_DAYS = 60;    // an unsigned link older than this is history, not a pending charge
@@ -50,7 +51,8 @@ function stewardSide({ org, price, order = null, agreedCents = null, lastPaid = 
   const priceCents = priceNow({ org, price, agreedCents });
   // Only an order's setup fee waits for the first charge. A close link's was paid at signing, or never asked for.
   const setupCents = order && status === "trialing" && !org.setup_fee_paid_at ? wholeCents(order.setupCents) || 0 : 0;
-  const out = { state: "none", amountCents: null, at: null, recurringCents: priceCents, setupCents, card, tz, lastPaid, orderNumber: order ? order.number : null };
+  const payBy = order && order.payBy === "check" ? "check" : null;   // PAYCHECK-1: Stripe emails an invoice; no card is charged
+  const out = { state: "none", amountCents: null, at: null, recurringCents: priceCents, setupCents, card, payBy, tz, lastPaid, orderNumber: order ? order.number : null };
   const set = o => Object.assign(out, o, { on: dayIn(o.at, tz) });
   if (!live) {
     if (order && !order.subscribed && order.firstChargeAt && !ENDED.has(status))
@@ -64,9 +66,20 @@ function stewardSide({ org, price, order = null, agreedCents = null, lastPaid = 
   if (status === "trialing" && trialEnd && trialEnd > now) return set({ state: "scheduled", amountCents: priceCents == null ? null : priceCents + setupCents, at: org.trial_ends_at });
   // The day of the first charge: the free time is over and no payment for it is recorded yet.
   const paidSince = lastPaid && trialEnd && ms(lastPaid.at) >= trialEnd;
-  if (trialEnd && trialEnd <= now && !paidSince && (status === "trialing" || now - trialEnd < DUE_DAYS * DAY_MS))
+  if (trialEnd && trialEnd <= now && !paidSince && (status === "trialing" || payBy || now - trialEnd < DUE_DAYS * DAY_MS))   // a mailed check is due until it arrives
     return set({ state: "due", amountCents: priceCents == null ? null : priceCents + (order && !org.setup_fee_paid_at ? wholeCents(order.setupCents) || 0 : 0), at: org.trial_ends_at });
   return set({ state: "renews", amountCents: priceCents, at: org.current_period_end || null });
+}
+
+// PAYCHECK-1: the same sentence for an org that pays by check. An invoice, never a card or a retry.
+function checkLine(s, d, what, tail) {
+  const owed = s.amountCents == null ? "" : ` for ${F.usd(s.amountCents)}`;
+  if (s.state === "scheduled" || s.state === "signed_no_card") return `${PAYING_BY_CHECK}. Nothing is due yet. First invoice ${d(s.at)}${what}${tail}.`;
+  if (s.state === "due") return `${PAYING_BY_CHECK}. Your invoice${owed} is dated ${d(s.at)}, and your check pays it when it arrives.`;
+  if (s.state === "canceling") return `Canceled. Nothing more is invoiced, and Steward stays open until ${d(s.at)}.`;
+  if (s.state === "past_due") return `${PAYING_BY_CHECK}. Your invoice${owed} is past due. If your check is in the mail, there's nothing else to do.`;
+  if (s.state === "renews") return `${s.lastPaid ? `Paid ${F.usd(s.lastPaid.cents)} on ${d(s.lastPaid.at)}. ` : ""}${PAYING_BY_CHECK}.${s.at ? ` Next invoice ${d(s.at)}${what}.` : ""}`;
+  return null;
 }
 
 // Billing's one sentence, from the same side.
@@ -74,6 +87,7 @@ function chargeLine(s) {
   const d = at => formatChargeDate(at, s.tz), usd = F.usd;
   const what = s.amountCents == null ? "" : `: ${usd(s.amountCents)}`;
   const tail = `${s.setupCents ? ", the setup fee included" : ""}${s.orderNumber ? `, as order ${s.orderNumber} says` : ""}`;
+  if (s.payBy === "check") return checkLine(s, d, what, tail);
   if (s.state === "scheduled") return `Nothing charged yet. First charge ${d(s.at)}${what}${tail}.`;
   if (s.state === "signed_no_card") return `Nothing charged yet. First charge ${d(s.at)}${what}${tail}. No card is saved yet, so nothing can be charged until one is.`;
   if (s.state === "due") return `Your first charge${s.amountCents == null ? "" : ` of ${usd(s.amountCents)}`} is dated ${d(s.at)} and is going through now.`;
@@ -95,12 +109,13 @@ const SUB_EXPAND = ["default_payment_method", "customer.invoice_settings.default
 async function stripeSide(stripe, sub, tz) {
   if (!sub || ENDED.has(sub.status)) return { state: "none", amountCents: null, at: null, card: { onFile: false, last4: null } };
   const c = cardOf(sub), card = { onFile: !!c, last4: c ? c.last4 : null };
-  const side = o => ({ card, ...o, on: dayIn(o.at, tz) });
+  const payBy = sub.collection_method === "send_invoice" ? "check" : null;   // PAYCHECK-1
+  const side = o => ({ card, payBy, ...o, on: dayIn(o.at, tz) });
   const inv = sub.latest_invoice && typeof sub.latest_invoice === "object" ? sub.latest_invoice : null;
   const owed = inv && ["draft", "open"].includes(inv.status) ? wholeCents(inv.amount_remaining != null ? inv.amount_remaining : inv.amount_due) : 0;
   if (owed > 0) {
     if (Number(inv.attempt_count) > 0 || ["past_due", "unpaid"].includes(sub.status)) return side({ state: "past_due", amountCents: owed, at: iso(inv.next_payment_attempt) });
-    return side({ state: "due", amountCents: owed, at: iso(inv.created) });
+    return side({ state: "due", amountCents: owed, at: payBy && sub.trial_end && Number(inv.created) - sub.trial_end < DAY_MS / 1000 ? iso(sub.trial_end) : iso(inv.created) });
   }
   const nextAt = sub.status === "trialing" ? iso(sub.trial_end) : periodEndOf(sub);
   if (sub.cancel_at_period_end || (sub.cancel_at && ms(nextAt) && sub.cancel_at * 1000 <= ms(nextAt))) return side({ state: "canceling", amountCents: null, at: iso(sub.cancel_at) || nextAt });
@@ -119,6 +134,7 @@ function compare(w, s) {
     if (w.on !== s.on) out.push(`Date: Steward says ${day(w.on)}, Stripe says ${day(s.on)}.`);
     if ((w.state === "past_due") !== (s.state === "past_due")) out.push(w.state === "past_due" ? "Steward says the last payment failed; Stripe doesn't." : "Stripe's last payment failed; Steward doesn't say so.");
   }
+  if (w.payBy !== s.payBy) out.push(w.payBy ? "Steward says she pays by check; Stripe will charge a card." : "Stripe sends an invoice instead of charging a card; Steward doesn't say so.");
   if (w.card.onFile !== s.card.onFile) out.push(s.card.onFile ? "Card: Stripe has one, Steward says none." : "Card: Steward says one is on file, Stripe has none.");
   else if (w.card.last4 && s.card.last4 && w.card.last4 !== s.card.last4) out.push(`Card: Steward says ${w.card.last4}, Stripe has ${s.card.last4}.`);
   return out;
@@ -132,7 +148,7 @@ async function factsFor(query, orgIds) {
   const orgs = [...(await ORG.orgsById(query, ids)).values()];
   const [prices, orders, links, paid] = await Promise.all([
     require("../admin/priceTerms").priceOfOrgs(query, ids),
-    query(`SELECT DISTINCT ON (l.org_id) l.org_id, l.id, l.order_number, l.price_cents, l.order_json, l.first_charge_at, l.status FROM start_links l
+    query(`SELECT DISTINCT ON (l.org_id) l.org_id, l.id, l.order_number, l.price_cents, l.order_json, l.pay_by, l.first_charge_at, l.status FROM start_links l
             WHERE l.org_id = ANY(?) AND l.status IN ('signed', 'completed') ORDER BY l.org_id, l.signed_at DESC NULLS LAST`, [ids]),
     query(`SELECT id, price_cents, plan FROM close_links WHERE id = ANY(?)`, [orgs.map(o => o.close_link_id).filter(Boolean)]),
     query(`SELECT DISTINCT ON (org_id) org_id, amount_paid_cents, paid_at, receipt_sent_at FROM platform_payments WHERE org_id = ANY(?) AND amount_paid_cents > 0 ORDER BY org_id, paid_at DESC`, [ids]),
@@ -142,7 +158,7 @@ async function factsFor(query, orgIds) {
   return new Map(orgs.map(org => {
     const l = om.get(org.id), c = am.get(org.close_link_id), p = pm.get(org.id), priced = prices[org.id];
     return [org.id, { org, price: priced ? priced.price : null,
-      order: l ? { id: l.id, number: l.order_number || null, planName: (l.order_json || {}).planName || null, priceCents: l.price_cents, setupCents: (l.order_json || {}).setupFeeCents || 0, firstChargeAt: l.first_charge_at, status: l.status, subscribed: !!(l.order_json || {}).subscribed } : null,
+      order: l ? { id: l.id, number: l.order_number || null, planName: (l.order_json || {}).planName || null, priceCents: l.price_cents, setupCents: (l.order_json || {}).setupFeeCents || 0, firstChargeAt: l.first_charge_at, status: l.status, payBy: l.pay_by || null, subscribed: !!(l.order_json || {}).subscribed } : null,
       closeLinkId: c ? c.id : null, agreedCents: c && !l && c.plan === org.plan ? c.price_cents : null,
       lastPaid: p ? { cents: wholeCents(p.amount_paid_cents), at: p.paid_at, receiptSentAt: p.receipt_sent_at } : null }];
   }));
@@ -195,7 +211,7 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
     }
     const order = f.order, kind = order ? "order" : f.closeLinkId ? "close_link" : "none";
     return { orgId: id, orgName: f.org.name, orgKind: f.org.org_kind || null, plan: order ? order.planName : planWords(f.org.plan), tz, state: s ? s.state : w.state,
-      amountCents: s ? s.amountCents : w.amountCents, at: s ? s.at : w.at, on: s ? s.on : w.on, card: s ? s.card : w.card,
+      amountCents: s ? s.amountCents : w.amountCents, at: s ? s.at : w.at, on: s ? s.on : w.on, card: s ? s.card : w.card, payBy: s ? s.payBy : w.payBy,
       source: { kind, id: order ? order.id : f.closeLinkId, number: order ? order.number : null }, lastPaid: f.lastPaid ? { ...f.lastPaid, on: dayIn(f.lastPaid.at, tz) } : null,
       steward: w, stripe: s, problems, unsigned: false };
   });
@@ -209,7 +225,7 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
   const open = pend.map(p => {
     const f = facts.get(p.orgId);
     const w = f ? stewardSide(f, now) : null;
-    return { ...p, orgName: f ? f.org.name : p.orgName, plan: p.plan, card: w ? w.card : { onFile: false, last4: null }, steward: null, stripe: null, problems: [], lastPaid: null, unsigned: p.state !== "signed_no_card" };
+    return { ...p, orgName: f ? f.org.name : p.orgName, plan: p.plan, card: w ? w.card : { onFile: false, last4: null }, payBy: w ? w.payBy : null, steward: null, stripe: null, problems: [], lastPaid: null, unsigned: p.state !== "signed_no_card" };
   });
   const all = [...rows, ...orphans, ...open].sort((a, b) => (b.problems.length > 0) - (a.problems.length > 0) || (ms(a.at) || Infinity) - (ms(b.at) || Infinity));
   const day = totalDay(now, all);
@@ -258,11 +274,13 @@ function totalDay(now, rows) {
 }
 function totalOn(rows, day) {
   const due = rows.filter(r => r.on === day && CHARGES.has(r.state)), sum = l => addUp(l, r => r.amountCents);
-  const will = due.filter(r => r.card.onFile), cant = due.filter(r => !r.card.onFile), paid = rows.filter(r => r.lastPaid && r.lastPaid.on === day);
+  const cardDue = due.filter(r => r.payBy !== "check"), checks = due.filter(r => r.payBy === "check");   // PAYCHECK-1
+  const will = cardDue.filter(r => r.card.onFile), cant = cardDue.filter(r => !r.card.onFile), paid = rows.filter(r => r.lastPaid && r.lastPaid.on === day);
   const waits = rows.filter(r => r.on === day && ["sent", "signed_no_card", "expired"].includes(r.state));
   const orgs = n => `${n} organization${n === 1 ? "" : "s"}`;
   const bits = [will.length ? `On ${F_DAY(day)} Steward will charge ${F.usd(sum(will))} to ${orgs(will.length)}.` : paid.length ? "" : `On ${F_DAY(day)} Steward will charge nothing.`];
   if (paid.length) bits.push(`${F.usd(addUp(paid, r => r.lastPaid.cents))} dated ${F_DAY(day)} is already paid by ${orgs(paid.length)}.`);
+  if (checks.length) bits.push(`${F.usd(sum(checks))} more is invoiced that day to ${orgs(checks.length)} paying by check.`);
   if (cant.length) bits.push(`${F.usd(sum(cant))} from ${orgs(cant.length)} will fail: no card on file.`);
   if (waits.length) bits.push(`${F.usd(sum(waits))} more is agreed for that day by ${orgs(waits.length)}, and is charged only once signed with a card saved.`);
   return { day, willChargeCents: sum(will), orgs: will.length, sentence: bits.filter(Boolean).join(" ") };

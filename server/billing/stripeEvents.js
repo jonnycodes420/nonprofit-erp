@@ -51,6 +51,9 @@ const DONATION_WEBHOOK_EVENTS = [
 const BILLING_WEBHOOK_EVENTS = [
   "checkout.session.completed",
   "invoice.payment_succeeded",
+  // PAYCHECK-1: a mailed check marked paid out of band. Stripe sends only invoice.paid for it. Missing on a live endpoint
+  // until it is subscribed there (docs/needs-jonathan/PAYCHECK-1.md).
+  "invoice.paid",
   "invoice.payment_failed",
   "customer.subscription.updated",
   "customer.subscription.deleted",

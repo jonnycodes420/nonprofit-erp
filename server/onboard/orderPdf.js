@@ -9,6 +9,7 @@
 // a text editor) can read every figure straight out of the file.
 "use strict";
 const { signedStamp } = require("./order");
+const PAY = require("../../shared/billing/payByCheck");
 const { filledLines, STEWARD_SIGNS } = require("./agreementBlock");
 
 // The agreement's markdown as paragraphs: headings bold, "**" dropped, rules skipped.
@@ -65,12 +66,19 @@ function render(snapshot, sig = null) {
     for (const t of snapshot.shortTerms) doc.font("Helvetica").fontSize(10).fillColor(INK).text(`•  ${t}`, 56, doc.y, { width: W });
     doc.moveDown(0.3).fontSize(9.5).fillColor(GREY).text(`This order and the Terms of Service (version ${snapshot.termsVersion}), at stewardapp.dev/terms, are the agreement. Privacy Policy: stewardapp.dev/privacy.`, { width: W });
 
+    // PAYCHECK-1: how it is paid. Signed for a check, it says so; else the ways to pay, the check one of them.
+    if (snapshot.payment) {
+      const byCheck = snapshot.payment.payBy === "check";
+      label(byCheck ? "How you're paying" : "How you can pay");
+      for (const t of byCheck ? [`${PAY.PAYING_BY_CHECK}. ${PAY.CHECK_LINE}`] : snapshot.payment.ways.map(w => `•  ${w.label}`)) doc.font("Helvetica").fontSize(10).fillColor(INK).text(t, 56, doc.y, { width: W });
+    }
+
     // ORDER-5 item 2: the three boxes she ticked, in the order's own words.
     if (snapshot.agreed && snapshot.boxes) {
       label("What was agreed");
       const said = { agreement: `I've read the Steward Customer Agreement (version ${snapshot.agreement ? snapshot.agreement.version : ""}). ${snapshot.boxes.agreement}`,
-        renewal: snapshot.boxes.renewal, charge: snapshot.boxes.charge };
-      for (const k of ["agreement", "renewal", "charge"]) doc.font("Helvetica").fontSize(10).fillColor(INK).text(`${snapshot.agreed[k] ? "[x]" : "[ ]"}  ${said[k]}`, 56, doc.y, { width: W }).moveDown(0.2);
+        renewal: snapshot.boxes.renewal, charge: snapshot.boxes.charge, check: snapshot.boxes.check };
+      for (const k of ["agreement", "renewal", snapshot.agreed.check ? "check" : "charge"]) doc.font("Helvetica").fontSize(10).fillColor(INK).text(`${snapshot.agreed[k] ? "[x]" : "[ ]"}  ${said[k]}`, 56, doc.y, { width: W }).moveDown(0.2);
     }
     if (sig && snapshot.stewardSigns) {
       label("Signatures");

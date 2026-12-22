@@ -36,7 +36,8 @@ async function orderLinks(query, now = Date.now()) {
     const o = l.order_json, tz = l.timezone || DEFAULT_TZ, st = SL.linkState(l, now);
     const base = l.signed_at || st !== "expired" ? l.signed_at || now : l.created_at;
     const at = l.first_charge_at || F.orderFigures(o, new Date(base).getTime(), tz).firstChargeAt;
-    const words = { completed: "Signed, card saved", signed: "Signed, no card yet", open: l.sent_at ? "Waiting" : "Waiting (not sent from Steward)",
+    const check = l.pay_by === "check";   // PAYCHECK-1
+    const words = { completed: check ? "Signed, paying by check" : "Signed, card saved", signed: check ? "Signed, paying by check (invoice not set up yet)" : "Signed, no card yet", open: l.sent_at ? "Waiting" : "Waiting (not sent from Steward)",
       expired: l.signed_at ? "Signed, but expired before a card was saved" : "Expired unsigned", revoked: l.next_number ? `Replaced by ${l.next_number}` : "Withdrawn" }[st];
     return { id: l.id, orgId: l.org_id, orgName: l.org_name, number: l.order_number, contactName: l.contact_name, contactEmail: l.contact_email, createdAt: l.created_at, createdByName: l.created_by_name,
       status: st, statusWords: words, follow: null, terms: F.priceWords(o.priceCents, o.interval), firstCharge: formatChargeDate(at, tz), expiresAt: l.expires_at, canFresh: st === "expired" && !o.subscribed };

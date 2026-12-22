@@ -82,7 +82,25 @@ async function makeAdmin(d, link) {
   if (!made.length) return { made: false, reason: "raced" };
   await require("../connections/alertReach").newOrgAlertDefaults(run, userId);   // HONEST-3 item 2
   console.log(`[order-signin] order ${link.order_number}: the signer is org ${link.org_id}'s first admin (${MAKER})`);
-  return { made: true, userId };
+  return { made: true, userId, email };
+}
+
+// "Set your Steward password", to the account's own address. The email route above sends it on request; a check
+// order (PAYCHECK-1), which has no Checkout key to land her signed in, sends it once her account is made.
+async function sendSetPassword({ run, resend, publicAppUrl }, link, user) {
+  const token = crypto.randomBytes(32).toString("hex");
+  await run(`INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES (?, ?, ?, NOW() + INTERVAL '1 hour')`,
+    [newId("prt"), user.id, require("../auth/auth").resetTokenHash(token)]);
+  const url = `${publicAppUrl()}/reset-password?token=${token}`;
+  if (!resend || !process.env.RESEND_API_KEY) return false;
+  try {
+    const { error } = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: user.email, subject: "Set your Steward password",
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7"><p>You signed ${String(link.org_name || "your organization").replace(/[<>&"]/g, "")}'s Steward order. Set your password to sign in. This link works for one hour.</p>`
+        + `<p><a href="${url}" style="color:#0D5C3A">Set your password</a></p></div>`,
+      _stewardKind: "password_reset", _stewardOrgId: link.org_id });
+    if (error) console.error("[order-signin] the set-your-password email was not accepted:", error.message);
+    return !error;
+  } catch (e) { console.error("[order-signin] the set-your-password email failed:", e.message); return false; }
 }
 
 // The order, the session and her account, for a key. { link, session, user, expired } or { status, body }.
@@ -140,24 +158,10 @@ function mount(ctx) {
     if (!signed || link.status !== "completed" || !user) {
       return res.json({ ok: true, sent: false, to: masked, message: `${link.org_name} is still being set up. Try again in a minute, and we'll email ${masked} a link to set your password.` });
     }
-    const token = crypto.randomBytes(32).toString("hex");
-    await run(`INSERT INTO password_reset_tokens (id, user_id, token, expires_at) VALUES (?, ?, ?, NOW() + INTERVAL '1 hour')`,
-      [newId("prt"), user.id, require("../auth/auth").resetTokenHash(token)]);
-    const url = `${publicAppUrl()}/reset-password?token=${token}`;
-    let sent = false;
-    if (resend && process.env.RESEND_API_KEY) {
-      try {
-        const { error } = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: user.email, subject: "Set your Steward password",
-          html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7"><p>You signed ${String(link.org_name).replace(/[<>&"]/g, "")}'s Steward order. Set your password to sign in. This link works for one hour.</p>`
-            + `<p><a href="${url}" style="color:#0D5C3A">Set your password</a></p></div>`,
-          _stewardKind: "password_reset", _stewardOrgId: link.org_id });
-        sent = !error;
-        if (error) console.error("[order-signin] the set-your-password email was not accepted:", error.message);
-      } catch (e) { console.error("[order-signin] the set-your-password email failed:", e.message); }
-    }
+    const sent = await sendSetPassword(ctx, link, user);
     if (req.audit) req.audit.label(`order ${link.order_number}: "Set your Steward password" ${sent ? "sent" : "not sent"} to the signer`);
     res.json({ ok: true, sent, to: masked, message: sent ? `We emailed a link to set your password to ${masked}.` : `We could not send email just now. Use "Forgot password" on the sign-in page with ${masked}.` });
   }));
 }
 
-module.exports = { routers, mount, forCheckout, makeAdmin, hasAdmin, emailTakenElsewhere, KEY_HOURS, sha };
+module.exports = { routers, mount, forCheckout, makeAdmin, sendSetPassword, hasAdmin, emailTakenElsewhere, KEY_HOURS, sha };
