@@ -305,6 +305,9 @@ const GUARDED_WRITERS = [
   // ORG-1: turns on the background-work switch for staging's walk org if its Kind would not keep it running, one audit row;
   // reads org_creo and the demos' Kind and never writes them. Dry run by default; --apply writes through writerDbUrl.
   "org1-settings",
+  // THREAD-4: sets staging's walk org to Kind Fixture, so no morning email goes from it; one org, one audit row. Dry run by
+  // default; --apply writes through writerDbUrl.
+  "thread4-walk-kind",
   // HONOR-1: marks people deceased or Do not contact as their imported note (from before HONOR-1) says. Dry run by
   // default; --apply writes through writerDbUrl, one audit row per org. org_creo and the demo skipped.
   "honor1-repair",

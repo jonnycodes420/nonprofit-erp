@@ -11,13 +11,15 @@
 //
 // Change photo (admins only; nobody else sees it) sits quietly at the top right of Home's main area and opens the
 // picker from Brand and photos. It loads that picker only when pressed: Home's first look is on its budget.
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { retryImport } from "../../lib/lazyRetry";
 import { setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
+import { takePhotoStep } from "../../lib/photoStep";
 import { T, alpha } from "../shared";
 
 const MediaPicker = lazy(() => retryImport(() => import("../MediaPicker")));
+const PhotoStep = lazy(() => retryImport(() => import("./PhotoStep")));   // THREAD-4: the setup step, loaded only when asked
 const FONT = "var(--font-serif)";
 const act = { background: "transparent", border: "none", padding: 0, color: T.inkInverse, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline", textUnderlineOffset: 3, textShadow: "0 1px 2px rgba(15,26,18,0.45)" };
 let seen = null;   // the photo already drawn this visit: coming back to Home neither waits nor fades
@@ -77,6 +79,9 @@ export function HomeWallpaper() {
 function ChangePhoto() {
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState("");
+  // THREAD-4 item 4: the setup list's "Pick a photo" opens the step here, on Home, whichever screen asked.
+  const [step, setStep] = useState(() => takePhotoStep());
+  useEffect(() => { const on = () => { if (takePhotoStep()) setStep(true); }; window.addEventListener("steward:photo-step", on); return () => window.removeEventListener("steward:photo-step", on); }, []);
   const pick = async item => {
     setOpen(false); setErr("");
     try { const r = await apiFetch("/org/home-photo", { method: "POST", body: JSON.stringify({ mediaId: item.id }) }); setOrgPhoto(r && r.photo); }
@@ -86,6 +91,7 @@ function ChangePhoto() {
     <button type="button" data-testid="home-change-photo" onClick={() => setOpen(true)} style={act}>Change photo</button>
     {err && <span role="alert" style={{ ...act, textDecoration: "none", fontWeight: 600 }}>{err}</span>}
     {open && <Suspense fallback={null}><MediaPicker kind="photo" onPick={pick} onClose={() => setOpen(false)} /></Suspense>}
+    {step && <Suspense fallback={null}><PhotoStep onClose={() => setStep(false)} /></Suspense>}
   </>;
 }
 

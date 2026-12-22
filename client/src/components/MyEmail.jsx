@@ -21,12 +21,11 @@ const select = { background: T.white, border: "1px solid " + T.bg3, borderRadius
 const hourLabel = h => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
+// THREAD-4: the morning email is the brief's sections (Home's five calls, what we noticed, quick wins), the same for
+// everyone. The one part a person can leave out is Your day, today's calendar (brief_sections.meetings). The older
+// ticks (steps, tasks, readouts, team) stay stored but no longer shape the email, so they are not offered.
 const SECTIONS = [
-  { key: "steps", label: "Steps due in the Thread", hint: "Every open step that is due or overdue for the donors you own, oldest first." },
-  { key: "tasks", label: "Tasks due and overdue", hint: "Your tasks due today, and any that are late." },
-  { key: "meetings", label: "Today's meetings", hint: "Who you are seeing today, with the same brief Home shows." },
-  { key: "readouts", label: "Yesterday's readouts", hint: "The headline of each readout written since your last morning email." },
-  { key: "team", label: "The team at a glance", hint: "How many steps each officer has open and overdue. Admins only, and only when two or more people own donors.", adminOnly: true },
+  { key: "meetings", label: "Your day", hint: "What's on your calendar today, each with one line from the person's record." },
 ];
 
 const OTHERS = [
@@ -73,7 +72,6 @@ export function MyEmailPanel({ isAdmin }) {
   if (!p) return <div style={card}>{err || <span style={{ fontSize: 13, color: T.ink3 }}>Loading your email settings…</span>}</div>;
   const b = p.brief;
   const sections = SECTIONS.filter(s => !s.adminOnly || isAdmin);
-  const noneIn = sections.every(s => !b.sections[s.key]);
   const off = !staffMailOn(org);
 
   return (
@@ -115,7 +113,7 @@ export function MyEmailPanel({ isAdmin }) {
       <div style={card}>
         <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>Your daily email</div>
         <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14, lineHeight: 1.55, maxWidth: 620 }}>
-          What needs you today, in one email. It comes once a day at the hour you pick, and not at all on a morning with nothing in it.
+          Who to call today and why: Home's five calls, most important first, anything we noticed, and a few quick things worth doing. It comes once a day at the hour you pick, and not at all on a morning with nothing in it.
         </div>
         <label style={{ ...rowStyle, cursor: "pointer" }}>
           <input type="checkbox" data-testid="brief-on" checked={p.morningEmail} disabled={saving === "on"}
@@ -151,7 +149,6 @@ export function MyEmailPanel({ isAdmin }) {
               </div>
             </label>
           ))}
-          {noneIn && <div data-testid="brief-empty" style={{ fontSize: 12.5, color: T.brassText, marginTop: 4 }}>Nothing is ticked, so no daily email will come.</div>}
         </>}
         <MorningEmailPreview isOn={!!p.morningEmail} onTurnOn={turnOnDaily} />
       </div>

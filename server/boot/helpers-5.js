@@ -207,14 +207,16 @@ function briefDueNow(b, today, nowHour, force) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 494
 
-async function runMorningBriefForOrg(org, { today, send = true, nowHour = null, force = false }) {
-  await ItemRefs.links();   // THREAD-2: the email's links are ready before it renders
+async function runMorningBriefForOrg(org0, { today, send = true, nowHour = null, force = false }) {
   const out = { sent: [], skipped: [] };
-  // TIDY-1: what one person's email carries and says is server/mail/morningBrief.js,
-  // the one builder Settings' preview and test send render from too.
-  const MB = require("../mail/morningBrief");
-  const users = await query(`SELECT ${MB.USER_COLS} FROM users WHERE org_id=? AND email IS NOT NULL`, [org.id]);
-  const team = await MB.teamRollup(org.id, today);
+  // THREAD-4: the email is server/mail/morningToday.js, the one builder Settings' preview and test send render from
+  // too. The org row is read here whole, so every caller (the tick, /nudges/run) gets the same answer about it.
+  const MT = require("../mail/morningToday");
+  const [org] = await query(`SELECT id, name, legal_name, timezone, receipt_address, thread_nudge_weekends, org_kind, home_photo FROM orgs WHERE id=?`, [org0.id]);
+  if (!org) return out;
+  // An org whose Kind is set to Demo or Fixture never gets it, whoever presses the button (morningToday.neverSends).
+  if (MT.neverSends(org)) { out.skipped.push({ reason: "fixture_org" }); return out; }
+  const users = await query(`SELECT id, name, email, role, notify_thread_nudge, brief_sections, brief_hour, brief_days FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL`, [org.id]);
   const briefCarriedMeetings = new Set();
 
   for (const u of users) {
@@ -222,31 +224,20 @@ async function runMorningBriefForOrg(org, { today, send = true, nowHour = null, 
     if (!b.on) { out.skipped.push({ recipientUserId: u.id, reason: "opted_out" }); continue; }
     const notNow = briefDueNow(b, today, nowHour, force);
     if (notNow) { out.skipped.push({ recipientUserId: u.id, reason: notNow }); continue; }
-    const p = await MB.composeFor(org, u, today, team);
-    if (p.empty) {
-      // WHY there is no email matters to whoever is reading this report: a
-      // person who turned both notifications off is not the same as a person
-      // with a clear morning, and reporting both as "empty" hides a setting
-      // somebody may not have meant to leave that way.
-      out.skipped.push({ recipientUserId: u.id, reason: p.suppressed ? "opted_out" : "empty" });
-      continue;
-    }
-
-    const subject = morningBriefSubject(p.threads, p.tasks.count, org, 0, p.readouts.length);
-    const payload = { recipientUserId: u.id, email: u.email, subject,
-                      threads: p.threads.length, tasks: p.tasks.count, meetings: p.meetings.length, readouts: p.readouts.length, count: p.threads.length + p.tasks.count };
+    const p = await MT.composeToday(org, u, today);
+    // Nothing to call about, nothing on her calendar and nothing quick to do: no email (a backlog is not a morning).
+    if (p.empty) { out.skipped.push({ recipientUserId: u.id, reason: "empty" }); continue; }
+    const subject = MT.subjectFor(p, org);
+    const payload = { recipientUserId: u.id, email: u.email, subject, five: p.five.map(r => r.donorId), meetings: p.day.length, wins: p.wins.length,
+                      noticed: p.notice ? p.notice.key : null, count: MT.itemCount(p) };
     if (!send) { out.sent.push(payload); continue; }
-
-    // Reserve only the ledgers whose section this brief actually carries. A
-    // section whose day is already reserved is DROPPED from the body, not
-    // re-sent — so a second tick can never repeat a line the user has read.
-    if ((p.threads.length || p.readouts.length) && !(await reserveDigest(org.id, "thread_nudge", "day:" + today, u.id, u.email, "user", { count: p.threads.length, oldestDays: p.threads.length ? p.threads[0].daysOpen : 0, readouts: p.readouts.length }))) { p.threads = []; p.more = 0; p.readouts = []; }
-    if ((p.tasks.count || p.meetings.length) && !(await reserveDigest(org.id, "daily_tasks", "day:" + today, u.id, u.email, "user", { count: p.tasks.count, overdue: p.tasks.overdue.length, meetings: p.meetings.length }))) { p.tasks = { rows: [], overdue: [], dueToday: [], count: 0 }; p.meetings = []; }
-    if (p.threads.length === 0 && p.tasks.count === 0 && p.meetings.length === 0 && p.readouts.length === 0) { out.skipped.push({ recipientUserId: u.id, reason: "already_sent" }); continue; }
-
-    const mail = MB.renderFor(org, u, today, p);
-    if (await sendDigestEmail(org, u.email, mail.subject, mail.body)) { out.sent.push({ ...payload, threads: p.threads.length, tasks: p.tasks.count, meetings: p.meetings.length }); if (p.meetings.length) briefCarriedMeetings.add(u.id); }
-    else out.skipped.push({ recipientUserId: u.id, reason: "provider_refused" });
+    // One ledger, one email a day: a second tick finds the day reserved and sends nothing.
+    if (!(await reserveDigest(org.id, "thread_nudge", "day:" + today, u.id, u.email, "user", { count: MT.itemCount(p), five: p.five.length, meetings: p.day.length, wins: p.wins.length }))) {
+      out.skipped.push({ recipientUserId: u.id, reason: "already_sent" }); continue;
+    }
+    const html = MT.renderHtml(org, u, p, { emailOn: true }), text = MT.renderText(org, u, p, { emailOn: true });
+    if (await MT.send(org, u.email, subject, html, text)) { out.sent.push(payload); if (p.day.length) briefCarriedMeetings.add(u.id); }
+    else out.skipped.push({ recipientUserId: u.id, reason: "provider_refused" });   // the day stays reserved, as before: no second try today
   }
   // FIX-12 Part 7a: the opt-in meetings email rides the same morning tick.
   try { out.meetingBriefs = await runMeetingBriefForOrg(org, { today, send, skipUsers: briefCarriedMeetings, nowHour }); }

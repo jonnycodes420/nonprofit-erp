@@ -206,6 +206,8 @@ async function main() {
   console.log(`[staging] ${WALK}: dressed as ${dressed.name}, ${dressed.photos} photos in its library`);
   // ORG-1: its background work is on by the org's own setting (the super admin's switch), not by its id in app code
   await q(`UPDATE orgs SET run_background_work = true WHERE id = $1`, [WALK]);
+  // THREAD-4: Kind Fixture, so no morning email goes from it (morningToday.neverSends); "Send me a test" still goes, to the walker
+  await q(`UPDATE orgs SET org_kind = 'fixture' WHERE id = $1`, [WALK]);
   for (const [i, name] of WALK_PEOPLE.entries()) {
     const d = await api("POST", "/donors", wt, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}@walk.staging.invalid` });
     const id = d.body && (d.body.id || (d.body.donor && d.body.donor.id));

@@ -461,6 +461,9 @@ app.get("/org/setup-status", requireAuth, OS.cached("setup-status"), wrap(async 
     // premise ("keep what you take gifts through").
     { key: "onlineGiving", done: !!org.stripe_account_id || connectedSourceCount > 0 },
     { key: "address", done: !!(org.receipt_address && String(org.receipt_address).trim()) },
+    // THREAD-4 item 4: the photo on Home and on top of the morning email. Picking one, uploading one or skipping (which
+    // keeps a landscape) all set home_photo, so any of them ticks it. The demo has its own photo, so it is done there.
+    { key: "photo", done: !!org.home_photo || require("../orgs/orgKind").isDemoOrg(org) },
     // MONEY-3 item 4: receipts are a step, and the step names the fields still empty (shared/receiptsReady.js).
     await import("../../shared/receiptsReady.js").then(R => {
       const missing = org.receipts_enabled ? [] : R.receiptFieldsMissing(org);

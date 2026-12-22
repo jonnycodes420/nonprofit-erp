@@ -144,11 +144,19 @@ function mount(ctx) {
     const L = require("../server/shared/landscapes");
     const p = L.byId(req.params.id);
     if (!p) return res.status(404).json({ error: "not_found" });
-    const w = L.widthFor(req.query.w), key = `${p.id}@${w}`;
-    if (!landscapeCache.has(key)) landscapeCache.set(key, require("sharp")(path.join(L.LANDSCAPE_DIR, p.file)).resize({ width: w, withoutEnlargement: true }).webp({ quality: 70 }).toBuffer());
+    // THREAD-4: `mail=1` is the morning email's cut: a JPEG (Outlook on Windows and older mail apps draw no WebP),
+    // 1200 by 560 for a 600 px column at 2x, under 200 KB (L.MAIL).
+    const mail = req.query.mail === "1";
+    const w = mail ? L.MAIL.width : L.widthFor(req.query.w), key = `${p.id}@${w}${mail ? "@mail" : ""}`;
+    if (!landscapeCache.has(key)) {
+      const img = require("sharp")(path.join(L.LANDSCAPE_DIR, p.file));
+      landscapeCache.set(key, mail
+        ? img.resize({ width: L.MAIL.width, height: L.MAIL.height, fit: "cover", position: "centre" }).jpeg({ quality: L.MAIL.quality, mozjpeg: true, progressive: true }).toBuffer()
+        : img.resize({ width: w, withoutEnlargement: true }).webp({ quality: 70 }).toBuffer());
+    }
     let bytes;
     try { bytes = await landscapeCache.get(key); } catch (e) { landscapeCache.delete(key); throw e; }
-    res.set({ "Content-Type": "image/webp", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" });
+    res.set({ "Content-Type": mail ? "image/jpeg" : "image/webp", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" });
     res.send(bytes);
   }));
 

@@ -197,9 +197,10 @@ const isOneToN = list => list.length > 0 && list.every((r, i) => Number(r.rank) 
     JSON.stringify({ n: (home.body.list || []).map(x => x.donorName), a: first.top100Touch, b: second.top100Touch }));
   ok("§6 an older ordinary task for someone off the touches comes after it", (home.body.list || []).findIndex(x => x.donorId === PEOPLE[5][0]) > 0);
   const mail = await api("GET", "/me/morning-email", mgo);
-  const taskText = ((String(mail.body.html || "").match(/Your tasks[\s\S]*?<\/table>/) || [""])[0]).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  ok("§6 the morning email's tasks lead with the Top 100 touches by rank, then the older ordinary task",
-    /#3 Ines Calloway: visit · Due today .*#5 Wren Delacroix: visit · Overdue .*Send the receipt · Overdue/.test(taskText), taskText);
+  // THREAD-4: the morning email has no task list of its own: its calls are Home's five (tests/morning-email.test.js
+  // proves the order), and these touches wait on Home, counted in its quiet line.
+  ok("§6 the morning email keeps no second task list that could order the touches differently",
+    mail.status === 200 && !/Your tasks/.test(String(mail.body.html || "")), mail.status);
 
   // ── §7 Atlas ───────────────────────────────────────────────────────────
   await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by,logged_by_name) VALUES ('int_t100_recent',$1,$2,'call',$3,'Caught up.',$4,'Mo Gifts')`,

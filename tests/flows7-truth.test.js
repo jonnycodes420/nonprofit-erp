@@ -13,7 +13,7 @@
 //      bounced counted once as bounced, an archived record in neither (main: the
 //      editor counted the archived one; planted: the Overview dropping a
 //      doubly-suppressed person).
-//   §5 Volunteers-19   the morning email counts and lists the tasks Tasks counts,
+//   §5 Volunteers-19   the morning email counts the tasks Tasks counts (THREAD-4: counted, not listed),
 //      and the team row's overdue is Tasks' for that person (main: 1 of 3; threads).
 //   §7 Volunteers-31X  the starter "Volunteers who have never given" = the rule
 //      group Role Volunteer + Has never given = the roster's Never given (main: 1 vs 3).
@@ -122,14 +122,15 @@ const person = (id, name, extra = {}) => {
     await q(`UPDATE users SET brief_sections = NULL WHERE org_id = $1`, [ORG]).catch(() => {});
     const mail = (await api("GET", "/me/morning-email", tok)).body || {};
     const html = String(mail.html || "");
-    const listed = ["Call the Hollis family", "Send the board packet", "Unowned follow-up"].filter(t => html.includes(t));
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const said = Number((/(\d+) older items? (?:is|are) waiting/.exec(text) || [])[1] || 0);
     ok("§5 Tasks says 3 due or overdue for the admin (2 overdue, 1 today), and Dana 4 open, 3 overdue (the key)",
       mine.overdue === 2 && mine.today === 1 && dana.overdue === 3 && dana.open === 4, JSON.stringify({ mine, dana }));
-    ok("§5 the morning email lists every task Tasks counts, and none it doesn't",
-      listed.length === 3 && !html.includes("Next week's visit") && !html.includes("Done already"), JSON.stringify({ listed, subject: mail.subject }));
-    const row = /Dana Field<span[^>]*> · (\d+) open(?: · (\d+) overdue)?/.exec(html.replace(/\s+/g, " "));
-    ok("§5 the team row's Dana is Tasks' Dana: 4 open, 3 overdue",
-      !!row && Number(row[1]) === dana.open && Number(row[2] || 0) === dana.overdue, row ? row[0] : html.slice(html.indexOf("across the team") - 50, html.indexOf("across the team") + 400));
+    // THREAD-4: the email lists no tasks; its quiet line counts them with Tasks' own rule, plus her Thread steps.
+    ok("§5 the morning email counts the tasks Tasks counts, and none it doesn't",
+      mail.older && mail.older.tasks === mine.overdue + mine.today && said === mail.older.total && mail.older.total === mail.older.tasks + mail.older.thread,
+      JSON.stringify({ older: mail.older, said, subject: mail.subject }));
+    ok("§5 and keeps no team row that could disagree with Tasks", !/Dana Field<span[^>]*> · \d+ open/.test(html), null);
   }
 
   // ── §3 W-1112-Fundraising-19 · a draft's links open ──────────────────────

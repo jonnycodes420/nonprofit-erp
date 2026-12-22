@@ -26,8 +26,10 @@ const LANDSCAPES = [
 
 // The widths a screen may ask for. A phone takes 800, a laptop 1600, a big or sharp screen 2400 or 3840.
 const WIDTHS = [800, 1600, 2400, 3840];
+// THREAD-4: the morning email's cut of a landscape (GET /landscapes/:id?mail=1): 1200 by 560 JPEG, a 600 px column at 2x.
+const MAIL = Object.freeze({ width: 1200, height: 560, quality: 72 });
 const byId = id => LANDSCAPES.find(l => l.id === id) || null;
 const pickFor = orgId => LANDSCAPES.length ? LANDSCAPES[crypto.createHash("sha1").update(String(orgId)).digest()[0] % LANDSCAPES.length] : null;
 const widthFor = w => WIDTHS.includes(Number(w)) ? Number(w) : 1600;
 
-module.exports = { LANDSCAPES, LANDSCAPE_DIR, WIDTHS, byId, pickFor, widthFor };
+module.exports = { LANDSCAPES, LANDSCAPE_DIR, WIDTHS, MAIL, byId, pickFor, widthFor };
