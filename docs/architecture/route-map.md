@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1991 routes · 312 screens · 0 Two sources rows
+1991 routes · 316 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -2626,7 +2626,7 @@ None.
 | `client/src/components/ScoreWhy.jsx` | `GET /donors/:id/scores` |
 | `client/src/components/SecurityPanel.jsx` | `GET /me/mfa`, `GET /me/sessions`, `GET /org/team`, `POST /me/mfa/disable`, `POST /me/mfa/email-code`, `POST /me/mfa/enable`, `POST /me/mfa/recovery-codes`, `POST /me/mfa/setup`, `POST /me/password`, `POST /me/sessions/:id/sign-out`, `POST /me/sessions/sign-out-others`, `POST /org/users/:id/mfa/reset`, `POST /org/users/:id/sign-out-everywhere`, `PUT /org/security` |
 | `client/src/components/SendPlanDialog.jsx` | `POST /send-plans/:id/commit`, `POST /send-plans` |
-| `client/src/components/Settings.jsx` | `DELETE /impact-metrics/:id`, `DELETE /org/sending-domain`, `DELETE /users/:id`, `GET /billing/status`, `GET /custom-fields/kept-raw`, `GET /custom-fields`, `GET /impact-metrics`, `GET /impact`, `GET /org/ai-status`, `GET /org/sample-data-status`, `GET /org/sending-domain`, `GET /org/team`, `GET /org/voice-samples`, `GET /org`, `GET /stripe/status`, `PATCH /org/ai-settings`, `PATCH /orgs/:id`, `POST /auth/invite`, `POST /billing/cancel`, `POST /billing/create-checkout`, `POST /billing/create-portal`, `POST /custom-fields/:id/archive`, `POST /custom-fields/:id/restore`, `POST /custom-fields`, `POST /impact-metrics`, `POST /org/clear-sample-data`, `POST /org/load-sample-data`, `POST /org/sending-domain/check`, `POST /org/sending-domain`, `POST /stripe/connect`, `PUT /custom-fields/:id`, `PUT /custom-fields/kept-raw/:donorId`, `PUT /custom-fields/reorder`, `PUT /impact-metrics/:id`, `PUT /org/voice-samples` |
+| `client/src/components/Settings.jsx` | `DELETE /impact-metrics/:id`, `DELETE /users/:id`, `GET /billing/status`, `GET /custom-fields/kept-raw`, `GET /custom-fields`, `GET /impact-metrics`, `GET /impact`, `GET /org/ai-status`, `GET /org/sample-data-status`, `GET /org/team`, `GET /org`, `GET /stripe/status`, `PATCH /org/ai-settings`, `POST /auth/invite`, `POST /billing/cancel`, `POST /billing/create-checkout`, `POST /billing/create-portal`, `POST /custom-fields/:id/archive`, `POST /custom-fields/:id/restore`, `POST /custom-fields`, `POST /impact-metrics`, `POST /org/clear-sample-data`, `POST /org/load-sample-data`, `POST /stripe/connect`, `PUT /custom-fields/:id`, `PUT /custom-fields/kept-raw/:donorId`, `PUT /custom-fields/reorder`, `PUT /impact-metrics/:id` |
 | `client/src/components/settings/AddPhotos.jsx` | `DELETE /donors/:id/photo`, `GET /people/:id`, `GET /people/photos`, `POST /donors/:id/photo`, `POST /photos/bulk` |
 | `client/src/components/settings/AuditLog.jsx` | `GET /audit/log` |
 | `client/src/components/settings/BccAddressCard.jsx` | `GET /settings/inbound-email` |
@@ -2651,9 +2651,11 @@ None.
 | `client/src/components/settings/MatchingEmployersCard.jsx` | `DELETE /matching-employers/:id`, `GET /matching-employers`, `POST /matching-employers` |
 | `client/src/components/settings/OrgMenuEditor.jsx` | `GET /org/menu`, `PUT /org/menu` |
 | `client/src/components/settings/OrgNameCard.jsx` | `GET /org`, `PATCH /orgs/:id` |
+| `client/src/components/settings/OtherIncomeCard.jsx` | `GET /org`, `PATCH /orgs/:id` |
 | `client/src/components/settings/ProcessingRatesCard.jsx` | `GET /give-settings/payment-methods`, `PATCH /orgs/:id` |
 | `client/src/components/settings/RoleTable.jsx` | `GET /org/viewer-exports`, `PUT /org/viewer-exports` |
 | `client/src/components/settings/SavedMappings.jsx` | `GET /import-mappings` |
+| `client/src/components/settings/SendingDomainCard.jsx` | `DELETE /org/sending-domain`, `GET /org/sending-domain`, `POST /org/sending-domain/check`, `POST /org/sending-domain` |
 | `client/src/components/settings/SourceFirstRead.jsx` | `DELETE /giving-sources/:id`, `GET /giving-sources/duplicates`, `PATCH /giving-sources/:id`, `POST /giving-sources/:id/import`, `POST /giving-sources/:id/match-all`, `POST /giving-sources/:id/preview`, `POST /giving-sources/duplicates/:id/keep-both`, `POST /giving-sources/duplicates/:id/same-gift` |
 | `client/src/components/settings/StaffBoardList.jsx` | `GET /people` |
 | `client/src/components/settings/StatementList.jsx` | `GET /receipts/year-end/runs/:id/statements` |
@@ -2666,6 +2668,8 @@ None.
 | `client/src/components/settings/ViewerExports.jsx` | `GET /org/viewer-exports`, `PUT /org/viewer-exports` |
 | `client/src/components/settings/WealthScoresTeamCard.jsx` | `GET /org/wealth-scores`, `PUT /org/wealth-scores` |
 | `client/src/components/settings/YearEndStatements.jsx` | `GET /campaigns`, `GET /groups`, `GET /receipts/year-end/preview`, `GET /receipts/year-end/runs/:id`, `GET /receipts/year-end/runs`, `POST /campaigns`, `POST /groups`, `POST /receipts/year-end-run`, `POST /receipts/year-end/runs/:id/mailed` |
+| `client/src/components/settings/YourVoiceCard.jsx` | `GET /org/voice-samples`, `PUT /org/voice-samples` |
+| `client/src/components/SettingsMenu.jsx` | `GET /changelog/hidden`, `GET /org/team` |
 | `client/src/components/shared.jsx` | `POST /voice-memos/save`, `POST /voice-memos/transcribe` |
 | `client/src/components/SheetImport.jsx` | `DELETE /grants/:id`, `GET /grants/:id`, `GET /sheets/:id`, `GET /sheets/board-reports`, `POST /grants/import/preview`, `POST /grants/import`, `POST /sheets/:id/undo-grant-import`, `POST /sheets/board-reports`, `POST /sheets/read`, `PUT /grants/:id` |
 | `client/src/components/SnapChecks.jsx` | `POST /capture/upload` |
