@@ -977,7 +977,7 @@ function downloadBriefPdf(runId, donorName) {
   return downloadFile(`/briefs/${runId}/pdf`, `brief-${String(donorName || "prospect").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase()}.pdf`);
 }
 
-// ── THE MAJOR-GIFTS DASHBOARD (Fundraising → Major gifts) ──────────────────
+// ── THE MAJOR-GIFTS DASHBOARD (Major Gifts → At a glance, FIX-79) ──────────────────
 // Five things a development director asks. EVERY TILE CARRIES ITS DEFINITION ON
 // HOVER, and the definition is the server's own string from
 // shared/majorGiftsDash.js — one sentence, one place. NO GOAL IS INVENTED: the
@@ -1009,7 +1009,7 @@ export function MajorGiftsDashboard({ onNavigate }) {
         <Tile testid="mg-pipeline" label={T5.pipeline.label} value={fmtFull(T5.pipeline.amount)} sentence={T5.pipeline.definition} />
         <Tile testid="mg-weighted" label={T5.weighted.label} value={fmtFull(T5.weighted.amount)} sentence={T5.weighted.sentence} />
         <Tile testid="mg-duequarter" label={T5.dueThisQuarter.label} value={String(T5.dueThisQuarter.value)} sentence={T5.dueThisQuarter.definition}
-          onClick={onNavigate ? () => onNavigate("fundraising", { frSection: "proposals" }) : undefined} />
+          onClick={onNavigate ? () => onNavigate("majorgifts", { subtab: "proposals" }) : undefined} />
         <Tile testid="mg-asked" label={T5.askedThisYear.label} value={fmtFull(T5.askedThisYear.amount)} sentence={T5.askedThisYear.definition} />
         <Tile testid="mg-committed" label={T5.committedThisYear.label} value={fmtFull(T5.committedThisYear.amount)} sentence={T5.committedThisYear.definition} />
       </div>

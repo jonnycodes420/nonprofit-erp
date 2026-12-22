@@ -263,7 +263,7 @@ async function freshOrg(id, name) {
   const [orow] = await q(`SELECT top100_enabled FROM orgs WHERE id=$1`, [ORG]);
   ok("§6 …as the org's setting", orow && orow.top100_enabled === true, orow);
   const off2 = await api("PUT", "/org/menu", tok, { top100: false });
-  ok("§6 turned off again: Pipeline, nothing else changed", off2.status === 200 && off2.body.top100 === false && opens(off2.body.mgViews) === "pipeline" && off2.body.mgViews.length === 3, off2.body);
+  ok("§6 turned off again: Pipeline, nothing else changed", off2.status === 200 && off2.body.top100 === false && opens(off2.body.mgViews) === "pipeline" && off2.body.mgViews.join() === "portfolios,pipeline,plans,glance,proposals", off2.body);   // FIX-79: six tabs, Top 100 off
 
   await closeDb();
   summary();

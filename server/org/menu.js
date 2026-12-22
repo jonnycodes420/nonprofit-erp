@@ -13,7 +13,12 @@
 //                    sits on top: they may hide more and reorder, never show
 //                    what the org hid. Hiding is the menu only; every route and
 //                    link still works and nothing is deleted.
-//   orgs.mg_views    which Major Gifts tabs show. NULL means all four.
+//   orgs.mg_views    which Major Gifts tabs show. NULL means all of them.
+//                    FIX-79: At a glance and Proposals joined the page (they were
+//                    Fundraising → Major gifts, shown to everybody). A list saved
+//                    before them is a plain array and never had the choice, so it
+//                    reads with both added; a list saved since is {"v":2,"views":[…]}
+//                    and means exactly what it says. No row is rewritten.
 //   orgs.top100_enabled  POLISH-12: the Top 100 at all, off unless the org
 //                    turns it on. Off, Top 100 is never one of the tabs shown
 //                    (mgViews leaves it out; the saved list keeps it), and the
@@ -30,7 +35,8 @@ const express = require("express");
 
 const routers = { r1: express.Router() };
 
-const MG_VIEW_IDS = ["top100", "portfolios", "pipeline", "plans"];
+const MG_VIEW_IDS = ["top100", "portfolios", "pipeline", "plans", "glance", "proposals"];   // client/src/lib/majorGiftsTab.js MG_VIEWS
+const FIX79_ADDED = ["glance", "proposals"];
 // Home and Settings: hiding either leaves somebody with no way back (navGroups.js NEVER_HIDDEN).
 const ALWAYS_VISIBLE = new Set(["dashboard", "settings"]);
 
@@ -58,6 +64,15 @@ function normalizeViews(views) {
 
 const parse = s => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 
+// The org's stored list (orgs.mg_views) → the known ids in canonical order, or null (all of them).
+// FIX-79: a list saved before At a glance and Proposals were tabs (a plain array) gains both.
+function savedViewsOf(raw) {
+  const p = parse(raw);
+  if (Array.isArray(p)) return normalizeViews([...p, ...FIX79_ADDED]);
+  return p && typeof p === "object" ? normalizeViews(p.views) : null;
+}
+const storedViews = views => JSON.stringify({ v: 2, views });
+
 // POLISH-12: the tabs shown, from the saved list and the Top 100 switch. With
 // the Top 100 off it is never shown; when that leaves nothing (an org that
 // chose Top 100 alone), the other three show.
@@ -78,7 +93,7 @@ async function orgMenu(query, orgId) {
   const top100 = o.top100_enabled === true;
   return {
     layout: normalizeLayout(parse(o.nav_layout)),
-    mgViews: shownViews(normalizeViews(parse(o.mg_views)), top100),
+    mgViews: shownViews(savedViewsOf(o.mg_views), top100),
     top100,
     hasP2p: !!(p && p.n > 0),
   };
@@ -100,13 +115,13 @@ function changesFrom(body, saved = {}) {
   }
   if (body && "top100" in body && typeof body.top100 !== "boolean") return { error: "top100 is true or false" };
   const top100 = body && typeof body.top100 === "boolean" ? body.top100 : saved.top100_enabled === true;
-  const savedViews = normalizeViews(parse(saved.mg_views));
+  const savedViews = savedViewsOf(saved.mg_views);
   let views;   // undefined: mg_views is left as it is
   if (body && "mgViews" in body) {
     if (body.mgViews === null) views = null;
     else {
       const v = normalizeViews(body.mgViews);
-      if (!v) return { error: "Major Gifts needs at least one of Top 100, Portfolios, Pipeline and Plans" };
+      if (!v) return { error: "Major Gifts needs at least one of Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals" };
       // the Top 100 is off, so it was not on the screen: its place in the saved list is kept as it was
       const keepTop = !top100 && (!savedViews || savedViews.includes("top100"));
       views = !top100 ? normalizeViews([...v, ...(keepTop ? ["top100"] : [])]) : v;
@@ -118,9 +133,9 @@ function changesFrom(body, saved = {}) {
     if (base && !base.includes("top100")) views = normalizeViews([...base, "top100"]);
   }
   if (views !== undefined) {
-    // All four is stored as NULL, so a fifth tab added later reaches everybody.
+    // All of them is stored as NULL, so a tab added later reaches everybody.
     if (views === null || views.length === MG_VIEW_IDS.length) sets.push("mg_views = NULL");
-    else { sets.push("mg_views = ?"); vals.push(JSON.stringify(views)); }
+    else { sets.push("mg_views = ?"); vals.push(storedViews(views)); }
   }
   if (body && typeof body.top100 === "boolean") { sets.push("top100_enabled = ?"); vals.push(body.top100); }
   if (!sets.length) return { error: "nothing to change: send layout, mgViews or top100" };
@@ -175,4 +190,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, orgMenu, normalizeLayout, normalizeViews, shownViews, changesFrom, MG_VIEW_IDS };
+module.exports = { routers, mount, orgMenu, normalizeLayout, normalizeViews, savedViewsOf, shownViews, changesFrom, MG_VIEW_IDS };
