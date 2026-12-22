@@ -365,7 +365,7 @@ async function seed() {
 
   // ── §5 the org name saves ───────────────────────────────────────────────────
   await leg("§5 org name", async () => {
-    await page.goto(APP + "/app/settings", { waitUntil: "load" });
+    await page.goto(APP + "/app/settings?section=org", { waitUntil: "load" });
     const edit = page.locator('[data-testid="settings-org-name-edit"]');
     await edit.waitFor({ timeout: 20000 });
     await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});   // the fields must still be there after the page settles

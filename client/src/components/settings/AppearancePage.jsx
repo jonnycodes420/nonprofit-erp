@@ -60,7 +60,6 @@ export default function AppearancePage() {
   const [bad, setBad] = useState("");
   const pick = patch => { setBad(""); saveLook(patch).catch(e => setBad(errorMessage(e, "That did not save, so it was put back. Try again."))); };
   return <div data-testid="appearance" style={{ maxWidth: 940 }}>
-    <h2 style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 400, color: T.ink, margin: "0 0 8px" }}>Appearance</h2>
     <p style={{ fontSize: 14.5, lineHeight: 1.6, color: T.ink3, margin: "0 0 18px", maxWidth: 640 }}>
       How Steward looks for you. This is yours alone: everyone on your team picks their own. Donor pages, emails and receipts keep your organization's look either way.</p>
     <div role="radiogroup" aria-label="Theme" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))", gap: 16, marginBottom: 24 }}>

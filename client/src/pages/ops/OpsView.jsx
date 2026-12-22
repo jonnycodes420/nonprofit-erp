@@ -152,9 +152,9 @@ function PageTiming({ t }) {
   const ms = v => (v == null ? "–" : `${(v / 1000).toFixed(1)} s`);
   const NAMES = { home: "Home", donors: "Donors", profile: "A profile", fundraising: "Fundraising", "giving-report": "Giving report", journeys: "Journeys", settings: "Settings", "giving-page-editor": "Giving page editor", other: "Other pages" };
   // SPEED-3: Settings, section by section (the tab ids, in the tab bar's words).
-  const PARTS = { org: "Organization", team: "Team", connections: "Connections", giving: "Giving Pages", customization: "Customization", words: "Your words",
+  const PARTS = { preferences: "Your preferences", sending: "Sending address", menu: "Menu for everyone", majorgifts: "Major gifts", trash: "Trash", billing: "Billing", org: "Organization", team: "Team", connections: "Connections", giving: "Giving Pages", customization: "Custom fields", words: "Your words",
     journeys: "Journeys", portal: "Donor Portal", automatic: "Automatic email", "going-out": "Going out", receipts: "Tax Receipts", brandkit: "Brand kit",
-    imports: "Imports", atlas: "Atlas", audit: "Audit log", privacy: "Privacy", data: "Your Data", profile: "My profile", account: "Account", myemail: "Your email", security: "Security" };
+    imports: "Imports", atlas: "Atlas", audit: "Audit log", privacy: "Privacy", data: "Export", profile: "My profile", account: "Account", myemail: "Your email", security: "Security" };
   const line = (r, label, indent) => <tr key={r.page + "|" + (r.part || "")} data-testid={r.part ? `ops-page-timing-settings-${r.part}` : undefined}>
     <td style={{ ...cell, fontWeight: indent ? 400 : 600, ...(indent ? { padding: "6px 10px 6px 22px" } : {}) }}>{label}</td>
     <td style={cell}>{r.first.n ? `${ms(r.first.p50)} · ${ms(r.first.p95)} (${r.first.n})` : "none yet"}</td>

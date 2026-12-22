@@ -45,7 +45,9 @@ function kitOf(o) {
 // never a name somebody else left behind; a saved signer says it is saved.
 async function withSigner(req, kit) {
   const [me] = await query("SELECT name, sign_name, sign_title FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
-  const saved = !!String(kit.signatureName || "").trim();
+  // SETTINGS-1: the check that holds unsigned mail (FIX-75) is the one that answers here, so the dot in Settings and the held letter agree.
+  const signer = await require("../server/core/signedBy").signerFor(query, req.user.orgId);
+  const saved = !!signer && !signer.missing;
   return { ...kit, signatureSaved: saved,
     signatureDefault: { name: String((me && (me.sign_name || me.name)) || "").trim(), title: String((me && me.sign_title) || "").trim() } };
 }

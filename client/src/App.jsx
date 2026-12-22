@@ -38,6 +38,7 @@ import { usePortfolio, portfolioNav } from "./lib/portfolioAccess";   // ACCESS-
 import { NavIcon, NAV_ICON_SIZE } from "./components/NavIcon";
 import { openRecentChanges } from "./lib/openRecentChanges";
 import { retryImport } from "./lib/lazyRetry";
+import { useIsPhone } from "./lib/stickyRail";
 import { quietly } from "./lib/chunkReload.js";   // FIX-68
 import { sentHome } from "./lib/sentHome.js";   // FIX-68: a redirect to Home nobody asked for is reported
 import { useMajorGiftsAccess } from "./lib/majorGiftsAccess";   // ASKS-1
@@ -76,6 +77,7 @@ const Donors = named(() => import("./components/Donors"), "Donors");
 // SWEEP-6 (PERF-1): windows the shell opens on a click, not on Home's first look.
 const TellSteward = lazy(() => retryImport(() => import("./components/TellSteward")));
 const PlanPicker = lazy(() => retryImport(() => import("./components/PlanPicker")));
+const SettingsMenu = lazy(() => retryImport(() => Promise.all([import("./components/SettingsMenu"), import("./lib/morningEmail")])).then(([m, e]) => ({ default: p => <m.default {...p} useMailValue={e.useMorningEmailValue}/> })));   // SETTINGS-1: only when opened; the shell hands Outreach's value to Core's menu
 const CustomizeNav = named(() => import("./components/CustomizeNav"), "CustomizeNav");
 const Grants = named(() => import("./components/Grants"), "Grants");
 const CommsHome = lazy(() => retryImport(() => import("./components/communications/CommsHome")));
@@ -171,10 +173,12 @@ function AppShell() {
   const [editorOpen,setEditorOpen]=useState(()=>(window.__stewardEditors||0)>0);
   useEffect(()=>{ const hear=()=>setEditorOpen((window.__stewardEditors||0)>0); window.addEventListener("steward-editor",hear); hear(); return ()=>window.removeEventListener("steward-editor",hear); },[]);
   const [editorFolded,setEditorFolded]=useState(true);
-  useEffect(()=>{ if(editorOpen) setEditorFolded(true); },[editorOpen]);
-  const sidebarCollapsed=editorOpen?editorFolded:savedCollapsed;
+  // SETTINGS-1: Settings has a rail of its own, so up to 1200px wide it opens the same way: icons while it is open.
+  const autoFold=useIsPhone(1200)&&tab==="settings"||editorOpen;
+  useEffect(()=>{ if(autoFold) setEditorFolded(true); },[autoFold]);
+  const sidebarCollapsed=autoFold?editorFolded:savedCollapsed;
   const toggleSidebar=()=>{
-    if(editorOpen){ setEditorFolded(v=>!v); return; }
+    if(autoFold){ setEditorFolded(v=>!v); return; }
     setSavedCollapsed(v=>{
       const next=!v;
       try { localStorage.setItem(sidebarKey, next ? "1" : "0"); } catch { /* private window */ }
@@ -225,6 +229,7 @@ function AppShell() {
   const [navOrg,setNavOrg]=useState(null);   // NAV-1 (menu): the org's layer, its Major Gifts tabs, hasP2p (server/org/menu.js)
   const [navRead,setNavRead]=useState(false);   // FIX-61: the menu read has answered, or failed
   const [navCustomizeOpen,setNavCustomizeOpen]=useState(false);
+  const [settingsMenu,setSettingsMenu]=useState(null);   // SETTINGS-1: the Settings row the menu is open above
   const [navError,setNavError]=useState("");
   useEffect(()=>{
     if(!getToken())return;
@@ -438,7 +443,7 @@ function AppShell() {
     // link that exists to fix a specific setting lands ON it instead of at the
     // top of a tab with the card three scrolls down. Refusing an action and
     // then making the user hunt for the fix is half a fix.
-    setSettingsIntent(opts?.section?{section:opts.section,focus:opts.focus||null}:null);
+    setSettingsIntent(opts?.section?{section:opts.section,subtab:opts.subtab||null,focus:opts.focus||null}:null);
     setTasksIntent((opts?.scope||opts?.view)&&t==="tasks"?{scope:opts.scope,view:opts.view}:null);
     setPipelineIntent(opts?.scope&&opts?.frSection==="pipeline"?{scope:opts.scope}:null);
     setReportsIntent((opts?.report||opts?.savedReport)&&t==="reports"?{report:opts.report,savedReport:opts.savedReport,preset:opts.preset,from:opts.from,to:opts.to,yearMode:opts.yearMode,unit:opts.unit,year:opts.year}:null);   // NUMBERS-8: LYBUNT's unit and year
@@ -729,6 +734,13 @@ function AppShell() {
     apiFetch("/me/nav-layout",{method:"DELETE"})
       .catch(()=>setNavError("That didn't reset. Your sidebar will go back to how it was when you reload."));
   };
+  // The person's own menu editor (CustomizeNav): the dialog from the Settings menu, and Settings, Your preferences, Your menu.
+  const navMenu={groups:navEdit,labelOf:navLabelOf,error:navError,onReset:resetNav,
+    onMove:(groupId,id,delta)=>{
+      const shown=moveNavItem(navEdit,groupId,id,delta).find(g=>g.id===groupId);
+      saveNav(reorderWithin(navFull,groupId,shown.items.map(i=>i.id)));
+    },
+    onToggle:(id,visible)=>saveNav(setNavVisible(navFull,id,visible))};
   const bottomTabs=isPortalTier
     ?[BOTTOM_TABS.find(t=>t.id==="donors"),TABS.find(t=>t.id==="portal"),BOTTOM_TABS.find(t=>t.id==="settings")].filter(Boolean)
     :BOTTOM_TABS;
@@ -807,7 +819,8 @@ function AppShell() {
     // FIX-13 Part 6 — a real link to the tab, so it opens in a new browser tab.
     return <RecordLink key={t.id} to={tabHref(t.id)} className="side-nav-btn" data-nav-id={t.id} aria-current={active?"page":undefined}
       aria-label={sidebarCollapsed?t.label:undefined} title={sidebarCollapsed?t.label:undefined}
-      onOpen={()=>navigateTo(t.id)} style={{...sideBtn(active),...(sidebarCollapsed?{justifyContent:"center",padding:"8px 0",borderRadius:0}:null)}}>
+      {...(t.id==="settings"?{"aria-haspopup":"menu","aria-expanded":!!settingsMenu,onKeyDown:e=>{ if(e.key===" "){ e.preventDefault(); e.currentTarget.click(); } }}:null)}
+      onOpen={e=>{ const row=e.currentTarget; if(t.id==="settings")setSettingsMenu(m=>m?null:row); else navigateTo(t.id); }} style={{...sideBtn(active),...(sidebarCollapsed?{justifyContent:"center",padding:"8px 0",borderRadius:0}:null)}}>
       {/* NAV-1 §3 — the literal icon, one size and one stroke width
           everywhere, in the colour the button already decided. */}
       {/* FIX-11 Part 6 — the box is NAV_ICON_SIZE, not a literal, so the span
@@ -900,15 +913,6 @@ function AppShell() {
         <div data-nav-group="bottom">
           {navVisible.filter(g=>g.bottom).flatMap(g=>g.items).map(i=>navById[i.id]).filter(Boolean).map(navItem)}
         </div>
-        {/* NAV-1 §4 — the way in to the person's own rail. A small link, not a
-            nav item: it opens a dialog, it does not go anywhere. A portal-tier
-            org has a three-item product and no groups to arrange, so it is not
-            offered one. */}
-        {!isPortalTier&&!sidebarCollapsed&&<button data-testid="nav-customize" onClick={()=>setNavCustomizeOpen(true)}
-          style={{...sideBtn(false),fontSize:11.5,color:T.sage600,padding:"6px 12px 6px 16px"}}>
-          <span style={{width:20,flexShrink:0}}/>
-          Customize
-        </button>}
         {/* GTM-1b 5 — THE PANEL BUTTON. Last in the rail, below Settings,
             where every tool with a collapsible panel puts it. It says what it
             does and what the shortcut is, so the shortcut is discoverable
@@ -929,13 +933,9 @@ function AppShell() {
       </div>
     </div>
 
-    {navCustomizeOpen&&<Suspense fallback={null}><CustomizeNav groups={navEdit} labelOf={navLabelOf} error={navError}
-      onMove={(groupId,id,delta)=>{
-        const shown=moveNavItem(navEdit,groupId,id,delta).find(g=>g.id===groupId);
-        saveNav(reorderWithin(navFull,groupId,shown.items.map(i=>i.id)));
-      }}
-      onToggle={(id,visible)=>saveNav(setNavVisible(navFull,id,visible))}
-      onReset={resetNav} onClose={()=>setNavCustomizeOpen(false)}/></Suspense>}
+    {navCustomizeOpen&&<Suspense fallback={null}><CustomizeNav {...navMenu} onClose={()=>setNavCustomizeOpen(false)}/></Suspense>}
+    {settingsMenu&&<Suspense fallback={null}><SettingsMenu anchor={settingsMenu} auth={auth} logout={logout} billing={billing} onNavigate={navigateTo}
+      customize={isPortalTier?null:()=>setNavCustomizeOpen(true)} onClose={()=>setSettingsMenu(null)}/></Suspense>}
 
     {/* Main column — right of the sidebar (marginLeft) and below the fixed bar
         (marginTop) on desktop; both offsets reset to 0 ≤768px in GlobalStyles. */}
@@ -1184,7 +1184,7 @@ function AppShell() {
       {tab==="calendar"&&<CalendarPage key={navNonce} isReadOnly={isReadOnly} onNavigate={navigateTo} isAdmin={auth?.user?.role==="admin"}/>}
       {tab==="tasks"&&<Tasks key={navNonce} data={data} setData={setData} isReadOnly={isReadOnly} onNavigate={navigateTo} initialScope={tasksIntent?.scope} initialView={tasksIntent?.view}/>}
       {tab==="portal"&&<DonorPortalHub auth={auth} isReadOnly={isReadOnly} onNavigate={navigateTo}/>}
-      {tab==="settings"&&<Settings key={navNonce} auth={auth} logout={logout} initialSection={settingsIntent?.section} initialFocus={settingsIntent?.focus} onNavigate={navigateTo}/>}
+      {tab==="settings"&&<Settings key={navNonce} auth={auth} logout={logout} initialSection={settingsIntent?.section} initialTab={settingsIntent?.subtab} menu={isPortalTier?null:navMenu} initialFocus={settingsIntent?.focus} onNavigate={navigateTo}/>}
     </Suspense>
     </Fragment>
     </BusyNotice>

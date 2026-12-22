@@ -515,7 +515,7 @@ async function fixtures() {
     ok("the first sign-in ever is recorded without an email", !!first.token && toStaff().length === 0, { token: !!first.token, n: toStaff().length });
     await signIn(B); await settle();
     ok("a sign-in from a browser never seen sends exactly one email to the person", toStaff().length === 1, toStaff().map(m => m.subject));
-    ok("…saying which browser, with a way to secure the account", /Not you\?/.test((toStaff()[0] || {}).html || "") && /section=security/.test((toStaff()[0] || {}).html || ""), (toStaff()[0] || {}).subject);
+    ok("…saying which browser, with a way to secure the account", /Not you\?/.test((toStaff()[0] || {}).html || "") && /subtab=signin/.test((toStaff()[0] || {}).html || ""), (toStaff()[0] || {}).subject);
     await signIn(B); await signIn(A); await settle();
     ok("the same browsers again send nothing more", toStaff().length === 1, toStaff().length);
     const [row] = await q(`SELECT device_hash FROM user_devices WHERE user_id=$1 LIMIT 1`, [STAFF]);

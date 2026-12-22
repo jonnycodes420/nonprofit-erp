@@ -12,8 +12,8 @@ const SETTINGS_AI = "/app/settings?section=data";
 function whyNot(reason, { isAdmin = false, said = null } = {}) {
   if (reason === "ai_disabled") {
     return { reason, sentence: "AI drafting is off for your organization, so nothing was drafted.",
-      what: isAdmin ? "Turn it on in Settings, Your Data, Reading and drafting, or write the words yourself." : "An admin can turn it on in Settings, Your Data. Until then, write the words yourself.",
-      link: isAdmin ? { label: "Settings, Your Data", href: SETTINGS_AI } : null };
+      what: isAdmin ? "Turn it on in Settings, Export, Reading and drafting, or write the words yourself." : "An admin can turn it on in Settings, Export. Until then, write the words yourself.",
+      link: isAdmin ? { label: "Settings, Export", href: SETTINGS_AI } : null };
   }
   if (reason === "ai_budget") {
     return { reason, sentence: said || require("../org/aiBudget").stateOf({ calls: Infinity }).sentence,   // FIX-63: the budget's one sentence

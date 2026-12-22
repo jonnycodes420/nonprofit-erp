@@ -125,13 +125,13 @@
    {
     "h": "What this screen is for",
     "p": [
-     "The brand kit lives in Settings. Set it once and every template, printed letter and receipt reads it: two colors from a safe palette, the signature block, your organization's address and the tax language. Your logo is the logo you already uploaded."
+     "The brand kit lives in Settings. Set it once and every template, printed letter and receipt reads it: two colors from a safe palette, the signature block, your organization's address and the tax language. Your logo is on its Logo and colors tab."
     ]
    },
    {
     "h": "Choose your colors",
     "steps": [
-     "Open Settings, then Brand kit.",
+     "Open Settings, then Brand kit, Logo and colors.",
      "Pick a \"Main color\" and a \"Second color\". Only colors that stay readable on paper and on screen are offered.",
      "Click \"Save brand kit\"."
     ]

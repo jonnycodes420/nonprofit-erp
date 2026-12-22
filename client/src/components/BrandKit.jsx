@@ -35,12 +35,16 @@ function Swatches({ palette, value, onPick, label, disabled }) {
   );
 }
 
-// FLOWS-13 item 2: where a logo saved under Organization shows. A giving page with its own logo uses that one.
+// FLOWS-13 item 2: where the saved logo shows. A giving page with its own logo uses that one.
 export const LOGO_PLACES = ["your Home header", "this letterhead", "receipts and year-end statements", "emails to donors",
   "every giving page, its \"Not open yet\" page too", "the donation form on your website", "the volunteer page", "the membership page", "the donor portal"];
 const LOGO_PLACES_SENTENCE = `Your logo appears on ${LOGO_PLACES.slice(0, -1).join(", ")} and ${LOGO_PLACES[LOGO_PLACES.length - 1]}. A giving page given its own logo shows that one instead.`;
 
-export function BrandKitManager({ isAdmin, isReadOnly }) {
+// SETTINGS-1: `part` draws one of Settings' tabs (signs, logo, address) and its Save sends that tab's boxes only,
+// so saving a color never makes the name standing in the signer box your signer. With no part, every card.
+const PART_FIELDS = { signs: ["signatureName", "signatureTitle", "signatureExtra"], logo: ["primary", "secondary"], address: ["address", "taxLanguage", "statementYourYear"] };
+
+export function BrandKitManager({ isAdmin, isReadOnly, part }) {
   const [k, setK] = useState(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,24 +59,21 @@ export function BrandKitManager({ isAdmin, isReadOnly }) {
   const save = async () => {
     setBusy(true); setMsg("");
     try {
-      const r = await apiFetch("/brand-kit", { method: "PUT", body: JSON.stringify({ primary: k.primary, secondary: k.secondary,
-        signatureName: k.signatureName, signatureTitle: k.signatureTitle, signatureExtra: k.signatureExtra, address: k.address,
-        taxLanguage: k.taxLanguage, statementYourYear: k.statementYourYear }) });
+      const send = (PART_FIELDS[part] || Object.values(PART_FIELDS).flat()).map(f => [f, k[f]]);
+      const r = await apiFetch("/brand-kit", { method: "PUT", body: JSON.stringify(Object.fromEntries(send)) });
       setK(withDefault(r)); setMsg("Saved. Every template, printed letter and receipt uses it from now on.");
     } catch (e) { setMsg(errorMessage(e, "The brand kit could not be saved.")); }
     setBusy(false);
   };
   const set = (f, v) => setK(x => ({ ...x, [f]: v }));
+  const has = p => !part || part === p;
   return (
     <div data-testid="brand-kit" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <p style={{ margin: 0, fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>
-        What your letters, emails and receipts look and sound like. The logo is the one you upload under Organization.
-      </p>
       {/* FLOWS-13 item 2: every place the saved logo appears, so she knows where to look. */}
-      <p data-testid="brand-kit-logo-places" style={{ margin: 0, fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
+      {has("logo") && <p data-testid="brand-kit-logo-places" style={{ margin: 0, fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
         {LOGO_PLACES_SENTENCE}
-      </p>
-      <div style={{ ...card, display: "flex", flexDirection: "column", gap: 14 }}>
+      </p>}
+      {has("logo") && <div style={{ ...card, display: "flex", flexDirection: "column", gap: 14 }}>
         <Swatches label="Main color" palette={k.palette} value={k.primary} onPick={v => set("primary", v)} disabled={!can} />
         <Swatches label="Second color" palette={k.palette} value={k.secondary} onPick={v => set("secondary", v)} disabled={!can} />
         <div style={{ fontSize: 12, color: T.ink3 }}>Only colors that stay readable on paper and on screen are offered.</div>
@@ -86,8 +87,8 @@ export function BrandKitManager({ isAdmin, isReadOnly }) {
             <div style={{ height: 2, background: k.secondary, marginTop: 8 }} />
           </div>
         </div>
-      </div>
-      <div style={{ ...card, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
+      </div>}
+      {has("signs") && <div style={{ ...card, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
         <div style={{ gridColumn: "1 / -1", ...LABEL }}>Signature block</div>
         <input aria-label="Signer name" placeholder="Name, for example Dana Reyes" value={k.signatureName} disabled={!can} onChange={e => set("signatureName", e.target.value)} style={field} />
         <input aria-label="Signer title" placeholder="Title, for example Executive Director" value={k.signatureTitle} disabled={!can} onChange={e => set("signatureTitle", e.target.value)} style={field} />
@@ -96,8 +97,8 @@ export function BrandKitManager({ isAdmin, isReadOnly }) {
           {k.signatureSaved ? "From Settings: the signer saved for your organization, the same one your receipts carry."
             : "Your name, from your profile. Nothing is saved yet: save to make it the signer your receipts carry."}
         </div>
-      </div>
-      <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }}>
+      </div>}
+      {has("address") && <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={LABEL}>Your address</div>
         <textarea aria-label="Organization address" value={k.address} disabled={!can} onChange={e => set("address", e.target.value)} style={{ ...field, minHeight: 60 }} />
         <div style={LABEL}>Tax language</div>
@@ -107,7 +108,7 @@ export function BrandKitManager({ isAdmin, isReadOnly }) {
           <input type="checkbox" checked={!!k.statementYourYear} disabled={!can} onChange={e => set("statementYourYear", e.target.checked)} />
           Year-end statements include "Your year with us": the hours they volunteered and the events they came to.
         </label>
-      </div>
+      </div>}
       {can && <div><button style={btn} data-testid="brand-kit-save" disabled={busy} onClick={save}>{busy ? "Saving" : "Save brand kit"}</button></div>}
       {msg && <div style={{ fontSize: 13, color: T.ink2 }}>{msg}</div>}
     </div>
@@ -204,7 +205,7 @@ export function TemplateEditor({ t, fields, donors, isReadOnly, onClose, onSaved
               {/* FIX-56: the signature, address and tax lines are the org's, never looked up on the donor. */}
               {pv.missing.filter(m => !ORG_FIELDS.has(m)).length > 0 && <div style={{ fontSize: 12, color: T.brassText }}>{pv.donor.name} has nothing on file for: {pv.missing.filter(m => !ORG_FIELDS.has(m)).map(m => m.replace(/_/g, " ")).join(", ")}.</div>}
               {/* FIX-57: a receipt never prints "[org address]"; the preview says where to add it */}
-              {pv.missing.includes("org_address") && <div data-testid="add-address" style={{ fontSize: 12, color: T.brassText }}>Add your mailing address in Settings: <a href="/app/settings?section=brandkit" style={{ color: T.greenText, fontWeight: 700 }}>Brand kit, Address</a>. Until then a receipt is held, not sent.</div>}
+              {pv.missing.includes("org_address") && <div data-testid="add-address" style={{ fontSize: 12, color: T.brassText }}>Add your mailing address in Settings: <a href="/app/settings?section=brandkit&subtab=address" style={{ color: T.greenText, fontWeight: 700 }}>Brand kit, Address</a>. Until then a receipt is held, not sent.</div>}
               {pv.signatureFromBrand === false && <div data-testid="add-signature" style={{ fontSize: 12, color: T.ink2 }}>No signer set. <a href="/app/settings?section=brandkit" style={{ color: T.greenText, fontWeight: 700 }}>Add one in Brand kit</a>. Until then it is signed with your organization's name.</div>}
               {pv.unknown.length > 0 && <div style={{ fontSize: 12, color: T.brassText }}>Not merge fields: {pv.unknown.map(u => `{{${u}}}`).join(", ")}.</div>}
             </div>

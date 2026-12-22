@@ -39,6 +39,8 @@ const OTHERS = [
   { key: "connectionAlerts", label: "A connection stops working", hint: "When a giving page or bank feed breaks or goes quiet. Sent to the first admin. A task is opened either way.", adminOnly: true },
 ];
 
+export { useMorningEmailValue } from "../lib/morningEmail";   // SETTINGS-1: Settings' search says it
+
 export function MyEmailPanel({ isAdmin }) {
   const [p, setP] = useState(null);
   const [org, setOrg] = useState(null);

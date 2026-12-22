@@ -95,22 +95,17 @@ export function NavLayoutList({ groups: all, labelOf, onMove, onToggle, testId =
   );
 }
 
-export function CustomizeNav({ groups, labelOf, onMove, onToggle, onReset, onClose, error }) {
-  return <Modal onClose={onClose} title="Customize the sidebar" width={460}
-    subtitle="Take off what you don't use, add what you do, and put it where you want it. This is yours alone: nobody else in your organization sees these changes."
-    footer={<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <button type="button" data-testid="nav-reset" onClick={onReset}
-        style={{ background: T.white, border: `1.5px solid ${T.bg3}`, borderRadius: 10, padding: "8px 14px",
-                 color: T.ink2, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
-        Reset to default
-      </button>
-      <div style={{ flex: 1 }} />
-      <button type="button" onClick={onClose}
-        style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 20px",
-                 color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-        Done
-      </button>
-    </div>}>
+// SETTINGS-1: the editor itself, the same one in the dialog (from the Settings menu) and in Settings, Your
+// preferences, Your menu. In a page it brings its own words and Reset; the dialog has those in its frame.
+const WORDS = "Take off what you don't use, add what you do, and put it where you want it. This is yours alone: nobody else in your organization sees these changes.";
+const Reset = ({ onReset }) => <button type="button" data-testid="nav-reset" onClick={onReset}
+  style={{ background: T.white, border: `1.5px solid ${T.bg3}`, borderRadius: 10, padding: "8px 14px", color: T.ink2, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
+  Reset to default
+</button>;
+
+export function CustomizeNavBody({ groups, labelOf, onMove, onToggle, onReset, error, inDialog }) {
+  return <div data-testid="customize-nav-body" style={{ maxWidth: 520 }}>
+    {!inDialog && <p style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.55, margin: "0 0 14px" }}>{WORDS}</p>}
     {error && <div role="status" style={{ background: T.brassDeep, color: T.inkInverse, borderRadius: 10, padding: "8px 12px",
       fontSize: 12.5, marginBottom: 12 }}>{error}</div>}
     <NavLayoutList groups={groups} labelOf={labelOf} onMove={onMove} onToggle={onToggle} />
@@ -120,5 +115,22 @@ export function CustomizeNav({ groups, labelOf, onMove, onToggle, onReset, onClo
       Home and Settings stay on the rail: one is where every link lands, and the other is where
       you undo a mistake. An item you take off is still reachable from search and from every link to it.
     </div>
+    {!inDialog && <div style={{ marginTop: 14 }}><Reset onReset={onReset} /></div>}
+  </div>;
+}
+
+export function CustomizeNav({ groups, labelOf, onMove, onToggle, onReset, onClose, error }) {
+  return <Modal onClose={onClose} title="Customize the sidebar" width={460}
+    subtitle={WORDS}
+    footer={<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <Reset onReset={onReset} />
+      <div style={{ flex: 1 }} />
+      <button type="button" onClick={onClose}
+        style={{ background: T.greenDk, border: "none", borderRadius: 10, padding: "9px 20px",
+                 color: T.onFill, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+        Done
+      </button>
+    </div>}>
+    <CustomizeNavBody inDialog groups={groups} labelOf={labelOf} onMove={onMove} onToggle={onToggle} error={error} />
   </Modal>;
 }
