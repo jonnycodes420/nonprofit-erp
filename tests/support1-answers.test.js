@@ -215,9 +215,9 @@ async function clean() {
 
     // ATLAS-29 item 3: HELP NEVER DENIES WHAT THE APP HAS. Help said "A saved report cannot be edited or deleted yet" while
     // DELETE /saved-reports/:id and its button were there, and knew nothing of gifts waiting to post. A help sentence that
-    // denies a step is read against the route map (docs/architecture/route-map.md, which CI keeps current): where a route
+    // denies a step is read against the route map (scripts/ci/route-map.js, worked out here from this tree): where a route
     // does that to the thing the sentence names, the sentence is wrong.
-    const routes = [...fs.readFileSync(path.join(ROOT, "docs/architecture/route-map.md"), "utf8").matchAll(/^\| `(GET|POST|PUT|PATCH|DELETE) (\/[^`?]+)/gm)].map(m => ({ method: m[1], parts: m[2].split("/").filter(Boolean) }));
+    const routes = [...execFileSync(process.execPath, ["scripts/ci/route-map.js", "--print"], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20 }).matchAll(/^\| `(GET|POST|PUT|PATCH|DELETE) (\/[^`?]+)/gm)].map(m => ({ method: m[1], parts: m[2].split("/").filter(Boolean) }));
     const VERBS = [[/\b(?:edit(?:ed)?|renam(?:e|ed)|chang(?:e|ed))\b/i, r => /PUT|PATCH/.test(r.method)], [/\bdeleted?\b|\bremoved?\b/i, r => r.method === "DELETE"], [/\bundo(?:ne)?\b/i, r => r.parts.at(-1) === "undo"]];
     const named = r => r.parts[r.parts.length - 1 - (r.parts.at(-1) === "undo" ? 1 : 0)].startsWith(":") ? r.parts.filter(p => !p.startsWith(":") && p !== "undo").pop() : null;   // /saved-reports/:id → saved-reports
     const denied = text => String(text).split(/(?<=[.;])\s+/).filter(x => /\b(?:cannot|can't|can not|no way to|not yet|doesn't let you)\b/i.test(x)).flatMap(x =>

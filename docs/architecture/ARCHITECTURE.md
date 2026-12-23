@@ -41,7 +41,7 @@ for what two of its files share. What two domains share is in `server/shared/`, 
 ## Products
 
 The domains sit inside **six products on one shared core**: Core, Money, Outreach, Programs, Imports and Atlas (PRODUCTS-1).
-[`products.md`](products.md) says which product each module and table belongs to; it is generated from `products.json`.
+`docs/architecture/products.json` says which product each module and table belongs to; `node scripts/ci/products.js` draws it as a page to read, `.generated/products.md`.
 The boundaries are on code, never on data: there is one database and one picture of every person, and it is Core's.
 
 - A product never imports another product's module, and its SQL never names another product's table, Core's included. It
@@ -290,11 +290,10 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
   root `.js`, and the baseline of files still waiting to move may only shrink. A module moved from the
   root keeps its name in its domain's folder (`git mv`), its exports unchanged and no shim left behind;
   `scripts/lib/movedModules.json` lists each move, so `readSource()` reads its text as it was.
-- **The route map.** `docs/architecture/route-map.md` names, for every API route and every screen,
+- **The route map.** `node scripts/ci/route-map.js` writes `.generated/route-map.md`, which names, for every API route and every screen,
   the modules that compute its answer, and lists the screens that reach one figure through two
-  modules under **Two sources**. `node scripts/ci/route-map.js` writes it; CI's guards job fails when
-  the committed copy is stale, so a build that adds or moves a route regenerates it. **Two sources is a
-  ratchet** (TRUST-3, Jonathan 30 Nov): `docs/architecture/baseline/two-sources.json` lists the rows allowed
+  modules under **Two sources**. It is worked out from the tree when it is read and never committed
+  (PIPE-2). **Two sources is a ratchet** (TRUST-3, Jonathan 30 Nov): `docs/architecture/baseline/two-sources.json` lists the rows allowed
   (none since TRUST-3), a new row fails CI, and a row that goes away comes off the baseline. A figure's
   source descriptor (`{ key, params }`) is built once, in `shared/numbers/attach.js`.
 - **Scripts.** Nothing new goes in the `scripts/` root.
@@ -323,8 +322,9 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
   `token`, `webhook`, `public`, `pay`, `unsubscribe`, `callback` or `run`. A route that fails
   either test needs Jonathan's yes. Every route reviewed is a line in
   `docs/architecture/routes-reviewed.md`: who calls it, or what was searched.
-- **Generated files** (suite timings, the route inventory, anything a run writes) are never
-  committed. They are written to `.generated/` (git-ignored) and rebuilt on demand. The one
+- **Generated files** (suite timings, the route inventory, the route map, the product page, every
+  test's product, anything a run writes) are never committed: `products.md` changed in 34 of 52 merges, and
+  nearly every pair of open PRs conflicted in it (PIPE-2). They are written to `.generated/` (git-ignored) and rebuilt on demand. The one
   committed baseline is `audit/suite-counts.json`, the pass-count ratchet, because a ratchet needs
   a floor that a run cannot lower.
 - **Screenshots and captured output** are not committed. A walk keeps its notes in markdown and

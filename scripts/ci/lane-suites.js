@@ -3,7 +3,7 @@
 //
 // SUITE_LANE (CI sets it from change-lane.js) is empty or `full` for the battery, or `product:<name>`:
 //
-//   required   that product's own suites (docs/architecture/products.json "suites"), core-contract,
+//   required   that product's own suites (suite-products.js), core-contract,
 //              tenant-isolation, and smoke-walk on that product's screens (SMOKE_PRODUCT). The gate
 //              works this list out itself, from the tree, and never takes the plan's word for it.
 //   related    then, while the lane stays inside its time: the other suites the diff reaches (affected.js's

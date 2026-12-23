@@ -263,6 +263,8 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     // low priority beside them so it is on screen with the greeting (about 47 KB at a phone's width, 334 -> 381 on PR #886).
     firstKB: Math.round(done.filter(([, , at, homeDrew, url]) => !homeDrew && !(r.wallSrc && url === r.wallSrc) && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
     photoKB: Math.round(done.filter(([, , , , url]) => r.wallSrc && url === r.wallSrc).reduce((n, [, b]) => n + b, 0) / 1024),
+    // PIPE-2: what firstKB is made of, biggest first (PERF_LIST=1 prints it): where a build looks for bytes to trim
+    first: done.filter(([, , at, homeDrew, url]) => !homeDrew && !(r.wallSrc && url === r.wallSrc) && r.readyAt && at <= r.readyAt + 50).map(([type, b, , , url]) => ({ type, kb: Math.round(b / 102.4) / 10, url })).sort((a, b) => b.kb - a.kb),
     twice: sent.filter(x => x.method === "GET" && /\/home\/bundle\?/.test(x.url)).flatMap(x => new URL(x.url).searchParams.getAll("p")).filter((p, i, a) => a.indexOf(p) !== i),
   };
   out.usable = r.readyAt ? Math.max(out.readyAt, out.longEnd, out.lcp, Math.round(r.netQuiet || 0)) : 0;
@@ -438,13 +440,27 @@ function preloaderAllowed() {
   ok(`app.html's preloader is allowed by vercel.json's script CSP (${hash || "no preloader"})`, !!hash && csp.includes(`'${hash}'`), hash);
 }
 
+// PIPE-2 · THE FIRST LOOK ALONE. `npm run affected` runs this file as PERF_LEG=first-look when client/ changed: Home on
+// the phone, three times, held to the same two byte bars the whole file holds it to. No timings are judged, so it is
+// about a minute and a laptop's answer is CI's. (#900 and #901 each lost a 40-minute run to 1 KB.)
+const FIRST_LOOK = process.env.PERF_LEG === "first-look";
+// PIPE-2 item 3 · the last ROOM_KB under either bar is said out loud, for the PR (scripts/ci/room-left.js reads the line).
+const ROOM_KB = 3;
+const room = homeP => {
+  const left = [{ what: "in all", kb: homeP.firstKB, bar: FIRST_KB }, { what: "of JavaScript", kb: homeP.jsFirstKB, bar: JS_FIRST_KB }];
+  console.log(`  ROOM ${JSON.stringify({ within: ROOM_KB, left })}`);
+  for (const x of left) if (x.kb <= x.bar && x.bar - x.kb < ROOM_KB) console.log(`  WARN  Home's first look is ${x.kb} KB ${x.what} of ${x.bar}: ${x.bar - x.kb} KB left. Load something later before the next build fails here`);
+};
+
 (async () => {
+  if (!FIRST_LOOK) {
   await previewLeg();
   await require("./lib/mergeSpeedLeg").mergeSpeedLeg({ ok, q, base: BASE, login: require("./helpers").login, freshPerfOrg: PREVIEW.freshPerfOrg });   // SPEED-2
   await workbookImportLeg({ ok, timed, q, login: require("./helpers").login, base: BASE, importWorkSettled });   // the helper (a `login` below shadows it)
   // SCORES-1: an import's one full score pass runs on the queue a moment after
   // its last chunk; the 25k org's pass is done before Home is timed.
   await require("./helpers").drainQueue({ scores: true, timeout: 300000 });
+  }
   if (fs.existsSync(path.join(DIST, "app.html"))) preloaderAllowed();
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "index.html"))) return "client/dist not built (bash scripts/ops/build-local-dist.sh)";
@@ -469,6 +485,20 @@ function preloaderAllowed() {
   // Home's own blocks, whatever INSIGHTS-1 or a later build draws there.
   // HOME-4: Home is usable when the rail is drawn whole, not before.
   const HOME_READY = process.env.PERF_HOME_READY || '[data-testid="home-rail"][data-ready="1"]';
+  if (FIRST_LOOK) {
+    let m = await measureN(browser, PHONE, auth, "/dashboard", HOME_READY, 1, { hour: HOURS[0] });
+    if (m.firstKB > FIRST_KB || m.jsFirstKB > JS_FIRST_KB) m = await measureN(browser, PHONE, auth, "/dashboard", HOME_READY, 1, { hour: HOURS[0] });   // FLAKE-1: over it twice is over it
+    if (process.env.PERF_LIST) for (const x of m.first) console.log(`   ${String(x.kb).padStart(6)} KB  ${x.type.padEnd(10)} ${x.url.replace(APP, "").replace(BASE, "").slice(0, 150)}`);
+    await browser.close();
+    ok("Home on a phone draws with no error and no 5xx", m.ready && !m.errors.length && !m.fail5xx.length, { errors: m.errors.slice(0, 3), fail5xx: m.fail5xx.slice(0, 3) });
+    ok(`Home's first look downloads at most ${JS_FIRST_KB} KB of JavaScript on a phone (${m.jsFirstKB} KB)`, m.jsFirstKB > 0 && m.jsFirstKB <= JS_FIRST_KB, m.jsFirstKB);
+    ok(`Home's first look downloads at most ${FIRST_KB} KB in all on a phone (${m.firstKB} KB)`, m.firstKB > 0 && m.firstKB <= FIRST_KB, m.firstKB);
+    ok("Home asks for none of its bundled reads twice", !m.twice.length, m.twice.slice(0, 3));
+    room(m);
+    summary();
+    await closeDb();
+    return;
+  }
   const homeD = await measureN(browser, DESKTOP, auth, "/dashboard", HOME_READY);
   const homeDL = [];
   for (let i = 0; i < DESKTOP_LATE_RUNS; i++) homeDL.push(await measure(browser, DESKTOP, auth, "/dashboard", HOME_READY, 1, { lateDeck: true }));
@@ -555,6 +585,7 @@ function preloaderAllowed() {
   // PERF-3: the second visit, every byte of the first look, and nothing moving.
   timed(`Home, a second time, usable under ${WARM_MS / 1000} s on a phone (${homeW.usable} ms)`, { ms: homeW.usable, budget: WARM_MS });
   ok(`Home's first look downloads at most ${FIRST_KB} KB in all on a phone (${homeP.firstKB} KB)`, homeP.firstKB > 0 && homeP.firstKB <= FIRST_KB, homeP.firstKB);
+  room(homeP);
   // SHIFT-2: strict everywhere again, CI included (step 1 let it warn there
   // while the shift was found), and held to a fourth load: the header's reads late.
   ok(`nothing on Home moves as it loads on a phone, at ${HOURS.map(h => `${h}:00`).join(", ")} UTC, and when its header's reads land late (CLS ${homeP.cls} cold at ${homeP.clsHour}:00, ${homeW.cls} warm, ${homeL.cls} late; under ${CLS_MAX}; worst of ${RUNS} each)`,

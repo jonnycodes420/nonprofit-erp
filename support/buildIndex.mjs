@@ -16,6 +16,8 @@
 // (.railwayignore), so the server cannot read those sources at boot. The
 // index is built here, committed, and support1-answers fails when the
 // committed file differs from a fresh build, so it cannot go stale.
+// It holds the passages in their sources' order and no totals (PIPE-2): a count at the
+// top changed with every article, so two PRs that each wrote help conflicted in it.
 //
 //   node support/buildIndex.mjs          write support/index.json
 //   node support/buildIndex.mjs --check  exit 1 if it is out of date
@@ -211,9 +213,7 @@ export async function buildPassages() {
 
 export async function buildIndex() {
   const passages = await buildPassages();
-  const counts = {};
-  for (const p of passages) counts[p.source] = (counts[p.source] || 0) + 1;
-  return { about: "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.", counts, passages };
+  return { about: "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.", passages };
 }
 
 // The docs/help articles in the shape shared/help/articles.json uses, as JSON
@@ -243,6 +243,6 @@ if (isMain) {
   } else {
     for (const [f, next] of Object.entries(files)) fs.writeFileSync(rel(f), next);
     const idx = JSON.parse(files["support/index.json"]);
-    console.log(`support/index.json: ${idx.passages.length} passages`, idx.counts);
+    console.log(`support/index.json: ${idx.passages.length} passages`);
   }
 }

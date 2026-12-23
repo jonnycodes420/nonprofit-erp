@@ -147,6 +147,31 @@ function planFor(files, extra = []) {
   ok(A.isBrowser("connect2-sources"), "…and connect2-sources is known as a browser suite, so affected builds and serves the client for it");
   ok(needsDist("connect2-sources"), "…and the shard planner gives its shard a client");
 
+  // PIPE-2. Red on main's picker: #903's own files plan no clickability, #900's no page-budget, gate1 or perf-app.
+  console.log("\n§7 · PIPE-2: a suite that reads a changed file by its path always runs, first; Home is measured when client/ changed");
+  const slowOwn = path.join(TMP, "slow.json");
+  fs.writeFileSync(slowOwn, JSON.stringify({ suites: Object.fromEntries(SUITES.map(s => [s, s === "smoke-walk" ? 1249 : s === "perf-app" ? 778 : 5])) }));
+  const withPw = { ...process.env, BASE: "http://localhost:1", AFFECTED_SLOT_DIR: path.join(TMP, "unused") };   // BASE: a plan only, so no browser is looked for
+  const plan7 = (files, extra = []) => { const out = execFileSync("node", [SCRIPT, "--dry-run", "--json", "--no-fetch", "--timings", slowOwn, "--files", files, ...extra], { cwd: ROOT, encoding: "utf8", env: withPw });
+    return JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)); };
+  const p903 = plan7("client/src/components/Reports.jsx,tests/smoke-walk.test.js");
+  ok(p903.run.includes("clickability"), "#903: Reports.jsx runs clickability, which reads it, though smoke-walk (20 minutes) is this change's own too");
+  ok(p903.run.includes("smoke-walk") && p903.run.indexOf("smoke-walk") === p903.run.length - 1, "…and smoke-walk still runs, last");
+  const tight = plan7("client/src/components/Reports.jsx", ["--budget", "1"]);
+  ok(tight.run.includes("clickability"), "…and with one second of budget");
+  const p900 = plan7("client/src/components/ReportBuilder.jsx,tests/reports7-same-count.test.js");
+  ok(p900.run.includes("perf-app") && p900.run.includes("page-budget"), "#900, #901: a client change measures Home's size and counts every page's requests");
+  ok(p900.run.includes("gate1"), "#900: a changed test file runs gate1, which reads every test's header");
+  ok(plan7("scripts/ops/zz-new.js").run.includes("script-guards"), "#899: a new script runs script-guards, which wants it classified");
+  ok(plan7("client/src/pages/Donate.jsx").run.includes("flows18"), "#905: Donate.jsx runs flows18, which reads it");
+  ok(!plan7("routes/give.js").run.includes("perf-app"), "a change outside client/ does not measure Home");
+  const env7 = A.runEnv({ run: [{ suite: "clickability" }, { suite: "perf-app", leg: "first-look" }] }, ["perf-app"], null);
+  ok(env7.PERF_LEG === "first-look" && env7.SHARD_IN_ORDER === "1" && env7.SUITES === "clickability perf-app", "perf-app runs its first-look leg only, and the suites run in the plan's order");
+  ok(!A.runEnv({ run: [{ suite: "perf-app" }] }, ["perf-app"], null).PERF_LEG, "…and whole when its own file changed");
+  const SP = path.join(TMP, "sp.json");
+  execFileSync("node", ["scripts/ci/shard-plan.js", "--shards", "1", "--timings", slowOwn, "--out", SP, "clickability", "smoke-walk", "gate1"], { cwd: ROOT, env: { ...process.env, SHARD_IN_ORDER: "1" }, stdio: "ignore" });
+  ok(JSON.parse(fs.readFileSync(SP, "utf8")).shards[0].map(s => s.name).join(" ") === "clickability smoke-walk gate1", "the shard keeps that order, where the planner would put the longest first");
+
   fs.rmSync(TMP, { recursive: true, force: true });
   summary();
 })();

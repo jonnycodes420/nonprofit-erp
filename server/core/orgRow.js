@@ -1,5 +1,5 @@
 // server/core/orgRow.js · ATLAS-28. One organization's row and its today, and people's names by id, for a product that may
-// not query Core's tables itself (docs/architecture/products.md).
+// not query Core's tables itself (docs/architecture/products.json).
 "use strict";
 const OT = require("../../shared/numbers/orgTime");
 async function orgRow(query, orgId) { const [o] = await query("SELECT * FROM orgs WHERE id = ?", [orgId]); return { org: o || {}, today: OT.orgToday(o || {}) }; }   // ORG_TZ_SEAM_OK

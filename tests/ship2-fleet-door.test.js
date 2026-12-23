@@ -99,7 +99,8 @@ const cleanup = async () => {
   ok("a post must name the full commit", bad.status === 400 && /40-character/.test(bad.text), bad.status);
 
   console.log("\n§4 · the fleet key opens no other route");
-  const map = fs.readFileSync(path.join(__dirname, "..", "docs", "architecture", "route-map.md"), "utf8");
+  // PIPE-2: the route map is worked out here, from this tree (scripts/ci/route-map.js), never a committed copy
+  const map = require("child_process").execFileSync(process.execPath, [path.join(__dirname, "..", "scripts/ci/route-map.js"), "--print"], { encoding: "utf8", maxBuffer: 64 << 20 });
   const routes = [...new Set([...map.matchAll(/^\| `(GET|POST|PUT|PATCH|DELETE) (\/[^`]*)` \|/gm)].map(m => `${m[1]} ${m[2]}`))]
     .filter(r => r !== "POST /ops/walk-results");
   ok("the route map lists the routes (and this door)", routes.length > 1000 && /`POST \/ops\/walk-results`/.test(map), routes.length);

@@ -12,8 +12,15 @@
 import { lazy } from "react";
 
 let site = null, pending = null;
+// PIPE-2: app.html carries the site's stylesheet switched off (scripts/prerender.mjs), so Home does not download it. A person
+// who goes from the app to a public page gets it here, with the site's code, before the page draws.
+function siteStyles() {
+  const off = document.querySelector("link[data-site-css][disabled]");
+  if (!off) return null;
+  return new Promise(done => { off.onload = off.onerror = done; off.removeAttribute("disabled"); });
+}
 export function loadMarketing() {
-  if (!pending) pending = import("./siteBundle.js").then(m => (site = m));
+  if (!pending) pending = Promise.all([import("./siteBundle.js"), siteStyles()]).then(([m]) => (site = m));
   return pending;
 }
 const byPath = path => site.ROUTES.find(r => r.path === path);

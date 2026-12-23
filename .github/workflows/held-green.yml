@@ -1,0 +1,50 @@
+# PIPE-2 item 4 · GREEN MEANS MERGED. A PR labelled `no-automerge` whose checks have been green for 15 minutes, with no
+# "Hold: …" line in its description, gets one comment naming what it waits for (scripts/ci/held-green.js). It never
+# merges, labels or blocks anything.
+#
+# It runs when CI finishes on a PR, and when the label goes on, and waits out the fifteen minutes itself: a schedule on
+# GitHub can be an hour late. It checks out main, never the PR's code, so a PR cannot change what this token does.
+name: Held green
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request:
+    types: [labeled]
+    branches: [main]
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+  pull-requests: write   # the comment
+
+concurrency:
+  group: held-green-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tell:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+        && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.pull_requests[0])
+      || (github.event_name == 'pull_request' && github.event.label.name == 'no-automerge'
+        && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Say what it waits for
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number || github.event.pull_request.number }}
+        run: |
+          out=$(node scripts/ci/held-green.js --pr "$PR")
+          echo "$out"
+          case "$out" in
+            "wait "*) sleep $(( ${out#wait } + 5 )); node scripts/ci/held-green.js --pr "$PR" ;;
+          esac

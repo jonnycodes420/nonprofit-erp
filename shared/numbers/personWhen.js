@@ -10,7 +10,7 @@
 //   gaveToFund   fundLines.js FUND_HIT: a gift's fund lines, or the gift itself when it has none
 //   schedule     recurringPlans.js PLANS, running: the plans the Recurring headline counts
 // "Has an open pledge" and "came to an event" are not here: pledges and event_attendees belong to other
-// products (docs/architecture/products.md), and a person rule over them waits for a Core function or a signal.
+// products (docs/architecture/products.json), and a person rule over them waits for a Core function or a signal.
 // Every builder returns { sql, args } with `?` placeholders over person alias `a`, in order; the report
 // builder binds them as $n. A window is { from, to } civil days, or null for ever.
 "use strict";

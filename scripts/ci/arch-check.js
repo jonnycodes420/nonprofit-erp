@@ -462,7 +462,7 @@ const CHECKS = {
   },
   // PRODUCTS-1: a product never reads another product's tables or internals; it goes through Core. Keyed "<file> > <what>".
   "cross-product": {
-    what: "a module importing another product's module, or SQL in one product naming another product's table (docs/architecture/products.md)",
+    what: "a module importing another product's module, or SQL in one product naming another product's table (node scripts/ci/products.js)",
     measure: files => PRODUCT_MAP ? PRODUCTS.counts(files, read, PRODUCT_MAP) : {},
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} crossing(s) (baseline ${base || 0}); read it through a Core function, or have its product write a signal. node scripts/ci/products.js --list ${key.split(" > ")[0]} lists them` : null,
   },

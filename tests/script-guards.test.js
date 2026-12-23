@@ -633,11 +633,11 @@ const EXEMPT = {
   "history-index": "ARCH-1 — prints the index of docs/history/ from the files there. Reads only; no BASE, no DB, no network, no writes",
   "needs-jonathan": "ARCH-1 — prints what waits on Jonathan from docs/needs-jonathan/. Reads only; no BASE, no DB, no network, no writes",
   "root-ratchet": "HOUSE-1 — the root ratchet. Reads the tracked tree (git ls-files) and docs/architecture/baseline/root-js.json; --update rewrites only that baseline. No BASE, no DB, no network",
-  "route-map": "HOUSE-1 — the route map. Reads the tracked source and writes only docs/architecture/route-map.md (--check writes nothing). No BASE, no DB, no network",
-  "products": "PRODUCTS-1 — the product map. Reads the tracked source and docs/architecture/products.json and writes only docs/architecture/products.md (--check and --list write nothing). Its text names SQL only as the pattern it looks for. No BASE, no DB, no network",
+  "route-map": "HOUSE-1 — the route map. Reads the tracked source and writes only .generated/route-map.md (--check and --print write nothing). No BASE, no DB, no network",
+  "products": "PRODUCTS-1 — the product map. Reads the tracked source and docs/architecture/products.json and writes only .generated/products.md (--check and --list write nothing). Its text names SQL only as the pattern it looks for. No BASE, no DB, no network",
   "stagingWalkNeeds": "a module, not a command: exports walkNeeds, called only by staging-seed.js, which resolves its target with writerBase --staging. Opens no connection and has no main; it links only a Stripe TEST account",
   "staging-qbo": "QBO-2 — staging-seed.js's module for the walk org's QuickBooks. Opens no connection and has no main: it writes only through the query and the API the guarded seed hands it, and refuses any QuickBooks but Intuit's sandbox",
-  "products-page": "PRODUCTS-1 — products.js's module for the text of docs/architecture/products.md. Pure; reads the source, writes nothing. No BASE, no DB, no network",
+  "products-page": "PRODUCTS-1 — products.js's module for the text of .generated/products.md. Pure; reads the source, writes nothing. No BASE, no DB, no network",
   "arch-check": "ARCH-1 — the architecture ratchet. Reads the tracked tree (git ls-files) and its own baselines in docs/architecture/baseline/; --update rewrites only those baselines. No BASE, no DB, no network",
   "prod-ai-smoke": "HARDEN-1 — signs in to the prod demo and POSTs ONLY to /ask/preview and /agent/preview, both declared read-only in auditTrail.READ_ONLY_POSTS (nothing saved); checked below",
   "error-digest": "HARDEN-1 — reads Railway log lines (stdin or a file) and writes one markdown file under docs/errors/; no BASE, no DB, no app write",
@@ -679,10 +679,12 @@ const EXEMPT = {
   "affected": "CI-SPEED-1 — `npm run affected`: reads the git diff, the suite files and .generated/suite-timings.json (fetched with `gh run download` when missing), then runs the chosen suites through tests/run-all.sh with SHARD_SELF=1 (its own loopback scratch database and server, tests/shard.sh). No app call and no DB of its own; a BASE it is given is passed to run-all.sh unchanged",
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
+  "held-green": "PIPE-2 — CI-side: reads one PR and its checks through `gh` and comments once on a green PR held by no-automerge with no reason written. Never merges or labels. No BASE, no DB, no app data",
+  "room-left": "PIPE-2 — CI-side: reads the shards' perf-app log and writes the PR comment body to the path it is given when Home is within 3 KB of its limit. No BASE, no DB, no network, no app data",
   "queue-pr": "QUEUE-1 — reads the PR number out of a merge-queue branch name given as its argument and prints it. No network, no BASE, no DB, no writes",
   "change-lane": "FASTLANE-1 — classifies the changed paths (git diff) as docs, marketing, one product (LANES-1) or full, and with --since-health reads staging's public /health buildSha. Read-only, no BASE, no DB, no app call, no secret; writes only $GITHUB_OUTPUT and the step summary; every doubt says full",
   "lane-suites": "LANES-1 — names the suites a product lane runs, from products.json, the git diff and the timings file, and checks a plan holds them. Read-only, no BASE, no DB, no network, no secret, writes nothing",
-  "suite-products": "LANES-1 — a pure SOURCE read (tests/, routes) that works out which product each test belongs to, for products.js to write. No BASE, no DB, no network, writes nothing",
+  "suite-products": "LANES-1 — a pure SOURCE read (tests/, routes) that works out which product each test belongs to, for products.js to hand out. No BASE, no DB, no network, writes nothing",
   "marketing-pages": "FASTLANE-1 — opens the marketing pages of the local preview (loopback APP_URL only) in a headless browser and reads their text and console. Read-only, no DB, no secret, writes nothing",
   "tree-already-passed": "CHORE-2 — asks the GitHub Actions API whether this exact git TREE already passed, and writes two job outputs. Read-only against GitHub, no BASE, no DB, no app writes; every failure mode falls back to running the battery",
 };
@@ -1190,6 +1192,39 @@ function runReadableTitlesGuard() {
       "server.js resolves DB_READY (bootGate.READY) when the schema is ready");
     ok(/if \(!dbReady\) await DB_READY/.test(bodyOf("recordTick")), "every background job (recordTick) waits for the schema before it runs");
     ok(/if \(!dbReady\) await DB_READY/.test(bodyOf("recomputeScoresForOrg")), "the scores recompute waits for the schema before it runs");
+  }
+
+  // PIPE-2: two builds never conflict over a file a script writes. Two branches each add a module, a route and a test to a
+  // different product, run the generators the checks ask for, and merge. On main both rewrote docs/architecture/products.md,
+  // route-map.md and the lists in products.json, and the second one conflicted (every build, 48 merges running).
+  {
+    const os = require("os"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pipe2-merge-")), at = path.join(tmp, "r");
+    const run = (cmd, args) => { try { return { code: 0, out: execFileSync(cmd, args, { cwd: at, encoding: "utf8", stdio: "pipe" }) }; } catch (e) { return { code: e.status || 1, out: String(e.stdout || "") + String(e.stderr || "") }; } };
+    const git = (...a) => run("git", ["-c", "user.name=pipe2", "-c", "user.email=pipe2@example.test", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...a]);
+    try {
+      execFileSync("git", ["clone", "-q", "--shared", root, at], { stdio: "pipe" });
+      const base = git("rev-parse", "HEAD").out.trim();
+      const branch = (name, folder, word) => {
+        git("checkout", "-q", "-b", name, base);
+        fs.writeFileSync(path.join(at, folder, `${word}.js`), `const express = require("express");\nconst router = express.Router();\nrouter.get("/${word}-list", (req, res) => res.json([]));\nmodule.exports = router;\n`);
+        fs.writeFileSync(path.join(at, "tests", `${word}.test.js`), `// tests/${word}.test.js\nconst r = require("../${folder}/${word}");\nfetch("/${word}-list");\n`);
+        git("add", "-A");
+        for (const s of ["products", "route-map"]) run("node", [`scripts/ci/${s}.js`]);
+        git("add", "-A");
+        return git("commit", "-q", "-m", name).code;
+      };
+      ok(branch("one", "server/events", "zzpipeone") === 0 && branch("two", "server/reports", "zzpipetwo") === 0, "two branches each add a module, a route and a test to a different product");
+      git("checkout", "-q", "one");
+      const merged = git("merge", "-q", "--no-edit", "two");
+      const fought = git("diff", "--name-only", "--diff-filter=U").out.trim().split("\n").filter(Boolean);
+      ok(merged.code === 0 && !fought.length, `…and they merge with no conflict${fought.length ? ": " + fought.join(", ") : ""}`);
+      for (const s of ["products", "route-map"]) { const c = run("node", [`scripts/ci/${s}.js`, "--check"]); ok(c.code === 0, `…and ${s} --check passes on the merge, with nothing regenerated${c.code ? ":\n" + c.out.slice(-600) : ""}`); }
+      fs.mkdirSync(path.join(at, "server", "zznobody"));
+      fs.writeFileSync(path.join(at, "server", "zznobody", "a.js"), "module.exports = 1;\n");
+      git("add", "-A");
+      const c = run("node", ["scripts/ci/products.js", "--check"]);
+      ok(c.code !== 0 && /server\/zznobody\/a\.js/.test(c.out), "…and a module nobody gave to a product still fails, by name");
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }
 
   // FIX-70 item 5: the counts-rule ratchet goes red on a read that RANKS gifts as well as one that sums them. A

@@ -209,15 +209,15 @@ jobs:
       - name: Root ratchet
         run: node scripts/ci/root-ratchet.js
 
-      # HOUSE-1 · the route map (docs/architecture/route-map.md) is regenerated
-      # from the source and must match the committed copy.
-      - name: Route map is fresh
+      # HOUSE-1 · the route map reads this tree, and no new Two sources row. PIPE-2: the page is
+      # generated when it is read and never committed, so two PRs cannot conflict in it.
+      - name: Route map is whole
         run: node scripts/ci/route-map.js --check
 
       # PRODUCTS-1 · every module and table has one product (docs/architecture/products.json),
-      # and docs/architecture/products.md matches the source. The crossings themselves are
+      # and nothing a script works out is committed beside it (PIPE-2). The crossings themselves are
       # arch-check's cross-product, above.
-      - name: The product map is whole and fresh
+      - name: The product map is whole
         run: node scripts/ci/products.js --check
 
       # HARDEN-1 · the daily error digest's parser, against a fixture log. No
@@ -868,6 +868,20 @@ jobs:
           if ! grep -q '^\*\*test: GREEN' /tmp/merge-report/report.md || grep -q '^Quarantined' /tmp/merge-report/report.md; then
             gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file /tmp/merge-report/report.md || echo "::warning::could not comment the merge report on the PR"
           fi
+      # PIPE-2 · the last 3 KB of Home's first look are said on the PR, green or red, before the next build fails on them.
+      # Never a gate. Once per pair of numbers.
+      - name: Home's size, when it is nearly at its limit
+        if: always() && github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          node scripts/ci/room-left.js --logs /tmp/steward-shards/logs --comment /tmp/room-left/comment.md
+          [ -f /tmp/room-left/comment.md ] || exit 0
+          mark=$(head -1 /tmp/room-left/comment.md)
+          if gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json comments --jq '.comments[].body' | grep -qF "$mark"; then echo "already said"; exit 0; fi
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file /tmp/room-left/comment.md || echo "::warning::could not comment Home's size on the PR"
       # QUEUE-1 · A PR THE QUEUE EJECTS IS TOLD WHICH SUITE. A red `test` on a merge_group run
       # makes GitHub take that entry out of the queue; auto-merge is off again and the PR is back
       # with its author. The same merge report (SIGNAL-1's rules, quarantine included) goes on the
