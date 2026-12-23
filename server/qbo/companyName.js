@@ -22,4 +22,5 @@ async function remember(orgId) {
     return name;
   } catch (e) { console.error("[qbo] company name:", e.message); return null; }
 }
+require("../core/accountNames").register(remember);
 module.exports = { remember, save };

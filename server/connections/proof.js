@@ -109,7 +109,7 @@ function proofOf(card, { demo = false, act = null, tz } = {}) {
     : card.kind === "email_marketing" ? (card.credentialHeld === false ? null : card.lastSyncedAt)
     : act && act.at ? act.at : null;
   return { example: false, last: at ? { at, what: whatOf(card) } : null,
-    lastWords: at ? `${whatOf(card)} ${stampWords(at, tz)}` : act && act.removed ? "No gift on file came through it." : NEVER, moved30,
+    lastWords: at ? `${whatOf(card)} ${stampWords(at, tz)}` : act && act.removed ? "No gift on file came through it" : NEVER, moved30,
     removedWords: card.kind === "bookkeeping" || card.kind === "email_marketing" ? "" : removedWords(act) };
 }
 

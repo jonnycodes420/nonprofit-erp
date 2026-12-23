@@ -104,7 +104,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
           -- FIX-31: a next step's or a deadline's own task is drawn once, as that step or deadline.
           AND COALESCE(t.link_kind, '') NOT IN ('next_step', 'deadline')
           AND t.due IS NOT NULL AND LEFT(t.due::text, 10) >= ? AND LEFT(t.due::text, 10) <= ?
-          AND ${TD.LIVE_SQL} AND (?::text IS NULL OR ${whose})`,
+          AND (t.donor_id IS NULL OR d.erased_at IS NULL) AND ${TD.LIVE_SQL} AND (?::text IS NULL OR ${whose})`,
       [orgId, from, to, owner, owner]).then(rows => rows.forEach(r => {
         const day = String(r.due).slice(0, 10);
         out.push({ id: `task:${r.id}`, type: "step", title: r.title, start: day, end: day, allDay: true, ownerId: r.assigned_to, ownerName: r.assigned_to_name || "",
@@ -305,8 +305,8 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
            FROM recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
           WHERE rs.org_id = ? AND rs.status = 'past_due' AND COALESCE(rs.last_failed_at, rs.first_failed_at) IS NOT NULL
             AND (COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?)::date BETWEEN ?::date AND ?::date AND ${ownerOk}
-            -- FIX-86 item 6: a failed card is a task now, drawn once, as that task (server/give/failedRenewalTask.js)
-            AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = rs.org_id AND k.id = ${require("../give/failedRenewalTask").TASK_ID("rs")})`,
+            -- FIX-86 item 6: a failed card is a task now, drawn once, as that task (cardFailedTask.js)
+            AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = rs.org_id AND k.id = ${require("../../shared/numbers/recurringPlans").FAILURE_KEY("rs")})`,
         [tz, orgId, tz, from, to, owner, owner]),
       query(
         `SELECT rs.id, rs.amount, rs.card_brand, rs.card_last4, rs.card_exp_month, rs.card_exp_year, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name

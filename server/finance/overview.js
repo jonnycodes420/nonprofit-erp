@@ -21,7 +21,7 @@ const routers = {
 function mount(ctx) {
 const {
   actor, checkWriteAccess, grantBalanceFrom, grantMoneyRows, money, orgOwns, orgToday, orgTz, query,
-  requireAuth, restrictedMod, toDollars, uuid, wrap,
+  requireAuth, restrictedMod, toDollars, wrap,
 } = ctx;
 let app = routers.r0;
 // FIX-1 E — the payout reconciliation and the money-in sentences (pure, ESM).
@@ -376,18 +376,13 @@ require("./recordDeposit").mount({ app, wrap, requireAuth, checkWriteAccess, act
 app.post("/finance/imported-deposited", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, who = actor(req);
   const importId = req.body && req.body.importId ? String(req.body.importId) : null;
-  const batchId = newId("dmb");
+  const batchId = newId("dmb"), today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const marked = await require("../../db").withTransaction(async (client) => {
     const gifts = await client.query(
       `SELECT g.id, g.import_id, g.date, g.deposited_on, g.deposit_ref FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
         WHERE g.org_id=$1 AND d.deleted_at IS NULL AND g.import_id IS NOT NULL AND ($2::text IS NULL OR g.import_id = $2)
           AND ${BANKED_UNDEPOSITED} FOR UPDATE OF g`, [orgId, importId]);
-    for (const g of gifts.rows) {
-      await client.query(`INSERT INTO deposit_marks (id, org_id, batch_id, gift_id, import_id, before_deposited_on, before_deposit_ref, created_by, created_by_name)
-                          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        ["dmk_" + uuid().replace(/-/g, "").slice(0, 14), orgId, batchId, g.id, g.import_id, g.deposited_on, g.deposit_ref, who.id, who.name]);
-      await client.query(`UPDATE gifts SET deposited_on = COALESCE(NULLIF(substring(date from 1 for 10), ''), to_char(${TODAY("gifts.org_id")}, 'YYYY-MM-DD')) WHERE id=$1 AND org_id=$2`, [g.id, orgId]);
-    }
+    for (const g of gifts.rows) await require("../core/deposits").mark(client, orgId, g, { batchId, importId: g.import_id, day: String(g.date || "").slice(0, 10) || today, ref: g.deposit_ref, who });
     return gifts.rows.length;
   });
   if (!marked) return res.status(404).json({ error: "nothing_to_mark", message: "No imported gift is waiting for a deposit." });
@@ -397,8 +392,7 @@ app.post("/finance/imported-deposited", requireAuth, checkWriteAccess, wrap(asyn
 app.post("/finance/imported-deposited/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String((req.body && req.body.batchId) || "");
   // FIX-86: a slip's gifts come off with the slip (POST /imports/:id/reverse), never here, or its deposit would stand half empty
-  const [slip] = await query("SELECT 1 AS y FROM imports WHERE id = ? AND org_id = ? AND reversed_at IS NULL", [batchId, orgId]);
-  const n = slip ? 0 : await require("../../db").withTransaction(client => require("./depositMarks").takeOff(client, orgId, batchId));
+  const n = await require("../../db").withTransaction(client => require("../core/deposits").takeOff(client, orgId, batchId));
   if (!n) return res.status(404).json({ error: "nothing_to_undo", message: "Nothing to undo." });
   res.json({ undone: n, sentence: `Undone. ${n} ${n === 1 ? "gift is" : "gifts are"} back under Not yet on a deposit.` });
 }));

@@ -6,8 +6,7 @@ import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switc
 import RemoveMenu from "./RemoveMenu"; // FIX-41: a fund's Remove, on the funds list only
 import { RestrictedView } from "./RestrictedView";
 import { groupTxns, SplitGiftRow, FundFootRow } from "./finance/TxnSplit";   // FLOWS-11
-import { DepositSheetModal } from "./DepositSheet";
-import { DepositList } from "./finance/DepositParts";   // FIX-86 item 5
+import { DepositDeskCard } from "./finance/DepositDesk";   // FIX-86 item 5
 import { T, activeMark, fmt, fmtFull, fmtWhole, Card, EmptyState, SectionLabel, PageTitle, SectionTabs, interactive, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // TRASH-1: a transaction's Delete asks in removal.js's words; Undo brings it back
@@ -21,7 +20,7 @@ import { errorMessage } from "../lib/domainError";
 import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: "log it as a gift" asks like the gift form
 import { CASH_ON_HAND_SENTENCE, stripeBalanceSentence } from "../../../shared/payoutReconcile.js";
 import { displayDate, displayDateShort, civilYear, displayMonthDay } from "../../../shared/displayDate";
-import { DonorLink, RecordLink, useUrlWriter } from "./RecordLink";
+import { DonorLink, RecordLink } from "./RecordLink";
 import { tabHref, urlParam } from "../lib/appUrls";
 import { countLabel } from "../../../shared/countWords.js";
 import { fyLabelFromEnd } from "../../../shared/fiscalPeriod.js";
@@ -1188,7 +1187,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
       {subtab === "payouts" && <PayoutsView onNavigate={onNavigate} openId={openPayout} onOpen={setOpenPayout}/>}
 
       {/* ── FIN-1 · the deposit sheet, where a treasurer looks for it ── */}
-      {subtab === "deposits" && <DepositSheetCard isReadOnly={isReadOnly}/>}
+      {subtab === "deposits" && <DepositDeskCard isReadOnly={isReadOnly} testid="fin-open-deposit-sheet"/>}
 
       {/* ── GIFTS-2 · the monthly and yearly plans, where a treasurer looks for money arriving ── */}
       {subtab === "recurring" && <RecurringView onNavigate={onNavigate} isReadOnly={isReadOnly}/>}
@@ -1954,36 +1953,6 @@ function FinOverview({ onNavigate, ledgerEmpty }) {
 // FIN-1 — the deposit sheet, where a treasurer looks for it. The sheet
 // itself lives in Donors (it writes gifts, and a gift is written in one
 // place); this is the door, beside the payouts it reconciles against.
-function DepositSheetCard({ isReadOnly }) {
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [rev, setRev] = useState(0);
-  return (
-    <Card>
-      <SectionLabel>The deposit sheet</SectionLabel>
-      <div style={{ fontSize:13, color:T.ink2, lineHeight:1.6, maxWidth:640 }}>
-        Tick the checks and cash you already typed in, or key the bank slip, which has to foot before Steward will write a single gift.
-        Photograph the checks and Steward reads the amounts; the two amounts are cross-checked, and a
-        slip that does not add up is refused rather than half-entered.
-      </div>
-      <div style={{ fontSize:12.5, color:T.ink3, lineHeight:1.55, marginTop:8, maxWidth:640 }}>
-        A gift already on file goes on the deposit and is never written twice.
-        Anything not yet on a deposit shows up as <strong>Not yet on a deposit</strong> on Overview.
-      </div>
-      {/* FIX-12 (HELP-1 list): this opened the donor import. It opens the
-          deposit sheet itself now, the same one Fundraising opens. */}
-      {!isReadOnly && (
-        <button onClick={() => setSheetOpen(true)}
-          data-testid="fin-open-deposit-sheet"
-          style={{ ...btn(), marginTop:14 }}>
-          Record a deposit
-        </button>
-      )}
-      {sheetOpen && <DepositSheetModal onClose={() => { setSheetOpen(false); setRev(n => n + 1); }} onRecorded={() => setRev(n => n + 1)} />}
-      <div style={{ marginTop:18 }}><DepositList isReadOnly={isReadOnly} rev={rev} /></div>
-    </Card>
-  );
-}
-
 // FIN-1 — the year-end statement run, in Exports with the rest of what a
 // bookkeeper needs, rather than three screens away in Settings.
 function YearEndCard({ onNavigate }) {

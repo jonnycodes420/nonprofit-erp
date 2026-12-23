@@ -285,7 +285,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
         <div style={{ display: "flex", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
           <div style={{ flex: "0 1 170px" }}>
             <span style={lbl}>Deposit date</span>
-            <DateInput value={depositDate} max={today || undefined} onChange={e => setDepositDate(e.target.value)} style={{ ...inp, width: "100%" }} aria-label="Deposit date" />
+            <DateInput value={depositDate} max={today || orgTodayCivil()} onChange={e => setDepositDate(e.target.value)} style={{ ...inp, width: "100%" }} aria-label="Deposit date" />
           </div>
         </div>
         {!plan && <OpenGifts depositDate={depositDate} onRecorded={r => { setUndone(""); setDone(r); if (onRecorded) onRecorded(r); }} />}

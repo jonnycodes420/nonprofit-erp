@@ -1048,6 +1048,7 @@
       "deleted_records",
       "demo_requests",
       "deploy_history",
+      "deposit_marks",
       "donor_address_history",
       "donor_designations",
       "donor_drift",
@@ -1163,6 +1164,7 @@
       "status_incidents",
       "steward_once",
       "stored_sheets",
+      "stripe_unrecorded",
       "support_sessions",
       "terms_acceptances",
       "tick_log",
@@ -1185,7 +1187,6 @@
       "capture_fund_words",
       "capture_items",
       "close_links",
-      "deposit_marks",
       "dispute_reversals",
       "donor_account_aliases",
       "donor_account_audit",
@@ -1527,6 +1528,14 @@
         "gift_soft_credits",
         "gift_day_holds",
         "gift_duplicate_questions"
+      ]
+    },
+    {
+      "as": "function",
+      "name": "core.deposits",
+      "says": "which bank deposit a gift is on, putting it on one and taking it off (server/core/deposits.js)",
+      "tables": [
+        "deposit_marks"
       ]
     },
     {
@@ -2164,7 +2173,6 @@
       "polish1/part4-search.js",
       "polish1/part6-reports.js",
       "race2-stored-totals.test.js",
-      "reconciliation.test.js",
       "reports-speed2.test.js",
       "reports5-import.test.js",
       "reports7-same-count.test.js",
@@ -2237,6 +2245,7 @@
       "pricing2.test.js",
       "qbo2-every-kind.test.js",
       "qboin-read.test.js",
+      "reconciliation.test.js",
       "sales3-close.test.js",
       "sales3-keep.test.js",
       "stripe-disputes.test.js",
@@ -2540,6 +2549,7 @@
       "fix71.test.js",
       "fix73-one-thank-you.test.js",
       "fix80-today-first.test.js",
+      "fix86-deposit-on-file.test.js",
       "flake2-journey-9pm.test.js",
       "flake4-retry.test.js",
       "fleet.test.js",
@@ -2992,6 +3002,7 @@
     "fix71": "atlas imports money outreach programs",
     "fix73-one-thank-you": "atlas imports money outreach programs",
     "fix80-today-first": "imports outreach",
+    "fix86-deposit-on-file": "imports money",
     "flake2-journey-9pm": "outreach programs",
     "flake4-retry": "atlas money outreach programs",
     "flows10": "atlas outreach programs",

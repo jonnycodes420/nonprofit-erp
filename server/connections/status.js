@@ -204,7 +204,7 @@ function flowOfReal(card, facts = {}) {
   if (last)
     return out("working", `The last gift came through ${agoWords(last.days)}.${gapIsReal(last.days, card.rhythm) ? " " + usualWords(card.rhythm) : ""}`.trim(), { lastFlow: last });
   // FIX-86 item 3: gifts of people deleted since are not "nothing yet", and are not on file either
-  return out("waiting", card.removedWords ? `Connected. No gift on file came through it. ${card.removedWords}` : "Connected. Nothing has come through it yet.");
+  return out("waiting", card.removedWords ? "Connected. No gift on file came through it yet." : "Connected. Nothing has come through it yet.");
 }
 
 function lastGift(card, today) {

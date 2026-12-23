@@ -368,7 +368,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
                      token_expires_at=EXCLUDED.token_expires_at, last_error=NULL, updated_at=NOW(), signed_in_at=NOW()`,
       [newId("bkc"), req.user.orgId, vendorKey, account, sealed, expiresAt, JSON.stringify(before),
        who.id, who.name, who.id, who.name]);
-    if (vendorKey === "quickbooks") await require("../qbo/companyName").remember(req.user.orgId);   // FIX-86 item 3
+    if (vendorKey === "quickbooks") await require("../core/accountNames").learn(req.user.orgId);   // FIX-86 item 3
   } else {
     await run(
       `INSERT INTO giving_sources (id,org_id,provider,display_name,status,credentials_sealed,token_expires_at,

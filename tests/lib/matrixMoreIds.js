@@ -36,6 +36,8 @@ async function seed(q, o, tag) {
   const mark = tag === "b" ? "ZZMARKB" : "Plain";
   const today = civilDay();
   const d = `d_${o}`, admin = `u_${o}_admin`;
+  // FIX-86: a Stripe charge of this org's that is no gift yet, so recording or dismissing one aims at org B's real row.
+  await ins(q, "stripe_unrecorded", { id: `sun_${o}`, org_id: o, payment_intent: `pi_sun_${o}`, charge_id: `ch_sun_${o}`, cents: 2500, charged_on: today, payer_name: `${mark} Payer`, payer_email: `payer_${o}@test.local` });
   // ERASE-3 — one erasure record (no name in it, by design), so /privacy/erasures/:ref probes aim at org B's real record.
   await ins(q, "erasure_records", { id: `er_${o}`, org_id: o, person_id: `d_er_${o}`, number: `ER-2026-${tag === "b" ? "0902" : "0901"}`, year: 2026,
     seq: tag === "b" ? 902 : 901, erased_at: new Date(`${today}T12:00:00Z`), erased_on: today, erased_by: admin, erased_by_name: "test",
@@ -165,6 +167,7 @@ function resolve(p, n, B) {
     [/^\/ask\/pins\//, { id: `apin_${B}` }],
     [/^\/data-health\/notice\//, { id: `dhr_${B}` }],
     [/^\/data-health\/merges\//, { id: `dmg_${B}` }],
+    [/^\/finance\/unrecorded-charges\//, { id: `sun_${B}` }],   // FIX-86
     [/^\/finance\/ledger-post\//, { id: `lpb_${B}` }],   // LEDGER-3: undo a posting batch
     [/^\/campaign-tidy\/merge\//, { id: `cmg_${B}` }],   // LETTERS-1: undo a campaign merge
     [/^\/grant-funders\/contacts\//, { relId: `drc_${B}` }],

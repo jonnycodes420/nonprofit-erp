@@ -54,7 +54,7 @@ const LONG_DATE = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeri
 // so the first frame says both. What isn't known yet is said to be coming, and after half a minute who can confirm it.
 export function firstFacts(params) {
   const amt = String(params.get("amt") || ""), per = String(params.get("per") || "");
-  return /^[1-9]\d{0,8}$/.test(amt) ? { cents: Number(amt), per: per === "monthly" || per === "annual" ? per : "once" } : null;
+  return /^[1-9]\d{0,8}$/.test(amt) ? { cents: +amt, per: per === "monthly" || per === "annual" ? per : "once" } : null;
 }
 export function comingFacts({ first, orgName, late = false, receipts = false }) {
   const often = { monthly: "monthly ", annual: "yearly " }[first && first.per] || "", again = !!often;

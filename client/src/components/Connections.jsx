@@ -877,7 +877,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
           {c.heldSentence && <div style={{ fontSize: 12.5, color: T.brassText, marginTop: 6 }}>{c.heldSentence}</div>}
           {/* HONEST-4 item 1: the panel says the same proof as the card: the last real activity, and what moved. */}
           {c.proof && <div data-testid="connection-proof" data-example={c.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 8 }}>
-            {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}{c.proof.removedWords ? <span data-testid="proof-removed"> {c.proof.removedWords}</span> : null}</div>}
+            {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}{c.proof.removedWords ? <div data-testid="proof-removed">{c.proof.removedWords}</div> : null}</div>}
           {c.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {c.companyName}.</div>}
           <LastChecks card={c} />
 
@@ -1054,7 +1054,7 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
           ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (!open) onButton(); goTo(anchor); } : null} /></div>
           : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
         {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
-          {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <span data-testid="proof-removed"> {card.proof.removedWords}</span> : null}</div>}
+          {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <div data-testid="proof-removed">{card.proof.removedWords}</div> : null}</div>}
         {card.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {card.companyName}.</div>}
         <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
         {card.note}
@@ -1200,7 +1200,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
       name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: FLOW_WORD.attention, reason: "setup isn't finished" } : c.badge, shape: c.example ? null : c.shape,
       reason: reason || (c.kind === "statements" ? lastFileLine(c) : "") || (isFile && c.flow && c.connected ? c.flow.sentence : ""),
-      synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null,
+      synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null, companyName: c.companyName || null,
       // HONEST-5 item 3: the server's one word for the card decides its bucket in the header.
       // HONEST-6 item 4 (fleet: "Connections header '3 file tools' vs 5 file tool cards listed"): a card drawn as a
       // file row is counted as a file tool, whatever its sign-in word says (an unconnected one said "not connected").

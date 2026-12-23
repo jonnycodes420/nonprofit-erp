@@ -569,3 +569,8 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
   campaign's; any other shows its own. No goal, no bar.
 - **A started gift that was finished stays finished (`gift_starts.closed_at`),** even if the gift is voided later. The Thread
   shows one step with the dollars still unfinished, over the same 60 days as the list.
+- **A Stripe charge that is no gift is said in Finance, to its own organization (FIX-86).** The hourly check keeps it in
+  `stripe_unrecorded`; `server/finance/unrecordedCharges.js` records it through `recordGift` or remembers "Not a gift". Every
+  read and write names the signed-in person's org.
+- **A gift goes on one deposit, and Undo is on the deposit (FIX-86).** `server/core/deposits.js` is the one place that
+  puts a gift on or takes it off. A deposit's total is its gifts', to the cent, and a $0.00 deposit is refused.

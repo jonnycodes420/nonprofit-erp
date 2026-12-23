@@ -255,7 +255,7 @@ async function orgsDue(query, now) {
 async function checkOrg(deps, orgId, { now = new Date() } = {}) {
   await ready();
   const { connectionsFor } = require("./honest");
-  await require("../qbo/companyName").remember(orgId);   // FIX-86 item 3: a company connected before its name was kept
+  await require("../core/accountNames").learn(orgId);   // FIX-86 item 3: a company connected before its name was kept
   const body = await connectionsFor(deps, orgId, { now, skipChecks: true });
   const week = await weekCounts(deps.query, orgId);
   let n = 0;

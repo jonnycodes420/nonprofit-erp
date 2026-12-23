@@ -24,9 +24,11 @@ export function OpenGifts({ depositDate, onRecorded }) {
   const [on, setOn] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const load = () => apiFetch("/finance/deposits/open").then(r => { setGifts(r.gifts || []); setOn(new Set()); })
+  // A gift that went on another deposit leaves the list, and its tick with it; her other ticks stay.
+  const load = () => apiFetch("/finance/deposits/open").then(r => { const list = r.gifts || []; setGifts(list); setOn(s => new Set(list.filter(g => s.has(g.id)).map(g => g.id))); })
     .catch(e => { setGifts([]); setErr(errorMessage(e, "The gifts not yet on a deposit couldn't be read. Close this and open it again.")); });
   useEffect(() => { load(); }, []);
+  useLive("finance.deposits-open", ["gift", "import"], load);
   if (!gifts || (!gifts.length && !err)) return null;
   const chosen = gifts.filter(g => on.has(g.id)), total = DM.heldCents(chosen);
   const flip = id => setOn(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });

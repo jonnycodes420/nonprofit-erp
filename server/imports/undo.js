@@ -254,7 +254,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   }
   await step("removing the rest of the file");
   // FIX-86 item 5: the gifts on file a slip put on its deposit stay; each goes back to what it said before
-  if (imp.shape === "deposit") removed.offDeposit = (Number(removed.offDeposit) || 0) + await require("../../db").withTransaction(client => require("../finance/depositMarks").takeOff(client, orgId, id));
+  if (imp.shape === "deposit") removed.offDeposit = (Number(removed.offDeposit) || 0) + await require("../../db").withTransaction(client => require("../core/deposits").takeOff(client, orgId, id, { slip: true }));
   await require("../core/signals").dropImport(orgId, id);   // SIGNALS-1: what it told goes with what it wrote
   await require("../connections/sameGiftFile").undoQuestions(query, orgId, id);   // CONNECT-5: what it asked and nobody answered
   // The not-a-gift payments the deposit recorded, and the people it created —

@@ -843,7 +843,7 @@ async function retryFailedNotifications({ force = false } = {}) {
 // SPLIT-2 server.js piece 570
 async function reconcileStripeVsGifts() {
   if (!stripe) return reconciliation;
-  const UNREC = require("../finance/unrecordedCharges");
+  const UNREC = require("../core/unrecordedCharges");
   const nowSec = Math.floor(Date.now() / 1000);
   const sinceSec = nowSec - RECONCILE_WINDOW_HOURS * 3600;
   const sinceDate = new Date(sinceSec * 1000).toISOString().slice(0, 10);

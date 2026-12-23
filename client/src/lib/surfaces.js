@@ -42,6 +42,7 @@ export const SURFACES = [
   { name: "finance.fund-twins", file: "components/finance/MergeFunds.jsx", read: "Finance: funds that look alike", shows: ["funds"] },
   { name: "profile.funder", file: "components/FunderPanel.jsx", read: "A funder's grants, totals and documents", shows: ["grants", "donors"] },
   { name: "finance.unrecorded", file: "components/finance/UnrecordedCharges.jsx", read: "Stripe charges that are no gift yet", shows: ["stripe_unrecorded", "gifts"] },
+  { name: "finance.deposits-open", file: "components/finance/DepositParts.jsx", read: "Record a deposit: the gifts not yet on one", shows: ["gifts", "deposit_marks", "imports"] },
   { name: "finance.deposits", file: "components/finance/DepositParts.jsx", read: "Deposits, in Finance and Fundraising: each deposit and its gifts", shows: ["imports", "gifts", "deposit_marks"] },
   { name: "fundraising.acknowledgments", file: "components/fundraising/AcknowledgmentsView.jsx", read: "Acknowledgments: the gifts waiting for a thank-you", shows: ["gifts", "donors"] },
   { name: "fundraising.thank-clock", file: "components/fundraising/ThankClock.jsx", read: "Average time from gift to thank-you", shows: ["gifts", "thank_you_drafts"] },

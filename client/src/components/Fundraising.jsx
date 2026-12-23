@@ -7,8 +7,7 @@ import { useChanged } from "../lib/changes";   // STALE-1
 import { T, alpha, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
 import HubTitle from "./HubTitle";   // HUB-1
 import { SkeletonPage } from "./Skeleton";
-import { DepositSheetModal } from "./DepositSheet";
-import { DepositList } from "./finance/DepositParts";   // FIX-86 item 5
+import DepositDesk from "./finance/DepositDesk";   // FIX-86 item 5
 import { RecurringView } from "./RecurringGiving";
 import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pledges
 import { MembersView } from "./Memberships";
@@ -309,7 +308,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           initialScope={initialScope} stageTop={mgStageTop} onView={v => setPartOf(m => (m[MG_SECTION] === v ? m : { ...m, [MG_SECTION]: v }))} />
       )}
 
-      {/* BUILD-88b B.1 — DepositsView is deliberately NOT wired to Fundraising's
+      {/* BUILD-88b B.1 — DepositDesk is deliberately NOT wired to Fundraising's
           own `load`. Found by the walk: reloading this page's data flips
           `loading` true, which UNMOUNTS the view and takes the "it foots"
           confirmation with it the instant the deposit lands. The list reloads
@@ -324,7 +323,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
       )}
 
       {!loading && subtab === "deposits" && (
-        <DepositsView isReadOnly={isReadOnly} roTip={roTip} />
+        <DepositDesk isReadOnly={isReadOnly} roTip={roTip} testid="add-a-deposit" />
       )}
 
       {!loading && subtab === "events" && (
@@ -1398,32 +1397,6 @@ function FundsView({ data, onNavigate }) {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// ── BUILD-88b B.1 — DEPOSITS ───────────────────────────────────────────────
-// The weekly slip, and the record of the ones already recorded. A deposit is
-// ONE act — a slip that footed — so it is one row here, and one thing to undo.
-function DepositsView({ isReadOnly, roTip }) {
-  const [open, setOpen] = useState(false);
-  const [rev, setRev] = useState(0);
-  const [today, setToday] = useState("");
-  useEffect(() => { apiFetch("/dashboard/home?scope=mine").then(r => setToday(r?.today || "")).catch(() => {}); }, []);
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ maxWidth: 560, fontSize: 13, color: T.ink3, lineHeight: 1.6 }}>
-          Tick the gifts you already typed in, or paste a bank slip: Steward places what it can stand behind, asks about
-          the rest, and refuses to record the deposit until the cents add up. Nothing is sent.
-        </div>
-        <button onClick={() => !isReadOnly && setOpen(true)} disabled={isReadOnly} title={roTip} data-testid="add-a-deposit"
-          style={{ background: isReadOnly ? T.bg2 : T.greenDk, border: "none", borderRadius: 10, padding: "10px 18px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}>
-          Record a deposit
-        </button>
-      </div>
-      <DepositList isReadOnly={isReadOnly} rev={rev} />
-      {open && <DepositSheetModal today={today} onClose={() => { setOpen(false); setRev(n => n + 1); }} onRecorded={() => setRev(n => n + 1)} />}
     </div>
   );
 }

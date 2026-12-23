@@ -501,7 +501,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   // FIX-86 item 5: the gifts on file this slip names go on its deposit, first and all together. One that another deposit
   // took since she read the slip stops everything here, before a gift is written.
   const onIds = plan.lines.filter(l => l.state === "on_file" && l.goesOn).map(l => l.onFileGiftId);
-  const MARKS = require("../finance/depositMarks");
+  const MARKS = require("../core/deposits");
   if (onIds.length) {
     const put = await require("../../db").withTransaction(client => MARKS.putOn(client, orgId, onIds,
       { batchId: importId2, importId: importId2, day: depositDate, ref: MARKS.runRef(importId2), who: actorInfo }));

@@ -65,11 +65,13 @@ const OPEN_DRAFT = (t = "td", g = "g", d = "d") =>
 const READY = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date >= ?)`;
 const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date < ?)`;
 
+// SQL: every draft with its gift and its person.
+const DRAFTS_OF = () => `FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")}`;
 // FIX-86 item 1: `before` is the gifts named by the drafts kept under "From before you used Steward" (BEFORE), as { n, cents }.
 // They are never part of `n` (a ten-year-old gift never leads the queue), and no screen may say everyone is thanked while
 // they wait: beforeWords is the one sentence for them.
 const beforeGifts = (and = "") => `SELECT DISTINCT n.id, ROUND(${AMOUNT("n")} * 100)::bigint AS cents
-      FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")} ${NAMED("td", "n", "d")} WHERE td.org_id = ? AND ${BEFORE("td", "g", "d")} ${and}`;
+      ${DRAFTS_OF()} ${NAMED("td", "n", "d")} WHERE td.org_id = ? AND ${BEFORE("td", "g", "d")} ${and}`;
 // { n, cents, drafted, ready, since } for one org: THE QUEUE'S GIFTS AND DOLLARS. The thank-you list's headline and sentence,
 // Home's rail, the Dashboard tile and Atlas all read this (FIX-70 item 2); none of them adds up the drafts it shows. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
@@ -77,9 +79,9 @@ async function backlog(query, orgId, since) {
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
             COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}) AND d.do_not_contact IS NOT TRUE)::int AS drafted,
             COUNT(*) FILTER (WHERE d.do_not_contact IS TRUE)::int AS dnc,
-            (SELECT COUNT(*)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")}
+            (SELECT COUNT(*)::int ${DRAFTS_OF()}
               WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready,
-            (SELECT COUNT(DISTINCT n.id)::int FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")} ${NAMED("td", "n", "d")}
+            (SELECT COUNT(DISTINCT n.id)::int ${DRAFTS_OF()} ${NAMED("td", "n", "d")}
               WHERE td.org_id = ? AND td.sent_at IS NULL AND td.skipped_at IS NULL AND ${WAITING("n", "d")}
                 AND d.do_not_contact IS NOT TRUE AND ${HELD("td", "g", "d")}) AS held,
             (SELECT json_build_object('n', COUNT(*), 'cents', COALESCE(SUM(b.cents), 0)) FROM (${beforeGifts()}) b) AS before

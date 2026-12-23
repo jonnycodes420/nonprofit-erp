@@ -25,8 +25,7 @@ const ME = require("./matchEvidence");
 const PM = require("../shared/personMatch");
 const ON = require("../atlas/orgNames");
 
-const { BANKED, DEPOSITED, DEPOSIT_LABEL } = require("../../shared/numbers/deposited");
-const { CAN_GO_ON } = require("../finance/depositMarks");
+const { BANKED, CAN_GO_ON, DEPOSITED, DEPOSIT_LABEL } = require("../../shared/numbers/deposited");
 const { addDays } = require("../../shared/numbers/orgTime");
 // How far back a check on file still answers for a slip's line: two weeks. Longer, and a monthly giver's last check
 // would stand in for this month's.
@@ -64,7 +63,7 @@ async function depositKnown({ query }, orgId, { rows = [], donors = [], depositD
   const onFile = depositDate && /^\d{4}-\d{2}-\d{2}$/.test(String(depositDate))
     ? (await query(`SELECT g.id, g.donor_id, g.amount::text AS amount, g.date::text AS date, ${CAN_GO_ON("g")} AS open, g.stripe_payment_id IS NOT NULL AS stripe, ${DEPOSITED("g")} AS deposited, ${DEPOSIT_LABEL("g")} AS label
                       FROM gifts g
-                     WHERE g.org_id=? AND g.amount > 0 AND g.refund_of IS NULL
+                     WHERE g.org_id=? AND g.refund_of IS NULL
                        AND (LEFT(g.date::text, 10)=? OR (LEFT(g.date::text, 10) BETWEEN ? AND ? AND ${BANKED("g")} AND ${CAN_GO_ON("g")}))
                      ORDER BY ${CAN_GO_ON("g")} DESC, LEFT(g.date::text, 10) DESC, g.created_at ASC NULLS LAST, g.id`,
                    [orgId, depositDate, addDays(depositDate, -ON_FILE_DAYS), depositDate])).map(g => ({ giftId: g.id, donorId: g.donor_id, cents: toCents(g.amount), date: String(g.date).slice(0, 10),

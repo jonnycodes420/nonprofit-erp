@@ -84,7 +84,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
         </label>
       </div>
       {gifts.length === 0 ? (
-        <div style={{ fontSize: 13, color: T.ink }}>Every gift older than {data.days === 1 ? "a day" : `${data.days} days`} {data.beforeSentence ? "since you started with Steward " : ""}has been thanked.{data.beforeSentence ? ` ${data.beforeSentence} They are in the list above, under From before you used Steward.` : ""}</div>
+        <div style={{ fontSize: 13, color: T.ink }}>Every gift older than {data.days === 1 ? "a day" : `${data.days} days`} {data.beforeSentence ? "since you started with Steward " : ""}has been thanked.{data.beforeSentence ? ` ${data.beforeSentence} See the list above, under From before you used Steward.` : ""}</div>
       ) : (<>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <select value={tplId} onChange={e => setTplId(e.target.value)} data-testid="ack-template"

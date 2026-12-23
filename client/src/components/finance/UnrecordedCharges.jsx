@@ -51,9 +51,9 @@ function Charge({ c, isReadOnly, onSaid }) {
         <span style={{ flex: "1 1 200px", minWidth: 0, fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
           <strong>{usd(c.cents)}</strong>{` on ${displayDate(c.date)}${from ? `, from ${from}` : ""}`}{c.canCreate ? <span style={{ color: T.ink3 }}> (not on file yet; recording it adds them)</span> : null}
         </span>
-        {!isReadOnly && !ask && <>
+        {!isReadOnly && !ask && <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" data-testid="unrecorded-record" disabled={busy} title={busy ? "Working on it" : undefined} onClick={() => (known ? record(null) : setPick(true))} style={{ ...btn, background: T.greenDk, borderColor: T.greenLine, color: T.onFill }}>{busy ? "Recording…" : "Record it"}</button>
-          <button type="button" data-testid="unrecorded-not-gift" disabled={busy} title={busy ? "Working on it" : undefined} onClick={no} style={btn}>Not a gift</button></>}
+          <button type="button" data-testid="unrecorded-not-gift" disabled={busy} title={busy ? "Working on it" : undefined} onClick={no} style={btn}>Not a gift</button></span>}
       </div>
       {pick && <div style={{ marginTop: 8, maxWidth: 320, display: "flex", flexDirection: "column", gap: 4 }}>
         <input autoFocus data-testid="unrecorded-search" value={text} onChange={e => setText(e.target.value)} placeholder="Who gave it? Type a name" aria-label="Who gave it"

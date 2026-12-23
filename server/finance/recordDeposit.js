@@ -14,7 +14,7 @@
 const { newId } = require("../shared/newId");
 const ND = require("./notYetDeposited");
 const money = require("../money/cents");
-const MARKS = require("./depositMarks");
+const MARKS = require("../core/deposits");
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // The words a person reads in the Deposit column: the day and the amount.
@@ -25,26 +25,18 @@ const refOf = (day, cents) => `Deposit of ${money.formatCents(cents)} on ${dayWo
 function mount({ app, wrap, requireAuth, checkWriteAccess, actor, orgToday, orgTz, query }) {
   // FIX-86 item 5: the gifts to tick, Finance's "Not yet on a deposit" list itself, newest first. Reads only.
   app.get("/finance/deposits/open", requireAuth, wrap(async (req, res) => {
-    const rows = await query(
-      `SELECT g.id, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, LEFT(g.date, 10) AS date, ROUND(g.amount * 100)::bigint AS cents,
-              g.payment_method AS method, g.check_number, f.name AS fund
-         FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-        WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${ND.SQL("g")}
-        ORDER BY g.date DESC, g.created_at DESC NULLS LAST, g.id LIMIT 500`, [req.user.orgId]);
-    res.json({ gifts: rows.map(r => ({ id: r.id, donorId: r.donor_id, name: r.name, date: r.date, cents: Number(r.cents), method: r.method || null, checkNumber: r.check_number || null, fund: r.fund || null })),
+    res.json({ gifts: await require("../../shared/numbers/deposited").openGifts(query, req.user.orgId, ND.SQL("g")),
       sentence: "Gifts recorded as a check, cash or a bank transfer in the last 90 days that are on no deposit yet." });
   }));
   // Every deposit still standing, a slip's or one made from gifts on file, each with its own Undo.
   app.get("/finance/deposits", requireAuth, wrap(async (req, res) => {
-    const [me] = await query("SELECT role FROM users WHERE id = ? AND org_id = ?", [req.user.userId, req.user.orgId]);
-    const admin = !!me && me.role === "admin", tz = await orgTz(req.user.orgId);
+    const admin = (await require("../auth/access").liveRoleIn(req.user.userId, req.user.orgId)) === "admin", tz = await orgTz(req.user.orgId);
     res.json({ deposits: await MARKS.list(query, req.user.orgId, { may: by => admin || (!!by && by === req.user.userId), timeZone: (tz && tz.timezone) || "UTC" }) });
   }));
   app.post("/finance/deposits/record", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const orgId = req.user.orgId, who = actor(req), b = req.body || {};
     const ids = [...new Set((Array.isArray(b.giftIds) ? b.giftIds : []).map(String))].slice(0, 500);
-    const cents = Math.round(Number(b.cents));
+    const cents = Number.isInteger(b.cents) ? b.cents : 0;
     const day = String(b.depositedOn || "");
     if (!ids.length) return res.status(400).json({ error: "no_gifts", sentence: "Choose the gifts this deposit holds." });
     if (!(cents > 0)) return res.status(400).json({ error: "no_amount", sentence: "Say how much the deposit was." });
@@ -53,7 +45,7 @@ function mount({ app, wrap, requireAuth, checkWriteAccess, actor, orgToday, orgT
     const batchId = newId("dmb");
     const out = await require("../../db").withTransaction(async (client) => {
       const ref = refOf(day, cents);
-      // FIX-86: through the one door that puts gifts on a deposit (depositMarks.js), from Finance's own list only
+      // FIX-86: through the one door that puts gifts on a deposit (server/core/deposits.js), from Finance's own list only
       const r = await MARKS.putOn(client, orgId, ids, { batchId, day, ref, who, rule: ND.SQL("g"), check: rows => {
         const held = require("../../shared/numbers/depositMatch").heldCents(rows);
         return held === cents ? null : { refused: { status: 400, error: "does_not_foot",
