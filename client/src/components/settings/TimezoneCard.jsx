@@ -86,7 +86,7 @@ export function TimezoneCard({orgId,isAdmin,isReadOnly,focused}){
         {savedAt>0&&<span style={{fontSize:12,color:T.greenText||T.greenText}}>Saved</span>}
       </div>
       {pending&&<div data-testid="tz-pending" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"14px 16px",marginTop:12,fontSize:13,color:T.ink,lineHeight:1.6}}>
-        <div>Change to <strong>{nameOf(pending)}</strong>? From now on, dates are shown and each day starts and ends in this time zone, and emails Steward sends on a schedule (sequences, the morning email, reminders with a time) go out by its clock.</div>
+        <div>Change to <strong>{nameOf(pending)}</strong>? From now on, dates are shown and each day starts and ends in this time zone, and emails Steward sends on a schedule (sequences, the daily email to staff, reminders with a time) go out by its clock.</div>
         <div style={{color:T.ink3,marginTop:4}}>Nothing already saved moves: every gift keeps the date it has, and receipts already issued don&rsquo;t change.</div>
         <div style={{display:"flex",gap:10,marginTop:10}}>
           <button type="button" data-testid="tz-save" disabled={saving} onClick={()=>save(pending)}

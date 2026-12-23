@@ -14,67 +14,57 @@
 // The org's own photo is a path on the API (lib/assetUrl.js says where that is off the live site), said here in one
 // line because that file would be one more download on Home. Steward's own cuts (/photos/home/) are the app's own files.
 const HERE = import.meta.env.VITE_ASSET_ORIGIN || (import.meta.env.PROD ? "" : import.meta.env.VITE_API_URL || "http://localhost:5601");
-const KEY = "steward:hero";
-const PHONE = 768;   // HomeHero.jsx WALL_CSS's phone width
+const KEY = "steward:hero", W = [800, 1600, 2400, 2880, 3840];
 const addr = p => (p[0] === "/" && !p.startsWith("/photos/home/") ? HERE : "") + p;
-const phone = () => window.innerWidth <= PHONE;
+const phone = () => innerWidth <= 768;   // HomeHero.jsx WALL_CSS's phone width
 export const heroPriority = () => (phone() ? "low" : "auto");
 
 // The old way, for a photo with no cuts yet (an org's photo chosen before PHOTO-1): the server cuts it on request.
-export const photoWidth = () => { const px = window.innerWidth * Math.min(window.devicePixelRatio || 1, 2); return px <= 800 ? 800 : px <= 1600 ? 1600 : px <= 2400 ? 2400 : px <= 2880 ? 2880 : 3840; };
+export const photoWidth = () => { const px = innerWidth * Math.min(devicePixelRatio || 1, 2); return W.find(w => px <= w) || 3840; };
 export const sizedPhoto = (url, w = photoWidth()) => `${addr(url)}?w=${w}`;
 
-// The pixels the photo covers: the screen's width, or on a laptop the width a cover crop draws it at (the wall is
-// max(720px, 100vh) tall, a landscape's picture 126% of that), times the screen's sharpness.
-export function heroPixels(photo) {
-  const dpr = window.devicePixelRatio || 1, vw = window.innerWidth;
-  if (phone() || !photo || !photo.width || !photo.height) return Math.ceil(vw * dpr);
-  const tall = Math.max(720, window.innerHeight) * (photo.landscape ? 1.26 : 1);
-  return Math.ceil(Math.max(vw, tall * (photo.width / photo.height)) * dpr);
-}
-// The address Home draws: the first cut that covers the screen's real pixels, else the biggest there is.
-export function heroSrc(photo) {
-  if (!photo) return "";
-  const ws = Object.keys(photo.cuts || {}).map(Number).sort((a, b) => a - b);
-  if (!ws.length) return sizedPhoto(photo.url);
-  const need = heroPixels(photo);
-  return addr(photo.cuts[ws.find(w => w >= need) || ws[ws.length - 1]]);
+// The address Home draws: the first cut that covers the pixels the photo covers (the screen's width, or on a laptop the
+// width a cover crop draws it at: the wall is max(720px, 100vh) tall, a landscape's picture 126% of that, times the
+// screen's sharpness), else the biggest there is.
+export function heroSrc(ph) {
+  if (!ph) return "";
+  const c = ph.cuts || {}, ws = Object.keys(c).map(Number).sort((a, b) => a - b);
+  if (!ws.length) return sizedPhoto(ph.url);
+  const need = Math.ceil((phone() || !ph.width || !ph.height ? innerWidth : Math.max(innerWidth, Math.max(720, innerHeight) * (ph.landscape ? 1.26 : 1) * ph.width / ph.height)) * (devicePixelRatio || 1));
+  return addr(c[ws.find(w => w >= need) || ws[ws.length - 1]]);
 }
 
-const orgId = () => { try { return (JSON.parse(localStorage.getItem("npe_org") || "null") || {}).id || ""; } catch { return ""; } };
-function remember(photo) {
-  try { const org = orgId(); if (org && photo) localStorage.setItem(KEY, JSON.stringify({ org, src: heroSrc(photo), blur: photo.blur || null })); } catch { /* private mode */ }
-}
-// The photo this browser last drew for this org, or null (another org's is never used).
-export function rememberedHero() {
-  try { const r = JSON.parse(localStorage.getItem(KEY) || "null"); return r && r.src && r.org && r.org === orgId() ? r : null; } catch { return null; }
-}
-
+const orgId = () => { try { return (JSON.parse(localStorage.getItem("npe_org")) || {}).id || ""; } catch { return ""; } };
 let early = null;
-const warming = [];
+const warming = new Set();
 function warm(src) {
-  if (!src || typeof Image === "undefined" || warming.some(i => i.src.endsWith(src))) return;
+  if (!src || warming.has(src) || typeof Image === "undefined") return;
   const img = new Image();
   img.fetchPriority = heroPriority();
   img.decoding = "async";
   img.src = src;
-  warming.push(img);
+  warming.add(src);
 }
-// As the page opens on Home: the photo this browser drew last time starts downloading before any data answers.
-export function warmRemembered(home) { if (home) { const r = rememberedHero(); if (r) warm(r.src); } }
+// As the page opens on Home: the photo this browser drew last time for this org (never another org's) starts
+// downloading before any data answers.
+export function warmRemembered(home) {
+  if (home) try { const r = JSON.parse(localStorage.getItem(KEY)); if (r && r.src && r.org && r.org === orgId()) warm(r.src); } catch { /* private mode */ }
+}
 
 // The photo the first bundle answered, or null when it hasn't (or couldn't).
 export const earlyHero = () => early;
 
+// Home drew this photo (or Change photo chose it): the next visit starts with it.
+export function heroDrawn(ph) {
+  try { const org = orgId(); if (org && ph) localStorage.setItem(KEY, JSON.stringify({ org, src: heroSrc(ph), blur: ph.blur || null })); } catch { /* private mode */ }
+}
+
 // The first bundle has answered (lib/bootReads.js startBootReads). `home`: the app opened on Home, so the photo
 // starts downloading now, at the same address Home's <img> asks for, and is in the browser's cache when Home draws.
 export function heroLanded(bundle, home) {
-  const r = bundle && bundle["/org/hero"];
-  const photo = r && r.status === 200 && r.body && r.body.photo;
-  if (!photo || !photo.url) return;
-  early = photo;
-  heroDrawn(photo);
-  if (home) warm(heroSrc(photo));
+  const r = bundle && bundle["/org/hero"], ph = r && r.status === 200 && r.body && r.body.photo;
+  if (!ph || !ph.url) return;
+  early = ph;
+  heroDrawn(ph);
+  if (home) warm(heroSrc(ph));
 }
-// Home drew this photo (or Change photo chose it): the next visit starts with it.
-export const heroDrawn = photo => remember(photo);

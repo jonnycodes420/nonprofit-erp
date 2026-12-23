@@ -283,7 +283,7 @@ async function reset() {
   if (!open11.length) await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by,created_by_name)
            VALUES ('th_a5_held',$1,'d_a5_held','call','Ask for a renewal gift',$2,$2,$3,'Dana Reyes',${sys})`, [ORG, today, USER]);
   const p11 = ((((((await atlasSaved(tok, { text: "What should I do today?" })).body.request || {}).lines || [])[0] || {}).answer || {}).people || []).find(p => p.donorId === "d_a5_held");
-  ok("§11 FIX-84: someone owed a thank-you is told to be thanked first, never asked", !!p11 && /Thank them first/.test(p11.reason) && !/Ask for a renewal/.test(p11.reason), p11);
+  ok("§11 FIX-84: someone owed a thank-you is told to be thanked first, never asked", !!p11 && /Thank (them )?first/.test(p11.reason) && !/Ask for a renewal|\bask\b(?! until)/i.test(p11.reason.replace(/No ask until/i, "")), p11);
   await q(`DELETE FROM threads WHERE org_id=$1 AND donor_id='d_a5_held'`, [ORG]);
 
   // ── §12 FIX-81 ITEM 4: "OUR LARGEST DONOR" IS A PERSON TO DRAFT TO ─────────
