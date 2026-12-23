@@ -17,7 +17,7 @@ import { API } from "./lib/apiBase";   // SPLIT-6: not api.js, so the giving pag
 import { installOrgBinding } from "./lib/orgBinding";
 import { installCommitGuard } from "./lib/commitGuard";
 import { installPageReady } from "./lib/pageReady";
-import { installStagingStrip } from "./lib/stagingStrip";   // STAGE-2
+import { installStagingStrip, beaconsWanted } from "./lib/stagingStrip";   // STAGE-2; FIX-84: no beacons on staging
 import Donate from "./pages/Donate";
 import VolunteerPage from "./pages/VolunteerPage";   // FIX-74 item 4: the volunteer and membership pages are public pages too
 import { Analytics } from "@vercel/analytics/react";
@@ -82,8 +82,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path="*" element={<Elsewhere />} />
         </Routes>
       </Boundary>
-      <Analytics />
-      <SpeedInsights />
+      {/* FIX-84 item 11: staging serves no /_vercel/insights script, so loading it there logged a console error on every giving page */}
+      {beaconsWanted() && <><Analytics /><SpeedInsights /></>}
     </BrowserRouter>
   </React.StrictMode>
 );
