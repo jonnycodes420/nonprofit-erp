@@ -50,7 +50,12 @@ run(async () => {
   ok("another organization can't undo it", (await api("POST", (row.undo && row.undo.path) || "/finance/imported-deposited/undo", tok2, (row.undo && row.undo.body) || { batchId: dep.body.batchId })).status === 404);
 
   // 4 · Undo, from the deposit itself
-  for (const d of await list()) if (d.undo) await api("POST", d.undo.path, tok, d.undo.body || {});
+  const told = [];
+  for (const d of await list()) if (d.undo) {
+    const r = await fetch((process.env.BASE || "http://localhost:5601") + d.undo.path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(d.undo.body || {}) });
+    told.push(String(r.headers.get("x-steward-changed") || "").split(","));
+  }
+  ok("each Undo tells the screens a gift changed, so no count waits for a reload", told.length > 0 && told.every(t => t.includes("gift")), told);
   ok("Undo on each deposit puts every gift back exactly as it was", JSON.stringify(await Promise.all(["a", "b", "c", "card"].map(k => gift(ids[k])))) === before && (await open()).length === 3 && first.length === 3, await open());
 
   // 5 · a slip that matches a gift on file puts that gift on the deposit, though the check was typed days before
