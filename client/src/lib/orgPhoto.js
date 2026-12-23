@@ -6,16 +6,16 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { useChanged } from "./changes";
-import { earlyHero } from "./heroPhotoEarly";
+import { earlyHero, heroDrawn } from "./heroPhotoEarly";
 
 // Read once a visit; a new photo or brand ("org") reads it again, and Change photo hands its answer in (setOrgPhoto).
 let kept = null, asked = null;
 const subs = new Set();
-const read = () => (asked = asked || apiFetch("/org/hero").then(r => (kept = (r && r.photo) || null)).catch(() => null).finally(() => { asked = null; }));
-export function setOrgPhoto(photo) { kept = photo || null; subs.forEach(f => f(kept)); }
+const read = () => (asked = asked || apiFetch("/org/hero").then(r => { kept = (r && r.photo) || null; if (kept) heroDrawn(kept); return kept; }).catch(() => null).finally(() => { asked = null; }));
+export function setOrgPhoto(photo) { kept = photo || null; if (kept) heroDrawn(kept); subs.forEach(f => f(kept)); }
 
 // FIX-78: the sizing rule lives in lib/heroPhotoEarly.js (the app's first download asks for the photo with it).
-export { photoWidth, sizedPhoto } from "./heroPhotoEarly";
+export { photoWidth, sizedPhoto, heroSrc, heroPriority } from "./heroPhotoEarly";
 
 export function useHeroPhoto() {
   // FIX-78: the shell's bundle has usually answered by the time Home draws, so the photo is in its first frame.

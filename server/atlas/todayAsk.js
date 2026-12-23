@@ -19,7 +19,7 @@ function read(text) {
 
 const clip = s => String(s || "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
 
-async function run(st, { get }) {
+async function run(st, { get, query = null, orgId = null }) {
   const [five, threads] = await Promise.all([get("/home/five"), get("/threads?scope=mine")]);
   const items = [], seen = new Set();
   const fiveOpen = five.status < 300 && five.body && Array.isArray(five.body.open) ? five.body.open : [];
@@ -36,6 +36,18 @@ async function run(st, { get }) {
     seen.add(t.donorId); fromThread++;
     items.push({ from: "thread", donorId: t.donorId, name: t.donorName, reason: clip((t.rank && t.rank.why) || (t.overdue ? "Overdue" : "Due today")),
       step: clip(t.nextStep && t.nextStep.label ? t.nextStep.label : "Take the next step") });
+  }
+  // FIX-84 item 2 (fleet: Atlas suggested an ask once, beside a gift not yet thanked). The Thread's open step is said as the
+  // step only when it may lead (shared/numbers/nextMove.js stepLeads, the profile's and Home's rule): for someone whose gift
+  // waits for a thank-you, or whose gift's amount nobody confirmed, that comes first.
+  if (query && orgId && items.length) {
+    const NM = require("../../shared/numbers/nextMove");
+    const held = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, items.map(i => i.donorId)).catch(e => { console.error("[atlas] today holds:", e.message); return new Map(); });
+    for (const i of items) {
+      const h = held.get(i.donorId) || null;
+      if (h && !NM.stepLeads(h, i.step)) i.step = clip(h === "check" ? NM.CHECK_LINE : NM.THANK_LINE);
+      else if (h === "wait" && /\bask\b/i.test(i.step)) i.step = clip(NM.WAIT_LINE);
+    }
   }
   if (!items.length) {
     return { line: "Nothing is waiting on you today: This week's five is done and the Thread has nothing due or overdue. Home shows what's coming up.", link: { tab: "fundraising" } };

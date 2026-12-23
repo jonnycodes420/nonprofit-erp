@@ -299,7 +299,7 @@ async function dismissDrafts({ admin }) {
   ok("§6 a dismiss or restore is announced as the draft kind",
     ch.kindsOfWrite("/drafts/dismiss", "POST").kinds.has("draft") && ch.kindsOfWrite("/drafts/restore", "POST").kinds.has("draft"));
   ok("§6 Home's waiting line, the bell and the banner re-read on it",
-    /useChanged\(\["draft"\],\(\)=>\{loadAgentDaily\(\)/.test(src("Dashboard.jsx")) && /useChanged\(\["draft"\], c => \{ if \(c\.source !== "worker"\) load\(\); \}\)/.test(src("AtlasNote.jsx"))
+    /useChanged\(\["draft"\],\(\)=>\{loadAgentDaily\(\)/.test(src("Dashboard.jsx")) && /useChanged\(\["draft"\], c => \{ if \(c\.source !== "worker"\) load\(\); \}\)/.test(src("AtlasBell.jsx"))
     && /useChanged\(\["draft"\], \(\) => load\(\)\)/.test(src("AtlasNote.jsx")));
 }
 

@@ -1129,7 +1129,8 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // only when it has something in it, so a single row has nothing under it.
   const TY_WORDS=["no","one","two","three","four","five","six","seven","eight","nine"];
   const tyFooter=!!thankYous&&(thankYous.drafts.length>6||thankYous.allOpened||!!tyErr);
-  const thankYouSection=HL.thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll });
+  const tyArgs={ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll };
+  const thankYouSection=HL.thankYouSection(tyArgs), thankYouBeside=HL.thankYouSection({ ...tyArgs, beside:true });   // FIX-84: Home's tab says the no-draft count once
 
   // BUILD-83 Part 3.1 — Drift is its own section, third, after the monthly donors.
 
@@ -1421,7 +1422,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       // so the stack renders straight into it.
       // HOME-7: Home's work is the five (in the header), the panel and the cards; the old stack stays the board's.
       if(holdUnderDeck) return null;
-      return surface==="home"&&!editMode&&!scopedHome?HW.homeWork({ thankYouReady:thankYous&&Array.isArray(thankYous.drafts)?thankYous.drafts.length:null, threadSection, setPlanFor, auth, today:railReads.cards&&railReads.cards.today||null, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }):cardsBlock;
+      return surface==="home"&&!editMode&&!scopedHome?HW.homeWork({ thankYouReady:thankYous&&Array.isArray(thankYous.drafts)?thankYous.drafts.length:null, threadSection, setPlanFor, auth, today:railReads.cards&&railReads.cards.today||null, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection:thankYouBeside, onNavigate, openProfile, isReadOnly }):cardsBlock;
       })()}
       </div>{/* /home-shell-main */}
       {surface==="home"&&todayRail}

@@ -367,9 +367,11 @@ async function collectLiveAssetRefs(orgId) {
   // EMAIL-1: the media library. Kept while the row exists, removed or not,
   // because a removed item can be put back and its photo may already be in
   // an email somebody opens next month.
-  for (const r of await query(`SELECT asset_id, thumb_asset_id FROM media_items${w}`, p)) {
+  // PHOTO-1: and every size of it Home draws (media_items.home_cuts), kept as long as the photo is.
+  for (const r of await query(`SELECT asset_id, thumb_asset_id, home_cuts FROM media_items${w}`, p)) {
     if (ASSET_ID_RE.test(String(r.asset_id || ""))) refs.add(r.asset_id);
     if (ASSET_ID_RE.test(String(r.thumb_asset_id || ""))) refs.add(r.thumb_asset_id);
+    for (const id of Object.values((r.home_cuts && r.home_cuts.cuts) || {})) if (ASSET_ID_RE.test(String(id || ""))) refs.add(id);
   }
   return refs;
 }

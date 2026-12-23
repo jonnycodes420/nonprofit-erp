@@ -37,7 +37,7 @@ function askShape(line, people, extra = {}) {
 async function todayAnswer(req, typed) {
   const T = require("./todayAsk");
   if (!T.read(typed)) return null;
-  const out = await T.run({ kind: "today_plan" }, { get: selfGet(req) });
+  const out = await T.run({ kind: "today_plan" }, { get: selfGet(req), query: require("../../db").query, orgId: req.user.orgId });
   const people = (out.answer && out.answer.people) || [];
   return askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
     reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason })), step: null,

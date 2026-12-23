@@ -30,7 +30,13 @@ const CUES = {
     // ATLAS-12 item 1 (Jarvis, 26 Nov: "LYBUNT 251 calendar vs 309 in Reports"): every way of saying it reads the one list.
     /\b(?:gave|given|donated|giving) (?:in )?last (?:calendar |fiscal )?year\b.*?\b(?:not|nothing|haven't|hasn't|didn't|did not|have not|has not)\b.*?\bthis (?:calendar |fiscal )?year\b/,
     /\b(?:haven't|hasn't|have not|has not|didn't|did not) (?:given|give|donated) (?:anything |again )?since last (?:calendar |fiscal )?year\b/,
-    /\blast (?:calendar |fiscal )?year's (?:donors|givers|supporters)\b.*?\b(?:not|haven't|hasn't|didn't)\b.*?\bthis (?:calendar |fiscal )?year\b/],
+    /\blast (?:calendar |fiscal )?year's (?:donors|givers|supporters)\b.*?\b(?:not|haven't|hasn't|didn't)\b.*?\bthis (?:calendar |fiscal )?year\b/,
+    // FIX-84 item 3 (fleet, once: a wording that missed this list was answered as everyone who gave last year, 952 people
+    // and $2.2M, against LYBUNT's 786 and $243,825): the other order, "last FY", "this one" and "from last year".
+    /\b(?:not|nothing|haven't|hasn't|didn't|did not|have not|has not|missing)\b(?: (?:yet|given|give|donated|anything))* (?:so far )?this (?:calendar |fiscal )?(?:year|fy)\b.*?\b(?:but|and|though|yet)\b.*?\b(?:gave|given|donated|giving)\b.*?\blast (?:calendar |fiscal )?(?:year|fy)\b/,
+    /\b(?:gave|given|donated|giving) (?:in )?(?:the )?last (?:calendar |fiscal )?(?:year|fy)\b.*?\b(?:not|nothing|haven't|hasn't|didn't|did not|have not|has not)\b.*?\bthis (?:(?:calendar |fiscal )?(?:year|fy)|one)\b/,
+    /\blast (?:calendar |fiscal )?year's (?:donors|givers|supporters)\b.*?\b(?:missing|absent|gone)\b.*?\bthis (?:calendar |fiscal )?year\b/,
+    /\b(?:donors|givers|supporters|people) (?:from|of) last (?:calendar |fiscal )?(?:year|fy)\b.*?\b(?:not|haven't|hasn't|didn't|did not|have not|has not)\b.*?\bthis (?:calendar |fiscal )?(?:year|fy)\b/],
   sybunt: [/\bsybunts?\b/, /\bsome year but (?:unfortunately )?not this year\b/, /\b(?:gave|given|donated) (?:in )?(?:some|a|an earlier|a previous|a past) (?:fiscal )?year (?:but|and) not this (?:fiscal )?year\b/,
     /\b(?:gave|given|donated) (?:before|previously|in the past|ever|in (?:some|a|an|any) (?:earlier |previous |past |prior |other )?(?:calendar |fiscal )?years?|in (?:earlier|previous|past|prior|other) (?:calendar |fiscal )?years)\b.*?\b(?:not|nothing|haven't|hasn't|didn't|did not|have not|has not)\b.*?\bthis (?:calendar |fiscal )?year\b/,
     /\b(?:past|former|previous|earlier|old) (?:donors|givers|supporters)\b.*?\b(?:not|haven't|hasn't|didn't)\b.*?\bthis (?:calendar |fiscal )?year\b/],

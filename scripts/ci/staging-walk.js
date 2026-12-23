@@ -437,8 +437,9 @@ async function orderLegNewOrg(token, page) {
   } finally {
     const c = await call("POST", `/staging/walk-order/${encodeURIComponent(o.id)}/cleanup`, token).catch(e => ({ status: 0, body: { message: e.message } }));
     const m = (c.body && c.body.cleanup && c.body.cleanup.made) || {};
-    step("9b cleanup: the test subscription cancelled, the customer deleted, the admin off, the made org archived, the walk org untouched",
-      c.status === 200 && c.body && c.body.ok && m.archived && !/^failed/.test(String(m.subscriptionCanceled)) && !/^failed/.test(String(m.customerDeleted)),
+    // FIX-84 item 12: and the org this run made is gone (removed on staging only, by the server; it never touches another)
+    step("9b cleanup: the test subscription cancelled, the customer deleted, the admin off, the made org removed, the walk org untouched",
+      c.status === 200 && c.body && c.body.ok && m.archived && m.removed && m.removed.removed === true && !/^failed/.test(String(m.subscriptionCanceled)) && !/^failed/.test(String(m.customerDeleted)),
       `cleanup answered ${c.status} ${JSON.stringify(c.body).slice(0, 170)}`);
   }
 }

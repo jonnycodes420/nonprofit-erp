@@ -275,6 +275,16 @@ async function reset() {
   ok("§11 answered with people, each with a reason and a step, never refused", l11.kind === "answer" && !/can't answer/.test(l11.line || "")
     && (((l11.answer || {}).people) || []).every(p => p.donorId && p.name && /\. .+\./.test(p.reason || "")), l11);
   ok("§11 Atlas proposes and does nothing", (await n11()) === w11, null);
+  // FIX-84 item 2: a Thread step that asks is never said for someone whose gift waits for a thank-you (nextMove.js stepLeads).
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_a5_held',$1,'Perpetua Lindqvist','perpetua@example.org','active','["donor"]'::jsonb,${sys})`, [ORG]);
+  await api("POST", "/donors/d_a5_held/gifts", tok, { amount: 400, date: plus(-3), type: "one-time", payment_method: "check", idempotencyKey: "a5held_a" });
+  const open11 = await q(`UPDATE threads SET next_step_type='call', next_step_label='Ask for a renewal gift', due_date=$2, owner_id=$3, owner_name='Dana Reyes', snoozed_until=NULL
+           WHERE org_id=$1 AND donor_id='d_a5_held' AND closed_at IS NULL RETURNING id`, [ORG, today, USER]);
+  if (!open11.length) await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by,created_by_name)
+           VALUES ('th_a5_held',$1,'d_a5_held','call','Ask for a renewal gift',$2,$2,$3,'Dana Reyes',${sys})`, [ORG, today, USER]);
+  const p11 = ((((((await atlasSaved(tok, { text: "What should I do today?" })).body.request || {}).lines || [])[0] || {}).answer || {}).people || []).find(p => p.donorId === "d_a5_held");
+  ok("§11 FIX-84: someone owed a thank-you is told to be thanked first, never asked", !!p11 && /Thank (them )?first/.test(p11.reason) && !/Ask for a renewal|\bask\b(?! until)/i.test(p11.reason.replace(/No ask until/i, "")), p11);
+  await q(`DELETE FROM threads WHERE org_id=$1 AND donor_id='d_a5_held'`, [ORG]);
 
   // ── §12 FIX-81 ITEM 4: "OUR LARGEST DONOR" IS A PERSON TO DRAFT TO ─────────
   // Main: every one of these was "I can't read that one", and naming the same person drafted at once.

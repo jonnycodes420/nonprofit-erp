@@ -73,9 +73,19 @@ async function giftToThank(query, orgId, donorId) {
      ORDER BY (g.id = ?) DESC, g.date DESC, g.created_at DESC, g.id DESC LIMIT 1`, [orgId, donorId, owed]);
   return g && g.cents > 0 ? g : null;
 }
+// FIX-84 item 1: [{ date, cents }] the gifts of this person's own that wait for a thank-you (mayAsk OWED, the gifts Home and
+// the profile wait on), newest first. A thank-you she asks for by name is about the first; the rest are counted.
+async function giftsOwedThanks(query, orgId, donorId) {
+  const MA = require("../../shared/numbers/mayAsk"), { NET_AMOUNT } = require("../../shared/numbers/refunds");
+  const rows = await query(`SELECT LEFT(g.date::text, 10) AS date, ROUND(${NET_AMOUNT("g")} * 100)::float8 AS cents FROM gifts g
+     JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+     WHERE g.org_id = ? AND g.donor_id = ? AND d.deceased IS NOT TRUE AND ${MA.OWED("g", "d")}
+     ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, donorId, await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId), orgId]);
+  return rows.filter(r => r.cents > 0);
+}
 // FIX-81: of these ids, the ones a letter can be written to by name (never the anonymous record).
 async function namedByIds(query, orgId, ids) {
   return new Set((await query(`SELECT id FROM donors WHERE ${HERE} AND id = ANY(?::text[]) AND COALESCE(kind, 'person') <> 'anonymous'`, [orgId, ids])).map(r => r.id));
 }
 
-module.exports = { largestGifts, giftToThank, namedByIds, inCityByIds, stagesByIds, textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };
+module.exports = { largestGifts, giftToThank, giftsOwedThanks, namedByIds, inCityByIds, stagesByIds, textablesByIds, giftsOfAmount, namesByIds, othersInHousehold, personAbout, marksOf, marksByIds };

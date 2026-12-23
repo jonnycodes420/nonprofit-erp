@@ -72,3 +72,18 @@ The marketing site (stewardapp.dev) draws these photos from each photo's full Un
 | `client/public/front/barn-*.webp` | website only | Bennie Bates | M95Uk7q9848 | https://unsplash.com/photos/wooden-barn-with-fence-in-golden-hour-light-M95Uk7q9848 | Unsplash License |
 | `client/public/front/ridge-*.webp` | website only | Brad Barmore | pL3g7s0n3JQ | https://unsplash.com/photos/green-and-brown-grass-field-during-daytime-pL3g7s0n3JQ | Unsplash License |
 | `client/public/front/fog-*.webp` | website only | Brendan Beale | YJsw2TfZ_F4 | https://unsplash.com/photos/green-trees-under-white-clouds-YJsw2TfZ_F4 | Unsplash License |
+
+## Originals (PHOTO-1)
+
+Home opens on one photo of each group when an org has chosen none (`shared/stockPhotos.js` HOME_STOCK). Each is kept here at 3,840 px wide in `originals/`, downloaded on 2026-12-22 from the image its own row's Photo ID serves on images.unsplash.com (the same photo, same photographer, same license: its fingerprint is within the row's limit), and every size Home draws is cut from it (`scripts/ops/photo-cuts.js`). The 1,400 px copy in its group folder stays what pages store. `tests/lib/stockPhotosCheck.js` (checkHomePhotos) refuses a Home photo under 3,840 px.
+
+| Original | Group | Full width at the source | Bits from its row's fingerprint | Why this one |
+|---|---|---|---|---|
+| `originals/animals/three-horses-field.jpg` | animals | 4652 | 34 | horses-meadow-mountains (kCpCd6oQTCw), first in the group, is gone from Unsplash (404, 22 Dec) |
+| `originals/kids/running-in-spring.jpg` | kids | 4928 | 9 | balloon-in-the-park's original is 3,472 px, under 3,840 |
+| `originals/food/tomatoes-shared.jpg` | food | 5616 | 8 | first in its group |
+| `originals/faith/sunday-service.jpg` | faith | 4000 | 14 | first in its group |
+| `originals/arts/first-painting.jpg` | arts | 4256 | 5 | first in its group |
+| `originals/health/nurse-on-the-ward.jpg` | health | 4800 | 8 | first in its group |
+| `originals/community/painting-together.jpg` | community | 6000 | 12 | first in its group |
+| `originals/outdoors/misty-forest-light.jpg` | outdoors | 4032 | 16 | first in its group |

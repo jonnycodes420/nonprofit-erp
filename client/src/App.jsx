@@ -26,9 +26,8 @@ import { useTaskBadge } from "./lib/taskBadge";
 import { useBootSlices } from "./lib/bootSlices";   // STALE-1
 import { noteDeckMoves } from "./lib/movesGate";   // MOPUP-3
 import { TopBar, MobileSearch, isApplePlatform } from "./components/TopBar";
-import SupportBanner from "./components/SupportBanner";   // FIX-57
 import { useAtlasName } from "./lib/atlas";   // AGENT-5
-import { AtlasBell, AtlasNote } from "./components/AtlasNote";
+import { AtlasBell } from "./components/AtlasBell";
 import { TABS, BOTTOM_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS, FR_PART_TABS, legacyTab } from "./lib/tabRegistry";
 // NAV-1 — the rail is GROUPS now, and the groups live in one JSX-free module
 // beside the registry. PRIMARY_NAV / MORE_NAV / NAV_MORE_KEY are gone with the
@@ -73,8 +72,12 @@ function Dashboard(p) {
 }
 // FIX-56: a chunk that will not load is asked for once more, then says "Steward was updated".
 const named = (load, name) => lazy(() => retryImport(load).then(m => ({ default: m[name] })));
+// PHOTO-1: a page's Atlas note (and the bell's list) is its own file, loaded on the pages that draw one, not on Home's first look.
+const AtlasNoteFile = named(() => import("./components/AtlasNote"), "AtlasNote");
+const AtlasNote = p => <Suspense fallback={null}><AtlasNoteFile {...p}/></Suspense>;
 const Donors = named(() => import("./components/Donors"), "Donors");
 // SWEEP-6 (PERF-1): windows the shell opens on a click, not on Home's first look.
+const SupportBanner = lazy(() => retryImport(() => import("./components/SupportBanner")));   // FIX-57; PHOTO-1: only in a support session, not in every first look
 const TellSteward = lazy(() => retryImport(() => import("./components/TellSteward")));
 const PlanPicker = lazy(() => retryImport(() => import("./components/PlanPicker")));
 const SettingsMenu = lazy(() => retryImport(() => Promise.all([import("./components/SettingsMenu"), import("./lib/morningEmail")])).then(([m, e]) => ({ default: p => <m.default {...p} useMailValue={e.useMorningEmailValue}/> })));   // SETTINGS-1: only when opened; the shell hands Outreach's value to Core's menu
@@ -87,7 +90,8 @@ const Finance = named(() => import("./components/Finance"), "Finance");
 const Fundraising = named(() => import("./components/Fundraising"), "Fundraising");
 const MajorGiftsPage = named(() => import("./components/MajorGiftsPage"), "MajorGiftsPage");   // ASKS-1
 const Tasks = named(() => import("./components/Tasks"), "Tasks");
-const Settings = named(() => import("./components/Settings"), "Settings");
+// PHOTO-1 (FLOWS-18 §5): the shell hands Outreach's morning-email sentence to Core's Settings, as it does Settings' menu its value.
+const Settings = lazy(() => retryImport(() => Promise.all([import("./components/Settings"), import("./lib/morningEmail")])).then(([m, e]) => ({ default: p => <m.Settings {...p} useMailSentence={e.useMorningEmailSentence}/> })));
 const JourneyBuilder = lazy(() => retryImport(() => import("./components/JourneyBuilder")));
 const GroupsPage = lazy(() => retryImport(() => import("./components/Groups")));
 const CalendarPage = lazy(() => retryImport(() => import("./components/Calendar")));
@@ -952,7 +956,7 @@ function AppShell() {
     <div className="app-main" data-atlas={isReadOnly?undefined:"1"} style={{marginLeft:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,transition:"margin-left 0.16s ease",marginTop:52,display:"flex",flexDirection:"column",flex:1,minWidth:0}}>
 
     {/* FIX-57: a Steward support session says so on every page. */}
-    {auth?.user?.support&&<SupportBanner support={auth.user.support} orgName={auth?.org?.name}/>}
+    {auth?.user?.support&&<Suspense fallback={null}><SupportBanner support={auth.user.support} orgName={auth?.org?.name}/></Suspense>}
 
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
     <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.shell,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>

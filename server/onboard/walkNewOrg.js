@@ -15,7 +15,8 @@
 //            the session's key, and (ORDER-5) the signed copies staging captured for the order
 //            so the walk can try the trade at /public/order-signin itself.
 //   cleanup  the subscription cancelled, the session expired, the customer deleted, the admin deactivated,
-//            the org's orders retired and the org archived, the sales rows retired.
+//            the org's orders retired and the org archived, the sales rows retired; then (FIX-84) the org removed,
+//            on staging only (server/core/walkMadeOrg.js).
 //
 // Only through walkOrder.js's door: staging, a Stripe TEST key, a walk account. Nothing here is reachable otherwise.
 "use strict";
@@ -85,6 +86,8 @@ async function cleanupMade(ctx, row) {
   await run(`UPDATE orgs SET archived_at = COALESCE(archived_at, NOW()) WHERE id = ?`, [row.made_org_id]);
   out.archived = true;
   if (row.deal_id) await require("../admin/sales/walkDeal").retireMadeOrg(run, row.deal_id);
+  // FIX-84 item 12: each walk takes away the org it made, on staging only. 190 runs had left theirs behind, archived.
+  out.removed = await require("../core/walkMadeOrg").removeMadeOrg(row);
   return out;
 }
 

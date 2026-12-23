@@ -34,9 +34,14 @@ export function morningEmailState(notifications, org) {
   return { state, on: state === "on", hour, days, when };
 }
 
-// The one sentence each surface shows. `where`: "tasks" | "home" | "step".
+// The one sentence each surface shows. `where`: "tasks" | "home" | "step" | "timezone".
 export function morningEmailSentence(st, where = "tasks") {
   const s = st || { state: "off" };
+  // Settings → Time zone, before a change (the clause after "…ends in this time zone, and"): the org's clock sends
+  // everyone's morning email, so it is named unless the org's staff mail is off (then nothing goes, and none is promised).
+  if (where === "timezone") {
+    return `emails Steward sends on a schedule (sequences, ${s.state === "staff_mail_off" ? "" : "the morning email, "}reminders with a time) go out by its clock.`;
+  }
   if (where === "step") {
     return s.on ? "It becomes a task, in your morning email when it's due." : "It becomes a task on your Tasks page when it's due.";
   }

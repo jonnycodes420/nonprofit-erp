@@ -412,6 +412,9 @@ async function main() {
     // Dismiss sticks: never back for the same reason, on the queue or the duplicates line
     const s1 = await sug();
     const dup1 = (s1.rows || []).find(r => r.kind === "duplicate") || {};
+    // FIX-84 item 6: an undone merge is not a dismissal; the very suggestion is on the queue again (and on the duplicates line)
+    ok("§10 FIX-84: after the merge's Undo the same suggestion is back, on the queue and the duplicates line", dup1.key === dup.key
+      && ((await api("GET", "/data-health/duplicates", tokD)).body || {}).total >= 1, [dup.key, dup1.key]);
     const dis = await api("POST", "/data-health/suggestions/dismiss", tokD, { items: [{ kind: "duplicate", key: dup1.key }, { kind: "name_case", key: caps.key }] });
     await api("POST", "/data-health/run", tokD, {});
     const s2 = await sug();

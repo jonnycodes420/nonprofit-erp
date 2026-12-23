@@ -149,11 +149,14 @@ async function yearEnd(req, query, orgId, today) {
 
 async function connections(deps, orgId) {
   const body = await require("../connections/honest").connectionsFor(deps, orgId);
-  return (body.cards || []).filter(c => c.connected).map(c => {
+  // FIX-84 item 9: the files somebody brought in are one row among the connections, named for what they are and listed
+  // last. First, as "Statement imports", the row read as a heading over QuickBooks Online and Mailchimp.
+  const files = c => c.kind === "statements";
+  return (body.cards || []).filter(c => c.connected).sort((a, b) => files(a) - files(b)).map(c => {
     const at = c.lastSyncedAt || (c.checks && c.checks[0] && c.checks[0].at) || null;
     // HONEST-5 item 2: the rail's last-read line is the card's own proof line ("Last gift read Nov 26,
     // 2:14 PM", or "Example data: …"), the words the Connections page shows, never a sync stamp of its own.
-    return { id: c.id, label: c.label, state: c.badge ? c.badge.state : null, words: c.badge ? c.badge.words : null, reason: c.badge ? c.badge.reason : null, at,
+    return { id: c.id, label: files(c) ? "Files you brought in" : c.label, state: c.badge ? c.badge.state : null, words: c.badge ? c.badge.words : null, reason: c.badge ? c.badge.reason : null, at,
       last: c.word ? c.word.last : null, bucket: c.word ? c.word.bucket : null };
   });
 }
@@ -192,7 +195,7 @@ function mount(app, deps) {
       safe(retention(deps, orgId), "retention"),
       safe(connections(deps, orgId), "connections"),
       safe(todayMeetings(query, orgId, req.user.userId, tz, today), "today"),
-      safe(require("../core/bigJobs").bigJobs(query, orgId), "jobs"),   // FIX-71: a big import or undo, running or just ended
+      safe(require("../core/bigJobs").bigJobs(query, orgId, { home: req.user.userId }), "jobs"),   // FIX-71: a big import or undo, running or just ended (FIX-84: as she left it)
       require("../core/homeFacts").homeFacts(query, orgId, req.user.userId),   // FIX-71: `pins`, how many answers she pinned
     ]);
     res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [], ...facts });

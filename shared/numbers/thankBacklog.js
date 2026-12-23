@@ -181,9 +181,11 @@ const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}`;
 // "7 gifts ($32,000) are waiting to be thanked since Oct 27, 2026; 3 have no draft yet."
 // HONEST-6 item 2: with `drafts` (the drafts listed for those gifts), a list of fewer drafts than gifts says why:
 // "195 gifts … each is in one of the 97 drafts listed; a draft thanks a person for every gift they gave that day."
+// FIX-84: `undraftedSaid`, when the screen already says how many have no draft, in a line whose number opens them (Home's
+// Thank-yous tab): the sentence leaves that count out rather than say it twice.
 // FIX-85 item 3: `b.onTheWay` is how many of the undrafted ones have a draft being written now, so this sentence and the
 // "Draft on its way" line under it agree.
-function backlogWords(b, sinceWords, drafts = null) {
+function backlogWords(b, sinceWords, drafts = null, { undraftedSaid = false } = {}) {
   if (!b || !b.n) return `No gift is waiting to be thanked since ${sinceWords}.`;
   const aside = Number(b.aside) || 0;   // FIX-73: their drafts are kept out of the list, and the sentence says so
   const undrafted = b.n - b.drafted - aside;
@@ -192,10 +194,11 @@ function backlogWords(b, sinceWords, drafts = null) {
   const set = aside ? `${aside.toLocaleString("en-US")} ${aside === 1 ? "is" : "are"} left out of the drafts, as a second copy of a gift on a look-alike record or from someone marked do not contact` : null;
   const rest = b.n - aside, way = Math.min(undrafted, Number(b.onTheWay) || 0), writing = way === undrafted ? "" : way ? ` (${way.toLocaleString("en-US")} on ${way === 1 ? "its" : "their"} way)` : "";
   const tail = !rest ? null : !undrafted ? (folded ? `${drafts === 1 ? (rest === 2 ? "both are" : "all are") : "each is"} ${inDrafts}` : rest === 1 ? "it has a draft ready" : "each has a draft ready")
+    : undraftedSaid ? (folded ? `${b.drafted.toLocaleString("en-US")} ${b.drafted === 1 ? "is" : "are"} ${inDrafts}` : null)
     : undrafted === rest ? (way === rest ? (rest === 1 ? "its draft is on its way" : "their drafts are on their way") : rest === 1 ? "it has no draft yet" : `none has a draft yet${writing}`)
     : `${undrafted.toLocaleString("en-US")} ${way === undrafted ? (way === 1 ? "has its draft on the way" : "have drafts on the way") : `${undrafted === 1 ? "has" : "have"} no draft yet${writing}`}${folded ? `, and the other ${b.drafted.toLocaleString("en-US")} are ${inDrafts}` : ""}`;
   const said = !set ? tail : !tail ? set : `${set}; of the other ${rest.toLocaleString("en-US")}, ${tail}`;
-  return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${said}.`;
+  return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}${said ? `; ${said}` : ""}.`;
 }
 
 // FIX-85 item 3 · WHERE EACH GIFT'S THANK-YOU DRAFT IS, IN ONE ANSWER. The profile read a draft's first gift only, so a gift

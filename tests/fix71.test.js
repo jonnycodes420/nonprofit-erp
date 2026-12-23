@@ -149,6 +149,16 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", now[0].h === was[0].h && left[0].gifts === 0 && left[0].people === 0, { left, differs });
   const bell = ((await api("GET", "/atlas/activity", tok)).body.items || []).filter(i => i.kind === "job").map(i => i.line);
   ok("§2 the bell says each one finished", bell.some(l => /^Finished importing/.test(l)) && bell.some(l => /^Finished undoing/.test(l)), bell);
+  // FIX-84 item 6: once the import is undone its own card leaves Home (the bell keeps its line), and a finished card she
+  // closes stays closed on the server, in any window, while it stays in the list marked closed so no older card takes its place.
+  const homeJobs = async () => ((await api("GET", "/home/cards", tok)).body.jobs || []).filter(j => j.importId === imp);
+  const hj1 = await homeJobs();
+  ok("§2 FIX-84: after the undo, Home has no card for the import itself, only the undo's", !hj1.some(j => j.kind === "import") && hj1.some(j => j.kind === "undo" && j.status === "done"), hj1.map(j => [j.kind, j.status]));
+  const shut = await api("POST", "/import-jobs/big/close", tok, { id: `undo:${imp}:done` });
+  const notShut = await api("POST", "/import-jobs/big/close", tok, { id: `undo:${imp}:running` });
+  const hj2 = await homeJobs(), hj3 = ((await api("GET", "/import-jobs/big", tok)).body.jobs || []).filter(j => j.importId === imp);
+  ok("§2 FIX-84: a closed card stays closed on Home's first read and on the card's own", shut.status === 201 && notShut.status === 400
+    && hj2.every(j => j.closed === true) && hj3.every(j => j.closed === true) && hj2.length > 0, [shut.status, notShut.status, hj2.map(j => [j.kind, j.closed]), hj3.map(j => [j.kind, j.closed])]);
   const told = await until(async () => { const r = await q(`SELECT event_key, COUNT(*)::int AS n FROM notification_sends WHERE org_id=$1 AND event_key LIKE 'bigjob:%' GROUP BY 1`, [ORG]); const f = await q(`SELECT DISTINCT event_key FROM notification_failures WHERE org_id=$1 AND event_key LIKE 'bigjob:%'`, [ORG]);
     return new Set([...r, ...f].map(x => x.event_key)).size === 2 && r.every(x => x.n === 1) && [r, f]; }, 15000);
   ok("§2 the person who started them is told once for each", !!told, await q(`SELECT event_key FROM notification_sends WHERE org_id=$1`, [ORG]));

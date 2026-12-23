@@ -137,6 +137,10 @@ async function look(page, url) {
       ok("§4 a staging build draws no Vercel beacons", (await wanted("staging")) === false);
       ok("§4 a prod build still draws them", (await wanted("")) === true);
       ok("§4 Home's late beacons ask first", /return on && beaconsWanted\(\) \? <React\.Suspense/.test(fs.readFileSync(path.join(ROOT, "client/src/main.jsx"), "utf8")));
+      // FIX-84 item 11: the giving page (its own entry, giveMain.jsx) drew them unasked, and staging logged the refused script
+      const give = fs.readFileSync(path.join(ROOT, "client/src/giveMain.jsx"), "utf8");
+      ok("§4 the giving page's beacons ask first, and it draws none unasked", /beaconsWanted\(\) && <><Analytics \/><SpeedInsights \/><\/>/.test(give)
+        && (give.match(/<Analytics\b/g) || []).length === 1 && (give.match(/<SpeedInsights\b/g) || []).length === 1);
       fs.rmSync(out, { recursive: true, force: true });
     }
   } finally { await browser.close(); }

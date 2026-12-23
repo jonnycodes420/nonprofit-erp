@@ -19,8 +19,23 @@ const routers = { r1: express.Router() };
 async function stockPhotoFor(orgId, base = "") {
   const S = await import("../../shared/stockPhotos.js");
   const group = await require("../../routes/stockPhotos").orgGroup(orgId);
-  const p = S.STOCK_PHOTOS.find(x => x.group === group) || S.STOCK_PHOTOS[0];
-  return { url: `${base}/stock-photos/full/${encodeURIComponent(p.id)}`, alt: p.alt, stock: true };
+  const p = S.homeStockFor(group);   // PHOTO-1: the group's Home photo, cut from its 3,840 px original
+  return { url: `${base}/stock-photos/full/${encodeURIComponent(p.id)}`, alt: p.alt, stock: true, ...homeCuts(`stock:${p.id}`) };
+}
+
+// PHOTO-1 items 1, 3 and 4: every size Home draws, made ahead of time, and the tiny copy it draws blurred in its first
+// frame. Steward's own are files on the app's own address (server/shared/photoCuts.js); an org's own were cut and
+// stored when it was uploaded (routes/media.js homeCutsOf). `width` is the photo's own, so Home can say a small one is
+// small. An org photo uploaded before PHOTO-1 has no cuts until scripts/ops/photo1-home-cuts.js makes them: until
+// then Home asks for it the old way (`url` with ?w=). This GET makes and stores nothing.
+function homeCuts(key) {
+  const h = require("../shared/photoCuts").home(key);
+  return h ? { cuts: h.cuts, blur: h.blur, width: h.width, height: h.height } : {};
+}
+function mediaCuts(m) {
+  const c = m.home_cuts && typeof m.home_cuts === "object" ? m.home_cuts : null;
+  const cuts = c && c.cuts ? Object.fromEntries(Object.entries(c.cuts).map(([w, id]) => [w, `/portal-assets/${id}`])) : null;
+  return { ...(cuts ? { cuts, blur: c.blur || null } : {}), width: (c && c.width) || m.width || null, height: (c && c.height) || m.height || null };
 }
 
 // In order: the one she chose with Change photo (while it is still in her library), a landscape for a demo org, else
@@ -29,14 +44,17 @@ async function stockPhotoFor(orgId, base = "") {
 // Steward's own photo, which Home draws if the one named here doesn't load, so Home never shows an empty slot.
 async function heroPhoto(orgId, base) {
   const L = require("../shared/landscapes");
-  const landscape = p => ({ url: `${base}/landscapes/${encodeURIComponent(p.id)}`, alt: p.alt, stock: true, landscape: p.id });
+  const landscape = p => ({ url: `${base}/landscapes/${encodeURIComponent(p.id)}`, alt: p.alt, stock: true, landscape: p.id, ...homeCuts(`landscape:${p.id}`) });
   const [org] = await query(`SELECT home_photo, org_kind FROM orgs WHERE id=?`, [orgId]);
   const chosen = String((org && org.home_photo) || "");
   const stock = await stockPhotoFor(orgId, base);
   const withFallback = p => (p.url === stock.url ? p : { ...p, fallback: stock.url });
   if (chosen.startsWith("media:")) {
     const mine = (await require("../shared/publicFacts").libraryPhotos(orgId, 500)).find(p => p.id === chosen.slice(6));
-    if (mine) return withFallback({ url: mine.url, alt: mine.alt || mine.title || "", stock: false, chosen: true });
+    if (mine) {
+      const [m] = await query(`SELECT home_cuts, width, height FROM media_items WHERE id=? AND org_id=?`, [mine.id, orgId]);
+      return withFallback({ url: mine.url, alt: mine.alt || mine.title || "", stock: false, chosen: true, ...mediaCuts(m || {}) });
+    }
   }
   if (chosen.startsWith("landscape:") && L.byId(chosen.slice(10))) return withFallback({ ...landscape(L.byId(chosen.slice(10))), chosen: true });
   if (require("../orgs/orgKind").isDemoOrg(org) && L.pickFor(orgId)) return withFallback(landscape(L.pickFor(orgId)));   // Jonathan, 20 Dec: a demo org always opens on a landscape
@@ -51,7 +69,9 @@ function mount(ctx) {
   // THREAD-4 item 4: Steward's landscapes, for the setup step's picker (each one's small cut for the tile).
   routers.r1.get("/org/landscapes", requireAuth, wrap(async (req, res) => {
     const L = require("../shared/landscapes");
-    res.json({ landscapes: L.LANDSCAPES.map(l => ({ id: l.id, alt: l.alt, url: `/landscapes/${l.id}` })), current: (await heroPhoto(req.user.orgId, "")) });
+    // PHOTO-1: the tile is the 800 cut made ahead of time, on the app's own address (`url` stays for older screens).
+    const PC = require("../shared/photoCuts");
+    res.json({ landscapes: L.LANDSCAPES.map(l => ({ id: l.id, alt: l.alt, url: `/landscapes/${l.id}`, tile: ((PC.home(`landscape:${l.id}`) || {}).cuts || {})[800] || null })), current: (await heroPhoto(req.user.orgId, "")) });
   }));
   // HUB-1 item 3: Change photo on Home. Admins only (requireAdmin answers 403 to anybody else; Home shows them no button).
   routers.r1.post("/org/home-photo", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {

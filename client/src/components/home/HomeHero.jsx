@@ -14,7 +14,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { retryImport } from "../../lib/lazyRetry";
-import { setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
+import { heroPriority, heroSrc, setOrgPhoto, sizedPhoto, useHeroPhoto } from "../../lib/orgPhoto";
 import { takePhotoStep } from "../../lib/photoStep";
 import { T, alpha } from "../shared";
 
@@ -34,7 +34,8 @@ export const WALL_CSS = `
 .home-wall{position:absolute;top:0;left:0;right:0;height:max(720px,100vh);z-index:0;overflow:hidden;background:${T.ground};pointer-events:none;}
 .home-wall img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;}
 .home-wall-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(var(--t-shade,15,26,18),0.64) 0%,rgba(var(--t-shade,15,26,18),0.6) 27%,rgba(var(--t-shade,15,26,18),0.3) 36%,rgba(var(--t-shade,15,26,18),0.06) 42%,rgba(var(--t-shade,15,26,18),0) 47%),linear-gradient(180deg,${alpha(T.ground, "00")} 46%,${alpha(T.ground, "8c")} 57%,${alpha(T.ground, "e6")} 65%,${T.ground} 71%);}
-.home-wall img[data-lift]{top:-26%;height:126%;}   /* a landscape: its sky is the top half, so the land rises into the gap between the greeting and the cards */
+.home-wall img[data-lift]{top:-26%;height:126%;}
+.home-wall img.home-wall-blur{filter:blur(24px);transform:scale(1.06);}   /* PHOTO-1: the tiny copy, under the sharp one until it lands */   /* a landscape: its sky is the top half, so the land rises into the gap between the greeting and the cards */
 .home-greet{width:100%;max-width:1152px;margin:0 auto;box-sizing:border-box;padding:56px 0 min(124px,14vh);position:relative;}
 .home-greet h1{font-family:${FONT};font-weight:400;font-size:52px;line-height:1.08;letter-spacing:-0.015em;margin:0;color:${T.inkInverse};text-shadow:0 1px 12px rgba(var(--t-shade,15,26,18),0.35);overflow-wrap:anywhere;text-wrap:balance;}
 .home-greet-line{font-size:16.5px;line-height:1.5;margin-top:12px;color:${T.inkInverse};max-width:640px;min-height:1.5em;text-shadow:0 1px 6px rgba(var(--t-shade,15,26,18),0.45);}
@@ -63,16 +64,19 @@ export const WALL_CSS = `
 // is drawn at once, with no fade.
 export function HomeWallpaper() {
   const hero = useHeroPhoto();
-  const [broken, setBroken] = useState(null);   // the address that didn't load
-  // FIX-82 item 1: a photo that doesn't load gives way to Steward's own (`fallback`), never to the bare gradient.
-  const photo = hero && broken === hero.url && hero.fallback ? { url: hero.fallback, alt: "", stock: true } : hero;
-  const show = photo && broken !== photo.url;
-  const now = el => { if (el && photo && seen !== photo.url && el.complete && el.naturalWidth) { seen = photo.url; el.style.opacity = "1"; } };
+  const [broken, setBroken] = useState([]);   // the addresses that didn't load
+  // PHOTO-1: the cut that covers the screen (lib/heroPhotoEarly.js heroSrc). One that doesn't load (a browser that
+  // draws no AVIF) gives way to the same photo the old way, then (FIX-82 item 1) to Steward's own, never the gradient.
+  const own = hero ? [heroSrc(hero), hero.cuts && sizedPhoto(hero.url)].filter(Boolean) : [];
+  const src = [...own, hero && hero.fallback && sizedPhoto(hero.fallback)].filter(Boolean).find(t => !broken.includes(t)) || null;
+  const mine = own.includes(src), lift = mine && hero.landscape ? "" : undefined;
+  const now = el => { if (el && src && seen !== src && el.complete && el.naturalWidth) { seen = src; el.style.opacity = "1"; } };
   return (
-    <div className="home-wall" aria-hidden="true" data-testid="home-wallpaper" data-hero-photo={show ? (photo.stock ? "stock" : "own") : "none"}>
-      {show && <img key={photo.url} ref={now} src={sizedPhoto(photo.url)} alt="" decoding="async" fetchpriority="low" data-lift={photo.landscape ? "" : undefined} style={{ opacity: seen === photo.url ? 1 : 0 }}
-        onLoad={e => { if (seen === photo.url) return; seen = photo.url; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }}
-        onError={() => setBroken(photo.url)} />}
+    <div className="home-wall" aria-hidden="true" data-testid="home-wallpaper" data-hero-photo={src ? (hero.stock || !mine ? "stock" : "own") : "none"}>
+      {src && mine && hero.blur && seen !== src && <img className="home-wall-blur" src={hero.blur} alt="" data-lift={lift} data-testid="home-wallpaper-blur" />}
+      {src && <img key={src} ref={now} src={src} alt="" decoding="async" fetchpriority={heroPriority()} data-lift={lift} style={{ opacity: seen === src ? 1 : 0 }}
+        onLoad={e => { if (seen === src) return; seen = src; e.currentTarget.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, fill: "forwards" }); }}
+        onError={() => setBroken(b => [...b, src])} />}
       <div className="home-wall-shade" />
     </div>
   );
@@ -81,17 +85,19 @@ export function HomeWallpaper() {
 function ChangePhoto() {
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState("");
+  const [small, setSmall] = useState(false);   // PHOTO-1: the photo she chose is under 2,000 px wide
   // THREAD-4 item 4: the setup list's "Pick a photo" opens the step here, on Home, whichever screen asked.
   const [step, setStep] = useState(() => takePhotoStep());
   useEffect(() => { const on = () => { if (takePhotoStep()) setStep(true); }; window.addEventListener("steward:photo-step", on); return () => window.removeEventListener("steward:photo-step", on); }, []);
   const pick = async item => {
-    setOpen(false); setErr("");
-    try { const r = await apiFetch("/org/home-photo", { method: "POST", body: JSON.stringify({ mediaId: item.id }) }); setOrgPhoto(r && r.photo); }
+    setOpen(false); setErr(""); setSmall(false);
+    try { const r = await apiFetch("/org/home-photo", { method: "POST", body: JSON.stringify({ mediaId: item.id }) }); setOrgPhoto(r && r.photo); setSmall(!!(r && r.photo && !r.photo.stock && r.photo.width && r.photo.width < 2000)); }
     catch (e) { setErr((e && e.sentence) || "The photo didn't change. Try again in a moment."); }
   };
   return <>
     <button type="button" data-testid="home-change-photo" onClick={() => setOpen(true)} style={act}>Change photo</button>
     {err && <span role="alert" style={{ ...act, textDecoration: "none", fontWeight: 600 }}>{err}</span>}
+    {small && !err && <span data-testid="home-photo-small" style={{ ...act, textDecoration: "none", fontWeight: 600, cursor: "default" }}>This photo is small, so it may look soft on a big screen.</span>}
     {open && <Suspense fallback={null}><MediaPicker kind="photo" onPick={pick} onClose={() => setOpen(false)} /></Suspense>}
     {step && <Suspense fallback={null}><PhotoStep onClose={() => setStep(false)} /></Suspense>}
   </>;

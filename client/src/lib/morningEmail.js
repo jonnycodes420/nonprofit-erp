@@ -4,7 +4,7 @@
 // screen writes about the morning email comes from shared/morningEmailState.js through this.
 import { useEffect, useState } from "react";
 import { apiFetch, getToken } from "../api";
-import { hourLabel, morningEmailState } from "../../../shared/morningEmailState.js";
+import { hourLabel, morningEmailState, morningEmailSentence } from "../../../shared/morningEmailState.js";
 
 let pending = null, pendingFor = null;
 const listeners = new Set();
@@ -39,4 +39,10 @@ export function useMorningEmail() {
 export function useMorningEmailValue() {
   const m = useMorningEmail();
   return m ? (m.on ? "On · " + hourLabel(m.hour).replace(":00", "") : "Off") : "";
+}
+
+// PHOTO-1 (FLOWS-18 §5): the sentence for a Core screen, handed over by the shell (App.jsx), so Settings → Time zone names
+// the morning email through the one rule without importing Outreach.
+export function useMorningEmailSentence(where) {
+  return morningEmailSentence(useMorningEmail(), where);
 }

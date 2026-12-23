@@ -715,7 +715,7 @@
    {
     "h": "The sections",
     "p": [
-     "Organization: your name, mission, staff and board, and your brand. Team: who can sign in, and invites. Connections: every outside service in one place, from Stripe and PayPal to your inbox, your books and API keys, and whether each one is still working. Giving Pages: your time zone, donor-covers-fees and your giving pages. Customization: custom fields and impact metrics. Your words: what you call donors and gifts. Journeys. Tax Receipts. Brand kit: your logo, colors and fonts for emails and pages. Imports. Audit log (admins). Privacy: privacy mode for people you serve. Your Data. Account. Security.",
+     "Organization: your name, mission, time zone, staff and board, and your brand. Team: who can sign in, and invites. Connections: every outside service in one place, from Stripe and PayPal to your inbox, your books and API keys, and whether each one is still working. Giving Pages: donor-covers-fees and your giving pages. Customization: custom fields and impact metrics. Your words: what you call donors and gifts. Journeys. Tax Receipts. Brand kit: your logo, colors and fonts for emails and pages. Imports. Audit log (admins). Privacy: privacy mode for people you serve. Your Data. Account. Security.",
      "Organizations on the Portal plan also see a Donor Portal section."
     ]
    },
@@ -800,6 +800,13 @@
   "summary": "Organization holds your name, mission, staff and brand; Team holds who can sign in.",
   "sections": [
    {
+    "h": "Set your time zone",
+    "steps": [
+     "Open Settings, then Organization. Under \"Time Zone\", pick your organization's zone, such as \"Central Time, Chicago\". Only an admin can change it.",
+     "Steward says what changes before it saves: dates shown from now on, and when scheduled emails go out. Click \"Change time zone\" to save it. No gift date and no receipt already issued changes."
+    ]
+   },
+   {
     "h": "Organization",
     "p": [
      "The first card shows your organization's name and mission. \"Staff and board\" lists the people you have marked as staff or board. To add one, open their record and tap the Staff and board chip under their name.",
@@ -876,12 +883,12 @@
   "screens": [
    "settings:giving"
   ],
-  "summary": "Giving Pages is where you create the pages donors give through, and set your time zone and processing fees.",
+  "summary": "Giving Pages is where you create the pages donors give through, and set processing fees.",
   "sections": [
    {
     "h": "What you see",
     "p": [
-     "Three cards: \"Time Zone\", \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy.",
+     "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy.",
      "You need Stripe connected for a page to take card gifts. See Connect Stripe."
     ]
    },
@@ -899,12 +906,6 @@
     "steps": [
      "Under \"Let Donors Cover Processing Costs\", click \"Enable donor-covers-fees\".",
      "Donors then see an option to add the processing cost to their gift. Click \"Disable donor-covers-fees\" to turn it off."
-    ]
-   },
-   {
-    "h": "Set your time zone",
-    "steps": [
-     "Under \"Time Zone\", pick your organization's zone. Only an admin can change it."
     ]
    }
   ]

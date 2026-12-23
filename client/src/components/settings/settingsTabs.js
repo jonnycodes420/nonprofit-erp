@@ -40,7 +40,7 @@ export const SETTINGS_GROUPS=[
     ]},
   ]},
   {id:"your-organization",label:"Your organization",items:[
-    {id:"org",label:"Organization",line:"Your organization's name, its people, and what the board sees.",k:"nonprofit charity",has:[{n:"Organization name",k:"rename",v:"org"},{n:"Getting set up",k:"onboarding"},{n:"Staff and board",k:"directors members"},{n:"Who gets the board pack",k:"report email"},{n:"Show other income on the board dashboard",k:"earned income store tickets",admin:true}]},
+    {id:"org",label:"Organization",line:"Your organization's name, its time zone, its people, and what the board sees.",k:"nonprofit charity",has:[{n:"Organization name",k:"rename",v:"org"},{n:"Time Zone",k:"timezone clock"},{n:"Getting set up",k:"onboarding"},{n:"Staff and board",k:"directors members"},{n:"Who gets the board pack",k:"report email"},{n:"Show other income on the board dashboard",k:"earned income store tickets",admin:true}]},
     // BUILD-86 Part B — the five questions, reachable forever after the first run.
     {id:"words",label:"Your words",line:"What you call things, and how a thank-you sounds coming from you.",k:"vocabulary language donors supporters",has:[{n:"When does your year start?",k:"fiscal year"},{n:"What is your one big event or season?"},{n:"Kinds of touch",k:"call visit meeting"},{n:"Your voice, for the thank-yous Steward drafts",k:"greeting sign-off tone samples",admin:true}]},
     {id:"customization",label:"Custom fields",line:"Facts you keep about people and gifts, and what a gift pays for.",k:"customization extra data",has:[{n:"Donor fields",v:"donorFields"},{n:"Gift fields",v:"giftFields"},{n:"Impact Metrics",k:"outcome meals milestone"}]},
@@ -64,7 +64,7 @@ export const SETTINGS_GROUPS=[
     {id:"journeys",label:"Journeys",line:"How you look after somebody, written down once.",k:"steps sequence stewardship"},
   ]},
   {id:"giving-and-money",label:"Giving and money",items:[
-    {id:"giving",label:"Giving pages",line:"Your donation pages, and the rules every gift on them follows.",k:"donate form online",has:[{n:"Time Zone",k:"timezone clock"},{n:"Let Donors Cover Processing Costs",k:"fees"},{n:"Giving levels",k:"major mid cut point"},{n:"Gifts that look too big",k:"check amount typo"},{n:"How Donors Can Pay, And What It Costs",k:"card bank rate processing"},{n:"Employers Who Match Gifts",k:"matching"},{n:"Memberships",k:"levels dues"}]},
+    {id:"giving",label:"Giving pages",line:"Your donation pages, and the rules every gift on them follows.",k:"donate form online",has:[{n:"Let Donors Cover Processing Costs",k:"fees"},{n:"Giving levels",k:"major mid cut point"},{n:"Gifts that look too big",k:"check amount typo"},{n:"How Donors Can Pay, And What It Costs",k:"card bank rate processing"},{n:"Employers Who Match Gifts",k:"matching"},{n:"Memberships",k:"levels dues"}]},
     {id:"receipts",label:"Tax receipts",line:"When a receipt goes out, what it says, and the year-end statement.",k:"receipt letter",has:[{n:"Legal name"},{n:"EIN",k:"tax id"},{n:"Receipt address"},{n:"Year-End Giving Statements",k:"annual tax letter"},{n:"Issued receipts",k:"void reissue"}]},
     // BUILD-95 §4, FIX-13 Part 5 — ONE PAGE FOR EVERY OUTSIDE CONNECTION. The old ids are aliases, so every saved
     // link, nav intent and ?sub= URL still lands, on the right card when it names one.
