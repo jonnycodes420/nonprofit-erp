@@ -4,9 +4,12 @@ import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the rail hears a saved report saved or deleted in any tab
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
-import { T, fmtFull, Card, EmptyState, PageTitle, StartHere, activeMark } from "./shared";
+import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
 import { SkeletonPage } from "./Skeleton";
-import { ReportTable, ReportRunView, BuilderView } from "./ReportBuilder";
+import { ReportTable, ReportRunView } from "./ReportBuilder";
+import { BuildBox } from "./reports/ReportSentence";   // REPORTS-7 item 1: Build a report, as a sentence
+import { SentenceBuilder } from "./reports/SentenceBuilder";   // REPORTS-7 item 2
+import { leaveIfClean } from "../lib/dirtyGuard";
 import { resolveReportId, railGroups, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, filterRail, groupOfReport, collapseKey, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID, DEFAULT_REPORT } from "../lib/reportsRail";
 import { YourDashboard } from "./reports/YourDashboard";   // REPORTS-6 item 4
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2
@@ -211,12 +214,7 @@ function ReportsRail({ groups, active, activeLabel, onPick }) {
   // While the builder is open its own Save is the screen's one emerald action,
   // so this button steps down to an outline.
   return <nav data-testid="reports-rail" aria-label="Reports" style={{ minWidth: 0 }}>
-    <button type="button" data-testid="rb-new" onClick={() => onPick(BUILD_ID)} aria-current={active === BUILD_ID ? "page" : undefined}
-      style={{ width: "100%", background: active === BUILD_ID ? T.white : T.greenDk, color: active === BUILD_ID ? T.greenText : T.onFill,
-        border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "10px 14px",
-        fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
-      Build a report
-    </button>
+    {/* REPORTS-7: Build a report is the box at the top of the page, so the rail no longer repeats it. */}
     <button type="button" data-testid="reports-import-old" onClick={() => setOldImport(true)}
       style={{ width: "100%", background: T.white, color: T.greenText, border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "9px 14px",
         fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
@@ -285,6 +283,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   // same way, so the rail's first group holds exactly what exists.
   const [savedDashboards, setSavedDashboards] = useState([]);
   const [editingDash, setEditingDash] = useState(null);   // a dashboard id, or "" for a new one
+  const [builderStart, setBuilderStart] = useState(null);   // REPORTS-7: { def, blank } the builder opens on
   const [yearMode, setYearModeState] = useState(() => initialParams?.yearMode || localStorage.getItem("steward_reports_yearmode") || "fiscal");
   const [preset, setPreset] = useState(() => (initialParams?.from && initialParams?.to) ? "custom" : (initialParams?.preset || null)); // null → default per yearMode
   const [customFrom, setCustomFrom] = useState(initialParams?.from || "");
@@ -348,6 +347,9 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const onWorked = active === WHAT_WORKED_ID;   // INSIGHTS-1
   const onStaffMeetings = active === STAFF_MEETINGS_ID;
   const onYourDash = active === YOUR_DASH_ID;   // REPORTS-6
+  // REPORTS-7: an org's own saved report (not a ready-made one) opens in the sentence builder.
+  const onSavedReport = !!resolveReportId(active).saved && active !== BUILD_ID;
+  const builderOpen = active === BUILD_ID || onSavedReport;
   const fsm = fiscalStart || 7;
   const CUR_FY = serverYears ? serverYears.fy : null;
   const CUR_CY = serverYears ? serverYears.cy : null;
@@ -360,13 +362,16 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // Every pick goes through the resolver too: an alias (std:top-50) brings the
   // controls the standard version fixes.
-  const pick = id => {
+  const pickNow = id => {
     setPicked(true);
     const r = resolveReportId(id);
     if (r.params?.scope) setScope(r.params.scope);
     if (r.params?.groupBy) setGroupBy(r.params.groupBy);
     setActive(r.id);
   };
+  // REPORTS-7: a report with unsaved changes in the builder asks before another report replaces it.
+  const pick = id => leaveIfClean(() => pickNow(id));
+
 
   const loadList = () => apiFetch("/saved-reports").then(setList).catch(() => setList({ standard: [], saved: [] }));
   // REPORTS-6 item 4: with nothing asked for and no saved reports, Reports opens on Your dashboard.
@@ -842,24 +847,26 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   if (startWaiting) return <SkeletonPage label="Loading your reports" />;
   return <FigureContext.Provider value={{ openPerson }}><div className="fade-in">
     <style>{REPORTS_CSS}</style>
-    <PageTitle main="Your" accent="reports." />
+    {!builderOpen && <PageTitle main="Your" accent="reports." />}
 
-    {/* First-visit signpost (BUILD-08 Phase D) — shown until "Got it". */}
-    {orgHasGifts !== false && <div style={{ marginBottom: 14 }}>
-      <StartHere dismissKey="reports_intro"
-        line="If you only ever open one report, make it this one: the people who gave last year and haven't yet this year. It's where retention is won or lost, and every row clicks through to the donor."
-        actionLabel="Open the list" onAction={() => pick("lybunt")} />
-    </div>}
+    {/* REPORTS-7 item 1: Build a report comes first, on every report but the builder itself. Its starting
+        sentence is the old first-visit signpost's list (gave last year, not this year), now with its answer. */}
+    {!builderOpen && <BuildBox onBuild={(def, o) => { setBuilderStart({ def, blank: !!(o && o.blank), n: Date.now() }); pick(BUILD_ID); }} />}
 
     {/* PARITY-4: Show me: a plain question becomes a list. */}
-    <div style={{ marginBottom: 14 }}><AskBox testid="reports-ask" /></div>
+    {!builderOpen && <div style={{ marginBottom: 14 }}><AskBox testid="reports-ask" /></div>}
 
-    <div className="reports-layout">
-      <ReportsRail groups={groups} active={active} activeLabel={label} onPick={pick} />
+    {/* REPORTS-7: the builder is a page of its own, full width (‹ Reports goes back); the rail waits beside the rest. */}
+    <div className="reports-layout" style={builderOpen ? { gridTemplateColumns: "minmax(0,1fr)" } : undefined}>
+      {!builderOpen && <ReportsRail groups={groups} active={active} activeLabel={label} onPick={pick} />}
 
       <div style={{ minWidth: 0 }} data-report-active={active} data-report-state={reportState}>
-        {active === BUILD_ID && <BuilderView onOpen={openPerson} onCancel={() => pick("")}
-          onSaved={id => { loadList().then(() => setActive(id)); }} />}
+        {/* REPORTS-7 item 2: the builder is a sentence; a saved report opens in it with its sentence filled in. */}
+        {active === BUILD_ID && <SentenceBuilder key={builderStart ? builderStart.n : "build"} startDef={builderStart && builderStart.def} blank={!!(builderStart && builderStart.blank)}
+          onOpen={openPerson} onBack={() => pick("")} onSaved={id => { loadList().then(() => setActive(id)); }} />}
+        {onSavedReport && <SentenceBuilder key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => pick("")}
+          onSaved={id => { loadList().then(() => setActive(id)); }}
+          onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
 
         {/* NAV-1 §2 — a dashboard, drawn by the component that always drew it.
             It has no rail of its own in here: this rail IS its rail, which is
@@ -887,7 +894,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {/* INT-BUILD-1 Part 6, FIX-64 item 1: its own place in the list (fleet: the table stood under every report) */}
         {onStaffMeetings && <MeetingsByStaffCard />}
 
-        {!isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID
+        {!isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 

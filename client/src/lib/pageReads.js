@@ -26,7 +26,8 @@ export const PAGE_READS = [
   // PROFILE-SPEED-1: the rail opens Reports with no report named, and lands on Giving summary.
   [/^\/app\/reports\/?$/, search => (["giving-summary", null].includes(new URLSearchParams(search).get("report"))
     ? ["/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
-       "/reports/top-donors?scope=lifetime&limit=1", "/campaigns", "/reports/giving-summary?yearMode=fiscal"]
+       "/reports/top-donors?scope=lifetime&limit=1", "/campaigns", "/reports/giving-summary?yearMode=fiscal",
+       "/report-builder/catalogue"]   // REPORTS-7: the Build a report box's words
     : null)],
   // PROFILE-SPEED-1: the pages that opened with more than eight requests.
   // Paths that carry a year the page works out itself (Finance's transactions,

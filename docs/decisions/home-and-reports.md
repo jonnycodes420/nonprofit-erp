@@ -312,8 +312,21 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 - **A custom-report field is a catalogue key and never SQL (`shared/reportBuilder.js`).** The standard reports
   call `REPORT_HANDLERS`, so saved and tab results are one computation. Totals are summed in the DB, and CSV
   goes only through `sendReportCsv`/`reportToCsv`. (BUILD-98 P3, BUILD-87 P4)
-- **Reports has one way in: the rail in `client/src/lib/reportsRail.js`, grouped by question, with Build a report at
-  its top and a `<select>` below 760px.** Never add a tab row or a second list. Every id a report ever arrived by (an old
+- **A report's sentence is a view of its saved definition, never a second format (REPORTS-7).**
+  `client/src/lib/reportSentence.js` reads a definition into words and writes one word's change back into the same
+  definition; `toSaved(fromSaved(def))` is the definition itself, so opening and saving a report never loses a rule.
+  What the sentence can't say (an or-group, a nested group) shows as "and N more rules" and opens the rule editor.
+  The answer is the server's count of the statement the table runs (`POST /report-builder/run` with `countOnly`),
+  waits 400ms, cancels the read before it, and never shows a number beside a sentence it wasn't counted for.
+- **A word about giving ("gave last year", "gave to a fund", "has an open pledge") is a catalogue field of type
+  `when`, and its SQL is a rule in `shared/numbers/personWhen.js` (REPORTS-7).** "Last year" and "this year" are the
+  org's fiscal years (`orgPeriodBounds`, `rbPeriods`), and "gave last year but not this year" is the same predicate as
+  `reportBuntList` (`bunt.gaveBetween`). A `when` field is a rule only: never a column, a total or an order.
+  `tests/reports7-same-count.test.js` keeps the sentence, the builder's table and the report on one count in a July
+  and a January org.
+- **Reports opens on the Build a report box, then the rest (REPORTS-7).** The rail in `client/src/lib/reportsRail.js`
+  is grouped by question with a `<select>` below 760px; Build a report is the box, not a rail button. The builder is a
+  page of its own (no rail beside it), and an org's saved report opens in it with its sentence filled in. Never add a tab row or a second list. Every id a report ever arrived by (an old
   tab id, `std:<key>`, a saved id, `saved`) goes through `resolveReportId`, and a new report goes into `RAIL_GROUPS`. (FIX-2 B)
 - **The rail's seven groups are Your saved reports, Who stopped giving, Who gives the most, The year, Money in, Grants,
   and Volunteers and members, in that order.** A group folds, the fold is kept per viewer in try/catch'd localStorage,

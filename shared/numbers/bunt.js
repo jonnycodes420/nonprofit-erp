@@ -19,12 +19,15 @@
 const { GIFT, KEPT, MONEY } = require("./money");
 
 const gave = (a, span) => `EXISTS (SELECT 1 FROM gifts bg WHERE bg.org_id = ${a}.org_id AND bg.donor_id = ${a}.id AND ${GIFT("bg")} AND ${span})`;
+// REPORTS-7: "gave between two days" (args: from, to), the half of LYBUNT the report builder's
+// words "gave last year" and "not this year" are made of, so the sentence and this rule are one.
+const gaveBetween = (a = "d") => gave(a, "bg.date >= ? AND bg.date <= ?");
 
 // SQL for person alias `a` and its args, in order. kind lybunt | sybunt; cur
 // and prior are { from, to }, prior the year before cur.
 function buntSql(kind, cur, prior, a = "d") {
   if (kind !== "lybunt" && kind !== "sybunt") throw new Error("kind is lybunt or sybunt");
-  const span = gave(a, "bg.date >= ? AND bg.date <= ?");
+  const span = gaveBetween(a);
   if (kind === "lybunt") {
     return {
       sql: `(${a}.erased_at IS NULL AND ${a}.is_sample IS NOT TRUE AND ${span} AND NOT ${span})`,
@@ -111,4 +114,4 @@ function samePrior(cur, prior) {
   return y.froms[0] === prior.from && y.tos[0] === prior.to;
 }
 
-module.exports = { buntSql, lybuntSet, sybuntSet, LIVE_PERSON, samePrior };
+module.exports = { buntSql, gaveBetween, lybuntSet, sybuntSet, LIVE_PERSON, samePrior };
