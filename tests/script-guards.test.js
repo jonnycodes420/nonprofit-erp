@@ -1185,6 +1185,14 @@ function runReadableTitlesGuard() {
     catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
     ok(code === 0, `the demo seeds on run ${run} of 2 in a row on one database` + (code ? `:\n${out.split("\n").slice(-12).join("\n")}` : ""));
   }
+  // FIX-85: every suggestion in the seeded file keeps the seven rules (server/insights/suggestRules.js). Read only; it can
+  // fail, and tests/suggest-rules.test.js plants one person against each rule to show it.
+  {
+    let out = "", code = 0;
+    try { out = execFileSync("node", ["scripts/ops/fix85-suggestions-readonly.js", "--org", "org_b72demo"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
+    catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
+    ok(code === 0 && /No rule is broken/.test(out), "nobody in the seeded demo is suggested anything the seven rules call wrong" + (code ? `:\n${out.slice(-1800)}` : ""));
+  }
 })().catch(e => ok(false, `the demo-teardown guard crashed: ${e.stack}`)).finally(() => {
   console.log(`script-guards: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

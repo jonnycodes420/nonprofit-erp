@@ -48,6 +48,7 @@ const { scheduledOn } = require("../../shared/numbers/scheduled");   // HONEST-1
 const SECOND_MAX_DAYS = 365;
 const CHECK = require("../../shared/numbers/giftCheck");   // HONEST-16
 const MAY_ASK = require("../../shared/numbers/mayAsk");   // HONEST-15: who may be asked today
+const CHANNEL = require("./channel");   // FIX-85: a call needs a number, a note somewhere to go
 const THANK = require("./thankFirst"), LEGACY = require("./legacy");   // HONEST-15
 const OUTCOME_DAYS = 60;
 const LAPSING_MAX_DAYS = 548;   // 18 months
@@ -449,7 +450,10 @@ function computeInsights(input) {
     // HONEST-15 items 1 and 2: the living members' gifts that wait for a thank-you, newest first, and whether anyone
     // may ask this person (or household) today. Every asking move below reads `hold`.
     x.waiting = gs.filter(g => g.waiting === true && !(u.people.find(p => p.id === g.donor_id) || {}).deceased).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
-    x.hold = MAY_ASK.askHold({ unconfirmed: all.length - gs.length, waiting: x.waiting.length, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0 }, asOf);
+    x.hold = MAY_ASK.askHold({ unconfirmed: all.length - gs.length, waiting: x.waiting.length, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0,
+      lastAsk: u.people.map(p => input.lastAsks && input.lastAsks.get(p.id)).filter(Boolean).sort().pop() || null }, asOf);   // FIX-85: a couple is asked together
+    x.ways = CHANNEL.waysOf(u.people);
+    x.monthly = u.people.some(p => input.monthly && input.monthly.has(p.id));
     x.talked = u.people.some(p => input.talked && input.talked.has(p.id));
     U.push(x);
   }
@@ -515,7 +519,7 @@ function computeInsights(input) {
     // one made in the last 12 months, keeps a giver off "slipping" entirely.
     x.pledgeActive = x.openPledges.length > 0 || x.pledges.some(p => p.status !== "cancelled" && p.status !== "written_off" && p.made_on && ymd(p.made_on) >= L12from);
     x.status = x.grew || x.movedToFoundation ? "up"
-      : !x.pledgeActive && (x.timeQuiet || (x.shrank && !x.undated.length && !inWindow) || (x.yearBehind && TAGS.isMajor(x.L12, line.cuts))) ? "slipping" : "steady";
+      : !x.pledgeActive && (x.timeQuiet || (x.shrank && !x.undated.length && !inWindow) || (x.yearBehind && TAGS.isMajor(x.L12, line.cuts))) && !x.monthly ? "slipping" : "steady";   // FIX-85: a monthly gift still going through is never slipping
 
     x.signals = [];
     if (r.words) x.signals.push(r.words);
@@ -541,6 +545,7 @@ function computeInsights(input) {
   // HONEST-15 item 1: ONE GATE, over every move, so a new one is held unless it is named as asking nothing. A move is
   // made from the people it may ask; a person held for a thank-you who would have had one gets the thank-you instead.
   ctx.owed = new Set();
+  const waysByLead = new Map(U.flatMap(x => x.ids.map(id => [id, x.ways])));
   for (const make of [...LIBRARY, impactNote, thankFirst]) {
     const kind = MAKER_KIND[make.name];
     if (!kind) throw new Error(`insights: ${make.name} has no kind in MAKER_KIND`);
@@ -549,6 +554,7 @@ function computeInsights(input) {
     const instead = gated ? make(U.filter(x => x.hold === "thank"), ctx, { gifts, people, units, unitOf }) : null;
     for (const it of (instead && instead.items) || []) ctx.owed.add(it.unit || it.key);
     if (c && erasedIds.size && c.kind !== "review") c.items = c.items.map(i => Array.isArray(i.ids) && i.ids.some(id => erasedIds.has(id)) ? { ...i, ids: i.ids.filter(id => !erasedIds.has(id)) } : i).filter(i => !Array.isArray(i.ids) || i.ids.length);
+    if (c) for (const it of c.items) fitHow(it, waysByLead.get(it.lead));
     if (c && c.items.length) cards.push(finishCard(c, ctx));
   }
   const live = cards.filter(c => c.items.length);
@@ -561,7 +567,7 @@ function computeInsights(input) {
              ids: xs.flatMap(x => x.ids) };
   });
 
-  const deck = buildDeck(live);
+  const deck = buildDeck(live, input.deckCap);
 
   return {
     asOf, coverage, majorLine: line, stats, ladder, deck,
@@ -747,6 +753,11 @@ const yearsLine = x => Object.keys(x.byYear).sort().map(y => `${money(x.byYear[y
 const windowWords = (from, to) => (from && to && to < from) ? { from, to: from, words: "now" }
   : ({ from, to, words: from === to ? `on ${longDate(from)}` : `between ${longDate(from)} and ${longDate(to)}` });
 const reachable = x => !x.noContact;
+// FIX-85: "thanked" is said of a gift with a thank-you on record. One from before the org started with Steward waits for
+// none and may have none, so it is said the way it is. (Rows that carry no `thanked` column say what they always did.)
+const thankedDay = d => !d || ((d.gifts || [d]).every(g => g.thanked !== false));
+const thankedWord = d => (thankedDay(d) ? ", thanked" : "");
+const thankedAll = xs => (xs.every(x => thankedDay(x.firstDay)) ? "These are thanked" : "None of them waits for a thank-you");
 
 // ── THE INSIGHT LIBRARY ────────────────────────────────────────────────────
 const LIBRARY = [
@@ -902,7 +913,7 @@ const LIBRARY = [
       const g = x.firstDay, last = addDays(g.date, SECOND_MAX_DAYS), month = addDays(ctx.asOf, 30);
       const when = windowWords(ctx.asOf, last < month ? last : month);
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents,
-        what: `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}, thanked. Nothing since.`,
+        what: `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}${thankedWord(g)}. Nothing since.`,
         facts: [["first gift", money(g.amount_cents)], ["first gift date", longDate(g.date)]],
         how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 ? "Call" : "Note", when,
           say: `${hello(x)}, your first gift in ${monthYear(g.date)} is already at work. Here's one thing it did. Would you give again?`,
@@ -911,8 +922,8 @@ const LIBRARY = [
     return {
       kind: "second_gift", rung: "second", title: "First gift, no second yet",
       what: c => `${plural(c.items.length, "donor")} made a first gift in the last 12 months, ${MAY_ASK.SECOND_ASK_DAYS} days ago or more, and no second.`,
-      why: ft.count ? `In your own data, ${ft.gaveAgain} of ${ft.count} first-time donors from ${ft.year} gave again. These are thanked, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`
-                    : `They are thanked, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`,
+      why: ft.count ? `In your own data, ${ft.gaveAgain} of ${ft.count} first-time donors from ${ft.year} gave again. ${thankedAll(xs)}, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`
+                    : `${thankedAll(xs)}, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`,
       cardFacts: [["gave again", String(ft.gaveAgain)], ["first-time donors", String(ft.count)], ["year", String(ft.year)], ["days", "90"], ["months", "12"]],
       items, does: [{ action: "draft", label: "Draft a note" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }],
     };
@@ -1160,7 +1171,7 @@ function impactNote(U, ctx) {
     // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
     const ahead = !!scheduledOn(g.date, ctx.asOf);
     return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: g.amount_cents,
-      what: ahead ? `First gift of ${money(g.amount_cents)} set for ${longDate(g.date)}. It hasn't come in yet.` : `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}, thanked.`,
+      what: ahead ? `First gift of ${money(g.amount_cents)} set for ${longDate(g.date)}. It hasn't come in yet.` : `First gift of ${money(g.amount_cents)} on ${longDate(g.date)}${thankedWord(g)}.`,
       facts: [["first gift", money(g.amount_cents)], ["first gift date", longDate(g.date)]],
       how: { who: whoFor(x, x.rung), channel: "Note", when: windowWords(ctx.asOf, ahead ? g.date : until),
         say: ahead ? `${hello(x)}, thank you for your first gift, set for ${monthYear(g.date)}. When it comes in, we'll write to show you one thing it does.`
@@ -1168,7 +1179,7 @@ function impactNote(U, ctx) {
         ask: null } };
   });
   return { kind: "impact_note", rung: "second", title: THANK.NOTE_TITLE,
-    what: c => `${plural(c.items.length, "first-time donor")} ${c.items.length === 1 ? "is" : "are"} thanked and gave under ${MAY_ASK.SECOND_ASK_DAYS} days ago.`,
+    what: c => `${plural(c.items.length, "first-time donor")} gave under ${MAY_ASK.SECOND_ASK_DAYS} days ago and ${c.items.length === 1 ? "waits" : "wait"} for no thank-you.`,
     why: THANK.NOTE_WHY, cardFacts: [["days", String(MAY_ASK.SECOND_ASK_DAYS)]], items,
     does: [{ action: "draft", label: "Draft a note" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }] };
 }
@@ -1212,7 +1223,24 @@ const MOVE_ACTION = {
   draft: { label: "Draft the note", taskKind: "write" }, calls: { label: "Add to calls", taskKind: "call" },
   visit: { label: "Book a visit", taskKind: "meeting" }, brief: { label: "Build a briefing", taskKind: "meeting" },
   coffee: { label: "Invite to coffee", taskKind: "meeting" }, collect: { label: "Collect", taskKind: "call" },
+  find: { label: "Find how to reach them", taskKind: "other" },   // FIX-85: nothing on file to call or write to
 };
+// FIX-85: the channel gives way to what is on file (channel.js): on a card's item, and on a move made at the request.
+function fitHow(it, ways) {
+  if (!it || !it.how) return;
+  const f = CHANNEL.fit(it.how.channel, ways);
+  if (f.channel !== it.how.channel) it.how = { ...it.how, channel: f.channel, fitted: f.fitted };
+}
+function fitMove(m, ways) {
+  const f = CHANNEL.fit(m.channel, ways);
+  if (f.channel === m.channel) return m;
+  m.channel = f.channel;
+  if (f.fitted && m.action && /^(calls|draft|collect)$/.test(m.action.key) && (f.fitted === "no_way" || m.action.key !== "collect")) {
+    const key = f.fitted === "no_way" ? "find" : f.fitted === "no_phone" ? "draft" : "calls";
+    m.action = { ...m.action, key, label: m.kind === "thank" && key === "draft" ? "Draft the thank-you" : MOVE_ACTION[key].label, taskKind: MOVE_ACTION[key].taskKind, why: ACTION_WHY.actionWhy(m.kind, key, { how: { fitted: f.fitted } }) };
+  }
+  return m;
+}
 const ACTION_WHY = require("./actionWhy");   // FLOWS-6
 const DECK_CAP = 150;
 // FIX-59 · GROW LEADS WITH SECOND GIFTS. A contacts import put 112 people who
@@ -1228,13 +1256,14 @@ function growSplit(second, count) {
   return { secondGifts: second, more, words: `${plural(second, "second gift")} · ${more.toLocaleString("en-US")} more` };
 }
 function actionFor(kind, how) {
+  if (how && how.channel === CHANNEL.FIND) return "find";
   if (kind === "pledges") return "collect";
   if (kind === "upgraded") return "visit";
   if (kind === "major_slipping") return "brief";
   if (kind === "planned") return "coffee";
   return how && how.channel === "Call" ? "calls" : "draft";
 }
-function buildDeck(cards) {
+function buildDeck(cards, cap = DECK_CAP) {
   const byUnit = new Map();
   let order = 0;
   for (const c of cards) {
@@ -1285,7 +1314,7 @@ function buildDeck(cards) {
     out.push({ key: t.key, label: t.label, count, cents: t.key === "planned" ? null : cents, people: t.key === "planned" ? count : null,
       atStake: t.key === "planned" ? plural(count, "person", "people") : money(cents),
       ...(t.key === "grow" ? { split: growSplit(t.moves.filter(m => m.kind === "second_gift").length, count) } : {}),
-      moves: t.moves.slice(0, DECK_CAP).map(({ value, n, ...m }) => m) });
+      moves: t.moves.slice(0, cap).map(({ value, n, ...m }) => m) });
   }
   const keep = out.find(t => t.key === "keep");
   const open = keep && keep.count ? "keep" : ((out.find(t => t.count) || out[0]).key);
@@ -1304,7 +1333,7 @@ function buildDeck(cards) {
 // an "also" line on the move they already lead. `gone` is the drift item keys
 // done, set aside or snoozed past today (insight_outcomes, kind 'drift').
 const DRIFT_WHY = "A donor past their own giving rhythm is easiest to keep before the next gift is missed. Thank them first, then ask for what they usually give.";
-function withDrift(deck, rows, { asOf, gone = new Set() } = {}) {
+function withDrift(deck, rows, { asOf, gone = new Set(), cap = DECK_CAP } = {}) {
   if (!deck || !Array.isArray(rows) || !rows.length) return deck;
   const tabs = deck.tabs.map(t => ({ ...t, moves: t.moves.map(m => ({ ...m })) }));
   const byId = new Map();
@@ -1323,8 +1352,8 @@ function withDrift(deck, rows, { asOf, gone = new Set() } = {}) {
     }
     const call = cents >= 100000;
     const when = windowWords(asOf, addDays(asOf, 14));
-    const asked = naturalCents(cents);
-    const ask = cents > 0 ? { words: asked === cents ? `Ask ${money(asked)}: their usual gift.` : `Ask ${money(asked)}: their usual gift (${money(cents)}), rounded.`, rule: "A drifting donor is asked their usual gift, rounded to a natural amount." } : null;
+    // FIX-85: the one rule's ask for that person (requestMoves.js withAsks), never an amount of Drift's own
+    const ask = r.ask ? { cents: r.ask.cents, words: r.ask.words, rule: r.ask.rule } : null;
     const act = call ? "calls" : "draft";
     added.push({
       id: `drift:${r.donorId}`, kind: "drift", itemKey: r.donorId, tab: "keep", label: r.confidence === "medium" ? "Keep · Early sign" : "Keep · Drifting",
@@ -1339,7 +1368,7 @@ function withDrift(deck, rows, { asOf, gone = new Set() } = {}) {
   }
   for (const m of added) m.group.count = added.length;
   if (added.length) {
-    keep.moves = [...keep.moves, ...added].sort((a, b) => b.cents - a.cents).slice(0, DECK_CAP);
+    keep.moves = [...keep.moves, ...added].sort((a, b) => b.cents - a.cents).slice(0, cap);
     keep.count += added.length;
     keep.cents = (keep.cents || 0) + added.reduce((n, m) => n + m.cents, 0);
     keep.atStake = money(keep.cents);
@@ -1354,7 +1383,7 @@ function withDrift(deck, rows, { asOf, gone = new Set() } = {}) {
 // `gone` is the item keys done, set aside or snoozed past today.
 const CAME_WHY = "A guest who came and didn't give already said yes to your cause once by showing up. Thank them for coming first; the ask can wait.";
 const CAME_DAYS = 120;
-function withEventGuests(deck, events, { asOf, gone = new Set() } = {}) {
+function withEventGuests(deck, events, { asOf, gone = new Set(), cap = DECK_CAP } = {}) {
   if (!deck || !Array.isArray(events) || !events.length) return deck;
   const from = addDays(asOf, -CAME_DAYS);
   const recent = events.filter(e => e.cameNoGift.length && (!e.date || (e.date >= from && e.date <= asOf)));
@@ -1398,7 +1427,7 @@ function withEventGuests(deck, events, { asOf, gone = new Set() } = {}) {
     }
   }
   if (!added.length) return { ...deck, tabs };
-  grow.moves = [...grow.moves, ...added].sort(byGrow).slice(0, DECK_CAP);
+  grow.moves = [...grow.moves, ...added].sort(byGrow).slice(0, cap);
   grow.count += added.length;
   grow.split = growSplit(grow.split ? grow.split.secondGifts : grow.moves.filter(m => m.kind === "second_gift").length, grow.count);
   return { ...deck, tabs, open: deck.open };
@@ -1443,5 +1472,5 @@ function movesByPerson(result) {
 
 module.exports = { movesByPerson, sameNamesApart,
   RUNG_LABEL, RUNG_SENTENCE, STATUS_LABEL, RANK_ORDER, OUTCOME_DAYS, GIFT_TYPES, GIFT_TYPE_LABEL,
-  computeInsights, ready, buildDeck, withDrift, withEventGuests, DECK_TABS, nextMoveFor, undatedNote, giftTypeOf, notAGift, readGift, rhythmOf, naturalCents, numbersIn, numbersOk, money, longDate,
+  computeInsights, ready, buildDeck, oneAsk, fitMove, CAME_DAYS, withDrift, withEventGuests, DECK_TABS, nextMoveFor, undatedNote, giftTypeOf, notAGift, readGift, rhythmOf, naturalCents, numbersIn, numbersOk, money, longDate,
 };

@@ -20,7 +20,8 @@ const { NOTE_WHY } = MA;
 // Kinds that ask for nothing, so a held person may still have them.
 const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", "family"]);
 // A pledge already made is collected as promised: it waits for a thank-you, not for the second-gift ninety days.
-const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wait" && kind === "pledges");
+// FIX-85: nor for the ninety days after an ask. A legacy conversation asks for no money, so it stands after an ask too.
+const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wait" && kind === "pledges") || (hold === "asked" && (kind === "pledges" || kind === "planned"));
 
 // The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, donorId, cents, date }]; `greet` is
 // the opening line ("Hi Ann"); `whose` names the giver when the move is a household's; `since` the day the org started.

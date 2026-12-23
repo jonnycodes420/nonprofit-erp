@@ -59,11 +59,17 @@ function countSentence({ inPipeline, lapsed }) {
   return `${p(inPipeline)} in the pipeline${lapsed ? `; ${lapsed.toLocaleString("en-US")} more on a board ${lapsed === 1 ? "is" : "are"} marked Lapsed, counted beside it` : ""}.`;
 }
 
+// Proposals `o`, for the reads below.
+const PROPOSALS = "FROM opportunities o";
+// FIX-85: the people a proposal at Asked is on record for, with the day it was opened, as SQL. One `?`: the org.
+const ASKED_PROPOSALS = `SELECT o.donor_id AS id, to_char(o.created_at AT TIME ZONE COALESCE((SELECT z.timezone FROM orgs z WHERE z.id = o.org_id), 'America/New_York'), 'YYYY-MM-DD') AS on_day
+     ${PROPOSALS} WHERE o.org_id = ? AND o.proposal_stage = 'asked'`;
+
 // Each person's open ask, in dollars, for the people `ids` (Map id -> { ask, cnt }).
 async function asksFor(query, orgId, ids) {
   if (!ids || !ids.length) return new Map();
-  const rows = await query(`SELECT donor_id, COALESCE(SUM(target_amount), 0) AS ask, COUNT(*)::int AS cnt
-                              FROM opportunities WHERE org_id = ? AND status = 'open' AND donor_id = ANY(?::text[]) GROUP BY donor_id`, [orgId, ids]);
+  const rows = await query(`SELECT o.donor_id, COALESCE(SUM(o.target_amount), 0) AS ask, COUNT(*)::int AS cnt
+                              ${PROPOSALS} WHERE o.org_id = ? AND o.status = 'open' AND o.donor_id = ANY(?::text[]) GROUP BY o.donor_id`, [orgId, ids]);
   return new Map(rows.map(o => [o.donor_id, { ask: parseFloat(o.ask) || 0, cnt: o.cnt }]));
 }
 
@@ -103,11 +109,11 @@ async function closedThisYear(query, orgId, { start, end }) {
   const orgTime = require("./orgTime");
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(COALESCE(o.gift_amount, o.target_amount) * 100)), 0)::bigint AS cents
-       FROM opportunities o JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
+       ${PROPOSALS} JOIN donors d ON d.id = o.donor_id AND d.org_id = o.org_id
       WHERE o.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND o.status = 'won'
         AND ${orgTime.orgDayWindowSql("o.closed_at", orgTime.orgTzSql("o.org_id"), "?", "?")}`, [orgId, start, end]);
   const n = Number(r && r.n) || 0, cents = Number(r && r.cents) || 0;
   return { n, cents, definition: CLOSED_DEFINITION, words: closedWords(n) };
 }
 
-module.exports = { closedThisYear, closedWords, CLOSED_DEFINITION, CLOSED_NONE, funnelCounts, columnAsks, STAGES, LAPSED, ON_BOARD, DEFINITION, STAGE_OF, ON_A_BOARD, scopeSql, pipelineCounts, countSentence, asksFor, label };
+module.exports = { ASKED_PROPOSALS, closedThisYear, closedWords, CLOSED_DEFINITION, CLOSED_NONE, funnelCounts, columnAsks, STAGES, LAPSED, ON_BOARD, DEFINITION, STAGE_OF, ON_A_BOARD, scopeSql, pipelineCounts, countSentence, asksFor, label };

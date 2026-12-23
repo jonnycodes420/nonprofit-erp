@@ -108,7 +108,8 @@ async function deckAndDrift(req, deck, asOf) {
   const ids = (drift.list || []).map(r => r && r.donorId).filter(Boolean);
   const lastRows = ids.length ? await query(`SELECT id, last_gift_amount AS amount, last_gift_date::text AS date FROM donors WHERE org_id=? AND id = ANY(?)`, [req.user.orgId, ids]) : [];
   const people = DRIFT_PEOPLE.driftPeople(drift.list, { gone, asOf, last: new Map(lastRows.map(r => [r.id, r])) });
-  return { ...I.withDrift(deck, drift.list || [], { asOf, gone }),
+  const list = await require("../server/insights/requestMoves").withAsks(query, req.user.orgId, drift.list || [], asOf);   // FIX-85: the one rule's ask
+  return { ...I.withDrift(deck, list, { asOf, gone }),
     drift: { high: Number(c.driftingHigh) || 0, medium: Number(c.driftingMedium) || 0, count: people.length, people } };
 }
 

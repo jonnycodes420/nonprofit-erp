@@ -9,9 +9,9 @@ code, never on data: there is one picture of every person, and it is Core's.
 
 | Product | Holds | Never holds | Modules | Tables |
 |---|---|---|---|---|
-| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1221 | 157 |
+| **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1225 | 157 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 374 | 101 |
-| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 327 | 72 |
+| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 330 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 196 | 60 |
 | **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 196 | 18 |
 | **Atlas** | the helper, Ask, briefs, the Monday briefing, help | a SQL query of its own (ATLAS-15): it reads Core's functions | 183 | 13 |
@@ -204,7 +204,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `reconnect_sends` | Core (2 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `recurring_change_log` | Core (1 file) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `recurring_proposals` | Core (1 file) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
-| `recurring_subscriptions` | Core (21 files), Outreach (7 files), Programs (3 files), Imports (1 file), Atlas (6 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
+| `recurring_subscriptions` | Core (20 files), Outreach (7 files), Programs (3 files), Imports (1 file), Atlas (6 files) | Signal `recurring.started, recurring.changed, recurring.failed`: a monthly gift and its card |
 | `sales_bookings` | Core (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `start_links` | Core (3 files), Imports (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
 | `start_signatures` | Core (1 file) | Function `money.billing`: Steward's own billing of an org, for /ops |
@@ -838,7 +838,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `routes/jobs.js` | Money, Outreach |
 | `routes/media.js` | Money |
 | `routes/migc.js` | Outreach |
-| `routes/profileStatus.js` | Money, Outreach, Programs, Imports |
+| `routes/profileStatus.js` | Outreach, Programs, Imports |
 | `routes/removal.js` | Money, Outreach, Programs |
 | `routes/search.js` | Money, Outreach, Programs, Imports |
 | `routes/setup.js` | Atlas |
@@ -924,6 +924,7 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `server/groups/atlasExpiry.js` | Outreach |
 | `server/groups/groups.js` | Money, Outreach, Programs, Atlas |
 | `server/insights/engagement.js` | Money, Programs |
+| `server/insights/statusStep.js` | Outreach, Programs |
 | `server/money/campaignMatch.js` | Programs |
 | `server/money/giftAudit.js` | Money |
 | `server/money/recordGifts.js` | Programs |
@@ -1088,7 +1089,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/finance/`: connectionSeams.js, connections.js
 - `server/forms/`: refuse.js
 - `server/groups/`: atlasExpiry.js, groups.js, reportSource.js, starterCounts.js, starterReport.js
-- `server/insights/`: engagement.js
+- `server/insights/`: channel.js, engagement.js, statusStep.js
 - `server/jobs/`: bootGate.js, jobAudit.js, jobQueue.js, jobTick.js, wake.js
 - `server/money/`: campaignMatch.js, cents.js, creditTotals.js, creditTypes.js, giftAudit.js, giftAuditFields.js, giftSummary.js, giftTypeStored.js, historyGifts.js, matchingGifts.js, negativeGift.js, recordGifts.js, takenOut.js, typedAmounts.js
 - `server/numbers/`: cameDue.js, numberCheck.js, screenTotals.js
@@ -1105,7 +1106,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/webhooks/stripe/`: checkout.js, connect.js, disputes.js, gifts.js, index.js, refunds.js, shared.js, subscriptions.js
 - `shared/`: anonymousWords.js, apiScopes.js, appearance.js, birthday.js, boardPack.js, brandKit.js, calendarLinks.js, changeTopics.cjs, changelog.js, clientSafe.js, connectionCard.js, connectionWords.js, connections.js, connectionsLive.js, contactCheck.js, contactDetails.js, countWords.js, customFieldShape.js, dashboards.js, dateEntry.js, demoEin.js, displayDate.js, displayName.js, dpa.js, driftWords.js, dupeNames.js, endOnName.js, engagementWeights.js, erasedLabel.js, filteredEmpty.js, firstConnection.js, fiscalPeriod.js, formChecks.js, giftCredit.js, giftFooting.js, giftMethods.js, giftOrder.js, giftSentence.js, giftWords.js, givingStrength.js, greeting.js, impactLines.js, inboundEmail.js, included.json, institutional.js, itemLinks.js, lapseWords.js, legalEntity.js, lifetimeShare.js, listQuery.js, looks.js, mailingAddress.js, nearNames.js, noteLimit.js, numberCensus.js, oauth.js, package.json, pageLayers.js, pagePrePublish.js, pageTheme.js, pageWidgets.js, passCode.js, pastGiving.js, periodWords.js, personType.js, phone.js, photoMatch.js, placeholderCopy.js, populationWords.js, publicPage.js, receiptsReady.js, reportBuilder.js, reservedDomains.js, retentionWords.js, richText.js, roleCan.js, seats.js, secretBox.js, signalLines.js, stockPhotos.js, subprocessors.js, suggestionGuard.js, terms.json, textMatch.js, thresholds.js, timeEntry.js, touchKinds.js, tributeWords.js, usStates.js, viewOnly.js, vocabulary.js, webhookOut.js, yearAxis.js
 - `shared/billing/`: invoiceFooter.js, payByCheck.js
-- `shared/numbers/`: ago.js, allGifts.js, amount.js, amountQuery.js, anniversary.js, anonymousGifts.js, answerUnit.js, ask.js, atRisk.js, atStake.js, attach.js, audienceReasons.js, bellMoney.js, booksGifts.js, broughtIn.js, bunt.js, byYear.js, chosenSums.js, compute.js, connectionGifts.js, contacted.js, countsInTotals.js, deductible.js, defaultFund.js, depositMatch.js, deposited.js, donorCount.js, donorLabel.js, donorTotals.js, donorType.js, draftFigures.js, draftRender.js, drift.js, driftFigures.js, endsOn.js, eventFirstGift.js, events.js, everyone.js, everyoneBreakdown.js, exportFooting.js, financeBasis.js, firstGift.js, fiscalYear.js, fundBooks.js, fundBridge.js, fundCard.js, fundGap.js, fundLines.js, fundScope.js, fundSplit.js, gaveOver.js, giftCheck.js, giftCount.js, giftFacts.js, giftHistoryHead.js, giftOutlier.js, giftPerson.js, giftSource.js, giftSummarySql.js, giftText.js, givesMonthly.js, givingBetween.js, givingMoves.js, goalPledges.js, householdGiving.js, households.js, importLanded.js, index.js, isDonor.js, isOrganization.js, journeyCounts.js, ladderGifts.js, lapse.js, lapseRule.js, lapseWords.js, largestGift.js, lastGift.js, ledgerSpan.js, ledgerStatus.js, ledgerTotals.js, lifetime.js, mayAsk.js, memberRows.js, migrationLedger.js, migrationSheet.js, money.js, neverGave.js, nextMove.js, nextShift.js, nextSteps.js, notGiftGroups.js, offlineMrr.js, onboardTotals.js, oneDraft.js, onePerson.js, orderFigures.js, orgTime.js, pace.js, package.json, pageCard.js, pageProgress.js, partnerPayout.js, periodAmounts.js, personWhen.js, pickable.js, pipeline.js, pledgeSchedule.js, pledges.js, populations.js, portfolioValue.js, priceDeductible.js, reach.js, records.js, recordsGap.js, recurringPlans.js, refundFacts.js, refundUndoState.js, refunds.js, retained.js, retention.js, retentionFigures.js, rhythm.js, sameGifts.js, sameThanks.js, scheduled.js, served.js, softThrough.js, starterCounts.js, statedAsk.js, statementPeople.js, statementYear.js, stewardStart.js, tags.js, taskDue.js, thankBacklog.js, thankDue.js, thankWindow.js, thanks.js, threshold.js, topDonors.js, trash.js, txnScope.js, typedAmount.js, unpostedGifts.js, volunteerAsk.js, volunteerStatus.js, waitingToPost.js, wealthScore.js, wholeDollars.js
+- `shared/numbers/`: ago.js, allGifts.js, amount.js, amountQuery.js, anniversary.js, anonymousGifts.js, answerUnit.js, ask.js, askRows.js, atRisk.js, atStake.js, attach.js, audienceReasons.js, bellMoney.js, booksGifts.js, broughtIn.js, bunt.js, byYear.js, chosenSums.js, compute.js, connectionGifts.js, contacted.js, countsInTotals.js, deductible.js, defaultFund.js, depositMatch.js, deposited.js, donorCount.js, donorLabel.js, donorTotals.js, donorType.js, draftFigures.js, draftRender.js, drift.js, driftFigures.js, endsOn.js, eventFirstGift.js, events.js, everyone.js, everyoneBreakdown.js, exportFooting.js, financeBasis.js, firstGift.js, fiscalYear.js, fundBooks.js, fundBridge.js, fundCard.js, fundGap.js, fundLines.js, fundScope.js, fundSplit.js, gaveOver.js, giftCheck.js, giftCount.js, giftFacts.js, giftHistoryHead.js, giftOutlier.js, giftPerson.js, giftSource.js, giftSummarySql.js, giftText.js, givesMonthly.js, givingBetween.js, givingMoves.js, goalPledges.js, householdGiving.js, households.js, importLanded.js, index.js, isDonor.js, isOrganization.js, journeyCounts.js, ladderGifts.js, lapse.js, lapseRule.js, lapseWords.js, largestGift.js, lastGift.js, ledgerSpan.js, ledgerStatus.js, ledgerTotals.js, lifetime.js, mayAsk.js, memberRows.js, migrationLedger.js, migrationSheet.js, money.js, neverGave.js, nextMove.js, nextShift.js, nextSteps.js, notGiftGroups.js, offlineMrr.js, onboardTotals.js, oneDraft.js, onePerson.js, orderFigures.js, orgTime.js, pace.js, package.json, pageCard.js, pageProgress.js, partnerPayout.js, periodAmounts.js, personWhen.js, pickable.js, pipeline.js, pledgeSchedule.js, pledges.js, populations.js, portfolioValue.js, priceDeductible.js, reach.js, records.js, recordsGap.js, recurringPlans.js, refundFacts.js, refundUndoState.js, refunds.js, retained.js, retention.js, retentionFigures.js, rhythm.js, sameGifts.js, sameThanks.js, scheduled.js, served.js, softThrough.js, starterCounts.js, statedAsk.js, statementPeople.js, statementYear.js, stewardStart.js, suggestFacts.js, tags.js, taskDue.js, thankBacklog.js, thankDue.js, thankWindow.js, thanks.js, threshold.js, topDonors.js, trash.js, txnScope.js, typedAmount.js, unpostedGifts.js, volunteerAsk.js, volunteerStatus.js, waitingToPost.js, wealthScore.js, wholeDollars.js
 
 ### Money
 
@@ -1162,7 +1163,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/drafts/`: dismiss.js, figureCheck.js, linkCheck.js, render.js
 - `server/finance/`: emailMarketing.js, meetings.js
 - `server/home/`: callsToMake.js, portfolioCard.js
-- `server/insights/`: actionWhy.js, afterMove.js, askHolds.js, deckMoves.js, driftPeople.js, erasedMoves.js, fiveStake.js, insights.js, insightsData.js, legacy.js, nextMoveOf.js, peopleParts.js, personAsk.js, readout.js, reopenMoves.js, reviewDecide.js, reviewGroup.js, store.js, taskSpread.js, thankFirst.js, weekFive.js
+- `server/insights/`: actionWhy.js, afterMove.js, askHolds.js, deckMoves.js, driftPeople.js, erasedMoves.js, fiveStake.js, insights.js, insightsData.js, legacy.js, nextMoveOf.js, peopleParts.js, personAsk.js, readout.js, reopenMoves.js, requestMoves.js, reviewDecide.js, reviewGroup.js, store.js, suggestCheck.js, suggestRules.js, taskSpread.js, thankFirst.js, weekFive.js
 - `server/mail/`: campaignDelivery.js, confirmScope.js, draftCheck.js, emailCompose.js, emailEditorExtras.js, emailImages.js, emailTogether.js, featureState.js, giftPreview.js, goingOut.js, mailBlock.js, mailPolicy.js, mailRefusal.js, mailTypes.js, mailboxFetch.js, mailboxPush.js, morningBrief.js, morningToday.js, onboarded.js, savedBlocks.js, sealedMail.js, sendGate.js, sendGateMigration.js, sendPlan.js, staleMailboxes.js, surveyLinks.js, testSendWords.js, workflowsToJourneys.js
 - `server/onboard/`: weekNotes.js
 - `server/org/`: morningEmail.js
