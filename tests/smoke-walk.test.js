@@ -1928,7 +1928,7 @@ async function donorScreensSayNothingWrong(browser) {
   await commsScreensSayNothingWrong(browser);
   await donorScreensSayNothingWrong(browser);
   await homeSaysNothingWrong(browser); await looks.appearanceWalk(browser, { ok, api, APP, auth, officer: (await api("POST", "/auth/login", null, { ...DEMO, email: "officer@harborlight.demo" })).body, donorPage: "/give/harborlight" });   // SWEEP-1 · APPEAR-1
-  for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
+  for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
   await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means

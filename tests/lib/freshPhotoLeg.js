@@ -82,7 +82,37 @@ function legs({ api, ok, APP, q }) {
       await ctx.close();
     }
   }
-  return { freshPagesHavePhotos };
+  // FIX-82b (staging walk, 23 Dec): Skip on a Home thank-you took the row away at the click but showed no Undo, and the
+  // tab still counted it, until the server answered. The skip is held 1.5 s here (a slow line); Undo and the count
+  // must not wait for it. RED ON MAIN 2c4de5d1c: no Undo within 400 ms, and the tab still reads "1 draft ready".
+  async function thanksUndoAtOnce(browser) {
+    const ORG = "org_fix82_thanks", o = await makeOrg(q, api, ORG, { takesGifts: false });
+    const { person, give } = require("../fleet/lib/org");
+    const tok = o.login.token, who = await person(tok, "Perpetua Lindqvist");
+    const gift = await give(tok, who, { amount: 120, date: require("../clock").dayOffset(0), payment_method: "cash" });
+    // Recording the gift drafts its thank-you (one per gift); the leg skips that draft.
+    const ready = async () => ((await api("GET", "/thank-yous", tok)).body.drafts || []).length;
+    const [draft] = await q(`SELECT id FROM thank_you_drafts WHERE org_id=$1 AND gift_id=$2`, [ORG, gift]);
+    ok("§fix82b the gift's thank-you draft is ready on Home's list", !!draft && (await ready()) === 1, { draft, ready: await ready() });
+    const ctx = await signedIn(browser, o.login), page = await ctx.newPage();
+    await page.goto(APP + "/dashboard", { waitUntil: "networkidle", timeout: 45000 }).catch(() => {});
+    const tab = page.getByText(/^Thank-yous/).first();
+    await tab.click({ timeout: 20000 });
+    await page.getByRole("button", { name: "Read the draft" }).first().click({ timeout: 20000 });
+    await page.route(new RegExp(`/thank-yous/${draft.id}/skip$`), async r => { await new Promise(res => setTimeout(res, 1500)); await r.continue(); });
+    await page.locator('[data-testid="ty-skip"]').first().click();
+    const undo = page.getByRole("button", { name: /^Undo/ }).first();
+    const undoSoon = await undo.waitFor({ state: "visible", timeout: 400 }).then(() => true).catch(() => false);
+    const tabNow = await tab.innerText().catch(() => "");
+    ok("§fix82b Skip offers Undo at the click, before a slow server answers", undoSoon);
+    ok("§fix82b the Thank-yous tab stops counting the skipped row at the click", !/1 draft ready/.test(tabNow), tabNow);
+    if (undoSoon) await undo.click();
+    await page.waitForTimeout(2500);
+    const rows = await page.getByRole("button", { name: "Read the draft" }).count();
+    ok("§fix82b Undo pressed before the server answered puts the row back, and the draft is ready again on the server", rows === 1 && (await ready()) === 1, { rows, ready: await ready() });
+    await ctx.close();
+  }
+  return { freshPagesHavePhotos, thanksUndoAtOnce };
 }
 
 module.exports = { legs };

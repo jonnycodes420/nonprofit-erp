@@ -40,14 +40,15 @@ function when(x, today) {
   return { words: days > 0 && days < 7 ? dayOf(due) : displayDateShort(due, new Date()) };
 }
 
-export function HomePanel({ threadNode, userId, today, threads, threadOpen, finishRow, onSeeThread, onPlan, cards, drift, thankYouDrafts, onNavigate, openProfile, isReadOnly }) {
+export function HomePanel({ threadNode, userId, today, threads, threadOpen, finishRow, onSeeThread, onPlan, cards, drift, thankYouDrafts, thankYouReady = null, onNavigate, openProfile, isReadOnly }) {
   // THREAD-4: the morning email's "Send N thank-yous" opens Home on Thank-yous (/dashboard?panel=thanks); a GET, so it only reads.
   const fromUrl = () => { try { const k = new URLSearchParams(window.location.search).get("panel"); return TABS.some(t => t[0] === k) ? k : null; } catch { return null; } };
   const [tab, setTab] = useState(() => { const u = fromUrl(); if (u) return u; try { const k = localStorage.getItem(tabKey(userId)); return TABS.some(t => t[0] === k) ? k : "thread"; } catch { return "thread"; } });
   const pick = k => { setTab(k); try { localStorage.setItem(tabKey(userId), k); } catch { /* private mode */ } };
   useEffect(() => { const on = e => pick(e.detail); window.addEventListener("steward:home-tab", on); return () => window.removeEventListener("steward:home-tab", on); }, []);
   const ty = cards && cards.thankYous, rg = cards && cards.recentGifts;
-  const counts = { thread: threadOpen, thanks: ty ? (ty.ready != null ? ty.ready : ty.n) : null, gifts: rg ? rg.gifts : null, drift: drift ? drift.count : null };
+  // FIX-82b: the Thank-yous tab counts the drafts list itself, so it moves with the row at the click.
+  const counts = { thread: threadOpen, thanks: thankYouReady != null ? thankYouReady : ty ? (ty.ready != null ? ty.ready : ty.n) : null, gifts: rg ? rg.gifts : null, drift: drift ? drift.count : null };
   const who = (id, name) => <DonorLink id={id} onOpen={() => openProfile(id)} className="attn-donor-name" style={NAME}>{name}</DonorLink>;
 
   const body = () => {
