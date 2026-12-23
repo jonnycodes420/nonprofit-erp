@@ -367,7 +367,7 @@ function runs(cond, { staging, lane, vercel = "true" }) {
 
   console.log("\n§13 · FIX-84: a walk removes the org it made, on staging only, and no other");
   {
-    const WN = require("../server/onboard/walkNewOrg");
+    const WN = require("../server/core/walkMadeOrg");
     const W = "org_st1_walk", M = "org_st1_made", X = "org_st1_other", MADE_ORGS = [W, M, X];
     const drop = async () => { await q(`DELETE FROM staging_walk_orders WHERE org_id = $1`, [W]).catch(() => {});
       for (const o of MADE_ORGS) { for (const t of ["gifts", "donors", "users"]) await q(`DELETE FROM ${t} WHERE org_id = $1`, [o]).catch(() => {}); await q(`DELETE FROM orgs WHERE id = $1`, [o]).catch(() => {}); } };

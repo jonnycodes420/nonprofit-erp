@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1993 routes · 319 screens · 0 Two sources rows
+1994 routes · 319 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1064,7 +1064,7 @@ None.
 | `DELETE /public-pages/folders/:id` | `server/give/publicPages.js` | the handler itself |
 | `PUT /public-pages/folders/:id` | `server/give/publicPages.js` | the handler itself |
 | `GET /public-pages/templates` | `server/give/publicPages.js` | `server/give/givingPageEdit.js`<br>`server/give/pageCards.js` PICTURE_COLS(), pictureOf()<br>`server/shared/startPhotos.js` pickStartPhotos() |
-| `GET /public-pages/volunteers` | `server/give/volunteerEntry.js` | `server/donors/peopleByIds.js` marksByIds(), textablesByIds()<br>`server/figures/engine.js` orgTz()<br>`server/shared/publicFacts.js` orgPageWords(), orgPayState()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`server/shared/startPhotos.js` THUMB_COLS(), pageThumb()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/mayAsk.js`, `shared/numbers/money.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
+| `GET /public-pages/volunteers` | `server/give/volunteerEntry.js` | `server/donors/peopleByIds.js` marksByIds(), textablesByIds()<br>`server/figures/engine.js` orgTz()<br>`server/shared/publicFacts.js` orgPageWords(), orgPayState()<br>`server/shared/publicUrl.js` publicAppUrl()<br>`server/shared/startPhotos.js` THUMB_COLS(), pageThumb()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/mayAsk.js`, `shared/numbers/money.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledges.js`, `shared/numbers/refunds.js`, `shared/numbers/scheduled.js`, `shared/numbers/stewardStart.js`, `shared/numbers/thanks.js` |
 | `POST /recurring/:donorId/resend` | `server/give/recurring.js` | `routes/email.js` sendDunningEmail()<br>`server/mail/sendGate.js` recordStaffConfirm()<br>→ `shared/numbers/orgTime.js` |
 | `POST /recurring/check-cards` | `server/give/recurring.js` | the handler itself |
 | `GET /recurring/exceptions` | `server/give/recurring.js` | `server/donors/offlineRoster.js` offlinePastDue()<br>`server/figures/engine.js` orgTz()<br>`shared/numbers/giftPerson.js` PERSON_ID(), PERSON_NAME()<br>`shared/numbers/orgTime.js` addDays(), daysBetween(), orgToday(), parseCivil()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/offlineMrr.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
@@ -1264,6 +1264,7 @@ None.
 | `POST /gifts/import-history` | `server/imports/gifts.js` | `server/connections/sameGiftFile.js` takeOut(), writeRows()<br>`server/core/signals.js` tell()<br>`server/events/eventGifts.js` eventIdsByName()<br>`server/figures/engine.js` orgTz()<br>`server/imports/importThanks.js` cleanAnswer(), defaultAnswer(), isFirstImport(), recognizeSystem()<br>`server/money/cents.js` toCents(), toDollars()<br>`server/money/historyGifts.js` isOldHistory()<br>`shared/numbers/lapse.js` holdSql()<br>`shared/numbers/lapseRule.js`<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/amount.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /import-field-mappings` | `server/imports/gifts.js` | the handler itself |
 | `GET /import-jobs/big` | `server/imports/bigJobs.js` | the handler itself |
+| `POST /import-jobs/big/close` | `server/imports/bigJobs.js` | the handler itself |
 | `GET /import-merges` | `server/imports/gifts.js` | the handler itself |
 | `POST /import-merges/:id/undo` | `server/imports/gifts.js` | the handler itself |
 | `GET /imports` | `server/imports/routes.js` | `server/figures/engine.js` orgTz()<br>`server/imports/beforeChecks.js` beforeChecks()<br>`server/imports/importThanks.js` answerSentence(), cleanAnswer()<br>`shared/numbers/orgTime.js` orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
@@ -2509,7 +2510,7 @@ None.
 | `client/src/components/groups/RenameGroup.jsx` | `DELETE /groups/:id`, `GET /groups/:id`, `PATCH /groups/:id` |
 | `client/src/components/HelpPanel.jsx` | `POST /help/feedback` |
 | `client/src/components/HistoryImport.jsx` | `DELETE /interactions/:id/attachments`, `POST /history-import/commit`, `POST /history-import/preview`, `POST /imports/:id/reverse`, `POST /interactions/:id/attachments` |
-| `client/src/components/home/BigJobs.jsx` | `GET /import-jobs/big` |
+| `client/src/components/home/BigJobs.jsx` | `GET /import-jobs/big`, `POST /import-jobs/big/close` |
 | `client/src/components/home/driftSection.jsx` | `POST /drift/:donorId/done` |
 | `client/src/components/home/HandledMoves.jsx` | `GET /home/moves/handled` |
 | `client/src/components/home/HomeHero.jsx` | `POST /org/home-photo` |

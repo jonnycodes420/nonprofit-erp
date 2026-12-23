@@ -2374,6 +2374,7 @@
       "fix11-job-audit.test.js",
       "fix49/workflows.js",
       "fix6-approval.test.js",
+      "fix84-thanks-name-gift.test.js",
       "fleet/W-1126-Atlas-01.test.js",
       "fleet/W-1128-Atlas-02.test.js",
       "fleet/W-1128-Atlas-T6.test.js",

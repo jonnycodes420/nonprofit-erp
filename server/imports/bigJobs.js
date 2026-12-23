@@ -54,7 +54,7 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) 
              FROM imports i
             WHERE i.org_id = ? AND COALESCE((i.undo_state ->> 'size')::int, 0) > ?
               AND (i.reversed_at IS NULL OR i.reversed_at > NOW() - (? * interval '1 hour')) ORDER BY i.committed_at DESC LIMIT 10`, [orgId, BIG_ROWS, hours]),
-    home ? query("SELECT big_jobs_closed AS c FROM users WHERE id = ? AND org_id = ?", [home, orgId]) : [],
+    home ? CORE.closedCards(query, orgId, home) : new Set(),
   ]);
   const out = ins.filter(j => !(home && j.undone)).map(j => view({ id: j.id, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
     from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at, result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name }));
@@ -67,19 +67,17 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) 
     out.push(view({ id: i.id, kind: "undo", file: i.file_name, rows: Number(st.size), status, done: Number(o.done) || 0, total: Number(o.total) || 0, from: o.from || { at, done: 0 }, startedAt: at,
       endedAt: i.reversed_at, result: st.result && st.result.sentence, error: st.error || q.last_error, who: i.reversed_by }));
   }
-  const shut = new Set(home && closed[0] && Array.isArray(obj(closed[0].c)) ? obj(closed[0].c) : []);
+  const shut = closed;
   // a closed card is kept in the list, marked, so the newest that ended is still the one Home asks about (an older one never shows)
   return out.map(j => (shut.has(`${j.id}:${j.status}`) && j.status !== "running" ? { ...j, closed: true } : j))
     .sort((a, b) => (b.status === "running") - (a.status === "running") || new Date(b.startedAt) - new Date(a.startedAt));
 }
 
-// FIX-84 item 6: she closes a finished card; it is kept on her own row, the newest 50, and Home never shows it again.
+// FIX-84 item 6: she closes a finished card; Core keeps it on her own row (server/core/bigJobs.js), and Home never shows it again.
 async function closeCard(query, orgId, userId, key) {
   const k = String(key || "").slice(0, 120);
   if (!/^(import|undo):[^:]+:(done|failed)$/.test(k)) return false;
-  await query(`UPDATE users SET big_jobs_closed = (SELECT COALESCE(jsonb_agg(v ORDER BY n), '[]'::jsonb) FROM (
-                 SELECT v, n FROM jsonb_array_elements_text(COALESCE(big_jobs_closed, '[]'::jsonb) || to_jsonb(?::text)) WITH ORDINALITY x(v, n)
-                  ORDER BY n DESC LIMIT 50) last) WHERE id = ? AND org_id = ?`, [k, userId, orgId]);
+  await CORE.closeCard(query, orgId, userId, k);
   return true;
 }
 
