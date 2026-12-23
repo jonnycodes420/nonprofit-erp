@@ -12,7 +12,8 @@
 //   §4 the fleet's verdicts (item 4, realtime from 30 Nov): a check is verified only by a PASS, a
 //      build's own PARTLY or FAIL shows at once, a later upload wins, and a build is done only when
 //      every check is verified; Ship lists every check not verified yet;
-//   §5 an invariant change reads as the old sentence and the new one (what /ops shows Jonathan).
+//   §5 an invariant change reads as the old sentence and the new one (what /ops shows Jonathan);
+//   §6 only the approver's own account decides: OPS_APPROVER_EMAIL, or FOUNDER_EMAIL when it isn't set.
 // No server and no database: it reads the repo's files and plants its defects in memory or in a
 // scratch folder.
 "use strict";
@@ -147,5 +148,26 @@ const withEntry = (id, patch) => ({ ...ledger, ids: ledger.ids.map(e => (e.id ==
     JSON.stringify(d.map(x => [x.id, x.change, x.old, x.new])) === JSON.stringify([["INV-1", "changed", "A GET never changes state.", "A GET or a HEAD never changes state."], ["INV-2", "removed", "Two.", null], ["INV-3", "added", null, "Three."]]), d);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// ── §6 who may approve ─────────────────────────────────────────────────────
+async function approver() {
+  const { mayDecide } = require("../server/admin/gate/gateRoutes");
+  const keys = ["OPS_APPROVER_EMAIL", "FOUNDER_EMAIL", "OPS_SHIP_TOKEN"], was = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const may = async (email, env) => {
+    for (const k of keys) { delete process.env[k]; if (env[k] !== undefined) process.env[k] = env[k]; }
+    return (await mayDecide(async () => (email ? [{ email }] : []), { user: { userId: "u_planted" } })).ok;
+  };
+  const both = { OPS_APPROVER_EMAIL: " Approver@example.org ", FOUNDER_EMAIL: "sender@example.org", OPS_SHIP_TOKEN: "planted" };
+  const { OPS_APPROVER_EMAIL: _set, ...unset } = both;
+  try {
+    ok("§6 the account OPS_APPROVER_EMAIL names may approve, whatever its case", await may("approver@example.org", both));
+    ok("§6 with it set, the sending address's account may not", !(await may("sender@example.org", both)));
+    ok("§6 any other super-admin may not", !(await may("someone@example.org", both)) && !(await may(null, both)));
+    ok("§6 not set, or blank: FOUNDER_EMAIL's account may, and only that one", await may("sender@example.org", unset) && await may("sender@example.org", { ...both, OPS_APPROVER_EMAIL: " " }) && !(await may("approver@example.org", unset)));
+    ok("§6 neither set: nobody may, not even an account with no email", !(await may("sender@example.org", { OPS_SHIP_TOKEN: "planted" })) && !(await may(null, { OPS_SHIP_TOKEN: "planted" })));
+  } finally { for (const k of keys) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } }
+}
+
+approver().catch(e => ok("§6 ran to the end", false, e.message)).then(() => {
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+});

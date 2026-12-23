@@ -402,6 +402,7 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 - `STRIPE_WEBHOOK_SECRET` — Stripe webhook signing secret (Connect/donation events at /stripe/webhook)
 - `STRIPE_BILLING_WEBHOOK_SECRET` — Stripe webhook signing secret for /billing/webhook (platform subscription events; can reuse STRIPE_WEBHOOK_SECRET if same endpoint)
 - `FOUNDER_EMAIL` — from address for onboarding email sequence (e.g. jonathan@stewardapp.dev); must be a verified Resend sender
+- `OPS_APPROVER_EMAIL` — optional; the sign-in email of the one account that may Approve or Decline on /ops › Invariant changes. Falls back to `FOUNDER_EMAIL` when unset. Never written in the repo
 - `STRIPE_PRICE_CORE` — Stripe Price ID for the **$249/mo** Core plan (BUILD-90 prices; BUILD-24 shipped a lower set)
 - `STRIPE_PRICE_TEAM` — Stripe Price ID for the **$499/mo** Team plan
 - `STRIPE_PRICE_FOUNDING` — Stripe Price ID for the **$199/mo** founding-partner price (Core tier; super-admin-assigned, and one of the three a close link may sell). Provision all three with `archive/scripts/create-billing-products.js` (test mode first). **`closeLink.js`'s `CLOSE_PLANS` is the source of truth for the amounts** and `tests/one-date.test.js` checks the provisioning script, the MRR table and the pricing page against it. **A close link REFUSES to mint a Checkout session for a plan with no price id set** — that is deliberate: a link that cannot charge is better than one that silently charges the wrong amount

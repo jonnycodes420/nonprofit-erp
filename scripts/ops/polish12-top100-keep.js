@@ -14,6 +14,7 @@
 //   DATABASE_URL=… node scripts/ops/polish12-top100-keep.js --apply --i-know-this-is-prod    # set the flag
 "use strict";
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 
 const APPLY = process.argv.includes("--apply");
 // A write needs the prod guard (BUILD-55); a dry run only reads.
@@ -23,7 +24,7 @@ async function main() {
   if (!DB_URL) { console.error("Set DATABASE_URL first."); process.exit(1); }
   const local = /localhost|127\.0\.0\.1/.test(DB_URL);
   const pool = new Pool({ connectionString: DB_URL, ssl: local ? false : { rejectUnauthorized: false } });
-  console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+  console.log(`Target DB: ${dbHost(DB_URL)}`);
   console.log(APPLY ? "MODE: APPLY (turns the Top 100 on)\n" : "MODE: DRY RUN (no writes)\n");
   const rows = (await pool.query(
     `SELECT o.id AS org_id,

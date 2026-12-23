@@ -28,6 +28,7 @@
 // confirmed UI affordance, deliberately NOT used for silent bulk backfill.
 
 const fs = require("fs");
+const { dbHost } = require("../lib/dbHost");
 const path = require("path");
 const { Pool } = require("pg");
 
@@ -39,7 +40,7 @@ const norm = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g
 
 async function main() {
   const pool = new Pool({ connectionString: DB_URL, ssl: { rejectUnauthorized: false } });
-  console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+  console.log(`Target DB: ${dbHost(DB_URL)}`);
   console.log(APPLY ? "MODE: APPLY (will write campaign_id)\n" : "MODE: DRY RUN (no writes)\n");
 
   const orgFilter = orgArg ? "AND org_id = $1" : "";

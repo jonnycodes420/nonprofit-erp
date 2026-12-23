@@ -19,11 +19,12 @@
 //
 // Usage: DATABASE_URL=postgresql://user@localhost:5544/steward_loadtest node scripts/ops/seed-loadtest.js
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const bcrypt = require("bcryptjs");
 
 const DB_URL = process.env.DATABASE_URL || "";
 if (!/localhost|127\.0\.0\.1/.test(DB_URL)) {
-  console.error("Refusing to seed: DATABASE_URL must point at localhost (got: " + (DB_URL || "unset") + ")");
+  console.error("Refusing to seed: DATABASE_URL must point at localhost (got: " + dbHost(DB_URL) + ")");
   process.exit(1);
 }
 const pool = new Pool({ connectionString: DB_URL, ssl: { rejectUnauthorized: false } });
