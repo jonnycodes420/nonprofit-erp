@@ -34,7 +34,7 @@ function fold(s) {
 // is written, not who it is: "O'Brien", "O’Brien", "OBrien", "Smith-Jones", "J.R." The bare form takes them out of both
 // sides, straight and curly, after the accents.
 const MARKS = "'’‘ʼʻ`´′‐‑‒–.-";
-const bareSql = col => `translate(lower(COALESCE(${col}, '')), '${FROM}${MARKS.replace("'", "''")}', '${TO}')`;
+const bareSql = col => `translate(lower(COALESCE(${col}, '')), '${FROM}${MARKS.replace(/'/g, "''")}', '${TO}')`;
 const unmark = s => [...String(s)].filter(ch => !MARKS.includes(ch)).join("");
 // What was typed, bare. Marks alone ("-") are left as typed: an empty pattern would match everyone.
 const bare = s => unmark(fold(s)).trim() || fold(s);
