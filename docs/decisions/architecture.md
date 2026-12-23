@@ -90,7 +90,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   same round by `WIDE_MS` (250 ms). Every such change carries `wide: true`, and a view's own test
   never vetoes it (if a view filters a change, `c.wide` passes). An answer whose header says `none`
   reaches nobody; the worker's marks and `told()` reach only their kinds, as before. The cost is
-  capped by visibility, never by skipping: a page in a hidden tab re-reads when it is shown.
+  capped by visibility, never by skipping: a page in a hidden tab re-reads when it is shown. The tab's
+  own write is the exception (FIX-87): it re-reads at once, shown or hidden. A route that removes or cancels is
+  held to naming a table a screen hears (`tests/lib/removals.js`, stale2 §D).
   A server answer a screen reads after a write is never older than the write: a stored answer
   follows REPORTS-SPEED-1's rule (never served stale), and a row the queue rewrites after a change
   (a person's scores) is computed on the fly while that rescore is waiting or running
