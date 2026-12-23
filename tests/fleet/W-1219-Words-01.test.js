@@ -99,6 +99,11 @@ run(async () => {
   // ── items 4 and 5: cards and controls ──────────────────────────────────────
   ok("item 4: a giving source's first screen says it only reads", /data-testid="gs-read-only"/.test(read("client/src/components/settings/GivingSourcesManager.jsx")));
   ok("item 4: a card and its manage page draw one read", /if \(onRead\) onRead\(r\)/.test(read("client/src/components/Connections.jsx")) && /onRead=\{setD\}/.test(read("client/src/components/Connections.jsx")));
+  // FIX-88 item 4 (fleet: "55 in all, and the kinds add up to 59").
+  const PT = await import("../../shared/publicTemplates.js"), both = [{ section: "thanks", also: "letters" }, { section: "giving" }];
+  const over = es => Object.values(PT.sectionCounts(es)).reduce((n, c) => n + c, 0) - es.length;
+  ok("FIX-88 item 4: Templates says how many sit under two kinds, by exactly what the kinds add up over All", over(both) === 1 && /^1 is listed under two kinds, so the kinds add up to 1 more than All\.$/.test(PT.inTwoSentence(both)) && PT.inTwoSentence([both[1]]) === ""
+    && /pp-in-two/.test(read("client/src/components/publicPages/TemplatesView.jsx")), [over(both), PT.inTwoSentence(both)]);
   ok("item 5: a template that can't open says so on the button that was pressed", /data-testid="my-template-said"/.test(read("client/src/components/Communications.jsx")) && ["client/src/components/EmailTemplates.jsx", "client/src/components/publicPages/TemplatesView.jsx"].every(f => /data-testid="template-refused"/.test(read(f))));
   ok("item 5: Finance never draws one basis's figures under the other's name", /basisReady \? fmt\(summary\.ytdRevenue\)/.test(read("client/src/components/Finance.jsx")));
 

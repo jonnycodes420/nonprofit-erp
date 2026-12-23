@@ -55,9 +55,10 @@ async function publishRefusal(ctx, orgId) {
 // published (status 'active': a Draft is not live and an archived page answers "This form is closed"), for an org that
 // can take a gift. The list drew Live on every page that was not a Draft, so an archived page read as live.
 const LIVE_SENTENCE = "Giving pages that are published and can take a gift now. Drafts, archived pages, volunteer and membership pages and your donation form are not counted.";
+const FORM_LINE = "Your main donation form is live, and isn't counted here.";   // said only for an org that can take a gift: that form has no draft
 const isLivePage = (page, org) => !!page && (page.page_kind || "give") === "give" && page.status === "active" && orgTakesGifts(org);
 
-module.exports = { LIVE_SENTENCE, isLivePage, NOT_LIVE_SENTENCE, DRAFT_PUBLIC_SENTENCE, NEW_PAGE_STATUS, askStripe, canTakeGiftsNow, claimsStripe, publishRefusal };
+module.exports = { LIVE_SENTENCE, FORM_LINE, isLivePage, NOT_LIVE_SENTENCE, DRAFT_PUBLIC_SENTENCE, NEW_PAGE_STATUS, askStripe, canTakeGiftsNow, claimsStripe, publishRefusal };
 
 // The same fact on a public read. A GET writes nothing (CLAUDE.md), so when the org
 // has a link but Stripe was never asked, Stripe is asked briefly and its answer is

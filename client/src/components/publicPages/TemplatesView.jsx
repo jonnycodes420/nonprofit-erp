@@ -11,7 +11,7 @@
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
-import { catalog, inSection, searchCatalog, sectionCounts, SECTIONS } from "../../../../shared/publicTemplates.js";
+import { catalog, inSection, inTwoSentence, searchCatalog, sectionCounts, SECTIONS } from "../../../../shared/publicTemplates.js";
 import { LOOKS, NEW_LOOKS } from "../../../../shared/looks.js";
 import { ADMIN_MAKES, signedInAdmin, mayMakePage } from "../../lib/pageEditor";
 import { card, eyebrow, h2, inp, linkBtn, MediumTag, Pill, pillSelect, quietBtn, post, put, said, textBtn } from "./ppParts";
@@ -156,6 +156,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
 
   const found = searchCatalog(all, q);
   const counts = sectionCounts(found);   // the counts follow the search: each says what its section shows
+  const inTwo = inTwoSentence(found);
   const inFolder = folder ? new Set((folders.find(f => f.id === folder) || {}).items || []) : null;
   const inHere = found.filter(e => (inFolder ? inFolder.has(e.id) : q || section === "all" ? true : inSection(e, section)));
   // An email wears the look of its page or the org's own, so a look narrows the pages.
@@ -239,6 +240,7 @@ export default function TemplatesView({ data, brand, isReadOnly, onNavigate, edi
         <select className="pp-pick" aria-label="What are you making?" value={section} onChange={e => pick1(e.target.value)} style={{ ...pillSelect, width: "100%", borderRadius: 10 }}>
           <option value="all">All ({found.length})</option>{rows.map(s => <option key={s.key} value={s.key}>{s.label} ({counts[s.key]})</option>)}
         </select>
+        {inTwo && <p data-testid="pp-in-two" style={{ fontSize: 12, color: T.ink3, margin: "8px 0 0", lineHeight: 1.45 }}>{inTwo}</p>}
         <div className="pp-wide">{savedPart}</div>
       </aside>
       <section style={{ minWidth: 0 }}>

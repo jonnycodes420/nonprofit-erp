@@ -149,6 +149,9 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", now[0].h === was[0].h && left[0].gifts === 0 && left[0].people === 0, { left, differs });
   const bell = ((await api("GET", "/atlas/activity", tok)).body.items || []).filter(i => i.kind === "job").map(i => i.line);
   ok("§2 the bell says each one finished", bell.some(l => /^Finished importing/.test(l)) && bell.some(l => /^Finished undoing/.test(l)), bell);
+  // FIX-88 item 2 (fleet: "Finished undoing 05-load-10000.csv"): each is called by what the import brought in; the file is named after.
+  ok("§2 FIX-88: a finished job is named by its gifts, not its file, and says which file it was", bell.some(l => /^Finished undoing your import of 10,400 gifts\. The file was .old donors\.csv.\./.test(l))
+    && bell.some(l => /^Finished importing 10,400 gifts\. The file was .old donors\.csv.\./.test(l)) && !bell.some(l => /^Finished [^.]*\.csv/.test(l)), bell);
   // FIX-84 item 6: once the import is undone its own card leaves Home (the bell keeps its line), and a finished card she
   // closes stays closed on the server, in any window, while it stays in the list marked closed so no older card takes its place.
   const homeJobs = async () => ((await api("GET", "/home/cards", tok)).body.jobs || []).filter(j => j.importId === imp);

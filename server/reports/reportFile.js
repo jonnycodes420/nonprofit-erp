@@ -238,7 +238,7 @@ function mount(ctx) {
       const parts = n ? [fig(n, "count", "Monthly givers", src), ` ${n === 1 ? "person gives" : "people give"} every month`,
         ...(a ? [", ", fig(a.cents / 100, "money", "A month, between them", { key: "recurring-monthly", params: {} }), " a month between them."] : ["."])]
         : ["Nobody gives every month yet."];
-      const pastSrc = { key: "recurring", params: { status: "past_due" } };
+      const pastSrc = { key: "recurring", params: { standing: "past_due" } };
       const late = await value(req.user.orgId, pastSrc);
       const next = late > 0 ? { parts: [fig(late, "count", "Monthly gifts past due", pastSrc), ` monthly ${late === 1 ? "gift is" : "gifts are"} past due: the last charge did not go through.`],
         action: { label: `See the ${late}`, figure: { value: late, kind: "count", label: "Monthly gifts past due", source: pastSrc } } } : null;

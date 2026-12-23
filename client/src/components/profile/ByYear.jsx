@@ -71,7 +71,7 @@ export function YearBars({ years, label = "Giving by year" }) {
       const name = y.chartLabel && y.chartLabel !== y.label ? `${y.chartLabel} (${y.label})` : y.label;
       return <g key={y.key} data-bar-year={y.key} data-so-far={y.current ? "1" : undefined}>
         {y.total > 0
-          ? <rect x={x} y={top} width={bw} height={h} rx={3} fill={T.greenText} fillOpacity={y.current ? 0.55 : 1} />
+          ? <rect x={x} y={top} width={bw} height={h} rx={3} fill={y.current ? T.gold500 : T.greenText} />
           : <rect x={x} y={pad.t + ph - 3} width={bw} height={3} rx={1.5} fill={T.bg3} />}
         {y.current && <text x={x + bw / 2} y={(y.total > 0 ? top : pad.t + ph - 3) - 5} textAnchor="middle" fontSize={10} fontWeight={700} fill={T.ink}>so far</text>}
         {fit.labels[i] ? <text data-year-label={y.key} x={x + bw / 2} y={H - 10} textAnchor="middle" fontSize={fs} fill={T.ink3}>{fit.labels[i]}</text> : null}

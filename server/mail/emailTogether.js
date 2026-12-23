@@ -48,7 +48,7 @@ const LOCK_IDLE_S = 30;            // a block is held for 30 s after its holder 
 const REVIEW_DAYS = 7;
 const MAX_COMMENT = 2000;
 // Emerald shades and brass only (CLAUDE.md's four colours, and their shades).
-const COLORS = ["#0D5C3A", "#C9A84C", "#3E8E66", "#8A6D1F", "#6FB592", "#A88A3A"];
+const COLORS = ["#0D5C3A", "#C9A84C", "#3E8E66", "#8A6D1F", "#6B5A3A", "#A88A3A"];
 const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
 const hash = t => crypto.createHash("sha256").update(String(t)).digest("hex");
 const firstName = n => String(n || "").trim().split(/\s+/)[0] || "Someone";

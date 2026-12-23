@@ -563,7 +563,8 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   const UP = NUM.unpostedGifts;   // FIX-66 item 1 (below): read alongside the ledger's, not after it
   const upDaysP = UP.unpostedByDay(query, orgId, spans.reduce((m, x) => (x[0] < m ? x[0] : m), spans[0][0]), spans.reduce((m, x) => (x[1] > m ? x[1] : m), spans[0][1]));
   const waitingP = NUM.countsInTotals.waitingToConfirm(query, orgId);
-  upDaysP.catch(() => {}); waitingP.catch(() => {});   // awaited below; never an unhandled rejection if the batch throws first
+  const moneyInP = NUM.moneyInMonths.moneyInMonths(query, orgId, orgToday(_fpTz));   // FIX-88: Overview's chart, to say why a month differs
+  moneyInP.catch(() => {}); upDaysP.catch(() => {}); waitingP.catch(() => {});   // awaited below; never an unhandled rejection if the batch throws first
   const [samePointRows, ytdRows, priorRows, allRows, monthRows, fundRows, activeFundRows, giftHistRows, ledgerGiftRows] = await Promise.all([
     query(`SELECT COALESCE(SUM(amount),0) AS total FROM fin_transactions
            WHERE org_id = ? AND type = 'income' AND date >= ? AND date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}`, [orgId, sp.from, sp.to]),
@@ -624,6 +625,11 @@ app.get("/finance/summary", requireAuth, wrap(async (req, res) => {
   }
 
   for (const mm of monthly) { mm.income = Math.round(mm.income * 100) / 100; mm.expense = Math.round(mm.expense * 100) / 100; }
+  // FIX-88 item 4: a month whose income here is not what Overview's chart shows says why, to the cent (fundBridge.js).
+  const moneyIn = new Map((await moneyInP).map(m => [m.month, m.cents])), endOf = NUM.moneyInMonths.monthEnd;
+  const whyMonth = await NUM.fundBridge.monthlyBridges(query, orgId, monthly.filter(mm => moneyIn.has(mm.key))
+    .map(mm => ({ month: mm.key, from: `${mm.key}-01`, to: endOf(mm.key), incomeCents: Math.round(mm.income * 100), moneyInCents: moneyIn.get(mm.key) })));
+  for (const mm of monthly) mm.bridge = whyMonth.get(mm.key) || null;
 
   // Giving history vs ledger. `unledgeredGiving` = giving that lives in Reports
   // but NOT in the ledger (imported historical gifts). `hasUnledgeredGiving` tells

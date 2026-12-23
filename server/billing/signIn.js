@@ -276,11 +276,11 @@ app.post("/auth/forgot-password", passwordResetLimiter, wrap(async (req, res) =>
               <a href="${resetLink}" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:700;color:#0f1a12;text-decoration:none;letter-spacing:-0.01em;">Reset Password →</a>
             </td></tr>
           </table>
-          <p style="margin:0 0 8px;font-size:13px;color:#8fa896;line-height:1.5;">If you didn't request this, you can safely ignore this email. Your password won't change.</p>
-          <p style="margin:0;font-size:12px;color:#b0b8b2;">Or copy this link: <span style="color:#0f1a12;word-break:break-all;">${resetLink}</span></p>
+          <p style="margin:0 0 8px;font-size:13px;color:#6b6560;line-height:1.5;">If you didn't request this, you can safely ignore this email. Your password won't change.</p>
+          <p style="margin:0;font-size:12px;color:#6b6560;">Or copy this link: <span style="color:#0f1a12;word-break:break-all;">${resetLink}</span></p>
         </td></tr>
         <!-- Footer -->
-        <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#a0a8a4;">
+        <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#6b6560;">
           Steward · stewardapp.dev
         </td></tr>
       </table>

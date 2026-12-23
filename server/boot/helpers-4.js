@@ -897,7 +897,7 @@ async function composeOfficerMonthly(orgId, win, officer) {
 function digestSectionHtml(title, rowsHtml, emptyLine) {
   return `<div style="margin:22px 0 0;">
     <div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#1a6b4a;margin-bottom:8px;">${digestEsc(title)}</div>
-    ${rowsHtml || `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:13px;color:#8fa896;">${digestEsc(emptyLine)}</div>`}
+    ${rowsHtml || `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:13px;color:#6b6560;">${digestEsc(emptyLine)}</div>`}
   </div>`;
 }
 // SPLIT-2 end

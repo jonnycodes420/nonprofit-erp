@@ -618,7 +618,7 @@ Organization: ${org.name}. Mission: ${org.mission || "not specified"}. Period: Q
     doc.addPage();
     doc.rect(0, 0, PW, 58).fill(GREEN);
     doc.font("Helvetica-Bold").fontSize(20).fillColor("#fff").text("Executive Summary", 50, 18);
-    doc.font("Helvetica").fontSize(9).fillColor("#a7f3d0").text(ql + " · " + org.name, 50, 42);
+    doc.font("Helvetica").fontSize(9).fillColor("#f0ede6").text(ql + " · " + org.name, 50, 42);
 
     let y = 76;
     execSummary.split(/\n+/).filter(Boolean).forEach((para, i) => {
@@ -631,7 +631,7 @@ Organization: ${org.name}. Mission: ${org.mission || "not specified"}. Period: Q
     doc.addPage();
     doc.rect(0, 0, PW, 58).fill(GREEN);
     doc.font("Helvetica-Bold").fontSize(20).fillColor("#fff").text("Financial Snapshot", 50, 18);
-    doc.font("Helvetica").fontSize(9).fillColor("#a7f3d0").text(`Fiscal year to date, ${_fy.label}`, 50, 42);
+    doc.font("Helvetica").fontSize(9).fillColor("#f0ede6").text(`Fiscal year to date, ${_fy.label}`, 50, 42);
 
     y = 76;
     const mw = (PW - 100) / 4;
@@ -687,7 +687,7 @@ Organization: ${org.name}. Mission: ${org.mission || "not specified"}. Period: Q
     doc.addPage();
     doc.rect(0, 0, PW, 58).fill(GREEN);
     doc.font("Helvetica-Bold").fontSize(20).fillColor("#fff").text("Donor Dashboard", 50, 18);
-    doc.font("Helvetica").fontSize(9).fillColor("#a7f3d0").text(ql, 50, 42);
+    doc.font("Helvetica").fontSize(9).fillColor("#f0ede6").text(ql, 50, 42);
 
     y = 76;
     [
@@ -742,7 +742,7 @@ Organization: ${org.name}. Mission: ${org.mission || "not specified"}. Period: Q
     doc.addPage();
     doc.rect(0, 0, PW, 58).fill(GREEN);
     doc.font("Helvetica-Bold").fontSize(20).fillColor("#fff").text("Grants & Operations", 50, 18);
-    doc.font("Helvetica").fontSize(9).fillColor("#a7f3d0").text(ql, 50, 42);
+    doc.font("Helvetica").fontSize(9).fillColor("#f0ede6").text(ql, 50, 42);
 
     y = 76;
     doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text("Grant Portfolio", 50, y); y += 18;

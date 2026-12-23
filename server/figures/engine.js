@@ -261,8 +261,8 @@ function giftStartOpenSql(a) {
           AND NOT EXISTS (SELECT 1 FROM gift_duplicate_questions dq WHERE dq.org_id = ${a}.org_id AND dq.door = 'stripe'
                              AND LOWER(dq.candidate->>'donorEmail') = LOWER(${a}.email) AND dq.created_at >= ${a}.started_at)`;
 }
-const STATUS_WORD = `CASE s.status WHEN 'active' THEN 'Giving' WHEN 'recovered' THEN 'Giving again after a failed card'
-  WHEN 'past_due' THEN 'Card failing' WHEN 'recovering' THEN 'Card being retried' WHEN 'paused' THEN 'Paused'
+const STATUS_WORD = `CASE s.status WHEN 'active' THEN 'Charging' WHEN 'recovered' THEN 'Charging again after a failed card'
+  WHEN 'past_due' THEN 'Past due' WHEN 'recovering' THEN 'Past due, card being retried' WHEN 'paused' THEN 'Paused'
   WHEN 'canceled' THEN 'Ended' WHEN 'cancelled' THEN 'Ended' ELSE INITCAP(REPLACE(s.status,'_',' ')) END`;
 // IMPORT-2: letters, texts and event conversations are conversations too; an
 // imported history carries them with their original dates.
