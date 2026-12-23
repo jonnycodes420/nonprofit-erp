@@ -65,6 +65,7 @@ export const SURFACES = [
   { name: "recurring.exceptions", file: "components/RecurringGiving.jsx", read: "Recurring giving on the dashboard: what needs a look", shows: ["recurring_subscriptions"] },
   { name: "reports.sentence-answer", file: "components/reports/ReportSentence.jsx", read: "Build a report: the sentence's answer", shows: ["gifts", "donors", "saved_reports"] },
   { name: "reports.sentence-funds", file: "components/reports/ReportSentence.jsx", read: "Build a report: the funds a sentence can name", shows: ["funds"] },
+  { name: "reports.answers", file: "components/reports/ReportsHome.jsx", read: "Reports: the answer beside each report and saved report", shows: ["gifts", "donors", "pledges", "saved_reports"] },
   { name: "reports.builder", file: "components/reports/SentenceBuilder.jsx", read: "The builder: a saved report's sentence and name", shows: ["saved_reports"] },
   { name: "reports.run", file: "components/ReportBuilder.jsx", read: "A saved report on screen: its rows and totals", shows: ["gifts", "donors", "saved_reports"] },
   { name: "surveys.results", file: "components/Surveys.jsx", read: "A survey's answers and counts", shows: ["survey_responses"] },
@@ -112,7 +113,7 @@ export const SURFACES = [
   { name: "volunteers.panels", file: "components/VolunteersHub.jsx", read: "Volunteers: every panel that reads by a path (who gives and volunteers, hours, opportunities, groups)", shows: ["volunteer_shifts", "volunteer_signups", "donors"] },
   // FIX-66 item 6 (Jarvis, 17-18 Dec): a deleted donor stayed in Major Gifts' tabs and portfolios, a saved report in
   // Reports' rail, and the profile's status line kept a deleted gift, each until a reload.
-  { name: "reports.saved", file: "components/Reports.jsx", read: "Reports' rail: the saved reports and saved dashboards", shows: ["saved_reports", "saved_dashboards"] },
+  { name: "reports.saved", file: "components/Reports.jsx", read: "Reports: Your reports, and the saved dashboards in the Dashboards tab", shows: ["saved_reports", "saved_dashboards"] },
   { name: "reports.saved-dashboard", file: "components/SavedDashboards.jsx", read: "A saved dashboard on screen: its tiles and figures", shows: ["gifts", "donors", "saved_dashboards"] },
   { name: "major-gifts.proposals", file: "components/MajorGifts.jsx", read: "Major gifts: the asks (proposals) list", shows: ["opportunities", "donors"] },
   { name: "major-gifts.portfolio", file: "components/MajorGifts.jsx", read: "Major gifts, Portfolios: an officer's people, target and the unassigned prospects", shows: ["donors", "gifts"] },

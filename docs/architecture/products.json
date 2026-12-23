@@ -2749,6 +2749,7 @@
       "lib/renderPart.js",
       "lib/reports6Checks.js",
       "lib/reportsSpeed2Main.js",
+      "lib/reportsTabs.js",
       "lib/retryPolicy.js",
       "lib/routeInventoryFile.js",
       "lib/run-suite.sh",

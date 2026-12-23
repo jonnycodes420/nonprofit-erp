@@ -3,7 +3,7 @@
 //
 // The one new test of the build, and it guards donor data: "gave last year, not this year" is the list
 // a director works from, and the report builder can now say it as a sentence. So for that sentence:
-//   §1 the sentence's answer (GET /report-builder/run countOnly), the builder's table (the same run with
+//   §1 the sentence's answer (GET /report-builder/run countOnly), the row on the Reports page (GET /reports/answers), the builder's table (the same run with
 //      rows), the report itself (GET /reports/lybunt) and its ready-made twin (std:lybunt) name the same
 //      people, and as many as a count by hand from the gifts planted, in an org whose fiscal year starts in
 //      July AND one whose year starts in January. People are planted on every month of 30, more of them on
@@ -113,6 +113,17 @@ async function plant(o) {
     check(table.status === 200 && table.body.totals.count === want.length && sameSet(tableIds, want), `§1 ${tag}: the builder's table lists the same people`, `${table.body.totals && table.body.totals.count} vs ${want.length}`);
     check(report.status === 200 && sameSet(reportIds, want), `§1 ${tag}: the report itself lists the same people`, `${reportIds.length} vs ${want.length}`);
     check(report.body.figures && report.body.figures.people && report.body.figures.people.value === want.length, `§1 ${tag}: the report's own count figure says the same`, JSON.stringify(report.body.figures && report.body.figures.people && report.body.figures.people.value));
+    // REPORTS-7 item 5: the row on the Reports page, read from the stored answers (the worker works it out; a
+    // read before then says nothing, never another number).
+    let row = null, firstRead = null;
+    for (let k = 0; k < 60 && !row; k++) {
+      const r = await api("GET", "/reports/answers", tok);
+      if (firstRead == null) firstRead = r.body;
+      if (r.status === 200 && r.body.answers && r.body.answers.lybunt) row = r.body.answers.lybunt;
+      else await new Promise(res => setTimeout(res, 500));
+    }
+    check(firstRead && (!firstRead.answers.lybunt || firstRead.answers.lybunt.value === want.length), `§1 ${tag}: the row's first read says ${want.length} or nothing, never another number`, JSON.stringify(firstRead && firstRead.answers.lybunt));
+    check(row && row.kind === "count" && row.value === want.length, `§1 ${tag}: the row on the Reports page says ${want.length}`, JSON.stringify(row));
     check(twin.status === 200 && sameSet(twinIds, want), `§1 ${tag}: the ready-made report lists the same people`, `${twinIds.length} vs ${want.length}`);
     check(report.body.currentPeriod && report.body.currentPeriod.from === o.fix.cy.start && report.body.priorPeriod.from === o.fix.ly.start,
       `§1 ${tag}: the report's years are the org's (${o.fix.ly.start} and ${o.fix.cy.start})`, JSON.stringify([report.body.currentPeriod, report.body.priorPeriod]));
@@ -144,6 +155,17 @@ async function plant(o) {
   const viewer = await login(`viewer@${jul.slug}.example.org`);
   const vCount = await api("POST", "/report-builder/run", viewer, { definition: START, countOnly: true });
   check(vCount.status === 200 && vCount.body.totals.count === jul.fix.want.length, "§3 a viewer counts the same people, no more", JSON.stringify(vCount.body).slice(0, 200));
+  // REPORTS-7 item 5: the row answers are this org's, and only what this person could open.
+  await q(`INSERT INTO saved_reports (id, org_id, name, definition, shared, owner_id, created_by, created_by_name)
+           SELECT 'rpt_rp7_private', 'org_rp7_jul', 'Admin only', $1, false, id, id, 'test' FROM users WHERE email = $2`, [JSON.stringify(START), `admin@${jul.slug}.example.org`]);
+  const answersOf = async (tok, want) => { let b = {}; for (let k = 0; k < 60; k++) { b = (await api("GET", "/reports/answers", tok)).body || {}; if (!want || (b.answers || {})[want]) break; await new Promise(r => setTimeout(r, 500)); } return b.answers || {}; };
+  const adminAns = await answersOf(toks[jul.id], "rpt_rp7_private");
+  check(adminAns.rpt_rp7_private && adminAns.rpt_rp7_private.totals.count === jul.fix.want.length, "§3 her own private saved report has its answer on her Reports page", JSON.stringify(adminAns.rpt_rp7_private));
+  const viewerAns = await answersOf(viewer), janAns = await answersOf(toks[jan.id]);
+  check(!("rpt_rp7_private" in viewerAns), "§3 a viewer's Reports page has no answer for someone else's private report", Object.keys(viewerAns).join());
+  check(!("rpt_rp7_private" in janAns), "§3 another org's Reports page never has this org's saved report", Object.keys(janAns).join());
+  const vMayWealth = (await api("POST", "/report-builder/run", viewer, { definition: { entity: "people", columns: ["name", "wealth_score"] }, countOnly: true })).status !== 403;
+  check(vMayWealth || !("std:donors-by-wealth" in viewerAns), "§3 the Wealth Score report's answer follows the same rule as opening it", `${vMayWealth} ${Object.keys(viewerAns).join()}`);
   const vSave = await api("POST", "/saved-reports", viewer, { name: "Viewer try", definition: START });
   check(vSave.status === 403, "§3 a viewer still cannot save a report", vSave.status);
   const asColumn = await api("POST", "/report-builder/run", toks[jul.id], { definition: { entity: "people", columns: ["gave_last_year"] } });

@@ -336,14 +336,20 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   `reportBuntList` (`bunt.gaveBetween`). A `when` field is a rule only: never a column, a total or an order.
   `tests/reports7-same-count.test.js` keeps the sentence, the builder's table and the report on one count in a July
   and a January org.
-- **Reports opens on the Build a report box, then the rest (REPORTS-7).** The rail in `client/src/lib/reportsRail.js`
-  is grouped by question with a `<select>` below 760px; Build a report is the box, not a rail button. The builder is a
-  page of its own (no rail beside it), and an org's saved report opens in it with its sentence filled in. Never add a tab row or a second list. Every id a report ever arrived by (an old
-  tab id, `std:<key>`, a saved id, `saved`) goes through `resolveReportId`, and a new report goes into `RAIL_GROUPS`. (FIX-2 B)
-- **The rail's seven groups are Your saved reports, Who stopped giving, Who gives the most, The year, Money in, Grants,
-  and Volunteers and members, in that order.** A group folds, the fold is kept per viewer in try/catch'd localStorage,
-  and opening a report opens its group (`groupOfReport`). The search box (`filterRail`) matches names across groups and
-  drives the phone picker too. (FIX-3 E)
+- **Reports opens on its own page: the Build a report box, Your reports, Find a report, then eight tabs (REPORTS-7).**
+  The tabs are Start here, The big picture, Donors, Money in, Grants, Volunteers and members, Campaigns and board, and
+  Dashboards, listed once in `REPORT_TABS` (`client/src/lib/reportsRail.js`). Every report is in exactly one tab and may
+  also be in Start here (a fixed eight); a new report goes into one tab. Dashboards holds every dashboard, the board
+  pack and past reports. The tab is in the address (`?list=`) as the open report is (`?report=`); every id a report
+  ever arrived by (an old tab id, `std:<key>`, a saved id, `saved`) goes through `resolveReportId`. An open report has
+  the page, with ‹ Reports back to its tab. Find a report (`findReports`) searches names and questions across every
+  tab. No rail, no second list. The builder is a page of its own, and a saved report opens in it. (FIX-2 B, REPORTS-7)
+- **A row's answer is the report's own figure, read from the stored answers (REPORTS-7).** `GET /reports/answers`
+  (`server/reports/rowAnswers.js`) asks the report's own route in-process through `orgSummary.cached`, and reads all of
+  them in one statement (`storedMany`). A row with no current answer shows nothing, never an old number; the worker
+  fills it and the page reads again. Each answer says what it counts ("61 people", "$12,300", "3 due"), and a report
+  with no single honest number has no entry in `ANSWERS`. A portfolio-scoped user gets no answers, and the wealth and
+  saved-report rules are the same as opening the report.
 - **"The same point last year" is one window, `orgTime.samePointLastYear`, read through one source,
   `samePointLastYearSource` (server/reports/handlers.js).** The Board and the giving summary both call it, so they agree in cents.
   A running period is cut at today and compared day for day, and a finished one with the same dates a year earlier.

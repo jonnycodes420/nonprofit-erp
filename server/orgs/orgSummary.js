@@ -254,6 +254,23 @@ async function storedNow(orgId, key, today) {
   return hit.length ? hit[0].body : null;
 }
 
+// REPORTS-7 item 5: many stored answers at once, in ONE statement, each by the same rule as storedNow (today's,
+// within its valid_until, nothing it reads changed since). key -> body; a key not current is absent.
+async function storedMany(orgId, keys) {
+  const out = new Map();
+  if (off() || !deps || !keys.length) return out;
+  const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const rows = await query(
+    `SELECT s.key, s.body FROM org_summary s
+      WHERE s.org_key = ? AND s.key = ANY(?) AND s.computed_for = ?
+        AND (s.valid_until IS NULL OR s.valid_until > NOW())
+        AND s.snap_xmin >= COALESCE((SELECT f.xid FROM org_changes_floor f WHERE f.org_key = s.org_key), '0'::xid8)
+        AND NOT ${CHANGED_SINCE("s")}`,
+    [orgId, keys, today]);
+  for (const r of rows) out.set(r.key, r.body);
+  return out;
+}
+
 async function computeFresh(row) {
   const userId = row.user_id || (await query(
     `SELECT id FROM users WHERE org_id = ? AND deactivated_at IS NULL ORDER BY (role = 'admin') DESC, created_at LIMIT 1`, [row.org_key]))[0]?.id;
@@ -376,4 +393,4 @@ async function housekeep(orgId) {
 }
 function addDaysUtc(n) { const d = new Date(Date.now() + n * 86400000); return d.toISOString().slice(0, 10); }
 
-module.exports = { configure, cached, storedNow, installTriggers, refreshOrg, scheduleRefresh, checkAll, housekeep, computeFresh, changedSince, tablesChangedSince, stats, FRESH, UNWATCHED };
+module.exports = { configure, cached, storedNow, storedMany, installTriggers, refreshOrg, scheduleRefresh, checkAll, housekeep, computeFresh, changedSince, tablesChangedSince, stats, FRESH, UNWATCHED };

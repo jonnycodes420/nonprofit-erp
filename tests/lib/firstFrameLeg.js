@@ -21,8 +21,8 @@ const RECORDER = `(() => { window.__ff = []; let last = "";
     const st = document.querySelector('[data-settings-id][aria-current]'); if (st && !sel.length) sel.push(st.dataset.settingsId);   // SETTINGS-1: a setting with no tabs is named by the rail
     const dr = document.querySelector('[data-testid=sending-drafts]'), camp = [...document.querySelectorAll('h2,h3')].some(h => /^Campaign emails/.test(h.textContent.trim()));
     const order = camp ? (dr && dr.offsetParent ? "drafts-first" : "campaigns-alone") : "";
-    const rep = document.querySelector('[data-testid^="rail-item-"][aria-current="page"], .reports-rail-item[aria-current="page"]');
-    const s = JSON.stringify({ at: location.pathname + location.search, sel, order, report: rep ? rep.dataset.reportId : "" });
+    const rep = document.querySelector('[data-report-active]');   // REPORTS-7: the open report (the rail is gone)
+    const s = JSON.stringify({ at: location.pathname + location.search, sel, order, report: rep ? rep.dataset.reportActive : "" });
     if (s !== last) { window.__ff.push(JSON.parse(s)); last = s; }
     requestAnimationFrame(tick); };
   requestAnimationFrame(tick); })();`;
@@ -55,7 +55,7 @@ async function firstFrame(page, { APP, ok, donorId }) {
     if (want === "sending") ok(`§first-frame ${addr} draws Drafts to review before the campaign emails, never after`, !fr.some(f => f.order === "campaigns-alone") || !(await page.locator('[data-testid=sending-drafts]').count()), fr.map(f => f.order));
   }
 
-  // 2 · Reports with nothing asked for opens on the report it lands on, not a different one first.
+  // 2 · Reports with nothing asked for opens on its own page (REPORTS-7), and never names one report and then another on the way.
   await page.goto(APP + "/app/reports", { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
   await settle(page);
   const rf = await frames(page);

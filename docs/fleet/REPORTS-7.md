@@ -23,6 +23,6 @@ The rail stays for now (tabs come in the second REPORTS-7 pull request) and no l
   it (Delete this report).
 - **REPORTS-7-F5.** Press Blank. Right: "What is this report about?" with seven choices. Pick Pledges. Right: the
   sentence reads "Show me pledges, …" and an answer shows.
-- **REPORTS-7-F6.** Open every report in the rail. Right: none is blank, none shows an error.
+- **REPORTS-7-F6.** Open every tab on Reports and every report in it once. Right: none is blank or missing, none shows an error, and each row's answer matches the report it opens.
 - **REPORTS-7-F7.** At 390 wide, tap a gold word. Right: a full-height list with Close. Pick a choice, press Build a
   report. Right: the builder, Keep this report below the table, and no sideways scroll on the page.

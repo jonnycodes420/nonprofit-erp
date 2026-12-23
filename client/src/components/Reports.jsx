@@ -5,12 +5,12 @@ import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the rail hears a 
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
-import { SkeletonPage } from "./Skeleton";
 import { ReportTable, ReportRunView } from "./ReportBuilder";
 import { BuildBox } from "./reports/ReportSentence";   // REPORTS-7 item 1: Build a report, as a sentence
 import { SentenceBuilder } from "./reports/SentenceBuilder";   // REPORTS-7 item 2
 import { leaveIfClean } from "../lib/dirtyGuard";
-import { resolveReportId, railGroups, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, filterRail, groupOfReport, collapseKey, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID, DEFAULT_REPORT } from "../lib/reportsRail";
+import { resolveReportId, reportTabs, tabOfReport, isReportTab, START_TAB, HOME_ID, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID } from "../lib/reportsRail";
+import { ReportsHome } from "./reports/ReportsHome";   // REPORTS-7 items 4 and 5: the tabs, Your reports, the answers
 import { YourDashboard } from "./reports/YourDashboard";   // REPORTS-6 item 4
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2
 import StoredReports from "./StoredReports";
@@ -131,20 +131,10 @@ const AmountAndCount = ({ total, count, label }) => <>
   </div>}
 </>;
 
-// The rail at desktop width; below 760px the list folds into one <select>
-// (the compact picker), so nothing on Reports ever scrolls sideways.
+// REPORTS-7: no rail. An open report has the page to itself, with ‹ Reports above it.
 const REPORTS_CSS = `
-  .reports-layout{display:grid;grid-template-columns:248px minmax(0,1fr);gap:22px;align-items:start;}
-  .reports-picker{display:none;}
-  .reports-rail-item:hover{background:${T.white};}
-  .reports-rail-item:focus-visible,.reports-group-toggle:focus-visible{outline:2px solid ${T.greenLine};outline-offset:1px;}
-  .reports-group-toggle:hover{color:${T.ink};}
-  @media (max-width:760px){
-    .reports-layout{grid-template-columns:minmax(0,1fr);gap:14px;}
-    .reports-rail-list{display:none;}
-    .reports-rail-list.is-searching{display:block;}
-    .reports-picker{display:block;}
-  }
+  .reports-back{all:unset;cursor:pointer;color:${T.ink};font-size:14px;font-weight:600;}
+  .reports-back:focus-visible{outline:2px solid ${T.greenLine};outline-offset:2px;}
 `;
 
 // Free visual: % share as a thin brass bar.
@@ -155,113 +145,6 @@ function PctBar({ pct }) {
     </div>
     <span style={{ fontSize: 12, color: T.ink3, minWidth: 42, textAlign: "right" }}>{pct}%</span>
   </div>;
-}
-
-// ── THE ONE RAIL ────────────────────────────────────────────────────────────
-// Active item (the common brief's rule): white ground, ink, weight 700, and a
-// 3px emerald rule on the leading edge — never a solid green block.
-//
-// FIX-3 E (finding 12): seven groups, each folds under its header; the fold is
-// remembered per viewer in this browser (a convenience, so storage that throws
-// or comes back empty only means every group starts open). The group holding
-// the open report is always opened when the report opens. A search box at the
-// top finds a report by name across every group, folded or not; Escape clears
-// it. Below 760px the same groups and the same search drive the <select>, and
-// while a search is typed its matches are listed under the box as well, so a
-// phone can tap one.
-const viewerId = () => { try { return (JSON.parse(localStorage.getItem("npe_user") || "{}") || {}).id || null; } catch { return null; } };
-const readFolded = key => { try { const v = JSON.parse(localStorage.getItem(key) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } };
-const writeFolded = (key, ids) => { try { localStorage.setItem(key, JSON.stringify(ids)); } catch { /* remembered only where the browser lets it be */ } };
-
-function Chevron({ open }) {
-  return <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
-    style={{ flex: "none", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s" }}>
-    <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke={T.ink3} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>;
-}
-
-function ReportsRail({ groups, active, activeLabel, onPick }) {
-  // REPORTS-5: the first door to the one old-reports wizard (the second is
-  // the Import menu on Donors). Done lands on Past reports.
-  const [oldImport, setOldImport] = useState(false);
-  const [key] = useState(() => collapseKey(viewerId()));
-  const openGroup = groupOfReport(active);
-  const [folded, setFolded] = useState(() => readFolded(key).filter(g => g !== openGroup));
-  const [seenOpen, setSeenOpen] = useState(openGroup);
-  const [search, setSearch] = useState("");
-  // A report opening inside a folded group opens that group.
-  if (openGroup !== seenOpen) {
-    setSeenOpen(openGroup);
-    if (openGroup && folded.includes(openGroup)) setFolded(folded.filter(g => g !== openGroup));
-  }
-  useEffect(() => { writeFolded(key, folded); }, [key, folded]);
-  const toggle = id => setFolded(f => f.includes(id) ? f.filter(g => g !== id) : [...f, id]);
-  const searching = search.trim() !== "";
-  const shown = filterRail(groups, search);
-
-  const item = it => {
-    const on = active === it.id;
-    // FIX-13 Part 6 — a real link to the report, so it opens in a new tab.
-    return <RecordLink key={it.id} to={tabHref("reports", { report: it.id })} className="reports-rail-item" data-testid={`rail-item-${it.id}`} data-report-id={it.id}
-      aria-current={on ? "page" : undefined} onOpen={() => onPick(it.id)}
-      style={{ display: "block", width: "100%", textAlign: "left", background: on ? T.white : "transparent", border: "none",
-        borderLeft: `3px solid ${on ? T.mark : "transparent"}`, borderRadius: "0 8px 8px 0", padding: "7px 10px",
-        color: on ? T.ink : T.ink2, fontWeight: on ? 700 : 500, fontSize: 13, lineHeight: 1.35, cursor: "pointer" }}>
-      {it.label}{it.sub ? <span style={{ color: T.ink3, fontWeight: 500 }}> · {it.sub}</span> : null}
-    </RecordLink>;
-  };
-  const inPicker = shown.some(g => g.items.some(i => i.id === active));
-  // While the builder is open its own Save is the screen's one emerald action,
-  // so this button steps down to an outline.
-  return <nav data-testid="reports-rail" aria-label="Reports" style={{ minWidth: 0 }}>
-    {/* REPORTS-7: Build a report is the box at the top of the page, so the rail no longer repeats it. */}
-    <button type="button" data-testid="reports-import-old" onClick={() => setOldImport(true)}
-      style={{ width: "100%", background: T.white, color: T.greenText, border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "9px 14px",
-        fontSize: 13, fontWeight: 700, cursor: "pointer", marginBottom: 10 }}>
-      Import old reports
-    </button>
-    {oldImport && <OldReportsImport onClose={() => setOldImport(false)} onDone={() => onPick(STORED_REPORTS_ID)} />}
-    <input type="text" data-testid="reports-search" className="reports-search" aria-label="Find a report by name" placeholder="Find a report"
-      value={search} onChange={e => setSearch(e.target.value)}
-      onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setSearch(""); } }}
-      style={{ width: "100%", maxWidth: "100%", boxSizing: "border-box", padding: "9px 12px", borderRadius: 10, border: `1.5px solid ${T.bg3}`,
-        background: T.white, color: T.ink, fontSize: 13, fontFamily: "var(--font-sans)", marginBottom: 12 }} />
-    <select data-testid="reports-picker" className="reports-picker" aria-label="Choose a report" value={active === BUILD_ID ? "" : active}
-      onChange={e => e.target.value && onPick(e.target.value)}
-      style={{ width: "100%", maxWidth: "100%", padding: "10px 12px", borderRadius: 10, border: `1.5px solid ${T.bg3}`, background: T.white,
-        color: T.ink, fontSize: 14, fontWeight: 600, fontFamily: "var(--font-sans)" }}>
-      {active === BUILD_ID && <option value="">Building a report</option>}
-      {active !== BUILD_ID && !inPicker && <option value={active}>{activeLabel || "This report"}</option>}
-      {shown.map(g => g.items.length > 0 && <optgroup key={g.id} label={g.question}>
-        {g.items.map(it => <option key={it.id} value={it.id}>{it.label}</option>)}
-      </optgroup>)}
-    </select>
-    {searching && shown.length === 0 && <div data-testid="rail-no-match" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, padding: "8px 2px 0" }}>
-      No report has &ldquo;{search.trim()}&rdquo; in its name.
-    </div>}
-    <div data-testid="rail-list" className={`reports-rail-list${searching ? " is-searching" : ""}`}>
-      {shown.map(g => {
-        const open = searching || !folded.includes(g.id);
-        return <div key={g.id} data-testid="rail-group" data-group-id={g.id} style={{ marginBottom: open ? 12 : 4 }}>
-          <button type="button" data-testid="rail-group-toggle" className="reports-group-toggle" aria-expanded={open ? "true" : "false"}
-            aria-controls={`rail-group-${g.id}`} onClick={() => { if (!searching) toggle(g.id); }}
-            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%", background: "transparent",
-              border: "none", borderRadius: 8, padding: "6px 10px 6px 13px", margin: "0 0 2px", cursor: searching ? "default" : "pointer",
-              fontSize: 11, fontWeight: 800, color: T.ink3, textAlign: "left",
-              fontFamily: "var(--font-sans)" }}>
-            <span>{g.question}</span>
-            <Chevron open={open} />
-          </button>
-          {open && <div id={`rail-group-${g.id}`}>
-            {g.items.map(item)}
-            {g.id === "saved" && g.items.length === 0 && <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, padding: "2px 10px 0 13px" }}>
-              Nothing saved yet. Build a report and save it, and it appears here.
-            </div>}
-          </div>}
-        </div>;
-      })}
-    </div>
-  </nav>;
 }
 
 // initialReport/initialParams (attribution FIX): the Home hero chips deep-link
@@ -283,7 +166,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   // same way, so the rail's first group holds exactly what exists.
   const [savedDashboards, setSavedDashboards] = useState([]);
   const [editingDash, setEditingDash] = useState(null);   // a dashboard id, or "" for a new one
-  const [builderStart, setBuilderStart] = useState(null);   // REPORTS-7: { def, blank } the builder opens on
+  const [builderStart, setBuilderStart] = useState(null);
+  const [oldImport, setOldImport] = useState(false);   // REPORTS-5: the old-reports wizard, opened from Reports' own page   // REPORTS-7: { def, blank } the builder opens on
   const [yearMode, setYearModeState] = useState(() => initialParams?.yearMode || localStorage.getItem("steward_reports_yearmode") || "fiscal");
   const [preset, setPreset] = useState(() => (initialParams?.from && initialParams?.to) ? "custom" : (initialParams?.preset || null)); // null → default per yearMode
   const [customFrom, setCustomFrom] = useState(initialParams?.from || "");
@@ -315,22 +199,29 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   const setYearMode = v => { localStorage.setItem("steward_reports_yearmode", v); setYearModeState(v); setYear(null); };
 
-  const [askedFor] = useState(() => !!(initialSavedReport || initialReport));
-  const [picked, setPicked] = useState(false);
-  // FIX-74 item 1: with nothing asked for, which report opens depends on the saved list, so Reports
-  // waits for it rather than drawing Giving summary for a moment and then jumping to Your dashboard.
-  const startWaiting = !askedFor && !picked && (!list || (!(list.saved || []).length && active === DEFAULT_REPORT));   // …and until the move to Your dashboard below has landed
+  // REPORTS-7 item 4: with nothing asked for, Reports opens on itself: the Build a report box, Your reports and
+  // the tabs. The tab is in the address (?list=donors) as the open report is (?report=lybunt), so either reloads,
+  // shares and comes back on Back as itself. A report opened from a link remembers the tab it lives in.
+  const [tab, setTab] = useState(() => {
+    const t = new URLSearchParams(window.location.search).get("list");
+    return isReportTab(t) ? t : (start.id ? tabOfReport(initialSavedReport || initialReport) : START_TAB);
+  });
+  const homeHref = t => "/app/reports" + (t && t !== START_TAB ? `?list=${encodeURIComponent(t)}` : "");
   // FIX-13 Part 6 — the open report is in the URL (/app/reports?report=lybunt),
   // so a report opens, reloads and shares as itself.
   const routerNavigate = useNavigate();
+  const [wasHome, setWasHome] = useState(null);
   useEffect(() => {
-    if (startWaiting) return;   // FIX-74 item 1: the address names the report that opens, not the one before it
-    if (!active || !/^\/app\/reports\/?$/.test(window.location.pathname)) return;
+    if (!/^\/app\/reports\/?$/.test(window.location.pathname)) return;
+    const home = active === HOME_ID;
+    // Opening a report from the list, and coming back to it, is a step Back undoes; a tab or the first look is not.
+    const push = wasHome != null && wasHome !== home;
+    setWasHome(home);
     // FIX-14 Part 5: the URL already on this report keeps its ?sort=.
-    if (new URLSearchParams(window.location.search).get("report") === active) return;
-    const href = tabHref("reports", { report: active });
-    if (href !== window.location.pathname + window.location.search) routerNavigate(href, { replace: true, state: { internal: true } });
-  }, [active, startWaiting]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (!home && new URLSearchParams(window.location.search).get("report") === active) return;
+    const href = home ? homeHref(tab) : tabHref("reports", { report: active });
+    if (href !== window.location.pathname + window.location.search) routerNavigate(href, { replace: !push, state: { internal: true } });
+  }, [active, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const isTab = isTabReport(active);
   // NAV-1 §2 — a dashboard is neither a tab report, a standard one nor a saved
@@ -363,10 +254,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   // Every pick goes through the resolver too: an alias (std:top-50) brings the
   // controls the standard version fixes.
   const pickNow = id => {
-    setPicked(true);
     const r = resolveReportId(id);
-    if (r.params?.scope) setScope(r.params.scope);
-    if (r.params?.groupBy) setGroupBy(r.params.groupBy);
+    // REPORTS-7: a row opens its report with the controls it stands for, so Top donors after Top 50 lifetime is this
+    // period's again (the rail never listed the alias beside the report, so it never came up).
+    if (r.id === "top-donors") setScope(r.params?.scope || "period");
+    if (r.id === "by-group") setGroupBy(r.params?.groupBy || "funds");
     setActive(r.id);
   };
   // REPORTS-7: a report with unsaved changes in the builder asks before another report replaces it.
@@ -374,11 +266,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
 
   const loadList = () => apiFetch("/saved-reports").then(setList).catch(() => setList({ standard: [], saved: [] }));
-  // REPORTS-6 item 4: with nothing asked for and no saved reports, Reports opens on Your dashboard.
-  useEffect(() => {
-    if (askedFor || picked || !list || (list.saved || []).length) return;
-    if (active === DEFAULT_REPORT) setActive(YOUR_DASH_ID);
-  }, [list]);
   const loadSavedDashboards = () => apiFetch("/saved-dashboards")
     .then(r => setSavedDashboards(r.dashboards || [])).catch(() => setSavedDashboards([]));
   // FIX-66 item 6 (Jarvis, 17-18 Dec: "a saved report stayed in the sidebar"). A saved report or dashboard deleted,
@@ -840,26 +727,32 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   }
 
   const standard = list?.standard || [], saved = list?.saved || [];
-  const groups = railGroups(REPORT_DEFS, standard, saved, dashboards, savedDashboards);
+  const tabs = reportTabs(REPORT_DEFS, standard, dashboards, savedDashboards);
   const label = reportLabel(active, REPORT_DEFS, standard, saved, dashboards, savedDashboards);
   const stdMeta = [...standard, ...saved].find(r => r.id === active) || null;
+  const onHome = active === HOME_ID;
 
-  if (startWaiting) return <SkeletonPage label="Loading your reports" />;
   return <FigureContext.Provider value={{ openPerson }}><div className="fade-in">
     <style>{REPORTS_CSS}</style>
-    {!builderOpen && <PageTitle main="Your" accent="reports." />}
+    {onHome && <PageTitle main="" accent="Reports." />}
 
-    {/* REPORTS-7 item 1: Build a report comes first, on every report but the builder itself. Its starting
-        sentence is the old first-visit signpost's list (gave last year, not this year), now with its answer. */}
-    {!builderOpen && <BuildBox onBuild={(def, o) => { setBuilderStart({ def, blank: !!(o && o.blank), n: Date.now() }); pick(BUILD_ID); }} />}
+    {/* REPORTS-7 item 1: Build a report comes first. Its starting sentence is the old first-visit signpost's
+        list (gave last year, not this year), now with its answer. */}
+    {onHome && <BuildBox onBuild={(def, o) => { setBuilderStart({ def, blank: !!(o && o.blank), n: Date.now() }); pick(BUILD_ID); }} />}
 
     {/* PARITY-4: Show me: a plain question becomes a list. */}
-    {!builderOpen && <div style={{ marginBottom: 14 }}><AskBox testid="reports-ask" /></div>}
+    {onHome && <div style={{ marginBottom: 18 }}><AskBox testid="reports-ask" /></div>}
 
-    {/* REPORTS-7: the builder is a page of its own, full width (‹ Reports goes back); the rail waits beside the rest. */}
-    <div className="reports-layout" style={builderOpen ? { gridTemplateColumns: "minmax(0,1fr)" } : undefined}>
-      {!builderOpen && <ReportsRail groups={groups} active={active} activeLabel={label} onPick={pick} />}
+    {/* REPORTS-7 items 4 and 5: Your reports, Find a report, and the tabs of rows with their answers. */}
+    {onHome && <ReportsHome tabs={tabs} tab={tab} onTab={setTab} saved={saved} onPick={pick} onImportOld={() => setOldImport(true)} />}
+    {/* REPORTS-5: the first door to the one old-reports wizard (the second is the Import menu on Donors). Done lands on Past reports. */}
+    {oldImport && <OldReportsImport onClose={() => setOldImport(false)} onDone={() => { setOldImport(false); pick(STORED_REPORTS_ID); }} />}
 
+    {/* An open report has the page; ‹ Reports goes back to the tab it came from (the builder has its own). */}
+    {!onHome && !builderOpen && <div style={{ marginBottom: 12 }}>
+      <button type="button" className="reports-back" data-testid="reports-back" onClick={() => pick(HOME_ID)}>‹ Reports</button>
+    </div>}
+    {!onHome && <div>
       <div style={{ minWidth: 0 }} data-report-active={active} data-report-state={reportState}>
         {/* REPORTS-7 item 2: the builder is a sentence; a saved report opens in it with its sentence filled in. */}
         {active === BUILD_ID && <SentenceBuilder key={builderStart ? builderStart.n : "build"} startDef={builderStart && builderStart.def} blank={!!(builderStart && builderStart.blank)}
@@ -894,7 +787,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {/* INT-BUILD-1 Part 6, FIX-64 item 1: its own place in the list (fleet: the table stood under every report) */}
         {onStaffMeetings && <MeetingsByStaffCard />}
 
-        {!isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
+        {!onHome && !isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
@@ -978,6 +871,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           })()}
         </Card>}
       </div>
-    </div>
+    </div>}
   </div></FigureContext.Provider>;
 }

@@ -98,7 +98,8 @@ ok(!has(reports, "How much did we raise this period, and from whom?"), "Reports 
 ok(!has(fin, "sub={narrative}") && !has(fin, "You're operating on ${fmtFull"), "Finance headline blurb removed");
 // PageTitle for these three renders title only (no sub= prop)
 ok(/<HubTitle title="Your fundraising\."/.test(fund), "Fundraising opens on its title, on cream");   // COMMS-4 · HUB-1
-ok(/<PageTitle main="Your" accent="reports\." \/>/.test(reports), "Reports PageTitle = title only");
+// REPORTS-7: the page is called Reports now (its own page, not "Your reports", which is a section on it).
+ok(/<PageTitle main="" accent="Reports\." \/>/.test(reports), "Reports PageTitle = title only");
 // FIN-1 — Finance is "Your money." now. The assertion is the same one it
 // always was (a title with no `sub=` blurb); only the word changed, because
 // "finances" is what an accountant calls it and "money" is what everybody
