@@ -268,7 +268,7 @@ function subjectFor(p, org) {
 }
 
 const INK = "#0F1A12", EMERALD = "#0D5C3A", BRASS = "#C9A84C", CREAM = "#F0EDE6", WHITE = "#FFFFFF";
-const SOFT = "#5B665D", RULE = "#E6E1D5", LABEL = "#8A7430", ON_INK = "#C9D1CB", PAGE = "#E9E6DE", CARD = "#FBFAF6";
+const SOFT = "#5B665D", RULE = "#E6E1D5", LABEL = "#8A7430", ON_INK = "#D1CABD", PAGE = "#E9E6DE", CARD = "#FBFAF6";
 const SANS = "'Jost',Helvetica,Arial,sans-serif", SERIF = "'Besley',Georgia,serif";
 
 // The email as HTML: tables, inline styles and an <img> for the photo (Outlook on Windows draws no CSS background,

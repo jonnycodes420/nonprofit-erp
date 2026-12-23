@@ -12,7 +12,7 @@
 .mk .worked p{margin:0 0 6px;font-variant-numeric:tabular-nums}
 .mk .termrow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:32px;font-size:15px}
 .mk .termrow b{font:700 13px var(--sans);letter-spacing:.06em;text-transform:uppercase;margin-right:6px}
-.mk .termrow a{padding:5px 12px;border-radius:999px;background:var(--emerald-tint);color:var(--emerald);text-decoration:none;font-weight:600}
+.mk .termrow a{padding:5px 12px;border-radius:999px;background:var(--cream-2);color:var(--emerald);text-decoration:none;font-weight:600}
 .mk .termlist{list-style:none;padding:0}
 .mk .termlist li{border-top:1px solid var(--line);padding:14px 0;color:var(--grey);font-size:17px}
 .mk .termlist li b{color:var(--ink)}

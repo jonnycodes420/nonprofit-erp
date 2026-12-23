@@ -54,7 +54,7 @@ export const SETTINGS_GROUPS=[
       {id:"signs",label:"Who signs",k:"signature signer thank-you letters receipts",v:"signer",has:[{n:"Signature block",k:"signer",v:"signer"}]},
       {id:"logo",label:"Logo and colors",k:"image upload",has:[{n:"Logo",k:"image upload picture"},{n:"Accent color"},{n:"Main color"},{n:"Second color"}]},
       {id:"photos",label:"Photos",k:"pictures images media library videos"},
-      {id:"address",label:"Address and tax words",has:[{n:"Your address",k:"mailing footer"},{n:"Tax language",k:"receipt deductible ein"},{n:"Year-end statements include \"Your year with us\"",k:"volunteer hours"}]},
+      {id:"address",label:"Address and tax words",has:[{n:"Your address",k:"mailing footer"},{n:"Questions email",k:"contact reply giving page footer"},{n:"Tax language",k:"receipt deductible ein"},{n:"Year-end statements include \"Your year with us\"",k:"volunteer hours"}]},
     ]},
     {id:"sending",label:"Sending address",line:"The address your email comes from, and the one that logs what you send.",k:"account email domain from",has:[{n:"Send from your own address",k:"domain dns from",admin:true},{n:"Logging email by BCC",k:"log outlook gmail"}]},
     // SEND-GATE-2 — which emails Steward sends on its own, and what is going out.

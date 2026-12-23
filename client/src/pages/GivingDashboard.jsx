@@ -69,7 +69,7 @@ async function nfetch(path) {
 // Cream, Brass, Emerald, the sage/pine ramp — no new colors).
 const G = {
   ink: "#0f1a12", cream: "#f0ede6", brass: "#c9a84c", emerald: "#0d5c3a",
-  sage: "#8fa896", sageDeep: "#6b8f7a", pineHair: "#2d4a35",
+  sage: "#c9beac", sageDeep: "#6b6b64", pineHair: "#2d4a35",
   white: "#faf8f4", hair: "#e8e4db", err: "#8a3a24",
 
   // FIX-2 C — named here once, where they were inline.

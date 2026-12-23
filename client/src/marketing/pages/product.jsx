@@ -19,7 +19,7 @@ export function Platform() {
       <Block tint="brass-tint" h="Keep the donors you have." p="Drift alerts measure each donor against their own rhythm. Journeys keep new donors close through their first year. Major gifts and memberships each get their own pipeline, with a person named on every next step."
         sh="Know who needs you." sp="Home shows the handful of people worth a call today, ranked by what is at stake, with the reason in plain words."
         ui={<Ui t="Going quiet" k="drift" rows={[["MC", "Margaret Chen", "Gives $15,000 each August · <em>no gift yet</em>", "Call"], ["WF", "Walter Fairbanks", "Monthly $250 · <em>card failed twice</em>", "Fix card"], ["RT", "Rosalind Thackeray", "<em>14 months since a visit</em>", "Book visit"]]} />} />
-      <Block flip tint="emerald-tint" h="Raise more from the same people." p="Giving pages on your brand, events with tickets and seating, peer-to-peer teams and grants, all feeding the same donor record. Gifts land in your own Stripe account."
+      <Block flip tint="cream-2" h="Raise more from the same people." p="Giving pages on your brand, events with tickets and seating, peer-to-peer teams and grants, all feeding the same donor record. Gifts land in your own Stripe account."
         sh="No platform fee." sp="Your processor charges its normal card fee. Steward takes nothing from any gift."
         ui={<Ui t="Spring Gala" k="events" tots={[["Tickets sold", "of 220", "204"], ["Sponsors", "8 tables", "$42,500"], ["Raised tonight", "paddle raise", "$18,350", 1], ["Guests not yet thanked", "next step", "31"]]} />} />
       <Block tint="cream" h="Run the office without the spreadsheets." p="Receipts and year-end statements in a batch. A monthly gift file for your bookkeeper that foots to the cent. Volunteers, shifts and hours on the same record as giving. An audit log for everything."
@@ -40,7 +40,7 @@ export function Crm() {
       <Block tint="brass-tint" h="The donor record, finally complete." p="Gifts, pledges, recurring plans, soft credits, households, emails, events, volunteer hours and notes on one page. The right rail shows lifetime giving, the last gift and the next step at a glance."
         sh="Households and soft credits." sp="Couples give together and get thanked together. Donor-advised funds and peer-to-peer credit the person who made it happen."
         ui={<Ui t="Margaret Chen" k="people" rows={[["$", "Lifetime giving", "Since 2017 · 9 years in a row", "$61,200", "c"], ["✉", "Last email", "Thursday · replied in 2 hours", "Open"], ["→", "Next step", "Coffee on Tuesday · Dana", "Brief"]]} />} />
-      <Block flip tint="emerald-tint" h="Drift you can act on." p="Each donor is measured against their own rhythm, not a generic rule. A monthly card that failed, an annual donor past their month, a major donor with no visit in a year. Ranked by what is at stake."
+      <Block flip tint="cream-2" h="Drift you can act on." p="Each donor is measured against their own rhythm, not a generic rule. A monthly card that failed, an annual donor past their month, a major donor with no visit in a year. Ranked by what is at stake."
         sh="Journeys that run on time." sp="A first year of thank-yous, updates, visits and asks on a schedule, with a person named on every step and staff doing the sending."
         ui={<Ui t="Drift this week" k="drift" rows={[["WF", "Walter Fairbanks", "Monthly $250 · <em>card failed twice</em>", "Fix card"], ["HC", "Hope Community Church", "Quarterly $992 · <em>missed June</em>", "Write"], ["JL", "Joan Laramie", "Annual $1,200 · <em>3 weeks past her month</em>", "Call"]]} />} />
       <Block tint="cream" h="Reports where every number opens." p="Retention, LYBUNT and SYBUNT, gifts by fund and source, campaign progress and board summaries. Click any figure and see the gifts behind it."
@@ -59,7 +59,7 @@ export function Volunteer() {
       lede="Right now your people are scattered: donors in a spreadsheet, volunteers in another app, gala guests on a clipboard. But they're not separate people. Steward keeps one story per person, every gift, every hour, every conversation, so a volunteer who gives and a donor who serves are thanked for both."
       photo="aprons-produce" proof={["Kiosk and phone check-in", "Waivers on file", "Part of Steward"]} />
     <section style={{ paddingTop: 0 }}><div className="wrap">
-      <Block tint="emerald-tint" h="Shifts that fill themselves." p="Post shifts with roles and capacity, open a waitlist when a shift fills, and let groups sign up together. Volunteers pick their own shifts from a simple page."
+      <Block tint="cream-2" h="Shifts that fill themselves." p="Post shifts with roles and capacity, open a waitlist when a shift fills, and let groups sign up together. Volunteers pick their own shifts from a simple page."
         ui={<Ui t="Saturday pantry" k="events" rows={[["AM", "Morning sort", "8 of 10 filled", "2 open"], ["PM", "Distribution", "12 of 12 filled", "Waitlist 3", "c"], ["GR", "Grace Church youth", "Group of 9", "Confirmed", "c"]]} />} />
       <Block flip tint="brass-tint" h="Check in from a tablet or a phone." p="Set a tablet by the door as a kiosk, or let volunteers check in from their own phones. Hours are counted automatically from check-in to check-out."
         sh="Waivers and background checks." sp="Signed waivers are stored on the person, and background-check dates are tracked so you know who is due."
@@ -83,7 +83,7 @@ export function Agent() {
         ui={<Ui t="Agent · plan" k="spark" rows={[["1", "Make Ada a volunteer, 15 hours a week", "Same record · in the Volunteers group", "Done", "c"], ["2", "Draft a welcome to Ada", "In your voice, for you to send", "Review"]]} />} />
       <Block flip tint="cream" h="The work, not a note about the work." p={"People: a new email, phone or address, an owner, a stage, a group, a household. Conversations: a call, meeting or email logged with its date, and the next step set. Volunteers: the volunteer record, a shift, hours given. Journeys started or stopped, a name on a free event's guest list, a gift marked thanked, a duplicate proposed for you to merge. A gift you tell it about becomes one card you record with one click. What it cannot do, the plan says in one sentence at the top."}
         ui={<Ui t="Agent · what it did" k="spark" rows={[["1", "Logged a call with Margaret", "Today · last contact updated", "Done", "c"], ["2", "Set her next step: meet in November", "Due Nov 3", "Done", "c"], ["3", "Gift from the Sunrise Foundation", "$5,000 · waiting for you to record", "Review"]]} />} />
-      <Block flip tint="emerald-tint" h="Every action recorded, every action reversible." p="Whatever the Agent does is in the audit log with who approved it. Changed your mind? Undo it from the same screen." photo="team-pointing-wide" />
+      <Block flip tint="cream-2" h="Every action recorded, every action reversible." p="Whatever the Agent does is in the audit log with who approved it. Changed your mind? Undo it from the same screen." photo="team-pointing-wide" />
     </div></section>
     <AgentCrew />
     <FaqS items={[["Will the Agent email our donors?", "Never on its own. It drafts. Your staff review and send."], ["Can it move money or change a gift?", "No. It prepares a gift you tell it about as one card, and you record it. It never records, changes or refunds a gift itself."], ["What if it cannot do part of what I asked?", "The plan says so in one sentence at the top. It never leaves a note or a tag in place of the thing you asked for."], ["Is the Agent included?", "Yes. It comes with Steward."]]} />
@@ -155,7 +155,7 @@ export function Feature({ slug }) {
     <section style={{ paddingTop: 0 }}><div className="wrap"><div className="problem"><span className="eyebrow">The problem</span><p>{f.problem}</p></div></div></section>
     <Steps eb="How it works" h="Three steps, <b>no manual.</b>" list={f.steps} />
     <section style={{ paddingTop: 0 }}><div className="wrap">
-      <Block tint={["brass-tint", "emerald-tint", "cream"][slug.length % 3]} h="What it looks like." p="A real screen from Steward with example data." ui={uiOf(f.ui)} />
+      <Block tint={["brass-tint", "cream-2", "cream"][slug.length % 3]} h="What it looks like." p="A real screen from Steward with example data." ui={uiOf(f.ui)} />
     </div></section>
     <Incl h={f.name + ", <b>included.</b>"} list={f.incl} />
     {f.faq && <FaqS items={f.faq} />}

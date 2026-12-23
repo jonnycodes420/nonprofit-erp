@@ -32,7 +32,13 @@ export function publishItems(p, onChanged, { takesGifts = true } = {}) {
       return;
     }
     try { await setStatus(p, to); }
-    catch (e) { await askConfirm({ title: "This page can't go live yet", body: (e && e.message) || NOT_LIVE_SENTENCE, yes: false, no: "OK" }); return; }
+    catch (e) {
+      // FIX-88: a refusal that has a place to be fixed opens it (the server's `lines[].fix.settings`), never only OK.
+      const at = ((e && e.lines) || []).map(l => l && l.fix && l.fix.settings).find(Boolean);
+      const go = await askConfirm({ title: "This page can't go live yet", body: (e && e.message) || NOT_LIVE_SENTENCE, yes: at ? "Open Settings" : false, no: at ? "Not now" : "OK" });
+      if (at && go === true) window.location.href = at;
+      return;
+    }
     onChanged && onChanged();
     offerUndo({ message: `${word} ${p.title}.`, undoAction: async () => { const r = await setStatus(p, p.status); onChanged && onChanged(); return r; } }, word);
   };

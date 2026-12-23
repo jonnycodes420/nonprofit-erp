@@ -318,7 +318,7 @@ app.post("/campaigns/:id/test", requireAuth, checkWriteAccess, wrap(async (req, 
   const T = await templatesMod();
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
   const first = String(me?.name || "").trim().split(/\s+/)[0] || "Margaret";
-  const testNote = `<div style="margin-top:28px;padding-top:14px;border-top:1px solid #e5e0d5;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;color:#8fa896;">
+  const testNote = `<div style="margin-top:28px;padding-top:14px;border-top:1px solid #e5e0d5;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;color:#6b6560;">
          This is a test of "${escapeHtml(campaign.name || "")}". Nobody else received it, and it is not counted.
        </div>`;
   // EMAIL-1 — a template campaign's test is rendered exactly as the send

@@ -100,9 +100,9 @@ function Opens({ source, title, explanation, children, style, testid, onSelectDo
 }
 
 const TAG_TONE = {
-  level: { background: T.wash, color: T.greenText, border: `1px solid ${T.bg3}` },
+  level: { background: T.wash, color: T.ink, border: `1px solid ${T.bg3}` },
   lifecycle: { background: T.white, color: T.ink, border: `1px solid ${T.bg3}` },
-  retained: { background: T.white, color: T.greenText, border: `1px solid ${T.bg3}` },
+  retained: { background: T.white, color: T.ink, border: `1px solid ${T.bg3}` },
 };
 
 // POLISH-3 · the tags as separate chips, so the header can put them on one

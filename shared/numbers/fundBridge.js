@@ -7,6 +7,9 @@
 //   unrestricted  the Unrestricted balance and Posted (every year). The balance is the ledger's money in less
 //                 money out on the unrestricted funds; Posted is the gifts the ledger carries, on any fund.
 //   posted        Posted (every fund, every year) and the default fund's Received (one fund, one year).
+//   monthly       FIX-88: a month's income in Finance's Monthly Breakdown and the same month in Overview's "Money in, by
+//                 month". The first is the ledger's income rows and the gifts not posted yet; the second is the gifts,
+//                 and the rows marked not a gift.
 //
 // Each bridge is the first figure less the second. BRIDGE_ROWS lists every row that is in one and not the other
 // (or in both at two amounts), signed, each with the one reason it is there, so the rows add up to the gap to the
@@ -19,7 +22,7 @@ const { MONEY, LIVE, GIVER } = require("./money");
 const { GIFT_FUND_ROWS, LEDGER_FUND_ROWS } = require("./fundLines");
 const { POSTED } = require("./ledgerStatus");
 
-const KINDS = ["received", "unrestricted", "posted"];
+const KINDS = ["received", "unrestricted", "posted", "monthly"];
 // The reasons, in the order the line says them. `one` reads after an amount: "$40.00 of other income".
 const WHY = {
   other_income: "of other income",
@@ -89,6 +92,27 @@ function bridgeRows(kind, orgId, { from = null, to = null, defaultId = null } = 
       args: [orgId, orgId, orgId],
     };
   }
+  if (kind === "monthly") {   // fund_id carries the month, YYYY-MM: one bridge for each
+    const M = a => `LEFT(${a}.date, 7)`;
+    return {
+      sql: `
+  WITH ml AS (SELECT ft.id, ft.gift_id, COALESCE(ft.source, '') AS source, ${M("ft")} AS m, ${NAME("ft")} AS name, ft.date, ROUND(ft.amount * 100)::bigint AS cents
+                FROM ${LEDGER_FUND_ROWS()} ft WHERE ft.type = 'income' AND ft.date >= ? AND ft.date <= ?),
+  rl AS (SELECT gift_id, m, SUM(cents)::bigint AS cents FROM ml WHERE gift_id IS NOT NULL AND source <> 'not_a_gift' GROUP BY 1, 2),
+  gl AS (SELECT g.id AS gift_id, ${M("g")} AS m, ROUND(g.amount * 100)::bigint AS cents, ${POSTED("g")} AS posted
+           FROM gifts g JOIN ${GIVER("g")} d ON TRUE WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND g.date >= ? AND g.date <= ?)
+  SELECT ml.m AS fund_id, 'other_income' AS why, ml.id, 'transaction' AS type, NULL::text AS gift_id, ml.cents, ml.name, ml.date
+    FROM ml WHERE ml.gift_id IS NULL AND ml.source <> 'not_a_gift' ${planted("other_income")}
+  UNION ALL
+  SELECT x.m, x.why, x.gift_id, 'gift', x.gift_id, x.cents, NULL, NULL FROM (
+    SELECT COALESCE(gl.m, rl.m) AS m, COALESCE(gl.gift_id, rl.gift_id) AS gift_id,
+           COALESCE(rl.cents, 0) + (CASE WHEN gl.gift_id IS NOT NULL AND NOT gl.posted THEN gl.cents ELSE 0 END) - COALESCE(gl.cents, 0) AS cents,
+           CASE WHEN gl.gift_id IS NOT NULL AND rl.gift_id IS NOT NULL THEN 'amount' ELSE 'other_day' END AS why
+      FROM gl FULL JOIN rl ON rl.gift_id = gl.gift_id AND rl.m = gl.m) x
+   WHERE x.cents <> 0`,
+      args: [orgId, orgId, from, to, orgId, from, to],
+    };
+  }
   return {
     sql: `
   SELECT NULL::text AS fund_id, x.why, x.gift_id AS id, 'gift' AS type, x.gift_id, x.cents, NULL::text AS name, NULL::text AS date FROM (
@@ -148,4 +172,14 @@ async function postedBridge(query, orgId, { postedCents, receivedCents, defaultI
   return bridgeOf("posted", parts.get("") || [], postedCents - receivedCents, { from, to }, `what ${defaultName} received this fiscal year`);
 }
 
-module.exports = { KINDS, WHY, bridgeRows, bridgeWords, bridgeOf, receivedBridges, unrestrictedBridge, postedBridge };
+// Each month whose income reads differently in the two places: Map 'YYYY-MM' -> its line. `pairs`: [{ month, from, to,
+// incomeCents, moneyInCents }], both as the screens show them. No month differs, nothing is read.
+async function monthlyBridges(query, orgId, pairs) {
+  const off = pairs.filter(p => p.incomeCents !== p.moneyInCents), out = new Map();
+  if (!off.length) return out;
+  const parts = await bridgeParts(query, orgId, "monthly", { from: off.reduce((a, p) => (p.from < a ? p.from : a), off[0].from), to: off.reduce((a, p) => (p.to > a ? p.to : a), off[0].to) });
+  for (const p of off) out.set(p.month, bridgeOf("monthly", parts.get(p.month) || [], p.incomeCents - p.moneyInCents, { from: p.from, to: p.to }, "Money in, by month"));
+  return out;
+}
+
+module.exports = { monthlyBridges, KINDS, WHY, bridgeRows, bridgeWords, bridgeOf, receivedBridges, unrestrictedBridge, postedBridge };

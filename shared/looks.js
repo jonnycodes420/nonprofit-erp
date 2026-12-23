@@ -40,7 +40,7 @@ export const LOOKS = Object.freeze({
   editorial: { key: "editorial", label: "Editorial", blurb: "Half photo, half page, like a magazine.", dark: false, font: "Crimson Text",
     tokens: { bg: "#F4EFE6", surf: "#FFFFFF", text: "#15110D", body: "#3B3128", muted: "#7A6C5E", acc: "#8A6A1F", line: "#DED4C3", cream: "#EBE3D5", act: "#15110D" } },
   bold: { key: "bold", label: "Bold", blurb: "A huge headline, and the form rises over the photo.", dark: true, font: "Lora",
-    tokens: { bg: "#0F1A12", surf: "#16251A", text: "#FFFFFF", body: "#E7EDE8", muted: "#A9B8AD", acc: "#C9A84C", line: "#2C3F31", cream: "#F0EDE6", act: "#C9A84C" } },
+    tokens: { bg: "#0F1A12", surf: "#16251A", text: "#FFFFFF", body: "#E8E4DB", muted: "#B8B2A6", acc: "#C9A84C", line: "#2C3F31", cream: "#F0EDE6", act: "#C9A84C" } },
 });
 // ── WHICH LOOK ────────────────────────────────────────────────────────────
 // The names only. Each look's label, blurb and palette are shared/looks.js LOOKS,

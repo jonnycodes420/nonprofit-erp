@@ -40,13 +40,13 @@ export function publicPage({ title, brand, body, wide = false, footer = "Steward
   .btn.quiet{background:transparent;color:#0f1a12;border:1.5px solid #0f1a12}
   .btn.small{width:auto;min-height:40px;padding:9px 14px;font-size:14px;margin-top:0}
   .pill{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:3px 10px}
-  .pill.open{background:#edf3ee;color:#0d5c3a}
+  .pill.open{background:#f0ede6;color:#0d5c3a}
   .pill.full{background:#f6eccf;color:#5c4710}
   .pill.shut{background:#e8e4db;color:#5a554f}
   .row{display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
   .foot{text-align:center;font-size:12px;color:#5a554f;padding:8px 16px 32px}
   .err{background:#f6ece8;border:1px solid #e0a893;border-radius:9px;padding:11px 13px;font-size:14px;margin:0 0 12px}
-  .ok{background:#edf3ee;border:1px solid #cfe8dc;border-radius:9px;padding:11px 13px;font-size:14px;margin:0 0 12px}
+  .ok{background:#f0ede6;border:1px solid #ddd7cb;border-radius:9px;padding:11px 13px;font-size:14px;margin:0 0 12px}
   .hp{position:absolute;left:-9999px}
 </style></head>
 <body>

@@ -32,6 +32,7 @@ import AppearancePage from "./settings/AppearancePage";   // APPEAR-1
 import { countLabel, plural } from "../../../shared/countWords.js";
 import { GivingPagesManager } from "./settings/GivingPagesManager";
 import { BrandingManager } from "./settings/BrandingManager";
+import { QuestionsEmail } from "./settings/QuestionsEmail";   // FIX-88
 import { TimezoneCard } from "./settings/TimezoneCard";
 import { CfTypeHelp } from "./settings/CfTypeHelp";   // LIST-4
 import { MajorGiftsCheckbox } from "./settings/MajorGiftsCheckbox";   // PROSPECT-1, moved by WEALTH-1
@@ -827,6 +828,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
         <strong>No one signs your letters yet.</strong><div>{waitingWords(signer)}</div></div>}
       {section==="brandkit"&&tab==="logo"&&<BrandingManager orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
       {section==="brandkit"&&tab!=="photos"&&<BrandKitManager key={tab} part={tab} isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
+      {section==="brandkit"&&tab==="address"&&<QuestionsEmail isAdmin={isAdmin} isReadOnly={isReadOnly}/>}
       {section==="brandkit"&&tab==="photos"&&<Suspense fallback={null}><MediaLibrary/></Suspense>}
 
       {/* ── Your preferences: hers alone, one tab each ─────────────────────── */}

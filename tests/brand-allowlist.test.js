@@ -35,14 +35,7 @@ for (const m of (tObject[0] + publicTheme).matchAll(/#[0-9a-fA-F]{6}/g)) ALLOWED
 
 // ── 2) Documented EXTRAS — every entry has a reason. Keep this list SHORT. ──
 const EXTRAS = [
-  // BUILD-86 C.1 — SAGE IS DELETED FROM THE TOKENS and swept from the
-  // authenticated app (100 + 7 literals → cream at reduced opacity, which adds
-  // no colour and keeps AA on ink). It survives ONLY on the public surfaces,
-  // which carry their own audited palettes and their own guards: the landing's
-  // contrast is measured against real composited pixels, and the donor-facing
-  // giving dashboard is a consumer surface, not the CRM. Repainting either the
-  // night before a demo buys nothing and risks a page nobody re-measured.
-  "#8fa896", "#6b8f7a",
+  // FIX-88: sage (#8fa896, #6b8f7a) is gone from the public surfaces too; BUILD-86 had left it there.
   // Warm neutrals / sage one-offs inside the authenticated app — same cream/
   // pine family as the palette, used for hairlines and muted chrome:
   "#f3f0eb", "#c9beac", "#b7ad9b", "#a1b5a8", "#f6f4ee", "#faf9f6", "#c9c3b8",
@@ -92,12 +85,11 @@ const EXTRAS = [
   // palette is copied value for value from the approved reference,
   // docs/landing/steward-site.html. Every one is a shade of the four colours:
   //   #18241b ink-2, one step off ink · #faf8f3 paper, the cream family's
-  //   lightest · #ddd7cb the hairline · #0a4a2e emerald hover · #dcebe2 the
-  //   emerald tint behind icons · #5fb38c light emerald, accents on ink only ·
+  //   lightest · #ddd7cb the hairline · #0a4a2e emerald hover ·
   //   #b5522e the reference's "late" text inside the drawn product screens.
   //   #000000 appears only as the opaque stop of the reel and marquee
   //   mask-image gradients: it is an alpha mask and is never painted.
-  "#18241b", "#faf8f3", "#ddd7cb", "#0a4a2e", "#5fb38c", "#b5522e", "#000000",
+  "#18241b", "#faf8f3", "#ddd7cb", "#0a4a2e", "#b5522e", "#000000",
 ];
 for (const v of EXTRAS) ALLOWED.add(v.toLowerCase());
 
@@ -221,6 +213,51 @@ const isBlue = h => { const [H, S, l] = hsl(h); return H > 175 && H < 330 && S >
   const offFaded = [...ed.matchAll(/const (bPrimary|primaryBtn) = disabled => \(\{[\s\S]*?\}\);/g)].filter(m => /opacity: ?disabled/.test(m[0]) || !/disabled \? T\.bg2/.test(m[0])).map(m => m[1]);
   ok("FIX-82: the editor's Publish and Save are a neutral when off, not faded", offFaded.length === 0, offFaded);
   ok("FIX-82: Home's Ask button off is the neutral OFF, not emerald at 45%", /\.\.\.\(text\.trim\(\) \? null : OFF\)/.test(rail) && !/opacity: text\.trim\(\) \? 1 : 0\.45/.test(rail));
+}
+
+// ── 5d) FIX-88 · NO PALE GREEN ANYWHERE A PERSON READS, AND THE HOLES THAT LET FOUR THROUGH ──
+// The fleet found a pale green tag and bar on a profile, pale green circles on the Tools pages, and a mint Steward over
+// the landing photo. Each came through its own hole: marketing/ was skipped by the hue check as well as by the palette
+// list; an SVG shape's fillOpacity is a separate property, like a button's opacity was; and a colour animation passes
+// through colours nobody wrote (white to deep green is mint half way). Its palette stays its own (LANDING-6); what it may
+// not hold is a pale green. The same scan reads what the server draws: donor pages, emails and PDFs.
+// A pale green is an emerald hue lighter than half. Plant to see red: --emerald-tint:#DCEBE2 in site.css; fillOpacity on
+// a green bar in ByYear.jsx; the fd-hue keyframes in front.css; color: T.greenText on ProfileStatus's level tag.
+{
+  const isPale = h => { const [H, S, l] = hsl(h); return H >= 80 && H <= 175 && l > 0.5 && S > 0.05; };
+  const mix = (a, b, t) => "#" + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+  const palesIn = (rel, src) => {
+    const out = [];
+    src.split("\n").forEach((line, i) => {
+      if (/^\s*(\/\/|\*)/.test(line)) return;
+      for (const m of line.matchAll(/#[0-9a-fA-F]{6}\b/g)) if (isPale(m[0].toLowerCase())) out.push(`${rel}:${i + 1} ${m[0]}`);
+      for (const m of line.matchAll(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/g)) { const h = "#" + m.slice(1, 4).map(v => Number(v).toString(16).padStart(2, "0")).join(""); if (isPale(h)) out.push(`${rel}:${i + 1} ${m[0]})`); }
+      if (/(fill|stroke)=\{[^}]*green/i.test(line) && /(fillOpacity|strokeOpacity|fill-opacity|stroke-opacity|\sopacity)=/.test(line)) out.push(`${rel}:${i + 1} a green shape at part strength`);
+    });
+    for (const k of src.matchAll(/@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)/g)) {
+      const cs = [...k[2].matchAll(/#[0-9a-fA-F]{6}\b/g)].map(m => m[0].toLowerCase());
+      if (cs.some((a, i) => cs.slice(i + 1).some(b => [0.25, 0.5, 0.75].some(t => isPale(mix(a, b, t)))))) out.push(`${rel} @keyframes ${k[1]} passes through a pale green`);
+    }
+    return out;
+  };
+  ok("FIX-88: the check knows each of the four, and leaves the palette alone",
+    palesIn("x.css", ".a{--emerald-tint:#DCEBE2}").length === 1 && palesIn("x.jsx", "<rect fill={T.greenText} fillOpacity={y ? 0.55 : 1} />").length === 1
+    && palesIn("x.css", "@keyframes h{0%,100%{color:#FFFFFF}33%{color:#C9A84C}66%{color:#2E7A50}}").length === 1 && palesIn("x.css", "a{color:rgba(169,181,173,.8)}").length === 1
+    && palesIn("x.css", "a{color:#0D5C3A;background:#F0EDE6;border-color:#C9A84C;fill:#2E7A50}@keyframes k{0%{opacity:0}100%{color:#F0EDE6}}").length === 0);
+  const REPO = path.join(__dirname, ".."), read1 = p => fs.readFileSync(path.join(REPO, p), "utf8"), seen = [];
+  for (const d of ["client/src", "client/public", "server", "routes", "shared"]) (function walk(dir) {
+    for (const f of fs.readdirSync(path.join(REPO, dir))) {
+      const rel = dir + "/" + f;
+      if (f === "node_modules" || rel === "client/public/logos") continue;   // logos: other companies' own marks
+      if (fs.statSync(path.join(REPO, rel)).isDirectory()) walk(rel);
+      else if (/\.(jsx?|mjs|css|svg|html)$/.test(f)) seen.push(rel);
+    }
+  })(d);
+  const pale = seen.flatMap(p => palesIn(p, read1(p)));
+  ok(`FIX-88: no pale green in ${seen.length} files a person reads: the app, the public site, donor pages, emails and PDFs`, seen.some(p => p.startsWith("client/src/marketing/")) && pale.length === 0, pale.slice(0, 25));
+  const tone = /const TAG_TONE = \{[\s\S]*?\n\};/.exec(read1("client/src/components/ProfileStatus.jsx"));
+  ok("FIX-88: a profile's tags are ink on cream or white", !!tone && !/green/.test(tone[0]) && (tone[0].match(/color: T\.ink\b/g) || []).length === 3, tone && tone[0]);
+  ok("FIX-88: the Steward name over a photo is still, and cream", /\.fd \.mark\{color:var\(--cream\)\}/.test(read1("client/src/marketing/front/front.css")));
 }
 
 // index.html carries only the documented body bg + brand ink

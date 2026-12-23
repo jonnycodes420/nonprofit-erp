@@ -67,6 +67,7 @@ import * as WealthScoresTeamCard from "../../client/src/components/settings/Weal
 import * as TaxReceiptsManager from "../../client/src/components/settings/TaxReceiptsManager.jsx";
 import * as YearEndStatements from "../../client/src/components/settings/YearEndStatements.jsx";   // YEAREND-1
 import * as TouchTypesCard from "../../client/src/components/settings/TouchTypesCard.jsx";   // TOUCH-1
+import * as QuestionsEmail from "../../client/src/components/settings/QuestionsEmail.jsx";
 import * as TimezoneCard from "../../client/src/components/settings/TimezoneCard.jsx";
 import * as IssuedReceipts from "../../client/src/components/settings/IssuedReceipts.jsx";   // TRUTH-3
 
@@ -187,6 +188,7 @@ export const CASES = [
   ["settings/MatchingEmployersCard", () => <MatchingEmployersCard.MatchingEmployersCard isAdmin isReadOnly={false}/>, /Employers Who Match Gifts/],
   ["settings/PortalWebsiteSnippet", () => <PortalWebsiteSnippet.PortalWebsiteSnippetCard ps={{ enabled: true, network_listed: true, org_slug: "wrenfield", display_name: "Wrenfield Commons Trust", portal_url: "https://www.stewardapp.dev/portal/wrenfield" }}/>, /See your giving with Wrenfield Commons Trust/],
   ["settings/ProcessingRatesCard", () => <ProcessingRatesCard.ProcessingRatesCard orgId="org_fake" isAdmin isReadOnly={false}/>, /How Donors Can Pay/],
+  ["settings/QuestionsEmail", () => <QuestionsEmail.QuestionsEmail isAdmin isReadOnly={false}/>, /Questions email/],
   ["settings/SavedMappings", () => <SavedMappings.SavedMappings isReadOnly={false}/>, /Saved mappings[\s\S]*Gift Date/],
   ["settings/settingsTabs", () => <div>{settingsTabs.SETTINGS_TABS.map(t => t.label).join(", ")}</div>, /Your preferences, Organization, Your words/],
   ["settings/SettingsShell", () => { const groups = settingsTabs.groupsFor({ isAdmin: true, viewer: false, portalTier: false }), item = groups[1].items[0];

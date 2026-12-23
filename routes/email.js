@@ -52,7 +52,7 @@ function givingAccountLink(slug, email) {
 // resolver); it falls back to the neutral portal default, never #0d5c3a.
 function givingAccountEmailFooterHtml(slug, email, linkColor) {
   const color = linkColor || PORTAL_DEFAULT_THEME.primary;
-  return `<p style="border-top:1px solid #e8e4db;margin-top:22px;padding-top:12px;color:#8fa896;font-size:12px;">
+  return `<p style="border-top:1px solid #e8e4db;margin-top:22px;padding-top:12px;color:#6b6560;font-size:12px;">
     See all your giving in one place, receipts, recurring gifts, and year-end totals across every organization you support:
     <a href="${givingAccountLink(slug, email)}" style="color:${color};">create your free giving account</a>.</p>`;
 }
@@ -76,7 +76,7 @@ async function receiptEmailParts(org, donor, snapshot) {
     // BUILD-54 §2 — the campaign's own org-authored copy (frozen in the
     // snapshot at issue time); absent when the campaign has no content.
     + (snapshot.campaignNote ? `<p>Your gift supports <strong>${escapeHtml(snapshot.campaignNote.name)}</strong>. ${escapeHtml(snapshot.campaignNote.description)}</p>` : "")
-    + `<p style="color:#8fa896;font-size:13px">Receipt #${escapeHtml(snapshot.receiptNumber)}</p>`)
+    + `<p style="color:#6b6560;font-size:13px">Receipt #${escapeHtml(snapshot.receiptNumber)}</p>`)
     + (entry ? givingAccountEmailFooterHtml(entry.slug, donor.email, brand && brand.band) : "");
   return { subject, html };
 }
@@ -158,8 +158,8 @@ async function unsubscribeEmailFooterHtml(email, orgId, source) {
     const address = esc(org.receipt_address).replace(/\r?\n+/g, ", ");
     addressLine = `<div style="margin-bottom:6px;">${esc(org.legal_name || org.name || "")} · ${address}</div>`;
   }
-  return `<div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e0d5;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;color:#8fa896;">
-    ${addressLine}<a href="${url}" style="color:#8fa896;text-decoration:underline;">Unsubscribe</a> from these emails.
+  return `<div style="margin-top:32px;padding-top:16px;border-top:1px solid #e5e0d5;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;color:#6b6560;">
+    ${addressLine}<a href="${url}" style="color:#6b6560;text-decoration:underline;">Unsubscribe</a> from these emails.
   </div>`;
 }
 
@@ -882,7 +882,7 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
 function consumerEmailHtml(bodyHtml) {
   return `<div style="background:#0f1a12;padding:16px 22px;border-radius:12px 12px 0 0;">
       <span style="color:#f0ede6;font-family:Georgia,'Times New Roman',serif;font-size:18px;font-weight:400;letter-spacing:-0.02em;">Steward</span>
-      <span style="color:#8fa896;font-family:Helvetica,Arial,sans-serif;font-size:12px;margin-left:10px;">Your Giving</span>
+      <span style="color:#c9beac;font-family:Helvetica,Arial,sans-serif;font-size:12px;margin-left:10px;">Your Giving</span>
     </div>
     <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">${bodyHtml}</div>`;
 }

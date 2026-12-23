@@ -307,7 +307,7 @@ export function FinalCta() {
       <PhotoRow row={rowFor(pathname)} />
       <section style={{ paddingTop: 0 }}><div className="final"><div className="wrap" style={{ paddingBlock: 110 }}>
         <div className="eyebrow">Ready to get started?</div>
-        <h2 className="mix h-l" style={{ marginTop: 22 }}>Every donor is a person. <b style={{ color: "var(--emerald-lt)" }}>Keep them.</b></h2>
+        <h2 className="mix h-l" style={{ marginTop: 22 }}>Every donor is a person. <b style={{ color: "var(--brass)" }}>Keep them.</b></h2>
         <p>Book a half-hour call with Jonathan. Bring your donor file and one question about it.</p>
         <div className="ctas" style={{ marginTop: 36 }}><Pill kind="white" href="/book">Book a call</Pill></div>
       </div></div></section>
@@ -354,7 +354,7 @@ export function QuoteBand() {
 //
 // The reference's person(): a portrait in a tinted frame, tilted, with an ink
 // pill naming the role. The frame straightens and lifts on hover (site.css).
-const TINTS = ["brass-tint", "emerald-tint", "cream-2", "brass-tint"];
+const TINTS = ["brass-tint", "cream", "cream-2", "brass-tint"];
 
 export function Person({ t, i }) {
   const role = t[1].split(" \u00b7 ");
@@ -376,7 +376,7 @@ export function People() {
 // ── Article covers ────────────────────────────────────────────────────────
 // The reference's cover(): a drawn block, never a photograph, so an article
 // card is legible at any size and costs nothing to load.
-const COVERS = [["ink", "brass"], ["emerald", "white"], ["brass-tint", "emerald"], ["ink", "emerald-lt"], ["emerald-tint", "emerald"], ["cream-2", "brass-text"]];
+const COVERS = [["ink", "brass"], ["emerald", "white"], ["brass-tint", "emerald"], ["ink", "cream"], ["cream", "emerald"], ["cream-2", "brass-text"]];
 
 export function Cover({ t, b, i }) {
   const c = COVERS[i % COVERS.length];

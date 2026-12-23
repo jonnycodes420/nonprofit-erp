@@ -34,7 +34,7 @@ const PAL = {
   quietEdge: "#d8d4c9",
   wash: "#efece5",
   cream: "#f0ede6",
-  sageDeep: "#6b8f7a",
+  sageDeep: "#6b6560",
   greyWash: "#eeeeee",
   greenWash: "#f0ede6",
   greyText: "#777777",
