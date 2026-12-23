@@ -3,6 +3,7 @@
 // Called from the walk's clean-up (server/onboard/walkNewOrg.js cleanupMade), after the org is archived. Core, because it
 // reads the orgs table and the walk's own run row (staging_walk_orders), and empties every table that holds an org's rows.
 "use strict";
+const { sql } = require("../db/sql");   // REDTEAM-2: a table name read from the catalog goes in as sql.ident, never as text
 
 // Refused unless every one holds: this process is staging (STEWARD_ENV, server/shared/stagingEnv.js); the org is this walk
 // run's own made org (staging_walk_orders.made_org_id, read again here by the run's id, never taken from a caller); it is
@@ -27,7 +28,7 @@ async function removeMadeOrg(row, { env = process.env, db = require("../../db") 
         const next = [];
         for (const t of left) {
           await client.query("SAVEPOINT walk_rm");
-          try { n += (await client.query(`DELETE FROM "${t}" WHERE org_id = $1`, [orgId])).rowCount; await client.query("RELEASE SAVEPOINT walk_rm"); }
+          try { n += (await db.runTx(client, sql`DELETE FROM ${sql.ident(t)} WHERE org_id = ${orgId}`)).changes; await client.query("RELEASE SAVEPOINT walk_rm"); }
           catch { await client.query("ROLLBACK TO SAVEPOINT walk_rm"); next.push(t); }
         }
         if (next.length === left.length) break;
