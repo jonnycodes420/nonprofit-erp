@@ -50,6 +50,11 @@ async function suggestionsFor(query, orgId, today, { driftFor }) {
     add(p.id, { surface: "line", kind: line.kind || null, lead: p.id, ids: (m && m.item.ids) || [p.id], typed, asks: !typed && ASKS_WORDS.test(line.step), askCents: !typed && line.ask && line.ask.fromMove ? line.ask.cents : null, channel: null, contacts: !typed, text: typed ? "" : `${line.text} ${line.why}` });
     if (line.ask && line.ask.cents != null && !line.ask.monthly) add(p.id, { surface: "ask", kind: (line.ask.fromMove && line.ask.kind) || "ask", lead: p.id, ids: (line.ask.fromMove && m && m.item.ids) || [p.id], asks: true, askCents: line.ask.cents, channel: null, contacts: true, text: "" });
   };
+  // the open steps Steward opened in words of its own (a starter journey's); one a person opened or worded is theirs
+  require("../outreach/ownSteps");
+  const CH = require("./channel"), live = new Set(people.map(p => p.id));
+  for (const t of await query(`SELECT t.donor_id AS id, t.next_step_label AS label FROM threads t WHERE t.org_id = ? AND t.closed_at IS NULL AND t.created_by LIKE 'system:%'`, [orgId]))
+    if (live.has(t.id) && await CH.isOurs(t.label)) add(t.id, { surface: "step", kind: null, lead: t.id, ids: [t.id], asks: false, askCents: null, channel: /^Call\b/.test(t.label) ? "Call" : null, contacts: true, text: "" });
   const queue = people.slice();
   await Promise.all(Array.from({ length: 6 }, async () => { while (queue.length) await one(queue.shift()); }));
   return { byPerson: out, people, answer };
@@ -68,7 +73,7 @@ function judge(byPerson, facts) {
   let n = 0;
   for (const [id, list] of byPerson) {
     for (const s of list) { n++; for (const b of R.check(s, of)) put(b.rule, id, `${s.surface}${s.kind ? ` ${s.kind}` : ""}: ${b.why}`); }
-    const steps = list.filter(s => s.surface !== "ask");
+    const steps = list.filter(s => s.surface !== "ask" && s.surface !== "step");
     const why = R.disagree(steps);
     if (why) put(R.ONE_STEP.key, id, why);
   }

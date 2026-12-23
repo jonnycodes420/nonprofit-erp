@@ -40,4 +40,26 @@ async function waysFor(query, orgId, ids) {
   return new Map(rows.map(r => [r.id, r]));
 }
 
-module.exports = { COLUMNS, FIND, waysOf, fit, waysFor };
+// The same for a step Steward opens in words of its own ("Call to say thank you", from a starter journey): with no number
+// to call it is "Write to say thank you", and with no address either it says to find one first. A step whose words
+// somebody here wrote is theirs, and is never reworded.
+const CALLS = /^Call\b/;
+// Whose words: each product says which step labels are Steward's (server/outreach/ownSteps.js, the starter journeys').
+const _own = [];
+const ownWords = labels => { _own.push(labels); };   // () => Promise of labels
+async function isOurs(label) {
+  for (const l of _own) if ((await l()).includes(String(label || ""))) return true;
+  return false;
+}
+function reworded(label, ways) {
+  if (!CALLS.test(label) || !ways || ways.phone) return label;
+  if (!ways.write) return `Find their contact details, then ${label[0].toLowerCase()}${label.slice(1)}`;
+  return /^Call (to|and|if)\b/.test(label) ? label.replace(CALLS, "Write") : label.replace(CALLS, "Write to");
+}
+async function stepLabel(query, orgId, donorId, label) {
+  if (!CALLS.test(String(label || "")) || !(await isOurs(label))) return label;
+  const row = (await waysFor(query, orgId, [donorId])).get(donorId);
+  return row ? reworded(label, waysOf([row])) : label;
+}
+
+module.exports = { ownWords, stepLabel, reworded, isOurs, COLUMNS, FIND, waysOf, fit, waysFor };

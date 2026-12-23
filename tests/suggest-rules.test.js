@@ -100,5 +100,13 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
     const red = C.judge(with1, facts).rules.filter(x => x.broken);
     ok(`§3 the check catches it: ${rule}`, red.length === 1 && red[0].key === rule && red[0].ids.join() === P[key], say({ rules: red }));
   }
+
+  // §4 a step Steward opens in its own words follows rule 4 too; one a person worded is left as she wrote it
+  const CH = require("../server/insights/channel"), label = (key, l) => CH.stepLabel(db.query, ORG, P[key], l);
+  const said = [await label("callable", "Call to say thank you"), await label("nophone", "Call to say thank you"), await label("nophone", "Call them the same week"), await label("noway", "Call to say thank you"), await label("nophone", "Call Bob's office")];
+  ok("§4 a starter step's call becomes a note, or finding a way, when there is no number", said.join(" | ") === "Call to say thank you | Write to say thank you | Write to them the same week | Find their contact details, then call to say thank you | Call Bob's office", said.join(" | "));
+  await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by) VALUES ($1,$2,$3,'thank','Call to say thank you',$4,$4,'system:journey')`, [`th_${run}`, ORG, P.nophone, dayOffset(0)]);
+  const again = await check(), found = C.judge(again.byPerson, again.facts).rules.find(r => r.key === "reach");
+  ok("§4 …and the check finds one opened before that", found.ids.join() === P.nophone && /step: a call with no number/.test(JSON.stringify(found.whys)), JSON.stringify(found));
   await summary();
 })().catch(e => { console.error(e.stack); process.exitCode = 1; }).finally(() => { if (closeDb) closeDb(); setTimeout(() => process.exit(process.exitCode || 0), 200); });

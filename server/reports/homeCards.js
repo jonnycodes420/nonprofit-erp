@@ -49,14 +49,16 @@ function yearEndSpan(today) {
 
 async function thankYous(query, orgId, today) {
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
-  const [all, { rows }] = await Promise.all([TB.backlog(query, orgId, since), TB.waitingOlderThan(query, orgId, since, today)]);
+  const [all, { rows }, writing] = await Promise.all([TB.backlog(query, orgId, since), TB.waitingOlderThan(query, orgId, since, today), require("../shared/outbox").waitingFor(orgId, "thankYouDraft", 0)]);
+  const undrafted = Math.max(0, all.n - all.drafted - (all.aside || 0));
   const oldest = rows[0] ? civil(rows[0].date) : null;
   const oldestDays = oldest ? Math.max(0, daysBetween(oldest, today)) : null;
   return {
     n: all.n, cents: all.cents, drafted: all.drafted, since, oldest, oldestDays,
     // TRUST-3 item 2: the tab counts what it opens, the drafts ready (the list's own headline, backlog().ready);
     // the gifts still waiting with no draft are their own line, and their figure opens exactly them.
-    ready: all.ready, undrafted: Math.max(0, all.n - all.drafted - (all.aside || 0)),
+    ready: all.ready, undrafted,
+    onTheWay: Math.min(undrafted, writing.filter(w => String(w.gift_date || "") >= String(since)).length),   // FIX-85 item 3: of those, the ones being written now
     undraftedSource: { key: "unthanked", params: { since, undrafted: true } },
     source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
     sentence: all.n ? `Gifts since ${require("../../shared/numbers/orgTime").formatCivil(since)} with no thank-you yet. The oldest is ${oldestDays === 0 ? "from today" : oldestDays === 1 ? "1 day" : `${oldestDays} days`}${oldestDays === 0 ? "" : " old"}.` : "Every gift has its thank-you.",

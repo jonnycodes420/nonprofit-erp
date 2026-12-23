@@ -32,6 +32,21 @@ export function useLive(name, topics, fn, { ids = null } = {}) {
   useChanged(topics, fn, ids);
 }
 
+// FIX-85 item 3: a thank-you draft is written by the worker a moment after its gift, and the worker's change reaches the
+// page on the bell's next look (up to a minute). While `writing` is true the read is made again every three seconds, ten
+// times at most, so "Draft on its way" becomes the draft while she looks at it.
+export function useWhileWriting(writing, reload) {
+  const left = useRef(10), latest = useRef(reload);
+  latest.current = reload;
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (!writing) { left.current = 10; return; }
+    if (left.current <= 0) return;
+    const t = setTimeout(() => { left.current -= 1; latest.current(); setTurn(n => n + 1); }, 3000);
+    return () => clearTimeout(t);
+  }, [writing, turn]);
+}
+
 // A number that moves after each change that reaches this surface; put it in a read's dependencies.
 export function useLiveRev(name, topics, ids = null) {
   return useChangeRev(topics, ids);

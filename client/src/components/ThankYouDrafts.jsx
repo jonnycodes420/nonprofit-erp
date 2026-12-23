@@ -32,7 +32,7 @@ import { displayName } from "../../../shared/displayName.js";
 import { giftOnDate, giftListWords } from "../../../shared/draftNote";
 import { dismissDrafts, SelectBox } from "./DraftDismiss";   // COMMS-1 item 4
 import { offerUndo } from "./EditHistory";
-import { useLiveRead } from "../lib/liveRead";
+import { useLiveRead, useWhileWriting } from "../lib/liveRead";
 import { Figure } from "./Figure";
 import SUMS from "../../../shared/numbers/chosenSums.js";
 import { BeforeSteward } from "./fundraising/BeforeSteward";   // FIX-63 item 5: drafts for gifts from before Steward
@@ -87,6 +87,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
       return ((r && r.drafts) || []).filter(mine); }).catch(() => []),
     [donorId]);
   const { reload } = read;
+  useWhileWriting(onWay.length > 0, reload);   // FIX-85 item 3
   const oldRows = ((old && old.drafts) || []).filter(d => !gone.has(d.id));
   useEffect(() => {
     const on = () => reload();
@@ -213,8 +214,9 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
       </div>
       {onWay.length > 0 && (
         <ul data-testid="ty-on-the-way" style={{ listStyle: "none", margin: 0, padding: 0, fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>
-          {onWay.map(w => <li key={w.giftId} data-testid="ty-on-the-way-row">
+          {onWay.slice(0, 8).map(w => <li key={w.giftId} data-testid="ty-on-the-way-row">
             {donorId ? "" : <b style={{ color: T.ink }}>{w.donorName}</b>}{donorId ? "" : " · "}{fmtFull(w.amount)}{w.giftDate ? ` on ${displayDateShort(w.giftDate)}` : ""} · {w.sentence}</li>)}
+          {onWay.length > 8 && <li data-testid="ty-on-the-way-more">And {(onWay.length - 8).toLocaleString("en-US")} more {onWay.length === 9 ? "draft" : "drafts"} on the way.</li>}
         </ul>
       )}
       {!rows.length && !onWay.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}

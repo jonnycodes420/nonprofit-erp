@@ -11,7 +11,7 @@ code, never on data: there is one picture of every person, and it is Core's.
 |---|---|---|---|---|
 | **Core** | people, households and person types; gifts, funds and the ledger (`recordGift`, `shared/numbers/`); sign-in, roles, orgs and audit; the after-change step; the figure functions, reports and the census; Data Health; the person timeline and signals | anything one product alone needs | 1225 | 157 |
 | **Money** | giving pages and checkout, Stripe and PayPal, recurring, pledges' payments, receipts and statements, finance, deposits, the books, Steward's own billing and its sales desk | its own definition of a gift (that is Core's) | 374 | 101 |
-| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 330 | 72 |
+| **Outreach** | comms, the email builder, journeys, sequences, thank-yous, letters, tasks, Home's next moves | sending without a person's click | 331 | 72 |
 | **Programs** | volunteers, events, auctions, memberships, grants, major gifts and portfolios | its own person table | 196 | 60 |
 | **Imports** | file import, shape detection, migrations, exports, the verification sheet | writes that skip `recordGift` (the listed bulk exceptions stay) | 196 | 18 |
 | **Atlas** | the helper, Ask, briefs, the Monday briefing, help | a SQL query of its own (ATLAS-15): it reads Core's functions | 183 | 13 |
@@ -259,7 +259,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `survey_responses` | Core (1 file) | Signal `survey.answered`: a person answered a survey |
 | `surveys` | Core (2 files), Programs (1 file) | Signal `survey.answered`: a person answered a survey |
 | `tasks` | Core (30 files), Money (5 files), Programs (11 files), Imports (5 files), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
-| `thank_you_drafts` | Core (8 files), Money (2 files), Programs (1 file), Imports (3 files), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
+| `thank_you_drafts` | Core (7 files), Money (2 files), Programs (1 file), Imports (3 files), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
 | `threads` | Core (20 files), Money (1 file), Programs (7 files), Imports (1 file), Atlas (3 files) | Signal `task.done, thread.next_step`: a next step was set, done or dropped |
 | `video_thanks` | Core (1 file), Atlas (1 file) | Signal `thanks.sent`: a person was thanked, by whom and how |
 | `workflow_runs` | Core (1 file), Atlas (1 file) | Signal `journey.step`: a person entered, moved in or left a journey or a sequence |
@@ -1167,7 +1167,7 @@ Their imports of every product are what they are for, so those aren't crossings.
 - `server/mail/`: campaignDelivery.js, confirmScope.js, draftCheck.js, emailCompose.js, emailEditorExtras.js, emailImages.js, emailTogether.js, featureState.js, giftPreview.js, goingOut.js, mailBlock.js, mailPolicy.js, mailRefusal.js, mailTypes.js, mailboxFetch.js, mailboxPush.js, morningBrief.js, morningToday.js, onboarded.js, savedBlocks.js, sealedMail.js, sendGate.js, sendGateMigration.js, sendPlan.js, staleMailboxes.js, surveyLinks.js, testSendWords.js, workflowsToJourneys.js
 - `server/onboard/`: weekNotes.js
 - `server/org/`: morningEmail.js
-- `server/outreach/`: audienceReach.js, audienceSources.js, audienceView.js, autoSend.js, beforeSteward.js, campaignAudienceSource.js, campaignMerge.js, campaignTiers.js, campaignTurnOn.js, canReceive.js, draftGifts.js, draftPlans.js, draftsOnTheWay.js, firstGiftRule.js, giftDay.js, giftNotThanked.js, helpers.js, journeyActive.js, journeyBands.js, journeyBatchOptions.js, journeyBatchPeople.js, journeySendState.js, journeyTurnOn.js, journeys.js, made.js, madeSources.js, olderTemplate.js, pageThankYou.js, previewPerson.js, rename.js, routes.js, sendsOff.js, sequenceCounts.js, signals.js, skipRows.js, skippedThanks.js, testAsPerson.js, thankYouBatch.js, thankYouUnsend.js, thanks.js, thanksSources.js
+- `server/outreach/`: audienceReach.js, audienceSources.js, audienceView.js, autoSend.js, beforeSteward.js, campaignAudienceSource.js, campaignMerge.js, campaignTiers.js, campaignTurnOn.js, canReceive.js, draftGifts.js, draftPlans.js, draftsOnTheWay.js, firstGiftRule.js, giftDay.js, giftNotThanked.js, helpers.js, journeyActive.js, journeyBands.js, journeyBatchOptions.js, journeyBatchPeople.js, journeySendState.js, journeyTurnOn.js, journeys.js, made.js, madeSources.js, olderTemplate.js, ownSteps.js, pageThankYou.js, previewPerson.js, rename.js, routes.js, sendsOff.js, sequenceCounts.js, signals.js, skipRows.js, skippedThanks.js, testAsPerson.js, thankYouBatch.js, thankYouUnsend.js, thanks.js, thanksSources.js
 - `server/outreach/handlers/`: giftConfirmed.js, giftFacts.js, giftRemoved.js, journeys.js, mergedThanks.js, reviewedOut.js, sequences.js, thankYouDraft.js
 - `server/shared/`: journeyPaused.js, journeySchedule.js, journeyStart.js, thankYouOnce.js
 - `server/smartMoves/`: index.js, marks.js
