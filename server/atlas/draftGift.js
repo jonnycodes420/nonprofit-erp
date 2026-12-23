@@ -33,9 +33,10 @@ function shape(cents, date) {
 // waiting for one, with a line saying how many others wait. With nothing to thank, Atlas says so and drafts a plain note.
 const PLAIN = { plain: true, line: null, fact: null };
 const PLAIN_WORDS = "Write them a short, warm note. No gift of theirs is waiting for a thank-you, so do not thank them for a gift and do not name an amount.";
-async function forDraft({ query, orgId, donorId, words, amountFromWords, given = null, name = "" }) {
+// `pending`: the same message records a gift or pledge of theirs, so the thank-you is about that, as it was said.
+async function forDraft({ query, orgId, donorId, words, amountFromWords, given = null, name = "", pending = false }) {
   const named = await giftNamed({ query, orgId, donorId, words, amountFromWords });
-  if (named || given || !/\bthank/i.test(String(words || ""))) return { gift: named || given || null, line: null };
+  if (named || given || pending || !/\bthank/i.test(String(words || ""))) return { gift: named || given || null, line: null };
   const owed = await require("../donors/peopleByIds").giftsOwedThanks(query, orgId, donorId);
   if (!owed.length) return { gift: PLAIN, line: `${name || "They"} ${name ? "has" : "have"} no gift that waits for a thank-you, so I drafted a plain note instead.` };
   const gift = shape(owed[0].cents, owed[0].date), n = owed.length - 1;

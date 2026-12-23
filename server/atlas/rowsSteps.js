@@ -107,7 +107,7 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "screen_count") {
     out = await require("./screenCount").run(st, { get, role });
   } else if (st.kind === "today_plan") {
-    out = await require("./todayAsk").run(st, { get });
+    out = await require("./todayAsk").run(st, { get, query, orgId });
   } else if (st.kind === "prior_rows") {
     let prior = await WR.lastAnswer(query, orgId, st.follows, parse);
     // ATLAS-10 item 1: "Tell me more" after a person's brief shows more (every open item, more
