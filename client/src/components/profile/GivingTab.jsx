@@ -344,6 +344,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     <span style={{fontSize:12,color:T.ink3}}>
                       Card on file · Stripe · Recurring gift{recurringSub.amount!=null?` · ${fmtFull(recurringSub.amount)}/${recurringSub.interval==="year"?"yr":"mo"}`:""}
                       {atRisk&&recurringSub.failure_count>0&&` · ${countLabel(recurringSub.failure_count, "failed attempt")}`}
+                      {recurringSub.removedLine&&<span data-testid="dp-plan-removed"> · {recurringSub.removedLine}</span>}
                     </span>
                     {/* GIFTS-2: the plan links to every plan, so Recurring giving is found from a person too. */}
                     <RecordLink to={tabHref("fundraising",{frSection:"recurring"})} data-testid="dp-plan-recurring-link"

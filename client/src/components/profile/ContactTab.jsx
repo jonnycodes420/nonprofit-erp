@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { Phone, T } from "../shared";
 import { ContactFlag } from "./profileShared";
+import { SecondEmail, SECOND_EMAIL } from "./SecondEmail";   // FIX-87 item 4
 import { contactLines } from "../../../../shared/contactDetails.js";
 import { addressLines } from "../../../../shared/ackLetter.js";
 
@@ -130,7 +131,7 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
       <Row label="Email" testid="dp-contact-tab-email" action={lines.email && <CopyButton text={lines.email} what="email"/>}>
         {lines.email ? <>{lines.email}{on("email").map(f => <Flag key={f.key}>{SHORT[f.key]}</Flag>)}<ContactFlag flags={donor.contact_flags} field="email"/></> : <None/>}
       </Row>
-      {lines.email2 && <Row label={lines.email ? "Other email" : "Email"} testid="dp-contact-tab-email2" action={<CopyButton text={lines.email2} what="other email"/>}>{lines.email2}</Row>}
+      {lines.email2 && <Row label={lines.email ? SECOND_EMAIL : "Email"} testid="dp-contact-tab-email2" action={<CopyButton text={lines.email2} what="second email"/>}>{lines.email2}<SecondEmail donorId={donor.id} isReadOnly={isReadOnly} dim={DIM} button={SMALL}/></Row>}
       <Row label="Phone" testid="dp-contact-tab-phone" action={lines.phone && <CopyButton text={lines.phone} what="phone"/>}>
         {lines.phone ? <><Phone value={lines.phone} bad={on("phone").some(f => f.key === "phone_unreachable")}/>{on("phone").map(f => <Flag key={f.key}>{SHORT[f.key]}</Flag>)}<ContactFlag flags={donor.contact_flags} field="phone"/></> : <None/>}
       </Row>

@@ -452,7 +452,9 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   }
 
   async function deleteImMetric(id){
-    const r=await apiFetch(`/impact-metrics/${id}`,{method:"DELETE"}).catch(()=>null);
+    let r;   // FIX-87 item 1: a refused delete leaves the row and says why
+    try{ r=await apiFetch(`/impact-metrics/${id}`,{method:"DELETE"}); }
+    catch(e){ alert(errorMessage(e,"That impact metric was not deleted.")); return; }
     setImpactMetrics(prev=>prev.filter(m=>m.id!==id));
     offerUndo(r,"impact metric",()=>apiFetch("/impact-metrics").then(rows=>Array.isArray(rows)&&setImpactMetrics(rows)).catch(()=>{}));
   }

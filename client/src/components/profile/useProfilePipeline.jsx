@@ -8,6 +8,7 @@ import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";
 import { EditedMarker, ItemMenu } from "../RecordHistory";
+import { unchangedWords } from "../../../../shared/timelineEcho.js";   // FIX-87: a line about a record is not the record
 import { useReceipts } from "./ReceiptsAndStatements";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { lastGift } from "../../lib/stickyGift";   // QUICKADD-1
@@ -187,7 +188,8 @@ export function useProfilePipeline({ givingOpen, donor, setDesignations, refresh
     try{
       const r=await apiFetch(`/interactions/${int.id}`,{method:"DELETE"});
       loadGiftsFull();
-      offerUndo(r,(int.type||"entry").replace(/_/g," "),()=>{loadGiftsFull();loadRel&&loadRel();});
+      if(r&&r.record==="planned_gift")loadPlannedGifts();   // FIX-87: the gift went with its line
+      offerUndo(r,(int.type||"entry").replace(/_/g," "),()=>{loadGiftsFull();loadPlannedGifts();loadRel&&loadRel();});
     }catch(e){
       setLocalInts(prev);
       loadGiftsFull();
@@ -201,6 +203,7 @@ export function useProfilePipeline({ givingOpen, donor, setDesignations, refresh
       <EditedMarker item={int}/>
       <ItemMenu label={(int.type||"entry").replace(/_/g," ")}
         onEdit={int.gift_id||int.type==="gift"?null:()=>setEditingInt(int)}
+        deleteLabel={unchangedWords(int)?"Remove this line":"Delete"}
         onDelete={()=>deleteInteraction(int)}/>
     </span>
   );

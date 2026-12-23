@@ -12,7 +12,7 @@ const LIMIT = 400;
 
 const WORDS = {
   name: "name", middle_name: "middle name", suffix: "suffix", salutation: "salutation", spouse_name: "spouse's name", contact_name: "contact's name",
-  email: "email", email2: "other email", phone: "phone", mobile: "mobile", address: "address", address2: "address line 2", city: "city", state: "state",
+  email: "email", email2: "second email", phone: "phone", mobile: "mobile", address: "address", address2: "address line 2", city: "city", state: "state",
   zip: "ZIP", country: "country", employer: "employer", about_them: "About them", notes: "notes", tags: "tags", stage: "stage", status: "status",
   donor_type: "donor type", person_types: "kinds of person", custom_fields: "custom fields", assigned_to_name: "owner", birth_month: "birth month",
   birth_day: "birth day", birth_year: "birth year", deceased: "deceased", deceased_date: "date of death", deceased_note: "note on the death",

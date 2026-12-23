@@ -42,7 +42,7 @@ const TOPICS = [
   { re: /^(?:our |the |my )?(?:donors?|supporters|people|donor base|givers)$/, facets: ["donors", "lapsed", "thanks", "recurring"] },
   { re: /^(?:our |the |my )?(?:tasks|to-?dos|work|day|week|calls)$/, facets: ["overdue"] },
   { re: /^(?:our |the |my )?(?:thank-?(?: )?yous|thanks|acknowledg\w*)$/, facets: ["thanks"] },
-  { re: /^(?:our |the )?(?:recurring(?: giving| gifts| plans)?|monthly (?:giving|gifts|donors)|sustainers)$/, facets: ["recurring"] },
+  { re: /^(?:our |the )?(?:recurring(?: giving| gifts| plans)?|monthly (?:giving|gifts|donors)|sustainers)(?: (?:health|program|status|picture|situation|plans))?$/, facets: ["recurring"] },
   { re: /^(?:our |the )?(?:goals?|targets?)$/, facets: ["goal", "money_fy"] },
   ...require("./briefTopics").TOPICS,   // ATLAS-25 item 1: lapsed donors, major donors, memberships
 ];

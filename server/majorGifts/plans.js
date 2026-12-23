@@ -71,10 +71,11 @@ app.post("/donors/:id/planned-gifts", requireAuth, wrap(async (req, res) => {
     const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
     const userName = userRow[0]?.name || "";
     await run(
-      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)",
+      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,?,?,?,?,?,?)",
       [newId("int"), req.user.orgId, req.params.id, "planned_gift",
        `Planned gift indicated: ${type.replace(/_/g," ")}${estimated_value ? " (est. $" + Number(estimated_value).toLocaleString() + ")" : ""}`,
-       orgToday(await orgTz(req.user.orgId)), req.user.userId, userName]   // ORG_TZ_SEAM_OK FIX-14 Part 1 — was the UTC day
+       orgToday(await orgTz(req.user.orgId)), req.user.userId, userName,   // ORG_TZ_SEAM_OK FIX-14 Part 1 — was the UTC day
+       JSON.stringify({ planned_gift_id: id, ticked: !donorCheck[0].planned_giving })]   // FIX-87: the line names its gift (plannedLine.js)
     );
   } catch(e) { console.error("Planned gift log:", e.message); }
   res.status(201).json(rows[0]);

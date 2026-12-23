@@ -41,7 +41,7 @@
 "use strict";
 const express = require("express");
 const { storedCentsOr0 } = require("../server/money/cents");
-const { readSearch, partOfReceipt } = require("../server/donors/searchTerms");
+const { readSearch, partOfReceipt, partOfReference } = require("../server/donors/searchTerms");
 const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
 const { IN_TRASH } = require("../shared/numbers/trash");
@@ -68,6 +68,7 @@ const BY_NUMBER = "(SELECT * FROM receipts WHERE org_id = ? AND UPPER(receipt_nu
 const receiptSub = (x, day) => [x.state && x.state[0].toUpperCase() + x.state.slice(1), x.type !== "gift" && x.tax_year && `for ${x.tax_year}`,
   `$${(storedCentsOr0(x.amount) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`, day, x.in_trash && "in the Trash"].filter(Boolean).join(" · ");
 const PART_HINT = ". That looks like part of a receipt number. Type the whole number, like 2026-00123.";
+const REF_HINT = ". That looks like part of a gift's reference. Type the whole reference number, like G-80B4A3C9.";
 
 const KINDS = ["people", "personGifts", "households", "campaigns", "events", "pages", "p2p", "grants", "auctions",
   "levels", "tasks", "reports", "dashboards", "boardFiles", "files", "grantFiles",
@@ -95,7 +96,8 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   const read = readSearch(q);
   const amt = read.amount, day = read.date;
   // "Rafael gift": the money kinds match the name, not the whole phrase.
-  const nameP = read.personGifts ? likePattern(read.personGifts) : p;
+  // FIX-87: a name's apostrophes, hyphens and accents don't matter (personMatch.js NAME_HOLDS, two values each).
+  const nameP = PM.nameHoldsArgs(read.personGifts || q), nameQ = PM.nameHoldsArgs(q);
   // REDTEAM-2: for gifts, plans and pledges, a condition's text is picked by a
   // ternary from the code's own strings and its values go in a list beside it,
   // so nothing typed into the box is ever part of the SQL text.
@@ -129,15 +131,15 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // "Rafael gift": the person, opened on their gifts.
   if (read.personGifts) {
     T.personGifts = `SELECT id, name, kind, total_giving FROM donors
-        WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND name ILIKE ? ${E}
+        WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND ${PM.NAME_HOLDS("name")}
         ORDER BY total_giving DESC NULLS LAST, id LIMIT ${L}`;
-    A.personGifts = [orgId, nameP];
+    A.personGifts = [orgId, ...nameP];
   }
   T.households = `SELECT h.id, h.name, h.primary_donor_id,
               (SELECT d.id FROM donors d WHERE d.org_id = h.org_id AND d.household_id = h.id AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY d.total_giving DESC NULLS LAST, d.id LIMIT 1) AS member_id,
               (SELECT COUNT(*)::int FROM donors d WHERE d.org_id = h.org_id AND d.household_id = h.id AND d.deleted_at IS NULL AND d.erased_at IS NULL) AS members
-         FROM households h WHERE h.org_id = ? AND h.name ILIKE ? ${E} ORDER BY lower(h.name), h.id LIMIT ${L}`;
-  A.households = [orgId, p];
+         FROM households h WHERE h.org_id = ? AND ${PM.NAME_HOLDS("h.name")} ORDER BY lower(h.name), h.id LIMIT ${L}`;
+  A.households = [orgId, ...nameQ];
   T.campaigns = `SELECT id, name, type, status, goal_amount, start_date FROM campaigns
         WHERE org_id = ? AND (name ILIKE ? ${E} OR donor_facing_name ILIKE ? ${E})
         ORDER BY start_date DESC NULLS LAST, created_at DESC, id LIMIT ${L}`;
@@ -152,9 +154,9 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   A.pages = [orgId, p, p];
   T.p2p = `SELECT pf.id, pf.name, pf.slug, pf.status, gp.title AS page_title, pf.giving_page_id
          FROM peer_fundraisers pf LEFT JOIN giving_pages gp ON gp.id = pf.giving_page_id AND gp.org_id = pf.org_id
-        WHERE pf.org_id = ? AND ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("pf.person_id")} AND (pf.name ILIKE ? ${E} OR pf.slug ILIKE ? ${E})
+        WHERE pf.org_id = ? AND ${require("../shared/numbers/giftPerson").NOT_ERASED_ID("pf.person_id")} AND (${PM.NAME_HOLDS("pf.name")} OR pf.slug ILIKE ? ${E})
         ORDER BY pf.created_at DESC, pf.id LIMIT ${L}`;
-  A.p2p = [orgId, p, p];
+  A.p2p = [orgId, ...nameQ, p];
   T.grants = `SELECT id, ${require("../shared/numbers/giftPerson").GRANT_TYPED("grants")} AS funder, program, amount, status, funder_donor_id FROM grants
         WHERE org_id = ? AND (${require("../shared/numbers/giftPerson").GRANT_TYPED("grants")} ILIKE ? ${E} OR program ILIKE ? ${E} OR cycle_name ILIKE ? ${E})
         ORDER BY created_at DESC, id LIMIT ${L}`;
@@ -216,9 +218,9 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
       checkNo || rcNo ? `EXISTS (SELECT 1 FROM ${BY_NUMBER} rc WHERE rc.gift_id = g.id)` : null,
       ref.gift ? "UPPER(LEFT(regexp_replace(g.id, '^g_', ''), 8)) = ?" : null,
       ref.stripe ? "g.stripe_payment_id = ?" : null,
-      words ? `g.check_number ILIKE ? ${E}` : null, words ? `d.name ILIKE ? ${E}` : null]);
+      words ? `g.check_number ILIKE ? ${E}` : null, words ? PM.NAME_HOLDS("d.name") : null]);
     const w = { args: [...amtArgs, ...dayArgs, ...(checkNo ? [amt.digits, orgId, amt.digits] : rcNo ? [orgId, rcNo] : []), ...(ref.gift ? [ref.gift] : []),
-      ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, nameP] : [])] };
+      ...(ref.stripe ? [ref.stripe] : []), ...(words ? [p, ...nameP] : [])] };
     T.gifts = `SELECT g.id, g.amount, g.date, g.check_number, g.payment_method, g.donor_id, d.name AS donor_name${rcNo ? `,
               (SELECT ${RECEIPT_STATE("rs", "g")} FROM ${BY_NUMBER} rs WHERE rs.gift_id = g.id LIMIT 1) AS receipt_state` : ""}
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND ${NOT_ERASED("d")}
@@ -243,8 +245,8 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // Monthly plans: by amount or by who gives.
   {
     const sub = read.ref && read.ref.stripe && read.ref.stripe.startsWith("sub_") ? read.ref.stripe : null;
-    const wText = orOf([amtIs("r.amount"), sub ? "r.stripe_subscription_id = ?" : null, words ? `d.name ILIKE ? ${E}` : null]);
-    const w = { args: [...amtArgs, ...(sub ? [sub] : []), ...(words ? [nameP] : [])] };
+    const wText = orOf([amtIs("r.amount"), sub ? "r.stripe_subscription_id = ?" : null, words ? PM.NAME_HOLDS("d.name") : null]);
+    const w = { args: [...amtArgs, ...(sub ? [sub] : []), ...(words ? nameP : [])] };
     T.plans = `SELECT r.id, r.amount, r.interval, r.status, r.donor_id, d.name AS donor_name
          FROM recurring_subscriptions r JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE r.org_id = ? AND ${wText}
@@ -254,9 +256,9 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // Pledges: by amount, the day it is due, who promised it, or its note.
   {
     const notes = words && !read.personGifts ? "yes" : null;
-    const wText = orOf([amtIs("pl.amount"), dayText("pl.due_date"), words ? `d.name ILIKE ? ${E}` : null,
+    const wText = orOf([amtIs("pl.amount"), dayText("pl.due_date"), words ? PM.NAME_HOLDS("d.name") : null,
       notes ? `pl.notes ILIKE ? ${E}` : null]);
-    const w = { args: [...amtArgs, ...dayArgs, ...(words ? [nameP] : []), ...(notes ? [p] : [])] };
+    const w = { args: [...amtArgs, ...dayArgs, ...(words ? nameP : []), ...(notes ? [p] : [])] };
     T.pledges = `SELECT pl.id, pl.amount, pl.due_date, pl.status, pl.donor_id, d.name AS donor_name
          FROM pledges pl JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
         WHERE pl.org_id = ? AND ${wText}
@@ -292,9 +294,9 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
         WHERE i.org_id = ? AND i.type = 'email'
           AND (COALESCE(NULLIF(i.metadata->>'subject', ''), split_part(i.note, E'\\n', 1)) ILIKE ? ${E}
                OR (COALESCE(i.metadata->>'direction', '') = 'outbound' AND i.logged_by_name ILIKE ? ${E})
-               OR (COALESCE(i.metadata->>'direction', '') <> 'outbound' AND (d.name ILIKE ? ${E} OR d.email ILIKE ? ${E})))
+               OR (COALESCE(i.metadata->>'direction', '') <> 'outbound' AND (${PM.NAME_HOLDS("d.name")} OR d.email ILIKE ? ${E})))
         ORDER BY i.date DESC NULLS LAST, i.created_at DESC, i.id LIMIT ${L}`;
-    A.emails = [orgId, p, p, p, p];
+    A.emails = [orgId, p, p, ...nameQ, p];
     // Notes: by their words.
     T.notes = `SELECT i.id, i.date, i.note, i.donor_id, d.name AS donor_name
          FROM interactions i JOIN donors d ON d.id = i.donor_id AND d.org_id = i.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
@@ -428,7 +430,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   for (const n of r.notes) results.push({ kind: "note", id: n.id, title: snippet(n.note, q), date: day10(n.date), donorId: n.donor_id, donorName: n.donor_name || "" });
   for (const i of r.imports) results.push({ kind: "import", id: i.id, title: i.source_filename || i.name, name: i.name || "", date: i.day || null,
     rows: i.rows_in || 0, gifts: i.gifts_created || 0, undone: !!i.reversed_at });
-  res.json({ q, results, more, ...(!results.length && partOfReceipt(q) ? { partOfReceipt: true, hint: PART_HINT } : {}), inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
+  res.json({ q, results, more, ...(results.length ? {} : partOfReceipt(q) ? { partOfReceipt: true, hint: PART_HINT } : partOfReference(q) ? { hint: REF_HINT } : {}), inTrash: row && row.inTrash && row.inTrash[0] ? Number(row.inTrash[0].n) || 0 : 0 });
 }));
 }
 

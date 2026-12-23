@@ -453,6 +453,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
       g.undo_refund = US.refundUndoState({ stripe, day: g.date ? String(g.date).slice(0, 10) : null, at: recorded.get(g.id) || g.created_at });
     } }
   d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id);   // SAFE-2 item 2: gifts given in their honor or memory
+  d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id);   // FIX-87 item 6: gifts soft-credited to them
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
   // computation as the list and every badge.
@@ -504,6 +505,8 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
 // empty object, so the client leaves it out. Every number carries the source
 // its rows open from. A read only: nothing here writes or heals.
 const railMeetings = require("./meetings");
+// A bounce, a spam mark or an unsubscribe on this address, here or on every org's list.
+const mailStopped = (email, orgId) => query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [email, orgId]);
 const railMoney = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
 const RAIL_PROVIDER_WORD = { paypal: "PayPal", zeffy: "Zeffy", givebutter: "Givebutter", square: "Square", stripe: "Stripe", quickbooks: "QuickBooks" };
 function railNextBirthday(month, day, today) {
@@ -575,7 +578,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM gifts g WHERE g.org_id = ? AND g.donor_id = ?
               AND (g.giving_page_id IS NOT NULL OR g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL OR g.read_from_vendor = 'quickbooks')
             GROUP BY 1, 2`, [orgId, id]),
-    d.email ? query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [d.email, orgId]) : [],  ].map((p, k) => fact(RAIL_FACTS[k], [])(p)));
+    d.email ? mailStopped(d.email, orgId) : [],  ].map((p, k) => fact(RAIL_FACTS[k], [])(p)));
   const lifetimeSrc = { key: "donor-lifetime", params: { donor: id } };
 
   // GIVING RHYTHM, said once. STATUS-1: the expected next gift and whether it
@@ -732,8 +735,19 @@ app.patch("/donors/:id/contact", requireAuth, checkWriteAccess, wrap(async (req,
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const orgId = req.user.orgId, b = req.body || {};
-  const [d] = await query("SELECT id, name, email, phone, address, address2, city, state, zip FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  const [d] = await query("SELECT id, name, email, email2, phone, address, address2, city, state, zip FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
+  // FIX-87 item 4: a person makes the second email the main one; the two trade places. The unreachable mark was the
+  // old main's, so it goes with it.
+  if (b.swapEmails === true) {
+    if (!String(d.email2 || "").trim()) return res.status(409).json({ error: "There is no second email on this record." });
+    const [bad] = await mailStopped(d.email2, orgId);
+    if (bad) return res.status(409).json({ error: `${d.email2} has bounced, unsubscribed or been marked as spam before, so it can't be the main email.` });
+    await run(`UPDATE donors SET email = email2, email2 = NULLIF(email, ''), email_unreachable = false, email_unreachable_at = NULL, email_unreachable_reason = NULL, updated_at = NOW()
+                WHERE id = ? AND org_id = ?`, [d.id, orgId]);
+    const warning = await require("../dataHealth/integrity").emailWarning(query, orgId, d.email2, d.id);
+    return res.json({ id: d.id, changed: ["email", "email2"], ...(warning ? { warning } : {}), sentence: `${d.email2} is ${d.name}'s main email now.` });
+  }
   const FIELDS = ["email", "phone", "address", "address2", "city", "state", "zip"];
   const next = {};
   for (const f of FIELDS) if (b[f] !== undefined && b[f] !== null) next[f] = String(b[f]).trim().slice(0, f === "address" || f === "address2" ? 200 : 120);

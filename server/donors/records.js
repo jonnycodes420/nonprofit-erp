@@ -558,6 +558,7 @@ const RESTORE_WITH = {
     }
     await require("./pledgePayments").restoreWith(client, x, recordId, orgId);   // PLEDGES-2
   },
+  planned_gifts: (client, x, recordId, orgId) => require("./ownLine").giveWith(client, x, orgId),   // FIX-87
   campaigns: async (client, x) => {
     if (x && Array.isArray(x.recipients) && x.recipients.length) {
       await runTx(client, "INSERT INTO campaign_recipients SELECT * FROM jsonb_populate_recordset(NULL::campaign_recipients, ?::jsonb) ON CONFLICT DO NOTHING",

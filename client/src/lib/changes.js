@@ -181,7 +181,7 @@ export function onAnyChange(fn) { first.add(fn); return () => first.delete(fn); 
 let lastWrite = { at: 0, kinds: new Set() };
 const RECENT_WRITE_MS = 1500;
 export function announce(change) {
-  const c = { kinds: change.kinds instanceof Set ? change.kinds : new Set(change.kinds || []), ids: change.ids || {}, source: change.source || "write", path: change.path || null, method: change.method || null };
+  const c = { kinds: change.kinds instanceof Set ? change.kinds : new Set(change.kinds || []), ids: change.ids || {}, source: change.source || "write", path: change.path || null, method: change.method || null, own: isOwn({ own: change.own, source: change.source || "write" }) };
   log.push({ kinds: [...c.kinds], source: c.source, path: c.path, at: Date.now() }); if (log.length > 50) log.shift();
   if (c.source === "write" || c.source === "tab") lastWrite = { at: Date.now(), kinds: new Set([...(Date.now() - lastWrite.at < RECENT_WRITE_MS ? lastWrite.kinds : []), ...c.kinds]) };
   for (const f of first) { try { f(c); } catch { /* never stops the announcement */ } }
@@ -238,6 +238,14 @@ export function mergeChanges(a, b) {
 // nothing ("none": no kinds) reaches nobody, and neither does the worker's marks or a told() beyond
 // their kinds (told() is every kind already). The cost is capped by visibility, never by skipping:
 // a page in a background tab re-reads when it is shown again.
+//
+// FIX-87 item 2: that cap held back this tab's OWN writes too. A tab can read "hidden" while it is
+// being worked in (its window covered by another, a driven tab, a shared screen): a person moved to the
+// trash left the list at once, because the screen drops the row itself, and the header over it kept
+// yesterday's count until a reload. The same for every count beside a removal; an add looked right only
+// because a created row is handed to its lists. So a change this tab made, or was told of (and what the
+// worker does next because of it, lib/catchUp.js), re-reads now. Only somebody else's change waits.
+export const isOwn = c => !!c && (c.own === true || (c.source !== "tab" && c.source !== "worker"));
 export const WIDE_MS = 250;
 export function isWide(change) {
   return !!change && (change.source === "write" || change.source === "tab") && change.kinds && change.kinds.size > 0;
@@ -250,7 +258,7 @@ export function useChanged(kinds, fn, ids = null, delayMs = 120) {
     let t = null, last = null, due = 0, waiting = false;
     const fire = () => {
       t = null;
-      if (hidden()) { waiting = true; return; }
+      if (hidden() && !(last && last.own)) { waiting = true; return; }
       const m = last; last = null; due = 0;
       if (ref.current.fn) ref.current.fn(m);
     };
@@ -258,8 +266,8 @@ export function useChanged(kinds, fn, ids = null, delayMs = 120) {
       const r = ref.current;
       const named = reaches(c, r.kinds, r.ids);
       if (!named && !isWide(c)) return;
-      const heard = isWide(c) ? { ...c, wide: true } : c;
-      last = last ? { ...mergeChanges(last, heard), wide: !!(last.wide || heard.wide) } : heard;
+      const heard = { ...c, wide: isWide(c), own: isOwn(c) };
+      last = last ? { ...mergeChanges(last, heard), wide: last.wide || heard.wide, own: last.own || heard.own } : heard;
       const at = Date.now() + (named ? delayMs : Math.max(delayMs, WIDE_MS));
       if (t && due <= at) return;   // one round: the earlier of the two stands
       if (t) clearTimeout(t);
@@ -310,12 +318,12 @@ const kindsOfTable = t => { const k = topics.topicsOfTable(t); return k.includes
 let seen = null;
 // LAG-1: `covered` is the kinds a write just announced itself (lib/catchUp.js):
 // its own rows moved those tables, so they are not announced a second time.
-export function noteServerChanges(changes, covered = null) {
+export function noteServerChanges(changes, covered = null, own = false) {
   if (!covered && Date.now() - lastWrite.at < RECENT_WRITE_MS) covered = lastWrite.kinds;
   const tables = changes && changes.tables;
   if (!tables || typeof tables !== "object") return;
   if (!seen) { seen = { ...tables }; loadTopics().catch(() => {}); return; }
-  if (!topics) { loadTopics().then(() => noteServerChanges(changes, covered), () => {}); return; }
+  if (!topics) { loadTopics().then(() => noteServerChanges(changes, covered, own), () => {}); return; }
   const kinds = new Set();
   for (const [t, id] of Object.entries(tables)) {
     if (seen[t] != null && Number(id) <= Number(seen[t])) continue;
@@ -324,7 +332,7 @@ export function noteServerChanges(changes, covered = null) {
     seen[t] = id;
     for (const k of kindsOfTable(t)) if (k !== "other" && !(covered && covered.has(k))) kinds.add(k);
   }
-  if (kinds.size) announce({ kinds, ids: {}, source: "worker" });
+  if (kinds.size) announce({ kinds, ids: {}, source: "worker", ...(own ? { own } : {}) });
 }
 export function forgetServerMark() { seen = null; }
 

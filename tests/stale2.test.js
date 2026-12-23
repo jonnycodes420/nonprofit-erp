@@ -30,6 +30,7 @@
 //   §D the census: each write the fleet clicked (a delete, Restore, Empty trash, a cash gift, an
 //      attendee added) answers X-Steward-Changed with the topic its counts listen for; FIX-66 item 6:
 //      a saved report deleted names "report", and a person trashed or put back runs the after-change step
+//      FIX-87: and every route that removes or cancels names a table a screen listens for (tests/lib/removals.js)
 //   §5 Settings → Trash: Empty trash takes the row, the sentence and "Trash (n)", no reload
 //   §6 a chunk gone with a deploy reopens the page once ("Steward was just updated.
 //      Reopening…"); gone again at once, the error shows with Reload and nothing loops
@@ -467,6 +468,17 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     junoGone.status === 200 && (await stepFor("person_trash")) === 1, { status: junoGone.status, events: await stepFor("person_trash") });
   const junoBack = await api("POST", `/deleted-records/${junoGone.body && junoGone.body.undoId}/restore`, tok);
   ok("§D …and their Undo does too (door person_restore)", junoBack.status === 200 && (await stepFor("person_restore")) === 1, { status: junoBack.status, events: await stepFor("person_restore") });
+
+  // FIX-87 item 2: every route that removes or cancels, not only the ones the fleet clicked (tests/lib/removals.js).
+  {
+    const RM = require("./lib/removals"), routes = require("./lib/routeInventoryFile").load().routes;
+    const c = RM.census(routes);
+    ok(`§D census: each of the ${c.checked} routes that remove or cancel something names a table a screen listens for, or says why it moves no figure (FIX-87)`, c.checked > 150 && !c.left.length && !c.stale.length, c);
+    const have = new Set((await q(`SELECT table_name AS t FROM information_schema.tables WHERE table_schema='public'`)).map(r => r.t));
+    ok("§D …and each table it names is a real one", Object.values(RM.VIA).every(t => have.has(t)), Object.values(RM.VIA).filter(t => !have.has(t)));
+    const planted = RM.census([...routes, { method: "DELETE", path: "/planted-figures/:id" }]);
+    ok("§D …a new removal nobody named is caught (planted)", planted.left.join() === "DELETE /planted-figures/:id", planted.left);
+  }
 
   // FIX-83 item 4: the date box's code failed to load once on the import screen and "Something went wrong" replaced the
   // whole Donors page. Every part a component loads later asks again first, then shows a notice in its own place.

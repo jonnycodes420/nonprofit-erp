@@ -858,7 +858,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
                   <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : s.displayStatus === "declined" ? "No charge: never started" : fmtDate(s.nextChargeAt)}</td>
                   <td style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{fmtDate(s.startedAt)}</td>
                   <td style={{ padding: "10px 10px", textAlign: "right", fontSize: 12.5, color: T.ink2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-                    {s.linkedGiftCount > 0 ? `${fmtFull(s.totalGiven)} · ${s.linkedGiftCount}` : "No gifts yet"}
+                    {s.linkedGiftCount > 0 ? `${fmtFull(s.totalGiven)} · ${s.linkedGiftCount}` : s.removedLine ? null : "No gifts yet"}
+                    {s.removedLine && <div data-testid="rec-removed-line" style={{ fontSize: 11.5, color: T.ink3, whiteSpace: "normal", maxWidth: 220, marginLeft: "auto" }}>{s.removedLine}</div>}
                   </td>
                   <td style={{ padding: "10px 10px", textAlign: "right" }}>
                     {s.source === "offline" ? null : <ActionsMenu sub={s} isReadOnly={isReadOnly} onAction={doAction} />}

@@ -19,6 +19,7 @@ import { shownTags, shownNote } from "../../lib/internalLabels";
 import { WealthScoreRow } from "../WealthScore";   // WEALTH-1
 import { contactLines, hasContactDetails } from "../../../../shared/contactDetails.js";   // CONTACT-1
 import { TagChip } from "./TagChip";   // SAFE-EDIT-1 item 5
+import { SecondEmail, SECOND_EMAIL } from "./SecondEmail";   // FIX-87 item 4
 import { FieldTools } from "./FieldTools";   // DATA-1 item 4: Copy and History on a field
 
 const ABOUT_MAX=500;
@@ -176,7 +177,7 @@ function RailAboutSections({setRelPickerOpen,nothingLogged,noGifts,R,aboutStatus
             <dl style={{display:"grid",gridTemplateColumns:"104px 1fr",gap:"7px 10px",fontSize:12.5,margin:0}}>
               {contactPerson&&<><dt style={{color:RAIL.dim}}>Contact</dt><dd style={{margin:0,overflowWrap:"anywhere"}}>{contactPerson}</dd></>}
               {donor.email&&<><dt style={{color:RAIL.dim}}>Email</dt><dd style={{margin:0,overflowWrap:"anywhere"}}><FieldTools donorId={donor.id} field="email" text={donor.email}>{donor.email}<ContactFlag flags={donor.contact_flags} field="email"/></FieldTools></dd></>}
-              {lines.email2&&<><dt style={{color:RAIL.dim}}>{donor.email?"Other email":"Email"}</dt><dd data-testid="dp-rail-email2" style={{margin:0,overflowWrap:"anywhere"}}><FieldTools donorId={donor.id} field="email2" text={lines.email2}>{lines.email2}</FieldTools></dd></>}
+              {lines.email2&&<><dt style={{color:RAIL.dim}}>{donor.email?SECOND_EMAIL:"Email"}</dt><dd data-testid="dp-rail-email2" style={{margin:0,overflowWrap:"anywhere"}}><FieldTools donorId={donor.id} field="email2" text={lines.email2}>{lines.email2}</FieldTools><SecondEmail donorId={donor.id} isReadOnly={isReadOnly} dim={RAIL.dim} button={QUIET}/></dd></>}
               {donor.phone&&<><dt style={{color:RAIL.dim}}>Phone</dt><dd style={{margin:0}}><FieldTools donorId={donor.id} field="phone" text={donor.phone}><Phone value={donor.phone} bad={donor.phone_unreachable===true} badWhy={donor.phone_unreachable_reason||undefined}/><ContactFlag flags={donor.contact_flags} field="phone"/></FieldTools>{donor.phone_unreachable===true&&<span style={{display:"block",fontSize:11.5,color:RAIL.dim}}>Marked wrong. Never dialed or texted from Steward.</span>}</dd></>}
               {lines.mobile&&<><dt style={{color:RAIL.dim}}>Mobile</dt><dd data-testid="dp-rail-mobile" style={{margin:0}}><FieldTools donorId={donor.id} field="mobile" text={lines.mobile}><Phone value={lines.mobile}/></FieldTools></dd></>}
               {/* PROFILE-1 (header): the birthday is under the name and in Coming

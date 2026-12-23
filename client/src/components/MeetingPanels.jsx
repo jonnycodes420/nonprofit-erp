@@ -515,6 +515,11 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
         body = "Their gift names this organization as the employer that matches it.";
         return { title, body, meta, by, type };
       }
+      if (g.credit) {   // FIX-87 item 6: someone else's gift, soft-credited to this person
+        title = `Soft credit of ${fmtFull(g.amount_cents / 100)}`;
+        body = `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}. It is recognition: their own giving does not include it.`;
+        return { title, body, meta, by, type };
+      }
       if (g.honoree) {   // SAFE-2 item 2: a gift given in this person's honor or memory, by someone else
         title = honoreeLine(g.tribute_type, g.anonymous ? "Someone" : g.giver_name, fmtFull(g.amount_cents / 100));
         body = "Their own giving does not include it.";

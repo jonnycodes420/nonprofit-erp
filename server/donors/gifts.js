@@ -1308,6 +1308,8 @@ app.get("/donors/:id/recurring-subscription", requireAuth, wrap(async (req, res)
      FROM recurring_subscriptions WHERE donor_id=? AND org_id=? ORDER BY created_at DESC LIMIT 1`,
     [req.params.id, req.user.orgId]
   );
+  const PH = require("./planHistory");   // FIX-87 item 5: what it charged, when the gift was removed since
+  if (rows[0]) rows[0].removedLine = PH.removedLine((await PH.removedByPlan(req.user.orgId, [rows[0].id])).get(rows[0].id));
   res.json(rows[0] || null);
 }));
 
