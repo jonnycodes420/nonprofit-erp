@@ -33,15 +33,19 @@ export function TimezoneCard({orgId,isAdmin,isReadOnly,focused}){
   },[]);
   // The zones a US nonprofit actually sits in, plus the ones our tests pin.
   // Any valid IANA zone is accepted by the API; this list is the common path.
+  // FIX-84 item 5: plain names, the way a director says them ("Central Time, Chicago"), never the zone's code.
   const ZONES=[
-    ["America/New_York","Eastern"],["America/Chicago","Central"],
-    ["America/Denver","Mountain"],["America/Phoenix","Arizona (no DST)"],
-    ["America/Los_Angeles","Pacific"],["America/Anchorage","Alaska"],
-    ["Pacific/Honolulu","Hawaii"],["America/Puerto_Rico","Puerto Rico"],
+    ["America/New_York","Eastern Time, New York"],["America/Chicago","Central Time, Chicago"],
+    ["America/Denver","Mountain Time, Denver"],["America/Phoenix","Mountain Time without daylight saving, Phoenix"],
+    ["America/Los_Angeles","Pacific Time, Los Angeles"],["America/Anchorage","Alaska Time, Anchorage"],
+    ["Pacific/Honolulu","Hawaii Time, Honolulu"],["America/Puerto_Rico","Atlantic Time, Puerto Rico"],
   ];
+  const nameOf=z=>{ const hit=ZONES.find(([k])=>k===z); return hit?hit[1]:String(z||"").split("/").pop().replace(/_/g," "); };
+  // FIX-84 item 5: a different zone is chosen first and saved only after she has read what it changes.
+  const [pending,setPending]=useState(null);
   async function save(next){
     if(saving||(next===tz&&confirmed))return;
-    const prev=tz; setSaving(true); setTz(next); setErr("");
+    const prev=tz; setSaving(true); setTz(next); setErr(""); setPending(null);
     try{
       await apiFetch(`/orgs/${orgId}`,{method:"PATCH",body:JSON.stringify({timezone:next})});
       setSavedAt(Date.now()); setConfirmed(true);
@@ -66,20 +70,31 @@ export function TimezoneCard({orgId,isAdmin,isReadOnly,focused}){
       </div>
       <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
         <select
-          value={tz||"America/New_York"}
+          data-testid="tz-select"
+          value={pending||tz||"America/New_York"}
           disabled={!isAdmin||isReadOnly||saving||tz===null}
-          onChange={e=>save(e.target.value)}
+          onChange={e=>{ const v=e.target.value; if(v===tz) setPending(null); else setPending(v); }}
           style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"10px 12px",
                   color:T.ink,fontSize:13,fontFamily:"inherit",minWidth:260,
                   cursor:(!isAdmin||isReadOnly)?"not-allowed":"pointer"}}>
-          {ZONES.map(([z,label])=><option key={z} value={z}>{label} · {z}</option>)}
-          {tz&&!ZONES.some(([z])=>z===tz)&&<option value={tz}>{tz}</option>}
+          {ZONES.map(([z,label])=><option key={z} value={z}>{label}</option>)}
+          {tz&&!ZONES.some(([z])=>z===tz)&&<option value={tz}>{nameOf(tz)}</option>}
         </select>
         {today&&<span style={{fontSize:12,color:T.ink3}}>Today here is <strong style={{color:T.ink}}>{today}</strong></span>}
-        {!confirmed&&isAdmin&&!isReadOnly&&tz&&<button type="button" data-testid="tz-confirm" disabled={saving} onClick={()=>save(tz)}
+        {!confirmed&&!pending&&isAdmin&&!isReadOnly&&tz&&<button type="button" data-testid="tz-confirm" disabled={saving} onClick={()=>save(tz)}
           style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>This is right</button>}
         {savedAt>0&&<span style={{fontSize:12,color:T.greenText||T.greenText}}>Saved</span>}
       </div>
+      {pending&&<div data-testid="tz-pending" style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"14px 16px",marginTop:12,fontSize:13,color:T.ink,lineHeight:1.6}}>
+        <div>Change to <strong>{nameOf(pending)}</strong>? From now on, dates are shown and each day starts and ends in this time zone, and emails Steward sends on a schedule (sequences, the morning email, reminders with a time) go out by its clock.</div>
+        <div style={{color:T.ink3,marginTop:4}}>Nothing already saved moves: every gift keeps the date it has, and receipts already issued don&rsquo;t change.</div>
+        <div style={{display:"flex",gap:10,marginTop:10}}>
+          <button type="button" data-testid="tz-save" disabled={saving} onClick={()=>save(pending)}
+            style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Change time zone</button>
+          <button type="button" data-testid="tz-cancel" onClick={()=>setPending(null)}
+            style={{background:"transparent",color:T.ink,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Keep {nameOf(tz)}</button>
+        </div>
+      </div>}
       {err&&<div style={{fontSize:12,color:T.terraText,marginTop:8}}>{err}</div>}
       {/* POLISH-15 item 4 (W-1127-Settings-02): a locked list always says why, beside it. */}
       {lockedReason&&<div data-testid="tz-locked-reason" style={{fontSize:12,color:T.ink3,marginTop:8}}>{lockedReason}</div>}
