@@ -67,19 +67,22 @@ async function run({ ok, api, q }) {
 
     // ── §1 ──
     await page.goto(APP + "/app/reports", { waitUntil: "networkidle", timeout: 25000 }).catch(() => {});
-    for (const t of await page.locator('[data-testid="rail-group-toggle"][aria-expanded="false"]').all()) await t.click();
-    const ids = await page.evaluate(() => [...document.querySelectorAll("[data-report-id]")].map(e => e.dataset.reportId));
+    // REPORTS-7: the rail became tabs; each report is opened from its tab, and ‹ Reports goes back between them.
+    await require("../lib/reportsTabs").showTab(page, "dashboards");
+    const ids = await page.evaluate(() => [...document.querySelectorAll('[data-testid="reports-list"] [data-report-id]')].map(e => e.dataset.reportId));
     const seen = [];
-    for (const id of ["lybunt", "retention", ...ids.filter(x => /^dash:/.test(x)).slice(0, 3)]) {
+    for (const [id, tab] of [["lybunt", "start"], ["retention", "big-picture"], ...ids.filter(x => /^dash:/.test(x)).slice(0, 3).map(x => [x, "dashboards"])]) {
+      await require("../lib/reportsTabs").showTab(page, tab);
       // read in the same frame as the click, then once the data is in
       seen.push(await page.evaluate(async id => {
-        const item = document.querySelector(`[data-report-id="${id}"]`);
+        const item = document.querySelector(`[data-testid="reports-list"] [data-report-id="${id}"]`);
         if (!item) return { id, missing: true };
+        const name = item.innerText.split("\n")[0].trim();   // REPORTS-7: read before the click, which takes the list away
         item.click();
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
         const main = document.querySelector("[data-report-active]");
         const body = main ? main.innerText : "";
-        return { id, name: item.innerText.split("\n")[0].trim(), active: main && main.dataset.reportActive, head: body.slice(0, 160), table: document.querySelectorAll('[data-testid="meetings-by-staff"]').length };
+        return { id, name, active: main && main.dataset.reportActive, head: body.slice(0, 160), table: document.querySelectorAll('[data-testid="meetings-by-staff"]').length };
       }, id));
     }
     ok("§1 each report shows its own name two frames after the click", seen.length === 5 && seen.every(s => !s.missing && s.active === s.id && s.head.toLowerCase().includes(s.name.toLowerCase())), seen);

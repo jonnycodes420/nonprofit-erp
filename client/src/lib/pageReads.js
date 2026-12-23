@@ -23,11 +23,12 @@ export const PAGE_READS = [
   [/^\/donors\/?$/, () => DONORS],
   [/^\/donors\/[^/]+$/, () => DONORS],
   [/^\/app\/fundraising\/?$/, () => ["/atlas/notes?place=gifts", "/fundraising/overview", "/fundraising/campaigns", "/giving-pages"]],
-  // PROFILE-SPEED-1: the rail opens Reports with no report named, and lands on Giving summary.
+  // PROFILE-SPEED-1: the rail opens Reports with no report named. REPORTS-7: it lands on its own page (the box,
+  // Your reports, the tabs); Giving summary's read stays, the year Reports' own reports take from it.
   [/^\/app\/reports\/?$/, search => (["giving-summary", null].includes(new URLSearchParams(search).get("report"))
     ? ["/ask/suggestions", "/saved-reports", "/dashboards", "/saved-dashboards", "/finance/funds",
        "/reports/top-donors?scope=lifetime&limit=1", "/campaigns", "/reports/giving-summary?yearMode=fiscal",
-       "/report-builder/catalogue"]   // REPORTS-7: the Build a report box's words
+       "/report-builder/catalogue"]   // REPORTS-7: the Build a report box's words (the rows' answers are their own read: every byte here is on Home's first look)
     : null)],
   // PROFILE-SPEED-1: the pages that opened with more than eight requests.
   // Paths that carry a year the page works out itself (Finance's transactions,
