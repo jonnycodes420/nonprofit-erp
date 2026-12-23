@@ -1,6 +1,6 @@
 // tests/fix86-deposit-on-file.test.js · FIX-86 item 5. A GIFT ALREADY ON FILE GOES ON A DEPOSIT.
 //
-// guards: money. A deposit made from gifts on file equals their total to the cent, each gift is on one deposit only, and
+// The one new test, and what it protects is money. A deposit made from gifts on file equals their total to the cent, each gift is on one deposit only, and
 // Undo puts every one back. The fleet (23 Dec): a $150 check sat under "Not yet on a deposit", the deposit window had no
 // way to choose it, the slip reader recognised it, wrote 0 gifts and recorded a $0.00 deposit with the check still off it.
 //
