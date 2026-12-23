@@ -39,6 +39,9 @@ const read = f => fs.readFileSync(fileOf(f), "utf8");
 
 // Writes data (API or DB) — must resolve its target through prodGuard.
 const GUARDED_WRITERS = [
+  // PHOTO-1 item 2 — Home's sizes for a photo chosen before PHOTO-1. Dry run by default; --apply stores the cuts and
+  // sets media_items.home_cuts through writerDbUrl, so a remote database also needs --i-know-this-is-prod. Jonathan runs it on prod.
+  "photo1-home-cuts",
   // STAGE-1 — rebuilds STAGING's data. writerBase with --staging, which refuses unless the
   // target's /health says env "staging" (prod's says "production").
   "staging-seed",
@@ -615,6 +618,7 @@ const LOOPBACK_CAPTURES = [
 
 // Out of scope for BASE/DB guarding, each for a stated reason.
 const EXEMPT = {
+  "photo-cuts": "PHOTO-1 — cuts Steward's own photos (assets/landscapes, assets/stock) into the sizes screens ask for and writes only repo files (assets/home-photos, assets/landscapes/mail, assets/stock/cuts, server/shared/photoCuts.json); --check writes nothing. No BASE, no DB, no network",
   "org-names": "ORG-1 — a pure SOURCE scan (app code) for a line that names one organization by id or slug. Reads only; no BASE, no DB, no network, no writes",
   "erased-name": "ERASE-2 — a pure SOURCE scan (server, routes, shared) for an erased person's stored name, or a query that names a person on a gift, hours or work row without asking if they were erased. No BASE, no DB, no network, no writes",
   "served-scan": "RULES-1 — a pure SOURCE scan (app code) for a SUM over volunteer_shifts.hours without SERVED. Its text names INSERT INTO only as a self-test fixture that must NOT be caught; no BASE, no DB, no network, no writes",
