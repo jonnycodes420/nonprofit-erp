@@ -899,7 +899,7 @@
    "link": "/help/settings",
    "route": "/app/settings",
    "screen": "settings",
-   "text": "Organization: your name, mission, staff and board, and your brand. Team: who can sign in, and invites. Connections: every outside service in one place, from Stripe and PayPal to your inbox, your books and API keys, and whether each one is still working. Giving Pages: your time zone, donor-covers-fees and your giving pages. Customization: custom fields and impact metrics. Your words: what you call donors and gifts. Journeys. Tax Receipts. Brand kit: your logo, colors and fonts for emails and pages. Imports. Audit log (admins). Privacy: privacy mode for people you serve. Your Data. Account. Security.\nOrganizations on the Portal plan also see a Donor Portal section."
+   "text": "Organization: your name, mission, time zone, staff and board, and your brand. Team: who can sign in, and invites. Connections: every outside service in one place, from Stripe and PayPal to your inbox, your books and API keys, and whether each one is still working. Giving Pages: donor-covers-fees and your giving pages. Customization: custom fields and impact metrics. Your words: what you call donors and gifts. Journeys. Tax Receipts. Brand kit: your logo, colors and fonts for emails and pages. Imports. Audit log (admins). Privacy: privacy mode for people you serve. Your Data. Account. Security.\nOrganizations on the Portal plan also see a Donor Portal section."
   },
   {
    "id": "help:settings:2",
@@ -1005,6 +1005,16 @@
    "id": "help:settings-organisation-team:1",
    "source": "help",
    "title": "Organization and Team",
+   "heading": "Set your time zone",
+   "link": "/help/settings-organisation-team",
+   "route": "/app/settings?section=org",
+   "screen": "settings:org",
+   "text": "1. Open Settings, then Organization. Under \"Time Zone\", pick your organization's zone, such as \"Central Time, Chicago\". Only an admin can change it.\n2. Steward says what changes before it saves: dates shown from now on, and when scheduled emails go out. Click \"Change time zone\" to save it. No gift date and no receipt already issued changes."
+  },
+  {
+   "id": "help:settings-organisation-team:2",
+   "source": "help",
+   "title": "Organization and Team",
    "heading": "Organization",
    "link": "/help/settings-organisation-team",
    "route": "/app/settings?section=org",
@@ -1012,7 +1022,7 @@
    "text": "The first card shows your organization's name and mission. \"Staff and board\" lists the people you have marked as staff or board. To add one, open their record and tap the Staff and board chip under their name.\nYour logo is in Settings, Brand kit, Logo and colors: under \"Brand Identity\", drop in your logo, pick your color and click \"Save branding\". \"Reset to Steward gold\" undoes the color."
   },
   {
-   "id": "help:settings-organisation-team:2",
+   "id": "help:settings-organisation-team:3",
    "source": "help",
    "title": "Organization and Team",
    "heading": "Invite someone",
@@ -1022,7 +1032,7 @@
    "text": "1. Open Team and click \"+ Invite Staff\". Only admins see this.\n2. Type their email address.\n3. Pick a role: Staff can view and edit data. Volunteer coordinator sees volunteers and hours only. Admin has full access, including settings.\n4. Click \"Generate invite link\" and send the link to them yourself."
   },
   {
-   "id": "help:settings-organisation-team:3",
+   "id": "help:settings-organisation-team:4",
    "source": "help",
    "title": "Organization and Team",
    "heading": "Remove someone",
@@ -1032,7 +1042,7 @@
    "text": "1. Find them in \"Team Members\" and click \"Remove\".\n2. Read the confirm and agree. They can no longer sign in, records they wrote keep their name, and their donors become unassigned."
   },
   {
-   "id": "help:settings-organisation-team:4",
+   "id": "help:settings-organisation-team:5",
    "source": "help",
    "title": "Organization and Team",
    "heading": "Good to know",
@@ -1089,7 +1099,7 @@
    "link": "/help/settings-giving-pages",
    "route": "/app/settings?section=giving",
    "screen": "settings:giving",
-   "text": "Giving Pages is where you create the pages donors give through, and set your time zone and processing fees."
+   "text": "Giving Pages is where you create the pages donors give through, and set processing fees."
   },
   {
    "id": "help:settings-giving-pages:1",
@@ -1099,7 +1109,7 @@
    "link": "/help/settings-giving-pages",
    "route": "/app/settings?section=giving",
    "screen": "settings:giving",
-   "text": "Three cards: \"Time Zone\", \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy.\nYou need Stripe connected for a page to take card gifts. See Connect Stripe."
+   "text": "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy.\nYou need Stripe connected for a page to take card gifts. See Connect Stripe."
   },
   {
    "id": "help:settings-giving-pages:2",
@@ -1120,16 +1130,6 @@
    "route": "/app/settings?section=giving",
    "screen": "settings:giving",
    "text": "1. Under \"Let Donors Cover Processing Costs\", click \"Enable donor-covers-fees\".\n2. Donors then see an option to add the processing cost to their gift. Click \"Disable donor-covers-fees\" to turn it off."
-  },
-  {
-   "id": "help:settings-giving-pages:4",
-   "source": "help",
-   "title": "Giving Pages",
-   "heading": "Set your time zone",
-   "link": "/help/settings-giving-pages",
-   "route": "/app/settings?section=giving",
-   "screen": "settings:giving",
-   "text": "1. Under \"Time Zone\", pick your organization's zone. Only an admin can change it."
   },
   {
    "id": "help:settings-customization-words:0",
