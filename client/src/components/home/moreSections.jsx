@@ -39,7 +39,9 @@ export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sH
   );
 }
 
-export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload, tyShowAll }) {
+export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload, tyShowAll, beside = false }) {
+  // FIX-84: on Home's Thank-yous tab (beside), the gifts with no draft are already a line above, so the sentence leaves them out
+  const backlogLine = thankYous && thankYous.backlog && (beside && thankYous.backlog.besideUndrafted !== undefined ? thankYous.backlog.besideUndrafted : thankYous.backlog.sentence);
   return (
   (thankYous&&(thankYous.count>0||(thankYous.before&&thankYous.before.count>0)))?(
     <div style={{...cardWrap}} data-testid="thank-you-queue">
@@ -47,7 +49,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
         <div style={{minWidth:0,display:"flex",flexDirection:"column",alignItems:"flex-start",gap:8}}>
           <span style={sSerif}>{thankYous.headline||"No thank-you is waiting to be sent."}</span>
           {/* NUMBERS-9 item 6: the gifts waiting to be thanked behind the drafts, when the counts differ */}
-          {thankYous.backlog&&thankYous.backlog.sentence&&<div data-testid="ty-backlog-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{thankYous.backlog.sentence}</div>}
+          {backlogLine&&<div data-testid="ty-backlog-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{backlogLine}</div>}
           {thankYous.voice&&!thankYous.voice.ready&&(
             <div data-testid="ty-voice-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>
               Plain for now. Paste {TY_WORDS[thankYous.voice.needs]||thankYous.voice.needs} of your own thank-yous and Steward will write like you.

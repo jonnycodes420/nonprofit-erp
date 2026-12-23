@@ -34,7 +34,20 @@ async function trust3Checks({ orgId, get, q, agree, diffs, skip, today }) {
                                                 AND td.sent_at IS NULL AND td.skipped_at IS NULL)`, [orgId, ty.since, today]).catch(() => [{ n: undefined }]);
       agree("trust3 Thank-yous tab: gifts waiting with no draft yet",
         [["the line under the list", n(ty.undrafted)], ["the rows its figure opens", rows ? n(rows.totalRows != null ? rows.totalRows : (rows.rows || []).length) : undefined], ["by hand", n(h && h.n)]]);
+      // FIX-84 item 8: the tab says the no-draft count once. Beside that line the drafts' sentence leaves it out
+      // ("112 gifts wait with no draft ready yet" and, two lines below, "112 have no draft yet").
+      const beside = list && list.backlog ? list.backlog.besideUndrafted : undefined;
+      if (n(ty.undrafted) > 0 && list && list.backlog && list.backlog.sentence && (beside === undefined || /no draft|has a draft/.test(beside || "")))
+        diffs.push(`FIX-84 Thank-yous tab: the no-draft count is said twice: "${ty.undrafted} gifts wait with no draft ready yet" and "${beside === undefined ? list.backlog.sentence : beside}"`);
     }
+  }
+
+  // FIX-84 item 9: Home's Connections lists the files brought in as one row, named for them and last, never a
+  // "Statement imports" row that reads as a heading over QuickBooks Online and Mailchimp.
+  if (!skip.has("connectionsCard") && cards && Array.isArray(cards.connections)) {
+    const cn = cards.connections, at = cn.findIndex(c => c.id === "statements");
+    if (cn.some(c => /^Statement imports$/i.test(c.label || "")) || (at >= 0 && at !== cn.length - 1))
+      diffs.push(`FIX-84 Home's Connections: the files row reads as a heading (${cn.map(c => c.label).join(" / ")})`);
   }
 
   if (!skip.has("recentGiftsTab") && cards && cards.recentGifts) {
