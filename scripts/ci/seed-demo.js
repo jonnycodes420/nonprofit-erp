@@ -346,10 +346,11 @@ async function main() {
            VALUES ('u_b72demo_off',$1,'officer@harborlight.demo',$2,'Priya Raman','member')`,
           [ORG, bcrypt.hashSync(ADMIN_PASSWORD, 10)]);
   await q(`INSERT INTO accounts (id,org_id,code,name,type) VALUES ('acct_b72demo',$1,'4010','Contributions','revenue')`, [ORG]);
-  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('fund_b72demo_gen',$1,'General Operating',false)`, [ORG]);
-  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('fund_b72demo_sch',$1,'Scholarship Fund',true)`, [ORG]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ('fund_b72demo_gen',$1,'General Operating','Day-to-day programs',false)`, [ORG]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ('fund_b72demo_sch',$1,'Scholarship Fund','Scholarship Fund',true)`, [ORG]);
+  // FIX-82 item 3: a donor reads a fund's public name only; the three a page offers have one, Gala Reserve (inside) doesn't.
   // INT-BUILD-1 — the two funds Margaret Chen's story names.
-  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('fund_b72demo_yaa',$1,'Youth Arts Access',true)`, [ORG]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ('fund_b72demo_yaa',$1,'Youth Arts Access','Youth Arts Access',true)`, [ORG]);
   await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('fund_b72demo_gala',$1,'Gala Reserve',false)`, [ORG]);
   // LEDGER-3: General Operating is the default, said outright: the funds above
   // can share one created_at, and then "the oldest" would fall to the id.

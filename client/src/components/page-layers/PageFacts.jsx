@@ -69,7 +69,14 @@ export function PageFields({ surface, truth, memData, volData, as }) {
 }
 
 // ── THE FACTS PANEL ───────────────────────────────────────────────────────
-export function PageFacts({ surface, lookKey, meta, truth, address, fundName, memData, volData }) {
+// FIX-82 item 3: a fund with no public name isn't offered to donors, and the editor says so in one line.
+export function unnamedFundsLine(funds) {
+  const n = (funds || []).filter(f => f && !f.retired_at && !String(f.public_name || "").trim());
+  if (!n.length) return "";
+  return `${n.length === 1 ? `${n[0].name} has` : `${n.length} funds have`} no public name, so donors aren't offered ${n.length === 1 ? "it" : "them"} until ${n.length === 1 ? "it has one" : "each has one"} (Finance › Funds).`;
+}
+
+export function PageFacts({ surface, lookKey, meta, truth, address, fundName, funds, memData, volData }) {
   const t = truth || {};
   const look = LOOKS[lookKey] || LOOKS.evening;
   const published = meta && meta.publishedAt ? dateWords(meta.publishedAt) : "";
@@ -77,6 +84,7 @@ export function PageFacts({ surface, lookKey, meta, truth, address, fundName, me
   if (address) rows.push(["Address", published ? address : `${address} (opens when you publish)`]);
   if (surface === "give") {
     rows.push(["Gifts go to", fundName || "No fund chosen, so gifts are unrestricted."]);
+    if (unnamedFundsLine(funds)) rows.push(["Funds donors see", unnamedFundsLine(funds)]);
     rows.push(["Takes gifts", meta && meta.takesGifts === false ? (meta.notTakingWhy || "Not yet.") : "Yes, by card through Stripe."]);
     rows.push(["Receipts", t.receipts ? "Emailed to each giver right away." : "Not promised: the page says only Secure checkout."]);
   }

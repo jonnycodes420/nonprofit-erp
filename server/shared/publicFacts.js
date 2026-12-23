@@ -28,10 +28,23 @@ async function saveOrgPageWords(orgId, { fullGiftLine, signer, clearLogo } = {})
   if (clearLogo) await run(`UPDATE orgs SET logo_data = NULL WHERE id = ?`, [orgId]);
 }
 
-// FIX-74 item 6: the one fund name a donor reads (its public name when it has one), for the thank-you.
+// FIX-82 item 3 · A DONOR NEVER SEES AN INSIDE NAME. The name a donor reads is the fund's public name, and only that:
+// a fund without one isn't offered on a page and isn't named to a donor anywhere (fin_funds.name is the books' word,
+// "4010 Gen Op Unrestr"). Every donor-facing read of a fund name goes through DONOR_FUND_NAME.
+const DONOR_FUND_NAME = (alias = "") => `NULLIF(TRIM(${alias ? alias + "." : ""}public_name), '')`;
+// Every fund of the org with the name a donor reads ("" for one without a public name, so a form keeps its routing
+// but never shows it), for the form spec (shared/formConfig.js offers only the named ones).
+async function fundsForDonors(orgId, { retired = true } = {}) {
+  return query(`SELECT id, COALESCE(${DONOR_FUND_NAME()}, '') AS name, restricted, description FROM fin_funds WHERE org_id = ?${retired ? "" : " AND retired_at IS NULL"} ORDER BY 2 ASC`, [orgId]);
+}
+// The funds a page may offer a donor: the named ones only.
+async function offeredFunds(orgId) {
+  return (await fundsForDonors(orgId, { retired: false })).filter(f => f.name);
+}
+// FIX-74 item 6: the one fund name a donor reads, for the thank-you. FIX-82: never the inside name.
 async function fundPublicName(orgId, fundId) {
   if (!fundId) return null;
-  const [f] = await query(`SELECT COALESCE(NULLIF(TRIM(public_name), ''), name) AS n FROM fin_funds WHERE id = ? AND org_id = ?`, [fundId, orgId]);
+  const [f] = await query(`SELECT ${DONOR_FUND_NAME()} AS n FROM fin_funds WHERE id = ? AND org_id = ?`, [fundId, orgId]);
   return f ? f.n : null;
 }
 
@@ -48,4 +61,4 @@ async function libraryPhotos(orgId, limit = 500) {
   return rows.map(r => ({ id: r.id, title: r.title || "", alt: r.alt || "", url: `/portal-assets/${r.asset_id}`, width: r.width, height: r.height }));
 }
 
-module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, libraryPhotos };
+module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, fundsForDonors, offeredFunds, libraryPhotos };

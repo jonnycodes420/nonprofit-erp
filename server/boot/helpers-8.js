@@ -1119,10 +1119,10 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
       // BUILD-55 — cards render in the WIDGET's fundIds order (the org's manual
       // sort; the first fund leads), not whatever order the DB returns.
       const rows = await query(
-        `SELECT id, name, restricted, description FROM fin_funds WHERE org_id = ? AND id = ANY(?)`,
+        `SELECT id, ${require("../shared/publicFacts").DONOR_FUND_NAME()} AS name, restricted, description FROM fin_funds WHERE org_id = ? AND id = ANY(?)`,   // FIX-82 item 3
         [org.id, w.fundIds]);
       const byId = new Map(rows.map(f => [f.id, f]));
-      r.funds = w.fundIds.map(id => byId.get(id)).filter(Boolean)
+      r.funds = w.fundIds.map(id => byId.get(id)).filter(f => f && f.name)   // FIX-82: a fund with no public name isn't offered
         .map(f => ({ id: f.id, name: f.name, description: f.description || null }));
     }
     if (w.type === "campaign") {

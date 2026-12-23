@@ -27,6 +27,8 @@ import { personIntent } from "../../../shared/askGuide.js";
 
 export const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 export const CHIP = { background: T.white, color: T.greenText, border: "1px solid " + T.bg3, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left", lineHeight: 1.35 };
+// FIX-82 item 2: a button that is off is a neutral, never emerald at part strength.
+export const OFF = { background: T.bg2, color: T.ink3 };
 export const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 export const KEEP_KEY = "steward_ask_thread";
 export const MODES = { why: "Why", what: "What" };
@@ -152,7 +154,7 @@ export function AskHero({ isReadOnly, onStepTaken, agent, day, lead, doors: show
           placeholder={canAgent ? (narrow ? `Ask, or tell ${atlasName()}…` : `Ask a question, or tell ${atlasName()} what to do…`) : "Ask Steward a question…"}
           style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", fontSize: 15.5, fontFamily: "inherit", color: T.ink, padding: "4px 2px" }} />
         <button type="submit" data-testid="ask-hero-go" disabled={!text.trim()}
-          style={{ ...BTN, borderRadius: 999, padding: "9px 20px", fontSize: 14, opacity: text.trim() ? 1 : 0.45, cursor: text.trim() ? "pointer" : "not-allowed" }}>
+          style={{ ...BTN, ...(text.trim() ? null : OFF), borderRadius: 999, padding: "9px 20px", fontSize: 14, cursor: text.trim() ? "pointer" : "not-allowed" }}>
           {text.trim() && canAgent && !isQuestion(text) ? "Go" : "Ask"}</button>
       </form>
       {/* SHIFT-2 — THESE TWO ROWS ARE THEIR HEIGHT FROM THE FIRST FRAME. Their

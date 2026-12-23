@@ -224,7 +224,7 @@ async function reset() {
   {
     const L = await import("../shared/looks.js");
     const LT = await import("../shared/lookTruth.js");
-    await q(`INSERT INTO fin_funds (id,org_id,name) VALUES ('fund_give3_boats',$1,'Boat Fund') ON CONFLICT DO NOTHING`, [ORG]);
+    await q(`INSERT INTO fin_funds (id,org_id,name,public_name) VALUES ('fund_give3_boats',$1,'Boat Fund','Boat Fund') ON CONFLICT DO NOTHING`, [ORG]);
     await q(`UPDATE giving_pages SET fund_id='fund_give3_boats', goal_amount=5000, show_goal=true,
                form_config=jsonb_build_object('amountsCents', jsonb_build_array(3500,7000,14000), 'designation', jsonb_build_object('mode','fixed','fundId','fund_give3_boats'))
              WHERE id=$1 AND org_id=$2`, [PAGES.simple, ORG]);
