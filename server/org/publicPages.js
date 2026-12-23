@@ -53,7 +53,7 @@ const orgPageSql = where => `SELECT o.id, o.name, o.org_slug, o.mission, o.cover
      FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
 async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
   org.donor_facing_name = String(org.display_name || "").trim() || org.name;
-  const funds = (await require("../shared/publicFacts").offeredFunds(org.id)).map(({ id, name, restricted }) => ({ id, name, restricted }));   // FIX-82 item 3
+  const funds = (await require("../shared/publicFacts").offeredFunds(org.id)).map(({ id, name }) => ({ id, name }));   // FIX-82 item 3. FIX-84: never "restricted": a donor never reads the word
   // BUILD-49 entry point (c): the post-donation thank-you screen offers the
   // giving account only for listed orgs (givingAccountEntry — the one gate).
   // Listing is already public via the directory, so this reveals nothing new.
