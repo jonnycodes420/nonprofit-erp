@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1996 routes · 320 screens · 0 Two sources rows
+1996 routes · 322 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -2402,7 +2402,8 @@ None.
 | `client/src/components/atlas/AtlasAnswer.jsx` | `POST /atlas/actions/:id/group` |
 | `client/src/components/atlas/BudgetLine.jsx` | `GET /atlas/agent/budget` |
 | `client/src/components/atlas/GiftConfirm.jsx` | `GET /atlas/actions/:id/confirm` |
-| `client/src/components/AtlasNote.jsx` | `GET /atlas/:id`, `GET /atlas/activity`, `GET /atlas/notes`, `POST /atlas/notes/seen` |
+| `client/src/components/AtlasBell.jsx` | `GET /atlas/:id`, `GET /atlas/activity` |
+| `client/src/components/AtlasNote.jsx` | `GET /atlas/:id`, `GET /atlas/notes`, `POST /atlas/notes/seen` |
 | `client/src/components/AtlasSettings.jsx` | `GET /agent/instructions`, `GET /atlas/:id`, `GET /atlas/agent/terms`, `GET /atlas/status`, `POST /agent/instructions`, `POST /atlas/agent/setting` |
 | `client/src/components/Auctions.jsx` | `DELETE /auction-items/:id`, `GET /auction-items/:id/winner-preview`, `GET /auctions/:id`, `GET /auctions`, `POST /auction-items/:id/in-kind`, `POST /auction-items/:id/winner`, `POST /auction-refund-flags/:id/resolve`, `POST /auctions/:id/closing-note`, `POST /auctions/:id/items`, `POST /auctions/:id/winner-emails`, `POST /auctions`, `POST /milestone-drafts/:id/send`, `PUT /auction-items/:id`, `PUT /auctions/:id` |
 | `client/src/components/AutoSend.jsx` | `GET /auto-send/settings`, `GET /journeys/:id/auto`, `GET /journeys/:id/sending-tomorrow`, `POST /auto-send/pause`, `POST /journeys/:id/steps/:seq/auto` |
@@ -2493,6 +2494,7 @@ None.
 | `client/src/components/gifts/SameAsLast.jsx` | `GET /finance/funds`, `POST /finance/funds` |
 | `client/src/components/gifts/UndoRefundDialog.jsx` | `POST /refunds/:id/undo` |
 | `client/src/components/GiftStartNote.jsx` | `POST /gift-starts/:id/dismiss` |
+| `client/src/components/GlobalSearch.jsx` | `GET /search` |
 | `client/src/components/GoalCommitment.jsx` | `PUT /goals/:kind/:id/count-pledges` |
 | `client/src/components/GrantAward.jsx` | `GET /grants/:id/funder-search`, `PATCH /grants/:id/stage`, `POST /grants/:id/funder-link`, `PUT /grants/:id/award` |
 | `client/src/components/GrantBoard.jsx` | `DELETE /grants/:id`, `GET /grants/:id`, `GET /grants/pipeline`, `PATCH /grants/:id/stage`, `POST /grants/:id/plan-renewal`, `POST /grants/:id/renewal/undo`, `PUT /grants/:id` |
@@ -2697,7 +2699,7 @@ None.
 | `client/src/components/TemplateStart.jsx` | `GET /email-templates`, `POST /email-templates` |
 | `client/src/components/ThankYouDrafts.jsx` | `GET /thank-yous`, `POST /thank-yous/:id/opened`, `POST /thank-yous/:id/sent`, `POST /thank-yous/:id/unsent` |
 | `client/src/components/ThreadMenus.jsx` | `GET /threads/:id/calendar`, `POST /threads/:id/dismiss` |
-| `client/src/components/TopBar.jsx` | `GET /changelog/hidden`, `GET /search` |
+| `client/src/components/TopBar.jsx` | `GET /changelog/hidden` |
 | `client/src/components/VideoThanksModal.jsx` | `GET /donors/:id/video-thanks`, `POST /donors/:id/video-thanks` |
 | `client/src/components/VolunteerImport.jsx` | `GET /volunteer-hub/import/presets`, `POST /volunteer-hub/import/:id/undo`, `POST /volunteer-hub/import/preview`, `POST /volunteer-hub/import` |
 | `client/src/components/VolunteerList.jsx` | `GET /groups`, `GET /volunteer-hub/counts`, `GET /volunteer-hub/opportunities`, `GET /volunteer-hub/recruitment`, `GET /volunteer-hub/schedule`, `POST /groups/:id/members`, `POST /groups`, `POST /volunteer-hub/bulk/draft`, `POST /volunteer-hub/bulk/tag`, `POST /volunteer-hub/opportunities`, `POST /volunteer-hub/volunteers-group`, `PUT /volunteer-hub/recruitment` |

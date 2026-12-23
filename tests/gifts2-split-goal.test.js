@@ -126,7 +126,7 @@ async function person(name) {
   const fin = src("client/src/components/Finance.jsx");
   ok("§2 Finance's nav has Recurring giving, and it draws the recurring view",
     /\{ id: "recurring", label: "Recurring giving" \}/.test(fin) && /subtab === "recurring" && <RecurringView/.test(fin));
-  const top = src("client/src/components/TopBar.jsx");
+  const top = src("client/src/components/GlobalSearch.jsx");   // PHOTO-1: the search left TopBar.jsx
   const nav = (top.match(/\{ id:"nav_recurring"[\s\S]*?go:nav=>nav\("fundraising",\{frSection:"recurring"\}\) \}/) || [""])[0];
   ok("§2 search finds Recurring giving by \"recurring\" and \"monthly\"", /keywords:"[^"]*\brecurring\b[^"]*\bmonthly\b/.test(nav), nav.slice(0, 200));
   ok("§2 a profile with a plan links to Recurring giving", /data-testid="dp-plan-recurring-link"/.test(src("client/src/components/profile/GivingTab.jsx"))
