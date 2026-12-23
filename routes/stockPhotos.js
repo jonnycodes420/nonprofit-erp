@@ -46,6 +46,10 @@ const sizedCache = new Map();
 const landscapeCache = new Map();   // HUB-1: "<id>@<width>" -> the WebP bytes
 async function stockAt(p, w) {
   if (!["480", "800", "1600"].includes(String(w))) return stockBytes(p);   // FIX-82: 480 is a phone's cut of a donor page's top photo
+  // PHOTO-1: the cut made ahead of time (scripts/ops/photo-cuts.js), read from disk once and kept; no request waits for sharp.
+  const file = require("../server/shared/photoCuts").pageFile(p.id, w);
+  if (file) { if (!sizedCache.has(`${p.id}:${w}:file`)) sizedCache.set(`${p.id}:${w}:file`, fs.readFileSync(file)); return sizedCache.get(`${p.id}:${w}:file`); }
+  if (String(w) === "1600") return stockBytes(p);   // the page copy is 1,400 px: its 1600 is itself
   const key = `${p.id}:${w}`;
   if (!sizedCache.has(key)) sizedCache.set(key, require("sharp")(stockBytes(p)).resize({ width: Number(w), withoutEnlargement: true }).jpeg({ quality: 72, mozjpeg: true }).toBuffer());
   return sizedCache.get(key);
@@ -148,6 +152,10 @@ function mount(ctx) {
     // 1200 by 560 for a 600 px column at 2x, under 200 KB (L.MAIL).
     const mail = req.query.mail === "1";
     const w = mail ? L.MAIL.width : L.widthFor(req.query.w), key = `${p.id}@${w}${mail ? "@mail" : ""}`;
+    // PHOTO-1: the morning email's cut is made ahead of time (scripts/ops/photo-cuts.js). Home no longer asks this route:
+    // its cuts are the app's own files (server/shared/photoCuts.js); a browser that draws no AVIF falls back to here.
+    const made = mail && require("../server/shared/photoCuts").mailFile(p.id);
+    if (made && !landscapeCache.has(key)) landscapeCache.set(key, Promise.resolve(fs.readFileSync(made)));
     if (!landscapeCache.has(key)) {
       const img = require("sharp")(path.join(L.LANDSCAPE_DIR, p.file));
       landscapeCache.set(key, mail

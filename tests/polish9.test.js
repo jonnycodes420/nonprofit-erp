@@ -115,6 +115,9 @@ function stripeStandIn() {
       const p = await c.newPage();
       await p.goto(`${APP}/give/${F.SLUG}`, { waitUntil: "networkidle", timeout: 60000 });
       await p.getByRole("button", { name: "One-time", exact: true }).click();
+      // FIX-84 item 10: both funds are restricted; a donor reads their names and never the word (staff screens keep it)
+      const opts = await p.locator("select").first().locator("option").allInnerTexts();
+      ok("§1 (browser) the fund choice reads each fund's name and never \"Restricted\"", opts.includes("Studio Scholarships") && !opts.some(o => /restricted/i.test(o)), opts);
       await p.locator("select").first().selectOption(F.FUND);
       await p.getByPlaceholder(/Custom .*amount/).first().fill("40");
       await p.getByPlaceholder("First name").fill("Nell");

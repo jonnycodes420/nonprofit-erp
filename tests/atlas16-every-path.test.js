@@ -167,7 +167,10 @@ function families(S) {
     { name: "donors", want: S.roles.donors, re: /^([\d,]+) (?:person is|people are) on the Donors tab/, words: ["How many donors do we have?", "How many donors?", "Number of donors"] },
     { name: "recurring plans", want: S.recurring.plans, re: /^([\d,]+) plans? running/, words: ["How many recurring gifts do we have?", "How many recurring plans are there?", "How much do recurring gifts bring in a month?"] },
     { name: "lapsed is LYBUNT", want: S.lybunt, re: /^Lapsed, the way the Fundraising page and Reports count it, is LYBUNT\. ([\d,]+) (?:person is|people are) LYBUNT/, words: ["How many lapsed donors do we have?", "How many donors have lapsed this year?", "Who stopped giving?"] },
-    { name: "LYBUNT", want: S.lybunt, re: /^([\d,]+) (?:person is|people are) LYBUNT/, words: ["How many LYBUNT donors do we have?", "Who gave last year but not this year?", "How many donors gave last year but haven't given this year?"] },
+    { name: "LYBUNT", want: S.lybunt, re: /^([\d,]+) (?:person is|people are) LYBUNT/, words: ["How many LYBUNT donors do we have?", "Who gave last year but not this year?", "How many donors gave last year but haven't given this year?",
+      // FIX-84 item 3: the wordings that left the list (the other order, "last FY", "from last year", "and how much").
+      "Who hasn't given yet this year but gave last year?", "Who gave last FY but not this FY?", "Donors from last year who haven't given this year",
+      "Which of last year's donors are missing this year?", "Who gave last year but not yet this year, and how much did they give?"] },
   ];
 }
 
@@ -189,7 +192,7 @@ function families(S) {
     const got = nIn(r.lines[0], f.re);
     if (got !== f.want) bad.push(`${f.name} "${w}"${fu ? " (follow-up)" : ""}: said ${got} want ${f.want} — ${r.lines[0]}`);
   }
-  ok(`§1 ${fam.length} families × 3 wordings × fresh and follow-up, AI off: every figure is its screen's`, bad.length === 0, bad.slice(0, 5));
+  ok(`§1 ${fam.length} families × their wordings × fresh and follow-up, AI off: every figure is its screen's`, bad.length === 0, bad.slice(0, 5));
   // The officer's tasks are her own Mine, and the line says so.
   const om = (await api("GET", "/tasks/counts?scope=mine", F.off)).body;
   const ob = [];

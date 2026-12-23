@@ -7,7 +7,7 @@
 import { apiFetch, prefetch, landed } from "../api";
 import { retryImport } from "./lazyRetry";
 import { BOOT_READS, BOOT_BUNDLE, SHELL_READS, RAIL_READS, bootBundles } from "./homeReads";
-import { heroLanded } from "./heroPhotoEarly";
+import { heroLanded, warmRemembered } from "./heroPhotoEarly";
 
 export { BOOT_READS, SHELL_READS };   // PERF-2: the lists live in lib/homeReads.js
 let started = null, at = 0;
@@ -16,6 +16,7 @@ export function startBootReads(home = false) {
   if (started) return;
   at = Date.now();
   started = {};
+  warmRemembered(home);   // PHOTO-1: the photo this browser drew last time starts now, before any data answers
   // PERF-2: the seven ride in one bundle (GET /home/bundle); each apiFetch below
   // is handed its answer from it, or asks on its own when the bundle could not.
   // FIX-78: with Home's photo address (BOOT_BUNDLE); on Home the photo starts downloading the moment it lands.

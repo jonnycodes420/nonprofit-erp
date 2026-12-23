@@ -36,7 +36,7 @@ export default function PhotoStep({ onClose }) {
         {(list || []).map(l => (
           <button key={l.id} type="button" disabled={busy} data-landscape={l.id} onClick={() => choose({ landscape: l.id })} aria-label={l.alt}
             style={{ padding: 0, border: "1px solid " + T.bg3, borderRadius: 8, overflow: "hidden", cursor: "pointer", background: T.white, aspectRatio: "16 / 9" }}>
-            <img src={sizedPhoto(l.url, 480)} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+            <img src={l.tile || sizedPhoto(l.url, 800)} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
           </button>
         ))}
       </div>

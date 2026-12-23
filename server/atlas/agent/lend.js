@@ -19,12 +19,13 @@ function lend(req, { today, prior, onPage }, d) {
       const x = await require("../../donors/peopleByIds").personAbout(d.query, orgId, p.donorId);
       if (!x) return null;
       const CS = await import("../../../shared/clientSafe.js");
-      const words = about || "a short note to check in";
-      const thanks = /\bthank/i.test(words), firstName = String(x.name).split(/\s+/)[0];
+      const said = about || "a short note to check in", firstName = String(x.name).split(/\s+/)[0];
       const G = require("../draftGift"), { amountFromWords } = await import("../../../shared/atlas.js");
-      const gift = await G.giftNamed({ query: d.query, orgId, donorId: x.id, words, amountFromWords });
+      // FIX-84 item 1: a thank-you is about their newest gift still to thank; with none, a plain note.
+      const { gift } = await G.forDraft({ query: d.query, orgId, donorId: x.id, words: said, amountFromWords, name: x.name });
+      const plain = !!(gift && gift.plain), words = plain ? G.PLAIN_WORDS : said, thanks = !plain && /\bthank/i.test(said);
       const [e, signature] = await Promise.all([
-        d.writeDraft(orgId, { fullName: x.name, firstName, opening: "", words, month: "", thanks, meet: false, aboutThem: CS.holdHealth(String(x.about_them || "")).text, ctx: req.atlasCtx, ...(gift ? { gift, facts: [gift.line], fact: gift.fact } : {}) }),
+        d.writeDraft(orgId, { fullName: x.name, firstName, opening: "", words, month: "", thanks, meet: false, aboutThem: CS.holdHealth(String(x.about_them || "")).text, ctx: req.atlasCtx, ...(gift ? { gift, facts: [gift.line].filter(Boolean), fact: gift.fact } : {}) }),
         d.PROP.signatureFor(orgId, req.user.userId).catch(() => "")]);
       return { pid: d.newId("pi"), kind: "draft", donorId: x.id, name: x.name, subject: e.subject, body: d.PROP.withSignature(e.body, signature), thanks, meet: false, month: "",
         remindMe: false, remindDue: require("./words").addDays(today, 7), remindTitle: `Follow up with ${x.name} about the email` };

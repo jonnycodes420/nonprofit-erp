@@ -42,17 +42,21 @@ function view({ id, kind, file, rows, status, done, total, from, startedAt, ende
 }
 
 // Every big import and undo that is running, or ended in the last `hours`. One statement each; both tables are short for an org.
-async function bigJobs(query, orgId, { hours = SHOWN_HOURS } = {}) {
-  const [ins, undos] = await Promise.all([
-    query(`SELECT id, file_name, rows, status, done, total, error, started_at, finished_at, created_by_name, result -> 'body' -> 'headline' ->> 'sentence' AS said,
-                  (updated_at < NOW() - (? * interval '1 millisecond')) AS quiet
-             FROM sheet_import_jobs WHERE org_id = ? AND rows > ? AND (status = 'running' OR finished_at > NOW() - (? * interval '1 hour')) ORDER BY started_at DESC LIMIT 10`, [QUIET_MS, orgId, BIG_ROWS, hours]),
+// `home` (FIX-84 item 6): what Home shows this person. An import that has been undone is the undo's card now, not its own,
+// and a card she closed stays closed wherever she signs in (users.big_jobs_closed). The bell and the email read it all.
+async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) {
+  const [ins, undos, closed] = await Promise.all([
+    query(`SELECT j.id, j.file_name, j.rows, j.status, j.done, j.total, j.error, j.started_at, j.finished_at, j.created_by_name, j.result -> 'body' -> 'headline' ->> 'sentence' AS said,
+                  (j.updated_at < NOW() - (? * interval '1 millisecond')) AS quiet, (i.reversed_at IS NOT NULL OR i.undo_state IS NOT NULL) AS undone
+             FROM sheet_import_jobs j LEFT JOIN imports i ON i.id = j.id AND i.org_id = j.org_id
+            WHERE j.org_id = ? AND j.rows > ? AND (j.status = 'running' OR j.finished_at > NOW() - (? * interval '1 hour')) ORDER BY j.started_at DESC LIMIT 10`, [QUIET_MS, orgId, BIG_ROWS, hours]),
     query(`SELECT i.id, COALESCE(i.source_filename, i.name) AS file_name, i.undo_state, i.reversed_at, i.reversed_by
              FROM imports i
             WHERE i.org_id = ? AND COALESCE((i.undo_state ->> 'size')::int, 0) > ?
               AND (i.reversed_at IS NULL OR i.reversed_at > NOW() - (? * interval '1 hour')) ORDER BY i.committed_at DESC LIMIT 10`, [orgId, BIG_ROWS, hours]),
+    home ? CORE.closedCards(query, orgId, home) : new Set(),
   ]);
-  const out = ins.map(j => view({ id: j.id, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
+  const out = ins.filter(j => !(home && j.undone)).map(j => view({ id: j.id, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
     from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at, result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name }));
   const queue = await CORE.queued(query, undos.map(i => obj(i.undo_state).jobId).filter(Boolean));
   for (const i of undos) {
@@ -63,7 +67,18 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS } = {}) {
     out.push(view({ id: i.id, kind: "undo", file: i.file_name, rows: Number(st.size), status, done: Number(o.done) || 0, total: Number(o.total) || 0, from: o.from || { at, done: 0 }, startedAt: at,
       endedAt: i.reversed_at, result: st.result && st.result.sentence, error: st.error || q.last_error, who: i.reversed_by }));
   }
-  return out.sort((a, b) => (b.status === "running") - (a.status === "running") || new Date(b.startedAt) - new Date(a.startedAt));
+  const shut = closed;
+  // a closed card is kept in the list, marked, so the newest that ended is still the one Home asks about (an older one never shows)
+  return out.map(j => (shut.has(`${j.id}:${j.status}`) && j.status !== "running" ? { ...j, closed: true } : j))
+    .sort((a, b) => (b.status === "running") - (a.status === "running") || new Date(b.startedAt) - new Date(a.startedAt));
+}
+
+// FIX-84 item 6: she closes a finished card; Core keeps it on her own row (server/core/bigJobs.js), and Home never shows it again.
+async function closeCard(query, orgId, userId, key) {
+  const k = String(key || "").slice(0, 120);
+  if (!/^(import|undo):[^:]+:(done|failed)$/.test(k)) return false;
+  await CORE.closeCard(query, orgId, userId, k);
+  return true;
 }
 
 // What the confirm says of the time, from this import's own run: an undo has not taken longer than the import it undoes.
@@ -108,7 +123,11 @@ function undoProgress({ size, gifts, put, people, totals }, from) {
 }
 
 function mount(app, { query, requireAuth, wrap }) {
-  app.get("/import-jobs/big", requireAuth, wrap(async (req, res) => res.json({ jobs: await bigJobs(query, req.user.orgId) })));
+  app.get("/import-jobs/big", requireAuth, wrap(async (req, res) => res.json({ jobs: await bigJobs(query, req.user.orgId, { home: req.user.userId }) })));
+  app.post("/import-jobs/big/close", requireAuth, wrap(async (req, res) => {
+    if (!(await closeCard(query, req.user.orgId, req.user.userId, req.body && req.body.id))) return res.status(400).json({ error: "not_closable", sentence: "Only a finished card can be closed." });
+    res.status(201).json({ closed: true });
+  }));
 }
 
 // FIX-77 item 4: every import that ended, and every undo, in the last `days`, of any size: one notice each for the bell.

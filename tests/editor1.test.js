@@ -187,6 +187,7 @@ async function fixture(org, slug, name, mission) {
 
   // ── §9 · stock photos ────────────────────────────────────────────────────
   try { const r = await S.checkLandscapes(); ok("§9b HUB-1: every landscape has its row, its catalog entry and 3840 px", true, r); } catch (e) { ok("§9b HUB-1: every landscape has its row, its catalog entry and 3840 px", false, e.message); }
+  try { const r = await S.checkHomePhotos(); ok("§9c PHOTO-1: every photo Home can open on is 3840 px or more, its sizes cut ahead of time", true, r); } catch (e) { ok("§9c PHOTO-1: every photo Home can open on is 3840 px or more, its sizes cut ahead of time", false, e.message); }
   try { const r = await S.checkLicenses(); ok("§9 every bundled photo has its LICENSES.md row, and every row its photo", true, r); } catch (e) { ok("§9 every bundled photo has its LICENSES.md row, and every row its photo", false, e.message); }
   try { const r = await S.checkMissionGroups(); ok("§9 mission words pick the photo group", true, r); } catch (e) { ok("§9 mission words pick the photo group", false, e.message); }
   try { const r = await S.checkNewRowsGetStock({ base: BASE, token: TOK, q }); ok("§9 a new giving page and a new event start with a stock photo from the org's group", r.group === "animals", r); }

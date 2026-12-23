@@ -85,7 +85,7 @@ export { GivingSourcesManager } from "./settings/GivingSourcesManager";
 
 const MediaLibrary=lazy(()=>retryImport(()=>import("./MediaLibrary")));   // Brand kit, Photos: the same library Communications opens
 
-export function Settings({auth,logout,initialSection,initialTab,initialFocus,onNavigate,menu}) {
+export function Settings({auth,logout,initialSection,initialTab,initialFocus,onNavigate,menu,useMailSentence}) {
   const { refreshOrg } = useAuth() || {};   // FLOWS-2: a saved org name is read back into the app
   // THE TDZ RULE. Every const the tab filter reads is declared above it: the
   // Audit log tab is admin-only, so the list she has reads `isAdmin`, which
@@ -526,6 +526,9 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
         </div>
       </div>}
 
+      {/* FIX-84 item 5: the time zone sits with the organization's name (it was under Giving pages, where nobody found it). */}
+      {section==="org"&&<div style={{marginTop:20}}><TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={wantFocus==="timezone"} useMailSentence={useMailSentence}/></div>}
+
       {/* FIX-1 D — the organisation's own people: staff and board. */}
       {section==="org"&&<StaffBoardList onNavigate={onNavigate}/>}
       {/* ONBOARD-1 — the same "Set up Steward for me" a new org lands on. */}
@@ -652,7 +655,6 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
 
       {/* ── Giving Pages ──────────────────────────────────────────────────── */}
       {section==="giving"&&<>
-        <TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={wantFocus==="timezone"}/>
         <CoverFeesCard orgId={auth?.org?.id} isAdmin={isAdmin}/>
         <GivingLevelsCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
         <GiftCheckCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>

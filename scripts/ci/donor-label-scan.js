@@ -29,7 +29,7 @@ const PATTERN = /\btypeLabels\s*\(|\btypesOf\s*\(|\bisDonor\b[^\n]*from\s+["'][.
 
 // { file, has, reason }: allowed when the line is in `file` and contains `has`.
 const ALLOW = [
-  { file: "client/src/components/TopBar.jsx", has: "const shownLabels = ",
+  { file: "client/src/components/GlobalSearch.jsx", has: "const shownLabels = ",
     reason: "reads person_types as routes/search.js sent them (typesOnRead); typeLabels only for a row with no roles sent" },
   { file: "client/src/components/DonorDirectory.jsx", has: "Array.isArray(t)&&t.includes(\"donor\")",
     reason: "the /donors list's rows, whose roles server/donors/routes.js sends through typesOnRead" },

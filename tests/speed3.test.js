@@ -282,6 +282,15 @@ async function timed(tok, text, label) {
   const c3 = await counts();
   ok("§7 after a write to the org's rows the next read is fresh, and moved by one", !c3.stored && c3.body.total === c1.body.total + 1, c3);
 
+  // ── §8 FIX-84 ITEM 4: A LONG BRIEFING SHOWS ITS FIRST WORDS WITHIN 4 S ──────
+  // Fleet (21 to 22 Dec): one detailed briefing took about 18 s with nothing on screen. Its nine lines were read one after
+  // another and said only at the end. Planted: read in series again (briefing.run's for-await) and the whole wait is back.
+  console.log("\n§8 a full briefing");
+  const b8 = await timed(tok, "Brief me", "full briefing");
+  ok("§8 the briefing's first words show within 4 s, while the rest is still being read", !!b8.firstWords && b8.firstWords.at < 4000 && b8.firstWords.at < b8.total / 2, b8.firstWords && { at: b8.firstWords.at, total: b8.total });
+  ok("§8 they are its first line, the way the answer says it", !!b8.firstWords && /^(?:Donors|Money this month): /.test(b8.firstWords.words || "") || (b8.total < 4000 && b8.lines.length > 3), b8.firstWords);
+  ok("§8 and the whole briefing is ready in under 10 s", b8.total < 10000 && b8.lines.length > 3, { total: b8.total, lines: b8.lines.length });
+
   // ── §5 NOTHING SENT ───────────────────────────────────────────────────────
   ok("§5 nothing was sent to anyone", MAIL.length === 0, MAIL.length);
 

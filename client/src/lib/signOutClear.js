@@ -11,7 +11,7 @@
 
 const SIGNED_OUT = "steward_signed_out";   // this tab signed out; cleared at the next sign-in
 // What a signed-in person leaves in the browser that names their donors or their questions.
-const LOCAL = ["npe_token", "npe_user", "npe_org", "steward_ask_thread"];
+const LOCAL = ["npe_token", "npe_user", "npe_org", "steward_ask_thread", "steward:hero"];   // PHOTO-1: the address of Home's photo
 const SESSION = ["steward_mic_asks"];
 
 // `keepDrafts`: an idle sign-out keeps what was being typed for the same person (lib/idleDraft.js, SECURE-2 item 7).

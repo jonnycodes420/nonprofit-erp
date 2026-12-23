@@ -513,6 +513,7 @@ function preloaderAllowed() {
   const open = await profileOpen(browser, auth);   // LOAD-1
   // PERF-4: the seven main pages, each ready under 2 s after a fresh sign-in (tests/lib/pageReadyLeg.js).
   await require("./lib/pageReadyLeg").checkSevenPages({ ok, browser, q, api, app: APP, base: BASE });
+  await require("./lib/homePhotoSharpLeg").homePhotoSharp({ ok, browser, api, q, app: APP, base: BASE, auth, orgId: ORG.id });   // PHOTO-1
   await browser.close();
 
   // The list's own request, replayed from here: the server's time alone.

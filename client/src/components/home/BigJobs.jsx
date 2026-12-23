@@ -3,8 +3,10 @@
 // Undoing a large import ran for over an hour and Home said nothing. Each job over 10,000 rows has a card here: its file,
 // how far it is and about how long is left, all worked out on the server (server/imports/bigJobs.js). While one runs the
 // card asks again every few seconds, and nothing else on Home does. When it ends the card says so and every screen hears
-// it (announce). Everything running shows, and of what has ended only the newest, until she dismisses it or a day passes: the
+// it (announce). Everything running shows, and of what has ended only the newest, until she closes it or a day passes: the
 // bell keeps the rest. It stands above This week's five, where Home opens (the slot is in HomeFirstLook.jsx).
+// FIX-84: a card she closes is kept on the server (POST /import-jobs/big/close), so it stays closed in any window, and an
+// import that has been undone has no card of its own: the server leaves it out.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "../../api";
@@ -12,14 +14,13 @@ import { useLiveRead } from "../../lib/liveRead";
 import { announce, kindsOfTold } from "../../lib/changes";
 import { T } from "../shared";
 
-const EVERY_MS = 4000, KEY = "steward:big-jobs-dismissed";
-const gone = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+const EVERY_MS = 4000;
 const LNK = { font: "inherit", fontSize: 13.5, fontWeight: 700, background: "none", border: "none", padding: 0, color: T.greenText, cursor: "pointer" };
 
 export default function BigJobs({ first, onNavigate }) {
   const { data, reload } = useLiveRead("home.big-jobs", ["import"], () => apiFetch("/import-jobs/big"));
   const jobs = (data && data.jobs) || first;
-  const [hidden, setHidden] = useState(gone);
+  const [hidden, setHidden] = useState([]);   // closed on this page, before the server's next answer leaves it out
   const running = jobs.filter(j => j.status === "running").map(j => j.id).join();
   const was = useRef(running);
   useEffect(() => {
@@ -34,9 +35,9 @@ export default function BigJobs({ first, onNavigate }) {
     again();
     return () => { over = true; clearTimeout(t); };
   }, [running, jobs, reload]);
-  const newest = jobs.find(j => j.status !== "running"), shown = jobs.filter(j => j.status === "running" || (j === newest && !running && !hidden.includes(j.id + ":" + j.status)));
+  const newest = jobs.find(j => j.status !== "running"), shown = jobs.filter(j => j.status === "running" || (j === newest && !running && !j.closed && !hidden.includes(j.id + ":" + j.status)));
   if (!shown.length) return null;
-  const dismiss = j => { const next = [...hidden, j.id + ":" + j.status].slice(-50); setHidden(next); try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* this page still hides it */ } };
+  const dismiss = j => { const id = j.id + ":" + j.status; setHidden(h => [...h, id]); apiFetch("/import-jobs/big/close", { method: "POST", body: JSON.stringify({ id }) }).catch(() => { /* this page still hides it */ }); };
   const slot = document.getElementById("home-big-jobs");
   const cards = <div style={{ display: "flex", flexDirection: "column", gap: 12, ...(slot ? { marginBottom: 18 } : {}) }}>{shown.map(j => (
     <section key={j.id} className="home-card" data-testid="home-big-job" data-status={j.status} data-kind={j.kind} aria-live="polite" style={j.status === "failed" ? { borderLeft: "3px solid " + T.gold } : undefined}>

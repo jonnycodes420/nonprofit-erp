@@ -1,0 +1,399 @@
+{
+ "about": "PHOTO-1: every cut of Steward's own photos, made by scripts/ops/photo-cuts.js. Do not edit by hand.",
+ "settings": {
+  "home": {
+   "widths": [
+    800,
+    1600,
+    2400,
+    2880,
+    3840
+   ],
+   "format": "avif",
+   "quality": 60,
+   "effort": 4
+  },
+  "blur": {
+   "width": 32,
+   "format": "webp",
+   "quality": 40
+  },
+  "mail": {
+   "width": 1200,
+   "height": 560,
+   "quality": 72
+  },
+  "page": {
+   "widths": [
+    480,
+    800
+   ],
+   "originalWidths": [
+    1600
+   ],
+   "quality": 72
+  }
+ },
+ "home": {
+  "landscape:mountain-ridges-sunset": {
+   "width": 6016,
+   "height": 4016,
+   "hash": "eca657f45c",
+   "cuts": {
+    "800": "/photos/home/mountain-ridges-sunset.eca657f45c-800.avif",
+    "1600": "/photos/home/mountain-ridges-sunset.eca657f45c-1600.avif",
+    "2400": "/photos/home/mountain-ridges-sunset.eca657f45c-2400.avif",
+    "2880": "/photos/home/mountain-ridges-sunset.eca657f45c-2880.avif",
+    "3840": "/photos/home/mountain-ridges-sunset.eca657f45c-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAABwBQCdASogABUAPuFYpk2opSOiN/qoARAcCUAWHjXwMy2O/KLV251AawcjOYGkysN2dqKAAP2YCBufBnB174US7RGXXB9QY0TnsUwrCcjGImVXTRBd49FvQpv9XQaH5FpuFCoFYeIDqfmEEQ4YVLXPanyx32CStv3Yq0GxRpt25oUEXavNCDJFm0GW0kRlj8tFkNaokOvgsAAA"
+  },
+  "landscape:coastal-dunes-sunset": {
+   "width": 4429,
+   "height": 2953,
+   "hash": "a055653661",
+   "cuts": {
+    "800": "/photos/home/coastal-dunes-sunset.a055653661-800.avif",
+    "1600": "/photos/home/coastal-dunes-sunset.a055653661-1600.avif",
+    "2400": "/photos/home/coastal-dunes-sunset.a055653661-2400.avif",
+    "2880": "/photos/home/coastal-dunes-sunset.a055653661-2880.avif",
+    "3840": "/photos/home/coastal-dunes-sunset.a055653661-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRrwAAABXRUJQVlA4ILAAAABwBQCdASogABUAPuVgpE2pJaMiMAwBIByJagCdMzQ+ACnGlKMvMr6tTr6+cxhgxerFroqAAP6RiJXInbnOzwiG5IACdexws+gt5mL5aY++N3x7DwweqNNueFvwXSuLK/geXLDsp8go9g7BvBurmrYBIv2xtvpZ6oHEX3SGjYdjThOVrQcFNE9EJwYCOst0B3UC4WIMsTQAhLHWxiu2edmvt9ebFBmtgMAr2rOX2UAAAA=="
+  },
+  "landscape:wheat-field-low-sun": {
+   "width": 6000,
+   "height": 4000,
+   "hash": "312edb7fc4",
+   "cuts": {
+    "800": "/photos/home/wheat-field-low-sun.312edb7fc4-800.avif",
+    "1600": "/photos/home/wheat-field-low-sun.312edb7fc4-1600.avif",
+    "2400": "/photos/home/wheat-field-low-sun.312edb7fc4-2400.avif",
+    "2880": "/photos/home/wheat-field-low-sun.312edb7fc4-2880.avif",
+    "3840": "/photos/home/wheat-field-low-sun.312edb7fc4-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRqoAAABXRUJQVlA4IJ4AAABwBACdASogABUAPuVeo02pJSMiMAwBIByJZACnFBnEXQrmCiapxItZI4QqAAD80IqpBfciGMVMfAXtmpUSW7Dq+jLVlBOriHZmsNxpmnnk6TJLceyCfvQML4dnIbjA2oVC5LvRJdqCaRdguEckvYKF8hL+kWJ72LOjvuVvwbt+bVs9XDputzk91wwyd/ogixMo/e6DjfC8W2TIPAAAAA=="
+  },
+  "landscape:autumn-forest-golden-hour": {
+   "width": 5698,
+   "height": 3799,
+   "hash": "e6afab8fdc",
+   "cuts": {
+    "800": "/photos/home/autumn-forest-golden-hour.e6afab8fdc-800.avif",
+    "1600": "/photos/home/autumn-forest-golden-hour.e6afab8fdc-1600.avif",
+    "2400": "/photos/home/autumn-forest-golden-hour.e6afab8fdc-2400.avif",
+    "2880": "/photos/home/autumn-forest-golden-hour.e6afab8fdc-2880.avif",
+    "3840": "/photos/home/autumn-forest-golden-hour.e6afab8fdc-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRoIAAABXRUJQVlA4IHYAAAAwBQCdASogABUAPuVgok2pJaMiMAwBIByJZQC7M0xDTdBPvbqkB1TsDurRomfmBWeZAAD+8cr6zw0XPp/iTm0wNJWE+iRWhoiw02Oy4laDpscpjgpkZzmrSSjC1paOWrjjxpVYd0xdGgnQkNkyu9o6H9ePAAAA"
+  },
+  "landscape:mountain-lake-sunrise": {
+   "width": 5568,
+   "height": 3712,
+   "hash": "9edca38d98",
+   "cuts": {
+    "800": "/photos/home/mountain-lake-sunrise.9edca38d98-800.avif",
+    "1600": "/photos/home/mountain-lake-sunrise.9edca38d98-1600.avif",
+    "2400": "/photos/home/mountain-lake-sunrise.9edca38d98-2400.avif",
+    "2880": "/photos/home/mountain-lake-sunrise.9edca38d98-2880.avif",
+    "3840": "/photos/home/mountain-lake-sunrise.9edca38d98-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRuQAAABXRUJQVlA4INgAAACwBQCdASogABUAPu1ur1IppiQiqAgBMB2JYgCxHxsul0lodBv9yrkYWKwcfxRuVlsW17NGEhwA/vAXVrQUfjnHGvvMtZx2sYgnhTwyoo6W1IaLMEn7Qzd2QY5uiYwlpA/O/7ZGpFEktq/NdvDq1crEfIeODb8h4X1dV1H5wrWbjXPLaYwOL3m6KOygjQNbLAAkETLcgsf6O3jxPL/dPOwdfmL0KCa73Y4g5bsvotUktHuhbDe2KOrKEHzUrhspaolH8sCDStqmZ1Nw7DIAf+NTXAIcznIAAAA="
+  },
+  "landscape:golden-rolling-hills": {
+   "width": 6000,
+   "height": 4000,
+   "hash": "ec7c41c583",
+   "cuts": {
+    "800": "/photos/home/golden-rolling-hills.ec7c41c583-800.avif",
+    "1600": "/photos/home/golden-rolling-hills.ec7c41c583-1600.avif",
+    "2400": "/photos/home/golden-rolling-hills.ec7c41c583-2400.avif",
+    "2880": "/photos/home/golden-rolling-hills.ec7c41c583-2880.avif",
+    "3840": "/photos/home/golden-rolling-hills.ec7c41c583-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRpIAAABXRUJQVlA4IIYAAADwBACdASogABUAPtFYok2oJaMiN+gBABoJZACdL8CBmTQ3W/YSoYlN+ssLGmmDfKAA59b3AENy7pq7hnCyIVHIjgtaYOj2xfFoau5Eay3vxugT4xIKlPdWAu8Gj+ygyPN/vPGMQKjZKM8peibXsMljkVJ7Ab1BsbzKjAourccBwWcV0AAAAA=="
+  },
+  "stock:animals-three-horses-field": {
+   "width": 3840,
+   "height": 2563,
+   "hash": "a10245fb05",
+   "cuts": {
+    "800": "/photos/home/animals-three-horses-field.a10245fb05-800.avif",
+    "1600": "/photos/home/animals-three-horses-field.a10245fb05-1600.avif",
+    "2400": "/photos/home/animals-three-horses-field.a10245fb05-2400.avif",
+    "2880": "/photos/home/animals-three-horses-field.a10245fb05-2880.avif",
+    "3840": "/photos/home/animals-three-horses-field.a10245fb05-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAABQBACdASogABUAPu1oq08ppiOiMBgIATAdiUAW2QId/DWCvZ6TpmPmV9poAP6Kp7ywmSLszFOWKnVkSBHCQ0d8pOKKkYCi0RdVEJagq0oUsS3gl553RvX8gDWOMczfPtWO9YRC6Sfefu8W/AE1Tq9/32Z9VeaNymY/+/fW4e6+G9aAz20fwAAA"
+  },
+  "stock:food-tomatoes-shared": {
+   "width": 3840,
+   "height": 2560,
+   "hash": "eefc19d48e",
+   "cuts": {
+    "800": "/photos/home/food-tomatoes-shared.eefc19d48e-800.avif",
+    "1600": "/photos/home/food-tomatoes-shared.eefc19d48e-1600.avif",
+    "2400": "/photos/home/food-tomatoes-shared.eefc19d48e-2400.avif",
+    "2880": "/photos/home/food-tomatoes-shared.eefc19d48e-2880.avif",
+    "3840": "/photos/home/food-tomatoes-shared.eefc19d48e-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRggBAABXRUJQVlA4IPwAAAAwBQCdASogABUAPu1iqE2ppaOiMAgBMB2JbAC7AYyol8m8rRHRfw/v+RYt2Tnd5moYiAD9lrQITGsS50rdiXxzm7dFehwxNBEc9SNIohyRQ2AsgSKPzjkOVLe8pvvSvhBmcD/rx2faGi+10vHSiNCHgIXE4JmIIKLy6Mm6lSfYnujeAGB34sRmAle12LB21ANDP4qaDKbMm2IgDv+2H1HQPe766I2ZCi7t3DoJGekNL+zipFPTi4b8SshO76V75iKaPnPp+y8X9XjwwUCLCSALH5zk5HLSv9aGNCCx/oMntlRlfTTDpe8bvBjJlczJA518P98pXkbSahaAAAA="
+  },
+  "stock:faith-sunday-service": {
+   "width": 3840,
+   "height": 2563,
+   "hash": "9ea0f6b994",
+   "cuts": {
+    "800": "/photos/home/faith-sunday-service.9ea0f6b994-800.avif",
+    "1600": "/photos/home/faith-sunday-service.9ea0f6b994-1600.avif",
+    "2400": "/photos/home/faith-sunday-service.9ea0f6b994-2400.avif",
+    "2880": "/photos/home/faith-sunday-service.9ea0f6b994-2880.avif",
+    "3840": "/photos/home/faith-sunday-service.9ea0f6b994-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRtgAAABXRUJQVlA4IMwAAABwBQCdASogABUAPu1iqU2ppaOiMAgBMB2JYwAOcC0fGS9lJa5nx9KxDkIkxwlLolNDWkOgAP7mmFhzUtxGDf/sP8N+a1QwPDRBvBMyfVHS77rUPGBvYJvFy9bzsPYxH2A2wAiHlRPT2YTcC4DTyVC5liWGKhTQnicoARgdEXYU64xHjRizS6VP539JbXLFulPBGziQa6DxxSXgUfhFbnOB+r6TaOu/LzUTWZB2bv4b8tTZE4EK2ptF5IvEYJo0osG1hGl8RR+7DOhbQAA="
+  },
+  "stock:health-nurse-on-the-ward": {
+   "width": 3840,
+   "height": 2847,
+   "hash": "6882467756",
+   "cuts": {
+    "800": "/photos/home/health-nurse-on-the-ward.6882467756-800.avif",
+    "1600": "/photos/home/health-nurse-on-the-ward.6882467756-1600.avif",
+    "2400": "/photos/home/health-nurse-on-the-ward.6882467756-2400.avif",
+    "2880": "/photos/home/health-nurse-on-the-ward.6882467756-2880.avif",
+    "3840": "/photos/home/health-nurse-on-the-ward.6882467756-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRuQAAABXRUJQVlA4INgAAADwBQCdASogABgAPu1qrlCppaQiqAqpMB2JQBXHrlQZpIXSP2fOhcLpsqZtS+Ghqo7HglGkUthgAAD+r5sob4ZOfZB3yJbgPGNn15Zn19PkNZ428OHw6dSqjc7K9YY1SZMsz/jPIKrNLW7epSroEIzcKkG1FbG2YuC4vqGrIJ3LPpkGopFjcS6OEYAkakO4EAKLsDnZgK+nqq6QPVQ7D6fzI7g4Rt7yR9tYXHT71cDYSPOkMVw+18jzhCt6AfTvnSKEOuhEhKyd8WS/nZleWgYvYjfqViXDYAA="
+  },
+  "stock:arts-first-painting": {
+   "width": 3840,
+   "height": 2555,
+   "hash": "d84074adb8",
+   "cuts": {
+    "800": "/photos/home/arts-first-painting.d84074adb8-800.avif",
+    "1600": "/photos/home/arts-first-painting.d84074adb8-1600.avif",
+    "2400": "/photos/home/arts-first-painting.d84074adb8-2400.avif",
+    "2880": "/photos/home/arts-first-painting.d84074adb8-2880.avif",
+    "3840": "/photos/home/arts-first-painting.d84074adb8-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRgQBAABXRUJQVlA4IPgAAABQBgCdASogABUAPu1oqVAppiOiqA1RMB2JbACdOUFUXgeHje09YAA7QnSZQjT/GuLbw0bSoOo74iyD0AD+w/bwzrKcakLUWlk4wsKoXPYrBo/ENsk0CNsHUsu7AEApQh657wO7ZDuId1nN7JoS4eBQTYv9fRiRoFsSGZl7bo5a2SkcRMyaYUrg6DGPPbeqJi08l2k/WKZ4NNw4k4sH3iZSxmOvSfnbtwQZ9QLo0TBlVnCJIix4jac7qYPLi+9QN/AkOVkzIUoYOjUWHzeU60eEpyrUDes+Mp4ut2O//maiLmvnRIxO3taAEy9Lzei32W3NS9/yegAAAA=="
+  },
+  "stock:kids-running-in-spring": {
+   "width": 3840,
+   "height": 2556,
+   "hash": "79c871fb6c",
+   "cuts": {
+    "800": "/photos/home/kids-running-in-spring.79c871fb6c-800.avif",
+    "1600": "/photos/home/kids-running-in-spring.79c871fb6c-1600.avif",
+    "2400": "/photos/home/kids-running-in-spring.79c871fb6c-2400.avif",
+    "2880": "/photos/home/kids-running-in-spring.79c871fb6c-2880.avif",
+    "3840": "/photos/home/kids-running-in-spring.79c871fb6c-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRsQAAABXRUJQVlA4ILgAAADwBACdASogABUAPu1sq1EppiOiqAqpMB2JQBmaDSvsFPOkGGtYlKp9HidtNf0qwcAA/vsr2xtc8kJLqGrWITrr+6iQNU0KGelw0fvV63LSH06uztH8/CazDVc/TpAxsfFRffb1uJF+XCI+OAWdPLp61qtrbTgxJBcJW1dZGLBOu3jDE2mpZ8IGzu8u+/0LOuMxO+DogfyLRex4C7nFMdaFsxEFHLHABohma1XZkeE/AM6lbwNSEwAA"
+  },
+  "stock:outdoors-misty-forest-light": {
+   "width": 3840,
+   "height": 2880,
+   "hash": "657c61951d",
+   "cuts": {
+    "800": "/photos/home/outdoors-misty-forest-light.657c61951d-800.avif",
+    "1600": "/photos/home/outdoors-misty-forest-light.657c61951d-1600.avif",
+    "2400": "/photos/home/outdoors-misty-forest-light.657c61951d-2400.avif",
+    "2880": "/photos/home/outdoors-misty-forest-light.657c61951d-2880.avif",
+    "3840": "/photos/home/outdoors-misty-forest-light.657c61951d-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRv4AAABXRUJQVlA4IPIAAADQBQCdASogABgAPu1oq08ppiOiMBgIATAdiWMAwOAIAGdLEjgdwK4UOWpyKGckBQ+HS8z8p9hAAP7p9apt1wPISm1SLv+bh2ZInyqGfrDdLUgq8DKaeASE5A55CATVyWYSgB+A8jCUIyEOOFPZOWA4GytKa8CNfHPkmVS3xZ3iuzz8DBVPPQoA/1KuPyu/iUyfO1chcKEmukDG3he7a3JutwxHLutUWITbsFwridktdO1E0w/G8VvXtYpOuNHavz57KKPhOmT3Drmnzfm31Oql1fU1zxeCVhFQdwmz3cHPlVqWyWmaOaWbT4EbrhGqFYAAAA=="
+  },
+  "stock:community-painting-together": {
+   "width": 3840,
+   "height": 2560,
+   "hash": "1b9d22b9d5",
+   "cuts": {
+    "800": "/photos/home/community-painting-together.1b9d22b9d5-800.avif",
+    "1600": "/photos/home/community-painting-together.1b9d22b9d5-1600.avif",
+    "2400": "/photos/home/community-painting-together.1b9d22b9d5-2400.avif",
+    "2880": "/photos/home/community-painting-together.1b9d22b9d5-2880.avif",
+    "3840": "/photos/home/community-painting-together.1b9d22b9d5-3840.avif"
+   },
+   "blur": "data:image/webp;base64,UklGRsIAAABXRUJQVlA4ILYAAACQBACdASogABUAPu1or1CppaQiqAqpMB2JZACsIVyA+NSeD8pP/anQO/iLsgAA/sTk81IUY6mTZoXVnWBC/OHJ5Yzf0shF6/OhDBykBXdYitrzQ5N85AgZfwG8jKF1V1/iUA3V4Di7AO7PU0AKH6GKmjpoxeFROoSHnlBoGt+6eg2P6PKIQ47af7AxA0FP+dfpaOU6ORhKnnj4vIPODqBG9cQHhyAcuKJJNFMu9CymCgBLbBWAAA=="
+  }
+ },
+ "mail": {
+  "mountain-ridges-sunset": "assets/landscapes/mail/mountain-ridges-sunset.007cc05d04.jpg",
+  "coastal-dunes-sunset": "assets/landscapes/mail/coastal-dunes-sunset.d806396319.jpg",
+  "wheat-field-low-sun": "assets/landscapes/mail/wheat-field-low-sun.41239ddbdc.jpg",
+  "autumn-forest-golden-hour": "assets/landscapes/mail/autumn-forest-golden-hour.564092e9a9.jpg",
+  "mountain-lake-sunrise": "assets/landscapes/mail/mountain-lake-sunrise.33c3378607.jpg",
+  "golden-rolling-hills": "assets/landscapes/mail/golden-rolling-hills.e47c698e92.jpg"
+ },
+ "page": {
+  "animals-horses-meadow-mountains": {
+   "480": "assets/stock/cuts/animals/horses-meadow-mountains.7403e2bd74-480.jpg",
+   "800": "assets/stock/cuts/animals/horses-meadow-mountains.7403e2bd74-800.jpg"
+  },
+  "animals-three-horses-field": {
+   "480": "assets/stock/cuts/animals/three-horses-field.e3ec483548-480.jpg",
+   "800": "assets/stock/cuts/animals/three-horses-field.e3ec483548-800.jpg",
+   "1600": "assets/stock/cuts/animals/three-horses-field.e3ec483548-1600.jpg"
+  },
+  "animals-white-horse-running": {
+   "480": "assets/stock/cuts/animals/white-horse-running.b017c5b8b6-480.jpg",
+   "800": "assets/stock/cuts/animals/white-horse-running.b017c5b8b6-800.jpg"
+  },
+  "animals-dog-on-grass": {
+   "480": "assets/stock/cuts/animals/dog-on-grass.90ddb50698-480.jpg",
+   "800": "assets/stock/cuts/animals/dog-on-grass.90ddb50698-800.jpg"
+  },
+  "animals-horses-at-dawn": {
+   "480": "assets/stock/cuts/animals/horses-at-dawn.484e38d475-480.jpg",
+   "800": "assets/stock/cuts/animals/horses-at-dawn.484e38d475-800.jpg"
+  },
+  "kids-balloon-in-the-park": {
+   "480": "assets/stock/cuts/kids/balloon-in-the-park.5d69e68cc8-480.jpg",
+   "800": "assets/stock/cuts/kids/balloon-in-the-park.5d69e68cc8-800.jpg"
+  },
+  "kids-rope-swing": {
+   "480": "assets/stock/cuts/kids/rope-swing.06a5a72711-480.jpg",
+   "800": "assets/stock/cuts/kids/rope-swing.06a5a72711-800.jpg"
+  },
+  "kids-running-in-spring": {
+   "480": "assets/stock/cuts/kids/running-in-spring.eb642003a7-480.jpg",
+   "800": "assets/stock/cuts/kids/running-in-spring.eb642003a7-800.jpg",
+   "1600": "assets/stock/cuts/kids/running-in-spring.eb642003a7-1600.jpg"
+  },
+  "kids-hammock-in-the-woods": {
+   "480": "assets/stock/cuts/kids/hammock-in-the-woods.cb9c755d8a-480.jpg",
+   "800": "assets/stock/cuts/kids/hammock-in-the-woods.cb9c755d8a-800.jpg"
+  },
+  "kids-friends-in-tall-grass": {
+   "480": "assets/stock/cuts/kids/friends-in-tall-grass.1b22d880ab-480.jpg",
+   "800": "assets/stock/cuts/kids/friends-in-tall-grass.1b22d880ab-800.jpg"
+  },
+  "food-tomatoes-shared": {
+   "480": "assets/stock/cuts/food/tomatoes-shared.c5462ed5b5-480.jpg",
+   "800": "assets/stock/cuts/food/tomatoes-shared.c5462ed5b5-800.jpg",
+   "1600": "assets/stock/cuts/food/tomatoes-shared.c5462ed5b5-1600.jpg"
+  },
+  "food-fresh-vegetables": {
+   "480": "assets/stock/cuts/food/fresh-vegetables.9eab3360dc-480.jpg",
+   "800": "assets/stock/cuts/food/fresh-vegetables.9eab3360dc-800.jpg"
+  },
+  "food-sorting-donations": {
+   "480": "assets/stock/cuts/food/sorting-donations.17e2d7f839-480.jpg",
+   "800": "assets/stock/cuts/food/sorting-donations.17e2d7f839-800.jpg"
+  },
+  "food-packing-grocery-bags": {
+   "480": "assets/stock/cuts/food/packing-grocery-bags.0ec2fc7713-480.jpg",
+   "800": "assets/stock/cuts/food/packing-grocery-bags.0ec2fc7713-800.jpg"
+  },
+  "food-bags-ready": {
+   "480": "assets/stock/cuts/food/bags-ready.b377961593-480.jpg",
+   "800": "assets/stock/cuts/food/bags-ready.b377961593-800.jpg"
+  },
+  "faith-sunday-service": {
+   "480": "assets/stock/cuts/faith/sunday-service.23b623bf54-480.jpg",
+   "800": "assets/stock/cuts/faith/sunday-service.23b623bf54-800.jpg",
+   "1600": "assets/stock/cuts/faith/sunday-service.23b623bf54-1600.jpg"
+  },
+  "faith-white-nave": {
+   "480": "assets/stock/cuts/faith/white-nave.f114352456-480.jpg",
+   "800": "assets/stock/cuts/faith/white-nave.f114352456-800.jpg"
+  },
+  "faith-stained-glass-light": {
+   "480": "assets/stock/cuts/faith/stained-glass-light.626531e93c-480.jpg",
+   "800": "assets/stock/cuts/faith/stained-glass-light.626531e93c-800.jpg"
+  },
+  "faith-wooden-chapel": {
+   "480": "assets/stock/cuts/faith/wooden-chapel.f003ef4ded-480.jpg",
+   "800": "assets/stock/cuts/faith/wooden-chapel.f003ef4ded-800.jpg"
+  },
+  "faith-quiet-pews": {
+   "480": "assets/stock/cuts/faith/quiet-pews.00086d7128-480.jpg",
+   "800": "assets/stock/cuts/faith/quiet-pews.00086d7128-800.jpg"
+  },
+  "arts-first-painting": {
+   "480": "assets/stock/cuts/arts/first-painting.79a174d39c-480.jpg",
+   "800": "assets/stock/cuts/arts/first-painting.79a174d39c-800.jpg",
+   "1600": "assets/stock/cuts/arts/first-painting.79a174d39c-1600.jpg"
+  },
+  "arts-brushes-and-color": {
+   "480": "assets/stock/cuts/arts/brushes-and-color.08bdff247c-480.jpg",
+   "800": "assets/stock/cuts/arts/brushes-and-color.08bdff247c-800.jpg"
+  },
+  "arts-painting-outdoors": {
+   "480": "assets/stock/cuts/arts/painting-outdoors.8bc2c728d0-480.jpg",
+   "800": "assets/stock/cuts/arts/painting-outdoors.8bc2c728d0-800.jpg"
+  },
+  "arts-palette": {
+   "480": "assets/stock/cuts/arts/palette.c86535b6bc-480.jpg",
+   "800": "assets/stock/cuts/arts/palette.c86535b6bc-800.jpg"
+  },
+  "arts-art-table": {
+   "480": "assets/stock/cuts/arts/art-table.8264063ab7-480.jpg",
+   "800": "assets/stock/cuts/arts/art-table.8264063ab7-800.jpg"
+  },
+  "health-nurse-on-the-ward": {
+   "480": "assets/stock/cuts/health/nurse-on-the-ward.177fcfaa25-480.jpg",
+   "800": "assets/stock/cuts/health/nurse-on-the-ward.177fcfaa25-800.jpg",
+   "1600": "assets/stock/cuts/health/nurse-on-the-ward.177fcfaa25-1600.jpg"
+  },
+  "health-heart-stethoscope": {
+   "480": "assets/stock/cuts/health/heart-stethoscope.2120015d3a-480.jpg",
+   "800": "assets/stock/cuts/health/heart-stethoscope.2120015d3a-800.jpg"
+  },
+  "health-checkup": {
+   "480": "assets/stock/cuts/health/checkup.fb22423e0f-480.jpg",
+   "800": "assets/stock/cuts/health/checkup.fb22423e0f-800.jpg"
+  },
+  "health-care-team": {
+   "480": "assets/stock/cuts/health/care-team.b835909297-480.jpg",
+   "800": "assets/stock/cuts/health/care-team.b835909297-800.jpg"
+  },
+  "health-scrubs-and-stethoscope": {
+   "480": "assets/stock/cuts/health/scrubs-and-stethoscope.9d9b38c05d-480.jpg",
+   "800": "assets/stock/cuts/health/scrubs-and-stethoscope.9d9b38c05d-800.jpg"
+  },
+  "community-painting-together": {
+   "480": "assets/stock/cuts/community/painting-together.507892b95b-480.jpg",
+   "800": "assets/stock/cuts/community/painting-together.507892b95b-800.jpg",
+   "1600": "assets/stock/cuts/community/painting-together.507892b95b-1600.jpg"
+  },
+  "community-volunteer-sign-in": {
+   "480": "assets/stock/cuts/community/volunteer-sign-in.291d51b788-480.jpg",
+   "800": "assets/stock/cuts/community/volunteer-sign-in.291d51b788-800.jpg"
+  },
+  "community-forest-cleanup": {
+   "480": "assets/stock/cuts/community/forest-cleanup.c578d0b52f-480.jpg",
+   "800": "assets/stock/cuts/community/forest-cleanup.c578d0b52f-800.jpg"
+  },
+  "community-park-cleanup": {
+   "480": "assets/stock/cuts/community/park-cleanup.0caafced50-480.jpg",
+   "800": "assets/stock/cuts/community/park-cleanup.0caafced50-800.jpg"
+  },
+  "community-volunteer-tent": {
+   "480": "assets/stock/cuts/community/volunteer-tent.3251787072-480.jpg",
+   "800": "assets/stock/cuts/community/volunteer-tent.3251787072-800.jpg"
+  },
+  "outdoors-misty-forest-light": {
+   "480": "assets/stock/cuts/outdoors/misty-forest-light.64c9c86b35-480.jpg",
+   "800": "assets/stock/cuts/outdoors/misty-forest-light.64c9c86b35-800.jpg",
+   "1600": "assets/stock/cuts/outdoors/misty-forest-light.64c9c86b35-1600.jpg"
+  },
+  "outdoors-pine-trail": {
+   "480": "assets/stock/cuts/outdoors/pine-trail.e81c547354-480.jpg",
+   "800": "assets/stock/cuts/outdoors/pine-trail.e81c547354-800.jpg"
+  },
+  "outdoors-green-woods": {
+   "480": "assets/stock/cuts/outdoors/green-woods.00429a5987-480.jpg",
+   "800": "assets/stock/cuts/outdoors/green-woods.00429a5987-800.jpg"
+  },
+  "outdoors-shaded-path": {
+   "480": "assets/stock/cuts/outdoors/shaded-path.858e988ae7-480.jpg",
+   "800": "assets/stock/cuts/outdoors/shaded-path.858e988ae7-800.jpg"
+  },
+  "outdoors-red-earth-trail": {
+   "480": "assets/stock/cuts/outdoors/red-earth-trail.6031fa50b4-480.jpg",
+   "800": "assets/stock/cuts/outdoors/red-earth-trail.6031fa50b4-800.jpg"
+  }
+ }
+}

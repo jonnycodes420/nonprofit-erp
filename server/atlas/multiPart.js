@@ -14,6 +14,7 @@
 "use strict";
 const SPLIT = /\?\s*|[,;]?\s+(?:and|also|plus|but)\s+(?=(?:what|who|when|which|how|is|are|does|did|list|show|tell me|give me)\b)|,\s*(?=(?:what|who|which|how)\b)/i;
 const Q = /^(?:what|who|when|which|how|is|are|does|did|list|show|tell me|give me|name|rank)\b/i;
+const THEIRS = /^(?:how much|what)\b(?:(?!\bwe\b|\bus\b|\bour\b).)*\b(?:they|them|those|these|their|that list|that group)\b(?:(?!\bwe\b|\bus\b|\bour\b).)*\b(?:give|gave|given|donate|donated|total|worth)\b|^how much (?:in total|altogether|total)\b/i;
 const LEAD = /^(?:and|also|plus|but|then)[,\s]+/i;
 const MON = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
 const PERIOD = new RegExp(`\\b(?:(?:in|during|for|over) ${MON}(?: \\d{4})?|(?:in |for |during )?(?:this|last|past) (?:week|month|quarter|year|fiscal year|calendar year)|(?:in|during|for) (?:19|20)\\d{2}|since ${MON} \\d{1,2}(?:,? \\d{4})?|today|yesterday|so far this (?:week|month|year))\\b`, "i");
@@ -45,6 +46,10 @@ function read(text, readOne) {
   const steps = [];
   let inCode = 0;
   for (const p of ps) {
+    // FIX-84 item 3: "who gave last year but not this year, and how much did they give?" is one list. Its answer says what
+    // they gave ("Together they gave $X last year"); read alone, the second part was everyone's giving last year.
+    const prev = steps[steps.length - 1];
+    if (prev && prev.kind === "population" && THEIRS.test(p)) continue;
     const s = readOne(p);
     if (s && s.length) { steps.push(...s); inCode++; }
     else steps.push({ kind: "question", target: p, words: p });
