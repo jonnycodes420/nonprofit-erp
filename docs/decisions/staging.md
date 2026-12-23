@@ -120,6 +120,11 @@ name so `/ops` shows it as Muse's latest staging walk.
 `BASE=<staging API> railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging`
 (`docs/needs-jonathan/STAGE-1.md` step 8).
 
+- **To re-seed only the demo, add `--demo-only`.** The walk org is not touched. A full rebuild tears the walk org down and puts
+  back what the walk needs (`scripts/ops/stagingWalkNeeds.js`): its Stripe test account, a gift dated last month and the page
+  "Winter Drive". `--walk-needs-only` puts those back without rebuilding anything. The rebuild of 23 Dec lost all three, and
+  the walk went red on two good merges.
+
 ## The officer and the messy files (GATE-1)
 
 - **org_stagewalk has two people:** the walker (admin) and the officer (`officer@walk.staging.invalid`,
