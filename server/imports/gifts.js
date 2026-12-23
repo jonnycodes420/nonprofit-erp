@@ -297,6 +297,7 @@ async function depositContext(orgId) {
   };
 }
 
+const EMPTY_DEPOSIT = "Every gift on this slip is already on a deposit, so there is nothing to record.";   // FIX-86 item 5
 async function planDeposit(orgId, body) {
   const dep = await depositMod();
   const parsed = Array.isArray(body.rows) && body.rows.length
@@ -316,7 +317,7 @@ async function planDeposit(orgId, body) {
     slipTotal: body.slipTotal, depositDate: body.depositDate || null,
     resolutions, knownAs: known.knownAs, onFile: known.onFile,
   });
-  return { ...plan, funds: ctx.funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted })) };
+  return { ...plan, emptySentence: plan.empty ? EMPTY_DEPOSIT : null, funds: ctx.funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted })) };
 }
 
 // POST /deposits/plan — read only. Called again after every answer she gives.
@@ -484,6 +485,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       error: "deposit_not_ready",
       message: plan.counts.needsYou > 0
         ? `${plan.counts.needsYou} line${plan.counts.needsYou === 1 ? "" : "s"} still need${plan.counts.needsYou === 1 ? "s" : ""} you.`
+        : plan.empty ? EMPTY_DEPOSIT
         : plan.totals.slipCents == null
           ? "Type the slip total so Steward can check its own arithmetic."
           : `The lines come to ${money.formatCents(plan.totals.accountedCents)} and the slip says ${money.formatCents(plan.totals.slipCents)}.`,
@@ -496,6 +498,15 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
 
   const actorInfo = actor(req);
   const importId2 = newId("imp");
+  // FIX-86 item 5: the gifts on file this slip names go on its deposit, first and all together. One that another deposit
+  // took since she read the slip stops everything here, before a gift is written.
+  const onIds = plan.lines.filter(l => l.state === "on_file" && l.goesOn).map(l => l.onFileGiftId);
+  const MARKS = require("../finance/depositMarks");
+  if (onIds.length) {
+    const put = await require("../../db").withTransaction(client => MARKS.putOn(client, orgId, onIds,
+      { batchId: importId2, importId: importId2, day: depositDate, ref: MARKS.runRef(importId2), who: actorInfo }));
+    if (put.missing) return res.status(409).json({ error: "deposit_not_ready", message: "A gift on this slip went on another deposit since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
+  }
   const created = { gifts: 0, donors: 0, payments: 0, giftCents: 0, installments: 0 };
   const written = [];
 
@@ -587,7 +598,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   const name = uniqueImportName(String(body.name || "").trim() || `Deposit ${depositDate}`, takenNames);
   const summary = {
     depositDate, slipCents: plan.totals.slipCents, giftCents: created.giftCents,
-    notGiftCents: plan.totals.notGiftCents, onFileCents: plan.totals.onFileCents || 0, counts: plan.counts,
+    notGiftCents: plan.totals.notGiftCents, onFileCents: plan.totals.onFileCents || 0, putOnGifts: onIds.length, putOnCents: plan.totals.putOnCents || 0, counts: plan.counts,
     lines: plan.lines.map(l => ({ line: l.line, state: l.state, name: l.donorName || l.name, cents: l.cents,
                                   fund: l.fundName || null, reason: l.reason || null })),
     rowsIn: plan.counts.total, giftsCreated: created.gifts, donorsCreated: created.donors,
@@ -606,6 +617,8 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     await require("../core/importSignals").landed(orgId, importId2, actorInfo); });
   require("../../routes/dataHealth").afterImport(orgId, importId2);   // CLEAN-1
   await require("./importAudit").importCommitted(req, orgId, importId2);   // FIX-77 item 6
+  const depositCents = created.giftCents + (plan.totals.putOnCents || 0), depositGifts = created.gifts + onIds.length;
+  if (onIds.length && req.audit) req.audit.summary(`Recorded a deposit of ${money.formatCents(depositCents)}: ${depositGifts} ${depositGifts === 1 ? "gift" : "gifts"}, ${onIds.length} already on file`, { count: depositGifts });
 
   // THE ARITHMETIC, READ BACK FROM THE DATABASE. The plan is a promise; this is
   // what landed. A disagreement is reported, never repaired.
@@ -622,7 +635,8 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     installmentsApplied: created.installments,
     giftCents: created.giftCents, slipCents: plan.totals.slipCents,
     notGiftCents: plan.totals.notGiftCents,
-    onFile: plan.counts.onFile || 0, onFileCents: plan.totals.onFileCents || 0,   // SAFE-4: on the slip, already in Steward, left out
+    onFile: plan.counts.onFile || 0, onFileCents: plan.totals.onFileCents || 0,   // SAFE-4: on the slip, already in Steward, not written again
+    putOn: onIds.length, depositGifts, depositCents, elsewhereCents: (plan.totals.onFileCents || 0) - (plan.totals.putOnCents || 0),   // FIX-86: what the deposit holds
     written, footed,
     // BUILD-95 — never swallowed. A cheque whose photo would not store is a
     // committed gift with no evidence, and she has the cheque in her hand

@@ -37,7 +37,10 @@ const DEPOSIT_NAME = (g = "g") => `COALESCE(NULLIF(${g}.deposit_ref, ''),
 // SQL: the words a person reads in a Deposit column: the payout or sheet, or
 // the deposit run's own name; '' when the only fact is the day it reached the
 // bank (that day is its own column, so it is not repeated as a name).
-const DEPOSIT_LABEL = (g = "g") => `COALESCE(NULLIF(${g}.deposit_ref, ''),
+// FIX-86: a gift on file that a slip put on its deposit carries the run's own name (server/finance/depositMarks.js runRef),
+// so it reads as the run's name here too, never its id.
+const DEPOSIT_LABEL = (g = "g") => `COALESCE((SELECT 'Deposit run: ' || im.name FROM imports im WHERE ${g}.deposit_ref LIKE 'deposit run %' AND im.id = substr(${g}.deposit_ref, 13) AND im.org_id = ${g}.org_id),
+    NULLIF(${g}.deposit_ref, ''),
     (SELECT 'Deposit run: ' || im.name FROM imports im WHERE im.id = ${g}.import_id AND im.org_id = ${g}.org_id
         AND im.shape = 'deposit' AND im.reversed_at IS NULL), '')`;
 

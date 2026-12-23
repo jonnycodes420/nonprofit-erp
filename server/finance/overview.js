@@ -372,7 +372,7 @@ async function importedUndeposited(orgId, importId = null) {
 // day they were given. `deposit_ref` is left empty on purpose: QuickBooks'
 // deposit mode groups gifts by it (qboSync.js), and a shared marker there
 // would post one made-up deposit holding all of them.
-require("./recordDeposit").mount({ app, wrap, requireAuth, checkWriteAccess, actor, orgToday, orgTz });   // ATLAS-14: one deposit, its gifts marked
+require("./recordDeposit").mount({ app, wrap, requireAuth, checkWriteAccess, actor, orgToday, orgTz, query });   // ATLAS-14: one deposit, its gifts marked
 app.post("/finance/imported-deposited", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, who = actor(req);
   const importId = req.body && req.body.importId ? String(req.body.importId) : null;
@@ -396,14 +396,9 @@ app.post("/finance/imported-deposited", requireAuth, checkWriteAccess, wrap(asyn
 }));
 app.post("/finance/imported-deposited/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String((req.body && req.body.batchId) || "");
-  const n = await require("../../db").withTransaction(async (client) => {
-    const marks = await client.query(`SELECT * FROM deposit_marks WHERE org_id=$1 AND batch_id=$2 AND undone_at IS NULL FOR UPDATE`, [orgId, batchId]);
-    for (const m of marks.rows) {
-      await client.query(`UPDATE gifts SET deposited_on=$1, deposit_ref=$2 WHERE id=$3 AND org_id=$4`, [m.before_deposited_on, m.before_deposit_ref, m.gift_id, orgId]);
-      await client.query(`UPDATE deposit_marks SET undone_at=NOW() WHERE id=$1 AND org_id=$2`, [m.id, orgId]);
-    }
-    return marks.rows.length;
-  });
+  // FIX-86: a slip's gifts come off with the slip (POST /imports/:id/reverse), never here, or its deposit would stand half empty
+  const [slip] = await query("SELECT 1 AS y FROM imports WHERE id = ? AND org_id = ? AND reversed_at IS NULL", [batchId, orgId]);
+  const n = slip ? 0 : await require("../../db").withTransaction(client => require("./depositMarks").takeOff(client, orgId, batchId));
   if (!n) return res.status(404).json({ error: "nothing_to_undo", message: "Nothing to undo." });
   res.json({ undone: n, sentence: `Undone. ${n} ${n === 1 ? "gift is" : "gifts are"} back under Not yet on a deposit.` });
 }));

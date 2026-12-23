@@ -253,6 +253,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await keep();
   }
   await step("removing the rest of the file");
+  // FIX-86 item 5: the gifts on file a slip put on its deposit stay; each goes back to what it said before
+  if (imp.shape === "deposit") removed.offDeposit = (Number(removed.offDeposit) || 0) + await require("../../db").withTransaction(client => require("../finance/depositMarks").takeOff(client, orgId, id));
   await require("../core/signals").dropImport(orgId, id);   // SIGNALS-1: what it told goes with what it wrote
   await require("../connections/sameGiftFile").undoQuestions(query, orgId, id);   // CONNECT-5: what it asked and nobody answered
   // The not-a-gift payments the deposit recorded, and the people it created —
@@ -465,6 +467,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const backSaid = removed.backToTrash ? `${n(removed.backToTrash, "person", "people")} it brought back from the trash ${removed.backToTrash === 1 ? "is" : "are"} back in the trash` : "";
   const what = (money ? ` ${money} removed${ppl ? `; ${ppl}${pplTo}` : ""}` : ppl ? ` ${ppl}${pplTo}` : backSaid ? "" : " Nothing it wrote was left to remove")
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
+  const offSaid = removed.offDeposit ? `${n(removed.offDeposit, "gift", "gifts")} already on file ${removed.offDeposit === 1 ? "is" : "are"} back under Not yet on a deposit` : "";   // FIX-86
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")
   // FIX-71: more than the lead has named are counted here, not listed again (the card and the bell read this sentence)
@@ -473,8 +476,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: removed.journeys,
     pledgesRemoved: removed.pledges, alreadyDeleted: removed.alreadyDeleted, backToTrash: removed.backToTrash, movedToo: removed.movedToo,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
+    offDeposit: removed.offDeposit || 0,
     sentence: lead
-      + what
+      + (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
       + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + "."
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))

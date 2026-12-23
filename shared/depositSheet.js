@@ -274,6 +274,7 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
       const g = twins.shift();
       lines.push({ ...base, state: "on_file", reason: "already_on_file", donorId: donor.donorId, donorName: donor.donorName,
                    donorVia: donor.via || null, onFileGiftId: g.giftId, onFileDate: g.date,
+                   goesOn: g.open !== false, onFileWhere: g.where || null,   // FIX-86: put on this deposit, or already on another
                    needs: onFileWords(cents, donor.donorName, g.date) });
       continue;
     }
@@ -332,6 +333,10 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
   const giftCents = sum(l => l.state === "placed" || l.state === "placed_new_donor");
   const notGiftCents = sum(l => l.state === "not_a_gift");
   const onFileCents = sum(l => l.state === "on_file");   // SAFE-4: on the slip, already in Steward, not written again
+  const goingOn = lines.filter(l => l.state === "on_file" && l.goesOn);
+  const putOnCents = sum(l => l.state === "on_file" && l.goesOn);   // FIX-86 item 5: the gifts on file this deposit takes
+  const depositCents = giftCents + putOnCents, depositGifts = lines.filter(l => l.state === "placed" || l.state === "placed_new_donor").length + goingOn.length;
+  const holds = depositCents + notGiftCents;   // what this slip puts in the bank that no other deposit holds
   const needsCents = sum(l => l.state === "needs_you");
   const slipCents = slipTotal == null || slipTotal === "" ? null : c(slipTotal);
   const accounted = giftCents + notGiftCents + onFileCents;
@@ -348,13 +353,15 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
       onFile: lines.filter(l => l.state === "on_file").length,
       total: lines.length,
     },
-    totals: { giftCents, notGiftCents, onFileCents, needsCents, accountedCents: accounted, slipCents },
+    totals: { giftCents, notGiftCents, onFileCents, putOnCents, depositCents, needsCents, accountedCents: accounted, slipCents },
     // THE GATE. Two conditions, both stated on screen: nothing unexplained,
     // and the cents add up. `balanced` is null when nobody typed a slip total —
     // an unstated total is not a passed check.
     balanced: slipCents == null ? null : accounted + needsCents === slipCents,
-    canCommit: needsYou.length === 0 && slipCents != null && accounted === slipCents && giftCents >= 0,
-    commitLabel: `Record deposit of ${(giftCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })}, ${lines.filter(l => l.state === "placed" || l.state === "placed_new_donor").length} ${plural(giftCents === 0 || lines.filter(l => l.state === "placed" || l.state === "placed_new_donor").length, "gift")}`,
+    canCommit: needsYou.length === 0 && slipCents != null && accounted === slipCents && giftCents >= 0 && holds > 0,
+    // FIX-86 item 5: a $0.00 deposit is never recorded
+    empty: lines.length > 0 && needsYou.length === 0 && holds <= 0,
+    commitLabel: `Record deposit of ${(depositCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })}, ${depositGifts} ${plural(depositGifts, "gift")}`,
   };
 }
 
