@@ -802,7 +802,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
-        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || customIncomplete}
+        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || customIncomplete || orgHasGifts === false /* nothing to hand anyone yet */}
           onCsv={!DIGEST_REPORTS.includes(active) ? downloadCsv : null} csvBusy={downloading || loading || customIncomplete} />}
         {isTab && <Card style={{ padding: "18px 22px" }}>
           {/* Param bar */}

@@ -213,7 +213,7 @@ function mount(ctx) {
         table: { columns: [{ key: "name", label: "Fund", type: "text" }, { key: "giftCount", label: "Gifts", type: "count" },
           { key: "total", label: "Total given", type: "money" }, { key: "uniqueDonors", label: "Donors", type: "count", definition: "The people who gave to that fund, each counted once. A person who gave to two funds is in both." }],
           rows: rows.map(r => ({ name: r.name, giftCount: r.giftCount, total: r.total, uniqueDonors: r.uniqueDonors })),
-          total: { name: "Total", giftCount: rows.reduce((n, r) => n + (Number(r.giftCount) || 0), 0), total: grand.value } },
+          total: { name: "Total", giftCount: giftCountOf(rows), total: grand.value } },
         behind: { sheet: "Every gift", source: grand.source, total: grand.value, totalKey: "amount" },
       };
     },
@@ -300,9 +300,19 @@ function mount(ctx) {
     return { m, d };
   }
 
-  // Any other report: its CSV's columns, typed by what is in them. The CSV's TOTAL row is the total row.
+  // The gifts the funds' rows count, added up (a count, not money).
+  function giftCountOf(rows) {
+    let n = 0;
+    for (const r of rows) n += Number(r.giftCount) || 0;
+    return n;
+  }
+
+  // Any other report: its CSV's own table, typed. A report the CSV writer cannot shape has no file
+  // table (the screen keeps its own), never a 500.
   function plainTable(id, d) {
-    const { headers, rows } = ctx.reportToCsv(id, d, {});
+    let csv;
+    try { csv = ctx.reportToCsv(id, d, {}); } catch (e) { return { table: null, behind: null }; }
+    const { headers, rows } = csv;
     const last = rows[rows.length - 1];
     const hasTotal = last && /^total$/i.test(String(last[0]));
     const body = hasTotal ? rows.slice(0, -1) : rows;
@@ -337,13 +347,14 @@ function mount(ctx) {
     const { m } = out;
     const total = m.table && m.table.total ? m.table.total : null;
     res.json({ id: m.id, title: m.title, periodWords: m.periodWords, answer: m.answer, next: m.next, chart: m.chart, total, inBuilder: m.inBuilder,
-      files: { xlsx: fileName(m.orgName, m.title, m.fileWords, "xlsx"), pdf: fileName(m.orgName, m.title, m.fileWords, "pdf") } });
+      files: m.table ? { xlsx: fileName(m.orgName, m.title, m.fileWords, "xlsx"), pdf: fileName(m.orgName, m.title, m.fileWords, "pdf") } : null });
   }));
 
   app.get("/reports/file.xlsx", requireAuth, wrap(async (req, res) => {
     let out;
     try { out = await modelFor(req); } catch (e) { if (e.status) return refused(res, e); throw e; }
     const { m } = out;
+    if (!m.table) return res.status(409).json({ error: "This report has no table to put in a file. Download the CSV instead." });
     const behind = m.behind ? { ...m.behind, ...(await behindRows(req, m.behind)) } : null;
     if (behind && await require("../auth/exportGuard").largeExportRefused(req, res, behind.count)) return;   // SECURE-2 item 8, as the CSV
     const buf = await writeXlsx(m, behind);
@@ -356,6 +367,7 @@ function mount(ctx) {
     let out;
     try { out = await modelFor(req); } catch (e) { if (e.status) return refused(res, e); throw e; }
     const { m } = out;
+    if (!m.table) return res.status(409).json({ error: "This report has no table to put in a file. Download the CSV instead." });
     const t = m.table;
     const pdf = await require("./reportPdf").renderReportPdf({
       title: m.title, question: m.question, orgName: m.orgName, logo: m.logo, producedOnLabel: m.madeOnLabel, periodWords: m.periodWords,

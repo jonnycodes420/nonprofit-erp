@@ -45,6 +45,7 @@ const pillBtn = primary => ({ background: primary ? T.greenLine : T.white, color
 export function ReportHead({ title, open, id, qs, onBack, onBuilder, onCsv, csvBusy, extra, noFiles = false, nameTestid = "report-name" }) {
   const [busy, setBusy] = useState(null);
   const [said, setSaid] = useState(null);
+  const filesOff = noFiles || (!!open && open.files === null);   // no table to put in a file: the CSV stays
   const get = async kind => {
     setBusy(kind); setSaid(null);
     await downloadFile(`/reports/file.${kind}?id=${encodeURIComponent(id)}${qs ? "&" + qs : ""}`,
@@ -61,9 +62,9 @@ export function ReportHead({ title, open, id, qs, onBack, onBuilder, onCsv, csvB
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {extra}
         {onBuilder && <button type="button" data-testid="report-to-builder" onClick={onBuilder} style={pillBtn(false)}>Change in builder</button>}
-        {!noFiles && <button type="button" data-testid="report-print" onClick={() => get("pdf")} disabled={!!busy} style={pillBtn(false)}>{busy === "pdf" ? "Making the PDF…" : "Print"}</button>}
+        {!filesOff && <button type="button" data-testid="report-print" onClick={() => get("pdf")} disabled={!!busy} title={busy ? "Waiting for the file being made" : "A PDF of this report, ready to print"} style={pillBtn(false)}>{busy === "pdf" ? "Making the PDF…" : "Print"}</button>}
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          {!noFiles && <button type="button" data-testid="report-download" onClick={() => get("xlsx")} disabled={!!busy} style={pillBtn(true)}>{busy === "xlsx" ? "Making the file…" : "Download"}</button>}
+          {!filesOff && <button type="button" data-testid="report-download" onClick={() => get("xlsx")} disabled={!!busy} title={busy ? "Waiting for the file being made" : "A spreadsheet of this report, with the rows behind it"} style={pillBtn(true)}>{busy === "xlsx" ? "Making the file…" : "Download"}</button>}
           {onCsv && <button type="button" data-testid="report-csv" onClick={onCsv} disabled={csvBusy} title="The same rows as a CSV file"
             style={{ all: "unset", cursor: "pointer", fontSize: 12.5, color: T.greenText, fontWeight: 600, padding: "0 4px" }}>{csvBusy ? "CSV…" : "CSV"}</button>}
         </span>
