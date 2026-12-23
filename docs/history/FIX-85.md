@@ -8,7 +8,8 @@
    3,395 suggestions, 114 broken (95 calls with no number, 13 people with two different next steps, 4 amounts from
    outside the ask rule, 2 second asks inside 90 days). After: 0. Staging's walk org: 4, then 0.
    The new test then found a running monthly plan recorded by staff read as lapsed, and the check, widened to the steps starter
-   journeys open, found "Call to say thank you" on people with no number. Steps already open keep their words; new ones don't.
+   journeys open, found "Call to say thank you" on people with no number. Steps already open keep their words; new ones don't. The words are chosen once,
+   in `advanceCultivationPlanNow`, so the task, the journey's step and the timeline agree, whoever moved the journey on.
 3. **Drafts say one thing.** Home counted a draft being written as none, Sending listed it after two minutes, the profile said
    nothing. `draftStates` is the one answer, and all three re-read while one is being written.
 4. **Phone.** Team's rows ran off the screen with the role over the name; the profile's More menu began 39 px above the

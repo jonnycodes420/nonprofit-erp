@@ -95,7 +95,8 @@ async function buildFlows6Org(run = require("crypto").randomBytes(4).toString("h
 
   // ── 03X: first-time givers, one note-sized and one call-sized ────────────
   await P("nell", "Nell Ambry"); await gift(ids.nell, 100, civilPlusDays(-100)); await closeSteps(ids.nell);
-  await P("ozzie", "Osric Dunmore"); await gift(ids.ozzie, 600, civilPlusDays(-105)); await closeSteps(ids.ozzie);
+  await P("ozzie", "Osric Dunmore", { phone: "617-555-0142" });   // FIX-85: a call needs a number
+  await gift(ids.ozzie, 600, civilPlusDays(-105)); await closeSteps(ids.ozzie);
   await q(`UPDATE gifts SET thanked_at=NOW() WHERE donor_id = ANY($1::text[])`, [[ids.nell, ids.ozzie]]);   // HONEST-15: an ask comes after the thank-you
 
   return { org: ORG, email: EMAIL, password: PASSWORD, token: tok, ids, today, users: { me: ME, bram: BRAM } };

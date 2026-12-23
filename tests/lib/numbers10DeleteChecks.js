@@ -21,7 +21,7 @@ async function n10Delete({ ok, api, q, freshOrg, surfaces, drainQueue }) {
   const day = n => require("../clock").dayOffset(n);
   const j = await api("POST", "/journeys", tok, { name: "New donor, first year", trigger: "first_gift", enabled: true,
     steps: [{ type: "thank", label: "Call to say thank you", offsetDays: 2 }, { type: "send", label: "Send a handwritten note", offsetDays: 7 }] });
-  const p = (await api("POST", "/donors", tok, { name: "Rufus Tallgrass", email: "rufus.tallgrass@numbers10.example" })).body || {};
+  const p = (await api("POST", "/donors", tok, { name: "Rufus Tallgrass", email: "rufus.tallgrass@numbers10.example", phone: "617-555-0146" })).body || {};
   const gift = async (amount, d) => { const r = await api("POST", `/donors/${p.id}/gifts`, tok, { amount, date: day(d), idempotencyKey: crypto.randomUUID() });
     if (drainQueue) await drainQueue(q).catch(() => {}); return r.body && (r.body.gift ? r.body.gift.id : r.body.id); };
   const g1 = await gift(100, -10), g2 = await gift(40, -3);

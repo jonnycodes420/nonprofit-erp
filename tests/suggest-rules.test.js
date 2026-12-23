@@ -108,5 +108,20 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
   await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by) VALUES ($1,$2,$3,'thank','Call to say thank you',$4,$4,'system:journey')`, [`th_${run}`, ORG, P.nophone, dayOffset(0)]);
   const again = await check(), found = C.judge(again.byPerson, again.facts).rules.find(r => r.key === "reach");
   ok("§4 …and the check finds one opened before that", found.ids.join() === P.nophone && /step: a call with no number/.test(JSON.stringify(found.whys)), JSON.stringify(found));
+
+  // §5 one step, one name: a person finishes step one, and the next step she opened, the journey and the timeline agree
+  {
+    const { api, drainQueue } = require("./helpers"), O = require("./fleet/lib/org"), J = "org_fleet_sugg_step", tok = await O.freshOrg(J, "One Step One Name (test)");
+    await api("POST", "/journeys", tok, { name: "Two steps", trigger: "first_gift", enabled: true, steps: [{ type: "send", label: "Send a handwritten note", offsetDays: 1 }, { type: "thank", label: "Call to say thank you", offsetDays: 2 }] });
+    const d = await O.person(tok, "Orla Pennyfeather");   // an email and no number
+    await api("POST", `/donors/${d}/gifts`, tok, { amount: 100, date: dayOffset(-1), idempotencyKey: require("crypto").randomUUID() });
+    await drainQueue().catch(() => {});
+    const open = async () => (await q(`SELECT id, next_step_label AS label, created_by FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [J, d]))[0] || {};
+    const one = await open(), done = await api("POST", `/threads/${one.id}/done`, tok, {}), two = await open();
+    const [step] = await q(`SELECT s.label FROM cultivation_plan_steps s WHERE s.org_id=$1 AND s.thread_id=$2`, [J, two.id || ""]);
+    const lines = (await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note LIKE 'Journey step:%' ORDER BY created_at DESC LIMIT 1`, [J, d])).map(r => r.note);
+    const W = "Write to say thank you";
+    ok("§5 the next step, the journey's own step and the timeline all say Write, whoever finished the step before", one.label === "Send a handwritten note" && done.status === 200 && two.label === W && !!step && step.label === W && (lines[0] || "").includes(W), JSON.stringify({ one, done: done.body, two, step, lines }));
+  }
   await summary();
 })().catch(e => { console.error(e.stack); process.exitCode = 1; }).finally(() => { if (closeDb) closeDb(); setTimeout(() => process.exit(process.exitCode || 0), 200); });
