@@ -23,7 +23,7 @@ const SCRUBBED = /^(name|email|email2|phone|mobile|address|address2|zip)$/;
 const FIELDS = {
   name: { label: "Name", cols: ["name"] },
   email: { label: "Email", cols: ["email"] },
-  email2: { label: "Other email", cols: ["email2"] },
+  email2: { label: "Second email", cols: ["email2"] },
   phone: { label: "Phone", cols: ["phone"] },
   mobile: { label: "Mobile", cols: ["mobile"] },
   address: { label: "Address", cols: ["address", "address2", "city", "state", "zip", "country"] },

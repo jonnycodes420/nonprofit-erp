@@ -88,6 +88,12 @@ async function recurringHeadline(query, orgId, today) {
     : !h.offline ? `${lead} by card${cardParts}.`
     : !card ? `${lead}, all from ${offPlans}.`
     : `${lead}: ${usd(h.cardMonthlyCents)} by card${cardParts}, ${usd(h.offlineMonthlyCents)} from ${offPlans}.`;
+  // FIX-87 item 5: the plans that ended by being canceled, as the page's own list counts them (listParts.canceled): history
+  // stays, so one whose person is in the Trash is still listed. In no count above; what an answer about monthly giving adds.
+  const [c] = await query(`SELECT COUNT(*)::int AS n FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+      WHERE p.org_id = ? AND p.status IN ('canceled','cancelled')`, [today, today, orgId]);
+  h.stopped = Number((c || {}).n || 0);
+  h.stoppedSentence = h.stopped ? `${plansWord(h.stopped)} ${h.stopped === 1 ? "has" : "have"} been canceled.` : "No plan has been canceled.";
   if (h.paused) h.sentence += ` ${plansWord(h.paused)} paused, not counted.`;
   return h;
 }

@@ -156,7 +156,7 @@ async function run(st, { get, role = "admin" }) {
     const lead = st.which === "people" ? `${plural(h.people, "person gives", "people give")} on a running recurring plan (${plural(h.plans, "plan", "plans")}, ${usd(h.monthlyCents)} a month).`
       : `${h.sentence}`;
     const same = st.which === "people" ? `${n(h.people)} ${h.people === 1 ? "person" : "people"}` : `${plural(h.plans, "plan", "plans")}, ${usd(h.monthlyCents)} a month`;
-    return { line: `${lead} ${h.definition} Same as Recurring giving: ${same}.`, short: `${usd(h.monthlyCents)} a month from ${plural(h.plans, "recurring plan", "recurring plans")}`, link: { tab: "fundraising", section: "recurring" } };
+    return { line: `${lead} ${h.stoppedSentence || ""} ${h.definition} Same as Recurring giving: ${same}.`, short: `${usd(h.monthlyCents)} a month from ${plural(h.plans, "recurring plan", "recurring plans")}${h.stopped ? `; ${plural(h.stopped, "plan has", "plans have")} been canceled` : ""}`, link: { tab: "fundraising", section: "recurring" } };
   }
   return null;
 }

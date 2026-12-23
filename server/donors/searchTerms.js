@@ -108,8 +108,11 @@ function partOfReceipt(q) {
   return /^20\d{2}-\d{0,4}$/.test(s) || /^0\d{3,4}$/.test(s) || /^20\d{2}-\d{5}-R?$/i.test(s);
 }
 
+// FIX-87 item 3: the same for part of the reference a gift's confirmation gives ("G-2F96").
+function partOfReference(q) { return /^G-[0-9A-F]{1,7}$/i.test(String(q || "").trim()); }
+
 function readSearch(q) {
   return { amount: readAmount(q), date: readDate(q), personGifts: readPersonGifts(q), ref: readReference(q) };
 }
 
-module.exports = { partOfReceipt, readSearch, readDate, readAmount, readPersonGifts, readReference };
+module.exports = { partOfReceipt, partOfReference, readSearch, readDate, readAmount, readPersonGifts, readReference };

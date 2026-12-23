@@ -83,6 +83,10 @@ async function stoppedMonthly({ get, query, orgId, today, orgDay }) {
       add(h.id, h.name, h.stakeCents * 12, `Gave about every month, usually ${usd(h.stakeCents)}${h.lastDate ? `; last gift ${day(h.lastDate)}` : ""}, and nothing since. On Home's Drifting list.`, "drifting");
   }
   const list = [...who.values()];
+  if (!list.length) {   // FIX-87 item 5: the Recurring page lists canceled plans whose person is in the Trash or gives another way
+    const h = ((await get("/recurring/movement")).body || {}).headline || {};
+    if (h.stopped) return { line: `${h.stoppedSentence} None of them is a person to win back here: each has a plan still running, was canceled over a year ago, or is somebody who has died or is in the Trash. Recurring giving lists every one. ${DEFINITION}`, link: { tab: "fundraising", section: "recurring" } };
+  }
   if (!list.length) return { line: "Nobody has stopped giving monthly: no card is failing, no plan was canceled or is overdue, and nobody on Home's Drifting list gives monthly. " + DEFINITION };
   const n = list.length;
   const counts = ["failed", "canceled", "overdue", "file", "drifting"].map(k => [k, list.filter(p => p.kind === k).length]).filter(([, c]) => c);

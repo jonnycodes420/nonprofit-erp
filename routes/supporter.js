@@ -689,6 +689,7 @@ app.post("/you/:orgSlug/auto-renew", donateLimiter, express.urlencoded({ extende
           { stripeAccount: org.stripe_account_id }).catch(e => console.error("[you] auto-renew off:", e.message));
       }
       await run(`UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
+      await require("../server/donors/planHistory").ended(org.id, sub.id);   // FIX-87
       await run(`UPDATE memberships SET auto_renew_subscription_id=NULL, updated_at=NOW() WHERE id=?`, [m.id]);
     });
   }

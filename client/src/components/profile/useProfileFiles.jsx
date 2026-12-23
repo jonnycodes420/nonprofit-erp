@@ -36,7 +36,7 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
       const r=await apiFetch(`/materials/${id}`,{method:"DELETE"});
       loadMaterials();
       offerUndo(r,"file",loadMaterials);
-    }catch(e){console.error(e);}
+    }catch(e){loadMaterials(true);alert(errorMessage(e,"The file was not deleted."));}
   };
 
   const [impactPdfLoading,setImpactPdfLoading]=useState(false);

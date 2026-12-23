@@ -76,14 +76,14 @@ app.get("/donors/pick", requireAuth, wrap(async (req, res) => {
     // organization, accents and case aside.
     // FLOWS-7 (W-1112-Volunteers-03X): names first, and each row says whether
     // it is archived, so Record a gift's From box labels one (never hides it).
+    const NAMED = require("../server/donors/personMatch");   // FIX-87: "OBrien" finds "O'Brien" in a picker too
     if (m === "person") {
       const PM = require("../server/donors/personMatch");
       const pat = PM.foldedPattern(req.query.q), pm = PM.personMatchSql(pat, req.user.orgId);
       where.push(pm.sql); args.push(...pm.args);
       personOrder = { sql: `ORDER BY (${PM.FOLD("donors.name")} LIKE ? ESCAPE '\\') DESC, total_giving DESC, id`, args: [pat] };
-    } else if (m === "name") { where.push("strpos(LOWER(COALESCE(name,'')), ?) > 0"); args.push(q); }
-    else if (m === "either") { where.push("(strpos(LOWER(COALESCE(name,'')), ?) > 0 OR strpos(LOWER(COALESCE(email,'')), ?) > 0)"); args.push(q, q); }
-    else { where.push("strpos(LOWER(COALESCE(name,'') || COALESCE(email,'')), ?) > 0"); args.push(q); }
+    } else if (m === "name") { where.push(NAMED.NAME_HOLDS("name")); args.push(...NAMED.nameHoldsArgs(q)); }
+    else { where.push(`(${NAMED.NAME_HOLDS("name")} OR strpos(LOWER(COALESCE(email,'')), ?) > 0)`); args.push(...NAMED.nameHoldsArgs(q), q); }
   }
   if (req.query.status) { where.push("status = ?"); args.push(String(req.query.status)); }
   if (req.query.withEmail === "1") where.push("COALESCE(email,'') <> ''");

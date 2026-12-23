@@ -299,7 +299,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
       const r=await apiFetch(`/planned-gifts/${id}`,{method:"DELETE"});
       loadPlannedGifts();
       offerUndo(r,"planned gift",loadPlannedGifts);
-    }catch(e){console.error(e);}
+    }catch(e){loadPlannedGifts();askConfirm({title:"The planned gift was not deleted",body:errorMessage(e,"Nothing was changed."),yes:false,no:"Close"});}
   };
 
   const uploadMaterial=async(file)=>{

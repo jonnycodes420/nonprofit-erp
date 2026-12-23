@@ -646,7 +646,7 @@ app.get("/donors/:id/volunteer-hours.csv", requireAuth, wrap(async (req, res) =>
 app.post("/donors/:id/volunteer-hours", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await VH_READY;
   const orgId = req.user.orgId;
-  const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const b = req.body || {};
   let opp = null;
@@ -656,11 +656,12 @@ app.post("/donors/:id/volunteer-hours", requireAuth, checkWriteAccess, wrap(asyn
   }
   const v = VH.validateShift({ ...b, role: b.role || (opp && opp.name) || null });
   if (!v.ok) return res.status(400).json({ error: `A shift needs ${v.errors.join("; ")}.` });
-  { const ask = require("../volunteers/longHours").longHoursQuestion(v.shift.hundredths, b); if (ask) return res.status(409).json(ask); }   // INPUT-1
   // FLOWS-4 (W-1109-Volunteers-26): one entry is one row. The form's key rides
   // the import-key index, so a double click's second request writes nothing.
   const key = /^[A-Za-z0-9_-]{8,64}$/.test(String(b.entryKey || "")) ? `entry:${b.entryKey}` : null;
-  const id = await insertShift(orgId, d.id, { ...v.shift, opportunityId: opp ? opp.id : null }, { via: "staff", who: actor(req), importKey: key });
+  const shift = { ...v.shift, opportunityId: opp ? opp.id : null };
+  { const ask = await require("../volunteers/sameShift").shiftQuestion(orgId, d, shift, key, b); if (ask) return res.status(409).json(ask); }   // INPUT-1, FIX-87: too long, or on file already
+  const id = await insertShift(orgId, d.id, shift, { via: "staff", who: actor(req), importKey: key });
   if (!id && key) req.audit && req.audit.skip && req.audit.skip("the same entry, sent twice");
   res.status(id || !key ? 201 : 200).json({ id, already: !id && !!key, ...(await volunteerSummary(orgId, d.id)) });
 }));

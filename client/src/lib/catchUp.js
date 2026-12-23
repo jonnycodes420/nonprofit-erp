@@ -31,7 +31,7 @@ async function tick() {
   let r = null;
   try { r = await fetcher("/changes/marks"); } catch { r = null; }
   const busy = !!(r && r.pending > 0);
-  if (r) { noteServerChanges(r, covered); covered = null; }
+  if (r) { noteServerChanges(r, covered, true); covered = null; }   // FIX-87: `true`, it follows this tab's own write
   setPending(busy);
   quiet = busy ? 0 : quiet + 1;
   if (Date.now() < until && quiet < 2) timer = setTimeout(tick, busy ? BUSY_MS : QUIET_MS);

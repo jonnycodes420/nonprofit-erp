@@ -56,6 +56,8 @@ const TRASH_WITH = {
     // PLEDGES-2: its "Pledged" line and collect tasks go with it (pledgePayments.js).
     ...((await require("../donors/pledgePayments").trashWith(client, id, orgId)) || {}),
   }),
+  // FIX-87: its "Planned gift indicated" line goes with it (server/donors/ownLine.js).
+  planned_gifts: (client, id, orgId) => require("../donors/ownLine").takeWith(client, "planned_gifts", id, orgId),
   households: async (client, id, orgId) => ({
     member_ids: (await queryTx(client, "SELECT id FROM donors WHERE household_id = ? AND org_id = ?", [id, orgId])).map(d => d.id),
   }),
