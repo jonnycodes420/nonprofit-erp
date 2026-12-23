@@ -26,3 +26,17 @@ and Your reports (item 4) and the answer beside each ready-made report (item 5).
   dates computed in JavaScript and cannot be a SQL predicate; a schedule is what Steward can show.
 - **"Show as" (table or chart) was left out.** The builder's result is a table everywhere it is read (the CSV, the
   PDF, the emailed copy); a chart choice would be saved and then read by nothing.
+
+## Part 2 of 2: the tabs and the answers
+
+- **The rail became eight tabs on Reports' own page.** With nothing asked for, Reports opens on the Build a report
+  box, Your reports and the tabs, not on Giving summary or Your dashboard (REPORTS-6's redirect is gone with the page
+  it redirected from). Every report the rail held is in exactly one tab; three that no rail group held (peer-to-peer
+  fundraisers, peer-to-peer teams, donors by Wealth Score) are reachable now. The tab is `?list=`, beside `?report=`,
+  read on mount so App.jsx and appUrls (both on Home's first look) are untouched.
+- **A row's answer is the report's own figure, asked in-process and stored.** `rowAnswers.js` names the one figure per
+  report (or a builder count for the reports that are saved definitions), and `GET /reports/answers` reads every
+  stored one in a single statement. Nothing current means no number and a job for the worker; the page reads again
+  at 1.5, 3, 6 and 12 seconds. The answers are a read of their own, not in the first-reads bundle: that list ships in main.js, on Home's first look, which had no bytes to spare. Reports opens in four requests.
+- **The same-count test reads the row too.** Lybunt's row equals the hand count in the July and January orgs, and the
+  first read says that count or nothing. Planting calendar years into the row's question turned it red (July, 32 vs 33).

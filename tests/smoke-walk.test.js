@@ -45,6 +45,7 @@ const looks = require("./lib/looks"), units = require("./lib/units");   // APPEA
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
+const RT = require("./lib/reportsTabs");   // REPORTS-7: Reports' tabs, in place of its rail
 const APP = process.env.APP_URL || "http://localhost:4173";
 const BASE = process.env.BASE || "http://localhost:5601";
 
@@ -899,7 +900,7 @@ async function commsScreensSayNothingWrong(browser) {
 
 // SWEEP-5 · FINANCE, REPORTS AND GRANTS, EVERY PART, ON TWO ORGS. Every
 // Finance section and part (and the year basis both ways), every report in
-// the Reports rail and every Grants tab, at 1440, on an org with imported
+// every Reports tab (REPORTS-7) and every Grants tab, at 1440, on an org with imported
 // history and no Stripe and on an empty org, and each must say nothing the
 // quality bar names mechanically: "Not set", "undefined", "NaN", "null", a
 // hole where a word was ("gave in ."), an ALL-CAPS label, a console error, a
@@ -1037,16 +1038,14 @@ async function moneyScreensSayNothingWrong(browser) {
       if (!el || el.getAttribute("data-report-active") !== want || el.getAttribute("data-report-state") === "loading") return false;
       return !label || [...el.querySelectorAll('button[aria-pressed="true"]')].some(b => b.textContent.trim().startsWith(label));
     }, [id, pressed], { timeout: 30000 }).then(() => true).catch(() => false);
-    // Reports: every report in the rail
+    // Reports: REPORTS-7 F6, every tab and every report in it, each opened once (Start here repeats eight).
     await page.goto(`${APP}/app/reports`, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await page.waitForSelector('[data-testid="reports-rail"] [data-report-id]', { timeout: 20000 }).catch(() => {});
-    ok(`§arch1 ${what} · Reports: the first report's answer is drawn before it is read`,
-       await page.waitForSelector('[data-report-state]:not([data-report-state="loading"])', { timeout: 30000 }).then(() => true).catch(() => false));
+    ok(`§arch1 ${what} · Reports: its own page is drawn`, await page.waitForSelector('[data-testid="reports-tabs"] [role=tab]', { timeout: 30000 }).then(() => true).catch(() => false));
     await settle();
     await check("Reports");
-    for (const id of await page.$$eval('[data-testid="reports-rail"] [data-report-id]', bs => [...new Set(bs.map(b => b.getAttribute("data-report-id")))])) {
-      await page.locator(`[data-testid="reports-rail"] [data-report-id="${id}"]`).first().click();
-      ok(`§arch1 ${what} · Reports › ${id}: its answer is drawn before it is read`, await reportReady(id), id);
+    for (const [id, t] of await RT.reportsByTab(page, t => check(`Reports › tab ${t}`))) {
+      await RT.openFromTab(page, id, t);
+      ok(`§arch1 ${what} · Reports › ${id}: its answer is drawn before it is read`, await reportReady(RT.ALIAS[id] || id), id);   // Start here's std:top-50 opens top-donors
       await settle();
       await check(`Reports › ${id}`);
       if (what !== "empty" && id === "top-donors") {
@@ -1624,7 +1623,7 @@ async function donorScreensSayNothingWrong(browser) {
       const a = row.querySelector("a[href]"); return { href: a && a.getAttribute("href"), id: a && a.getAttribute("data-donor-link") };
     }));
     if (id === "reports") {
-      const lybunt = page.locator('[data-testid="reports-rail"] [data-report-id="lybunt"]').first();
+      const lybunt = page.locator('[data-testid="reports-list"] [data-report-id="lybunt"]').first();   // REPORTS-7: Start here holds it
       if (await lybunt.count()) {
         await lybunt.click();
         await page.waitForSelector('tr[data-testid="report-row"][data-person-id]', { timeout: 10000 }).catch(() => {});
@@ -1634,18 +1633,18 @@ async function donorScreensSayNothingWrong(browser) {
       }));
       trouble = [];
     }
-    // NAV-1 §2 — Dashboards is no longer a tab of its own; it is the first
-    // group of the Reports rail. It still gets opened on every walk, from the
+    // NAV-1 §2 — Dashboards is no longer a page of its own; it is a Reports tab (REPORTS-7). It still gets opened on every walk, from the
     // one place it now lives, so folding it in did not quietly stop walking it.
     if (id === "reports") {
-      const dash = page.locator("[data-testid=\"reports-rail\"] [data-report-id^=\"dash:\"]").first();
+      await RT.showTab(page, "dashboards");
+      const dash = page.locator("[data-testid=\"reports-list\"] [data-report-id^=\"dash:\"]").first();
       if (await dash.count()) {
         trouble = [];
         await dash.click();
         await page.waitForTimeout(1200);
         await look("reports · dashboards");
       } else {
-        ok("reports · dashboards — the rail offers a dashboard", false, "no dash: item in the Reports rail");
+        ok("reports · dashboards — the Dashboards tab offers a dashboard", false, "no dash: row in the Dashboards tab");
       }
     }
   }

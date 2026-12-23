@@ -634,6 +634,7 @@ const EXEMPT = {
   "root-ratchet": "HOUSE-1 — the root ratchet. Reads the tracked tree (git ls-files) and docs/architecture/baseline/root-js.json; --update rewrites only that baseline. No BASE, no DB, no network",
   "route-map": "HOUSE-1 — the route map. Reads the tracked source and writes only docs/architecture/route-map.md (--check writes nothing). No BASE, no DB, no network",
   "products": "PRODUCTS-1 — the product map. Reads the tracked source and docs/architecture/products.json and writes only docs/architecture/products.md (--check and --list write nothing). Its text names SQL only as the pattern it looks for. No BASE, no DB, no network",
+  "stagingWalkNeeds": "a module, not a command: exports walkNeeds, called only by staging-seed.js, which resolves its target with writerBase --staging. Opens no connection and has no main; it links only a Stripe TEST account",
   "staging-qbo": "QBO-2 — staging-seed.js's module for the walk org's QuickBooks. Opens no connection and has no main: it writes only through the query and the API the guarded seed hands it, and refuses any QuickBooks but Intuit's sandbox",
   "products-page": "PRODUCTS-1 — products.js's module for the text of docs/architecture/products.md. Pure; reads the source, writes nothing. No BASE, no DB, no network",
   "arch-check": "ARCH-1 — the architecture ratchet. Reads the tracked tree (git ls-files) and its own baselines in docs/architecture/baseline/; --update rewrites only those baselines. No BASE, no DB, no network",

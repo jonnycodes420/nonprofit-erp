@@ -60,8 +60,19 @@ async function walk(page, fx) {
     return {mark:h?h.innerText.trim():null,rows:v?[...v.querySelectorAll('[data-testid="report-row"]')].map(r=>r.innerText.replace(/\\s+/g," ").trim().slice(0,80)):[],busy:!!v&&/Running…/.test(v.innerText)};`;
   const seenRows = {};
   for (let round = 0; round < 2; round++) for (const rep of [fx.reports[1], fx.reports[2], fx.reports[0]]) {
-    const act = `const s=document.querySelector('[data-testid="reports-picker"]');const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value").set;set.call(s,${JSON.stringify(rep.id)});s.dispatchEvent(new Event("change",{bubbles:true}));`;
-    const frames = await holding(page, /\/saved-reports\/[^/]+\/run$/, () => framesOf(page, act, repSnap, HOLD_MS + 900));
+    // REPORTS-7: no picker any more. A person switches the way the page offers: ‹ Reports, find the report
+    // by name, open its row. Each step waits only for the element it needs (React commits between them),
+    // and every frame from the first click on is recorded, so the old report's rows under the new heading
+    // would still be seen.
+    const act = `(async () => {
+      const until = async sel => { for (let i = 0; i < 200; i++) { const el = document.querySelector(sel); if (el) return el; await new Promise(r => setTimeout(r, 5)); } throw new Error("no " + sel); };
+      (await until('[data-testid="reports-back"]')).click();
+      const q = await until('[data-testid="reports-search"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, ${JSON.stringify(rep.name)});
+      q.dispatchEvent(new Event("input", { bubbles: true }));
+      (await until('[data-testid="reports-found"] [data-testid="reports-row"][data-report-id="${rep.id}"]')).click();
+    })();`;
+    const frames = await holding(page, /\/saved-reports\/[^/]+\/run$/, () => framesOf(page, act, repSnap, HOLD_MS + 1200));
     const st = stale(frames, rep.name);
     seenRows[rep.id] = st.final.length;
     push({ label: `report switch → ${rep.name} (round ${round + 1}): no frame shows another report's rows under its heading`, ok: st.bad.length === 0 && st.finalMark === rep.name,

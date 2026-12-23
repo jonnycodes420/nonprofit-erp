@@ -18,6 +18,9 @@ const BK = require("../finance/bookkeeper");
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
 const LANE = require("../shared/reportLane");   // REPORTS-SPEED-2: report statements share a third of the pool
+// WEALTH-1: who may see the Wealth Score. Module scope, so rowAnswers.js asks the same question (REPORTS-7).
+const WA = require("../wealth/access");
+const mayWealth = req => WA.maySee(req.user.userId, req.user.orgId);
 
 const routers = {
   r1: express.Router(),
@@ -109,9 +112,7 @@ function sendReportCsv(res, filename, headers, rows) {
 }
 
 // ── REPORT-BUILDER ROUTES ──────────────────────────────────────────────────
-// WEALTH-1: a definition that reads the Wealth Score is for someone who may see it (server/wealth/access.js).
-const WA = require("../wealth/access");
-const mayWealth = req => WA.maySee(req.user.userId, req.user.orgId);
+// WEALTH-1: a definition that reads the Wealth Score is for someone who may see it (WA, mayWealth: top of file).
 const wealthRefused = async (req, res, def) => {
   if (!RB.usesWealth(def) || (await mayWealth(req))) return false;
   res.status(403).json(WA.REFUSAL);
@@ -345,4 +346,4 @@ app.get("/reports/:key", LANE.middleware, requireAuth, OS.cached("report", { per
 reportHooks.sendCsv = sendReportCsv;
 }
 
-module.exports = { routers, mount };
+module.exports = { routers, mount, mayWealth };   // REPORTS-7: rowAnswers asks the same Wealth Score question here

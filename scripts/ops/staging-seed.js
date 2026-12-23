@@ -41,6 +41,10 @@
 // ORDER-5 item 6: every run makes the founder's super-admin (FOUNDER_EMAIL) in org_steward_internal, with no
 // password anybody knows. Jonathan sets it once, from a one-time link printed to his own terminal only:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --founder-only --founder-link
+// Re-seed the demo and nothing else (org_stagewalk, its Stripe test account and its gifts are left alone):
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --demo-only
+// Put back what the staging walk needs in org_stagewalk (stagingWalkNeeds.js), without rebuilding anything:
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --walk-needs-only
 // Locally, against a scratch server booted with STEWARD_ENV=staging:
 //   BASE=http://localhost:5601 DATABASE_URL=… STAGING_WALK_PASSWORD=… node scripts/ops/staging-seed.js --staging
 "use strict";
@@ -170,12 +174,31 @@ async function main() {
     console.log(`[staging] ${WALK}: ${out.sentence}`);
     process.exit(out.ok ? 0 : 1);
   }
-  console.log(`[staging] ${BASE} is staging, database "${dbName}". Rebuilding.\n`);
+  const NEEDS = require("./stagingWalkNeeds");
+  if (argv.includes("--walk-needs-only")) {
+    const call = async (method, p, token, body) => {
+      const res = await fetch(BASE + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+    const login = await call("POST", "/auth/login", null, { email: CI_WALK_EMAIL, password: PASSWORD });
+    const out = login.status === 200 ? await NEEDS.walkNeeds({ q, api: call, token: login.body.token, org: WALK, kept: await NEEDS.keepStripe(q, WALK) }) : { ok: false, lines: [`could not sign in (${login.status})`] };
+    await client.end();
+    for (const l of out.lines) console.log(`[staging] ${WALK}: ${l}`);
+    process.exit(out.ok ? 0 : 1);
+  }
+  const demoOnly = argv.includes("--demo-only");
+  console.log(`[staging] ${BASE} is staging, database "${dbName}". ${demoOnly ? "Re-seeding the demo only" : "Rebuilding"}.\n`);
 
   // 1. the demo, by its one writer
   const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "ci", "seed-demo.js"), guard.STAGING_FLAG],
     { stdio: "inherit", env: { ...env, BASE, DATABASE_URL: DB } });
   if (r.status !== 0) { console.error("[staging] the demo seed failed; stopping."); process.exit(1); }
+
+  if (demoOnly) {
+    await client.end();
+    console.log(`[staging] the demo is re-seeded. ${WALK} and ${FIX} were not touched.`);
+    return;
+  }
 
   const { teardownOrg } = require("../ci/seed-demo");
   const api = async (method, p, token, body) => {
@@ -199,6 +222,7 @@ async function main() {
 
   // 2. the walk org: people through the app's own routes, each gift through recordGift
   const qbo = require("./staging-qbo"), signedIn = await qbo.keep(q, WALK);   // QBO-2: one sign-in to Intuit's sandbox outlives a rebuild
+  const stripeId = await NEEDS.keepStripe(q, WALK);   // the walk's card payments outlive a rebuild too
   const wt = await freshOrg(WALK, IDENTITY.name, WALK_EMAIL, "Walk Account", "wheat-field-low-sun");
   await qbo.putBack(q, signedIn);
   await ensureCiWalker(q);
@@ -215,6 +239,8 @@ async function main() {
     const g = await api("POST", `/donors/${id}/gifts`, wt, { amount: 50 + i * 25, date: `2026-0${1 + (i % 9)}-15`, type: "one-time", payment_method: "check" });
     if (g.status !== 200 && g.status !== 201) throw new Error(`a gift for ${name} was not recorded (${g.status})`);
   }
+  const needs = await NEEDS.walkNeeds({ q, api, token: wt, org: WALK, kept: stripeId });
+  for (const l of needs.lines) console.log(`[staging] ${WALK}: ${l}`);
   // NAV-2: the walk org keeps all four entries that start off a new org's rail, so the fleet walks what it walked
   await require("../../server/org/navTurnOn").turnOn(q, WALK, require("../../server/org/navTurnOn").NAV2_OFF);
   console.log(`[staging] ${WALK}: ${WALK_PEOPLE.length} people, one gift each, and the walk accounts ${WALK_EMAIL} and ${CI_WALK_EMAIL}`);
@@ -292,6 +318,7 @@ async function main() {
     for (const h of hits.slice(0, 20)) console.error(`  ${h.org_id || h.org || "?"} · ${h.name} · ${h.reason}`);
     process.exit(1);
   }
+  if (!needs.ok) { console.error(`\n[staging] ${WALK} is missing something the staging walk needs (above), so the walk will fail.`); process.exit(1); }
   console.log("[staging] the scan found no real name and no stray org. Staging is rebuilt.");
 }
 

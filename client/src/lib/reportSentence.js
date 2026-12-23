@@ -225,6 +225,17 @@ export function answerWords(entity, totals) {
   return { head, tail, count };
 }
 
+// REPORTS-7 item 5: what a row's answer says, from GET /reports/answers (server/reports/rowAnswers.js). A report
+// built from a definition reads exactly as the box does; the rest say what they count. No answer, no words.
+const NOUNS = { person: ["person", "people"], gift: ["gift", "gifts"], member: ["member", "members"], fundraiser: ["fundraiser", "fundraisers"], due: ["due", "due"] };
+export function rowAnswerWords(a) {
+  if (!a) return null;
+  if (a.kind === "builder") return answerWords(a.entity, a.totals);
+  if (a.kind === "money") return { head: usd(Math.round(a.value)), tail: null, count: null };
+  if (a.kind === "count") { const w = NOUNS[a.noun] || ["", ""]; return { head: `${n0(a.value)} ${a.value === 1 ? w[0] : w[1]}`.trim(), tail: null, count: a.value }; }
+  return null;
+}
+
 // Opening a saved report in the builder, and saving it back. The builder holds the definition itself
 // (a copy), never a sentence-shaped translation, so what is saved is what was opened plus the words changed.
 export const fromSaved = def => ({ def: JSON.parse(JSON.stringify(def || {})) });
