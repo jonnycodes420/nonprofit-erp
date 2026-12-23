@@ -88,6 +88,9 @@ async function truth(get, d, now) {
     const d = await ok(`/donors/${w.id}`), gone = (d.donor || d).deceased === true;
     if (gone) waiting.delete(w.id); else { most = w.cents; if ([...waiting.values()].filter(x => x.cents === most).length > 20) break; }
   }
+  // FIX-86: with none waiting since they started, gifts from before Steward may still be, as Acknowledgments counts them:
+  // the answer gives that number, and "Nobody" is then untrue.
+  const before = (ack.backlog.before && ack.backlog.before.n) || 0, older = before ? `${num(before)} ${before === 1 ? "gift" : "gifts"} from before Steward` : null;
   return {
     lifetime: { say: [usd(all.cents)] },
     erased: { say: [usd(all.cents), ...(erased ? [erased.sentence.split(". Their names")[0] + "."] : [])] },
@@ -96,7 +99,7 @@ async function truth(get, d, now) {
     month: { say: [month.cents ? usd(month.cents) : "Nothing was raised"] },   // a month with no gift is said in words, never "$0"
     thanks: { say: [num(ack.backlog.n), usd(ack.backlog.cents)] },
     ...(await moneyTruth(ok)),
-    thank_first: most ? { say: [usd(most)], oneOf: [...waiting.values()].filter(w => w.cents === most).map(w => w.name) } : { say: ["Nobody"] },
+    thank_first: most ? { say: [usd(most)], oneOf: [...waiting.values()].filter(w => w.cents === most).map(w => w.name) } : older ? { say: [older], never: "Nobody" } : { say: ["Nobody"] },
   };
 }
 
@@ -132,6 +135,7 @@ function wrong(topic, a, t) {
     const has = bare ? new RegExp(`(?<![\\d,.$])${want.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![\\d]|[,.]\\d)`).test(text) : text.includes(want);
     if (!has) return `doesn't say "${want}"`;
   }
+  if (t.never && text.includes(t.never)) return `says "${t.never}"`;
   if (t.oneOf && !t.oneOf.some(n => text.includes(`Thank ${n} first`))) return "names someone who isn't owed the most";
   if (t.records) {
     const said = [...text.matchAll(/([\d,]+) (?:person|people) gave (?:more than|at least) \$1,000/g)].map(m => Number(m[1].replace(/,/g, "")));

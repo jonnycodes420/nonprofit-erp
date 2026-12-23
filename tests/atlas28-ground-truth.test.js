@@ -33,7 +33,7 @@ if (process.env.ATLAS28_PLANT === "ask") require("../server/atlas/homeAsk").code
 let pass = 0, fail = 0;
 const ok = (c, m, extra) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("FAIL  " + m + (extra !== undefined ? `\n        ${JSON.stringify(extra).slice(0, 900)}` : "")); } };
 
-const MID = "org_atlas28", TINY = "org_a28_tiny", BIG = "org_a28_big", ORGS = [MID, TINY, BIG];
+const MID = "org_atlas28", TINY = "org_a28_tiny", BIG = "org_a28_big", NEW = "org_a28_new", ORGS = [MID, TINY, BIG, NEW];
 const mailOf = org => `${org}@fixture.test`;
 const ERASED_Q = "How much has this organization raised, and how much of that is erased money?";
 
@@ -113,6 +113,11 @@ async function build() {
   for (let i = 0; i < 14; i++) await person(MID, `a28_er${i}`, "Erased Person", [[i < 13 ? 1331 : 5997, i < 13 ? month(2) : "2025-02-02", true]], { erased: true });   // 14 people, $233 in all, 13 of them last month
   await makeOrg(TINY, "Cedar Creek Food Pantry");
   for (let i = 0; i < 40; i++) await person(TINY, `a28_t${i}`, `Pantry Friend ${i}`, [[2500 + (i % 20) * 2500, month(i % 27), i % 3 !== 0]]);
+  // FIX-86: started today, so every gift is from before Steward. Two of them were never thanked.
+  await makeOrg(NEW, "Alder Ford Shelter");
+  await person(NEW, "a28_n1", "Wren Hollis", [[4000, addDays(today, -90), false], [6000, addDays(today, -60), false], [5000, addDays(today, -30), true]]);
+  await q("UPDATE donors SET created_at = NOW() WHERE org_id=$1", [NEW]);   // the start is the first person's day (stewardStart.js)
+  for (const i of [0, 1]) await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body) VALUES ($1,$2,'a28_n1',$3,'Thank you, Wren.')`, [`td_a28_n${i}`, NEW, `g_a28_n1_${i}`]);   // an older gift waits while its draft is open
   // 30,000 people, 60,000 gifts, set-based: a few thousand over $1,000.
   await makeOrg(BIG, "Willow Run");
   await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,person_types,total_giving,gift_count,last_gift_date,created_at,created_by,created_by_name)
@@ -176,6 +181,22 @@ async function build() {
     ok(s.key === key && opened.value === f.value && r.sentenceParts.some(x => x && x.fig === "value"), `Ask, "${text.slice(0, 40)}": the amount opens its rows`, { f, opened: opened.value, parts: r.sentenceParts });
     const drawn = r.sentenceParts.map(x => (typeof x === "string" ? x : (r.figures[x.fig].cents ? M.fmtCents : M.fmtFull)(r.figures[x.fig].value))).join("");
     ok(r.sentence.startsWith(drawn), `Ask, "${text.slice(0, 40)}": what is drawn is the sentence, to the cent`, { drawn, sentence: r.sentence });
+  }
+  // FIX-86: none waiting since it started, two from before. The check wants the number Acknowledgments has, and refuses "Nobody".
+  {
+    const go = () => HC.run({ base: process.env.BASE, token: tok[NEW], runs: 1, askRuns: 1, now: new Date(testNow()) });
+    const v = await go(), first = r => r.problems.filter(p => p.topic === "thank_first");
+    ok(!first(v).length && v.runs.thank_first.every(a => a.text.includes("2 gifts from before Steward")), "started today: who to thank first says the 2 older gifts still waiting", [v.problems, v.runs.thank_first]);
+    const TF = require("../server/atlas/thankFirst"), real = TF.run;
+    TF.run = async (...a) => ({ ...(await real(...a)), line: "Nobody: every gift has its thank-you." });
+    const said = await go();
+    TF.run = async (...a) => { const o = await real(...a); return { ...o, line: o.line.replace("2 gifts", "3 gifts") }; };
+    const off = await go();
+    TF.run = real;
+    ok(first(said).length === 1 && first(off).length === 1, "and the check fails an answer of Nobody, or one gift out", [said.line, off.line]);
+    await q("UPDATE gifts SET acknowledgement_sent=true, thanked_at=NOW() WHERE org_id=$1", [NEW]);
+    const done = await go();
+    ok(!first(done).length && done.runs.thank_first.every(a => a.text.includes("Nobody")), "all thanked: Nobody is the answer again", done.runs.thank_first);
   }
   asked = 0;
   const planted = await HC.run({ base: process.env.BASE, token: tok[TINY], runs: 2, askRuns: 1, plant: "month", now: new Date(testNow()) });
