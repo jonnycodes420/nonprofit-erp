@@ -38,15 +38,17 @@ run(async () => {
   ok("Members lists both, soonest expiry first", list.status === 200 && names.length === 2, names);
   const res = await fetch(BASE + "/memberships/list.pdf", { headers: { Authorization: "Bearer " + staff } });
   const buf = Buffer.from(await res.arrayBuffer());
-  const text = pdfText(buf).join("\n");
+  const text = res.status === 200 ? await pdfText(buf) : "";
   ok("Download PDF answers a PDF, as an attachment", res.status === 200 && /application\/pdf/.test(res.headers.get("content-type") || "")
     && /attachment/.test(res.headers.get("content-disposition") || "") && buf.slice(0, 4).toString() === "%PDF", { status: res.status, type: res.headers.get("content-type") });
   const at = names.map(n => text.indexOf(n));
   ok("the PDF prints every member on the list, in the list's order", at.every(i => i >= 0) && at[0] < at[1], { names, at });
-  ok("the PDF says how many rows", text.includes("2 rows"));
+  ok("the PDF says how many rows", /\b2 rows\b/.test(text), text.slice(0, 300));
   const cancelled = await fetch(BASE + "/memberships/list.pdf?status=cancelled", { headers: { Authorization: "Bearer " + staff } });
-  const ct = pdfText(Buffer.from(await cancelled.arrayBuffer())).join("\n");
-  ok("the PDF follows the screen's filter (Cancelled: nobody)", cancelled.status === 200 && ct.includes("0 rows") && !names.some(n => ct.includes(n)));
+  const ct = cancelled.status === 200 ? await pdfText(Buffer.from(await cancelled.arrayBuffer())) : "";
+  // The reader must be seen reading this file first, so "no names in it" never passes on text it could not read.
+  ok("the Cancelled PDF is read: its title and \"0 rows\" are there", /Members\s*·\s*Canceled/.test(ct) && /\b0 rows\b/.test(ct), ct.slice(0, 300));
+  ok("the PDF follows the screen's filter (Cancelled: nobody)", cancelled.status === 200 && ct.includes("0 rows") && names.length === 2 && !names.some(n => ct.includes(n)), ct.slice(0, 300));
 
   // The screen: Add a member on Members, never window.print(); the help names the controls that exist.
   const src = fs.readFileSync(path.join(ROOT, "client/src/components/Memberships.jsx"), "utf8");
@@ -79,23 +81,16 @@ function renderForm(props) {
   return renderToStaticMarkup(React.createElement(m.exports.AddMemberForm, { onDone() {}, onCancel() {}, ...props }));
 }
 
-// The PDF's text runs (tests/reports3-board-pack.test.js's reader: pdfkit writes kerned hex arrays, so a literal
-// search finds nothing and every "is it printed" check would pass or fail for the wrong reason).
-function pdfText(buf) {
-  const raw = buf.toString("latin1");
-  const runs = [];
-  const unesc = t => t.replace(/\\([()\\])/g, "$1");
-  const hex = h => Buffer.from(h.replace(/[^0-9a-fA-F]/g, ""), "hex").toString("latin1");
-  const arr = /\[((?:<[0-9a-fA-F\s]*>|\((?:\\.|[^\\()])*\)|[-\d.\s])*)\]\s*TJ/g;
-  let m;
-  while ((m = arr.exec(raw)) !== null) {
-    let out = "";
-    const piece = /<([0-9a-fA-F\s]*)>|\(((?:\\.|[^\\()])*)\)/g;
-    let p;
-    while ((p = piece.exec(m[1])) !== null) out += p[1] !== undefined ? hex(p[1]) : unesc(p[2]);
-    if (out) runs.push(out);
+// The words on the PDF, read by pdf.js the way tests/letters1-word-letters.test.js's pdfPages reads them. REPORTS-8
+// put the reports' one renderer on Steward's embedded type, so pdfkit writes glyph ids that only the font's own
+// ToUnicode map turns into letters; pdf.js reads them as a person's viewer does (and as copy and search see them).
+async function pdfText(buf) {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), useSystemFonts: false, disableFontFace: true, verbosity: 0 }).promise;
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const tc = await (await doc.getPage(i)).getTextContent();
+    pages.push(tc.items.map(t => t.str).join(" ").replace(/\s+/g, " "));
   }
-  const one = /(?:<([0-9a-fA-F\s]*)>|\(((?:\\.|[^\\()])*)\))\s*Tj/g;
-  while ((m = one.exec(raw)) !== null) runs.push(m[1] !== undefined ? hex(m[1]) : unesc(m[2]));
-  return runs;
+  return pages.join("\n");
 }

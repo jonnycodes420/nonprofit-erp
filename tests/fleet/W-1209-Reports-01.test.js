@@ -7,7 +7,7 @@
 // changed while the PDF was made or after it came (and a browser that drops a detached click showed nothing at all).
 // The buttons now go through the one download (lib/downloadFile.js) in reports/ReportFiles.jsx, which says
 // "Making the PDF…" and then names the file with an Open link, or says why it was not made. Red on main: the screen
-// still has its own silent download() and no ReportFiles.
+// still has its own silent download() and no ReportFiles. REPORTS-8 moved the buttons into ReportHead (ReportAnswer.jsx).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -39,7 +39,14 @@ run(async () => {
   }
 
   const screen = fs.readFileSync(path.join(ROOT, "client/src/components/ReportBuilder.jsx"), "utf8");
-  const files = fs.existsSync(path.join(ROOT, "client/src/components/reports/ReportFiles.jsx")) ? fs.readFileSync(path.join(ROOT, "client/src/components/reports/ReportFiles.jsx"), "utf8") : "";
-  ok("the saved report's buttons are the one download, not a silent fetch of their own", /<ReportFiles\b/.test(screen) && !/async function download\(/.test(screen), null);
-  ok("the button says it is making the file, and the screen says what happened", /downloadFile\(/.test(files) && /Making the \$\{kind\.toUpperCase\(\)\}…/.test(files) && /data-testid="rb-file-said"/.test(files), null);
+  // REPORTS-8: the saved report's buttons are its head's (ReportHead, in reports/ReportAnswer.jsx): Print, Download and
+  // CSV, every one through the one download (lib/downloadFile.js), never a quiet fetch and a detached link of its own.
+  const files = fs.readFileSync(path.join(ROOT, "client/src/components/reports/ReportAnswer.jsx"), "utf8");
+  const head = files.slice(files.indexOf("export function ReportHead"), files.indexOf("// The sentence: words"));
+  ok("the saved report's buttons are the one download, not a silent fetch of their own",
+    /<ReportHead\b[^>]*\bid=\{id\}/.test(screen) && !/async function download\(/.test(screen) && !/createElement\(["']a["']\)/.test(screen)
+      && /downloadFile\(`\/saved-reports\/\$\{encodeURIComponent\(id\)\}\/csv/.test(screen)
+      && /await downloadFile\(/.test(head) && !/createElement\(["']a["']\)|apiFetch\(/.test(head), null);
+  ok("the button says it is making the file, and the screen says what happened",
+    /busy === "pdf" \? "Making the PDF…"/.test(head) && /\{ say: setSaid \}/.test(head) && /data-testid="report-file-said"/.test(head) && /said\.sentence/.test(head), null);
 });
