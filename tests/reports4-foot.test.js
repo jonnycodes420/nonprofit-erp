@@ -171,6 +171,11 @@ const same = (a, b) => a === b || (a !== null && b !== null && a !== undefined &
     ["bookkeeper", `/reports/bookkeeper?from=${from}&to=${to}`],
     ["giving pages", `/giving-pages`],
     ["memberships", `/memberships`],
+    // REPORTS-8: the answer a report opens on. Every figure in its sentence, its chart and its next
+    // step is a { value, source } pair, so each one is walked here like any other figure.
+    ["open: giving summary", `/reports/open?id=giving-summary&from=${from}&to=${to}`],
+    ["open: gave last year, not this year", `/reports/open?id=lybunt&year=${yr}&yearMode=calendar`],
+    ["open: gifts by fund", `/reports/open?id=by-group&groupBy=funds&from=${from}&to=${to}`],
   ];
   if (own) {
     asks.push(["household", `/households/hh_r4`], ["household total", `/donors/d_r4_ada/relationships`]);

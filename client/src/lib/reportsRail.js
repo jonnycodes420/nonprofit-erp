@@ -137,9 +137,6 @@ export function resolveReportId(raw) {
 
 export const isTabReport = id => TAB_IDS.includes(id);
 
-// The standard version of a tab report, when the screen's controls match what
-// the standard fixes — its PDF is then the same rows as the screen.
-export const PDF_TWIN = { lybunt: "std:lybunt", sybunt: "std:sybunt", retention: "std:retention", "top-donors": "std:top-50" };
 
 // Each tab's rows, with names and questions: Reports' own reports from `tabDefs` ({key,label}), ready-made ones
 // by the server's name and question (a report this person may not open is not in the server's list, so it has

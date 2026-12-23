@@ -24,7 +24,8 @@ import { ScheduleButton } from "./reports/ScheduleDialog";   // REPORTS-6 item 1
 import { PagedReportHead } from "./reports/PagedReportHead";   // POLISH-14 item 6
 import { askAndRemove, offerRemovalUndo } from "../lib/removeThrough";   // SAFE-5 item 5: Delete, with its confirm and Undo
 import { askConfirm } from "./ConfirmDialog";
-import { ReportFiles } from "./reports/ReportFiles";   // HONEST-11 item 4: CSV and PDF that say what happened
+import { useReportOpen, ReportHead, AnswerSentence, NextStep } from "./reports/ReportAnswer";   // REPORTS-8: opens on its answer
+import { downloadFile } from "../lib/downloadFile";
 
 const inp = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 9px", fontSize: 13, color: T.ink };
 const btn = (primary) => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9,
@@ -304,7 +305,7 @@ export function BuilderView({ onSaved, onCancel, onOpen }) {
 
 // One standard or saved report, run: its name, its question, CSV and PDF, and
 // the results. `meta` is its entry from /saved-reports, when it is known.
-export function ReportRunView({ id, meta, onOpen, onListChanged }) {
+export function ReportRunView({ id, meta, onOpen, onListChanged, onBuilder }) {
   // POLISH-14 item 6: a paged report's range and page ({} is its own default, Home's window).
   // FRESH-6: the range belongs to the report it was picked on, so another report opens on its own default.
   const [askFor, setAskFor] = useState({ id, ask: {} });
@@ -328,33 +329,34 @@ export function ReportRunView({ id, meta, onOpen, onListChanged }) {
   }, [id, qs, putRun, liveRev]);
   const name = meta?.name || out?.report?.name || "";
   const question = meta?.question || out?.report?.question || "";
+  // REPORTS-8 item 1: the answer this report opens on, and its head (Change in builder, Print, Download).
+  const opened = useReportOpen(id, fileQs);
+  const [csvBusy, setCsvBusy] = useState(false);
+  const csv = async () => { setCsvBusy(true); await downloadFile(`/saved-reports/${encodeURIComponent(id)}/csv${fileQs ? "?" + fileQs : ""}`, `${name || "report"}.csv`); setCsvBusy(false); };
   return (
     <div data-testid="rb-view">
+      <ReportHead title={name} open={opened} id={id} qs={fileQs} nameTestid="rb-view-name" onBuilder={onBuilder} onCsv={csv} csvBusy={csvBusy}
+        extra={<>
+          <ScheduleButton target={`report:${id}`} onClosed={onListChanged} />
+          {meta && meta.mine && <button type="button" data-testid="rb-view-delete" style={btn(false)} onClick={async () => {
+            try {
+              const r = await askAndRemove("saved_report", id, `/saved-reports/${encodeURIComponent(id)}`, askConfirm);
+              if (!r) return;
+              offerRemovalUndo(r, "report", () => onListChanged && onListChanged(id));
+              onListChanged && onListChanged(null);
+            } catch (e) { setMsg(errorMessage(e, "The report was not deleted.")); }
+          }}>Delete</button>}
+        </>} />
+      {question && !(opened && opened.answer) && <div style={{ fontSize: 14, color: T.ink3, margin: "-4px 0 14px" }}>{question}</div>}
+      <AnswerSentence open={opened} />
       <Card style={{ padding: "18px 22px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <div data-testid="rb-view-name" style={{ fontSize: 17, fontWeight: 800, color: T.ink }}>{name}</div>
-            {question && <div style={{ fontSize: 13, color: T.ink3, marginTop: 2 }}>{question}</div>}
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <ReportFiles id={id} name={name} fileQs={fileQs} btnStyle={btn(false)} />{/* HONEST-11: the file comes down and the screen says so */}
-            <ScheduleButton target={`report:${id}`} onClosed={onListChanged} />
-            {meta && meta.mine && <button type="button" data-testid="rb-view-delete" style={btn(false)} onClick={async () => {
-              try {
-                const r = await askAndRemove("saved_report", id, `/saved-reports/${encodeURIComponent(id)}`, askConfirm);
-                if (!r) return;
-                offerRemovalUndo(r, "report", () => onListChanged && onListChanged(id));
-                onListChanged && onListChanged(null);
-              } catch (e) { setMsg(errorMessage(e, "The report was not deleted.")); }
-            }}>Delete</button>}
-          </div>
-        </div>
         {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
         {out && out.paging && <PagedReportHead out={out} onRange={(from, to) => setAsk({ from, to, page: 1 })} onPage={page => setAsk(a => ({ ...a, from: out.paging.from, to: out.paging.to, page }))} />}
         {out && out.rows.length > 0 && <ReportActions spec={{ kind: "saved", id, label: name }} />}
         {out ? (out.rows.length ? <ResultTable out={out} onOpen={onOpen} listId={id} /> : <div style={{ color: T.ink3, fontSize: 13 }}>Nothing matches this report yet.</div>)
           : !msg && <div style={{ color: T.ink3, fontSize: 13 }}>Running…</div>}
       </Card>
+      <NextStep open={opened} onOpenPerson={onOpen} />
     </div>
   );
 }

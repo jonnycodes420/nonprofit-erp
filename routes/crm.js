@@ -116,6 +116,7 @@ const MODULES = [
   "../server/reports/reportPeople",   // REPORTS-6: do something with these people
   "../server/reports/yourDashboard",   // REPORTS-6: Your dashboard and the gallery
   "../server/reports/rowAnswers",   // REPORTS-7: the answer beside each report
+  "../server/reports/reportFile",   // REPORTS-8: the answer a report opens on, and its file
   "../server/reports/dashboard",
   "../server/reports/fundraising",
   "../server/reports/impact",
@@ -155,6 +156,7 @@ routers.r1.use(require("../server/reports/reportSchedules").routers.r1);   // RE
 routers.r1.use(require("../server/reports/reportPeople").routers.r1);   // REPORTS-6
 routers.r1.use(require("../server/reports/yourDashboard").routers.r1);   // REPORTS-6
 routers.r1.use(require("../server/reports/rowAnswers").routers.r1);   // REPORTS-7: above /reports/:key (Express order)
+routers.r1.use(require("../server/reports/reportFile").routers.r1);   // REPORTS-8: above /reports/:key too
 routers.r1.use(require("../server/reports/routes").routers.r1);
 routers.r1.use(require("../server/org/data").routers.r1);
 routers.r1.use(require("../server/donors/listPins").routers.r1);   // DATA-1 item 5: above /donors/:id (Express order)

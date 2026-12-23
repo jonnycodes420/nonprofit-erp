@@ -138,6 +138,18 @@ async function walkGet(path, tok, dropped) {
     const live = liveFormulas(text);
     ok(`§1 ${label}: answered a file and no cell is a live formula (${live.length})`, r.status === 200 && live.length === 0, { status: r.status, live: live.slice(0, 4), head: text.slice(0, 120) });
   }
+  // REPORTS-8: a report's own files, the CSV and the new .xlsx Download, with the person named FORMULA_NAME in them.
+  const rep = await api("POST", "/saved-reports", admin, { name: "Redteam people", definition: { entity: "people", columns: ["name"], filter: { op: "and", rules: [] } } });
+  const repId = rep.body && rep.body.id;
+  const rcsv = await fetch(`${BASE}/saved-reports/${repId}/csv`, { headers: { Authorization: "Bearer " + admin } });
+  const rtext = await rcsv.text();
+  ok(`§1 a saved report's CSV: no cell is a live formula (${liveFormulas(rtext).length})`, rcsv.status === 200 && liveFormulas(rtext).length === 0 && rtext.includes(FORMULA_NAME), { status: rcsv.status, live: liveFormulas(rtext).slice(0, 4) });
+  const rx = await fetch(`${BASE}/reports/file.xlsx?id=${repId}`, { headers: { Authorization: "Bearer " + admin } });
+  const book = rx.status === 200 ? require("./lib/readXlsx").readXlsx(Buffer.from(await rx.arrayBuffer())) : null;
+  const named = book ? book.sheets.flatMap(sh => sh.rows.flat()).find(c => c && c.v === FORMULA_NAME) : null;
+  ok("§1 the report's .xlsx: the name is a text cell, as typed, and no cell in the workbook is a formula",
+    !!book && !!named && named.t === "s" && book.sheets.every(sh => !/<f[\s>/]/.test(sh.xml)), { status: rx.status, named });
+
   // And the formula text itself is still there, as text, where it should be.
   const dfile = await (await fetch(BASE + "/donors/export/csv", { headers: { Authorization: "Bearer " + admin } })).text();
   ok("§1 …the name is kept, as text (a leading apostrophe), not dropped", cells(dfile).includes("'" + FORMULA_NAME), cells(dfile).filter(c => /Redteam/.test(c)));
