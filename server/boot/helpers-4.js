@@ -627,29 +627,39 @@ async function rbCustomDefs(orgId) {
 
 // The date words a stored definition may use, resolved on the org's own
 // calendar every time it runs — a saved "this year" is this year.
+// REPORTS-7: "this year" is the ORG's fiscal year (orgPeriodBounds). It read reportYearBounds without
+// the org's start month, so every org's saved "this year" ran July to June whatever its own year was.
 async function rbTokens(orgId) {
   const org = await orgTz(orgId);
   const today = orgToday(org);                                 // ORG_TZ_SEAM_OK
-  const fy = reportYearBounds(reportCurrentYear("fiscal", org), "fiscal");
-  return { today, fyStart: fy.from, fyEnd: fy.to, fyNext: orgTime.addDays(fy.to, 1), twoYearsAgo: orgTime.addDays(today, -730) };
+  const fy = orgTime.orgPeriodBounds(org, "fiscal_year", 0), ly = orgTime.orgPeriodBounds(org, "fiscal_year", -1);
+  return { today, fyStart: fy.start, fyEnd: fy.end, fyNext: orgTime.addDays(fy.end, 1), twoYearsAgo: orgTime.addDays(today, -730),
+    lyStart: ly.start, lyEnd: ly.end, last12Start: orgTime.addDays(today, -364) };
 }
+// REPORTS-7: the windows a report builder word can take, from the same tokens.
+const rbPeriods = t => ({ this_year: { from: t.fyStart, to: t.fyEnd }, last_year: { from: t.lyStart, to: t.lyEnd },
+  last_12_months: { from: t.last12Start, to: t.today } });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 459
 
 // Run a builder definition for one org. Returns {columns, rows, totals, groups}.
 // The compiled SQL carries its own $n placeholders and contains no `?`, so it
 // passes through query()'s ?-to-$n rewrite untouched (asserted in the suite).
-async function runBuilderDef(orgId, def) {
+async function runBuilderDef(orgId, def, { countOnly = false } = {}) {
   await RB_READY;
-  const c = RB.compile(RB.resolveDateTokens(def, await rbTokens(orgId)), { customDefs: await rbCustomDefs(orgId), paramStart: 2 });
+  const tokens = await rbTokens(orgId);
+  const c = RB.compile(RB.resolveDateTokens(def, tokens), { customDefs: await rbCustomDefs(orgId), paramStart: 2, periods: rbPeriods(tokens) });
   if (!c.ok) return { errors: c.errors };
   const where = [`${c.orgCol} = $1`, ...c.where].join(" AND ");
   const params = [orgId, ...c.params];
   // Totals are summed in the DATABASE over exactly the rows the filter names,
   // then read back to the cent — never re-added from a capped page.
   const sumSel = c.sums.map((s, i) => `COALESCE(SUM(${s.sql}),0) AS s${i}`).join(", ");
-  const [tot] = await query(`SELECT COUNT(*)::int AS n${sumSel ? ", " + sumSel : ""} FROM ${c.from} WHERE ${where}`, params);
-  const totals = { count: tot.n, sums: c.sums.map((s, i) => ({ key: s.key, label: s.label, cents: rbCents(tot["s" + i]) })) };
+  // REPORTS-7: a gifts report's counted gifts (giftCount.js COUNTED) ride beside its rows, for the sentence's answer.
+  const [tot] = await query(`SELECT COUNT(*)::int AS n${c.countSql ? `, ${c.countSql}::int AS counted` : ""}${sumSel ? ", " + sumSel : ""} FROM ${c.from} WHERE ${where}`, params);
+  const totals = { count: tot.n, ...(c.countSql ? { counted: tot.counted } : {}), sums: c.sums.map((s, i) => ({ key: s.key, label: s.label, cents: rbCents(tot["s" + i]) })) };
+  // REPORTS-7: the sentence's live answer is this count, from this statement: the builder's table and the answer cannot disagree.
+  if (countOnly) return { totals, entity: c.entity };
   if (c.group) {
     const gSel = c.sums.map((s, i) => `COALESCE(SUM(${s.sql}),0) AS s${i}`).join(", ");
     const rows = await query(

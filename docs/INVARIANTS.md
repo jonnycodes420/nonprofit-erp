@@ -31,7 +31,7 @@ The sentences come from CLAUDE.md's standing rules and the seven classes in
 ## Money and numbers
 
 ### INV-1 · A figure a person sees is computed once, and every surface that shows it shows the same number.
-Guarded by: `tests/surfaces-agree.test.js`, `tests/truth4-surfaces.test.js`, `tests/numbers-home.test.js`
+Guarded by: `tests/surfaces-agree.test.js`, `tests/truth4-surfaces.test.js`, `tests/numbers-home.test.js`, `tests/reports7-same-count.test.js`
 Retest: Monday
 From: class 1 (one ledger layer); "Every number has a sentence".
 

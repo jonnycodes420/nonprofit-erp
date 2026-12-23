@@ -125,20 +125,35 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
     entities: RB.ENTITY_KEYS.map(k => {
       const E = RB.ENTITIES[k];
       const custom = E.custom ? defs.filter(d => d.entity === E.custom.entity && RB.CUSTOM_KEY.test(d.key)).map(d => RB.fieldFor(k, "cf:" + d.key, defs)).filter(Boolean) : [];
-      return { key: k, label: E.label, fields: [...Object.entries(E.fields).filter(([, f]) => !f.wealth || seesWealth).map(([fk, f]) => ({ key: fk, label: f.label, type: f.type, groupOnly: !!f.groupOnly })),
+      return { key: k, label: E.label, fields: [...Object.entries(E.fields).filter(([, f]) => !f.wealth || seesWealth).map(([fk, f]) => ({ key: fk, label: f.label, type: f.type, groupOnly: !!f.groupOnly,
+          ...(f.type === "when" ? { takes: f.takes || null, period: !!f.period, words: f.words } : {}), ...(f.sum ? { sum: true } : {}) })),
         ...custom.map(f => ({ key: f.key, label: f.label, type: f.type, custom: true }))] };
     }),
     ops: Object.entries(RB.OPS).map(([k, o]) => ({ key: k, label: o.label, types: o.types })),
+    // REPORTS-7: the sentence's windows, where it starts, and its chips (shared/reportBuilder.js).
+    periods: RB.PERIOD_KEYS.map(k => ({ key: k, words: RB.PERIOD_WORDS[k] })),
+    start: RB.STARTING_SENTENCE,
+    starters: RB.STARTERS,
   });
 }));
 
 // Run a definition that has not been saved. A read; changes nothing.
-app.post("/report-builder/run", requireAuth, wrap(async (req, res) => {
+// REPORTS-7: `countOnly` is the sentence's answer, the same statement's count and sums without the rows.
+async function runUnsaved(req, res, definition, countOnly) {
   await RB_READY;
-  if (await wealthRefused(req, res, req.body?.definition)) return;
-  const out = await runBuilderDef(req.user.orgId, req.body?.definition || {});
+  if (await wealthRefused(req, res, definition)) return;
+  const out = await runBuilderDef(req.user.orgId, definition || {}, { countOnly });
   if (out.errors) return res.status(400).json({ error: out.errors.join(" "), errors: out.errors });
   res.json(out);
+}
+app.post("/report-builder/run", requireAuth, wrap(async (req, res) => runUnsaved(req, res, req.body?.definition, req.body?.countOnly === true)));
+// REPORTS-7: the same run as a GET, which is what it is. The Build a report box and the builder's table ask
+// this way: a POST is a write to the app (api.js), and each count threw away the page's reads and followed
+// the worker, so Reports opened in 10 requests.
+app.get("/report-builder/run", requireAuth, wrap(async (req, res) => {
+  let definition;
+  try { definition = JSON.parse(String(req.query.definition || "{}")); } catch { return res.status(400).json({ error: "That report could not be read." }); }
+  return runUnsaved(req, res, definition, req.query.countOnly === "1");
 }));
 
 app.get("/saved-reports", requireAuth, wrap(async (req, res) => {

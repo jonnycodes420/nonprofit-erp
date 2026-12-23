@@ -10,15 +10,8 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="manifest" href="/site.webmanifest">
-    <!-- BUILD-28: preconnect to the font hosts so the (non-render-blocking,
-         JS-injected) font stylesheet resolves fast. The stylesheet itself is
-         injected by Landing.jsx with display=OPTIONAL — NOT a render-blocking
-         <link> in <head> (that spiked FCP/LCP). optional = no mid-load swap, so
-         the hero headline never reflows → CLS≈0, while first paint stays fast. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- BUILD-41: the hero photo (and its route-scoped preload that lived
-         here) was retired — the hero is a solid ink field; nothing to preload. -->
     <meta name="theme-color" content="#0f1a12">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -33,9 +26,7 @@
     <meta name="twitter:title" content="Steward · The Fundraising OS for Nonprofits" />
     <meta name="twitter:description" content="Steward tells you who to call today, and what to say." />
     <meta name="twitter:image" content="https://stewardapp.dev/og-image.png" />
-    <!-- TYPE-1: the app's two font tokens, the one place a typeface is named. Every staff screen reads
-         var(--font-serif) or var(--font-sans); the faces are in public/fonts/app-fonts.css. A staff page
-         outside the app shell marks its root data-type-app, so its buttons and boxes follow it. -->
+    <!-- TYPE-1: the two font tokens; docs/decisions/design-system.md -->
     <style>:root{--font-serif:'Besley App','Besley App Fallback','Besley App Fallback Noto','Besley App Fallback Times',Georgia,serif;--font-sans:'Jost App','Jost App Fallback','Jost App Fallback Roboto',system-ui,sans-serif}[data-type-app] :where(button,input,select,textarea){font-family:inherit}</style>
     <style>* { box-sizing: border-box; margin: 0; padding: 0; }</style>
   </head>
