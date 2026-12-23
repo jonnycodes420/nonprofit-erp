@@ -255,8 +255,10 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   // controls the standard version fixes.
   const pickNow = id => {
     const r = resolveReportId(id);
-    if (r.params?.scope) setScope(r.params.scope);
-    if (r.params?.groupBy) setGroupBy(r.params.groupBy);
+    // REPORTS-7: a row opens its report with the controls it stands for, so Top donors after Top 50 lifetime is this
+    // period's again (the rail never listed the alias beside the report, so it never came up).
+    if (r.id === "top-donors") setScope(r.params?.scope || "period");
+    if (r.id === "by-group") setGroupBy(r.params?.groupBy || "funds");
     setActive(r.id);
   };
   // REPORTS-7: a report with unsaved changes in the builder asks before another report replaces it.

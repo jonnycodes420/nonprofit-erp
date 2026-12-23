@@ -1,6 +1,8 @@
 // tests/lib/reportsTabs.js · REPORTS-7. Reports has no rail: its own page holds eight tabs of rows, and an open
 // report has ‹ Reports back to them. The walks open a report the way a person does, from its tab.
 const TABS = '[data-testid="reports-tabs"]', LIST = '[data-testid="reports-list"]';
+// The ids a row names that open another report with its controls set (client/src/lib/reportsRail.js ALIASES).
+const ALIAS = { "std:top-50": "top-donors", "std:by-fund": "by-group" };
 
 // Back to Reports' own page (if a report is open), then the tab.
 async function showTab(page, tab) {
@@ -24,4 +26,4 @@ async function openFromTab(page, id, tab) {
   await page.locator(`${LIST} [data-report-id="${id}"]`).first().click();
 }
 
-module.exports = { TABS, LIST, showTab, reportsByTab, openFromTab };
+module.exports = { ALIAS, TABS, LIST, showTab, reportsByTab, openFromTab };

@@ -1045,7 +1045,7 @@ async function moneyScreensSayNothingWrong(browser) {
     await check("Reports");
     for (const [id, t] of await RT.reportsByTab(page, t => check(`Reports › tab ${t}`))) {
       await RT.openFromTab(page, id, t);
-      ok(`§arch1 ${what} · Reports › ${id}: its answer is drawn before it is read`, await reportReady(id), id);
+      ok(`§arch1 ${what} · Reports › ${id}: its answer is drawn before it is read`, await reportReady(RT.ALIAS[id] || id), id);   // Start here's std:top-50 opens top-donors
       await settle();
       await check(`Reports › ${id}`);
       if (what !== "empty" && id === "top-donors") {
