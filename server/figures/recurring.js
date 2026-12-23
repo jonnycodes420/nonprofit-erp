@@ -15,6 +15,15 @@ const PLAN_ROWS = (amount, where) => `SELECT p.id, (CASE WHEN p.source = 'offlin
          (CASE p.every WHEN 'year' THEN 'Yearly' WHEN 'quarter' THEN 'Quarterly' WHEN 'week' THEN 'Weekly' ELSE 'Monthly' END) || ' · ' || (CASE WHEN p.source = 'offline' THEN 'offline, recorded by staff' ELSE p.standing END) AS detail
     FROM ${RP.PLANS()} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
    WHERE p.org_id = ? AND ${PERSON("d")} AND ${where}`;
+// FIX-88 item 4: where a plan stands, in the headline's own words (recurringPlans.js PLANS), so Reports' list and
+// Fundraising's sentence count the same plans under the same names: charging + past due + offline = running.
+const STANDING_SENTENCES = {
+  charging: "Every recurring plan whose card is charging today.",
+  past_due: "Every recurring plan whose last charge didn't go through and is being tried again. It is still counted as running.",
+  offline: "Every offline plan recorded by staff that is active today.",
+  paused: "Every recurring plan paused today. Paused plans are not running.",
+  ended: "Every recurring plan that has ended, and any whose first charge never went through.",
+};
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [20, {
@@ -24,9 +33,10 @@ module.exports = [
   recurring: {
     label: "Monthly gifts",
     measure: () => "count",
-    params: { status: "word", endedSince: "date", recoveredSince: "date" },
+    params: { status: "word", standing: "word", endedSince: "date", recoveredSince: "date" },
     sentence: (p, dd) => p.endedSince ? `Every monthly gift that ended on or after ${dd(p.endedSince)}.`
       : p.recoveredSince ? `Every monthly gift whose card failed and then charged again, on or after ${dd(p.recoveredSince)}.`
+      : p.standing ? STANDING_SENTENCES[p.standing] || "Every recurring plan that stands here today."
       : p.status === "running" ? "Every recurring plan running today: a card charging or past due, or an offline plan recorded by staff. Paused and ended plans are not counted."
       : p.status === "offline" ? "Every offline plan recorded by staff that is active today."
       : p.status === "giving" ? "Every monthly gift charging successfully today."
@@ -34,6 +44,7 @@ module.exports = [
     sql: (orgId, p) => {
       if (p.status === "running" || p.status === "offline")
         return { sql: PLAN_ROWS("ROUND(p.amount, 2)", p.status === "running" ? "p.running" : "p.standing = 'offline'"), args: [orgId] };
+      if (p.standing) return { sql: PLAN_ROWS("ROUND(p.amount, 2)", "p.standing = ?"), args: [orgId, p.standing.replace(/_/g, " ")] };
       const args = [orgId];
       let w = "";
       if (p.status === "giving") w += " AND s.status IN ('active','recovered')";

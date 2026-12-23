@@ -72,6 +72,18 @@ const cents = v => Math.round(Number(v || 0) * 100);
   ok("the Unrestricted line names the money out", /\$12\.50 paid out/.test(un.bridge.sentence) && /\$40\.00 of other income/.test(un.bridge.sentence), un.bridge.sentence);
   ok("a volunteer coordinator's door stays shut: the rows need a sign-in", (await api("GET", `/figures/fund-bridge/rows?kind=unrestricted`, null)).status === 401);
 
+  // FIX-88 item 4: a month's income in the Monthly Breakdown and in Overview's Money in, by month. This month holds other
+  // income, a gift waiting to post and a refund; a gift is then given last month and posted this month.
+  const back = addDays(today.slice(0, 8) + "01", -1), moved = await give({ amount: 88.4, date: back });
+  await q(`UPDATE fin_transactions SET date=$1 WHERE gift_id=$2`, [today, moved]);
+  const sum2 = must(await api("GET", "/finance/summary?yearMode=calendar", tok), "summary"), ov2 = must(await api("GET", "/finance/overview", tok), "overview");
+  const chart = new Map((ov2.moneyInByMonth || ov2.byMonth).map(m => [m.month, m.cents])), months = sum2.monthly.filter(m => chart.has(m.key));
+  for (const m of months.filter(x => x.bridge || cents(x.income) !== chart.get(x.key))) await foots(`${m.key}, Monthly Breakdown and Money in, by month`, m.bridge, cents(m.income) - chart.get(m.key));
+  const nowM = months.find(m => m.key === today.slice(0, 7)), sameYear = back.slice(0, 4) === today.slice(0, 4);
+  ok("this month's line names other income and the gift posted here for another month", nowM && nowM.bridge && nowM.bridge.cents === 4000 + 8840 && /^Includes \$40\.00 of other income and \$88\.40 of gifts dated or posted outside this period\.$/.test(nowM.bridge.sentence), nowM);
+  ok("last month's line is the same gift the other way round", !sameYear || months.find(m => m.key === back.slice(0, 7)).bridge.cents === -8840, months);
+  ok("a month that agrees has no line", months.filter(m => ![today.slice(0, 7), back.slice(0, 7)].includes(m.key)).every(m => !m.bridge), months);
+
   console.log("\n§2 a missing row turns it red");
   const mod = require.resolve("../shared/numbers/fundBridge"), was = [process.env.FIX83_PLANT, process.env.TEST_MODE];
   process.env.FIX83_PLANT = "other_income"; process.env.TEST_MODE = "1"; delete require.cache[mod];
@@ -79,11 +91,14 @@ const cents = v => Math.round(Number(v || 0) * 100);
   const books = new Map([[gen, { inPeriodCents: genCard.inPeriodCents, receivedCents: genCard.received.cents }]]);
   const r2 = (await bad.receivedBridges(query, ORG, { books, from: genCard.bridge.source.params.from, to: genCard.bridge.source.params.to })).get(gen);
   const u2 = await bad.unrestrictedBridge(query, ORG, { unrestrictedCents: un.cents, postedCents: posted.cents });
+  const m2 = (await bad.monthlyBridges(query, ORG, [{ month: nowM.key, from: nowM.bridge.source.params.from, to: nowM.bridge.source.params.to, incomeCents: cents(nowM.income), moneyInCents: chart.get(nowM.key) }])).get(nowM.key);
   console.error = quiet;
   for (const [k, v] of [["FIX83_PLANT", was[0]], ["TEST_MODE", was[1]]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   delete require.cache[mod];
   ok("the fund's line misses its gap by the $40.00 dropped, and says so", r2.unexplainedCents === 4000 && /\$40\.00 of the difference has no row behind it/.test(r2.sentence), r2);
   ok("so does the Unrestricted line", u2.unexplainedCents === 4000 && /\$40\.00 of the difference has no row behind it/.test(u2.sentence), u2);
+
+  ok("so does the month's line", m2.unexplainedCents === 4000 && /\$40\.00 of the difference has no row behind it/.test(m2.sentence), m2);
 
   await closeDb();
   summary("fix83-bridges");

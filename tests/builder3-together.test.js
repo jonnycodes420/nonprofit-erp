@@ -280,7 +280,7 @@ const raw = (method, p, token) => fetch(BASE + p, { method, headers: token ? { A
     const faces = p => p.locator('[data-testid="together-face"]').evaluateAll(els => els.map(e => e.textContent + ":" + e.getAttribute("data-color")));
     const fN = await faces(pN), fO = await faces(pO);
     ok("§6 each sees the other's face, in a colour of their own (emerald or brass)", fN.length === 1 && /^O:#/.test(fN[0]) && fO.length === 1 && /^N:#/.test(fO[0]) && fN[0].split(":")[1] !== fO[0].split(":")[1]
-      && [fN[0], fO[0]].every(x => /#(0D5C3A|C9A84C|3E8E66|8A6D1F|6FB592|A88A3A)$/i.test(x)), [fN, fO]);
+      && [fN[0], fO[0]].every(x => /#(0D5C3A|C9A84C|3E8E66|8A6D1F|6B5A3A|A88A3A)$/i.test(x)), [fN, fO]);
     const frN = pN.frameLocator(FRAME), frO = pO.frameLocator(FRAME);
     await typeAtEnd(pN, frN.locator("[data-st-rich]").first(), " Natalie was here.");
     await pO.waitForTimeout(4500);

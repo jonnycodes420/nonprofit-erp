@@ -1303,7 +1303,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
               {active.map((m) => {
                 const net = m.income - m.expense;
                 return (
-                  <div key={m.key} {...interactive(() => gotoTxns({ type: "" }), { label: `View ${m.label} transactions` })}
+                  <Fragment key={m.key}><div {...interactive(() => gotoTxns({ type: "" }), { label: `View ${m.label} transactions` })}
                     style={{ padding:"0 12px 12px", margin:"0 -12px 12px", borderRadius:8, borderBottom:"1px solid "+T.bg3 }}>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
                       <span style={{ fontSize:13, fontWeight:700, color:T.ink }}>{m.label}</span>
@@ -1319,7 +1319,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                     <div style={{ height:4, background:T.bg2, borderRadius:99, overflow:"hidden" }}>
                       <div style={{ height:"100%", width:`${(m.expense/maxBar)*100}%`, background:T.gold500, borderRadius:99 }}/>
                     </div>
-                  </div>
+                  </div>{m.bridge && <div style={{ margin:"-6px 0 14px" }}><BridgeLine bridge={m.bridge} label={`${m.label} income`}/></div>}</Fragment>
                 );
               })}
               {hidden > 0 && (

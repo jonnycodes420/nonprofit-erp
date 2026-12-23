@@ -162,9 +162,10 @@ module.exports = function ledgerSources({ FigureParamError }) {
       params: { kind: "word:required", fund: "id", from: "date", to: "date" },
       sentence: p => ({ received: "Every row in Posted in and not in Received, or the other way round. A minus is in Received and not in Posted in.",
         unrestricted: "Every row in the Unrestricted balance and not in Posted, or the other way round. A minus takes the balance below Posted.",
-        posted: "Every gift in Posted and not in the default fund's Received, or the other way round. A minus is received and not posted yet." }[p.kind] || "Why two totals differ."),
+        posted: "Every gift in Posted and not in the default fund's Received, or the other way round. A minus is received and not posted yet.",
+        monthly: "Every row in this month's income in the Monthly Breakdown and not in Money in, by month, or the other way round. A minus is in Money in, by month and not in this month's income." }[p.kind] || "Why two totals differ."),
       sql: async (orgId, p) => {
-        if (!BR.KINDS.includes(p.kind)) throw new FigureParamError("kind is received, unrestricted or posted.");
+        if (!BR.KINDS.includes(p.kind)) throw new FigureParamError("kind is received, unrestricted, posted or monthly.");
         if (p.kind === "received" && !p.fund) throw new FigureParamError("fund is needed.");
         if (p.kind !== "unrestricted" && !(p.from && p.to)) throw new FigureParamError("from and to are needed.");
         const b = BR.bridgeRows(p.kind, orgId, { from: p.from, to: p.to, defaultId: p.kind === "posted" ? await DF.defaultFundId(query, orgId) : null });

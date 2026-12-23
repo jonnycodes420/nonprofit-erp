@@ -174,6 +174,12 @@ async function signing({ O, mig, f }) {
   ok("§5 FIX-83 … no total, year or fund moved, and the sheet still reads Signed", T(busy) === T(now) && T(week) === T(now) && week.state === "signed", [week.stateWords, lineOf(now, "donors"), lineOf(week, "donors")]);
   const later = await rowsOf(O, week.sinceImport.source), laterSum = Math.round(later.body.rows.reduce((n, r) => n + Number(r.amount) * 100, 0));
   ok("§5 FIX-83 … the edit and the deletion are the 2 rows under it, and they add up", week.sinceImport.gifts === 2 && week.sinceImport.cents === 500 - others[0].c && laterSum === week.sinceImport.cents && later.body.rows.some(r => /deleted in Steward/.test(r.detail)), [week.sinceImport, later.body.rows]);
+  // FIX-88 item 4 (FIX-83 F3): an edit that moves no amount, day or fund is listed under the sheet too, at $0.00, once, and moves no line.
+  const wordsOnly = others.find(x => x.id !== others[0].id && x.id !== g.id), says = await api("PUT", `/gifts/${wordsOnly.id}`, O.a, { notes: "Asked to be thanked by phone" }), noted = (await api("GET", at, O.a)).body;
+  const notedRows = (await rowsOf(O, noted.sinceImport.source)).body.rows.filter(r => /notes edited in Steward/.test(r.detail));   // a row's id here is the file row's
+  ok("§5 FIX-88 a note added to a gift is a row under the sheet: edited in Steward, $0.00, and no line moved", says.status === 200 && noted.sinceImport.gifts === week.sinceImport.gifts + 1 && noted.sinceImport.cents === week.sinceImport.cents
+    && notedRows.length === 1 && notedRows[0].donorId === wordsOnly.donor_id && Number(notedRows[0].amount) === 0 && T(noted) === T(week) && noted.state === "signed", [says.status, noted.sinceImport, notedRows]);
+  ok("§5 FIX-88 … and the gift whose amount changed is still one row, not said twice", later.body.rows.filter(r => /when it came in, .* now/.test(r.detail)).length === 1 && !later.body.rows.some(r => /amount edited/.test(r.detail)), later.body.rows);
   // PLANTED: the import itself wrote another amount than the file's. That is no later change: the line still differs by it.
   const { query } = require("../db"), L = await M.loadMigration(query, O.id, mig), k = L.ledger.rows.findIndex(r => r.kind === "gift" && r.gift_id && r.was_cents === r.cents && r.date && r.date < "2026-12-01" && !r.reason);
   const bad = M.buildSheet({ ...L, ledger: { ...L.ledger, rows: L.ledger.rows.map((r, i) => (i === k ? { ...r, was_cents: r.was_cents + 700 } : r)) } });
@@ -202,6 +208,12 @@ async function before() {
   const a = (await api("GET", `/migrations/${mig}`, O.a)).body;
   ok("§9 an older import, untouched, has nothing unexplained and nothing changed", a.sections.flatMap(x => x.lines).every(l => !l.unexplained) && !a.sinceImport, [lineOf(a, "total"), a.sinceImport]);
   const gone = await q(`SELECT id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND amount > 0 AND pledge_id IS NULL AND scheduled_on IS NULL AND NOT COALESCE(refunded_in_full, FALSE) AND NOT EXISTS (SELECT 1 FROM gifts r WHERE r.refund_of=gifts.id) ORDER BY id LIMIT 3`, [O.id]);
+  // FIX-88: an import from before the file's rows were kept lists an edit too
+  const [ed] = await q(`SELECT id, donor_id FROM gifts WHERE org_id=$1 AND amount > 0 AND pledge_id IS NULL AND NOT (id = ANY($2)) ORDER BY id LIMIT 1`, [O.id, gone.map(g => g.id)]);
+  await api("PUT", `/gifts/${ed.id}`, O.a, { notes: "Came with a card" });
+  const e = (await api("GET", `/migrations/${mig}`, O.a)).body, er = e.sinceImport ? (await rowsOf(O, e.sinceImport.source)).body.rows : [];
+  ok("§9 FIX-88 an edit on an older import is listed under its sheet", !!e.sinceImport && e.sinceImport.gifts === 1 && e.sinceImport.cents === 0 && er.length === 1 && er[0].donorId === ed.donor_id && /notes edited in Steward/.test(er[0].detail), [e.sinceImport, er]);
+  await q(`DELETE FROM interactions WHERE org_id=$1 AND metadata->>'gift_id'=$2`, [O.id, ed.id]);   // the rest of this part reads the deletions alone
   for (const g of gone) await api("DELETE", `/gifts/${g.id}`, O.a);
   const b = (await api("GET", `/migrations/${mig}`, O.a)).body, t = lineOf(b, "total"), cents = gone.reduce((n, g) => n + g.c, 0);
   ok("§9 FIX-83 three gifts deleted since move no total, and are listed under it to the cent", t.steward === lineOf(a, "total").steward && !t.unexplained && lineOf(b, "gifts").steward === lineOf(a, "gifts").steward && b.sinceImport.gifts === 3 && b.sinceImport.cents === -cents, [cents, t, b.sinceImport]);

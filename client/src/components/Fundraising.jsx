@@ -530,7 +530,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
         <StatTile label="Live giving pages" value={gp.count} accent={T.bg3} definition={gp.definition}
           onClick={() => onGoto && onGoto("pages")}
           ariaLabel="View giving pages"
-          sub={gp.takesGifts === false ? <span data-testid="fr-pages-why">Connect Stripe to take gifts on your pages</span> : gp.count > 0 ? `${fmtTotal(gp.raised)} raised` : "None can take a gift yet"}
+          sub={gp.takesGifts === false ? <span data-testid="fr-pages-why">Connect Stripe to take gifts on your pages</span> : <>{gp.count > 0 ? `${fmtTotal(gp.raised)} raised` : "None is published yet"}{gp.formLine && <span data-testid="fr-pages-form" style={{ display: "block" }}>{gp.formLine}</span>}</>}
           period={gp.count > 0 ? { name: "Since each page opened" } : null} />
       </div>
       {/* FLOWS-9 (W-1112-Fundraising-05): when a campaign card counts other days than Raised, one plain line says so. */}

@@ -850,8 +850,8 @@ function proposalPageHtml({ orgName, title, bodyHtml, button = null, formAction 
 <title>${escHtmlWf(title)}, ${escHtmlWf(orgName)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Georgia,'Times New Roman',serif;color:#0f1a12;">
   <div style="max-width:520px;margin:48px auto;padding:0 20px;">
-    <div style="background:#ffffff;border:1px solid #dce7df;border-radius:14px;padding:36px 32px;">
-      <p style="margin:0 0 4px;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#6b8f7a;">${escHtmlWf(orgName)}</p>
+    <div style="background:#ffffff;border:1px solid #ddd7cb;border-radius:14px;padding:36px 32px;">
+      <p style="margin:0 0 4px;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#6b6560;">${escHtmlWf(orgName)}</p>
       <h1 style="margin:0 0 18px;font-size:26px;font-weight:400;">${escHtmlWf(title)}</h1>
       ${bodyHtml}
       ${button && formAction ? `

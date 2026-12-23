@@ -170,35 +170,9 @@ app.get("/finance/overview", requireAuth, wrap(async (req, res) => {
   const cents = {};
   for (const f of FIN_FIGURES) cents[f.key] = await finFigure(orgId, f.key, month);
 
-  // MONEY IN BY MONTH, as bars that open their gifts. Twelve months back
-  // from this one, in the org's civil months, and a month with nothing in it
-  // is a zero rather than a gap — a chart that silently skips empty months
-  // makes a quiet year look like a busy one.
-  const rawMonths = await query(
-    `SELECT substring(g.date from 1 for 7) AS month,
-            COALESCE(SUM(ROUND(g.amount*100)),0)::bigint AS cents,
-            -- TRUTH-6 (W-1107-Donors-21X): gifts by the one rule (giftCount.js), never every row; a split gift is one row.
-            COUNT(*) FILTER (WHERE ${NUM.giftCount.COUNTED("g")})::int AS n
-       FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-      WHERE g.org_id=? AND ${NUM.money.LIVE("d")} AND g.date IS NOT NULL AND g.date <> ''
-        AND g.date >= ? AND g.date <= ? AND ${NUM.money.MONEY("g")}
-      GROUP BY 1
-      UNION ALL
-     -- INSIGHTS-1: the rows marked Not a gift are money in too
-     SELECT substring(t.date from 1 for 7) AS month, COALESCE(SUM(ROUND(t.amount*100)),0)::bigint AS cents, 0 AS n   -- money in, never a gift
-       FROM fin_transactions t LEFT JOIN donors d ON d.id=t.donor_id AND d.org_id=t.org_id
-      WHERE t.org_id=? AND t.source='not_a_gift' AND ${NUM.money.LEDGER_LIVE("t")}
-        AND t.date IS NOT NULL AND t.date <> '' AND t.date >= ? AND t.date <= ?
-      GROUP BY 1`,
-    [orgId, `${Number(today.slice(0, 4)) - 1}-${today.slice(5, 7)}-01`, month.to, orgId, `${Number(today.slice(0, 4)) - 1}-${today.slice(5, 7)}-01`, month.to]);
-  const byMonth = [];
-  for (let i = 11; i >= 0; i--) {
-    const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - i, 1));
-    const key = d.toISOString().slice(0, 7);
-    const hits = rawMonths.filter(r => r.month === key);
-    const c = hits.reduce((n, r) => n + Number(r.cents), 0);
-    byMonth.push({ month: key, cents: c, gifts: hits.reduce((n, r) => n + r.n, 0), amount: toDollars(c) });
-  }
+  // MONEY IN BY MONTH, as bars that open their gifts: twelve months to this one, read once for this chart and the Monthly
+  // Breakdown's line beside it (shared/numbers/moneyInMonths.js, FIX-88).
+  const byMonth = (await NUM.moneyInMonths.moneyInMonths(query, orgId, today)).map(m => ({ ...m, amount: toDollars(m.cents) }));
 
   // ── NEEDS YOU ─────────────────────────────────────────────────────────
   // Three things, and each one is a thing somebody can DO today. Not a

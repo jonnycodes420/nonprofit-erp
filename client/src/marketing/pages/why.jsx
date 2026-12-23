@@ -57,7 +57,7 @@ export function Move() {
       photo="desk-notes" proof={["Checked to the cent", "Run both side by side", "Nothing is sent to a donor"]} />
     <Steps eb="How the move works" h="Three steps, <b>one afternoon.</b>" list={[["Tell us where you are", "Choose your current system or a spreadsheet. Steward knows the export format for common donor systems and maps the fields for you."], ["Drop in the export", "Donors, households, gifts, recurring plans and notes come across together. Possible duplicates are flagged for you to review."], ["Check the Move Report", "Every count and every dollar from your file, side by side with what landed in Steward. If anything is off you see it before you rely on it."]]} />
     <section style={{ paddingTop: 0 }}><div className="wrap">
-      <Block tint="emerald-tint" h="The Move Report." p="Counts and totals from your file beside what Steward holds. Matched lines in green. Anything that needs a decision is listed with the rows behind it."
+      <Block tint="cream-2" h="The Move Report." p="Counts and totals from your file beside what Steward holds. Matched lines in green. Anything that needs a decision is listed with the rows behind it."
         sh="Keep your old system running." sp="Run both until you are sure. Re-import a newer export later and only the new gifts come in, matched on each gift's ID from your old system."
         ui={<Ui t="Move Report" k="check" tots={[["Donors and households", "from file", "4,812"], ["Gifts, all years", "from file", "38,206"], ["Total given", "$6,914,250.18", "$6,914,250.18", 1], ["Duplicates to review", "suggested", "46"]]} />} />
     </div></section>
@@ -119,7 +119,7 @@ export function MoveCrm() {
       <p style={{ marginTop: 30 }}>If your system puts both on two sheets of one workbook, Steward offers to import both at once. For common donor systems, Steward has a short how-to that names the reports to run.</p>
     </div></section>
     <section style={{ paddingTop: 0 }}><div className="wrap">
-      <Block tint="emerald-tint" h="Checked to the cent." p="The Move Report puts the counts and dollar totals from your file beside what landed in Steward: people, households, gifts, the total, and each year's dollars. A line that is off says by how much, and the rows behind it are listed. You can also type in your old system's own totals and see them in a column of their own."
+      <Block tint="cream-2" h="Checked to the cent." p="The Move Report puts the counts and dollar totals from your file beside what landed in Steward: people, households, gifts, the total, and each year's dollars. A line that is off says by how much, and the rows behind it are listed. You can also type in your old system's own totals and see them in a column of their own."
         sh="Run both side by side." sp="Keep your old system running while you check. Export again later and import the newer file: gifts whose ID is already in Steward are skipped, and you see what is new since last time."
         ui={<Ui t="Move Report" k="check" tots={[["People", "from file", "2,140"], ["Gifts, all years", "from file", "17,385"], ["Total given", "$2,406,118.40", "$2,406,118.40", 1], ["2025", "$318,902.15", "$318,902.15", 1]]} />} />
     </div></section>

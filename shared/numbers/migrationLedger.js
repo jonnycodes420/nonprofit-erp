@@ -27,4 +27,14 @@ const peopleOf = (query, orgId, ids) => query("SELECT id, name, erased_at IS NOT
 const giftsForRows = async (query, orgId, { keys, refs, donors }) => (await query(`SELECT id, donor_id, idempotency_key AS key, external_id, LEFT(date::text, 10) AS day, ROUND(amount * 100)::bigint AS cents FROM gifts
       WHERE org_id = ? AND (idempotency_key = ANY(?::text[]) OR external_id = ANY(?::text[]) OR donor_id = ANY(?::text[])) ORDER BY id`, [orgId, keys, refs, donors])).map(r => ({ ...r, cents: Number(r.cents) }));
 
-module.exports = { GIFT_AS_WRITTEN, mergesOf, giftsHeldBy, peopleOf, giftsForRows };
+// FIX-88: every edit a person made to these gifts since, as the words the save recorded (server/donors/giftEdit.js recordEdit:
+// "campaign", "notes"). A campaign or a note moves no amount, day or fund, so comparing the gift with its row can't see it.
+const editsOf = async (query, orgId, giftIds) => {
+  const out = new Map(); if (!giftIds.length) return out;
+  const rows = await query(`SELECT i.metadata ->> 'gift_id' AS id, i.metadata -> 'changed' AS changed, COALESCE(i.metadata ->> 'tribute', '') <> '' AS tribute
+      FROM interactions i WHERE i.org_id = ? AND i.type = 'activity' AND i.metadata ->> 'via' = 'gift_edit' AND i.metadata ->> 'gift_id' = ANY(?::text[]) ORDER BY i.created_at, i.id`, [orgId, giftIds]);
+  for (const r of rows) { if (!out.has(r.id)) out.set(r.id, new Set()); const s = out.get(r.id); for (const w of Array.isArray(r.changed) ? r.changed : []) s.add(String(w)); if (r.tribute) s.add("tribute"); }
+  return out;
+};
+
+module.exports = { editsOf, GIFT_AS_WRITTEN, mergesOf, giftsHeldBy, peopleOf, giftsForRows };

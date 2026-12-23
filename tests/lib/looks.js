@@ -75,6 +75,18 @@ function lookFaults() {
       if (seenAs && (tint(seenAs) || (faded && green(seenAs)))) note(mint, "fill " + hex(seenAs), el);
       if (g && dark && own[3] > 0.5 && lum(g) > 0.5 && r.width * r.height > 3000) note(white, hex(g), el);
     }
+    // FIX-88: a chart's bar is an SVG shape: its colour is `fill` (or `stroke`), at its own fill-opacity. By year's "so far"
+    // bar was emerald at 55%, a pale green nothing here read.
+    if (el.ownerSVGElement && /^(rect|path|circle|ellipse|polygon|polyline|line)$/.test(el.tagName) && !lightBox) {
+      const under = ground(el.ownerSVGElement);
+      for (const k of ["fill", "stroke"]) {
+        const c = parse(s[k]); if (!c || !under) continue;
+        let o = c[3] * parseFloat(s[k + "Opacity"]); for (let p = el; p; p = p.parentElement) o *= parseFloat(getComputedStyle(p).opacity);
+        if (o < 0.02) continue;
+        const as = over([c[0], c[1], c[2], o], under);
+        if (tint(as) || (o < 0.98 && green(as))) note(mint, `shape ${k} ${hex(as)}`, el);
+      }
+    }
     if (/^(checkbox|radio|range)$/.test(el.type || "") && s.accentColor === "auto" && s.appearance !== "none" && !el.disabled && !lightBox && !el.closest('[data-testid="editor-canvas"]')) note(mint, "the browser's own blue " + el.type, el);
     const edge = parse(s.borderTopColor);
     if (parseFloat(s.borderTopWidth) > 0 && edge && edge[3] > 0.5 && !lightBox && tint(edge)) note(mint, "edge " + hex(edge), el);

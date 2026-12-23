@@ -49,6 +49,10 @@ async function recurringChecks({ orgId, get, q, agree, diffs, today }) {
     ["the Recurring dashboard", dashParts[0] ? dashParts[0].figure.value : (dash ? 0 : undefined)],
     ["the rows the Recurring dashboard's count opens", dashRows ? dashRows.totalRows : (dash && !dashParts.length ? 0 : undefined)],
   ]);
+  // FIX-88 item 4 (fleet: "72 running and 0 past due" beside "70 giving, 2 cards failing"): Reports' list is the headline's parts.
+  const by = ((dash && dash.metrics) || []).find(m => m.key === "byStatus"), part = l => ((by && by.breakdown) || (by && by.items) || (by && by.value) || []).filter(b => b.label === l).reduce((n, b) => n + Number(b.value), 0);
+  if (mv && by) for (const [label, n] of [["Charging", mv.healthyCount], ["Past due", mv.atRiskCount], ["Offline, recorded by staff", mv.offlineCount]])
+    agree(`numbers13 recurring: ${label.toLowerCase()}`, [["the Recurring page", n], ["Reports, by where they stand", part(label)]]);
   agree("numbers13 recurring: how much a month, in cents", [
     ["by hand", cents],
     ["the Recurring page", mv ? c$(mv.mrr) : undefined],
