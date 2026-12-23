@@ -337,7 +337,7 @@ app.get("/qbo", requireAuth, wrap(async (req, res) => {
     mappingOtherCompany: map.otherCompany === true,
     batchSize: QS.RUN_LIMIT,
     environment: QS.environment(),
-    connection: c ? { id: c.id, realmId: c.realm_id, signedIn: !!c.credentials_sealed,
+    connection: c ? { id: c.id, realmId: c.realm_id, companyName: c.company_name || null, signedIn: !!c.credentials_sealed,
       connectedAt: c.created_at, lastSentAt: c.last_sent_at, lastError: c.last_error } : null,
     mapping: { mode: map.mode, startDate: QS.startDateOf(c, map), depositAccount: map.depositAccount,
       feeAccount: map.feeAccount, funds: map.funds, campaigns: map.campaigns, types: map.types },
@@ -501,6 +501,7 @@ app.post("/qbo/preview", requireAuth, requireAdmin, wrap(async (req, res) => {
     return res.status(409).json({ error: "not_signed_in", sentence: "QuickBooks is not signed in yet, so Steward cannot read it. Connect it again." });
   const out = await QS.fetchPreview({ orgId, realmId: String(c.realm_id), token: c.credentials_sealed ? qboTokenFor(orgId).bind(null, c) : null });
   if (!out.ok) return res.status(502).json({ error: "preview_failed", sentence: out.sentence });
+  await require("../qbo/companyName").save(orgId, c.realm_id, out.company.name);   // FIX-86 item 3
   const n = (k, one, many) => k == null ? null : `${k} ${k === 1 ? one : many}`;
   res.json({ ...out, environment: QS.environment(),
     sentence: [`Steward can read ${out.company.name || "this QuickBooks company"}`,
@@ -525,6 +526,7 @@ app.post("/qbo/sync", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
   if (shown && !shown.length) return res.status(400).json({ error: "nothing_chosen", sentence: "There was nothing on that list to send." });
   const out = await QS.syncGifts({ orgId, giftIds, all, shown, runStartedAt, who: actor(req), tokenFor: qboTokenFor(orgId) });
   if (!out.ok) return res.status(out.status || 409).json({ error: out.error, sentence: out.sentence });
+  await require("../qbo/companyName").remember(orgId);   // FIX-86 item 3
   res.json(out);
 }));
 

@@ -201,6 +201,9 @@ const sync = (tok, body) => api("POST", "/qbo/sync", tok, body);
   const writes0 = store.writes.length;
   const seen = await api("POST", "/qbo/preview", tok);
   ok("§8 the preview names the connected company", seen.status === 200 && seen.body?.company?.name === COMPANY, seen.body);
+  // FIX-86 item 3: and keeps it, so the card and the sync window name the company. Red on main: neither had it.
+  const named = await api("GET", "/qbo", tok), cardQ = (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.provider === "quickbooks") || {};
+  ok("§8 …the sync window and the Connections card name it too", named.body?.connection?.companyName === COMPANY && cardQ.companyName === COMPANY, [named.body?.connection, cardQ.companyName]);
   ok("§8 …with its payments read from QuickBooks", seen.body?.paymentCount === 1 && seen.body?.payments?.[0]?.amount === 125.5
      && seen.body?.payments?.[0]?.customer === "Ada Okafor", seen.body);
   ok("§8 …and QuickBooks received no write at all", store.writes.length === writes0, store.writes.slice(writes0));

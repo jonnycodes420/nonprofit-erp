@@ -57,6 +57,8 @@ async function confirmationOf(query, orgSlug, sessionId, stripe = null) {
   const kind = st.frequency === "monthly" ? "monthly " : st.frequency === "annual" ? "yearly " : "";   // FIX-74 item 6
   return {
     landed: !!(g || asked), orgName: o.name, amount, amountWords: usd(cents),
+    per: st.frequency === "monthly" || st.frequency === "annual" ? st.frequency : "once",   // FIX-86 item 2
+    often: st.frequency === "monthly" ? "Monthly" : st.frequency === "annual" ? "Yearly" : "Once",
     reference: g ? (g.receipt_number ? String(g.receipt_number) : giftRef(g.id)) : null,
     referenceKind: g ? (g.receipt_number ? "receipt" : "gift") : null,
     stripeReceipt: await stripeReceiptFor(stripe, sid, o.stripe_account_id),

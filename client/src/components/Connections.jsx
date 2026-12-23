@@ -877,7 +877,8 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
           {c.heldSentence && <div style={{ fontSize: 12.5, color: T.brassText, marginTop: 6 }}>{c.heldSentence}</div>}
           {/* HONEST-4 item 1: the panel says the same proof as the card: the last real activity, and what moved. */}
           {c.proof && <div data-testid="connection-proof" data-example={c.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 8 }}>
-            {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}</div>}
+            {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}{c.proof.removedWords ? <span data-testid="proof-removed"> {c.proof.removedWords}</span> : null}</div>}
+          {c.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {c.companyName}.</div>}
           <LastChecks card={c} />
 
           {openId === c.id + ":gifts" && (
@@ -1053,7 +1054,8 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
           ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (!open) onButton(); goTo(anchor); } : null} /></div>
           : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
         {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
-          {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}</div>}
+          {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <span data-testid="proof-removed"> {card.proof.removedWords}</span> : null}</div>}
+        {card.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {card.companyName}.</div>}
         <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
         {card.note}
         {inside}

@@ -544,7 +544,7 @@ const donateHandler = async (req, res) => {
       // and the page it was framed on (cleanBack), so the welcome can offer the way back.
       : memLevel
       ? `${frontendUrl}${returnPath}?joined=1${isRecurring ? "&r=1" : ""}&s={CHECKOUT_SESSION_ID}${memBack ? "&back=" + encodeURIComponent(memBack) : ""}`
-      : `${frontendUrl}${returnPath}?donated=true${isRecurring ? "&r=1" : ""}&s={CHECKOUT_SESSION_ID}`,   // HONEST-9 item 1: the confirmation finds its gift
+      : `${frontendUrl}${returnPath}?donated=true${isRecurring ? "&r=1" : ""}${require("./returnFacts").returnFacts(amountCents, isRecurring ? (frequency === "annual" ? "annual" : "monthly") : "once")}&s={CHECKOUT_SESSION_ID}`,   // HONEST-9 item 1: the confirmation finds its gift
     cancel_url: `${frontendUrl}${returnPath}`,
     ...(isRecurring
       ? { subscription_data: { metadata } }

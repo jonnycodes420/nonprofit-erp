@@ -86,6 +86,7 @@ async function reset() {
   await q(`DELETE FROM recurring_changes WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM recurring_subscriptions WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM threads WHERE org_id=$1`, [ORG]);
+  await q(`DELETE FROM tasks WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM interactions WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM gifts WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM fin_transactions WHERE org_id=$1`, [ORG]);
@@ -257,6 +258,44 @@ const sub = (id, donorId, extra = {}) => q(
   await api("POST", "/recurring/process-dunning", tok, {});
   const th5 = await q(`SELECT id FROM threads WHERE org_id=$1 AND closed_at IS NULL`, [ORG]);
   ok("a do-not-contact donor is never handed to a human either (the person-surface gate holds)", th5.length === 0, th5);
+
+  // ── §4 · FIX-86 item 6 (fleet, 23 Dec: a declined card stood on the Calendar while Home said "Nothing due today").
+  // A running plan's failed card opens one task; Home, Tasks and the Calendar read that task and count it alike.
+  // Red on main: no task was ever opened, and a deleted person's task stood on the Calendar alone.
+  console.log("\n— §4 · a failed card is a task, on all three screens —");
+  await q(`DELETE FROM tasks WHERE org_id=$1`, [ORG]);
+  await q(`UPDATE donors SET do_not_contact=FALSE WHERE id='d_recrec2'`, []);
+  await q(`UPDATE recurring_subscriptions SET status='active', first_failed_at=NULL, last_failed_at=NULL WHERE org_id=$1`, [ORG]);
+  const day4 = (await api("GET", "/calendar/items?from=2020-01-01&to=2020-01-02", tok)).body.today;
+  const three = async () => {
+    const c = (await api("GET", "/tasks/counts?scope=mine", tok)).body, l = (await api("GET", "/tasks?view=today&scope=mine", tok)).body;
+    const cal = (await api("GET", `/calendar/items?from=${day4}&to=${day4}&scope=mine`, tok)).body.items || [];
+    const h = (await api("GET", "/threads?scope=mine", tok)).body;
+    return { today: (c.counts || c).today, tasks: (Array.isArray(l) ? l : l.tasks || l.rows || []).filter(t => /card was declined/i.test(t.title)).length,
+      calTasks: cal.filter(i => /^task:/.test(i.id)).length, calDeclined: cal.filter(i => /declin|failed/i.test(i.title || "")).length, home: h };
+  };
+  const fail4 = n => fireWebhook({ id: `evt_recrec_f4_${n}`, type: "invoice.payment_failed", account: ACCT,
+    data: { object: { id: "in_recrec_f4", object: "invoice", subscription: "sub_recrec_later", subscription_details: { metadata: { org_id: ORG, donor_email: "desmond@recrec.test" } }, amount_due: 4000, customer: "cus_recrec", customer_email: "desmond@recrec.test", lines: { data: [] } } } });
+  await fail4(1); await fail4(2);
+  await new Promise(r => setTimeout(r, 500));
+  const t4 = await q(`SELECT * FROM tasks WHERE org_id=$1 AND title LIKE 'Their card was declined%'`, [ORG]);
+  ok("§4 a failed card opens ONE task, due today, on the officer, and Stripe's retry adds none",
+    t4.length === 1 && t4[0].due === day4 && t4[0].assigned_to === "u_recrec" && t4[0].donor_id === "d_recrec2" && t4[0].created_by === "system:stripe-webhook", t4);
+  const s4 = await three();
+  ok("§4 Tasks and the Calendar show it once each and count today alike", s4.tasks === 1 && s4.calDeclined === 1 && Number(s4.today) === s4.calTasks, { ...s4, home: undefined });
+  ok("§4 …and Home's Today carries it", JSON.stringify(s4.home).includes("card was declined"), Object.keys(s4.home || {}));
+  // A task on nobody is the admin's in Tasks, so it is on their Calendar too; one of a deleted person is on neither.
+  await q(`INSERT INTO donors (id,org_id,name,deleted_at) VALUES ('d_recrec_gone',$1,'Gone Person',NOW())`, [ORG]);
+  await q(`INSERT INTO tasks (id,org_id,title,due,done,donor_id,created_by,created_by_name) VALUES ('tk_rr_free',$1,'Unowned one',$2,0,NULL,'system:test','test'),
+             ('tk_rr_gone',$1,'Declined card to follow up',$2,0,'d_recrec_gone','system:test','test')`, [ORG, day4]);
+  const u4 = await three();
+  ok("§4 an unowned task counts for an admin in both, a deleted person's in neither", Number(u4.today) === Number(s4.today) + 1 && Number(u4.today) === u4.calTasks, { ...u4, home: undefined });
+  await fireWebhook({ id: "evt_recrec_ok4", type: "invoice.payment_succeeded", account: ACCT,
+    data: { object: { id: "in_recrec_f4", object: "invoice", subscription: "sub_recrec_later", subscription_details: { metadata: { org_id: ORG, donor_email: "desmond@recrec.test" } }, amount_paid: 4000, payment_intent: "pi_recrec_ok4", customer: "cus_recrec", customer_email: "desmond@recrec.test", lines: { data: [] } } } });
+  await new Promise(r => setTimeout(r, 500));
+  const c4 = await three();
+  ok("§4 when the gift arrives the task is done, and is off all three", c4.tasks === 0 && c4.calDeclined === 0 && Number(c4.today) === c4.calTasks
+    && (await q(`SELECT done, outcome FROM tasks WHERE id=$1`, [(t4[0] || {}).id]))[0]?.done === 1, { ...c4, home: undefined });
 
   await new Promise(r => sink.close(r));
   await new Promise(r => smock.close(r));

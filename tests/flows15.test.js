@@ -305,6 +305,20 @@ const mock = http.createServer((req, res) => {
     && SC.ago("2026-11-12", "2026-11-17", { timezone: "America/New_York" }) === "5 days ago",
     SC.ago(new Date("2026-11-13T00:22:00Z"), "2026-11-17", { timezone: "America/New_York" }));
   ok("§6 one weekly rate on the whole card, with its period named", new Set(weekly).size === 1 && /over the last 120 days/.test(card.sentence || ""), { weekly, sentence: card.sentence });
+  // FIX-86 item 3 (fleet, 23 Dec: "4 gifts taken Dec 23" over "Nothing has come through in the last 30 days"): the four were
+  // of people deleted since. Every line leaves them out, and one says so. Red on main: the taken line still counted them.
+  const PRF = require(path.join(ROOT, "server/connections/proof.js"));
+  await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [d("elsbeth")]);
+  const gone = (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.id === "own_stripe") || {};
+  const actQ = (await PRF.realActivity((s, a) => { let i = 0; return q(s.replace(/\?/g, () => "$" + ++i), a); }, ORG)).own_stripe || {};
+  ok("§6 a deleted person's gifts are in no line of the Stripe card, and one line says so", gone.gifts30 === 0 && actQ.n === 0 && actQ.removed > 0
+    && !/gifts? taken/i.test((gone.proof || {}).lastWords || "") && /came through for people deleted since, and (isn't|aren't) counted here/.test((gone.proof || {}).removedWords || ""), { proof: gone.proof, flow: gone.flow, actQ });
+  await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [d("elsbeth")]);
+  await q(`UPDATE giving_sources SET status='disconnected' WHERE id=$1`, [SRC]);
+  const off6 = ((((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.id === "own_stripe") || {}).parts || [];
+  const hist = off6.find(p => p.key === "history") || {};
+  ok("§6 history not read says what it's for and what's missing without it, never that something is wrong", hist.connected === false && /gifts Stripe took before Steward/.test(hist.sentence || "") && /missing here/.test(hist.sentence || "") && !/not connected/i.test(hist.sentence || ""), hist);
+  await q(`UPDATE giving_sources SET status='active' WHERE id=$1`, [SRC]);
   ok("§6 nothing was mailed outside the sink", MAIL.every(b => /flows15\.invalid/.test(b)), MAIL.length);
 
   await q(`DELETE FROM campaign_recipients WHERE org_id=$1`, [ORG]).catch(() => {});

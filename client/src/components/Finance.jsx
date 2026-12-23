@@ -35,6 +35,7 @@ import MergeFunds from "./finance/MergeFunds"; import WaitingToConfirm from "./f
 import PostToBooks from "./finance/PostToBooks";   // LEDGER-3: a waiting gift can post, with Undo
 import { FinFundCards, Definitions4, BridgeLine } from "./finance/FundCards";   // NUMBERS-8: the fund cards and their dialog, one module
 import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open their gifts
+import UnrecordedCharges from "./finance/UnrecordedCharges";   // FIX-86 item 4
 import PayoutLineWho from "./finance/PayoutLineWho";   // HONEST-11 item 4: an unmatched charge records as a gift
 import BooksMorning from "./finance/BooksMorning";   // BOOKS-1: QuickBooks this morning
 import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts in no bucket, so the three foot
@@ -1282,6 +1283,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
           </div>
         )}
         <WaitingToConfirm line={summary && summary.waitingToConfirm} />
+        <UnrecordedCharges isReadOnly={isReadOnly} />
         {summary?.ledgerStatus && summary.ledgerStatus.all.count > 0 && <PostToBooks isReadOnly={isReadOnly} onChanged={() => reloadSummary().catch(() => {})}/>}
         <MoneyInStrip onNavigate={onNavigate} cashOnHand={summary ? summary.cashOnHand : null} onOpenPayout={id => { setOpenPayout(id); setSubtab("payouts"); }}/>
         {!summary?.ledgerEmpty && <>

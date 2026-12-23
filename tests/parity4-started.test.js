@@ -182,6 +182,16 @@ async function wipe() {
   const none = await conf("cs_nobody");
   ok("§7 a session nobody started finds nothing, and says so (points to the statement; MONEY-3 item 4: no receipt promised)", none.status === 404 && /card or bank statement/.test(none.body.sentence || "") && !/receipt/i.test(none.body.sentence || ""), none.body);
 
+  // §7c FIX-86 item 2 (fleet, 23 Dec: on 3 of 4 monthly gifts the first screen said only "Thank you!"). Stripe hands the
+  // amount and how often back with the donor, so the first frame says both. Red on main: neither exists.
+  const W = await import("../shared/giftStartWords.js"), RF = (() => { try { return require("../server/give/returnFacts"); } catch { return {}; } })();
+  const back = new URLSearchParams("donated=true" + (RF.returnFacts ? RF.returnFacts(2500, "monthly") : "")), f1 = W.firstFacts && W.firstFacts(back);
+  const soon = W.comingFacts ? W.comingFacts({ first: f1, orgName: "Started Org" }) : {}, later = W.comingFacts ? W.comingFacts({ first: f1, orgName: "Started Org", late: true, receipts: true }) : {};
+  ok("§7c before anyone answers: the amount, monthly, the org, and that the reference and next charge are coming",
+    /Your monthly gift of \$25\.00 to Started Org is going through\./.test(soon.sentence || "") && /reference and the date of your next charge are on the way/.test(soon.note || ""), soon);
+  ok("§7c after half a minute: it went through, and who can confirm the reference", /went through\.$/.test(later.sentence || "") && /The email with your receipt, or Started Org, can confirm them/.test(later.note || ""), later);
+  ok("§7c an address somebody typed can't put nonsense on the page", !!W.firstFacts && [ "amt=-5", "amt=1e9", "amt=<b>", "", "amt=0" ].every(s => W.firstFacts(new URLSearchParams(s)) === null) && W.firstFacts(new URLSearchParams("amt=500&per=<b>")).per === "once");
+
   // §7b HONEST-12 item 2 (fleet: "With Receipts verified Off in both Settings and Giving Pages, a fresh $10 test gift
   // (ref G-E84C847E) still produced the confirmation line 'Stripe will email you a receipt for the payment.'"). Stripe
   // emails its receipt only for a LIVE payment carrying receipt_email (docs.stripe.com/receipts); the confirmation asks

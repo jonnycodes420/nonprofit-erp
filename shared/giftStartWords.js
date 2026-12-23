@@ -49,10 +49,28 @@ export function thanksFallbackSentence({ receipts = false, stripeReceipt = false
 // gift, the next charge. `c` is the confirmation's answer (server/give/confirmation.js). A fact it does not know is
 // left out, never guessed.
 const LONG_DATE = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+// FIX-86 item 2 · WHAT THE THANK-YOU KNOWS BEFORE STRIPE ANSWERS. Fleet: on 3 of 4 monthly gifts the first screen said only
+// "Thank you!". Stripe sends the donor back with the amount and how often (`amt` in cents, `per`; server/give/returnFacts.js),
+// so the first frame says both. What isn't known yet is said to be coming, and after half a minute who can confirm it.
+export function firstFacts(params) {
+  const amt = String(params.get("amt") || ""), per = String(params.get("per") || "");
+  return /^[1-9]\d{0,8}$/.test(amt) ? { cents: Number(amt), per: per === "monthly" || per === "annual" ? per : "once" } : null;
+}
+export function comingFacts({ first, orgName, late = false, receipts = false }) {
+  const often = { monthly: "monthly ", annual: "yearly " }[first && first.per] || "", again = !!often;
+  const amountWords = first ? (first.cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }) : null;
+  const gift = `Your ${often}gift${amountWords ? ` of ${amountWords}` : ""} to ${orgName}`;
+  const what = again ? "Your reference and the date of your next charge" : "Your reference";
+  return { orgName, amountWords, often: first ? (again ? (first.per === "annual" ? "Yearly" : "Monthly") : "Once") : null,
+    sentence: late ? `${gift} went through.` : `${gift} is going through.`,
+    note: late ? `${what} ${again ? "are" : "is"} taking longer than usual to arrive. ${receipts ? `The email with your receipt, or ${orgName},` : orgName} can confirm ${again ? "them" : "it"}.`
+      : `${what} ${again ? "are" : "is"} on the way. This page fills ${again ? "them" : "it"} in when Stripe confirms.` };
+}
 export function giftFactRows(c) {
   if (!c) return [];
   const rows = [];
   if (c.amountWords) rows.push({ key: "amount", label: "Amount", value: c.amountWords });
+  if (c.often) rows.push({ key: "often", label: "How often", value: c.often });
   if (c.fund) rows.push({ key: "fund", label: "Fund", value: c.fund });
   if (c.reference) rows.push({ key: "receipt", label: c.referenceKind === "receipt" ? "Receipt number" : "Your reference", value: c.reference });
   if (c.monthly && /^\d{4}-\d{2}-\d{2}$/.test(String(c.nextCharge || ""))) rows.push({ key: "next", label: "Next charge", value: LONG_DATE.format(new Date(c.nextCharge + "T00:00:00Z")) });

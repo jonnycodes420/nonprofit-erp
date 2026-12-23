@@ -18,7 +18,7 @@ const num = { ...td, textAlign: "right", whiteSpace: "nowrap", paddingRight: 0, 
 const KIND_WORDS = { refund: "Refund", sale: "Sale, not a gift" };
 const said = e => errorMessage(e, "That didn't go through. Try again in a minute.");
 
-export default function SyncPreview({ ask, onClose, onDone }) {
+export default function SyncPreview({ ask, company = null, onClose, onDone }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -50,6 +50,7 @@ export default function SyncPreview({ ask, onClose, onDone }) {
   return (
     <Modal onClose={onClose} title="What will go to QuickBooks" width={760} padding="22px 24px">
       <div data-testid="qbo-send-preview">
+        {company && <div data-testid="qbo-send-company" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, marginBottom: 6 }}>QuickBooks company: <strong>{company}</strong></div>}
         {err && <div role="alert" data-testid="qbo-send-err" style={{ fontSize: 13, color: T.brassText, lineHeight: 1.5, marginBottom: 10 }}>{err}</div>}
         {!p && !err && <div style={{ fontSize: 13, color: T.ink3 }}>Listing every row…</div>}
         {p && <>

@@ -363,10 +363,12 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
                                             mapping,connected_by,connected_by_name,created_by,created_by_name,signed_in_at)
        VALUES (?,?,?, 'active', ?, ?, ?, ?::jsonb, ?,?,?,?, NOW())
        ON CONFLICT (org_id, vendor) WHERE status <> 'disconnected'
-       DO UPDATE SET status='active', realm_id=EXCLUDED.realm_id, credentials_sealed=EXCLUDED.credentials_sealed,
+       DO UPDATE SET status='active', company_name=CASE WHEN bookkeeping_connections.realm_id IS NOT DISTINCT FROM EXCLUDED.realm_id THEN bookkeeping_connections.company_name END,
+                     realm_id=EXCLUDED.realm_id, credentials_sealed=EXCLUDED.credentials_sealed,
                      token_expires_at=EXCLUDED.token_expires_at, last_error=NULL, updated_at=NOW(), signed_in_at=NOW()`,
       [newId("bkc"), req.user.orgId, vendorKey, account, sealed, expiresAt, JSON.stringify(before),
        who.id, who.name, who.id, who.name]);
+    if (vendorKey === "quickbooks") await require("../qbo/companyName").remember(req.user.orgId);   // FIX-86 item 3
   } else {
     await run(
       `INSERT INTO giving_sources (id,org_id,provider,display_name,status,credentials_sealed,token_expires_at,

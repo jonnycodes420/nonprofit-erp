@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 // server (`routes/give.js` reads the same module for the charge).
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import * as RATES from "../../../shared/processingRates.js";
-import { emailStepSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
+import { emailStepSentence, firstFacts, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
 import { API } from "../lib/apiBase";   // SPLIT-6
@@ -399,6 +399,7 @@ export default function Donate({ preview = null }) {
   const [notOpenBrand, setNotOpenBrand] = useState(null);   // FLOWS-13 item 2: the org's name and logo on a page not open yet
   const [donated, setDonated] = useState(false);
   const [giftSession, setGiftSession] = useState("");   // HONEST-9 item 1: the Checkout session Stripe sent back
+  const [first, setFirst] = useState(null);   // FIX-86 item 2: the amount and how often, back from Stripe with the donor
   const [cardUpdated, setCardUpdated] = useState(false);
   const [joined, setJoined] = useState(false);   // SWEEP-6: back from a membership checkout
   const [showStartFundraiser, setShowStartFundraiser] = useState(false);
@@ -592,7 +593,7 @@ export default function Donate({ preview = null }) {
     if (preview) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("donated") === "true" || params.get("joined") === "1") {
-      setDonated(true); setGiftSession(params.get("s") || "");
+      setDonated(true); setGiftSession(params.get("s") || ""); setFirst(firstFacts(params));
       setJoined(params.get("joined") === "1" ? { back: params.get("back") || "" } : false);   // MEMBERS-3: and where they came from
       window.history.replaceState({}, "", basePath);
     }
@@ -937,7 +938,7 @@ export default function Donate({ preview = null }) {
           than the software, so it replaces Steward's sentence rather than sitting
           under it. With nothing written, the fallback says the one thing a donor
           wants to know next: that a receipt is coming. */}
-      {!joined && giftSession ? <GiftConfirmation api={API} orgSlug={orgSlug} sessionId={giftSession} color={T.ink} receiptComing={receiptComing} /> : null}
+      {!joined && (giftSession || first) ? <GiftConfirmation api={API} orgSlug={orgSlug} sessionId={giftSession} first={first} orgName={org.name} color={T.ink} receiptComing={receiptComing} /> : null}
       {joined ? (
         <Suspense fallback={null}><JoinedWelcome api={API} orgSlug={orgSlug} orgName={org.name} th={th} sessionId={giftSession} back={joined.back} receiptComing={receiptComing} /></Suspense>
       ) : thanks.fromTheOrg ? (
@@ -946,7 +947,7 @@ export default function Donate({ preview = null }) {
         </div>
       ) : (
         <>
-          <div style={{ fontSize: 16, color: T.ink2, marginBottom: 6, display: giftSession ? "none" : undefined }}>
+          <div style={{ fontSize: 16, color: T.ink2, marginBottom: 6, display: giftSession || first ? "none" : undefined }}>
             Your gift to <strong>{org.name}</strong> has been received.
           </div>
           <div className="thanks-fallback" style={{ fontSize: 14, color: T.ink3, maxWidth: 360, lineHeight: 1.6 }}>

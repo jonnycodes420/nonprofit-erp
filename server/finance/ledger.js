@@ -24,6 +24,7 @@ const {
 } = ctx;
 let app = routers.r0;
 routers.r0.use(require("./payoutMatch").routers.r0);   // HONEST-11 item 4
+routers.r0.use(require("./unrecordedCharges").routers.r0);   // FIX-86 item 4
 
 // BUILD-87 gave Steward one bookkeeper's export: one row per gift, a fixed
 // column list, and an assertion in cents before a single byte is written.
@@ -763,6 +764,7 @@ const MAX_PAYOUT_LINES = 2000;
 const payoutLinesCache = new Map(); // orgId:payoutId -> { at, data }
 require("./payoutMatch").useCache(payoutLinesCache);   // HONEST-11 item 4: a line recorded as a gift drops its payout from the cache
 require("./payoutMatch").mount(ctx);   // POST /finance/payout-lines/record
+require("./unrecordedCharges").mount(ctx);   // FIX-86 item 4: a charge that is no gift, said in Finance
 app.get("/finance/payout-lines", requireAuth, wrap(async (req, res) => {
   const { orgId } = req.user;
   const payoutId = String(req.query.payout || "");

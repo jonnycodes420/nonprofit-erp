@@ -986,6 +986,11 @@ async function fetchLists(ctx) {
 // and that reading works: the company's name, how many customers and payments
 // it holds, and the latest five of each. Four GETs; nothing is written to
 // QuickBooks and nothing is stored in Steward.
+async function fetchCompanyName(ctx) {
+  const info = await qboCall(ctx, "GET", `companyinfo/${encodeURIComponent(ctx.realmId)}`);
+  const ci = (info.ok && info.body && info.body.CompanyInfo) || {};
+  return ci.CompanyName || ci.LegalName || null;
+}
 async function fetchPreview(ctx) {
   const info = await qboCall(ctx, "GET", `companyinfo/${encodeURIComponent(ctx.realmId)}`);
   if (!info.ok) return { ok: false, sentence: plainError(info) };
@@ -1010,5 +1015,5 @@ async function fetchPreview(ctx) {
 module.exports = {
   VENDOR, NO_FUND, MINOR_VERSION, apiBase, environment, appHost, txnLink,
   RUN_LIMIT, readMapping, startDateOf, landingFor, pendingWhere, pendingRowsSql, plainError, requestId,
-  undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, readyToSync, previewSync: o => require("./syncPlan").previewSync(o), lastMapping: (...a) => require("./lastMapping").lastMapping(...a), mappingGaps, lastDaySent: require("../finance/booksFacts").lastDaySent, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, qboCall, qboQuery, safeName,
+  undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, readyToSync, previewSync: o => require("./syncPlan").previewSync(o), lastMapping: (...a) => require("./lastMapping").lastMapping(...a), mappingGaps, lastDaySent: require("../finance/booksFacts").lastDaySent, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, fetchCompanyName, qboCall, qboQuery, safeName,
 };

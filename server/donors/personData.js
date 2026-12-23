@@ -165,6 +165,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
       // SAFE-7 item 5: a one-tap giving or portal link sent to their address stops working; an unfinished gift is let go.
       await step(`UPDATE portal_magic_links SET superseded_at=NOW() WHERE org_id=$1 AND lower(email) = ANY($2) AND used_at IS NULL AND superseded_at IS NULL`, [orgId, emails]);
       await step(`DELETE FROM gift_starts WHERE org_id=$1 AND lower(email) = ANY($2)`, [orgId, emails]);
+      await step(`UPDATE stripe_unrecorded SET payer_name=NULL, payer_email=NULL WHERE org_id=$1 AND lower(payer_email) = ANY($2)`, [orgId, emails]);   // FIX-86
     }
     if (d.photo_asset_id) await step(`DELETE FROM portal_assets WHERE org_id=$1 AND id=$2`, [orgId, d.photo_asset_id]);
 
