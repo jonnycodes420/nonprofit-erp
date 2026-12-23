@@ -22,7 +22,7 @@ export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sH
         <div style={{fontSize:13.5,color:T.ink,lineHeight:1.6}}>
           <strong style={{fontSize:22,fontFamily:"var(--font-serif)"}}>{(recurringHealth.fromFile||0).toLocaleString()}</strong> in your file
           {" · "}<strong>{(recurringHealth.givingFromFile||0).toLocaleString()}</strong> giving
-          {(recurringHealth.stoppedFromFile||0)>0&&<> · <strong style={{color:T.terraText}}>{recurringHealth.stoppedFromFile.toLocaleString()}</strong> stopped</>}
+          {(recurringHealth.stoppedFromFile||0)>0&&<> · <strong style={{color:T.brassText}}>{recurringHealth.stoppedFromFile.toLocaleString()}</strong> stopped</>}
         </div>
         {(recurringHealth.stoppedFromFile||0)>0&&(
           <button onClick={()=>onNavigate("fundraising",{frSection:"recurring"})}

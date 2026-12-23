@@ -223,7 +223,7 @@ export function moveUrgency(d) {
   // FIX-2 finding 11 — an overdue contact is brass, not red (red is only for a
   // destructive confirm).
   const urgencyColor={critical:T.brassText,due:T.brassText,ok:T.greenText}[level];
-  const contactTextColor=days>365?T.terraText:days>180?T.brassText:T.ink3;
+  const contactTextColor=days>365?T.brassText:days>180?T.brassText:T.ink3;
   return{days,level,urgencyColor,contactTextColor};
 }
 
@@ -1068,7 +1068,7 @@ export function MetricCard({label,value,sub,color,trend}) {
     {trend!==undefined&&(
       trend===0
         ?<span style={{fontSize:11,color:T.ink3,fontWeight:600}}>No change</span>
-        :<span style={{fontSize:11,color:trend>0?T.greenText:T.terraText,fontWeight:600}}>{trend>0?"↑":"↓"} {Math.abs(trend)}%</span>
+        :<span style={{fontSize:11,color:trend>0?T.greenText:T.brassText,fontWeight:600}}>{trend>0?"↑":"↓"} {Math.abs(trend)}%</span>
     )}
   </div>;
 }
@@ -1302,7 +1302,7 @@ export function TpYesNo({val,set}){
 // Grants renders grant_interactions through this too and passes nothing.
 export function TouchpointTimeline({interactions,onDelete,renderActions}){
   if(!interactions?.length)return<div style={{fontSize:13,color:T.ink3,textAlign:"center",padding:"16px 0"}}>No touchpoints logged yet.</div>;
-  const typeColor={call:T.greenText,email:T.greenText,meeting:T.greenText,gift:T.brassText,event:T.brassText,note:T.ink3,stewardship:T.brassText,ask:T.brassText,voice_memo:T.greenText,pledge_reminder:T.terraText};
+  const typeColor={call:T.greenText,email:T.greenText,meeting:T.greenText,gift:T.brassText,event:T.brassText,note:T.ink3,stewardship:T.brassText,ask:T.brassText,voice_memo:T.greenText,pledge_reminder:T.brassText};
   const typeLabel={voice_memo:"Voice Memo",pledge_reminder:"Pledge Reminder",ask:"Ask made"};
   const sorted=[...interactions].sort((a,b)=>new Date(b.date)-new Date(a.date));
   return(

@@ -65,10 +65,10 @@ const TYPE_COLOR = { asset:T.ink, liability:T.brassText, net_asset:T.ink, revenu
 // (`revDeltaCaption`, computed in the Finance component). The pure-function
 // guard cases still live in tests/finance-overview.test.js as a unit.
 
-// Money in = income (gold, positive/primary); money out = expense (terracotta,
+// Money in = income (ink); money out = expense (brass,
 // needs-attention). One convention used everywhere in this tab.
 const IN = T.ink;   // FIX-2 C — money in reads ink; emerald is the one action
-const OUT = T.terraText;
+const OUT = T.brassText;   // FIX-85: money going out is not an error, so it is never red
 
 // Where a ledger row came from — badged in the unified Transactions ledger.
 const SOURCE_META = {
@@ -303,7 +303,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
         <div style={{ display:"flex", gap:6 }}>
           {["income","expense"].map(t => (
             <button key={t} onClick={() => setForm(p => ({ ...p, type:t, accountId:"" }))}
-              style={{ flex:1, ...btn(form.type===t ? (t==="income"?T.inkFill:T.terracotta) : T.bg, form.type===t?T.onFill:T.ink3), border:"1px solid "+(form.type===t?"transparent":T.bg3) }}>
+              style={{ flex:1, ...btn(form.type===t ? T.inkFill : T.bg, form.type===t?T.onFill:T.ink3), border:"1px solid "+(form.type===t?"transparent":T.bg3) }}>
               {t === "income" ? "↑ Money in" : "↓ Money out"}
             </button>
           ))}
@@ -385,7 +385,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
         </div>
         <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
           <button style={ghostBtn} onClick={onClose}>Cancel</button>
-          <button style={btn(form.type === "income" ? IN : OUT)} disabled={busy} onClick={trySave}>
+          <button style={btn()} disabled={busy} onClick={trySave}>
             {busy ? "Checking…" : "Save transaction"}
           </button>
         </div>

@@ -640,9 +640,9 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
               return (
                 <div key={c.id} data-testid="vol-credential" style={{ fontSize: 13, color: T.ink, lineHeight: 1.8 }}>
                   <span aria-hidden="true" style={{ display: "inline-block", width: 7, height: 7, borderRadius: 99,
-                    marginRight: 7, background: expired ? T.terracotta : soon ? T.brassDeep : T.greenDk }} />
+                    marginRight: 7, background: expired ? T.gold : soon ? T.brassDeep : T.greenDk }} />
                   <strong style={{ fontWeight: 700 }}>{kind}</strong>
-                  <span style={{ color: expired ? T.terraText : soon ? T.brassText : T.ink3 }}>
+                  <span style={{ color: expired ? T.brassText : soon ? T.brassText : T.ink3 }}>
                     {expired
                       ? ` · expired ${displayDate(c.expires_on)}`
                       : ` · ${soon ? "expires" : "valid until"} ${displayDate(c.expires_on)}${soon ? `, in ${countLabel(days, "day")}` : ""}`}
