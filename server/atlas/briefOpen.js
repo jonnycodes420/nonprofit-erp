@@ -65,7 +65,10 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
   const MA = require("../../shared/numbers/mayAsk");
   const hold = (await MA.holdsFor(query, orgId, [donorId], day).catch(e => { console.error("[atlas] brief hold:", e.message); return new Map(); })).get(donorId);
   if (unthanked.length) out.push({ kind: "unthanked", line: `${unthanked.length.toLocaleString("en-US")} ${unthanked.length === 1 ? "gift is" : "gifts are"} not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });
-  else out.push({ kind: "unthanked", line: "Every gift is thanked.", link: { tab: "donor", donorId, section: "giving" } });
+  // FIX-86 item 1: "every gift" is never said while one of theirs from before Steward waits in the list
+  const TBK = require("../../shared/numbers/thankBacklog"), old = since ? await TBK.beforeFor(query, orgId, donorId, since).catch(e => { console.error("[atlas] brief older thanks:", e.message); return null; }) : null;
+  if (old && old.before.n) out.push({ kind: "unthanked", line: TBK.beforeWords(old), link: { tab: "donor", donorId, section: "giving" } });
+  else if (!unthanked.length) out.push({ kind: "unthanked", line: "Every gift is thanked.", link: { tab: "donor", donorId, section: "giving" } });
   // HOLD_WORDS opens "No ask yet:", which briefWhole reads as a fragment: the same words, as whole sentences.
   if (hold && MA.HOLD_WORDS[hold]) out.push({ kind: "thank_first", line: `${hold === "thank" ? "Thank them first, and hold any ask." : "Hold any ask for now."} ${MA.HOLD_WORDS[hold].replace(/^No ask yet:\s*/, "").replace(/^./, c => c.toUpperCase())}`,
     fallback: hold === "thank" ? "Thank them first, and hold any ask until the thank-you is done." : "Hold any ask for now.", link: { tab: "donor", donorId, section: "giving" } });

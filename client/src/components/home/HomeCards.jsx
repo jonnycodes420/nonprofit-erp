@@ -173,7 +173,9 @@ export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCar
       {/* FIX-70 item 2: their dollars, the same backlog as the count; the figure opens the same gifts. */}
       {ty.n > 0 && <div data-testid="home-rail-thanks-cents" style={{ fontSize: 13.5, color: T.ink2, marginTop: 2 }}><span style={{ fontWeight: 700, color: T.ink }}><Figure variant="inline" kind="money" value={ty.cents / 100} label="Dollars waiting to be thanked" definition={ty.definition} source={{ ...ty.source, params: { ...ty.source.params, measure: "sum" } }} figureKey="home-thanks-rail-cents" why={false} /></span> not thanked yet</div>}
       <p style={DEF}>{ty.sentence}</p>
-      {ty.n > 0 && <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("fundraising", { frSection: "acknowledgments" })}>Open the thank-yous</button>}
+      {/* FIX-86 item 1: the older gifts still to thank are said here too, and the button opens their list */}
+      {ty.n > 0 && ty.before && ty.before.sentence && <p style={DEF} data-testid="home-rail-thanks-before">{ty.before.sentence}</p>}
+      {(ty.n > 0 || (ty.before && ty.before.n > 0)) && <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("fundraising", { frSection: "acknowledgments" })}>Open the thank-yous</button>}
     </div>}
     {/* HOME-8: Retention hides only when nobody gave last year; on thin data it shows the counts and says why there is no rate */}
     {rt && rt.prior > 0 && <div data-testid="home-retention" data-thin={rt.rate == null ? "1" : undefined} style={RAIL}>

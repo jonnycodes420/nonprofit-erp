@@ -136,7 +136,7 @@ async function dataCheck({ query, deps, org }) {
 // ── 4 · Thank-yous ─────────────────────────────────────────────────────────
 async function thanksCheck({ query, org, today, since }) {
   const b = await TB.backlog(query, org.id, since);
-  if (!b.n) return check("thanks", "green", `No gift since ${day(since)} is waiting for a thank-you.`);
+  if (!b.n) return check("thanks", "green", `No gift since ${day(since)} is waiting for a thank-you.${b.before.n ? ` ${TB.beforeWords(b)}` : ""}`);
   // Home's Thank-yous card reads the same two (server/reports/homeCards.js): the count and dollars, and the oldest first.
   const { rows: list } = await TB.waitingOlderThan(query, org.id, since, today);
   const rows = list.map(g => ({ id: g.id, type: "gift", name: g.name, date: civil(g.date), cents: centsOf(String(g.amount)), detail: g.fund ? `Fund: ${g.fund}` : null }));

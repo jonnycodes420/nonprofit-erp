@@ -219,13 +219,13 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
           {onWay.length > 8 && <li data-testid="ty-on-the-way-more">And {(onWay.length - 8).toLocaleString("en-US")} more {onWay.length === 9 ? "draft" : "drafts"} on the way.</li>}
         </ul>
       )}
-      {!rows.length && !onWay.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? "No thank-you is waiting for this person." : "No thank-you is waiting to be sent."}</div>}
+      {!rows.length && !onWay.length && <div style={{ fontSize: 13, color: T.ink3 }}>{donorId ? (oldRows.length ? "No thank-you is waiting for a gift since you started with Steward." : "No thank-you is waiting for this person.") : (old && oldRows.length && old.sentence) || "No thank-you is waiting to be sent."}</div>}
       {rows.length > 0 && (
         <div style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12 }}>
           {rows.map(row)}
         </div>
       )}
-      <BeforeSteward donorId={donorId} before={old} rows={oldRows} startOpen={!!highlightId && oldRows.some(d => d.id === highlightId)} onChanged={() => { reload(); announce(); }}>{oldRows.map(row)}</BeforeSteward>
+      <BeforeSteward key={rows.length ? "with" : "alone"} donorId={donorId} before={old} rows={oldRows} startOpen={!rows.length || (!!highlightId && oldRows.some(d => d.id === highlightId))} onChanged={() => { reload(); announce(); }}>{oldRows.map(row)}</BeforeSteward>
       {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8 }}>{err}</div>}
       {skipped && <SkippedThanks {...skipped} />}
     </section>

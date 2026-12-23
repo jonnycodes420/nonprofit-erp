@@ -21,7 +21,7 @@ async function run(st, { query, orgId }) {
   const since = await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId), sinceWords = OT.formatCivil(since);
   const [all, who] = await Promise.all([TB.backlog(query, orgId, since), TB.waitingPeople(query, orgId, since)]);
   const link = { tab: "fundraising", section: "acknowledgments" };
-  if (!who.length) return { line: all.n ? `${n(all.n, "gift", "gifts")} (${C.usd(all.cents)}) ${all.n === 1 ? "is" : "are"} waiting since ${sinceWords}, all from people marked deceased. Open Acknowledgments to decide on each.` : `Nobody: every gift since ${sinceWords} has its thank-you.`, link, answer: null };
+  if (!who.length) return { line: all.n ? `${n(all.n, "gift", "gifts")} (${C.usd(all.cents)}) ${all.n === 1 ? "is" : "are"} waiting since ${sinceWords}, all from people marked deceased. Open Acknowledgments to decide on each.` : all.before.n ? `No gift since ${sinceWords} is waiting, but ${TB.beforeWords(all)} Open the list in Acknowledgments to draft and thank them.` : `Nobody: every gift since ${sinceWords} has its thank-you.`, link, answer: null };
   const rows = (await SAME.collapse(who, null, { query, orgId })).rows, p = rows[0];
   const said = x => `${C.usd(x.cents)} in ${n(x.gifts, "gift", "gifts")}`;
   const next = rows.slice(1, 3);

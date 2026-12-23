@@ -182,9 +182,12 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // prod used to hold both); the list is re-read after, and a refusal puts it back as the server has it.
   const tyAct=async(id,what)=>{
     setTyErr("");
-    const all=(thankYous&&thankYous.drafts)||[], at=all.findIndex(x=>x.id===id), d=all[at];
-    const without=()=>setThankYous(t=>t&&t.drafts?{...t,drafts:t.drafts.filter(x=>x.id!==id)}:t);
-    const back=()=>setThankYous(t=>t&&t.drafts&&d&&!t.drafts.some(x=>x.id===id)?{...t,drafts:[...t.drafts.slice(0,at),d,...t.drafts.slice(at)]}:t);
+    // FIX-86 item 1: a gift from before Steward has the same two buttons, and its row lives in the other list
+    const old=!!(thankYous&&thankYous.before&&(thankYous.before.drafts||[]).some(x=>x.id===id));
+    const listOf=t=>t&&(old?t.before&&t.before.drafts:t.drafts), put=(t,l)=>old?{...t,before:{...t.before,drafts:l,count:l.length}}:{...t,drafts:l};
+    const all=listOf(thankYous)||[], at=all.findIndex(x=>x.id===id), d=all[at];
+    const without=()=>setThankYous(t=>listOf(t)?put(t,listOf(t).filter(x=>x.id!==id)):t);
+    const back=()=>setThankYous(t=>{const l=listOf(t);return l&&d&&!l.some(x=>x.id===id)?put(t,[...l.slice(0,at),d,...l.slice(at)]):t;});
     setTyOpen(null); without();
     // FIX-82b: Undo is offered at the click too, not after the server answers (staging walk, 23 Dec: the row left and
     // no Undo showed). An Undo pressed early waits for the first write, then reverses it.
