@@ -30,19 +30,19 @@ const givenBack = (run, orgId, pi) => settled(run, orgId, pi, "refunded");
 const OPEN = `s.status = 'open' AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = s.org_id AND g.stripe_payment_id = s.payment_intent)
   AND NOT EXISTS (SELECT 1 FROM gift_duplicate_questions q WHERE q.org_id = s.org_id AND q.external_key = 'stripe:' || s.payment_intent AND q.status = 'open')`;
 const COLS = "s.id, s.org_id, s.status, s.payment_intent, s.charge_id, s.cents::float8 AS cents, s.charged_on, s.payer_name, s.payer_email";
-const LIVE = "x.deleted_at IS NULL AND x.erased_at IS NULL";
+const HERE = require("../../shared/numbers/money").LIVE("x");   // not deleted, not erased
 const PAYER = "SELECT x.* FROM donors x WHERE x.org_id = s.org_id AND s.payer_email IS NOT NULL AND LOWER(x.email) = LOWER(s.payer_email)";
 
 // Finance's list: each with the person its email already is here, if any.
 const open = (query, orgId) => query(
   `SELECT ${COLS}, d.id AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
-     FROM stripe_unrecorded s LEFT JOIN LATERAL (${PAYER} AND ${LIVE} ORDER BY x.created_at LIMIT 1) d ON true
+     FROM stripe_unrecorded s LEFT JOIN LATERAL (${PAYER} AND ${HERE} ORDER BY x.created_at LIMIT 1) d ON true
     WHERE s.org_id = ? AND ${OPEN} ORDER BY s.charged_on DESC, s.id LIMIT 200`, [orgId]);
 // One of this org's, whatever its state, with the org's own Stripe account.
 const one = async (query, orgId, id) => (await query(`SELECT ${COLS}, o.stripe_account_id FROM stripe_unrecorded s JOIN orgs o ON o.id = s.org_id WHERE s.id = ? AND s.org_id = ?`, [String(id), orgId]))[0] || null;
 // The person a charge is from: the one she picked, or the one its email is.
-const personById = async (query, orgId, id) => (await query(`SELECT x.id, x.name FROM donors x WHERE x.id = ? AND x.org_id = ? AND ${LIVE}`, [String(id), orgId]))[0] || null;
-const payerOnFile = async (query, orgId, id) => (await query(`SELECT d.id, d.name FROM stripe_unrecorded s JOIN LATERAL (${PAYER} AND ${LIVE} ORDER BY x.created_at LIMIT 1) d ON true WHERE s.id = ? AND s.org_id = ?`, [id, orgId]))[0] || null;
+const personById = async (query, orgId, id) => (await query(`SELECT x.id, x.name FROM donors x WHERE x.id = ? AND x.org_id = ? AND ${HERE}`, [String(id), orgId]))[0] || null;
+const payerOnFile = async (query, orgId, id) => (await query(`SELECT d.id, d.name FROM stripe_unrecorded s JOIN LATERAL (${PAYER} AND ${HERE} ORDER BY x.created_at LIMIT 1) d ON true WHERE s.id = ? AND s.org_id = ?`, [id, orgId]))[0] || null;
 const answered = (run, row, status, who, giftId = null) => run(`UPDATE stripe_unrecorded SET status = ?, gift_id = ?, answered_at = NOW(), answered_by = ?, answered_by_name = ?, payer_name = NULL, payer_email = NULL
     WHERE id = ? AND org_id = ? AND status = 'open'`, [status, giftId, who.id, who.name, row.id, row.org_id]);
 
