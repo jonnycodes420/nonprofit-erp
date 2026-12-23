@@ -40,7 +40,8 @@ const WAITING = (g = "g", d = "d", since = "?") =>
 const AMOUNT = (g = "g") => require("./refunds").NET_AMOUNT(g);
 
 // SQL: an org's open drafts (not sent, not skipped), `where` naming the org: the one reading of the table for both forms below.
-const openDrafts = where => `FROM thank_you_drafts td WHERE ${where} AND td.sent_at IS NULL AND td.skipped_at IS NULL`;
+const drafts = where => `FROM thank_you_drafts td WHERE ${where}`;
+const openDrafts = where => `${drafts(where)} AND td.sent_at IS NULL AND td.skipped_at IS NULL`;
 // SQL: gift `g` has a thank-you draft ready.
 const DRAFTED = (g = "g") =>
   `EXISTS (SELECT 1 ${openDrafts(`td.org_id = ${g}.org_id AND (td.gift_id = ${g}.id OR ${g}.id = ANY(td.also_gift_ids))`)})`;   // ONE-MOVE-1: a gift folded into the day's one draft is drafted
@@ -180,6 +181,8 @@ const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}`;
 // "7 gifts ($32,000) are waiting to be thanked since Oct 27, 2026; 3 have no draft yet."
 // HONEST-6 item 2: with `drafts` (the drafts listed for those gifts), a list of fewer drafts than gifts says why:
 // "195 gifts … each is in one of the 97 drafts listed; a draft thanks a person for every gift they gave that day."
+// FIX-85 item 3: `b.onTheWay` is how many of the undrafted ones have a draft being written now, so this sentence and the
+// "Draft on its way" line under it agree.
 function backlogWords(b, sinceWords, drafts = null) {
   if (!b || !b.n) return `No gift is waiting to be thanked since ${sinceWords}.`;
   const aside = Number(b.aside) || 0;   // FIX-73: their drafts are kept out of the list, and the sentence says so
@@ -187,12 +190,40 @@ function backlogWords(b, sinceWords, drafts = null) {
   const folded = drafts != null && drafts > 0 && drafts < b.drafted;
   const inDrafts = folded ? `${drafts === 1 ? "in the one draft" : `in one of the ${drafts.toLocaleString("en-US")} drafts`} listed, since a draft thanks a person for every gift they gave that day` : null;
   const set = aside ? `${aside.toLocaleString("en-US")} ${aside === 1 ? "is" : "are"} left out of the drafts, as a second copy of a gift on a look-alike record or from someone marked do not contact` : null;
-  const rest = b.n - aside;
+  const rest = b.n - aside, way = Math.min(undrafted, Number(b.onTheWay) || 0), writing = way === undrafted ? "" : way ? ` (${way.toLocaleString("en-US")} on ${way === 1 ? "its" : "their"} way)` : "";
   const tail = !rest ? null : !undrafted ? (folded ? `${drafts === 1 ? (rest === 2 ? "both are" : "all are") : "each is"} ${inDrafts}` : rest === 1 ? "it has a draft ready" : "each has a draft ready")
-    : undrafted === rest ? (rest === 1 ? "it has no draft yet" : "none has a draft yet")
-    : `${undrafted.toLocaleString("en-US")} ${undrafted === 1 ? "has" : "have"} no draft yet${folded ? `, and the other ${b.drafted.toLocaleString("en-US")} are ${inDrafts}` : ""}`;
+    : undrafted === rest ? (way === rest ? (rest === 1 ? "its draft is on its way" : "their drafts are on their way") : rest === 1 ? "it has no draft yet" : `none has a draft yet${writing}`)
+    : `${undrafted.toLocaleString("en-US")} ${way === undrafted ? (way === 1 ? "has its draft on the way" : "have drafts on the way") : `${undrafted === 1 ? "has" : "have"} no draft yet${writing}`}${folded ? `, and the other ${b.drafted.toLocaleString("en-US")} are ${inDrafts}` : ""}`;
   const said = !set ? tail : !tail ? set : `${set}; of the other ${rest.toLocaleString("en-US")}, ${tail}`;
   return `${gifts(b.n)} (${usd(b.cents)}) ${b.n === 1 ? "is" : "are"} waiting to be thanked since ${sinceWords}; ${said}.`;
 }
 
-module.exports = { waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };
+// FIX-85 item 3 · WHERE EACH GIFT'S THANK-YOU DRAFT IS, IN ONE ANSWER. The profile read a draft's first gift only, so a gift
+// folded into the day's one draft said "No draft yet" beside Sending, which listed it; and while a draft was being written
+// the profile said "No draft yet" and Sending said nothing. giftId -> { state, draftId, words }:
+//   ready     an open draft names it, its own or the day's one
+//   writing   its draft job is on the queue
+//   aside     no draft is offered: a look-alike's second copy, or somebody marked do not contact
+//   skipped   somebody set its draft aside (Sending's Skipped list)
+//   none      nothing is drafted
+const DRAFT_WORDS = Object.freeze({ ready: "Draft ready", writing: "Draft on its way", aside: "Left out of the drafts", skipped: "Draft set aside", none: "No draft yet" });
+async function draftStates(query, orgId, giftIds) {
+  const ids = [...new Set((giftIds || []).map(String))], out = new Map();
+  if (!ids.length) return out;
+  const names = "(td.gift_id = g.id OR g.id = ANY(td.also_gift_ids))";
+  const [rows, jobs] = await Promise.all([
+    query(`SELECT g.id, t.id AS draft_id, t.held, t.skipped, d.do_not_contact IS TRUE AS dnc
+             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+             LEFT JOIN LATERAL (SELECT td.id, ${HELD("td", "g", "d")} AS held, td.skipped_at IS NOT NULL AS skipped ${drafts(`td.org_id = g.org_id AND ${names}`)} AND td.sent_at IS NULL
+                                 ORDER BY (td.skipped_at IS NOT NULL), td.created_at DESC LIMIT 1) t ON true
+            WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]),
+    require("../../server/shared/outbox").waitingFor(orgId, "thankYouDraft", 0, ids)]);
+  const writing = new Set(jobs.map(j => j.gift_id));
+  for (const r of rows) {
+    const state = r.dnc || (r.held && r.draft_id && !r.skipped) ? "aside" : r.draft_id && !r.skipped ? "ready" : writing.has(r.id) ? "writing" : r.skipped ? "skipped" : "none";
+    out.set(r.id, { state, draftId: state === "ready" ? r.draft_id : null, words: DRAFT_WORDS[state] });
+  }
+  return out;
+}
+
+module.exports = { draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, SENTENCE };

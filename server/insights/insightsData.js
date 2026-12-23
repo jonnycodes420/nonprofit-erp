@@ -17,7 +17,7 @@ async function rowsFor(orgId) {
   // HONEST-15: the gifts waiting to be thanked (what each is worth after refunds), and who somebody here has talked with
   const [{ cents: waitingCents, since: thanksSince }, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), require("../donors/meetings").talkedWith(query, orgId)]);
   const [people, households, gifts, pledges, installments, programs, funds, org, reviews, links, outcomes, imports] = await Promise.all([
-    query(`SELECT id, name, kind, salutation, contact_name, email, spouse_name, household_id, assigned_to_name, deceased, do_not_contact, do_not_solicit, address, city, is_sample, deleted_at, erased_at,
+    query(`SELECT id, name, kind, salutation, contact_name, email, spouse_name, household_id, assigned_to_name, deceased, do_not_contact, do_not_solicit, is_sample, ${require("./channel").COLUMNS.replace("email, ", "")}, deleted_at, erased_at,
                   ROUND(COALESCE(total_giving, 0) * 100)::bigint AS lifetime_cents,
                   -- MOPUP-2: the total a file stated (FEEL-1's imported_import_id), so a Grow move never calls them new
                   CASE WHEN imported_import_id IS NOT NULL THEN ROUND(COALESCE(imported_total, 0) * 100)::bigint ELSE 0 END AS stated_cents,
@@ -31,6 +31,7 @@ async function rowsFor(orgId) {
     query(`SELECT id, name FROM households WHERE org_id=?`, [orgId]),
     // FIX-81 item 3: a gift is worth what is left of it after a refund (shared/numbers/refunds.js), in every ask and sum here
     query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
+                  ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- FIX-85: "thanked" is said only where it is on record
                   g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name, g.giving_source_id, g.stripe_payment_id, g.amount_asked_at, g.amount_confirmed_at,
                   -- PLEDGES-2: the fund the gift is booked to (fundSplit's rule: restricted is a designation)
                   NULLIF(g.fund_id, '') AS fund_id, rf.name AS restricted_fund,
@@ -98,7 +99,7 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "fix81-2026-12-22";   // FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "fix85-2026-12-22";   // FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   const [f] = await query(`SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
@@ -121,11 +122,16 @@ async function fingerprint(orgId) {
 
 // INSIGHTS-2: the whole-org computation, run by the worker's build
 // (server/insights/store.js), never by a request.
-async function computeFor(orgId, asOf) {
+async function computeFor(orgId, asOf, extra = {}) {
   const rows = await rowsFor(orgId);
+  // FIX-85: each person's newest ask on record (mayAsk.js), and who has a monthly gift that still goes through: a running
+  // monthly plan (recurringPlans.js) whose card isn't failing.
+  const [lastAsks, plans] = await Promise.all([require("../../shared/numbers/mayAsk").lastAsks(query, orgId, asOf),
+    query(`SELECT DISTINCT p.donor_id AS id FROM ${require("../../shared/numbers/recurringPlans").PLANS("?")} p WHERE p.org_id = ? AND p.running AND p.standing <> 'past due' AND p.donor_id IS NOT NULL`, [asOf, asOf, orgId])]);
+  const monthly = new Set(plans.map(r => r.id));
   await insights.ready;   // SWEEP-1: the greeting (shared/greeting.js) and the one ask rounding (shared/smartAmounts.js)
   const roomKnown = await roomKnownFor(orgId, rows);
-  return insights.computeInsights({ ...rows, asOf, roomKnown });
+  return insights.computeInsights({ ...rows, asOf, roomKnown, lastAsks, monthly, ...extra });
 }
 // INSIGHTS-2: a request reads the stored answer (store.read: { result, stale,
 // preparing }). TEST_MODE reads wait for the queued build, so a suite reads

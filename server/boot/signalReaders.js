@@ -12,5 +12,6 @@ require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
+require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
 require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
 require("../mail/featureState");

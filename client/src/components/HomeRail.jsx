@@ -12,7 +12,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useStickyTop } from "../lib/stickyRail";
 import { apiFetch, takeParked } from "../api";
-import { useChanged } from "../lib/changes";   // NUMBERS-11 item 1
+import { useChanged } from "../lib/changes";
+import { useWhileWriting } from "../lib/liveRead";   // NUMBERS-11 item 1
 import { T } from "./shared";
 import { SkeletonBar } from "./Skeleton";
 import { openCheckSnap } from "./CheckSnap";
@@ -72,6 +73,7 @@ export function useRailReads() {
     apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {});
     apiFetch("/thank-yous/clock").then(r => setClock(r || null)).catch(() => {});
   });
+  useWhileWriting(!!(cards && cards.thankYous && cards.thankYous.onTheWay > 0), () => apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {}));   // FIX-85 item 3
   return { calls, goal, clock, owners, cards, ready: calls !== undefined && goal !== undefined && clock !== undefined && owners !== undefined && cards !== undefined && mail };
 }
 

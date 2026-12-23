@@ -580,6 +580,8 @@ async function threadRankMod() { return import("../../shared/threadRank.js"); }
 // partial unique index decides under a race, not a check-then-insert).
 async function openThreadTx(client, { orgId, donorId, step, openedOn, ownerId, ownerName, actorId, actorName, openingInteractionId = null, openingGiftId = null, followon = null }) {
   const id = newId("th");
+  // FIX-85: a step Steward opens in its own words never says to call somebody with no number (server/insights/channel.js)
+  const label = String(actorId || "").startsWith("system:") ? await require("../insights/channel").stepLabel((sql, args) => queryTx(client, sql, args), orgId, donorId, step.label) : step.label;
   const rows = await queryTx(client,
     `INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,due_time,opened_on,
                           opening_interaction_id,opening_gift_id,owner_id,owner_name,
@@ -587,7 +589,7 @@ async function openThreadTx(client, { orgId, donorId, step, openedOn, ownerId, o
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT (org_id, donor_id) WHERE closed_at IS NULL DO NOTHING
      RETURNING *`,
-    [id, orgId, donorId, step.type, step.label, step.due, step.time || null, openedOn,
+    [id, orgId, donorId, step.type, label, step.due, step.time || null, openedOn,
      openingInteractionId, openingGiftId, ownerId || null, ownerName || null,
      actorId || null, actorName || null,
      followon?.type || null, followon?.label || null, followon?.due || null]);

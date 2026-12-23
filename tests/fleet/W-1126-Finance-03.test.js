@@ -18,7 +18,7 @@ run(async () => {
   const tok = await freshOrg(ORG, "Fleet W-1126-Finance-03 (test)");
   const j = await api("POST", "/journeys", tok, { name: "New donor, first year", trigger: "first_gift", enabled: true,
     steps: [{ type: "thank", label: "Call to say thank you", offsetDays: 2 }] });
-  const p = await person(tok, "Aurelio Fenwright");
+  const p = await person(tok, "Aurelio Fenwright", { phone: "617-555-0144" });
   const r = await api("POST", `/donors/${p}/gifts`, tok, { amount: 125, date: dayOffset(-4), idempotencyKey: crypto.randomUUID() });
   const gid = r.body && (r.body.gift ? r.body.gift.id : r.body.id);
   await drainQueue().catch(() => {});

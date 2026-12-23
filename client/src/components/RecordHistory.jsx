@@ -34,7 +34,7 @@ export function ItemMenu({ onEdit, onDelete, label = "entry", disabled = false }
     <div ref={ref} style={{ position: "relative", flexShrink: 0 }} onClick={e => e.stopPropagation()}>
       <button type="button" aria-label={`Edit or delete this ${label}`} aria-haspopup="menu" aria-expanded={open}
         data-testid="item-menu" onClick={() => setOpen(o => !o)}
-        style={{ ...linkBtn, color: T.ink3, fontSize: 16, lineHeight: 1, padding: "2px 6px", borderRadius: 6 }}>⋯</button>
+        style={{ ...linkBtn, color: T.ink3, fontSize: 16, lineHeight: 1, padding: "2px 6px", minWidth: 32, minHeight: 32, margin: "-6px 0", borderRadius: 6 }}>⋯</button>
       {open && (
         <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, minWidth: 120, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.12)", overflow: "hidden" }}>
           {onEdit && <button type="button" role="menuitem" style={item} onClick={() => { setOpen(false); onEdit(); }}>Edit</button>}

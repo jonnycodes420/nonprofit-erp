@@ -66,7 +66,7 @@ export function YourDashboard({ onPick }) {
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{t.title}</div>
               <button type="button" aria-label={`Take ${t.title} off your dashboard`} data-testid="yd-remove" onClick={() => remove(t)}
-                style={{ background: "none", border: "none", color: T.ink3, cursor: "pointer", fontSize: 16, lineHeight: 1 }}>×</button>
+                style={{ background: "none", border: "none", color: T.ink3, cursor: "pointer", fontSize: 16, lineHeight: 1, minWidth: 32, minHeight: 32, margin: "-8px -10px -8px 0" }}>×</button>
             </div>
             <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.4 }}>{t.description}</div>
             <TileFigures t={t} onOpen={() => onPick(t.opens)} />

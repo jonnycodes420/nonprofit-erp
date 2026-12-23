@@ -495,7 +495,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     const isOverdue=pl.status==="open"&&!!(pl.overdueNow&&pl.overdueNow.overdue);
                     const daysOver=isOverdue?pl.overdueNow.days:null;
                     return(
-                      <div key={pl.id} id={`pledge-${pl.id}`} style={{background:T.white,border:`1px solid ${isOverdue?alpha(T.terracotta, "40"):T.bg3}`,borderLeft:`3px solid ${isOverdue?T.terracotta:meta.color}`,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+                      <div key={pl.id} id={`pledge-${pl.id}`} style={{background:T.white,border:`1px solid ${isOverdue?alpha(T.gold, "40"):T.bg3}`,borderLeft:`3px solid ${isOverdue?T.gold:meta.color}`,borderRadius:10,padding:"10px 14px",display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
                         <div>
                           <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
                             <span style={{fontSize:14,fontWeight:800,color:T.ink}}>{fmtFull(pl.amount)}</span>
@@ -687,7 +687,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                           <span style={{fontWeight:700,color:T.ink}}>{o.name}</span>
                           <span style={{color:T.brassText,fontWeight:800}}>{fmtFull(o.target_amount)} ask</span>
                           {o.status==="won"&&<span style={{color:T.greenText,fontWeight:700}}>→ {fmtFull(o.gift_amount||0)} gift</span>}
-                          {o.status==="lost"&&<span style={{color:T.terraText,fontWeight:700}}>lost</span>}
+                          {o.status==="lost"&&<span style={{color:T.brassText,fontWeight:700}}>lost</span>}
                           <span style={{marginLeft:"auto",display:"flex",gap:6}}>
                             {o.status==="open"&&isTeam&&!isReadOnly&&<>
                               <button onClick={()=>closeAsk(o,"won")} style={{background:T.greenDk,border:"none",borderRadius:6,padding:"2px 9px",fontSize:11,fontWeight:700,color:T.onFill,cursor:"pointer"}}>Won</button>

@@ -10,6 +10,7 @@ const VERB = {
   note: who => `Write ${who} a note`,
   letter: who => `Send ${who} a letter`,
   email: who => `Email ${who}`,
+  "find contact details": who => `Find a way to reach ${who}`,   // FIX-85: nothing on file to call or write to
 };
 
 // how: the move's { channel, when: { words } }; firstName may be empty.

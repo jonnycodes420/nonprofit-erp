@@ -5,7 +5,7 @@
 // the count, every page, the export and a group saved from them are the same
 // people. Each condition shows as a chip she can take off.
 import { FilterSuggest } from "./donors/FilterSuggest";   // FLOWS-20
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { T, fmtFull } from "./shared";
 import { askConfirm } from "./ConfirmDialog";   // SAFE-EDIT-1 item 5
 import { displayDate } from "../../../shared/displayDate.js";
@@ -124,6 +124,15 @@ export function FilterBuilder({ setup, where, setWhere, error, total, onClearAll
   const groups = [...(setup.groups || []), ...[...new Set(filterable.map(f => f.group))].filter(g => !(setup.groups || []).includes(g))];
 
   const reset = () => { setOpen(false); setQ(""); setField(null); setOp(""); setValue(""); };
+  // FIX-85: Esc, or a press anywhere else, closes the panel (on a phone it covers the button that opened it).
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const shut = () => { setOpen(false); setQ(""); setField(null); setOp(""); setValue(""); };
+    const press = e => { if (box.current && !box.current.contains(e.target)) shut(); }, key = e => { if (e.key === "Escape") shut(); };
+    document.addEventListener("pointerdown", press); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", press); document.removeEventListener("keydown", key); };
+  }, [open]);
   const pickField = f => {
     const first = f.filter.ops.filter(o => o.input !== "zipmiles" || setup.hasGeocoding)[0];
     setField(f); setOp(first ? first.op : ""); setValue(emptyValue(first ? first.input : "text"));
@@ -140,7 +149,7 @@ export function FilterBuilder({ setup, where, setWhere, error, total, onClearAll
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", position: "relative" }}>
+      <div ref={box} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", position: "relative" }}>
         {conds.map((c, i) => (
           <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             {i > 0 && <span style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{join}</span>}

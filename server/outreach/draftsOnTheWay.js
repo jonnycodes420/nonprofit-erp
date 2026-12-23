@@ -3,8 +3,9 @@
 // A gift's thank-you draft is written by its job on the queue (handlers/thankYouDraft.js), usually within
 // seconds. On staging on 22 Dec the morning's gifts waited hours behind an import and nothing said so: the
 // gift just had no draft. Now:
-//   onTheWay(orgId)  each gift whose draft job has waited past ON_THE_WAY_MS (two minutes) and has no draft
-//                    yet, with "Draft on its way, queued 12 minutes ago." Sending and the profile's
+//   onTheWay(orgId)  each gift whose draft is being written and has none yet: "Draft on its way." from the moment
+//                    the gift is saved (FIX-85 item 3: Sending said nothing was waiting for those seconds while the
+//                    profile said a gift was), and past ON_THE_WAY_MS (two minutes) "…, queued 12 minutes ago." Sending and the profile's
 //                    thank-yous (ThankYouDrafts.jsx, from GET /thank-yous) show it under the drafts.
 //   slow()           for the public /status page, across every org and naming none: the oldest person-made
 //                    draft job (PRIORITY below BULK) still waiting or running past SLOW_MS (ten minutes).
@@ -22,10 +23,10 @@ const minutesWords = ms => {
   const h = Math.round(m / 60);
   return `${h} ${h === 1 ? "hour" : "hours"} ago`;
 };
-const sentenceOf = ms => `Draft on its way, queued ${minutesWords(ms)}.`;
+const sentenceOf = ms => (ms < ON_THE_WAY_MS() ? "Draft on its way." : `Draft on its way, queued ${minutesWords(ms)}.`);
 
 async function onTheWay(query, orgId) {
-  const rows = await require("../shared/outbox").waitingFor(orgId, "thankYouDraft", ON_THE_WAY_MS());
+  const rows = await require("../shared/outbox").waitingFor(orgId, "thankYouDraft", 0);
   if (!rows.length) return [];
   const ids = rows.map(r => r.gift_id);
   const drafted = new Set((await query(

@@ -10,6 +10,8 @@
 //             Acknowledgments page count). The thank-you is their move, and nothing asks.
 //   "wait"    a first-time donor (one gift, nothing stated from before Steward), thanked, whose first gift
 //             is under SECOND_ASK_DAYS old. One short note on what the gift did, and no ask.
+//   "asked"   FIX-85: an ask is on record inside the last SECOND_ASK_DAYS (ASKS below). Nothing asks again until those
+//             days are up; a pledge still collects, and a step or a proposal a person wrote still leads.
 //   null      they may be asked.
 //
 // OWED is the gift that holds the ask: one WAITING counts (dated since the org started with Steward), or one from
@@ -27,13 +29,15 @@ const SECOND_ASK_DAYS = 90;
 const dayNo = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : null; };
 
 // person: { unconfirmed: n gifts whose amount nobody confirmed, waiting: n gifts not yet thanked, gifts: n gifts counted, firstGift: "YYYY-MM-DD", stated: true when a
-// file stated giving from before Steward }
+// file stated giving from before Steward, lastAsk: "YYYY-MM-DD" of the newest ask on record }
 function askHold(person, today) {
   const p = person || {};
   if (Number(p.unconfirmed) > 0) return "check";
   if (Number(p.waiting) > 0) return "thank";
   const first = dayNo(p.firstGift), now = dayNo(today);
   if (Number(p.gifts) === 1 && !p.stated && first != null && now != null && now - first < SECOND_ASK_DAYS) return "wait";
+  const asked = dayNo(p.lastAsk);
+  if (asked != null && now != null && now >= asked && now - asked < SECOND_ASK_DAYS) return "asked";
   return null;
 }
 const mayAsk = (person, today) => askHold(person, today) === null;
@@ -43,9 +47,11 @@ const HOLD_WORDS = {
   check: "No ask yet: one of their gifts is far larger than usual, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
   thank: "No ask yet: they have a gift that isn't thanked. A thank-you comes before any new ask.",
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
+  asked: `No new ask yet: an ask is already on record in the last ${SECOND_ASK_DAYS} days. Follow up on that one before suggesting another.`,
 };
 // The impact note's reason, said on the move and on the profile's Next line.
-const NOTE_WHY = `Their first gift is thanked and under ${SECOND_ASK_DAYS} days old. One short note on what it did keeps them close; the ask for a second gift comes after ${SECOND_ASK_DAYS} days.`;
+// FIX-85: it doesn't say "thanked": a gift from before the org started with Steward waits for no thanks and may have none on record.
+const NOTE_WHY = `Their first gift is under ${SECOND_ASK_DAYS} days old. One short note on what it did keeps them close; the ask for a second gift comes after ${SECOND_ASK_DAYS} days.`;
 // engagement.suggestedAsk's shape, so every screen that shows an ask can show this instead.
 const noAskYet = hold => ({ askCents: null, noAsk: true, hold, sentence: HOLD_WORDS[hold], monthly: false });
 
@@ -56,7 +62,29 @@ function OWED(g = "g", d = "d") {
   return `(${WAITING(g, d)} OR (${g}.id IN (${DRAFTED_IDS}) AND ${WAITING(g, d, `'${EVER}'`)}))`;
 }
 
-// donorId -> "check" | "thank" | "wait", for the people held today (a person who may be asked is not in the map).
+// SQL: every ask on record, as (id: the donor, on_day). An ask logged on the person, a proposal that reached Asked (its line
+// on the timeline, server/majorGifts/plans.js logProposalLine, carries the org's day it moved), and a proposal made at
+// Asked. Two bound values, the org id twice. Nothing dated ahead is an ask yet; askHold compares the days.
+const ASKS = `(SELECT i.donor_id AS id, LEFT(i.date::text, 10) AS on_day FROM interactions i
+     WHERE i.org_id = ? AND i.is_sample IS NOT TRUE
+       AND (i.type IN ('ask','solicitation') OR (i.type = 'proposal' AND (i.note LIKE 'Proposal opened:%, Asked' OR i.note LIKE 'Proposal % → Asked:%')))
+   UNION ALL
+   ${require("./pipeline").ASKED_PROPOSALS})`;
+// donorId -> the day of their newest ask up to `today`, for every person in the org who has one (the worker's build).
+async function lastAsks(query, orgId, today) {
+  const rows = await query(`SELECT a.id, MAX(a.on_day) AS on_day FROM ${ASKS} a WHERE a.on_day <= ? GROUP BY a.id`, [orgId, orgId, today]);
+  return new Map(rows.map(r => [r.id, r.on_day]));
+}
+
+// Why nobody is suggesting another ask, with the day of the one on record: "An ask is on record from Dec 2, 2026. …"
+async function askedWhy(query, orgId, ids, today) {
+  const [r] = await query(`SELECT MAX(a.on_day) AS on_day FROM ${ASKS} a WHERE a.on_day <= ? AND a.id = ANY(?::text[])`, [orgId, orgId, String(today).slice(0, 10), ids]);
+  const day = r && r.on_day, say = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  if (!day) return HOLD_WORDS.asked;
+  return `An ask is on record from ${say(day)}. Follow up on that one; Steward suggests no new ask before ${say(require("./orgTime").addDays(day, SECOND_ASK_DAYS))}.`;
+}
+
+// donorId -> "check" | "thank" | "wait" | "asked", for the people held today (a person who may be asked is not in the map).
 // `since` is the day the org started with Steward (reportHooks.thanksSince): an imported gift from before it
 // is history and waits for no thanks. A deceased member's gifts hold nobody.
 async function heldFor(query, orgId, donorIds, today, since) {
@@ -74,13 +102,15 @@ async function heldFor(query, orgId, donorIds, today, since) {
             COUNT(g.id) FILTER (WHERE u.deceased IS NOT TRUE AND ${OWED("g", "gd")})::int AS waiting,
             COUNT(g.id) FILTER (WHERE ${UNCONFIRMED("g")})::int AS unconfirmed,
             MIN(LEFT(g.date::text, 10)) FILTER (WHERE ${COUNTED("g")}) AS first,
-            BOOL_OR(u.imported_import_id IS NOT NULL AND COALESCE(u.imported_total, 0) > 0) AS stated
+            BOOL_OR(u.imported_import_id IS NOT NULL AND COALESCE(u.imported_total, 0) > 0) AS stated,
+            MAX(k.on_day) AS last_ask
        FROM unit u
+       LEFT JOIN (SELECT a.id, MAX(a.on_day) AS on_day FROM ${ASKS} a WHERE a.on_day <= ? AND a.id IN (SELECT id FROM unit) GROUP BY a.id) k ON k.id = u.id
        LEFT JOIN donors gd ON gd.id = u.id AND gd.org_id = ?
        LEFT JOIN gifts g ON g.donor_id = u.id AND g.org_id = gd.org_id AND COALESCE(g.is_sample, false) = false
-      GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId, orgId]);
+      GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId, orgId, orgId, String(today).slice(0, 10), orgId]);
   for (const r of rows) {
-    const h = askHold({ unconfirmed: r.unconfirmed, waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true }, today);
+    const h = askHold({ unconfirmed: r.unconfirmed, waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true, lastAsk: r.last_ask }, today);
     if (h) out.set(r.id, h);
   }
   return out;
@@ -96,7 +126,7 @@ async function dayOf(query, orgId) {
   return require("./orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK
 }
 
-// donorId -> "thank" | "wait"
+// donorId -> "check" | "thank" | "wait" | "asked"
 async function holdsFor(query, orgId, donorIds, today = null) {
   const ids = [...new Set((donorIds || []).filter(Boolean))];
   if (!ids.length) return new Map();
@@ -109,7 +139,7 @@ async function holdsFor(query, orgId, donorIds, today = null) {
 async function owedFor(query, orgId, donorIds, today = null) {
   const held = await holdsFor(query, orgId, donorIds, today);
   const since = await sinceOf(query, orgId);
-  const out = new Map([...held].map(([id, hold]) => [id, { hold, since, gifts: [] }]));
+  const out = new Map([...held].map(([id, hold]) => [id, { hold, since, gifts: [] }]));   // gifts: only for "thank"
   const ids = [...held].filter(([, h]) => h === "thank").map(([id]) => id);
   if (!ids.length) return out;
   const { AMOUNT } = require("./thankBacklog");
@@ -147,4 +177,4 @@ async function waitingGifts(query, orgId) {
   return { cents: new Map(rows.map(r => [r.id, r.cents])), since };
 }
 
-module.exports = { OWED, newestOwed, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };
+module.exports = { OWED, ASKS, lastAsks, askedWhy, newestOwed, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };

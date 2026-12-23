@@ -200,10 +200,10 @@ export function myPortfolioSection({ StatIcon, hoveredStat, myStats, onNavigate,
                     onMouseEnter={()=>setHoveredStat(i)} onMouseLeave={()=>setHoveredStat(h=>h===i?null:h)}
                     style={{padding:"12px 14px",borderRight:i<5?"1px solid "+T.bg3:"none",textAlign:"center",cursor:"pointer",background:hoveredStat===i?T.bg:"transparent",transition:"background 0.12s"}}>
                     <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,marginBottom:4}}>
-                      <StatIcon name={m.icon} color={m.warn?T.terraText:T.greenText}/>
-                      <span style={{fontSize:9,fontWeight:700,color:m.warn?T.terraText:T.greenText}}>{m.label}</span>
+                      <StatIcon name={m.icon} color={m.warn?T.brassText:T.greenText}/>
+                      <span style={{fontSize:9,fontWeight:700,color:m.warn?T.brassText:T.greenText}}>{m.label}</span>
                     </div>
-                    <div style={{fontSize:20,fontWeight:800,color:m.warn?T.terraText:T.ink,fontFamily:"var(--font-serif)",lineHeight:1}}>{m.value}</div>
+                    <div style={{fontSize:20,fontWeight:800,color:m.warn?T.brassText:T.ink,fontFamily:"var(--font-serif)",lineHeight:1}}>{m.value}</div>
                     <div style={{fontSize:10,color:T.ink3,marginTop:2}}>{m.unit}</div>
                   </div>
                 ))}

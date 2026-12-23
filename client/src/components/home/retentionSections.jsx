@@ -44,7 +44,7 @@ export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, fi
                     {retentionTooEarly?"Not set":retentionThin?"Not enough history yet":`${retentionCurrent}%`}
                   </div>
                   {!retentionTooEarly&&!retentionThin&&stewardMetrics.retentionRate.deltaVsTrendStart!=null&&(
-                    <span style={{fontSize:13,fontWeight:700,color:stewardMetrics.retentionRate.deltaVsTrendStart===0?T.ink3:stewardMetrics.retentionRate.deltaVsTrendStart>0?T.greenText:T.terraText}}>
+                    <span style={{fontSize:13,fontWeight:700,color:stewardMetrics.retentionRate.deltaVsTrendStart===0?T.ink3:stewardMetrics.retentionRate.deltaVsTrendStart>0?T.greenText:T.brassText}}>
                       {stewardMetrics.retentionRate.deltaVsTrendStart===0
                         ?"No change vs 3 weeks ago"
                         :`${stewardMetrics.retentionRate.deltaVsTrendStart>0?"↑":"↓"} ${Math.abs(stewardMetrics.retentionRate.deltaVsTrendStart)}pt vs 3 weeks ago`}
@@ -136,7 +136,7 @@ export function retentionSection({ DonorChip, MoreChip, Sparkline, driftData, fi
               <span style={{fontSize:11,fontWeight:700,color:T.ink3}}>Stewardship debt</span>
               <span style={{fontSize:15,fontWeight:800,fontFamily:"var(--font-serif)",color:T.ink}}>{stewardMetrics.stewardshipDebt.current.toLocaleString()}</span>
               {stewardMetrics.stewardshipDebt.deltaVsTrendStart!=null&&stewardMetrics.stewardshipDebt.deltaVsTrendStart!==0&&(
-                <span style={{fontSize:11,fontWeight:700,color:stewardMetrics.stewardshipDebt.deltaVsTrendStart>0?T.terraText:T.greenText}}>
+                <span style={{fontSize:11,fontWeight:700,color:stewardMetrics.stewardshipDebt.deltaVsTrendStart>0?T.brassText:T.greenText}}>
                   {stewardMetrics.stewardshipDebt.deltaVsTrendStart>0?"↑":"↓"}{Math.abs(stewardMetrics.stewardshipDebt.deltaVsTrendStart).toLocaleString()}
                 </span>
               )}
@@ -199,7 +199,7 @@ export function retentionPipelineSection({ cPad, cardWrap, countsByStage, driftD
             {!nextGrant&&<div style={{...cPad,fontSize:13,color:T.ink3,fontStyle:"italic"}}>No upcoming deadlines.</div>}
             {nextGrant&&(()=>{
               const d=daysUntil(nextGrant.deadline);
-              const urgColor=d<14?T.terraText:T.greenText;
+              const urgColor=d<14?T.brassText:T.greenText;
               return(
                 <div style={{padding:"14px 20px"}}>
                   <div style={{fontSize:13,fontWeight:700,color:T.ink,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{nextGrant.funder}</div>
@@ -215,14 +215,14 @@ export function retentionPipelineSection({ cPad, cardWrap, countsByStage, driftD
 
           {/* Recurring gift recovery — revenue-at-risk, not buried in a report */}
           {recurringHealth&&recurringHealth.activeCount>0&&(
-            <div style={{...cardWrap,borderColor:recurringHealth.atRiskCount>0?alpha(T.terracotta, "30"):T.bg3}}>
+            <div style={{...cardWrap,borderColor:recurringHealth.atRiskCount>0?alpha(T.gold, "30"):T.bg3}}>
               <div className="dash-cpad" style={{...cPad,borderBottom:"1px solid "+T.bg3}}>
                 <span style={sTitle}>Recurring Gifts</span>
               </div>
               <div style={{padding:"14px 20px"}}>
                 {recurringHealth.atRiskCount>0?(
                   <>
-                    <div style={{fontSize:20,fontWeight:800,fontFamily:"var(--font-serif)",color:T.terraText,lineHeight:1}}>
+                    <div style={{fontSize:20,fontWeight:800,fontFamily:"var(--font-serif)",color:T.brassText,lineHeight:1}}>
                       {fmt(recurringHealth.mrrAtRisk)}<span style={{fontSize:12,fontWeight:600,color:T.ink3}}>/mo at risk</span>
                     </div>
                     <div style={{fontSize:12,color:T.ink3,marginTop:4}}>

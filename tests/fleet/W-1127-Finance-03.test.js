@@ -36,7 +36,7 @@ run(async () => {
   // ── the gift delete and its thank-you step ──
   const j = await api("POST", "/journeys", tok, { name: "New donor, first year", trigger: "first_gift", enabled: true,
     steps: [{ type: "thank", label: "Call to say thank you", offsetDays: 2 }, { type: "send", label: "Send a handwritten note", offsetDays: 7 }] });
-  const p = await person(tok, "Rufina Tallgrove");
+  const p = await person(tok, "Rufina Tallgrove", { phone: "617-555-0145" });
   const gift = async (amount, d) => {
     const r = await api("POST", `/donors/${p}/gifts`, tok, { amount, date: dayOffset(d), idempotencyKey: crypto.randomUUID() });
     await drainQueue().catch(() => {});

@@ -85,6 +85,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const bl = await TB.backlog(query, orgId, since);
   const sinceWords = orgTime.formatCivil(since);
   // ONE-MOVE-1 item 3: the window the sentence names is the list's window.
+  const onTheWay = await require("./draftsOnTheWay").onTheWay(query, orgId);
+  bl.onTheWay = onTheWay.filter(w => String(w.giftDate || "") >= String(since)).length;
   const backlog = { ...bl, sinceWords, inside: rows.length, source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
     sentence: bl.n !== rows.length || bl.drafted !== bl.n ? TB.backlogWords(bl, sinceWords, rows.length) : null };
   // IMPORT-14 item 5: the headline's number is the backlog's own count of ready drafts, the call its detail
@@ -104,8 +106,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     voice: { ready: voice.ready, samples: voice.count, needs: Math.max(0, draftMod.VOICE_SAMPLE_MIN - voice.count) },
     drafts: rows.map(shape),
     before: { label: require("./beforeSteward").LABEL, count: old.length, cents: centsOf(old), sinceWords, drafts: old.map(shape) },
-    // FIX-80 item 5: gifts whose draft has waited on the queue past two minutes, each with "Draft on its way, queued N minutes ago."
-    onTheWay: await require("./draftsOnTheWay").onTheWay(query, orgId),
+    // FIX-80 item 5: gifts whose draft is still being written, each with "Draft on its way." (and since when, past two minutes)
+    onTheWay,
   });
   function shape(r) {
     return { id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,

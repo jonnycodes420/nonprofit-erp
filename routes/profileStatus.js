@@ -178,88 +178,9 @@ async function highlights(orgId, d, today, w) {
   return out.slice(0, 4);
 }
 
-// The next action, in one line, from the same facts WHY-1's journey suggestion
-// reads, and the suggested ask from ENGAGE-1 (engagement.suggestedAsk).
-async function nextAction(orgId, d, today, status, glanceLast, viewerMaySee = false) {
-  const [steps, [sub], [score], [unthanked]] = await Promise.all([
-    // EDIT-2: the next step is the one rule (server/tasks/nextStep.js), the
-    // soonest open step due today or later, else the most overdue, the same
-    // step Major gifts, the Top 100 and Home show.
-    require("../server/tasks/nextStep").nextStepsFor(query, orgId, [d.id], today),
-    query(`SELECT 1 AS y FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered') LIMIT 1`, [orgId, d.id]),
-    query(`SELECT generosity FROM donor_scores WHERE org_id = ? AND donor_id = ?`, [orgId, d.id]),
-    require("../shared/numbers/stewardStart").stewardStartFor(query, orgId).then(since => query(`SELECT 1 AS y FROM thank_you_drafts t ${require("../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "td")} WHERE t.org_id = ? AND t.donor_id = ? AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "td")} LIMIT 1`, [orgId, d.id, since])).catch(() => []),   // FIX-63: a ready draft, the one rule
-  ]);
-  let drifting = false;
-  try { drifting = !!(ctx.computeDriftForDonors && (await ctx.computeDriftForDonors(orgId, { donorIds: [d.id] })).map.get(d.id)?.state === "drifting"); } catch { drifting = false; }
-  const lc = status.row ? status.row.lifecycle : null;
-  const [{ n: giftCount }] = await query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../shared/numbers/giftCount").KEPT("g")}`, [orgId, d.id]);
-  let step, why;
-  // ONE-MOVE-1: with no open step, the step is the person's one move, the one Home leads with
-  const PA = require("../server/insights/personAsk"), NM = require("../shared/numbers/nextMove");
-  const pm = (await PA.asksFor(query, orgId, [d.id], today).catch(() => ({ asks: new Map() }))).asks.get(d.id) || null;
-  // HONEST-15: a gift that waits for a thank-you comes before any ask, with or without a draft made for it; and a first
-  // gift under 90 days old gets a note on what it did (shared/numbers/mayAsk.js). FIX-81 item 2: and before any open step
-  // that isn't the thank-you (nextMove.js stepLeads), which used to be shown as the next move whatever was owed.
-  const hold = (pm && pm.hold) || null;
-  const open = steps.get(d.id) || null, thread = open && NM.stepLeads(hold, open.label) ? open : null;
-  // FIX-24 2c: with no proposal open, the step cannot be "send the proposal", whether it leads or comes after the thank-you.
-  let agreed = null, dueWords = null;
-  if (open) {
-    dueWords = open.due ? ((await import("../shared/displayDate.js")).displayDate(open.due) || open.due) : null;
-    const NA = await import("../shared/nextStepAgree.js");
-    const PS = await import("../shared/proposalShape.js");
-    const [{ n: openProps }] = await query(`SELECT COUNT(*)::int AS n FROM opportunities WHERE org_id = ? AND donor_id = ? AND proposal_stage = ANY(?::text[])`,
-      [orgId, d.id, PS.OPEN_STAGE_KEYS]);
-    agreed = NA.stepAgainstProposals(open.label, openProps);
-  }
-  if (thread) {
-    step = agreed.changed ? agreed.label : thread.label;
-    why = agreed.changed ? agreed.why : !dueWords ? "This is the open next step." : thread.overdue
-      ? `This is the open next step, overdue since ${dueWords}.` : `This is the open next step, due ${dueWords}.`;
-  }
-  const owed = !thread && hold === "thank" ? (await require("../shared/numbers/mayAsk").owedFor(query, orgId, [d.id], today)).get(d.id) : null;
-  if (!thread && owed) {
-    const g = owed.gifts[0], theirs = g.donorId !== d.id;
-    step = `thank ${theirs ? g.giver : "them"} for their ${DS.dollars(g.cents)} gift`;
-    why = `${owed.gifts.length === 1 ? "That gift isn't" : `${owed.gifts.length} of their gifts, this one the newest, aren't`} thanked yet. A thank-you comes before any new ask.`;
-  }
-  else if (!thread && !unthanked && pm && pm.move) {
-    const how = pm.move.item.how || {};
-    step = `${String(how.channel || "reach out").toLowerCase()} (${pm.move.title})`;
-    why = pm.move.why;
-  }
-  else if (thread) { /* the open step stands */ }
-  else if (hold === "check") { step = "confirm the amount of their largest gift"; why = require("../shared/numbers/mayAsk").HOLD_WORDS.check; }
-  else if (unthanked) { step = `thank them for their ${glanceLast ? fmt(glanceLast) + " " : ""}gift`; why = "Their latest gift has a thank-you waiting to be sent."; }
-  else if (hold === "wait") { step = "send a short note on what their first gift did"; why = require("../shared/numbers/mayAsk").NOTE_WHY; }
-  else if (lc === "lapsed" || drifting) { step = "ask them back"; why = lc === "lapsed" ? DS.LIFECYCLES.lapsed.sentence : "They are past their usual gap between gifts."; }
-  else if (lc === "new" && giftCount === 1) { step = "ask for a second gift"; why = "Their first gift was in the last 12 months and they have not given again."; }
-  else if (sub) { step = "thank them for giving every month"; why = "They have a monthly gift running."; }
-  else if (viewerMaySee && score && Number(score.generosity) >= 80)   // ACCESS-4: Giving strength follows the Major gifts tick
-  { step = "invite them to a visit"; why = "Their giving puts them among your most generous (generosity 80 or more)."; }
-  else if (giftCount >= 2) { step = "ask about monthly giving"; why = "They have given more than once and do not give monthly yet."; }
-  else if (giftCount === 1) { step = "ask for a second gift"; why = "They have given once."; }
-  else { step = "get to know them"; why = "They have not given yet."; }
-  // PROSPECT-1 — screening results move the ask only for a viewer who may see them.
-  const P = require("../server/wealth/prospect");
-  // WIRE-1 addendum: the ask beside "ask about monthly giving" is a MONTHLY
-  // amount sized from their own year, and says "a month"; every other ask is
-  // one gift. Same function, one rule (engagement.suggestedAsk).
-  const monthly = step === "ask about monthly giving";
-  // ONE-MOVE-1: the ask is the move's (Home's), whatever the step; engagement's only when there is no move
-  const moveAsk = pm ? pm.ask : null;
-  const ask = moveAsk ? moveAsk : (!pm && giftCount > 0) ? await E.suggestedAsk(query, orgId, d.id,
-    { monthly, ...(viewerMaySee ? { screening: (await P.latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }) : null;
-  if (open && !thread) why = `${why} After that: ${String(agreed.changed ? agreed.label : open.label).trim().replace(/[.!?]+$/, "")}${dueWords ? `, ${open.overdue ? "was due" : "due"} ${dueWords}` : ""}.`;
-  const said = String(step).trim().replace(/[.!?]+$/, "");
-  const text = `Next: ${said}.` + (ask && ask.noAsk ? ` ${ask.sentence}` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
-  return { step, text, why, ask: ask ? { cents: ask.askCents, monthly: !!ask.monthly, sentence: ask.sentence, screening: !!ask.screening, noAsk: !!ask.noAsk, fromMove: ask.from === "move", gift: ask.gift || null } : null };
-}
-
 app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query(`SELECT id, name, created_at FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
+  const [d] = await query(`SELECT id, name, created_at, deceased, do_not_contact FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
   if (!d) {
     // FLOWS-1 item 6: say where the person went, so the open profile stops
     // reading this id and shows the kept record (a merge) instead.
@@ -296,7 +217,7 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   const [hl, close, next, updating] = await Promise.all([
     highlights(orgId, d, today, w),
     closeness(orgId, d, today, w),
-    nextAction(orgId, d, today, status, latest.value, canSee),
+    require("../server/insights/statusStep").nextAction(query, orgId, d, today, status, latest.value, { viewerMaySee: canSee }),
     // JOBS-1: the closeness word reads the stored scores; while a change of
     // theirs (or the org's scores) is still being recomputed it says so.
     require("../server/shared/outbox").pending(orgId, [d.id]).catch(() => false),

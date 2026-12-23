@@ -476,6 +476,7 @@ const PROD_READONLY = [
   "audit3-voided-by-jobs-readonly",
   // FIX-82: lists, by org, live pages that offer or name a fund with no public name (the dry run before donors stop seeing them); READ ONLY, no --apply.
   "fix82-fund-names-readonly",
+  "fix85-suggestions-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
   "atlas21-negative-writes-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
@@ -1212,6 +1213,14 @@ function runReadableTitlesGuard() {
     try { out = execFileSync("node", ["scripts/ci/seed-demo.js"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
     catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
     ok(code === 0, `the demo seeds on run ${run} of 2 in a row on one database` + (code ? `:\n${out.split("\n").slice(-12).join("\n")}` : ""));
+  }
+  // FIX-85: every suggestion in the seeded file keeps the seven rules (server/insights/suggestRules.js). Read only; it can
+  // fail, and tests/suggest-rules.test.js plants one person against each rule to show it.
+  {
+    let out = "", code = 0;
+    try { out = execFileSync("node", ["scripts/ops/fix85-suggestions-readonly.js", "--org", "org_b72demo"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
+    catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
+    ok(code === 0 && /No rule is broken/.test(out), "nobody in the seeded demo is suggested anything the seven rules call wrong" + (code ? `:\n${out.slice(-1800)}` : ""));
   }
 })().catch(e => ok(false, `the demo-teardown guard crashed: ${e.stack}`)).finally(() => {
   console.log(`script-guards: ${pass} passed, ${fail} failed`);

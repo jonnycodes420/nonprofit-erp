@@ -420,7 +420,7 @@ const BTN_PRIMARY = { background: T.greenDk, color: T.onFill, border: "1px solid
 const BTN_QUIET = { background: T.white, color: T.ink, border: "1px solid " + T.bg3 };
 const TASK_TITLE = {
   draft: m => `Note to ${m.name}`, calls: m => `Call ${m.name}`, visit: m => `Visit ${m.name}`,
-  brief: m => `Visit ${m.name}: the briefing`, coffee: m => `Coffee with ${m.name}`, collect: m => `Collect from ${m.name}`,
+  brief: m => `Visit ${m.name}: the briefing`, coffee: m => `Coffee with ${m.name}`, collect: m => `Collect from ${m.name}`, find: m => `Find a way to reach ${m.name}`,
 };
 // "between Dec 17, 2026 and Dec 31, 2026" reads "Dec 17 – Dec 31, 2026"
 const whenWords = w => {

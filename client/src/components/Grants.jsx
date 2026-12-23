@@ -316,7 +316,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             {/* MONEY-4: an application deadline disappears once the application is closed (awarded or later); report deadlines stay. */}
             {actionable&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
               <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>Application Deadline</div>
-              <div style={{fontSize:14,fontWeight:600,color:actionable&&days<14?T.terraText:actionable&&days<30?T.brassText:T.ink}}>{grant.deadline?fmtDayLong(grant.deadline):"Not set"}</div>
+              <div style={{fontSize:14,fontWeight:600,color:actionable&&days<14?T.brassText:actionable&&days<30?T.brassText:T.ink}}>{grant.deadline?fmtDayLong(grant.deadline):"Not set"}</div>
             </div>}
             <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
               <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>Program Officer</div>
@@ -324,7 +324,7 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
             </div>
             {grant.reportDue&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"12px 14px"}}>
               <div style={{fontSize:9,fontWeight:700,color:T.ink3,marginBottom:4}}>Report Due</div>
-              <div style={{fontSize:14,fontWeight:600,color:reportDays!==null&&reportDays<14?T.terraText:reportDays!==null&&reportDays<30?T.brassText:T.ink}}>{fmtDayLong(grant.reportDue)}</div>
+              <div style={{fontSize:14,fontWeight:600,color:reportDays!==null&&reportDays<14?T.brassText:reportDays!==null&&reportDays<30?T.brassText:T.ink}}>{fmtDayLong(grant.reportDue)}</div>
             </div>}
           </div>
 
@@ -437,8 +437,8 @@ async function resolveAwardAdoption(grantId, prevStatus, nextStatus) {
 const deadlineMeta = g => {
   if (!g.deadline || !GRANT_ACTIONABLE.has(g.status)) return null;
   const days = daysToDue(g.deadline);
-  if (days < 0) return { label: "Overdue", color: T.terraText };
-  if (days === 0) return { label: "Due today", color: T.terraText };
+  if (days < 0) return { label: "Overdue", color: T.brassText };
+  if (days === 0) return { label: "Due today", color: T.brassText };
   return { label: `${days}d`, color: days < 30 ? T.brassText : T.ink3 };
 };
 

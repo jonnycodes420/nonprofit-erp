@@ -14,6 +14,8 @@ import { useFrameHeight } from "./columns";
 import { useTimelineExtras } from "../ProfileTimeline";
 import { timelineCounts, buildTimelineItems } from "../MeetingPanels";
 import { errorMessage } from "../../lib/domainError";
+import { useChanged } from "../../lib/changes";
+import { useWhileWriting } from "../../lib/liveRead";
 import { usePeoplePicker } from "../../lib/people";
 import { useOpenFormDirty } from "../../lib/formDirty";   // SAFE-EDIT-1 item 2
 import { fmtFull } from "../shared";
@@ -105,6 +107,9 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   const loadRail=(again=true)=>{const id=donor.id;return apiFetch(`/donors/${id}/rail`).then(r=>{if(railFor.current!==id)return;setRailData(r||null);setRailErr(false);})
     .catch(()=>{if(railFor.current!==id)return;if(again)return new Promise(ok=>setTimeout(ok,1200)).then(()=>loadRail(false));setRailErr(true);});};
   loadRailRef.current=loadRail;
+  // FIX-85 item 3: the rail says where each thank-you's draft is, the way Sending does, so it re-reads when one is written, sent or set aside
+  useChanged(["draft","gift"],()=>loadRail());
+  useWhileWriting(!!(railData&&(railData.thankYous||[]).some(t=>t.draftWords==="Draft on its way")),loadRail);
   useEffect(()=>{setRailData(null);loadRail();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[donor.id,donor.interactions?.length||0]);

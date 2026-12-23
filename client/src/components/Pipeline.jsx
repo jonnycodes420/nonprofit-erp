@@ -136,7 +136,7 @@ function ProspectCard({ card, colorMap, onOpen, onMove, isReadOnly, dndEnabled, 
             {card.totalGiving > 0 && <span style={{ fontSize: 11, color: T.ink3 }} data-testid="pipeline-card-lifetime">{`Lifetime ${fmt(card.totalGiving)}`}</span>}{/* POLISH-12: one text node, so no reader loses the space (polish5's seam check) */}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, gap: 6 }}>
-            {card.stageAge != null && <span style={{ fontSize: 11, color: card.stageAge > 120 ? T.terraText : T.ink3 }}>{card.stageAge}d in stage</span>}
+            {card.stageAge != null && <span style={{ fontSize: 11, color: card.stageAge > 120 ? T.brassText : T.ink3 }}>{card.stageAge}d in stage</span>}
             {card.nextTask && <span title={card.nextTask.title} style={{ fontSize: 11, color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>◻ {card.nextTask.title}</span>}
           </div>
         </div>
