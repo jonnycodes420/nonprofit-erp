@@ -159,7 +159,8 @@ function mount(ctx) {
       return {
         parts, next,
         chart: c ? { label: "Given each month", series: ["This year", "Last year"], points } : { label: "Given each month", series: ["This year"], points },
-        table: { columns: [{ key: "month", label: "Month", type: "month" }, { key: "gifts", label: "Gifts", type: "count" },
+        table: { columns: [{ key: "month", label: "Month", type: "month", definition: "The calendar month the gifts are dated in, in your organization's time." },
+          { key: "gifts", label: "Gifts", type: "count", definition: "How many gifts were received that month." },
           { key: "total", label: "Total given", type: "money", definition: d.figures && d.figures.total && d.figures.total.definition },
           { key: "donors", label: "Donors", type: "count", definition: "The people who gave that month, each counted once. A person who gave in two months is in both, so the months do not add up to the year's donors." }],
           rows: (d.monthly || []).map(m => ({ month: m.month, gifts: m.gifts, total: Number(m.total), donors: m.donors })), total },
@@ -290,7 +291,8 @@ function mount(ctx) {
     const yearMode = d.yearMode || req.query.yearMode, year = d.year || Number(req.query.year) || null;
     const fyWords = yearMode === "fiscal" && year ? `FY${year}` : yearMode === "calendar" && year ? String(year) : "";
     const toDay = to && to > f.today ? f.today : to;
-    const fileWords = from && to ? `${fyWords || `${from} to ${toDay}`}${to >= f.today && fyWords ? " to date" : ""}` : f.today;
+    // In words, as the screen says it: never 2026-12-23 (REPORTS-8, what Jonathan saw).
+    const fileWords = from && to ? `${fyWords || rangeWords(from, toDay)}${to >= f.today && fyWords ? " to date" : ""}` : `as of ${dayWords(f.today)}`;
     const periodWords = from && to ? `${fyWords ? (yearMode === "fiscal" ? `Fiscal year ${year}` : `Calendar year ${year}`) + (to >= f.today ? " to date" : "") + " · " : ""}${rangeWords(from, toDay)}`
       : `As of ${dayWords(f.today)}`;
     const m = { id, title, ...f, madeOnLabel: dayWords(f.today), periodWords, fileWords, inBuilder: builder,
@@ -411,11 +413,11 @@ function valueCell(v, type, style = {}) {
   if (type === "count") return Number.isFinite(Number(v)) ? { value: Number(v), type: Number, format: COUNT_FMT, ...style } : textCell(v, style);
   if (type === "month" && /^\d{4}-\d{2}$/.test(String(v))) {
     const [y, m] = String(v).split("-").map(Number);
-    return { value: new Date(Date.UTC(y, m - 1, 1)), type: Date, format: "mmmm yyyy", ...style };
+    return { value: new Date(Date.UTC(y, m - 1, 1)), type: Date, format: "mmmm yyyy", align: "left", ...style };
   }
   if (type === "date" && /^\d{4}-\d{2}-\d{2}/.test(String(v))) {
     const [y, m, d] = ymd(v).split("-").map(Number);
-    return { value: new Date(Date.UTC(y, m - 1, d)), type: Date, format: "mmmm d, yyyy", ...style };
+    return { value: new Date(Date.UTC(y, m - 1, d)), type: Date, format: "mmmm d, yyyy", align: "left", ...style };
   }
   if (type === "bool") return textCell(v === true ? "Yes" : v === false ? "No" : v, style);
   if (typeof v === "number") return { value: v, type: Number, ...style };
@@ -426,13 +428,16 @@ const widths = (columns, rows) => columns.map(c => ({ width: Math.min(48, Math.m
 
 const HEAD = { backgroundColor: INK, textColor: WHITE, fontWeight: "bold" };
 const FOOT = { fontWeight: "bold", topBorderStyle: "thin", topBorderColor: INK };
+// A number's heading sits over its numbers, on the right; a word's or a date's on the left.
+const headFor = c => (c.type === "money" || c.type === "count" ? { ...HEAD, align: "right" } : HEAD);
 
 function heading(m) {
   return [
     [textCell(String(m.orgName || "").toUpperCase(), { textColor: BRASS, fontWeight: "bold", fontSize: 9 })],
     [textCell(m.title, { fontSize: 18, fontWeight: "bold", textColor: INK })],
-    [textCell(`${m.periodWords} · made by ${m.madeBy || "Steward"} on ${m.madeOnLabel}`, { textColor: GREY })],
-    [],
+    // Two short lines, not one long one: a spreadsheet cuts text off at the table's edge.
+    [textCell(m.periodWords, { textColor: GREY })],
+    [textCell(`Made by ${m.madeBy || "Steward"} on ${m.madeOnLabel}`, { textColor: GREY })],
   ];
 }
 
@@ -445,7 +450,7 @@ async function writeXlsx(m, behind) {
     for (const r of t.rows) summary.push([textCell(r.label), valueCell(r.value, r.type)]);
     summaryCols = [{ width: 34 }, { width: 18 }];
   } else {
-    summary.push(t.columns.map(c => textCell(c.label, HEAD)));
+    summary.push(t.columns.map(c => textCell(c.label, headFor(c))));
     for (const r of t.rows) summary.push(t.columns.map(c => valueCell(r[c.key], c.type)));
     if (t.total) summary.push(t.columns.map((c, i) => (i === 0 ? textCell(t.total[c.key], FOOT) : valueCell(t.total[c.key], c.type === "month" ? "text" : c.type, FOOT))));
     summaryCols = widths(t.columns, [...t.rows, ...(t.total ? [t.total] : [])]);
@@ -456,7 +461,7 @@ async function writeXlsx(m, behind) {
   if (behind) {
     const cols = behind.columns || [{ key: "date", label: "Date", type: "date" }, { key: "name", label: "Name", type: "text" },
       { key: "amount", label: "Amount", type: "money" }, { key: "detail", label: "Fund", type: "text" }];
-    const data = [cols.map(c => textCell(c.label, HEAD))];
+    const data = [cols.map(c => textCell(c.label, headFor(c)))];
     const rows = behind.rows.slice(0, BEHIND_MAX);
     for (const r of rows) data.push(cols.map(c => valueCell(r[c.key], c.type)));
     // The total row: what the column adds up to, from the same report the Summary is.

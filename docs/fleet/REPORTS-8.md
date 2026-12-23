@@ -15,7 +15,7 @@ Every other report keeps its old line under the new head.
   the table's last row ("Year to date"), to the cent.
 - **REPORTS-8-F2.** Click that figure in the sentence. Right: a panel of gifts opens, and its total is the figure.
 - **REPORTS-8-F3.** Press **Download**. Open the file. Right: it is named "<org> - Giving summary - FY<year> to date.xlsx",
-  the first sheet names the org, the report, the dates and who made it, months read as words ("September 2026"),
+  the first sheet names the org, the report, the dates (in words, in the file name too) and who made it, months read as words ("September 2026"),
   money has a $ and two decimals, and the bold last row is the screen's total.
 - **REPORTS-8-F4.** In the same file, open the second sheet (Every gift). Right: its Amount column adds up to the first
   sheet's total.

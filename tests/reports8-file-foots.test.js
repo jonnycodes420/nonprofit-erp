@@ -188,9 +188,9 @@ const colSum = (b, label) => { const i = b.header.indexOf(label); return b.rows.
     if (!isXlsx) continue;
     const w = readXlsx(f.buf);
     ok(`${R.id}: three sheets, Summary first and What this means last`, w.sheets.length === 3 && w.sheets[0].name === "Summary" && w.sheets[2].name === "What this means", w.sheets.map(s => s.name));
-    ok(`${R.id}: the Summary names the org, the report and who made it`, (() => { const v = values(w.sheet("Summary")); return v[0][0] === "FOOT / HARBOUR: YOUTH" && v[1][0] === o.body.title && /made by Dana Footer on /.test(v[2][0]); })(), values(w.sheet("Summary")).slice(0, 3));
+    ok(`${R.id}: the Summary names the org, the report and who made it`, (() => { const v = values(w.sheet("Summary")); return v[0][0] === "FOOT / HARBOUR: YOUTH" && v[1][0] === o.body.title && !!v[2][0] && /^Made by Dana Footer on /.test(v[3][0]); })(), values(w.sheet("Summary")).slice(0, 4));
     ok(`${R.id}: no cell in the workbook is a formula`, w.sheets.every(s => !/<f[\s>/]/.test(s.xml)), w.sheets.filter(s => /<f[\s>/]/.test(s.xml)).map(s => s.name));
-    ok(`${R.id}: the file's name has nothing a computer can't use (${f.name})`, !!f.name && !/[\\/:*?"<>|]/.test(f.name) && f.name.startsWith("Foot Harbour Youth - ") && f.name.endsWith(".xlsx"), f.name);
+    ok(`${R.id}: the file's name has nothing a computer can't use and its dates are words (${f.name})`, !!f.name && !/[\\/:*?"<>|]/.test(f.name) && !/\d{4}-\d{2}/.test(f.name) /* dates in words, never 2026-12-23 */ && f.name.startsWith("Foot Harbour Youth - ") && f.name.endsWith(".xlsx"), f.name);
     for (const [label, pass, info] of R.check(o.body, w)) ok(`${R.id}: ${label}`, pass, info);
   }
   // The file is named for the year the screen names (orgTime.orgReportYear), and the screen hands the same name.

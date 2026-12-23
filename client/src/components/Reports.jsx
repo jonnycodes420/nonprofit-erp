@@ -402,6 +402,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // ── Narrative + table per report ──────────────────────────────────────────
   let narrative = null, table = null, empty = false;
+  let afterTable = null;   // REPORTS-8: what a report shows below its next step (the giving summary's cards and events)
   // ARCH-1: a ready marker for the browser legs, never drawn. "ready" once the
   // answer for THIS report and THESE settings has come back (or failed), so a
   // check reads the report's own rows and figures, not the last report's or
@@ -443,6 +444,9 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           // FIX-40: each month's givers open, through the same "givers" source the period's count uses.
           { key: "donors", label: "Unique donors", type: "number", sum: true, footValue: d.uniqueDonors, render: r => r.source ? <Figure variant="cell" kind="count" value={r.donors} label={`Donors who gave in ${r.month}`} source={{ key: "givers", params: (({ measure, ...rest }) => rest)(r.source.params || {}) }} /> : r.donors },
         ]} rows={d.monthly} footLabel={(opened && opened.total && opened.total.month) || "Total"} />
+      </>;
+      // REPORTS-8: the table, then the one next step, then these.
+      afterTable = <>
         <div style={{ marginTop: 18 }} />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10, marginBottom: 18 }}>
           {/* WIRE-1: the two cards that are the period's gifts open them. */}
@@ -872,6 +876,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}
                   {answered && <NextStep open={opened} onOpenPerson={openPerson} />}
+                  {afterTable}
                 </> : null);
             if (customIncomplete || loading || waiting) return null;
             return <>{errBlock}{body}</>;

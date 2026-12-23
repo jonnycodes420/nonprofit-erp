@@ -39,6 +39,14 @@ Every report opens on its answer, and what you download or print looks finished 
 - **Found, not fixed here (next brief):** `orgTime.orgReportYear` names a January fiscal year one year ahead (January
   to December 2026 is "FY2027"). The file name repeats what the screen says; the test checks they agree.
 
+- **A file's name says its dates in words, like the screen.** The first cut named a report with no period
+  `… - 2026-12-23.xlsx` and a custom range `2026-01-01 to 2026-12-23`: the very shape the brief came from. The new suite
+  now refuses any `dddd-dd` in a name (planted: 4 red on the old code, green after).
+- **The walk in Numbers found what the read-back could not:** a spreadsheet cuts a long line off at the table's edge,
+  so the heading is two short lines (dates, then who made it and when); month cells read from the left and number
+  headings sit over their numbers. On screen, the giving summary's old figure cards and events moved below the next
+  step, so the page reads sentence, chart, table, next step, as the approved mockup does.
+
 ## Tests
 
 - `tests/reports8-file-foots.test.js` (new, guards INV-2): for the six reports, the .xlsx read back (`tests/lib/readXlsx.js`,
