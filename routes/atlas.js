@@ -818,7 +818,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan": case "briefing": case "biggest_donor": case "week_changes": case "other_org": case "lifetime_total": case "donor_rank": case "recurring_trouble": case "compare_two": case "year_end": case "closest_figure":   // ATLAS-18; ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows on a screen; ATLAS-13: the org's total; ATLAS-17: briefings, rankings, another org
-        await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role, opener: lines => require("../server/atlas/briefing").aiOpener(orgId, lines, { gate: req.atlasCtx && req.atlasCtx.gate, model: ATLAS_MODEL() }) });
+        await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role, opener: lines => require("../server/atlas/briefing").aiOpener(orgId, lines, { gate: req.atlasCtx && req.atlasCtx.gate, model: ATLAS_MODEL() }), words: w => PG.words(req, w) });
         break;
       case "question": {
         // ATLAS-12 item 1: a part of her question that names a population or Home's figure reads the registry, never Ask.

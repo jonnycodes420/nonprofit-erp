@@ -204,7 +204,9 @@ async function seed() {
   const th = await q(`UPDATE threads SET next_step_label='Visit to talk about her bequest', due_date=$3 WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL RETURNING id`, [ORG, F.P.Cosima, CLOCK.dayOffset(6)]);
   if (th.length !== 1) throw new Error("Cosima has no open thread to give a next step");
   const pbad = [];
-  for (const tok of [F.tok, F.off]) for (const w of ["Brief me on planned giving", "Brief me on planned giving for our organization", "Give me a briefing on our legacy giving", "Give me a briefing on planned giving for our board: what it is, why it matters for an organization like ours, and what first steps we should take."]) {
+  for (const tok of [F.tok, F.off]) for (const w of ["Brief me on planned giving", "Brief me on planned giving for our organization", "Give me a briefing on our legacy giving", "Give me a briefing on planned giving for our board: what it is, why it matters for an organization like ours, and what first steps we should take.",
+    // FIX-84 item 4: the wordings that missed it (one gave the whole-org briefing instead).
+    "Planned giving briefing", "Could you give me a brief on planned giving?", "Tell me about our planned giving", "Where are we on planned giving?", "Brief me on planned gifts and bequests", "Brief me on planned giving this year"]) {
     const r = await ask(tok, w), all = r.lines.join(" ");
     if (/Add them first|couldn't find|for our in|what do you mean/i.test(all)) pbad.push(`${w}: a lookup, not a briefing — ${all}`);
     if (!/Planned giving: 2 people have a planned gift on file, 1 of them a bequest/.test(all)) pbad.push(`${w}: no Planned giving card line — ${all}`);

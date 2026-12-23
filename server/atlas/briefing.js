@@ -49,10 +49,26 @@ const TOPICS = [
 const TOPIC_AT = /\b(?:brief(?:ing)?|catch me up|rundown|summary|overview|snapshot|update)\s+(?:me\s+)?(?:on|about|of|for)\s+(.+)$/;
 function topicOf(t) {
   const m = TOPIC_AT.exec(t);
-  if (!m) return null;
-  const w = m[1].split(/\s*(?:[:;]|\s[—–-]\s)\s*/)[0].replace(/\s+(?:today|this (?:week|morning|month)|please|for me|right now|now)$/, "").replace(require("./briefTopics").FOR_US, "").trim();
-  const hit = TOPICS.find(x => x.re.test(w));
+  return m ? topicIn(m[1], TOPICS) : null;
+}
+function topicIn(words, list) {
+  const w = words.split(/\s*(?:[:;]|\s[—–-]\s)\s*/)[0].replace(/\s+(?:today|this (?:week|morning|month|year|fiscal year)|so far|please|for me|right now|now)$/, "").replace(require("./briefTopics").FOR_US, "").trim();
+  const hit = list.find(x => x.re.test(w));
   return hit ? hit.facets : null;
+}
+// FIX-84 item 4 (fleet: "Brief me on planned giving" failed or was deflected three times, then passed). The other ways of
+// asking for one of briefTopics' topics: "Planned giving briefing", "a brief on…", "tell me about…", "where are we on…".
+// Only those topics: "tell me about our donors" stays the question it was.
+const TOPIC_LEAD = /^(?:(?:atlas|ok(?:ay)?|so|hey)[,\s]+)?(?:(?:can|could|would) you |please )?(?:tell me about|talk me through|walk me through|what(?:'s| is) (?:going on|happening|new|the latest) (?:with|in|on)|where (?:are|do) we (?:stand )?(?:on|with)|how (?:are|'re) we doing (?:on|with)|how(?:'s| is) (?:it going with |things with )?|(?:give me |get me |i'd like |i want )?(?:a |an |the )?(?:quick |short )?(?:brief|briefing|update|rundown|overview|summary|status) (?:on|about|of|for))\s+(.+?)(?: (?:going|doing|looking))?(?: please)?$/;
+const TOPIC_TAIL = /^(?:(?:can|could|would) you |please )?(?:give me |get me |i'd like |i want |send me )?(?:a |an |the |our |my )?(?:quick |short )?(.+?) (?:briefing|brief|update|rundown|overview|summary|status)(?: please)?$/;
+function looseTopic(t) {
+  const BT = require("./briefTopics").TOPICS;
+  for (const re of [TOPIC_LEAD, TOPIC_TAIL]) {
+    const m = re.exec(t), f = m && topicIn(m[1], BT);
+    // Asked without a briefing word ("tell me about…", "where are we on…"), only planned giving, which no other reader answers.
+    if (f && (/\b(?:brief|briefing|update|rundown|overview|summary|status)\b/.test(m[0]) || f.includes("planned"))) return f;
+  }
+  return null;
 }
 // ATLAS-18 item 5: "December total", "total for November", "money raised last week": that period's total (orgTotal).
 const MONTHS = "(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
@@ -81,7 +97,7 @@ function facetsIn(t) {
 function read(text) {
   const t = tidy(text);
   if (!t || t.length > 400) return null;
-  const topic = BRIEFING.test(t) || /\bupdate (?:me )?on\b/.test(t) ? topicOf(t) : null;
+  const topic = (BRIEFING.test(t) || /\bupdate (?:me )?on\b/.test(t) ? topicOf(t) : null) || looseTopic(t);
   if (topic) return { kind: "briefing", facets: topic, full: true, topic: true, words: String(text || "").trim() };
   if (BRIEFING.test(t) && !ABOUT_SOMEONE.test(t)) {
     const named = facetsIn(t.replace(BRIEFING, " "));
@@ -161,9 +177,14 @@ async function facetLine(key, { get, query, orgId, role }) {
 const OPEN_TEMPLATE = { full: "Here's where things stand, each figure the one its screen shows.", part: "Here are both answers, each the figure its screen shows." };
 
 // Logs the opening line, then one line per facet. `opener(lines)`: the model's opening sentence, or null.
-async function run(st, { log, save, get, query, orgId, role, opener = null }) {
-  const lines = [];
-  for (const key of st.facets) { const l = await facetLine(key, { get, query, orgId, role }); if (!l.skip) lines.push(l); }
+// FIX-84 item 4 (fleet: one detailed briefing took about 18 seconds with nothing to read). The lines are read at once, not
+// one after another, and each is shown on the status line (`words`, progress.js) the moment it and the ones above it are
+// ready, so the first words show within seconds while the slowest line is still being read.
+async function run(st, { log, save, get, query, orgId, role, opener = null, words = null }) {
+  const got = new Array(st.facets.length).fill(undefined);
+  const shown = () => { if (!words) return; const ready = []; for (const l of got) { if (l === undefined) break; if (l && !l.skip) ready.push(l.line); } if (ready.length) words(ready.join("\n")); };
+  await Promise.all(st.facets.map((key, i) => facetLine(key, { get, query, orgId, role }).then(l => { got[i] = l || null; shown(); })));
+  const lines = got.filter(l => l && !l.skip);
   let open = st.facets.length > 2 || st.full ? OPEN_TEMPLATE.full : OPEN_TEMPLATE.part;
   if (opener && st.full) { const said = await Promise.resolve(opener(lines.map(l => l.line))).catch(() => null); if (said && !/\d/.test(said) && said.length < 240) open = said; }
   let last = await log({ kind: "answer", state: "done", line: open });
