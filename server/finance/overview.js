@@ -376,13 +376,13 @@ require("./recordDeposit").mount({ app, wrap, requireAuth, checkWriteAccess, act
 app.post("/finance/imported-deposited", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, who = actor(req);
   const importId = req.body && req.body.importId ? String(req.body.importId) : null;
-  const batchId = newId("dmb"), today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const batchId = newId("dmb");
   const marked = await require("../../db").withTransaction(async (client) => {
     const gifts = await client.query(
-      `SELECT g.id, g.import_id, g.date, g.deposited_on, g.deposit_ref FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
+      `SELECT g.id, g.import_id, g.deposited_on, g.deposit_ref, COALESCE(NULLIF(substring(g.date from 1 for 10), ''), to_char(${TODAY("g.org_id")}, 'YYYY-MM-DD')) AS day FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
         WHERE g.org_id=$1 AND d.deleted_at IS NULL AND g.import_id IS NOT NULL AND ($2::text IS NULL OR g.import_id = $2)
           AND ${BANKED_UNDEPOSITED} FOR UPDATE OF g`, [orgId, importId]);
-    for (const g of gifts.rows) await require("../core/deposits").mark(client, orgId, g, { batchId, importId: g.import_id, day: String(g.date || "").slice(0, 10) || today, ref: g.deposit_ref, who });
+    for (const g of gifts.rows) await require("../core/deposits").mark(client, orgId, g, { batchId, importId: g.import_id, day: g.day, ref: g.deposit_ref, who });
     return gifts.rows.length;
   });
   if (!marked) return res.status(404).json({ error: "nothing_to_mark", message: "No imported gift is waiting for a deposit." });
