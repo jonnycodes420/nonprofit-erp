@@ -1154,6 +1154,8 @@ async function logRecurringChange(orgId, subscriptionId, donorId, kind, { oldAmo
      VALUES (?,?,?,?,?,?,?,?,?,?)`,
     [newId("rcl"), orgId, subscriptionId || null, donorId || null, kind, oldAmount, newAmount, interval, actor, actorName]
   ).catch(e => console.error("[recurring] change-log write failed:", e.message));
+  // FIX-87 item 5: every way a plan is canceled comes through here; its welcome task goes with it.
+  if (kind.startsWith("canceled")) await require("../donors/planHistory").ended(orgId, subscriptionId);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 422

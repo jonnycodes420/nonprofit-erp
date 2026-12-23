@@ -156,11 +156,20 @@ app.put("/interactions/:id", requireAuth, checkWriteAccess, wrap(async (req, res
 // not destroyed, so Undo can put it back.
 app.delete("/interactions/:id", requireAuth, wrap(async (req, res) => {
   const rows = await query(
-    "SELECT id, metadata, created_by FROM interactions WHERE id = ? AND org_id = ?",
+    "SELECT id, type, metadata, created_by FROM interactions WHERE id = ? AND org_id = ?",
     [req.params.id, req.user.orgId]
   );
   if (!rows.length) return res.status(404).json({ error: "Interaction not found" });
   if (!(await mayEditLogged(req, rows[0]))) return res.status(403).json(NOT_YOURS);
+  // FIX-87 item 1: a planned gift's line is how a person sees the gift on the timeline, so its Delete deletes
+  // the planned gift, and the line goes with it (ownLine.js). It used to take the line alone.
+  const own = await require("./ownLine").recordOf(query, rows[0], req.user.orgId);
+  if (own) {
+    const undo = await trashRow(own.table, own.id, req);
+    if (!undo) return res.status(404).json({ error: "Not found" });
+    if (req.audit) req.audit.entity(own.record, own.id);
+    return res.json({ deleted: 1, record: own.record, undoId: undo, undoSeconds: UNDO_SECONDS });
+  }
 
   const meta = parseMeta(rows[0].metadata);
   if (meta?.gmail_message_id) {
@@ -172,7 +181,9 @@ app.delete("/interactions/:id", requireAuth, wrap(async (req, res) => {
 
   const undoId = await trashRow("interactions", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Interaction not found" });
-  res.json({ deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
+  // FIX-87: a line about something kept elsewhere says only the line went (shared/timelineEcho.js).
+  const message = rows[0].type === "planned_gift" ? "Removed that line. Its planned gift was already deleted." : (await import("../../shared/timelineEcho.js")).removedLineWords(rows[0]);
+  res.json({ deleted: 1, undoId, undoSeconds: UNDO_SECONDS, ...(message ? { message } : {}) });
 }));
 
 // ── BUILD-99 (major gifts) Part 4 — THE PROSPECT BRIEF ─────────────────────

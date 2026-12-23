@@ -19,7 +19,7 @@ export function fmtInZone(iso, tz) {
   catch { return d.toLocaleString("en-US", o); }
 }
 
-export function ItemMenu({ onEdit, onDelete, label = "entry", disabled = false }) {
+export function ItemMenu({ onEdit, onDelete, label = "entry", disabled = false, deleteLabel = "Delete" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -39,7 +39,7 @@ export function ItemMenu({ onEdit, onDelete, label = "entry", disabled = false }
         <div role="menu" style={{ position: "absolute", right: 0, top: "100%", zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, minWidth: 120, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.12)", overflow: "hidden" }}>
           {onEdit && <button type="button" role="menuitem" style={item} onClick={() => { setOpen(false); onEdit(); }}>Edit</button>}
           {onDelete && <button type="button" role="menuitem" style={item}
-            onClick={() => { setOpen(false); onDelete(); }}>Delete</button>}
+            onClick={() => { setOpen(false); onDelete(); }}>{deleteLabel}</button>}
         </div>
       )}
     </div>

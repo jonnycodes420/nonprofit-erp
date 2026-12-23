@@ -63,6 +63,9 @@ async function offlineRosterRows(query, orgId, today) {
 async function withOffline(query, orgId, today, cardRows) {
   for (const r of cardRows) { r.source = "card"; r.sourceLabel = "Card on file · Stripe"; }
   const rows = [...cardRows, ...(await offlineRosterRows(query, orgId, today))];
+  // FIX-87 item 5: a plan whose gift was removed says what it charged, never "No gifts yet".
+  const PH = require("./planHistory"), removed = await PH.removedByPlan(orgId, rows.map(r => r.id));
+  for (const r of rows) r.removedLine = PH.removedLine(removed.get(r.id), { offline: r.source === "offline" });
   // FLOWS-19 item 2: the day a plan was cancelled, in the org's own calendar (an 11pm Eastern
   // cancel is that day, not the next day in UTC). The screen reads `canceledOn`.
   const [o] = rows.some(r => r.canceledAt) ? await query("SELECT timezone FROM orgs WHERE id=?", [orgId]) : [];

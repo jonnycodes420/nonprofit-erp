@@ -3602,6 +3602,86 @@
    "test": "tests/fleet/W-1219-Words-01.test.js",
    "words": "3 days ago for yesterday; 100 givers owned that matched no list; Today 41 with none due today; controls under the Atlas button",
    "evidence": "docs/fleet/FIX-72.md"
+  },
+  {
+   "id": "W-1223-Atlas-11",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Atlas-11.test.js",
+   "words": "ATLAS MONTHLY HEALTH DENIES CANCELED HISTORY: Brief me on our monthly giving health claimed no record of monthly gifts that stopped, while Recurring lists 6 canceled plans.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Donors-08",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Donors-08.test.js",
+   "words": "STALE COUNTS AFTER EVERY DELETE, TRASH, CANCEL, AND DISMISS: Donors header after trash (13 and $2,420 against rows of 12 and $2,400).",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Merge-17",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Merge-17.test.js",
+   "words": "MERGE DROPS THE NON-SURVIVING EMAIL: the merged profile keeps only the surviving record's email; the other survives nowhere on the profile.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Profile-06",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Profile-06.test.js",
+   "words": "PLANNED GIFT DELETE THAT DOES NOT DELETE: menu Delete, the toast says Deleted the planned gift, and after a reload it is still listed.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Profile-15",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Profile-15.test.js",
+   "words": "SOFT CREDITS ARE INVISIBLE: an $80 gift to one person with soft credit to another saved, and the other's profile shows no soft credit anywhere.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Recurring-09",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Recurring-09.test.js",
+   "words": "CANCELED PLAN RECORDS LOSE THEIR TOTALS WHEN THE GIFT IS DELETED, AND WELCOME TASKS OUTLIVE PLANS.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Search-13",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Search-13.test.js",
+   "words": "PARTIAL REFERENCE SEARCH FAILS SILENTLY: G-2F96 returns a generic No matches with no whole-number guidance.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Search-14",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Search-14.test.js",
+   "words": "APOSTROPHE NAMES CANNOT BE SEARCHED: O'Brien returns no matches in global search and Trash search, while OBrien and O Brien find the person.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Volunteers-16",
+   "status": "fixed",
+   "build": "FIX-87",
+   "test": "tests/fleet/W-1223-Volunteers-16.test.js",
+   "words": "VOLUNTEER SHIFTS ACCEPT EXACT DUPLICATES: two identical shifts saved with no warning; hours doubled to 4.",
+   "evidence": "docs/fleet/FIX-87.md"
+  },
+  {
+   "id": "W-1223-Donors-22",
+   "status": "unreachable",
+   "build": "FIX-87",
+   "why": "didn't reproduce: Back inside Steward asks 'Leave without saving?'; on a page opened by its address the browser asks its own question, which an automated walker accepts by itself, and the draft is there on return",
+   "words": "A half-filled donor form discarded silently on browser Back.",
+   "evidence": "docs/fleet/FIX-87.md"
   }
  ]
 }

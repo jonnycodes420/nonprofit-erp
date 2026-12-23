@@ -73,11 +73,8 @@ export function ProfileNumbers({ figures }) {
   const lg = F.lastGift && F.lastGift.under;
   const lc = lastContactOf(F, today, " · ");
   const fy = fiscalYearWords(F.thisYear && F.thisYear.source && F.thisYear.source.params && F.thisYear.source.params.from);
-  const lifeUnder = (F.imported || has(F.softCredit)) ? <>
+  const lifeUnder = F.imported ? <>
     {F.imported && <span data-testid="dp-fig-lifetime-imported" title={`From ${F.imported.source}${F.imported.on ? `, imported ${displayDate(F.imported.on)}` : ""}. Gifts in Steward dated after it are added to it; gifts dated before are already inside it.`}>{F.imported.words}</span>}
-    {/* FIX-49: soft credit is its own figure, never inside Lifetime. */}
-    {has(F.softCredit) && <span data-testid="dp-fig-softCredit">{F.imported ? " · " : ""}Soft credit{" "}
-      <Figure value={F.softCredit.value} kind="money" label="Soft credit" definition={censusById("profile.softCredit").sentence} source={F.softCredit.source} figureKey="profile.softCredit" variant="inline" why={false} /></span>}
   </> : null;
   const fyUnder = (fy || (F.undated && F.undated.count)) ? <>
     {fy && <span data-testid="dp-fig-fiscal-dates">{fy}</span>}
@@ -87,6 +84,9 @@ export function ProfileNumbers({ figures }) {
     <div className="dp4-strip" data-testid="dp-header-figures"
       style={{ display: "flex", flexWrap: "nowrap", alignItems: "stretch", margin: "10px 0 0 var(--dp-indent,58px)", borderTop: "1px solid " + T.bg3 }}>
       <Tile label="Lifetime" def={censusById("profile.lifetime").sentence} testid="dp-fig-lifetime" f={F.lifetime} kind="money" figureKey="profile.lifetime" under={lifeUnder} giveWay={10000} />
+      {/* FIX-49: soft credit is its own figure, never inside Lifetime. FIX-87 item 6: a tile of its own, so it is never the
+          part of Lifetime's note that is cut off, and a person who has given nothing themselves still shows it. */}
+      {has(F.softCredit) && <Tile label="Soft credit" def={censusById("profile.softCredit").sentence} testid="dp-fig-softCredit" f={F.softCredit} kind="money" figureKey="profile.softCredit" />}
       <Tile label="This fiscal year" def={censusById("profile.thisYear").sentence} testid="dp-fig-thisYear" f={F.thisYear} kind="money" figureKey="profile.thisYear" under={fyUnder} />
       <Tile label="Last gift" def={censusById("profile.lastGift").sentence} testid="dp-fig-lastGift" f={F.lastGift} kind="money" figureKey="profile.lastGift"
         under={lg && lg.date ? `${displayDate(lg.date)}${lg.method && !/^(unknown|needs you)$/i.test(lg.method) ? ` · ${lg.method}` : ""}${lg.refundWords ? ` · ${lg.refundWords}` : ""}` : null} />

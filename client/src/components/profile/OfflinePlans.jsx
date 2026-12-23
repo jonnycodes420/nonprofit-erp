@@ -98,6 +98,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
             </div>
             <div data-testid="offline-plan-sentence" style={{ fontSize: 12, color: T.ink2, marginTop: 4 }}>{p.sentence}</div>
             <div style={{ fontSize: 11, color: T.ink3, marginTop: 2 }}>From {displayDateShort(p.start_date, orgTodayCivil())}{p.end_date ? ` to ${displayDateShort(p.end_date, orgTodayCivil())}` : ""} · {countLabel(p.paidCount, "payment")} recorded</div>
+            {p.removedLine && <div data-testid="offline-plan-removed" style={{ fontSize: 11, color: T.ink3, marginTop: 2 }}>{p.removedLine}</div>}
             {p.payments.length > 0 && <div data-testid="offline-plan-payments" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
               {p.payments.map(g => <span key={g.giftId} style={{ fontSize: 11, background: T.bg, borderRadius: 6, padding: "2px 7px", color: T.ink2 }}>{displayDateShort(g.date, orgTodayCivil())} · {fmtFull(g.amount)}</span>)}</div>}
             {!isReadOnly && p.status !== "cancelled" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>

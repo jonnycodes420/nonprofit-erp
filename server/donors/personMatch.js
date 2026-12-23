@@ -30,6 +30,22 @@ function fold(s) {
   return out.normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
+// FIX-87 item 3 (fleet: "O'Brien" found nobody, "OBrien" and "O Brien" did). An apostrophe, a hyphen or a period is how a name
+// is written, not who it is: "O'Brien", "O’Brien", "OBrien", "Smith-Jones", "J.R." The bare form takes them out of both
+// sides, straight and curly, after the accents.
+const MARKS = "'’‘ʼʻ`´′‐‑‒–.-";
+const bareSql = col => `translate(lower(COALESCE(${col}, '')), '${FROM}${MARKS.replace("'", "''")}', '${TO}')`;
+const unmark = s => [...String(s)].filter(ch => !MARKS.includes(ch)).join("");
+// What was typed, bare. Marks alone ("-") are left as typed: an empty pattern would match everyone.
+const bare = s => unmark(fold(s)).trim() || fold(s);
+const escaped = s => s.replace(/[\\%_]/g, ch => "\\" + ch);
+const barePattern = q => "%" + escaped(bare(String(q || "").trim())) + "%";
+// The marks as they stand on nearly every row, plain ones: a line with no accent needs no letter-by-letter fold.
+const plainBare = expr => `translate(lower(${expr}), '''-.', '')`;
+// "This name holds what was typed", for a kind that hangs off a person (a gift, a plan, a household). Takes nameHoldsArgs(q).
+const NAME_HOLDS = col => `(${plainBare(`COALESCE(${col}, '')`)} LIKE ? ESCAPE '\\' OR (octet_length(${col}) <> char_length(${col}) AND ${bareSql(col)} LIKE ? ESCAPE '\\'))`;
+const nameHoldsArgs = q => [barePattern(q), barePattern(q)];
+
 // A LIKE pattern from what somebody typed, folded, its own wildcards escaped.
 function foldedPattern(q) {
   return "%" + fold(String(q).trim()).replace(/[\\%_]/g, ch => "\\" + ch) + "%";
@@ -41,20 +57,24 @@ function foldedPattern(q) {
 // when EVERY word typed starts a word of the name, in any order. The name's
 // words are its folded letters and digits, split on anything else, so
 // "Smith-Jones" has the words "smith" and "jones".
-const NAME_WORDS = col => `(' ' || regexp_replace(${FOLD(col)}, '[^a-z0-9]+', ' ', 'g'))`;
+// FIX-87: and the words of its bare form after them, so "O'Brien" has "o", "brien" and "obrien".
+const NAME_WORDS = col => `(' ' || regexp_replace(${FOLD(col)} || ' ' || ${bareSql(col)}, '[^a-z0-9]+', ' ', 'g'))`;
 // One argument: the typed words as a text[] (LIKE wildcards escaped). An empty
 // list matches nothing (bool_and over no rows is NULL).
-const NAME_WORDS_MATCH = `COALESCE((SELECT bool_and(${NAME_WORDS("donors.name")} LIKE '% ' || pmw.w || '%' ESCAPE '\\')
+const WORDS_MATCH = `COALESCE((SELECT bool_and(${NAME_WORDS("donors.name")} LIKE '% ' || pmw.w || '%' ESCAPE '\\')
        FROM unnest(?::text[]) pmw(w)), false)`;
+// FIX-87: the words as typed, or the same words bare ("Mary-Ann Lee" finds "MaryAnn Q. Lee"). Takes nameWordArgs(p).
+const NAME_WORDS_MATCH = `(${WORDS_MATCH} OR ${WORDS_MATCH})`;
 // The typed words, folded and escaped, from what somebody typed.
 function nameWordsOf(q) {
   return fold(String(q || "")).split(/[^a-z0-9]+/).filter(Boolean).map(w => w.replace(/[\\%_]/g, ch => "\\" + ch));
 }
 // The same words from a foldedPattern(...) (what every caller already holds).
 function wordsOfPattern(p) {
-  const raw = String(p || "").replace(/^%|%$/g, "").replace(/\\(.)/g, "$1");
-  return nameWordsOf(raw);
+  return nameWordsOf(typedOf(p));
 }
+const typedOf = p => String(p || "").replace(/^%|%$/g, "").replace(/\\(.)/g, "$1");
+const nameWordArgs = p => [wordsOfPattern(p), nameWordsOf(unmark(fold(typedOf(p))))];
 
 // FIX-71 item 1 · EVERYTHING ON THE RECORD THAT NAMES OR REACHES THEM, IN ONE LINE. The rule folded eight columns a person
 // and, for everyone who did not match, read two more tables: 900 ms for 30,000 people, and on a busy database the search ran
@@ -65,7 +85,8 @@ const ON_RECORD = ["name", "email", "email2", "contact_name", "employer", "phone
 const RECORD_LINE = `concat_ws(' ', ${ON_RECORD.map(c => `donors.${c}`).join(", ")})`;
 // Every word typed is somewhere on the line. The words are folded, so a line with no accent in it only needs lower(); one
 // with an accent goes on to the full rule (translate() compares each letter with 160 others, 20 times what lower() costs).
-const ON_LINE = `(lower(${RECORD_LINE}) LIKE ALL (?::text[]) OR octet_length(${RECORD_LINE}) <> char_length(${RECORD_LINE}))`;
+// FIX-87: the line without its marks, so every piece of "O'Brien" and of "OBrien" is on it.
+const ON_LINE = `(${plainBare(RECORD_LINE)} LIKE ALL (?::text[]) OR octet_length(${RECORD_LINE}) <> char_length(${RECORD_LINE}))`;
 
 // The condition over an unaliased `donors` row. `p` is foldedPattern(...).
 // Phone digits are matched by the callers, which already do it their way.
@@ -73,17 +94,19 @@ const ON_LINE = `(lower(${RECORD_LINE}) LIKE ALL (?::text[]) OR octet_length(${R
 // only the arguments do. A caller composing SQL uses PERSON_MATCH_SQL.
 const PERSON_MATCH_SQL = (() => {
   const E = "ESCAPE '\\'";
-  return `((${ON_LINE} AND (${FOLD("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH}
-       OR ${["email", "email2", "contact_name", "employer"].map(c => `${FOLD(`donors.${c}`)} LIKE ? ${E}`).join(" OR ")}
+  return `((${ON_LINE} AND (${bareSql("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH}
+       OR ${["email", "email2"].map(c => `${FOLD(`donors.${c}`)} LIKE ? ${E}`).join(" OR ")}
+       OR ${["contact_name", "employer"].map(c => `${bareSql(`donors.${c}`)} LIKE ? ${E}`).join(" OR ")}
        OR lower(COALESCE(donors.phone,'')) LIKE ? ${E} OR lower(COALESCE(donors.mobile,'')) LIKE ? ${E}))
-     OR donors.household_id IN (SELECT pmh.id FROM households pmh WHERE pmh.org_id = ? AND ${FOLD("pmh.name")} LIKE ? ${E})
+     OR donors.household_id IN (SELECT pmh.id FROM households pmh WHERE pmh.org_id = ? AND ${bareSql("pmh.name")} LIKE ? ${E})
      OR donors.id IN (SELECT unnest(ARRAY[pmr.donor_id_a, pmr.donor_id_b]) FROM donor_relationships pmr
                   JOIN donors pmo ON pmo.org_id = pmr.org_id AND pmo.deleted_at IS NULL AND pmo.id IN (pmr.donor_id_a, pmr.donor_id_b)
-                 WHERE pmr.org_id = ? AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${FOLD("pmo.name")} LIKE ? ${E}))`;
+                 WHERE pmr.org_id = ? AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E}))`;
 })();
 function personMatchSql(p, orgId) {
   if (!orgId) throw new Error("personMatchSql: whose people?");   // households and organizations are read for this org only
-  return { sql: PERSON_MATCH_SQL, args: [wordsOfPattern(p).map(w => `%${w}%`), p, wordsOfPattern(p), p, p, p, p, p, p, orgId, p, orgId, p] };
+  const b = barePattern(typedOf(p));
+  return { sql: PERSON_MATCH_SQL, args: [wordsOfPattern(p).map(w => `%${w}%`), b, ...nameWordArgs(p), p, p, b, b, p, p, orgId, b, orgId, b] };
 }
 
 // WALKB-1 · A RESULT SAYS WHY IT MATCHED. A search for "Marlowe" found seven
@@ -95,26 +118,27 @@ function personMatchSql(p, orgId) {
 const PERSON_MATCH_REASON_SQL = (() => {   // REDTEAM-2: a constant, as PERSON_MATCH_SQL
   const E = "ESCAPE '\\'";
   return `(CASE
-      WHEN ${FOLD("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH} THEN 'name'
+      WHEN ${bareSql("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH} THEN 'name'
       WHEN ${FOLD("donors.email")} LIKE ? ${E} THEN 'email' || chr(9) || donors.email
       WHEN ${FOLD("donors.email2")} LIKE ? ${E} THEN 'email' || chr(9) || donors.email2
-      WHEN ${FOLD("donors.contact_name")} LIKE ? ${E} THEN 'contact' || chr(9) || donors.contact_name
-      WHEN ${FOLD("donors.employer")} LIKE ? ${E} THEN 'employer' || chr(9) || donors.employer
+      WHEN ${bareSql("donors.contact_name")} LIKE ? ${E} THEN 'contact' || chr(9) || donors.contact_name
+      WHEN ${bareSql("donors.employer")} LIKE ? ${E} THEN 'employer' || chr(9) || donors.employer
       WHEN lower(COALESCE(donors.phone,'')) LIKE ? ${E} THEN 'phone' || chr(9) || donors.phone
       WHEN lower(COALESCE(donors.mobile,'')) LIKE ? ${E} THEN 'phone' || chr(9) || donors.mobile
       ELSE COALESCE(
         (SELECT 'household' || chr(9) || pmh.name FROM households pmh
-          WHERE pmh.org_id = donors.org_id AND pmh.id = donors.household_id AND ${FOLD("pmh.name")} LIKE ? ${E} LIMIT 1),
+          WHERE pmh.org_id = donors.org_id AND pmh.id = donors.household_id AND ${bareSql("pmh.name")} LIKE ? ${E} LIMIT 1),
         (SELECT 'organization' || chr(9) || pmo.name FROM donor_relationships pmr
            JOIN donors pmo ON pmo.org_id = pmr.org_id AND pmo.deleted_at IS NULL
             AND pmo.id = CASE WHEN pmr.donor_id_a = donors.id THEN pmr.donor_id_b ELSE pmr.donor_id_a END
           WHERE pmr.org_id = donors.org_id AND (pmr.donor_id_a = donors.id OR pmr.donor_id_b = donors.id)
-            AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${FOLD("pmo.name")} LIKE ? ${E} LIMIT 1),
+            AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E} LIMIT 1),
         'phone')
     END)`;
 })();
 function personMatchReasonSql(p) {
-  return { sql: PERSON_MATCH_REASON_SQL, args: [p, wordsOfPattern(p), p, p, p, p, p, p, p, p] };
+  const b = barePattern(typedOf(p));
+  return { sql: PERSON_MATCH_REASON_SQL, args: [b, ...nameWordArgs(p), p, p, b, b, p, p, b, b] };
 }
 
 // FLOWS-4 (W-1109-Volunteers-27) · THE ORDER A PERSON SEARCH ANSWERS IN.
@@ -136,23 +160,23 @@ function personMatchReasonSql(p) {
 // the record), then the id. Over an unaliased `donors`; args are rankArgs(q).
 // NAME_RANK_SQL is the tier alone (args rankArgs(q)); a search row carries it
 // so the top bar shows every whole-word match (WHOLE_WORD_TIER and below).
-const NAME_RANK_SQL = `(CASE WHEN ${FOLD("donors.name")} = ? THEN 0
-      WHEN ${FOLD("donors.name")} LIKE ? ESCAPE '\\' THEN 1
+const NAME_RANK_SQL = `(CASE WHEN ${bareSql("donors.name")} = ? THEN 0
+      WHEN ${bareSql("donors.name")} LIKE ? ESCAPE '\\' THEN 1
       WHEN COALESCE((SELECT bool_and(${NAME_WORDS("donors.name")} || ' ' LIKE '% ' || pmw.w || ' %' ESCAPE '\\')
              FROM unnest(?::text[]) pmw(w)), false) THEN 2
-      WHEN ${FOLD("donors.name")} LIKE ? ESCAPE '\\' THEN 3
+      WHEN ${bareSql("donors.name")} LIKE ? ESCAPE '\\' THEN 3
       WHEN COALESCE((SELECT bool_and(${NAME_WORDS("donors.name")} || ' ' LIKE '% ' || pmw.w || CASE WHEN pmw.n < cardinality(pmw.all_w) THEN ' %' ELSE '%' END ESCAPE '\\')
              FROM (SELECT x.w, x.n, ?::text[] AS all_w FROM unnest(?::text[]) WITH ORDINALITY x(w, n)) pmw), false) THEN 4
       WHEN ${NAME_WORDS_MATCH} THEN 5
-      WHEN ${FOLD("donors.name")} LIKE ? ESCAPE '\\' THEN 6 ELSE 7 END)`;
+      WHEN ${bareSql("donors.name")} LIKE ? ESCAPE '\\' THEN 6 ELSE 7 END)`;
 const WHOLE_WORD_TIER = 2;
 const RANK_ORDER_SQL = `${NAME_RANK_SQL},
     NULLIF(donors.last_gift_date, '') DESC NULLS LAST, donors.updated_at DESC NULLS LAST, donors.id`;
 function rankArgs(q) {
-  const f = fold(String(q || "").trim().replace(/\s+/g, " "));
-  const esc = f.replace(/[\\%_]/g, ch => "\\" + ch);
+  const f = bare(String(q || "").trim().replace(/\s+/g, " "));
+  const esc = escaped(f);
   const words = nameWordsOf(q);
-  return [f, esc + " %", words, esc + "%", words, words, words, "%" + esc + "%"];
+  return [f, esc + " %", words, esc + "%", words, words, ...nameWordArgs(foldedPattern(q)), "%" + esc + "%"];
 }
 
 // The words a person reads for a reason: "email: marlowe@harbor.org".
@@ -175,4 +199,4 @@ function withoutNameTag(q) {
   return m ? m[1].trim() : s;
 }
 
-module.exports = { withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
+module.exports = { NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };

@@ -15,3 +15,6 @@ require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
 require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
 require("../mail/featureState");
+require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)
+require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (server/donors/planHistory.js)
+require("../thanks/welcomeClose");

@@ -93,9 +93,11 @@ function mount(ctx) {
       `SELECT id, offline_plan_id, amount::float AS amount, LEFT(date::text, 10) AS date, payment_method FROM gifts
         WHERE org_id=? AND offline_plan_id = ANY(?) AND amount > 0 ORDER BY date ASC, created_at ASC`, [orgId, plans.map(p => p.id)]);
     const today = await todayOf(orgId);
+    const PH = require("./planHistory"), removed = await PH.removedByPlan(orgId, plans.map(p => p.id));   // FIX-87 item 5
     return plans.map(p => {
       const pays = gifts.filter(g => g.offline_plan_id === p.id);
       return { ...p, kind: "offline", label: LABEL, every: FREQ_WORDS[p.frequency] || p.frequency,
+               removedLine: PH.removedLine(removed.get(p.id), { offline: true }),
                payments: pays.map(g => ({ giftId: g.id, amount: g.amount, date: g.date, method: g.payment_method })),
                ...planState(p, pays, today) };
     });

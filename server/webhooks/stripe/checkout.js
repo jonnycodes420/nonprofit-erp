@@ -113,8 +113,8 @@ async function checkoutEvents(event, res) {
             }
             const taskId = newId("t");
             await run(
-              `INSERT INTO tasks (id, org_id, title, priority, done, created_at, created_by, created_by_name) VALUES ($1,$2,$3,'high',0,NOW(),$4,$5)`,
-              [taskId, orgId, `Welcome ${donorName} as a ${frequency} recurring donor: send personal thank-you`, SYS_STRIPE.id, SYS_STRIPE.name]
+              `INSERT INTO tasks (id, org_id, title, priority, done, created_at, created_by, created_by_name, donor_id) VALUES ($1,$2,$3,'high',0,NOW(),$4,$5,$6)`,   // FIX-87: on their record, and closed when the plan is canceled (planHistory.js)
+              [taskId, orgId, `Welcome ${donorName} as a ${frequency} recurring donor: send personal thank-you`, SYS_STRIPE.id, SYS_STRIPE.name, donorId || null]
             );
             // Health record for the failed-payment recovery system — created
             // 'active' up front so every recurring gift has one from day one,
