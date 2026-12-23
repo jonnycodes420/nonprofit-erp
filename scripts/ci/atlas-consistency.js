@@ -93,7 +93,7 @@ async function truth(get, d, now) {
     erased: { say: [usd(all.cents), ...(erased ? [erased.sentence.split(". Their names")[0] + "."] : [])] },
     threshold: { say: ["$1,000 itself is left out", "$1,000 itself counts"], records: [strict.total, incl.total] },
     goal: { say: ["$19,750", "$20,000 − $250"] },
-    month: { say: [usd(month.cents)] },
+    month: { say: [month.cents ? usd(month.cents) : "Nothing was raised"] },   // a month with no gift is said in words, never "$0"
     thanks: { say: [num(ack.backlog.n), usd(ack.backlog.cents)] },
     ...(await moneyTruth(ok)),
     thank_first: most ? { say: [usd(most)], oneOf: [...waiting.values()].filter(w => w.cents === most).map(w => w.name) } : { say: ["Nobody"] },

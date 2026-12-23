@@ -236,6 +236,28 @@ function runs(cond, { staging, lane, vercel = "true" }) {
   ok("CI's staging walk signs in as its own account, which the seed makes, never the fleet's walker@",
     !!SEED.CI_WALK_EMAIL && SEED.CI_WALK_EMAIL !== SEED.WALK_EMAIL && ciEmail === SEED.CI_WALK_EMAIL, { seed: SEED.CI_WALK_EMAIL, ci: ciEmail });
 
+  console.log("\n§8b · a rebuild gives the walk back its card payments, last month's gift and its page");
+  {
+    const N = require("../scripts/ops/stagingWalkNeeds"), acct = (id, name, ready = true) => ({ id, charges_enabled: ready, details_submitted: ready, business_profile: { name } });
+    const fake = list => ({ accounts: { retrieve: async id => { const a = list.find(x => x.id === id); if (!a) throw new Error("gone"); return a; }, list: () => (async function* () { yield* list; })() } });
+    const list = [acct("acct_other", "Another org"), acct("acct_half", N.NAME, false), acct("acct_walk", N.NAME)];
+    const run = async (over = {}, rows = {}) => {
+      const wrote = [], posts = [];
+      const qq = async (sql, p) => { if (/^UPDATE orgs/.test(sql)) { wrote.push(p); return []; } return /FROM gifts/.test(sql) ? rows.gifts || [] : /FROM giving_pages/.test(sql) ? rows.pages || [] : /FROM donors/.test(sql) ? [{ id: "d1" }] : []; };
+      const r = await N.walkNeeds({ q: qq, api: async (m, p, t, b) => { posts.push([p, b]); return { status: 201, body: {} }; }, token: "t", org: "org_w", now: new Date("2027-01-20T12:00:00Z"), key: "sk_test_x", stripe: fake(list), ...over });
+      return { r, wrote, posts };
+    };
+    const lost = await run();
+    ok("with its Stripe id lost, the walk org gets the finished test account that carries its name", lost.r.ok && lost.wrote.length === 1 && lost.wrote[0][1] === "acct_walk", lost);
+    ok("…a gift dated in last month, across a new year, and the page with no goal", lost.posts.length === 2 && lost.posts[0][1].date === "2026-12-15" && lost.posts[1][0] === "/giving-pages" && !("goalAmount" in lost.posts[1][1]), lost.posts);
+    const again = await run({ kept: "acct_other" }, { gifts: [{}], pages: [{}] });
+    ok("the id it had is kept, and a second run adds nothing", again.wrote[0][1] === "acct_other" && !again.posts.length, again);
+    const live = await run({ key: "sk_live_" + "x" });
+    ok("a key that isn't a test key links nothing and says so", !live.r.ok && !live.wrote.length, live.r);
+    const src = fs.readFileSync(path.join(ROOT, "scripts", "ops", "staging-seed.js"), "utf8"), stop = src.indexOf("if (demoOnly) {");
+    ok("--demo-only returns before the walk org is torn down", stop > 0 && stop < src.indexOf("freshOrg(WALK") && src.slice(stop, stop + 300).includes("    return;"), stop);
+  }
+
   console.log("\n§9 · the staging frontend never calls prod's API");
   const { stagingConfig } = require("../scripts/ci/vercel-staging-config");
   const cfg = stagingConfig(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"), "https://web-staging.up.railway.app");
