@@ -205,7 +205,7 @@ function TimezoneGateBanner({ onChosen }) {
       A sequence sends on weekday mornings where you are, so Steward has to know where that is. Nothing is lost while it waits.
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 10 }}>
         {zone && orgId && <button type="button" data-testid="seq-use-browser-zone" disabled={busy} onClick={choose} style={{ ...S.btn("send"), fontSize: 12.5 }}>{busy ? "Saving…" : `Use ${zoneLabel(zone)}`}</button>}
-        <RecordLink to={tabHref("settings", { section: "giving", focus: "timezone" })} style={{ color: T.greenText, fontWeight: 700, fontSize: 12.5 }}>Choose another in Settings</RecordLink>
+        <RecordLink to={tabHref("settings", { section: "org", focus: "timezone" })} style={{ color: T.greenText, fontWeight: 700, fontSize: 12.5 }}>Choose another in Settings</RecordLink>
       </div>
       {err && <div style={{ fontSize: 12.5, marginTop: 6 }}>{err}</div>}
     </div>

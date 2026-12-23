@@ -589,9 +589,9 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
     const onWords = w => { me.words = w; if (shown.find(x => !x.done) === me) PG.words(req, w); };
     drafts.set(st, (async () => {
       const AM = require("./atlasMore");   // FLOWS-10 item 5: the facts Call script reads, About note first
-      const [gift, [ab], G, fx] = await Promise.all([require("../server/atlas/draftGift").giftNamed({ query, orgId, donorId: st.donorId, words: st.words, amountFromWords: AT_.amountFromWords }).then(g => g || st.gift || null), query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]);
-      return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: [gift && gift.line, ...(fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [])].filter(Boolean), gift, fact: gift ? gift.fact : AM.oneFact(fx), firstName: first(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: st.words, month: when ? AT_.monthWord(when.date) : "",
-        thanks: /\bthank/i.test(st.words), meet: /\bmeet|meeting|lunch|coffee|visit|sit down\b/i.test(st.words), onWords, ctx: req.atlasCtx || (req.atlasCtx = {}) });
+      const [{ gift, line }, [ab], G, fx] = await Promise.all([require("../server/atlas/draftGift").forDraft({ query, orgId, donorId: st.donorId, words: st.words, amountFromWords: AT_.amountFromWords, given: st.gift, name: nm(st.donorId), pending: steps.some(x => ["gift", "pledge"].includes(x.kind) && x.donorId === st.donorId) }), query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]), plain = !!(gift && gift.plain); st.giftLine = line;   // FIX-84 item 1: the gift a thank-you is about, or a plain note
+      return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: [gift && gift.line, ...(fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [])].filter(Boolean), gift, fact: gift ? gift.fact : AM.oneFact(fx), firstName: first(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: plain ? require("../server/atlas/draftGift").PLAIN_WORDS : st.words, month: when ? AT_.monthWord(when.date) : "",
+        thanks: !plain && /\bthank/i.test(st.words), meet: /\bmeet|meeting|lunch|coffee|visit|sit down\b/i.test(st.words), onWords, ctx: req.atlasCtx || (req.atlasCtx = {}) });
     })().finally(() => { me.done = true; showNext(); }));
     drafts.get(st).catch(() => {});   // awaited at its step; never an unhandled rejection before then
   }
@@ -678,7 +678,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
             place: "gifts", placeId: id, link: { tab: "donor", donorId: id, section: "giving" } });
           break;
         }
-        const { subject, body } = await drafts.get(st);
+        const { subject, body } = await drafts.get(st); if (st.giftLine) await log({ kind: "answer", state: "done", line: st.giftLine, donorId: id });
         // SENDS-1: proposed, signed, written only on Save. The email is the draft alone; "remind me" is her tick.
         if (signature == null) signature = await PROP.signatureFor(orgId, req.user.userId).catch(() => "");
         propose.push({ pid: newId("pi"), kind: "draft", donorId: id, name: nm(id), subject, body: PROP.withSignature(body, signature), thanks, meet, month,
@@ -818,7 +818,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       case "prior_rows": case "population": case "population_call": case "home_figure": case "period_total": case "retention": case "screen_count": case "today_plan": case "briefing": case "biggest_donor": case "week_changes": case "other_org": case "lifetime_total": case "donor_rank": case "recurring_trouble": case "compare_two": case "year_end": case "closest_figure":   // ATLAS-18; ATLAS-15: a screen's own count; ATLAS-8, ATLAS-9: rows on a screen; ATLAS-13: the org's total; ATLAS-17: briefings, rankings, another org
-        await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role, opener: lines => require("../server/atlas/briefing").aiOpener(orgId, lines, { gate: req.atlasCtx && req.atlasCtx.gate, model: ATLAS_MODEL() }) });
+        await RS.run(st, { log, save: (aid, ans) => saveAnswer(orgId, m.id, aid, ans), get: p => asHer(req, "GET", p), query, orgId, parse: j, role: req.user.role, opener: lines => require("../server/atlas/briefing").aiOpener(orgId, lines, { gate: req.atlasCtx && req.atlasCtx.gate, model: ATLAS_MODEL() }), words: w => PG.words(req, w) });
         break;
       case "question": {
         // ATLAS-12 item 1: a part of her question that names a population or Home's figure reads the registry, never Ask.

@@ -86,7 +86,10 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const sinceWords = orgTime.formatCivil(since);
   // ONE-MOVE-1 item 3: the window the sentence names is the list's window.
   const backlog = { ...bl, sinceWords, inside: rows.length, source: { key: "unthanked", params: { since } }, definition: TB.SENTENCE,
-    sentence: bl.n !== rows.length || bl.drafted !== bl.n ? TB.backlogWords(bl, sinceWords, rows.length) : null };
+    sentence: bl.n !== rows.length || bl.drafted !== bl.n ? TB.backlogWords(bl, sinceWords, rows.length) : null,
+    // FIX-84: Home's Thank-yous tab says the gifts with no draft in its own line (their number opens them), so beside it the
+    // sentence leaves that count out: "112 gifts wait with no draft" was said there and again two lines below.
+    besideUndrafted: bl.n !== rows.length || bl.drafted !== bl.n ? TB.backlogWords(bl, sinceWords, rows.length, { undraftedSaid: true }) : null };
   // IMPORT-14 item 5: the headline's number is the backlog's own count of ready drafts, the call its detail
   // line and Reports read; the list above is that same set (READY), so the two cannot part.
   const ready = bl.ready;

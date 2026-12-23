@@ -78,9 +78,9 @@ function read(text, prior) {
 }
 
 // Runs one of KINDS. `log(a)` writes the line and returns its id; `save(id, answer)` keeps the answer.
-async function run(st, { log, save, get, query, orgId, parse, role, opener = null }) {
+async function run(st, { log, save, get, query, orgId, parse, role, opener = null, words = null }) {
   let out;
-  if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener });
+  if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener, words });
   if (require("./groundTruth").answers(st)) out = await require("./groundTruth").run(st, { get, query, orgId, parse });   // ATLAS-28: the app's figure and sentence, or a plain refusal
   else if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get, query, orgId });   // ATLAS-21 item 3: any period
   else if (st.kind === "thanks_sent") out = await require("./thanksCount").run(st, { query, orgId });   // ATLAS-21 item 5
@@ -107,7 +107,7 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "screen_count") {
     out = await require("./screenCount").run(st, { get, role });
   } else if (st.kind === "today_plan") {
-    out = await require("./todayAsk").run(st, { get });
+    out = await require("./todayAsk").run(st, { get, query, orgId });
   } else if (st.kind === "prior_rows") {
     let prior = await WR.lastAnswer(query, orgId, st.follows, parse);
     // ATLAS-10 item 1: "Tell me more" after a person's brief shows more (every open item, more

@@ -1212,7 +1212,7 @@ export default function Donate({ preview = null }) {
             <select value={fundId} onChange={e => setFundId(e.target.value)} style={{ ...inp, cursor: "pointer" }}>
               <option value="">Where it's needed most</option>
               {funds.map(f => (
-                <option key={f.id} value={f.id}>{f.name}{f.restricted ? " (Restricted)" : ""}</option>
+                <option key={f.id} value={f.id}>{f.name}</option>
               ))}
             </select>
           </div>

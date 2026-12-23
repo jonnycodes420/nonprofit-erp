@@ -19,6 +19,9 @@
 //       passing, a stray build command passing, or a variable's value printed
 //   §12 STAGE-2 deploy-staging: a railway up without --environment staging,
 //       or the staging build-env dropped / prod's deploy given it
+//   §13 FIX-84 item 12: the walk's clean-up removing an org off staging, or any
+//       org but its own run's archived made org (the env guard dropped, or the
+//       made org read from the caller)                           → the org is gone
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -360,6 +363,37 @@ function runs(cond, { staging, lane, vercel = "true" }) {
     ok("both railway up lines in deploy-staging carry --environment staging", ups.length === 2 && ups.every(l => /--environment staging\b/.test(l)), ups);
     ok("staging's frontend is built with VITE_STEWARD_ENV=staging", /--build-env VITE_STEWARD_ENV=staging/.test(st));
     ok("prod's deploys never set VITE_STEWARD_ENV and never name an environment", !/VITE_STEWARD_ENV/.test(pv + pr) && !/--environment/.test(pr));
+  }
+
+  console.log("\n§13 · FIX-84: a walk removes the org it made, on staging only, and no other");
+  {
+    const WN = require("../server/core/walkMadeOrg");
+    const W = "org_st1_walk", M = "org_st1_made", X = "org_st1_other", MADE_ORGS = [W, M, X];
+    const drop = async () => { await q(`DELETE FROM staging_walk_orders WHERE org_id = $1`, [W]).catch(() => {});
+      for (const o of MADE_ORGS) { for (const t of ["gifts", "donors", "users"]) await q(`DELETE FROM ${t} WHERE org_id = $1`, [o]).catch(() => {}); await q(`DELETE FROM orgs WHERE id = $1`, [o]).catch(() => {}); } };
+    await drop();
+    for (const [id, kind, archived] of [[W, "internal_test", false], [M, "internal_test", true], [X, "internal_test", true]])
+      await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,org_kind,archived_at) VALUES ($1,$1,$2,1,'active','team',$3,${archived ? "NOW()" : "NULL"})`, [id, id.replace(/_/g, "-"), kind]);
+    for (const o of [M, X]) {
+      await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,'x','Made Admin','admin')`, ["u_" + o, o, `${o}@walk.staging.invalid`]);
+      await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,'Made Person','system:test','Test')`, ["d_" + o, o]);
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ($1,$2,$3,25,'2026-12-01','system:test','Test')`, ["g_" + o, o, "d_" + o]);
+    }
+    await q(`INSERT INTO staging_walk_orders (id,org_id,snapshot,created_by,made_org_id) VALUES ('swo_st1',$1,'{}'::jsonb,'system:test',$2)`, [W, M]);
+    const left = async o => (await q(`SELECT (SELECT COUNT(*) FROM orgs WHERE id=$1)::int + (SELECT COUNT(*) FROM users WHERE org_id=$1)::int + (SELECT COUNT(*) FROM donors WHERE org_id=$1)::int + (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int AS n`, [o]))[0].n;
+    const prod = await WN.removeMadeOrg({ id: "swo_st1" }, { env: {} });
+    const prodNamed = await WN.removeMadeOrg({ id: "swo_st1" }, { env: { STEWARD_ENV: "production" } });
+    ok("§13 off staging (unset, or production) it refuses, and the made org is all still there", prod.removed === false && prod.refused === "not staging" && prodNamed.removed === false && await left(M) === 4, [prod, prodNamed]);
+    await q(`UPDATE orgs SET archived_at = NULL WHERE id = $1`, [M]);
+    const live = await WN.removeMadeOrg({ id: "swo_st1" }, { env: { STEWARD_ENV: "staging" } });
+    ok("§13 a made org that isn't archived is refused", live.removed === false && await left(M) === 4, live);
+    await q(`UPDATE orgs SET archived_at = NOW() WHERE id = $1`, [M]);
+    const lied = await WN.removeMadeOrg({ id: "swo_st1", made_org_id: X }, { env: { STEWARD_ENV: "staging" } });
+    const stranger = await WN.removeMadeOrg({ id: "swo_nobody", made_org_id: X }, { env: { STEWARD_ENV: "staging" } });
+    ok("§13 a made org named by the caller is never the one removed: only the run's own row says which", await left(X) === 4 && stranger.removed === false, [lied, stranger]);
+    ok("§13 on staging the run's own archived made org goes, every row of it; the walk org and the other test org stay",
+      lied.removed === true && await left(M) === 0 && await left(W) === 1 && await left(X) === 4, [lied, await left(M), await left(W), await left(X)]);
+    await drop();
   }
 
   await reset();

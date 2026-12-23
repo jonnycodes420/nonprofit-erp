@@ -19,7 +19,8 @@ const TOPICS = [
   { re: /^(?:our |the |my )?(?:donor |overall )?retention(?: rate| figures?| numbers?)?(?: .*)?$/, facets: ["retention", "lapsed", "lapsed_call"] },   // FIX-63 item 3
   { re: /^(?:our |the |my )?(?:memberships?|members|membership program)$/, facets: ["members", "members_next"] },
   // FIX-77 item 2: "Brief me on planned giving" said "I couldn't find planned giving" (AI off) or asked what it meant (AI on).
-  { re: /^(?:our |the |my )?(?:planned giving|planned gifts?|legacy giving|legacy gifts?|legacy society|bequests?|estate gifts?|estate giving|planned giving (?:program|donors|prospects|pipeline))$/, facets: ["planned", "planned_people", "planned_open", "planned_cant"] },
+  // FIX-84 item 4: two of the same said together ("planned gifts and bequests").
+  { re: /^(?:our |the |my )?(?:planned giving|planned gifts?|legacy giving|legacy gifts?|legacy society|bequests?|estate gifts?|estate giving|planned giving (?:program|donors|prospects|pipeline))(?:,? (?:and|&|or) (?:our |the )?(?:planned giving|planned gifts?|legacy giving|legacy gifts?|legacy society|bequests?|estate gifts?|estate giving))?$/, facets: ["planned", "planned_people", "planned_open", "planned_cant"] },
 ];
 // FIX-77 item 2: "… for our organization", "… for us" name no one: the topic is the words before them.
 const FOR_US = /\s+(?:for|at|in|of) (?:our|my|the) (?:org|organi[sz]ation|nonprofit|team|charity|church|ministry|board|shop)$|\s+for us$/;

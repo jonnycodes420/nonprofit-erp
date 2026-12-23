@@ -526,6 +526,9 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
         </div>
       </div>}
 
+      {/* FIX-84 item 5: the time zone sits with the organization's name (it was under Giving pages, where nobody found it). */}
+      {section==="org"&&<div style={{marginTop:20}}><TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={wantFocus==="timezone"}/></div>}
+
       {/* FIX-1 D — the organisation's own people: staff and board. */}
       {section==="org"&&<StaffBoardList onNavigate={onNavigate}/>}
       {/* ONBOARD-1 — the same "Set up Steward for me" a new org lands on. */}
@@ -652,7 +655,6 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
 
       {/* ── Giving Pages ──────────────────────────────────────────────────── */}
       {section==="giving"&&<>
-        <TimezoneCard orgId={auth?.org?.id} isAdmin={isAdmin} isReadOnly={isReadOnly} focused={wantFocus==="timezone"}/>
         <CoverFeesCard orgId={auth?.org?.id} isAdmin={isAdmin}/>
         <GivingLevelsCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>
         <GiftCheckCard isAdmin={isAdmin} isReadOnly={isReadOnly}/>

@@ -313,7 +313,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
             <div style={{ fontSize: 11, color: T.ink3, marginTop: 6, lineHeight: 1.5, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
               {SOON.map(([l, n]) => <button key={n} type="button" style={linkBtn} onClick={() => { setNsDue(addCivilDays(todayLocal(), n)); setNsDueSet(true); }}>{l}</button>)}
               <span>{sanitizeStepTime(nsTime) ? `One email at ${formatStepTime(nsTime)} that day, instead of the morning list.` : morningEmailSentence(mailState, "step")}</span>
-              {!tzKnown && onNavigate && <button type="button" style={linkBtn} onClick={() => { onClose && onClose(); onNavigate("settings", { section: "giving", focus: "timezone" }); }}>Set your time zone to add a time</button>}
+              {!tzKnown && onNavigate && <button type="button" style={linkBtn} onClick={() => { onClose && onClose(); onNavigate("settings", { section: "org", focus: "timezone" }); }}>Set your time zone to add a time</button>}
             </div>
           ) : <div style={{ fontSize: 11, color: T.ink3, marginTop: 6 }}>Leave it empty and no task is made.</div>}
           {closesStep && (
