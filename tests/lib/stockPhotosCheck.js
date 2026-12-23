@@ -26,7 +26,7 @@ const shared = () => import(path.join(ROOT, "shared", "stockPhotos.js"));
 function photoFiles() {
   const out = [];
   for (const g of fs.readdirSync(STOCK, { withFileTypes: true })) {
-    if (!g.isDirectory() || g.name === "thumbs") continue;
+    if (!g.isDirectory() || ["thumbs", "originals", "cuts"].includes(g.name)) continue;   // PHOTO-1: the same photos, bigger or cut
     for (const f of fs.readdirSync(path.join(STOCK, g.name))) if (!f.startsWith(".")) out.push(`${g.name}/${f}`);
   }
   return out.sort();
@@ -229,4 +229,33 @@ async function checkLandscapes() {
   return `${files.length} landscapes, each with its row, its catalog entry and 3840 px or more`;
 }
 
-module.exports = { checkLandscapes, checkLicenses, checkMissionGroups, checkNewRowsGetStock, photoFiles, licenseRows, fingerprint };
+// PHOTO-1: every photo Home can open on is 3,840 px wide or more, and every size of it is made ahead of time. Home
+// opens on a landscape (checked above) or on its group's photo (shared/stockPhotos.js HOME_STOCK), which is cut from
+// its original in assets/stock/originals/: that original must be the photo its LICENSES.md row was checked as (within
+// FINGERPRINT_MAX_BITS) and at least MIN_HOME_WIDTH wide. And server/shared/photoCuts.json must be the cuts of the
+// photos as they are now, with every file it names (scripts/ops/photo-cuts.js --check).
+// Plant to see red: point a HOME_STOCK entry at a photo with no original (its 1,400 px copy is all it has), or
+// replace an original with a 2,560 px copy, or delete one file in assets/home-photos/.
+const MIN_HOME_WIDTH = 3840;
+async function checkHomePhotos() {
+  const SP = await shared();
+  const rows = new Map(licenseRows().map(r => [r.file, r]));
+  const bad = [];
+  for (const g of SP.GROUP_KEYS) {
+    const p = SP.homeStockFor(g);
+    if (!p || p.group !== g) { bad.push(`${g}: no Home photo of its own group`); continue; }
+    if (!p.original) { bad.push(`${p.id}: Home opens on it, and it has no original (its ${p.file} is 1,400 px)`); continue; }
+    const file = path.join(STOCK, p.original);
+    if (!fs.existsSync(file)) { bad.push(`${p.id}: ${p.original} is missing`); continue; }
+    const meta = await require("sharp")(file).metadata();
+    if (meta.width < MIN_HOME_WIDTH) bad.push(`${p.original} is ${meta.width} px wide, under ${MIN_HOME_WIDTH}`);
+    const r = rows.get(p.file);
+    const apart = r ? bitsApart(r.fingerprint, await fingerprint(file)) : 256;
+    if (apart > FINGERPRINT_MAX_BITS) bad.push(`${p.original} is not the photo its LICENSES.md row was checked as (${apart} bits apart)`);
+  }
+  if (!bad.length) bad.push(...await require("../../scripts/ops/photo-cuts").problems());   // the cuts of the photos above
+  if (bad.length) throw new Error(bad.join("; "));
+  return `${SP.GROUP_KEYS.length} Home photos at ${MIN_HOME_WIDTH} px or more, every size cut ahead of time`;
+}
+
+module.exports = { checkHomePhotos, checkLandscapes, checkLicenses, checkMissionGroups, checkNewRowsGetStock, photoFiles, licenseRows, fingerprint };

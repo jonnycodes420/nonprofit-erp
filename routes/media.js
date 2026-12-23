@@ -11,7 +11,10 @@
 // only when it really has transparency), because inboxes such as Outlook do
 // not show WebP, which is what the page uploads re-encode to. Its long edge is
 // at most 1600px, the widest an email or a page column shows it, and its
-// metadata (camera, place) is stripped. A video is an allowlisted YouTube or
+// metadata (camera, place) is stripped. PHOTO-1: Home's own sizes (800 to 3840
+// wide, WebP) are cut from the uploaded bytes, before that 1600px copy, and kept
+// in media_items.home_cuts (server/shared/homeCuts.js), so Home never resizes on
+// a request and draws the org's photo at the screen's full resolution. A video is an allowlisted YouTube or
 // Vimeo id (parseVideoRef, the one parser), never pasted embed code.
 //
 // Every write is recorded by the one audit write; nothing here writes one.
@@ -46,6 +49,7 @@ function itemOut(r) {
     id: r.id, kind: r.kind, title: r.title || "", alt: r.alt || "",
     url: photo ? assetUrl(r.asset_id) : videoPage(r.provider, r.video_id),
     width: r.width || null, height: r.height || null,
+    fullWidth: (r.home_cuts && r.home_cuts.width) || r.width || null,   // PHOTO-1: the widest Home can draw it
     provider: photo ? null : r.provider, videoId: photo ? null : r.video_id,
     thumbUrl, createdAt: r.created_at, createdByName: r.created_by_name || "", removed: !!r.removed_at,
   };
@@ -146,11 +150,19 @@ app.post("/media/photos", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const title = clean(b.title, TITLE_CAP) || alt.slice(0, TITLE_CAP);
   // The same bytes already in the library come back as the same item.
   const [dupe] = await query(`SELECT * FROM media_items WHERE org_id=? AND kind='photo' AND asset_id=? AND removed_at IS NULL`, [orgId, asset.id]);
-  if (dupe) return res.json({ item: itemOut(dupe), existing: true, sentence: `This photo is already in your library as "${dupe.title}".` });
+  // PHOTO-1 item 2: every size Home draws, cut now from the bytes uploaded (up to 3,840 px), so Home reads a stored
+  // file and never waits for a cut. The library's own copy above stays the 1,600 px email-safe JPEG pages and emails use.
+  const homeCuts = () => require("../server/shared/homeCuts").cutForHome(buffer, { orgId, isPublic: true, put: putThemeAsset })
+    .catch(e => { console.error("[media] Home's sizes not cut (Home asks for the photo the old way):", e.message); return null; });
+  if (dupe) {
+    if (!dupe.home_cuts) { const hc = await homeCuts(); if (hc) await run(`UPDATE media_items SET home_cuts=? WHERE id=? AND org_id=?`, [JSON.stringify(hc), dupe.id, orgId]); }
+    return res.json({ item: itemOut(dupe), existing: true, sentence: `This photo is already in your library as "${dupe.title}".` });
+  }
   const w = await who(req);
   const id = "med_" + uuid().replace(/-/g, "").slice(0, 16);
-  await run(`INSERT INTO media_items (id, org_id, kind, title, alt, asset_id, width, height, created_by, created_by_name, faces_confirmed_at, faces_confirmed_by)
-             VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),?)`, [id, orgId, "photo", title, alt, asset.id, enc.width, enc.height, w.id, w.name, w.id]);
+  const hc = await homeCuts();
+  await run(`INSERT INTO media_items (id, org_id, kind, title, alt, asset_id, width, height, created_by, created_by_name, faces_confirmed_at, faces_confirmed_by, home_cuts)
+             VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),?,?)`, [id, orgId, "photo", title, alt, asset.id, enc.width, enc.height, w.id, w.name, w.id, hc ? JSON.stringify(hc) : null]);
   const row = await rowFor(id, orgId);
   res.status(201).json({ item: itemOut(row), sentence: `Added "${title}" to your library.` });
 }));

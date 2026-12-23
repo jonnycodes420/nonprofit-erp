@@ -1445,7 +1445,7 @@ None.
 | `GET /media` | `routes/media.js` | the handler itself |
 | `PUT /media/:id` | `routes/media.js` | the handler itself |
 | `POST /media/:id/${verb}` | `routes/media.js` | the handler itself |
-| `POST /media/photos` | `routes/media.js` | `server/shared/assetStore.js` putThemeAsset() |
+| `POST /media/photos` | `routes/media.js` | `server/shared/assetStore.js` putThemeAsset()<br>`server/shared/homeCuts.js` cutForHome() |
 | `POST /media/videos` | `routes/media.js` | `routes/give.js` parseVideoRef() |
 
 ## memberships
@@ -1669,7 +1669,7 @@ None.
 | `GET /org/invites` | `server/org/invites.js` | `server/org/inviteMail.js` sendStateByInvite() |
 | `DELETE /org/invites/:id` | `server/org/invites.js` | the handler itself |
 | `POST /org/invites/:id/resend` | `server/org/invites.js` | `server/org/inviteMail.js` sendInvite() |
-| `GET /org/landscapes` | `server/org/brandUses.js` | `server/shared/landscapes.js` |
+| `GET /org/landscapes` | `server/org/brandUses.js` | `server/shared/landscapes.js`<br>`server/shared/photoCuts.js` home() |
 | `POST /org/load-sample-data` | `server/org/data.js` | `server/figures/engine.js` orgTz()<br>`server/onboard/sampleData.js` tagSampleRows()<br>`shared/numbers/donorTotals.js` recomputeStoredTotals()<br>`shared/numbers/orgTime.js` addDays(), orgToday()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundLines.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/lastGift.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/pledges.js`, `shared/numbers/scheduled.js`, `shared/numbers/thanks.js` |
 | `GET /org/membership-settings` | `server/org/routes.js` | the handler itself |
 | `PUT /org/membership-settings` | `server/org/routes.js` | the handler itself |
@@ -2090,7 +2090,7 @@ None.
 
 | Route | Registered in | Computed by |
 |---|---|---|
-| `GET /landscapes/:id` | `routes/stockPhotos.js` | `server/shared/landscapes.js` byId(), widthFor() |
+| `GET /landscapes/:id` | `routes/stockPhotos.js` | `server/shared/landscapes.js` byId(), widthFor()<br>`server/shared/photoCuts.js` mailFile() |
 | `GET /stock-photos` | `routes/stockPhotos.js` | the handler itself |
 | `POST /stock-photos/:id/use` | `routes/stockPhotos.js` | the handler itself |
 | `GET /stock-photos/full/:id` | `routes/stockPhotos.js` | the handler itself |

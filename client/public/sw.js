@@ -31,6 +31,8 @@ self.addEventListener('fetch', event => {
     new URL(event.request.url).origin !== self.location.origin ||
     event.request.url.includes('railway.app') ||
     event.request.url.includes('/api/') ||
+    // PHOTO-1: Home's photos are immutable files the browser's own cache keeps; the worker only slows them down.
+    new URL(event.request.url).pathname.startsWith('/photos/home/') ||
     event.request.method !== 'GET'
   ) {
     return;

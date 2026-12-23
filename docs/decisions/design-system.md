@@ -11,6 +11,12 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
   photo header unless Jonathan approved a mockup of that exact screen. Pages, emails and templates a donor sees
   always carry a real photo. (HUB-1, 20 Dec: Home's photo is full-page wallpaper fading into cream; every hub
   opens with its title on cream, `HubTitle` in shared.jsx.) See HOW-WE-BUILD, "Finished, not just working".
+- **Home's photo is cut ahead of time and drawn at the screen's resolution (PHOTO-1, 23 Dec 2026).** No request
+  waits for sharp: Steward's own photos are cut in the repo (`scripts/ops/photo-cuts.js`, AVIF at 60, 800 to 3840
+  wide, served from the app at `/photos/home/`), an org's own when it is uploaded (`server/shared/homeCuts.js`,
+  WebP at 82). Home takes the first cut that covers the real pixels it draws, never enlarged, and draws the tiny copy
+  `/org/hero` carries blurred until the sharp one lands. Every photo Home can open on is 3,840 px wide or more
+  (`tests/lib/stockPhotosCheck.js` checkHomePhotos). A new Home photo of Steward's means re-running the cut script.
 - **No tint of emerald reaches a screen, and no blue (APPEAR-1, 21 Dec 2026).** Selected (a row, tab, layer or
   day) is cream or espresso with a 3px brass bar. Status is one of four: Live or on is an emerald fill with white
   words; Draft or needs you is a brass fill with ink words; Scheduled is an espresso fill with white words; Sent
