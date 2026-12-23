@@ -40,13 +40,15 @@ function MoreMenu({groups,onPick,onClose}){
       // On a phone the bottom tab bar covers the last strip of the screen; the menu stops above it.
       const bar=document.querySelector(".mobile-bottom-bar");
       const vh=bar&&getComputedStyle(bar).display!=="none"?Math.min(window.innerHeight,bar.getBoundingClientRect().top):window.innerHeight;
-      const below=vh-r.bottom-MENU_GAP-MENU_MARGIN, above=r.top-MENU_GAP-MENU_MARGIN;
-      const up=above>below, wide=vw>=900;
+      const wide=vw>=900, row=btn.offsetParent;
+      // FIX-85: the menu hangs off the row, and the header above the page covers whatever rises past the page's own top.
+      const rowBox=row?row.getBoundingClientRect():r, page=btn.closest(".app-content"), roof=page?Math.max(0,page.getBoundingClientRect().top):0;
+      const below=vh-rowBox.bottom-MENU_GAP-MENU_MARGIN, above=rowBox.top-roof-MENU_GAP-MENU_MARGIN;
+      const up=above>below;
       // Narrow: under More (which wraps to the row's left), kept 16 px inside the screen.
       let left=null;
-      const row=btn.offsetParent;
       if(!wide&&row&&ref.current){
-        const rr=row.getBoundingClientRect(), w=ref.current.offsetWidth;
+        const rr=rowBox, w=ref.current.offsetWidth;
         left=Math.max(16-rr.left,Math.min(r.left-rr.left,vw-16-w-rr.left));
       }
       setPos({up,maxHeight:Math.max(120,Math.floor(up?above:below)),wide,left});

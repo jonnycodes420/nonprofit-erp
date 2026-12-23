@@ -18,6 +18,7 @@ const usd = c => { const v = Math.round(Number(c) || 0) / 100; return "$" + v.to
 
 const THANK_LINE = "Thank them first: a gift of theirs isn't thanked yet. No ask until the thank-you is sent.";
 const CHECK_LINE = "Confirm the amount first: a gift of theirs is far larger than usual and nobody has confirmed it. No ask until then.";
+const ASKED_LINE = "An ask is already on record in the last ninety days. Follow up on that one before suggesting another.";
 const WAIT_LINE = "Show them what their first gift did: no ask until it is ninety days old.";
 
 // person: { hold: "check" | "thank" | "wait" | null, owedCents (the gifts owed thanks, in all; optional),
@@ -28,14 +29,15 @@ function nextMove(person, { thankOverCents = 0 } = {}) {
   const p = person || {};
   const last12 = Math.max(0, Math.round(Number(p.last12Cents) || 0));
   const owedOver = p.hold === "thank" && (p.owedCents == null || Number(p.owedCents) > thankOverCents);
-  const move = p.hold === "check" ? "check" : owedOver ? "thank" : p.hold === "wait" ? "wait" : p.askCents != null ? "ask" : null;
+  const move = p.hold === "check" ? "check" : owedOver ? "thank" : p.hold === "wait" ? "wait" : p.hold === "asked" ? "asked" : p.askCents != null ? "ask" : null;
   const askHeld = move === "check" || move === "thank" || move === "wait";
   const suggested = p.askCents == null ? null : Math.round(Number(p.askCents) || 0);
-  const askCents = askHeld || suggested == null ? null : Math.max(suggested, last12);
+  // FIX-85: an ask on record holds a new suggested amount, never the proposal a person entered (it may be that very ask)
+  const askCents = askHeld || move === "asked" || suggested == null ? null : Math.max(suggested, last12);
   const raised = askCents != null && askCents > suggested;
   const proposal = p.proposalCents == null ? null : Math.round(Number(p.proposalCents) || 0);
   const below = proposal != null && last12 > 0 && proposal < last12;
-  const line = move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "wait" ? WAIT_LINE
+  const line = move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "wait" ? WAIT_LINE : move === "asked" ? ASKED_LINE
     : askCents != null ? `Ask ${usd(askCents)}${raised ? `: never below their last twelve months, ${usd(last12)}` : ""}.` : null;
   const proposalLine = proposal == null ? null
     : [askHeld ? (move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : WAIT_LINE) : null,
@@ -77,4 +79,4 @@ async function readsFor(query, orgId, donorIds, today = null) {
   return out;
 }
 
-module.exports = { nextMove, stepLeads, isThankStep, floorAsk, readsFor, last12For, THANK_LINE, CHECK_LINE, WAIT_LINE };
+module.exports = { nextMove, stepLeads, isThankStep, floorAsk, readsFor, last12For, THANK_LINE, CHECK_LINE, WAIT_LINE, ASKED_LINE };

@@ -127,7 +127,7 @@ function ThankYouRow({ t, donorId }) {
       <button type="button" data-testid="dp-rail-thankyou" onClick={open} style={linkBtn}>
         {fmtFull(t.amount)} on {displayDateShort(day, new Date())}
       </button>
-      <span style={{ ...DIM, fontSize: 12 }}>{t.draftId ? "Draft ready" : "No draft yet"}</span>
+      <span style={{ ...DIM, fontSize: 12 }}>{t.draftWords || (t.draftId ? "Draft ready" : "No draft yet")}</span>
       {gift && <MetricBreakdownPanel open onClose={() => setGift(false)} title="The gift"
         explanation="The gift waiting for a thank-you, with any other gift this person gave the same day."
         source={{ key: "gifts", params: { donor: donorId, from: day, to: day } }} />}

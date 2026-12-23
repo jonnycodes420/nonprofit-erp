@@ -105,7 +105,7 @@ function MovementSummary({ movement, listSentence }) {
         {listSentence && <div data-testid="rec-list-words" style={{ fontSize: 12, color: T.ink2, marginBottom: 2 }}>{listSentence}</div>}
         <div style={{ fontSize: 12, color: T.ink3 }}>
           {countLabel(movement.healthyCount + movement.atRiskCount + (movement.offlineCount || 0), "sustainer")}
-          {movement.atRiskCount ? <span style={{ color: T.terraText, fontWeight: 700 }}> · {movement.atRiskCount} at risk</span> : null}
+          {movement.atRiskCount ? <span style={{ color: T.brassText, fontWeight: 700 }}> · {movement.atRiskCount} at risk</span> : null}
           {/* (2026-09-11) The card that has not failed yet. Its own colour and
               its own clause, because it is the half still worth acting on —
               folding it into "at risk" would bury the preventable money in the
@@ -132,7 +132,7 @@ function MovementSummary({ movement, listSentence }) {
         {row("Canceled by donor", w.voluntaryChurn, "−", T.ink2)}
         <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${T.bg3}`, marginTop: 6, paddingTop: 6 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, color: T.ink }}>Net</span>
-          <span style={{ fontSize: 13, fontWeight: 800, color: net >= 0 ? T.greenText : T.terraText, fontVariantNumeric: "tabular-nums" }}>
+          <span style={{ fontSize: 13, fontWeight: 800, color: net >= 0 ? T.greenText : T.brassText, fontVariantNumeric: "tabular-nums" }}>
             {net >= 0 ? "+" : "−"}{fmtFull(Math.abs(net))}
           </span>
         </div>
@@ -405,9 +405,9 @@ function FundModal({ sub, funds, onClose, onConfirm }) {
 function AtRiskQueue({ subs, isReadOnly, onAction }) {
   if (!subs.length) return null;
   return (
-    <div style={{ background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 12, padding: "16px 18px" }}>
+    <div style={{ background: T.gold100, border: `1px solid ${T.gold300}`, borderRadius: 12, padding: "16px 18px" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
-        <span style={{ fontSize: 12, fontWeight: 800, color: T.terraText }}>Needs recovery</span>
+        <span style={{ fontSize: 12, fontWeight: 800, color: T.brassText }}>Needs recovery</span>
         <span style={{ fontSize: 12, color: T.terraText }}>{countLabel(subs.length, "failing card")} · {fmtFull(subs.reduce((s, x) => s + (x.interval === "year" ? (x.amount || 0) / 12 : (x.amount || 0)), 0))}/mo at risk</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -418,7 +418,7 @@ function AtRiskQueue({ subs, isReadOnly, onAction }) {
               {s.donorName}
             </button>
             <span style={{ fontSize: 12.5, color: T.ink3 }}>{money(s.amount)}{per(s.interval)}</span>
-            <span style={{ fontSize: 12, color: T.terraText }}>
+            <span style={{ fontSize: 12, color: T.brassText }}>
               failed {s.lastFailedAt ? fmtDate(s.lastFailedAt) : "recently"}{s.failureCount > 1 ? ` · ${s.failureCount} attempts` : ""} · recovery step {Math.min((s.dunningStep ?? 0) + 1, 4)} of 4
             </span>
             <span style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
@@ -485,7 +485,7 @@ export function UnlinkedSustainers({ isReadOnly, onNavigate }) {
       </div>
       {u.sentAt && !u.reconnectedAt && <span style={{ fontSize: 11, color: T.ink3, whiteSpace: "nowrap" }}>link sent</span>}
       {u.reconnectedAt && <span style={{ fontSize: 11, fontWeight: 700, color: T.greenText, whiteSpace: "nowrap" }}>reconnected ✓</span>}
-      {!u.email && <span style={{ fontSize: 11, color: T.terraText, whiteSpace: "nowrap" }}>no email on file</span>}
+      {!u.email && <span style={{ fontSize: 11, color: T.brassText, whiteSpace: "nowrap" }}>no email on file</span>}
     </div>
   );
   return (
@@ -955,7 +955,7 @@ export function DashboardRecurring({ onNavigate }) {
           data.failedCards.map(s => donorRow(s, `${money(s.amount)}${per(s.interval)} · failed ${s.lastFailedAt ? fmtDate(s.lastFailedAt) : "recently"}`, true)))}
         {section("Offline payments past due", offlinePastDue, T.gold300,
           (data.offlinePastDue || []).map(s => donorRow(s, s.detail || `${money(s.amount)}${per(s.interval)} · past due`)))}
-        {section("About to lapse", counts.aboutToLapse, T.terra200,
+        {section("About to lapse", counts.aboutToLapse, T.gold300,
           data.aboutToLapse.map(s => donorRow(s, `${money(s.amount)}${per(s.interval)} · recovery emails exhausted`, true)))}
         {section("Waiting on a donor", counts.pendingProposals, T.gold300,
           data.pendingProposals.map(p => donorRow(p, `${p.kind === "create" ? "new gift invitation" : p.kind === "card_update" ? "card update" : "proposed change"} · expires ${fmtDate(p.expiresAt)}`)))}

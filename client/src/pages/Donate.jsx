@@ -1146,7 +1146,8 @@ export default function Donate({ preview = null }) {
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 12 }}>
             {frequency === "monthly" ? "Monthly amount" : frequency === "annual" ? "Annual amount" : "Donation amount"}
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(activeLadder.length, 5)}, 1fr)`, gap: 8, marginBottom: 12 }}>
+          {/* FIX-85: as many to a row as fit, so the fifth amount wraps on a phone and never leaves the card */}
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${activeLadder.length > 4 ? 76 : 64}px, 1fr))`, gap: 8, marginBottom: 12 }}>
             {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); setIsCustom(false); setCustomAmt(""); }))}
           </div>
           <AmountInput placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}

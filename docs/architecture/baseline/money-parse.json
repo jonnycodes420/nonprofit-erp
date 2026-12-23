@@ -232,7 +232,7 @@
     "server/pledges/pledgeWrite.js": 3,
     "server/qbo/giftParts.js": 3,
     "server/qbo/qboRead.js": 10,
-    "server/qbo/qboSync.js": 7,
+    "server/qbo/qboSync.js": 5,
     "server/receipts/drift.js": 3,
     "server/receipts/list.js": 1,
     "server/removal/removal.js": 1,

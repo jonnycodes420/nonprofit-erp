@@ -89,7 +89,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       <FundField value={f.fund} amount={f.amount} onChange={v => set({ fund: v })} testid={edit ? "gift-edit-fund" : "gift-fund"} compact={edit} editing={edit} style={{ marginBottom: 8 }} />
       <EventField value={f.eventId || ""} onChange={id => set({ eventId: id })} testid={edit ? "gift-edit-event" : undefined} style={{ marginBottom: 8 }} />
       {!edit && open.length > 0 && (
-        <select value={f.pledgeId || ""} onChange={e => set({ pledgeId: e.target.value })} style={{ ...inp, border: "1px solid " + alpha(T.terracotta, "50"), marginBottom: 8 }}>
+        <select value={f.pledgeId || ""} onChange={e => set({ pledgeId: e.target.value })} style={{ ...inp, border: "1px solid " + alpha(T.gold, "50"), marginBottom: 8 }}>
           <option value="">Not fulfilling a pledge</option>
           {open.map(p => <option key={p.id} value={p.id}>Fulfills the {fmtFull(p.amount)} pledge{p.summary && p.summary.nextDue ? ` · next ${fmtFull(p.summary.nextAmount)} due ${displayDate(p.summary.nextDue)}` : ""}</option>)}
         </select>)}

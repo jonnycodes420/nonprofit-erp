@@ -546,9 +546,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
             ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id]),
-    since ? query(`SELECT g.id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date,   -- MONEY-2 item 3: thanked for what is left after refunds
-                          (SELECT t.id FROM thank_you_drafts t WHERE t.org_id = g.org_id AND t.gift_id = g.id
-                              AND t.sent_at IS NULL AND t.skipped_at IS NULL ORDER BY t.created_at DESC LIMIT 1) AS draft_id
+    since ? query(`SELECT g.id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date   -- MONEY-2 item 3: thanked for what is left after refunds
                      FROM gifts g
                     WHERE g.org_id = ? AND g.donor_id = ? AND COALESCE(g.is_sample,false) = false
                       AND g.date >= ? AND ${require("../../shared/numbers/thanks").AWAITING("g")}   -- FLOWS-11/14: the one rule (a gift refunded in full waits for no thanks)
@@ -630,8 +628,10 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   // THANK-YOUS: the gifts the 0.6 rule says are still owed one.
   const thankYousSource = since ? { key: "unthanked", params: { since, donor: id } } : null;
   // Each gift opens the waiting list it is one row of.
+  // FIX-85 item 3: where each one's draft is, the same answer Sending gives (thankBacklog.js draftStates).
+  const draftOf = await safe("thank-yous", () => require("../../shared/numbers/thankBacklog").draftStates(query, orgId, unthanked.map(g => g.id)), new Map());
   const thankYous = unthanked.map(g => ({ giftId: g.id, amount: Number(g.amount), date: String(g.date).slice(0, 10),
-    draftId: g.draft_id || null, source: thankYousSource }));
+    draftId: (draftOf.get(g.id) || {}).draftId || null, draftWords: (draftOf.get(g.id) || {}).words || null, source: thankYousSource }));
 
   // COMING UP: the next sixty days, soonest first.
   const comingUp = [];

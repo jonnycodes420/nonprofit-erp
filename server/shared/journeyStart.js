@@ -479,6 +479,9 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   cands.sort((x, y) => String(x.step.due_date).localeCompare(String(y.step.due_date))
     || Number(y.plan.priority) - Number(x.plan.priority));
   const { plan, step } = cands[0];
+  // FIX-85: no "Call" to somebody with no number. The words are chosen once, whoever moved the journey on, so the Thread,
+  // the journey's own step and the timeline all say the same one.
+  step.label = await require("../insights/channel").stepLabel(query, orgId, donorId, step.label);
 
   // A journey step holding the thread but due LATER than this one hands it over.
   const holder = live.map(l => ({ plan: l.plan, step: l.steps.find(s => s.status === "open") })).find(h => h.step);
@@ -489,7 +492,7 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
       [step.step_type, step.label, step.due_date, holder.step.thread_id, orgId]);
     if (changes) {
       await run("UPDATE cultivation_plan_steps SET status='pending', thread_id=NULL WHERE id=? AND status='open'", [holder.step.id]);
-      await run("UPDATE cultivation_plan_steps SET status='open', thread_id=? WHERE id=? AND status='pending'", [holder.step.thread_id, step.id]);
+      await run("UPDATE cultivation_plan_steps SET status='open', thread_id=?, label=? WHERE id=? AND status='pending'", [holder.step.thread_id, step.label, step.id]);
       await journeyStepOpened(orgId, donorId, plan, step);
       return plan.id;
     }
@@ -509,7 +512,7 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   // `openThreadTx` returns null when the donor already has an open thread (the
   // ON CONFLICT is the arbiter, never a check-then-insert). The step waits.
   if (!opened) return plan.id;
-  await run("UPDATE cultivation_plan_steps SET status='open', thread_id=? WHERE id=? AND status='pending'", [opened.id, step.id]);
+  await run("UPDATE cultivation_plan_steps SET status='open', thread_id=?, label=? WHERE id=? AND status='pending'", [opened.id, step.label, step.id]);
   await journeyStepOpened(orgId, donorId, plan, step);
   return plan.id;
 }

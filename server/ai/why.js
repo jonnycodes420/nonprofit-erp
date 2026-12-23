@@ -804,6 +804,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   if (hold === "thank") { step.label = "Thank them first"; step.items = items("Thank them for their gift"); }
   else if (hold === "check") { step.label = "Confirm a gift's amount"; step.items = items("Confirm the amount of their largest gift"); }
   else if (hold === "wait") { step.label = "Send a short note"; step.items = items("Send a short note on what their first gift did"); }
+  else if (hold === "asked") { step.label = "Follow up on the ask"; step.items = items("Follow up on the ask already made"); }
   if (!hold) alsoSteps.push({ kind: "journey", preset: drifting ? "welcome_back" : "major_donor", label: drifting ? "Start Welcome back" : "Start the Major donor journey",
     donorIds: [d.id], fallback: { kind: "plan", items: items("Call"), dueIn: 7 } });
   const cantSee = [

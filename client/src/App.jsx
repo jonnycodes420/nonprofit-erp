@@ -839,7 +839,7 @@ function AppShell() {
       {!sidebarCollapsed&&t.label}
       {!sidebarCollapsed&&t.earlyAccess&&<span style={{fontSize:9,fontWeight:700,letterSpacing:"0.04em",background:T.bgElevated,color:"rgba(240,237,230,0.7)",border:"1px solid "+T.green650,borderRadius:99,padding:"1px 6px",lineHeight:"14px"}}>Early Access</span>}
       {t.id==="tasks"&&tasksDue>0&&(sidebarCollapsed
-        ? <span aria-label={taskBadge.title} title={taskBadge.title} style={{position:"absolute",top:4,right:10,width:7,height:7,borderRadius:"50%",background:T.terracotta}}/>
+        ? <span aria-label={taskBadge.title} title={taskBadge.title} style={{position:"absolute",top:4,right:10,width:7,height:7,borderRadius:"50%",background:T.gold}}/>
         : <span data-testid="tasks-rail-badge" title={taskBadge.title} style={{...DUE_BADGE,marginLeft:"auto"}}>{tasksDue}</span>)}
       {t.id==="fundraising"&&toConfirm>0&&(sidebarCollapsed
         ? <span aria-label={`${toConfirm} to confirm`} style={{position:"absolute",top:4,right:10,width:7,height:7,borderRadius:"50%",background:T.gold}}/>

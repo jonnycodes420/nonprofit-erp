@@ -280,7 +280,7 @@ const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 
   for (const k of ["first_gift_by_amount", "lapsed_comeback"]) await api("PATCH", `/journeys/${made5[k].id}`, tok, { enabled: true });
   const firstGiver = [["big", 300], ["mid", 150], ["small", 40]];
   for (const [id, amt] of firstGiver) {
-    await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,'system:test','test')`, [P("fg_" + id), ORG, `J5 First ${id}`, `fg_${id}@j4trig.local`]);
+    await q(`INSERT INTO donors (id,org_id,name,email,phone,created_by,created_by_name) VALUES ($1,$2,$3,$4,'617-555-0147','system:test','test')`, [P("fg_" + id), ORG, `J5 First ${id}`, `fg_${id}@j4trig.local`]);
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','test')`, [`g_j5_${id}`, ORG, P("fg_" + id), amt, civilPlusDays(-1)]);
   }
   const ap5 = await api("POST", `/journeys/${made5.first_gift_by_amount.id}/apply`, tok, { donorIds: firstGiver.map(([id]) => P("fg_" + id)) });

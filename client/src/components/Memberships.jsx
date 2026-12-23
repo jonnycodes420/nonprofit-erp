@@ -292,8 +292,8 @@ export function MembersView({ isReadOnly, isAdmin = false, onNavigate, orgSlug =
             <div data-testid="level-row" style={{ display: "flex", gap: 14, alignItems: "baseline", flexWrap: "wrap", padding: "8px 0", borderBottom: "1px solid " + T.bg3, opacity: l.active ? 1 : 0.6 }}>
               {isAdmin && !isReadOnly && (
                 <span style={{ display: "inline-flex", gap: 2 }}>
-                  <button style={{ ...linkBtn, color: T.ink3 }} aria-label={`Move ${l.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-                  <button style={{ ...linkBtn, color: T.ink3 }} aria-label={`Move ${l.name} down`} disabled={i === levels.length - 1} onClick={() => move(i, 1)}>↓</button>
+                  <button style={{ ...linkBtn, color: T.ink3, minWidth: 32, minHeight: 32 }} aria-label={`Move ${l.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                  <button style={{ ...linkBtn, color: T.ink3, minWidth: 32, minHeight: 32 }} aria-label={`Move ${l.name} down`} disabled={i === levels.length - 1} onClick={() => move(i, 1)}>↓</button>
                 </span>)}
               <span style={{ fontWeight: 700, color: T.ink, minWidth: 140 }}>{l.name}{!l.active ? " (retired)" : l.hidden ? " (hidden)" : ""}</span>
               <span style={{ fontSize: 13, color: T.ink }} title={l.fmvSentence} aria-label={l.fmvSentence} tabIndex={0}>{usd(l.price)} · {l.termLabel}</span>
