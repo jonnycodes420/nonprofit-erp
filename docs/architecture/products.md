@@ -173,7 +173,7 @@ An import, a merge, an erasure, a restore or an export that touches every produc
 | `donor_account_links` | Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `donor_accounts` | Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `ein_registry` | Core (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
-| `fin_transactions` | Core (18 files), Outreach (1 file), Programs (1 file), Imports (4 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
+| `fin_transactions` | Core (17 files), Outreach (1 file), Programs (1 file), Imports (4 files) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `form_events` | Core (2 files) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
 | `gift_bookkeeping_syncs` | Core (1 file) | Signal `money.posted`: a deposit, a payout, a books entry or a capture card was settled |
 | `gift_starts` | Core (3 files), Outreach (1 file) | Signal `page.gift_started`: a gift begun on a giving page, a form or a fundraiser's page |
@@ -1001,7 +1001,6 @@ It reads that product's tables or modules. The part that does moves to the produ
 | `shared/numbers/lapse.js` | Money |
 | `shared/numbers/ledgerSpan.js` | Money |
 | `shared/numbers/ledgerStatus.js` | Money |
-| `shared/numbers/moneyInMonths.js` | Money |
 | `shared/numbers/nextShift.js` | Programs |
 | `shared/numbers/nextSteps.js` | Outreach |
 | `shared/numbers/offlineMrr.js` | Money |

@@ -22,3 +22,8 @@
    - The migration sheet compared a gift's amount, day and fund with its row, so an edit to its campaign or note was never
      listed. The save already recorded it (`giftEdit.js` recordEdit); the sheet reads that. Works for imports from before
      Steward kept the file's rows.
+
+**Found on the walk.** Every screen and public page was read once at 1440 and 390, light and dark. The first recolour left an
+article cover's title cream on cream, and a white leaf at 90% over emerald drew a mint; both are fixed. The help article
+said monthly giving counts only plans "charging successfully"; it counts the past due ones too, and says so now.
+The undo wording is checked in `fix52-import-undo` as well as `fix71`, because `fix71` is quarantined until 4 Jan.
