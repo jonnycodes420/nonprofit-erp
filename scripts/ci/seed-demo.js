@@ -1251,6 +1251,9 @@ async function main() {
     [entered(4,  2),    4, 3,    "Talked at the spring showcase instead of a separate visit."],
     [entered(null, 0),  null, 5, "He said to skip the check-in and just make the ask."],
   ];
+  // FIX-85: a journey step opens in the words the product would open it in: no "Call" for somebody with no number.
+  require("../../server/outreach/ownSteps");
+  const stepWords = (id, label) => require("../../server/insights/channel").stepLabel((sql, a) => { let n = 0; return q(sql.replace(/\?/g, () => `$${++n}`), a); }, ORG, id, label);
   const { DONE_NOTES } = require("../seed/fix74-own-words");   // FIX-74 item 3: DONE_NOTES[step][person], no two people share a line
   const SKIP_REASONS = [null, null, null, "Already done another way", null, "They asked us not to", null];
 
@@ -1334,7 +1337,7 @@ async function main() {
         await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,
                                       opening_gift_id,owner_id,owner_name,created_by,created_by_name)
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'system:journey','Steward (journey)')`,
-                [threadId, ORG, d.id, st.type, st.label, due,
+                [threadId, ORG, d.id, st.type, await stepWords(d.id, st.label), due,
                  i === 0 ? entered : orgTime.addDays(entered, JOURNEY_STEPS[i - 1].offsetDays),
                  i === 0 ? d.gift_id : null, owner, ownerName]);
       }

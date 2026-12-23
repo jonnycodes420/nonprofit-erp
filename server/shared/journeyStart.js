@@ -486,7 +486,7 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
     const { changes } = await run(
       `UPDATE threads SET next_step_type=?, next_step_label=?, due_date=?
         WHERE id=? AND org_id=? AND closed_at IS NULL`,
-      [step.step_type, step.label, step.due_date, holder.step.thread_id, orgId]);
+      [step.step_type, await require("../insights/channel").stepLabel(query, orgId, donorId, step.label), step.due_date, holder.step.thread_id, orgId]);   // FIX-85: no "Call" without a number
     if (changes) {
       await run("UPDATE cultivation_plan_steps SET status='pending', thread_id=NULL WHERE id=? AND status='open'", [holder.step.id]);
       await run("UPDATE cultivation_plan_steps SET status='open', thread_id=? WHERE id=? AND status='pending'", [holder.step.thread_id, step.id]);
