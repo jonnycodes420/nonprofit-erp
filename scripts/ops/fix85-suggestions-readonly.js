@@ -8,6 +8,7 @@
 //   DATABASE_URL=… node scripts/ops/fix85-suggestions-readonly.js [--org <org id>] [--ids 20]
 // With no --org it reads every org that has a gift. Exit code 1 when a rule is broken.
 "use strict";
+const { dbHost } = require("../lib/dbHost");
 const DB_URL = process.env.DATABASE_URL;
 if (!DB_URL && require.main === module) { console.error("Set DATABASE_URL."); process.exit(1); }
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -31,7 +32,7 @@ async function main() {
   const { query } = require(path.join(ROOT, "db"));
   const [ro] = await query("SHOW default_transaction_read_only");
   if (!ro || ro.default_transaction_read_only !== "on") throw new Error("The session is not read-only, so nothing was read.");
-  console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}\nMODE: READ ONLY (Postgres refuses writes)\n`);
+  console.log(`Target DB: ${dbHost(DB_URL)}\nMODE: READ ONLY (Postgres refuses writes)\n`);
   const driftFor = driftFn(), { checkOrg } = require(path.join(ROOT, "server/insights/suggestCheck"));
   const { orgToday } = require(path.join(ROOT, "shared/numbers/orgTime")), show = Number(arg("--ids")) || 12;
   const orgs = await query(`SELECT o.id, o.timezone FROM orgs o WHERE ${arg("--org") ? "o.id = ?" : "EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = o.id)"} ORDER BY o.id`, arg("--org") ? [arg("--org")] : []);
