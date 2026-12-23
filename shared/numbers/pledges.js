@@ -202,13 +202,21 @@ const OPEN_INSTALLMENTS_SQL = `SELECT x.id, x.pledge_id, LEFT(x.due_date::text, 
 
 // SAFE-EDIT-1 item 6 · WHAT A DELETE TAKES: these people's open pledges, how many and what is
 // still to come on them (the remainder, as pledges-open counts it). The delete's confirm says it.
+const OPEN_PLEDGES = "FROM pledges p WHERE p.org_id = ? AND p.status = 'open'";
 async function openPledgesOf(query, orgId, ids) {
   const list = [...new Set((ids || []).map(String))];
   if (!list.length) return { count: 0, leftCents: 0 };
   const [r] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(GREATEST(p.amount - ${PAID_OF("p")}, 0)), 0) AS left_amount
-       FROM pledges p WHERE p.org_id = ? AND p.donor_id = ANY(?) AND p.status = 'open'`, [orgId, list]);
+       ${OPEN_PLEDGES} AND p.donor_id = ANY(?)`, [orgId, list]);
   return { count: r.n, leftCents: c(r.left_amount) };
 }
 
-module.exports = { openPledgesOf, dueRowsSql, openRowsSql, summaryOf, summaryWords, SUMMARY_WORDS_SQL, NEXT_INSTALLMENT, OPEN_INSTALLMENTS_SQL, PAID_BY_PLEDGE, PAID_OF, GRANT_RECEIVED, balanceCents, dueOf, installmentsLeft, unpaidCount, dueThisFiscalYear, DUE_SQL };
+// FIX-85: what is still to come on each person's open pledges, in cents (donorId -> cents).
+async function leftByPerson(query, orgId) {
+  const rows = await query(`SELECT p.donor_id AS id, ROUND(SUM(GREATEST(p.amount - ${PAID_OF("p")}, 0)) * 100)::float8 AS cents
+       ${OPEN_PLEDGES} AND COALESCE(p.is_shell, false) = false GROUP BY 1`, [orgId]);
+  return new Map(rows.map(r => [r.id, Math.round(Number(r.cents) || 0)]));
+}
+
+module.exports = { leftByPerson, openPledgesOf, dueRowsSql, openRowsSql, summaryOf, summaryWords, SUMMARY_WORDS_SQL, NEXT_INSTALLMENT, OPEN_INSTALLMENTS_SQL, PAID_BY_PLEDGE, PAID_OF, GRANT_RECEIVED, balanceCents, dueOf, installmentsLeft, unpaidCount, dueThisFiscalYear, DUE_SQL };

@@ -13,7 +13,7 @@ import { FundDefaultChip, FundBooksLines, NoFundLine, FundGapLines, BridgeLine, 
 export { BridgeLine };
 
 const IN = T.ink;
-const OUT = T.terraText;
+const OUT = T.brassText;   // FIX-85: money going out is not an error, so it is never red
 
 // FIN-1 — one card per fund. Balance, in and out this period, the
 // restriction, and WHO restricted it.

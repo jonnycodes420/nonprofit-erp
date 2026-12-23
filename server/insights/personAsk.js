@@ -38,23 +38,27 @@ async function changedSince(query, orgId, donorIds, since) {
 }
 
 // donorId -> the ask (or null), for several people, from one read of the org's Insights.
-async function asksFor(query, orgId, donorIds, asOf) {
+// `result`: an answer already in hand (suggestCheck.js computes one and stores nothing), read in place of the stored one.
+async function asksFor(query, orgId, donorIds, asOf, { result = null, ...opts } = {}) {
   const out = new Map();
-  const got = await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
+  const got = result ? { result: require("./peopleParts").fromWhole(result, donorIds) } : await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
   const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf);
   if (got.preparing || !got.result) { for (const [id, hold] of await holds) out.set(id, { move: null, ask: noAskYet(hold), hold }); return { preparing: true, asks: out }; }
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   // HONEST-15: somebody who may not be asked today has no ask here, whatever the stored answer says; the screen says why.
   const held = await holds;
+  // FIX-85: Drift and an event's guests are moves Home makes when it is read; a person with no stored move may have one of those
+  const late = await require("./requestMoves").requestMoves(query, orgId, donorIds.filter(id => !moved.has(id)), asOf, opts).catch(e => { console.error("[person ask] today's moves:", e.message); return new Map(); });
+  const today = (id, hold) => { const m = late.get(id); return m && TF.allowed(m.kind, hold) ? m : null; };
   for (const id of donorIds) {
     const hold = held.get(id);
     if (hold) { 
-      const hm = moved.has(id) ? null : got.result.moveOf(id), stands = hm && hold === "wait" && TF.allowed(hm.kind, hold) ? hm : null;   // a pledge still collects, the impact note still stands
+      const hm = moved.has(id) ? null : got.result.moveOf(id), stands = hm && (hold === "wait" || hold === "asked") && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
       out.set(id, { move: stands, ask: askOfMove(stands) || noAskYet(hold), hold });
       continue;
     }
     if (moved.has(id)) continue;
-    const m = got.result.moveOf(id);
+    const m = got.result.moveOf(id) || today(id, null);
     if (m && m.kind === "thank") continue;   // thanked since the answer was stored
     if (m) out.set(id, { move: m, ask: askOfMove(m) });
   }

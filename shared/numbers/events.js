@@ -111,11 +111,20 @@ function partyName(people, householdName) {
 //   opts.asOf       the org's today, for "has the event's day passed". HONEST-8 item 6: with it, nobody has "came" at an
 //                   event whose day has not come (fleet: "a future Mar 2027 event already shows '2 came of 3 registered'");
 //                   they stay registered
+//   opts.guests     only events these people, or their household, are on the list of (FIX-85)
 //   opts.unarchived only events not archived (HONEST-8: the year's attendance reads the events Events this year counts)
-async function eventFigures(query, orgId, { ids = null, from = null, to = null, asOf = null, unarchived = false } = {}) {
+// Guests `a` on the lists of events `e`, for both reads below.
+const LISTED = "FROM event_attendees a JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id";
+async function eventFigures(query, orgId, { ids = null, from = null, to = null, asOf = null, unarchived = false, guests: people = null } = {}) {
   const args = [orgId];
   let where = "";
   if (unarchived) where += " AND e.archived_at IS NULL";
+  // FIX-85: only the events these people, or their household, are on the list of
+  if (people) {
+    where += ` AND e.id IN (SELECT a.event_id ${LISTED} JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
+       WHERE a.org_id = ? AND (d.id = ANY(?::text[]) OR NULLIF(d.household_id, '') IN (SELECT household_id FROM donors WHERE org_id = ? AND id = ANY(?::text[]))))`;
+    args.push(orgId, people, orgId, people);
+  }
   if (ids) { where += " AND e.id = ANY(?)"; args.push(ids); }
   if (from) { where += " AND LEFT(e.date::text, 10) >= ?"; args.push(from); }
   if (to) { where += " AND LEFT(e.date::text, 10) <= ?"; args.push(to); }
@@ -125,8 +134,7 @@ async function eventFigures(query, orgId, { ids = null, from = null, to = null, 
     query(`SELECT DISTINCT ON (e.id, COALESCE(d.id, a.id)) e.id AS event_id, COALESCE(d.id, a.id) AS person_id, d.id AS donor_id,
                   COALESCE(d.name, a.name) AS name, ${PARTY("d", "a")} AS party_id, h.name AS household_name,
                   ${EVENT_CAME("a")} AS came, ${EVENT_REGISTERED("a")} AS registered, ${EVENT_DECLINED("a")} AS declined
-             FROM event_attendees a
-             JOIN events e ON e.id = a.event_id AND e.org_id = a.org_id
+             ${LISTED}
              LEFT JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
              LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
             WHERE a.org_id = ? AND ${EVENT_INVITED("a")} AND ${EVENT_GUEST_LIVE("a")}${where}

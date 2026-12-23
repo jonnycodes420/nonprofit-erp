@@ -123,7 +123,7 @@ export function TurnOnControl({ journey, steps, onChanged }) {
         {journey.enabled ? "Turn it off" : "Turn it on"}
       </button>
       {shown && <span id="jb-turn-on-why" role="alert" data-testid="jb-turn-on-why"
-        style={{ fontSize: 12.5, color: T.terraText, lineHeight: 1.45, flex: "1 1 220px", minWidth: 0 }}>{why}</span>}
+        style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.45, flex: "1 1 220px", minWidth: 0 }}>{why}</span>}
       {asking && <TurnOnDialog id={journey.id} busy={busy} onClose={() => setAsking(false)} onConfirm={() => set(true)} />}
     </>
   );

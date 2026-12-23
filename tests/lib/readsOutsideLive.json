@@ -100,7 +100,6 @@
   "components/profile/donorSince.js",
   "components/profile/modals.jsx",
   "components/profile/profileShared.jsx",
-  "components/profile/useProfileActions.jsx",
   "components/profile/useProfileRecord.jsx",
   "components/reports/ReportActions.jsx",
   "components/reports/ScheduleDialog.jsx",

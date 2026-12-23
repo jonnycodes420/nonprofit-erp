@@ -36,6 +36,18 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   says so. An open next step is the next move only when nothing is held (`stepLeads`, FIX-81): over a gift not thanked the
   thank-you leads and the step is said as what comes after. A gift partly refunded counts at what is left of it in every ask.
   Home, Major Gifts (proposals, board, Top 100), the profile (one Next line), This week's five and Atlas read it.
+- **Every suggestion keeps seven rules, and one list holds them (FIX-85): `server/insights/suggestRules.js`.** No ask while
+  a gift waits for thanks; no second ask within 90 days of a first gift or of an ask on record (`mayAsk.js` `ASKS`: an ask
+  logged, or a proposal that reached Asked), except a pledge or a plan a person made; amounts only from `ask.js`; nobody
+  deceased, erased or do-not-contact, no email without an address, no call without a number; a monthly giver whose gift
+  goes through is never lapsed; thanked, called and met only when on record; one next step per person everywhere. A new
+  surface that suggests a step is added to `suggestCheck.js suggestionsFor`. `scripts/ops/fix85-suggestions-readonly.js`
+  runs all seven over a file.
+- **How to reach somebody comes from what is on file (FIX-85): `server/insights/channel.js`.** A step Steward opens in its
+  own words ("Call to say thank you") becomes "Write to say thank you" when there is no number. A step a person worded is
+  never changed.
+- **A gift's draft has one state (FIX-85): `shared/numbers/thankBacklog.js` `draftStates`.** Ready, on its way, set aside, left
+  out or none. Home, Sending and the profile's rail print its words and re-read while one is being written.
 - **One thank-you draft per person per day (ONE-MOVE-1).** A second gift that day joins the open draft
   (`thank_you_drafts.also_gift_ids`), written again for the day's total; every door that marks a draft sent thanks all of
   its gifts (`server/outreach/draftGifts.js`), and Undo restores each. An unsent draft she has looked at is "read", never "opened".

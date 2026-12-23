@@ -12,7 +12,7 @@ const D = require("./insightsData");
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   const [d] = await query("SELECT id, deceased, do_not_contact FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);   // SAFE-7: an erased person has no next move
   if (!d) return { missing: true };
-  const got = await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
+  const got = opts.result ? { result: require("./peopleParts").fromWhole(opts.result, [d.id]) } : await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
   if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };
   const r = got.result;
@@ -36,6 +36,11 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   if (move) {
     if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
+  // FIX-85: nothing stored, so what Home adds when it is read: Drift, and a guest who came and didn't give (requestMoves.js)
+  if (!move && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
+    const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
+    if (late && require("./thankFirst").allowed(late.kind, hold)) move = late;
+  }
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
   const unit = r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
@@ -43,6 +48,8 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     : quiet ? { doNotContact: true, why: "Marked do not contact: Steward drafts nothing to send them and suggests no thank-you, ask or touch. Keep a note, or give yourself a task." }
     : hold === "check" ? { why: require("../donors/giftConfirm").CHECK_STEP }
     : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
+  // FIX-85: an ask on record is why nothing new is suggested, and the day it was made
+  if (after && !after.thank && hold === "asked") { after.asked = true; after.why = await require("../../shared/numbers/mayAsk").askedWhy(query, orgId, unit ? unit.ids : [d.id], asOf); }
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name
   if (after && after.giverId && after.giverId !== d.id) after.household = { line: `Household: thank ${after.giver || "them"} for the ${after.amount} gift on ${after.day}.`,
     note: `The gift is ${after.giver || "another household member"}'s. It shows here because you are in one household.` };

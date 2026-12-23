@@ -556,7 +556,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
 
       {/* ── Team ──────────────────────────────────────────────────────────── */}
       {section==="team"&&<div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+        <div style={{display:"flex",flexWrap:"wrap",gap:"8px 12px",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
           <SectionLabel>Team Members</SectionLabel>
           {isAdmin&&<ViewerExports/>}{isAdmin&&<button onClick={()=>setShowInvite(true)} style={{background:T.green,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12,fontWeight:700,cursor:"pointer"}}>+ Invite Staff</button>}
         </div>
@@ -567,11 +567,11 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
           </div>
         )}
         {team.map((m,i)=>(
-          <div key={m.id} style={{display:"flex",alignItems:"center",gap:12,padding:"12px 0",borderBottom:i<team.length-1?"1px solid "+T.bg3:"none"}}>
+          <div key={m.id} data-testid="team-row" style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:12,padding:"12px 0",borderBottom:i<team.length-1?"1px solid "+T.bg3:"none"}}>
             <div style={{width:36,height:36,borderRadius:"50%",background:T.bg2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700,color:T.ink,flexShrink:0}}>
               {(m.name?.[0]||"U").toUpperCase()}
             </div>
-            <div style={{flex:1,minWidth:0}}>
+            <div style={{flex:"1 1 180px",minWidth:0}}>{/* FIX-85: on a phone the name keeps its own line and the rest wraps under it */}
               <div style={{fontSize:13,fontWeight:600,color:T.ink}}>{m.name}{m.id===auth?.user?.id&&<span style={{fontSize:11,color:T.ink3,marginLeft:6}}>(you)</span>}</div>
               <div style={{fontSize:11,color:T.ink3,marginTop:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{m.email}</div>
             </div>
@@ -843,12 +843,11 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
       </div>
       <MyProfile isReadOnly={isReadOnly}/>
       {/* On-brand Account panel (BUILD-31 Part 2.3): plain white/cream section,
-          ink label, sign-out as a QUIET terracotta outline (destructive-but-not-
-          alarming) — not a near-black block with alarm-red text that read as an
-          error state. Terms/Privacy are ordinary links. */}
+          ink label, sign-out as a quiet outline in ink: signing out destroys nothing,
+          so it carries no red (FIX-85). Terms/Privacy are ordinary links. */}
       <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <SectionLabel>Account</SectionLabel>
-        <button onClick={logout} style={{background:"none",border:"1px solid "+T.terracotta,borderRadius:8,padding:"9px 18px",color:T.terraText,fontSize:13,fontWeight:600,cursor:"pointer"}}>
+        <button onClick={logout} style={{background:"none",border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 18px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>
           Sign out
         </button>
         <div style={{marginTop:20,display:"flex",gap:20}}>

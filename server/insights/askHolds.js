@@ -12,7 +12,12 @@ async function heldDeck(query, orgId, deck, asOf) {
   const outs = await query(`SELECT DISTINCT ON (item_key) item_key, state, until::text AS until FROM insight_outcomes
                              WHERE org_id=? AND kind='thank' ORDER BY item_key, created_at DESC`, [orgId]);
   const off = outs.filter(o => o.state !== "snoozed" || (o.until && o.until > asOf)).map(o => o.item_key);
-  return require("./thankFirst").applyHolds(deck, owed, { asOf, gone: giftId => off.some(k => k.endsWith(`:${giftId}`)) });
+  const out = require("./thankFirst").applyHolds(deck, owed, { asOf, gone: giftId => off.some(k => k.endsWith(`:${giftId}`)) });
+  // FIX-85: a move made now (Drift, a guest, a thank-you) calls only where there is a number, and writes only where there is
+  // an address (channel.js). The stored moves were fitted when they were built; a number taken off since is read here too.
+  const CH = require("./channel"), I = require("./insights"), about = m => [...new Set([m.lead, ...(m.ids || [])].filter(Boolean))];
+  const people = await CH.waysFor(query, orgId, out.tabs.flatMap(t => (t.moves || []).flatMap(about)));
+  return { ...out, tabs: out.tabs.map(t => ({ ...t, moves: (t.moves || []).map(m => I.fitMove({ ...m }, CH.waysOf(about(m).map(id => people.get(id))))) })) };
 }
 // The cards of an answer still being rebuilt (a fresh one was built from these same rows).
 async function heldCards(query, orgId, cards, asOf) {

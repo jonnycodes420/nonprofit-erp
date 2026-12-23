@@ -83,7 +83,7 @@ async function facts(orgId, donorId) {
   const { OPEN_STAGE_KEYS } = await import("../shared/proposalShape.js");
   const [ask] = await query(`SELECT name, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND proposal_stage = ANY(?::text[]) ORDER BY expected_close NULLS LAST LIMIT 1`, [orgId, donorId, OPEN_STAGE_KEYS]).catch(() => []);
   // HONEST-15: while a gift of theirs waits for a thank-you, the call is the thank-you: no script raises an ask.
-  const hold = (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [donorId])).get(donorId) || null;
+  const held = (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [donorId])).get(donorId) || null, hold = held === "asked" ? null : held;   // FIX-85: a call after an ask talks about that ask
   return { d, conv: conv || null, task: task || null, ask: hold ? null : ask || null, hold, first: String(d.name).split(/\s+/)[0] };
 }
 

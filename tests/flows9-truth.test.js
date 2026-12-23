@@ -303,7 +303,7 @@ const gift = async (tok, donor, amount, extra = {}) => {
     await api("POST", "/donors", tok, { name: "Typed Total Eleven", email: "typed-eleven@flows9.example", lastAmount: 100000 });
     // 6: a first-gift journey; a past first gift starts it ("Call to say thank you"); the gift is deleted.
     await api("POST", "/journeys", tok, { name: "Welcome, Eleven", trigger: "first_gift", enabled: true, steps: [{ type: "thank", label: "Call to say thank you", offsetDays: 2 }] });
-    await person("d_f11_p", "Past Gift Eleven");
+    await person("d_f11_p", "Past Gift Eleven", { phone: "617-555-0143" });   // FIX-85: with no number the step would be "Write to say thank you"
     const pg = await gift(tok, "d_f11_p", 50, { date: civilPlusDays(-3) });
     await drainQueue(q, { orgId: ORG }).catch(() => {});
     const openBefore = (await q(`SELECT COUNT(*)::int AS n FROM tasks WHERE org_id = $1 AND donor_id = 'd_f11_p' AND voided_at IS NULL AND COALESCE(done,0) = 0`, [ORG]))[0].n;

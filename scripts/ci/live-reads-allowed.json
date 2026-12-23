@@ -42,7 +42,6 @@
   "components/profile/ReceiptsAndStatements.jsx#YearEndPanel": "own",
   "components/profile/modals.jsx#LogTouchpointModal": "lookup",
   "components/profile/profileShared.jsx#RoleLine": "parent",
-  "components/profile/useProfileActions.jsx#useProfileActions": "parent",
   "components/profile/useProfileRecord.jsx#useProfileRecord": "parent",
   "components/reports/YourDashboard.jsx#Gallery": "lookup",
   "components/settings/GivingPagesManager.jsx#GivingPagesManager": "lookup",

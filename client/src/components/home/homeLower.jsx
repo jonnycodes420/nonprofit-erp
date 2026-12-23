@@ -201,7 +201,7 @@ export function boardRecurringLine({ onNavigate, recurringAttention, recurringFa
       {surface!=="home"&&recurringAttention>0&&(
         <div {...interactive(()=>onNavigate("fundraising",{frSection:"recurring"}),{label:"Open recurring giving"})}
           style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"10px 16px",display:"flex",alignItems:"center",gap:10}}>
-          <span aria-hidden style={{color:T.terraText,fontSize:13,lineHeight:1}}>◑</span>
+          <span aria-hidden style={{color:T.brassText,fontSize:13,lineHeight:1}}>◑</span>
           <span style={{flex:1,fontSize:13,color:T.ink2}}>
             {recurringFailed>0
               ?<><strong style={{color:T.ink}}>{recurringFailed}</strong> {plural(recurringFailed, "card")} stopped this month.{recurringAttention>recurringFailed?<> {recurringAttention-recurringFailed} more recurring {plural(recurringAttention-recurringFailed, "item")} need{recurringAttention-recurringFailed===1?"s":""} a person.</>:null}</>

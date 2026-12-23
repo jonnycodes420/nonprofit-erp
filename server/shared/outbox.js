@@ -252,8 +252,8 @@ async function closeImport(orgId, importId) {
 
 // FIX-80 item 5: the gifts whose `name` handler job ("thankYouDraft") has waited or run past `olderThanMs`, with
 // what a list shows of each (person, amount, day). Core reads its own tables; the caller (Outreach's
-// draftsOnTheWay.js) keeps those it has not answered yet. Reads only.
-async function waitingFor(orgId, name, olderThanMs) {
+// draftsOnTheWay.js) keeps those it has not answered yet. `giftIds` when only some gifts matter. Reads only.
+async function waitingFor(orgId, name, olderThanMs, giftIds = null) {
   return query(
     `SELECT DISTINCT ON (g.id) g.id AS gift_id, g.donor_id, d.name AS donor_name, g.amount::float AS amount, LEFT(g.date, 10) AS gift_date,
             j.created_at, (EXTRACT(EPOCH FROM NOW() - j.created_at) * 1000)::bigint AS waited_ms
@@ -262,8 +262,8 @@ async function waitingFor(orgId, name, olderThanMs) {
        JOIN gifts g ON g.org_id = e.org_id AND g.id = e.payload->>'giftId'
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
       WHERE j.org_id = ? AND j.name = ? AND j.status IN ('waiting','running')
-        AND j.created_at < NOW() - (?::int * INTERVAL '1 millisecond')
-      ORDER BY g.id, j.created_at`, [orgId, jobName(name), olderThanMs]);
+        AND j.created_at <= NOW() - (?::int * INTERVAL '1 millisecond')${giftIds ? " AND g.id = ANY(?::text[])" : ""}
+      ORDER BY g.id, j.created_at`, [orgId, jobName(name), olderThanMs, ...(giftIds ? [giftIds] : [])]);
 }
 
 module.exports = { waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,

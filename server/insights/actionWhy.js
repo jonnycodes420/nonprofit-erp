@@ -25,6 +25,11 @@ const VERB = { draft: "Drafting a note", calls: "Adding them to your calls", vis
 const lower1 = s => String(s || "").replace(/^[A-Z](?![A-Z])/, c => c.toLowerCase()).replace(/\.\s*$/, "");
 
 function actionWhy(kind, act, it) {
+  // FIX-85: the channel gave way to what is on file (channel.js)
+  const fit = it && it.how && it.how.fitted;
+  if (fit === "no_phone") return "Drafting a note because there is no phone number on file to call.";
+  if (fit === "no_address") return "Adding them to your calls because there is no email or postal address on file to write to.";
+  if (fit === "no_way") return "There is no phone number, email or postal address on file, so finding one comes first.";
   if (kind === "thank") return act === "calls" ? "Adding them to your calls because a gift of $250 or more that isn't thanked yet gets a call. No ask until it is."
     : "Drafting a thank-you because a gift of theirs isn't thanked yet. No ask until it is.";   // HONEST-15
   const verb = VERB[act] || "This step";

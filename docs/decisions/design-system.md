@@ -37,6 +37,8 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
 - **PROFILE-2 (2026-10-29): `T.railGreen` `#12291C` is the donor profile's rail and nothing else.** Jonathan
   approved it for that one surface (a deep shade of emerald and ink, cream text, brass labels).
 
+- **Red is for an error and for a delete (FIX-85).** An overdue date, a falling trend, money going out, an at-risk count and
+  Sign out are not errors: brass (`brassText`) for the status, ink for the button.
 - **SECURE-1 (2026-10-28): no SVG is stored.** An SVG can carry script and our files are served
   from the app's own domain, so the browser draws an SVG as a PNG before it uploads
   (`lib/imageResize.js svgToPng`) and the server refuses a raw one. Old SVGs still serve, sandboxed.

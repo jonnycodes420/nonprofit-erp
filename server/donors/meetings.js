@@ -200,7 +200,7 @@ async function talkedWith(query, orgId) {
 
 // A mark that moves when a call, a note or a meeting is logged or removed, for a stored answer's fingerprint.
 async function talksMark(query, orgId) {
-  const [r] = await query(`SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text,'') AS t FROM interactions WHERE org_id=? AND type IN ('call','meeting','note')`, [orgId]);
+  const [r] = await query(`SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text,'') AS t FROM interactions WHERE org_id=? AND type IN ('call','meeting','note','ask','solicitation','proposal')`, [orgId]);   // FIX-85: an ask logged holds the next one
   return r ? r.t : "";
 }
 module.exports = {
