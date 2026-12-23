@@ -93,6 +93,12 @@ export function sectionCounts(entries) {
   return counts;
 }
 
+// FIX-88 item 4: why the kinds add up to more than All. A template that sits under two kinds is counted in each.
+export function inTwoSentence(entries) {
+  const n = entries.filter(e => SECTION_KEYS.filter(k => inSection(e, k)).length > 1).length;
+  return n ? `${n} ${n === 1 ? "is" : "are"} listed under two kinds, so the kinds add up to ${n} more than All.` : "";
+}
+
 // A folder holds catalog ids, nothing else.
 export const FOLDER_NAME_CAP = 60;
 export const FOLDER_ITEMS_CAP = 100;

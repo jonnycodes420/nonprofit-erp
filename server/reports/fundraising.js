@@ -770,6 +770,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7"
       takesGifts: orgTakesGifts(payOrg),
       count: activePages.length,
       definition: PLV.LIVE_SENTENCE,
+      formLine: orgTakesGifts(payOrg) ? PLV.FORM_LINE : null,   // FIX-88 item 2: the card counts pages; the main form is open beside them
       raised: activePages.reduce((s, p) => s + (parseFloat(p.raised) || 0), 0),
       pages: activePages.map(p => ({ id: p.id, title: p.title, slug: p.slug, goalAmount: p.goal_amount != null ? parseFloat(p.goal_amount) : null, raised: parseFloat(p.raised) || 0 })),
     },

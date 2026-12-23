@@ -112,6 +112,10 @@ function laterOf(rows, D) {
       if (D && D.fund.now(r) !== D.fund.now({ gift: g })) said.push("in another fund now");
       if (t.money && !g.money && !g.scheduled) said.push(`${g.type || "a credit"} now, not money`);
       if (t.counted && g.full_refund) said.push("refunded in full");
+      // FIX-88: the rest of what a person edited. An amount, day or fund already said above is not said twice.
+      const told = new Set([g.cents !== t.cents && "amount", (g.day || null) !== (t.day || null) && "date", said.includes("in another fund now") && "fund"]);
+      const more = (g.edits || []).filter(w => !told.has(w));
+      if (more.length) said.push(`${more.length < 3 ? more.join(" and ") : `${more.slice(0, -1).join(", ")} and ${more[more.length - 1]}`} edited in Steward`);
     }
     if (said.length) add(r, now - (t.scheduled && now ? t.cents : was), said.join("; "));
   }
@@ -123,7 +127,7 @@ const laterTotal = rows => ({ gifts: rows.reduce((n, x) => n + x.n, 0), cents: r
 // The ledger: file rows beside their gifts. `ledger` is migrationLedger()'s answer; `runs` the imports, with their summaries.
 function rowsOf(ledger, runs, { asBrought = false } = {}) {
   const gifts = new Map(ledger.gifts.map(g => [g.id, g])), mine = new Set(runs.map(r => r.id)), out = [], used = new Set();
-  const giftView = g => g && { ...g, inM: mine.has(g.import_id) };
+  const giftView = g => g && { ...g, inM: mine.has(g.import_id), edits: [...((ledger.edits && ledger.edits.get(g.id)) || [])] };
   const files = new Map(runs.map(r => [r.id, r.fileName]));
   const base = r => ({ id: `${r.import_id}:${r.n}`, importId: r.import_id, file: files.get(r.import_id), sheet: r.sheet, line: r.line, kind: r.kind, reason: r.reason, words: r.words,
     donorId: r.donor_id, who: r.who, oldKey: r.old_key, oldId: r.old_id, date: r.date, cents: r.cents, fund: r.fund, campaign: r.campaign,

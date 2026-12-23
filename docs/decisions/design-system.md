@@ -238,18 +238,23 @@ Read this when you touch `client/src/marketing/` or `/login`.
 - **The four-colour rule is the app's, unchanged.** The marketing site (stewardapp.dev's public pages)
   and the `/login` page use their own palette, decided by Jonathan on 9 Dec 2026:
   ink `#0A120C` (the bands alternate with `#0F1A12`), cream `#F0EDE6`, emerald `#0D5C3A`, deep green
-  `#2E7A50`, gold `#C9A84C`, muted text `#A9B5AD`.
+  `#2E7A50`, gold `#C9A84C`, muted text `#B8B2A6` (FIX-88: it was `#A9B5AD`, a pale green).
 - **The brand guard is scoped, not loosened.** `tests/brand-allowlist.test.js` skips `client/src/marketing/`
   only (`SCOPED_OUT`), and asserts that the app's components and pages are still scanned. `/login` is
   covered because its look lives in `marketing/front/LoginLook.jsx` and `login.css`; `LoginPage.jsx`
   itself holds no colour.
+- **No pale green, on any surface (FIX-88).** The scope above is for the palette list only. The same test's §5d reads the
+  app, the marketing site, donor pages, emails, PDFs and `client/public` for an emerald hue lighter than half, a green shape
+  at part strength (`fillOpacity`) and a colour animation that passes through one. A tag is ink on cream or white; the second
+  bar of a chart is brass; an icon circle is brass tint. `tests/lib/looks.js` reads the same off the drawn page.
 - **Type (LANDING-7 sunrise, 21 Dec 2026):** Besley for headlines (400/500, its italic carries the gold
   emphasis) and Jost for everything else (300 body, 400/500 nav, buttons and labels), self-hosted from
   `client/src/marketing/fonts/` with their faces in `front/front.css`, never the main chunk. The app,
   `/login` and staff emails are the same two (TYPE-1, above). No Google Fonts, on any page.
 - **Home's hero is one still photo** picked at random per page load (never in the prerender), opening
   like a sunrise once per load; reduced motion shows the finished screen.
-- **The wordmark is the word "Steward"**, and it cycles white → gold → deep green.
+- **The wordmark is the word "Steward"**, still and cream, over a photo and everywhere else on the site (FIX-88). It used
+  to cycle white → gold → deep green, and half way between white and deep green is mint.
 - **One shell:** `marketing/front/Shell.jsx` draws the nav (Who we are, How we help, The Steward way;
   then Book a conversation and, at the far right, Log in), the page fade (a 460px circle of three
   photos under "Steward" in a thin gold ring, ~0.36s in and ~0.26s out; once per session, ~1.3s,

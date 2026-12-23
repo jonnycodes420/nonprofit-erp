@@ -28,8 +28,8 @@ async function placeholderContactRefusal(orgId, hidden) {
   const email = String((ps && ps.contact_email) || "").trim();
   const PC = await import("../../shared/placeholderCopy.js");
   if (!email || !PC.isPlaceholderEmail(email)) return null;
-  return { error: "not_true", sentence: `This page can't be published while its questions address is a placeholder (${email}). Put your own contact email in Brand kit, or hide the questions line.`,
-    lines: [{ id: "contact", says: `Questions line: ${email}`, condition: "Needs a contact email donors can write to, in Brand kit.", ok: false, fix: { settings: "/app/settings?section=brand", hide: "footer.contact" } }] };
+  return { error: "not_true", sentence: `This page can't be published while its questions address is a placeholder (${email}). Put your own in Settings, Brand kit, Questions email, or hide the questions line.`,
+    lines: [{ id: "contact", says: `Questions line: ${email}`, condition: "Needs an email donors can write to: Settings, Brand kit, Questions email.", ok: false, fix: { settings: "/app/settings?section=brandkit&subtab=address", hide: "footer.contact" } }] };
 }
 
 // pg: the giving_pages row (with draft_settings). Returns null, or the refusal body.

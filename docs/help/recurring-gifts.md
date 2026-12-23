@@ -27,7 +27,7 @@ Recurring sits under Fundraising, in Campaigns & pages. When a donor starts a re
 5. "Cancel subscription" stops it. A donor asking to stop is always honored, even if your subscription has lapsed.
 
 ## What the numbers mean
-- **Monthly giving**: every monthly gift charging successfully today, at what it brings in each month. A yearly gift counts as a twelfth of its amount.
+- **Monthly giving**: every plan running today, the past due ones too, at what it brings in each month. A yearly gift counts as a twelfth of its amount.
 - **Change in monthly giving**: monthly gifts started since the date shown, at what each adds a month, less those that ended in the same time.
 - **Cards updated automatically**: monthly gifts still giving whose card the bank updated by itself since the date shown.
 - **Months on file**: every monthly gift charging successfully today, with how many months it has been giving.

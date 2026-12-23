@@ -36,11 +36,8 @@ const PACE_READY = Promise.resolve(PACE);
 let BP = null;
 const BP_READY = import("../../shared/boardPack.js").then(m => { BP = m; return m; });
 const sentenceCount = n => Number(n || 0).toLocaleString("en-US");
-const RECURRING_STATUS_WORDS = {
-  active: "Giving", recovered: "Giving again after a failed card", past_due: "Card failing",
-  recovering: "Card being retried", paused: "Paused", canceled: "Ended", cancelled: "Ended",
-};
-const recurringStatusWord = s => RECURRING_STATUS_WORDS[s] || String(s || "Unknown").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+// FIX-88 item 4: where a plan stands, one set of words with the headline (shared/numbers/recurringPlans.js). The first three are running.
+const STANDINGS = [["charging", "Charging"], ["past_due", "Past due"], ["offline", "Offline, recorded by staff"], ["paused", "Paused"], ["ended", "Ended"]];
 
 // THE MONTHS OF A FISCAL YEAR, as civil dates: each month's first and last
 // day, and the same month `back` years earlier. The Board's line and the
@@ -398,7 +395,6 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
   }
 
   if (key === "recurring") {
-    const statuses = await query(`SELECT DISTINCT status FROM recurring_subscriptions WHERE org_id=?`, [orgId]);
     const month = orgTime.orgPeriodBounds(org, "month", 0);
     const [givers, mrr] = await Promise.all([
       fig({ key: "recurring", params: { status: "running" } }),   // NUMBERS-13 item 2: the Recurring page's count and month
@@ -412,11 +408,10 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
       put("sourceRecurring", { key: "source-recurring", params: {} }),
       put("sourceRecurringUnconfirmed", { key: "source-recurring", params: { unconfirmed: true } }),
       (async () => {
-        values.byStatus = (await Promise.all([...statuses.map(r => ({ status: r.status, label: recurringStatusWord(r.status) })),
-            { status: "offline", label: "Offline, recorded by staff" }].map(async r => {
-          const v = await fig({ key: "recurring", params: { status: r.status } });
-          return { label: r.label, kind: "count", value: v.value, source: v.source };
-        }))).filter(b => b.value > 0 || b.label !== "Offline, recorded by staff").sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+        values.byStatus = (await Promise.all(STANDINGS.map(async ([standing, label]) => {
+          const v = await fig({ key: "recurring", params: { standing } });
+          return { label, kind: "count", value: v.value, source: v.source };
+        }))).filter(b => b.value > 0);
       })(),
     ]);
     const head = await require("../../shared/numbers/recurringPlans").recurringHeadline(query, orgId, orgTime.orgToday(org));   // ORG_TZ_SEAM_OK

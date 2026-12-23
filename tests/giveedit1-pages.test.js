@@ -347,6 +347,16 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       ok("§17 the editor's layers save as a draft", s.status === 200 && s.body.draftSettings && s.body.draftSettings.design && s.body.draftSettings.design.layers, s.body);
       const no = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {});
       ok("§17 with no EIN on file, Publish is refused, naming the tax line", no.status === 409 && no.body.error === "not_true" && /Tax line/.test(no.body.sentence || ""), { status: no.status, body: no.body });
+      // FIX-88 item 2: a page refused for its questions email opens the Settings screen that keeps it, and that screen's box saves it.
+      const [ps0] = await q(`SELECT contact_email FROM portal_settings WHERE org_id=$1`, [ORG]);
+      await q(`INSERT INTO portal_settings (org_id, contact_email) VALUES ($1,'hello@example.org') ON CONFLICT (org_id) DO UPDATE SET contact_email='hello@example.org'`, [ORG]);
+      const ask = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {}), at = new URL(((((ask.body.lines || [])[0] || {}).fix || {}).settings) || "/none", "https://x.invalid").searchParams;
+      const src = f => require("fs").readFileSync(require("path").join(__dirname, "../client/src/components", f), "utf8");
+      ok("§17 FIX-88: refused for its questions email, the fix opens the tab that keeps it", ask.status === 409 && at.get("section") === "brandkit" && at.get("subtab") === "address" && /Settings, Brand kit, Questions email/.test(ask.body.sentence)
+        && /section==="brandkit"&&tab==="address"&&<QuestionsEmail /.test(src("Settings.jsx")) && /contactEmail: email/.test(src("settings/QuestionsEmail.jsx")), ask.body);
+      const put1 = await api("PUT", "/portal-settings", tok, { contactEmail: "questions@harborpages.org" }), again = await api("POST", "/giving-pages/gp_ge1plain/page/publish", tok, {});
+      ok("§17 FIX-88: with her own address saved there, that line no longer stops it", put1.status === 200 && !(again.body.lines || []).some(l => l.id === "contact"), [put1.status, again.body]);
+      await q(`UPDATE portal_settings SET contact_email=$2 WHERE org_id=$1`, [ORG, ps0 ? ps0.contact_email : null]);
       const still = await pub("spring-paddle");
       ok("§17 …and the live page is untouched by the refusal", money(still.body.givingPage) === money(before.body.givingPage) && !(still.body.givingPage.design && still.body.givingPage.design.layers), still.body.givingPage.design);
       await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);

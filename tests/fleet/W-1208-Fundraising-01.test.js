@@ -29,6 +29,9 @@ run(async () => {
   ok("an archived page is not Live in the list", (list.body || []).some(p => p.id === "gp_w1208_arch" && p.is_live === false), (list.body || []).map(p => [p.id, p.is_live]));
   ok("the tile counts the same pages the list marks Live", ov.status === 200 && gp.count === liveIds.length, { count: gp.count, liveIds });
   ok("the tile says what it counts", /^Giving pages that are published and can take a gift now\./.test(gp.definition || ""), gp.definition);
+  // FIX-88 item 2 (fleet: "Live giving pages 0. None can take a gift yet", while the main donation form was live).
+  ok("FIX-88: the card says the main donation form is live and isn't in its count", /^Your main donation form is live, and isn't counted here\.$/.test(gp.formLine || ""), gp.formLine);
+  ok("FIX-88: the card never says nothing can take a gift for an org whose form can", !/None can take a gift/.test(require("fs").readFileSync(require("path").join(__dirname, "../../client/src/components/Fundraising.jsx"), "utf8")));
   // HONEST-10b: the sentence reached the API but not the screen. StatTile drew a definition only inside its rows panel,
   // and this tile has no rows source, so the staging walk found no "?" (an API check misses the drawn shape). The real
   // StatTile, rendered with the sentence the API gave, must draw it. Red at c801b033: no fr-tile-def in the markup.

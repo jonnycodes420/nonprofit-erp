@@ -124,6 +124,17 @@ async function jobEnd(tok, id, ms = 60000) {
   }
 }
 
+// FIX-88 item 2 (fleet: "Finished undoing 05-load-10000.csv"): the card, the bell and the email call a big job by what the
+// import brought in, and name the file after. fix71 §2 reads the same off a real 10,400-gift undo; this half needs no wait.
+async function named() {
+  const { bigJobs } = require("../server/imports/bigJobs"), at = new Date(testNow() - 60000).toISOString(), end = new Date(testNow()).toISOString();
+  const read = async (gifts, people) => (await bigJobs(async sql => /FROM sheet_import_jobs/.test(sql) ? [] : [{ id: "imp_x", file_name: "old donors.csv", undo_state: { size: 10000, total: 10000, startedAt: at }, reversed_at: end, gifts_created: gifts, donors_created: people }], "org_x"))[0] || {};
+  const g = await read(10000, 0), p = await read(0, 1), none = await read(0, 0);
+  ok("§0 FIX-88: a finished undo is called by its gifts, else its people, and its sentence says which file it was",
+    g.title === "Finished undoing your import of 10,000 gifts" && g.sentence.startsWith("The file was “old donors.csv”. ") && p.title === "Finished undoing your import of 1 person" && none.title === "Finished undoing “old donors.csv”" && !none.sentence.startsWith("The file was"),
+    JSON.stringify([g.title, g.sentence, p.title, none.title]));
+}
+
 async function main() {
   const ORG = "org_fix52a";
   const tok = await freshOrg(ORG, "Harbor Lights (test)");
@@ -436,7 +447,7 @@ async function failedThenRetried() {
 }
 
 (async () => {
-  try { await main(); await dropped(); await failsPartway(); await manyAtOnce(); await failedThenRetried(); }
+  try { await named(); await main(); await dropped(); await failsPartway(); await manyAtOnce(); await failedThenRetried(); }
   catch (e) { ok("suite ran without throwing", false, e.stack); }
   finally { for (const o of ["org_fix52a", "org_fix52b", "org_fix52c", "org_fix52d", "org_fix52e"]) for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
             for (const o of ["org_fix52a", "org_fix52b", "org_fix52c", "org_fix52d", "org_fix52e"]) await q(`DELETE FROM orgs WHERE id=$1`, [o]).catch(() => {}); await closeDb(); }

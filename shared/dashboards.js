@@ -62,7 +62,7 @@ export const DASHBOARDS = [
       // FIX-2 A — "Monthly gifts giving" was not English. It was never composed
       // by vocabulary: it was typed that way. People read "Monthly givers".
       { key: "recurringActive", label: "Monthly givers", kind: "count",
-        definition: "Monthly commitments currently charging successfully." },
+        definition: "Recurring plans running today: a card charging or past due, or an offline plan recorded by staff. Paused and ended plans are not counted." },
       { key: "recurringStopped", label: "Stopped this quarter", kind: "count",
         definition: "Monthly commitments that ended this quarter, whether cancelled or exhausted after a failed card." },
       { key: "recurringRecovered", label: "Recovered this quarter", kind: "count",
@@ -139,9 +139,9 @@ export const DASHBOARDS = [
     blurb: "The screen a sponsorship-led organization asks for by name.",
     metrics: [
       { key: "byStatus", label: "Monthly gifts, by where they stand", kind: "breakdown",
-        definition: "Every monthly commitment grouped by where it stands: giving, failing, being recovered, paused, or ended." },
+        definition: "Every recurring plan by where it stands today. Charging, past due and offline are running, and add up to the plans running. Paused and ended are not." },
       { key: "mrr", label: "Monthly giving", kind: "money",
-        definition: "What the currently-giving monthly commitments bring in each month. A commitment billed yearly counts as a twelfth of its amount." },
+        definition: "What the recurring plans running today bring in each month, the past due ones too. A plan billed yearly counts as a twelfth of its amount." },
       { key: "mrrTrend", label: "Change this month", kind: "money",
         definition: "Monthly giving added by new commitments this month, less what was lost to ones that ended." },
       { key: "failuresCaught", label: "Failures caught", kind: "count",
@@ -149,7 +149,7 @@ export const DASHBOARDS = [
       { key: "failuresRecovered", label: "Recovered", kind: "count",
         definition: "Of those, the ones that charged successfully again." },
       { key: "avgMonthsOnFile", label: "Average months on file", kind: "count",
-        definition: "How long the currently-giving monthly commitments have been giving, averaged. Ended commitments are not counted." },
+        definition: "How long the recurring plans charging today have been giving, averaged. Past due, paused and ended plans are not counted." },
       // BUILD-89S 89f — the recurring picture is PROVIDER-NEUTRAL now. The
       // metrics above read the subscriptions Steward itself processes; these
       // two read the ones an organisation takes through PayPal, Zeffy, its own
@@ -192,7 +192,7 @@ export const ANSWER_FIGURES = {
   ],
   recurring: [
     { key: "monthlyGivers", label: "Monthly givers", kind: "count",
-      definition: "Monthly commitments currently charging successfully." },
+      definition: "Recurring plans running today: a card charging or past due, or an offline plan recorded by staff. Paused and ended plans are not counted." },
     { key: "mrr", metric: "mrr" },
   ],
 };

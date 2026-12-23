@@ -127,7 +127,7 @@ function mount(ctx) {
       <p style="font-size:15px"><strong>${escapeHtml(a.title)}</strong> from ${escapeHtml(orgName)} is attached, ${escapeHtml(a.period)}.</p>
       <p style="font-size:13px;color:#5a554f">It is a PDF: open it, print it or forward it. Every number in it is defined at the end. Nothing in this email needs a login.</p>
       <p style="font-size:13px;color:#5a554f">${escapeHtml(s.created_by_name || "Someone at " + orgName)} put you on this schedule: ${escapeHtml(R.cadenceWords(s).toLowerCase())}.</p>
-      <p style="font-size:12px;color:#8fa896;margin-top:24px"><a href="${unsubUrl}" style="color:#8fa896">Stop getting ${escapeHtml(a.title)}</a></p>
+      <p style="font-size:12px;color:#6b6560;margin-top:24px"><a href="${unsubUrl}" style="color:#6b6560">Stop getting ${escapeHtml(a.title)}</a></p>
     </div>`;
   }
   // TRUE only when the provider accepted it (FIX-15 Part 3's honest "sent").
