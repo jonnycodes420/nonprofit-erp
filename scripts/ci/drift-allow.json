@@ -26,6 +26,7 @@
   { "name": "DEMO_SMTP_FROM", "reason": "demo mail: staging captures all mail, nothing is delivered" },
   { "name": "DEMO_ADMIN_PASSWORD", "reason": "SECURE-DEMO: only a production seed run reads it (scripts/lib/demoPassword.js); staging's demo keeps the scratch password" },
   { "name": "FOUNDER_EMAIL", "reason": "founder notices go from prod only" },
+  { "name": "OPS_APPROVER_EMAIL", "reason": "invariant changes are approved on prod's /ops only" },
   { "name": "RESEND_DOMAIN_VERIFIED", "reason": "staging sends nothing through Resend" },
   { "name": "DONOR_ACCOUNTS_ENABLED", "reason": "prod switches; staging runs on the code defaults" },
   { "name": "NETWORK_SIGNUP_ENABLED", "reason": "prod switches; staging runs on the code defaults" },
