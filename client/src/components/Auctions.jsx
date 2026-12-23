@@ -177,7 +177,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
         <button onClick={onBack} style={{ ...btn(false), padding: "4px 10px", marginBottom: 8 }}>← All auctions</button>
         <div style={{ fontSize: 20, fontWeight: 800, color: T.ink }}>{a.title}</div>
         <div style={{ fontSize: 13, color: T.ink3 }}>
-          {a.event_name ? `${a.event_name} · ` : ""}{a.notOpen ? `Opens ${a.opensWords}` : a.closed ? `Closed ${a.closesWords}` : `Open now, closes ${a.closesWords}`}
+          {a.event_name ? `${a.event_name} · ` : ""}{a.notOpen ? `Opens ${a.opensWords}` : a.closed ? (new Date(a.closes_at) > new Date() ? "Closed: every lot has closed or been taken off" : `Closed ${a.closesWords}`) : `Open now, closes ${a.closesWords}`}
           {a.status === "archived" ? " · archived" : ""}
         </div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 6, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

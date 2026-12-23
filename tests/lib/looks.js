@@ -5,7 +5,8 @@
 //   low    text under WCAG AA: 4.5:1, or 3:1 when it is large (24px, or 18.66px bold)
 //   mint   a fill or an edge that is a tint of emerald, or a blue
 //   white  in dark, a box that stayed light and is not a donor's own page or email (data-theme="light")
-// Text over a picture or a gradient is left to the eye: there is no one colour behind it. So is a control that is off.
+// Text over a picture or a gradient is left to the eye: there is no one colour behind it. So is the TEXT of a control
+// that is off; its fill is read through its opacity (FIX-82), so an off button is a neutral, never pale green.
 function lookFaults() {
   const parse = c => {
     let m = /^rgba?\(([^)]+)\)/.exec(c);
@@ -24,6 +25,12 @@ function lookFaults() {
     if (!d) return false;
     const h = ((M === r ? ((g - b) / d) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 + 360) % 360, s = d / (1 - Math.abs(2 * l - 1));
     return (h >= 80 && h <= 175 && l > 0.72 && s > 0.05) || (h > 175 && h < 330 && s > 0.15 && l > 0.2 && l < 0.98);
+  };
+  const green = c => {   // FIX-82: an emerald hue, light or not
+    const [r, g, b] = c.map(v => v / 255), M = Math.max(r, g, b), n = Math.min(r, g, b), d = M - n;
+    if (!d || M !== g) return false;
+    const h = ((b - r) / d + 2) * 60, s = d / (1 - Math.abs(M + n - 1));
+    return h >= 80 && h <= 175 && s > 0.08;
   };
   const dark = document.documentElement.getAttribute("data-theme") === "dark";
   const seen = new Map();
@@ -58,7 +65,14 @@ function lookFaults() {
     const lightBox = el.closest('[data-theme="light"],[data-swatch]');
     if (own && own[3] > 0.02 && !lightBox) {
       const g = ground(el);
-      if (g && tint(g)) note(mint, "fill " + hex(g), el);
+      // FIX-82 item 2: a fill is judged as it is seen, through its own opacity and its parents'. An off button drawn
+      // as emerald at 45% is a pale green on cream, and the fill alone read as emerald (the Ask button, Add note).
+      // Faded, it is emerald at part strength at any lightness (#92b6a6 is the Ask button), so any green hue counts.
+      let seenAs = g, faded = false;
+      { let o = 1; for (let p = el; p; p = p.parentElement) o *= parseFloat(getComputedStyle(p).opacity);
+        const under = ground(el.parentElement);
+        if (g && o < 0.98 && under) { seenAs = over([g[0], g[1], g[2], o], under); faded = true; } }
+      if (seenAs && (tint(seenAs) || (faded && green(seenAs)))) note(mint, "fill " + hex(seenAs), el);
       if (g && dark && own[3] > 0.5 && lum(g) > 0.5 && r.width * r.height > 3000) note(white, hex(g), el);
     }
     if (/^(checkbox|radio|range)$/.test(el.type || "") && s.accentColor === "auto" && s.appearance !== "none" && !el.disabled && !lightBox && !el.closest('[data-testid="editor-canvas"]')) note(mint, "the browser's own blue " + el.type, el);

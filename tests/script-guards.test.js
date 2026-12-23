@@ -474,6 +474,8 @@ const PROD_READONLY = [
   "types1-census-readonly",
   // AUDIT-3: counts, by org, tasks the old unfinished-gift sweep voided out of sight and system-opened tasks with no audit row; READ ONLY, no --apply.
   "audit3-voided-by-jobs-readonly",
+  // FIX-82: lists, by org, live pages that offer or name a fund with no public name (the dry run before donors stop seeing them); READ ONLY, no --apply.
+  "fix82-fund-names-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
   "atlas21-negative-writes-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.

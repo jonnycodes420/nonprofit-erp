@@ -58,7 +58,9 @@ async function publicConnections() {
     put((o && !ready[o]) || !isLive(key) ? "notYet" : "connects", key, name, LINES[key] || LINES.paypal);
   }
   for (const [o, name] of [["intuit", "QuickBooks Online"], ["xero", "Xero"], ["mailchimp", "Mailchimp"], ["constantcontact", "Constant Contact"]])
-    if (O.PROVIDERS[o]) put(ready[o] ? "connects" : "notYet", o, name, LINES[o]);
+    // FIX-82 item 6: the live list itself decides, as well as the keys, so a tool set up on a server but not walked
+    // end to end (Xero, Constant Contact) is never listed as something a customer can connect today.
+    if (O.PROVIDERS[o]) put(ready[o] && isLive(o) ? "connects" : "notYet", o, name, LINES[o]);
   const inbox = ["google", "microsoft"].filter(k => ready[k]);
   put(inbox.length ? "connects" : "notYet", "inbox", inbox.length === 1 ? (inbox[0] === "google" ? "Gmail" : "Outlook") : "Gmail and Outlook", LINES.inbox);
   put("connects", "bcc", "BCC address", LINES.bcc);
