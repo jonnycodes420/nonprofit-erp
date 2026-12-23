@@ -43,7 +43,7 @@ function Toggle({ on, onChange, label, sub, testid }) {
 
 // startDef: the sentence to start from (the box's, a chip's); blank: ask what it is about first;
 // savedId/meta: a saved report. onSaved(id) lands on the saved report.
-export function SentenceBuilder({ startDef = null, blank = false, savedId = null, meta = null, onBack, onSaved, onOpen, onListChanged }) {
+export function SentenceBuilder({ startDef = null, blank = false, savedId = null, meta = null, onBack, onSaved, onOpen, onListChanged, backLabel = "Reports" }) {
   const [cat, setCat] = useState(null);
   const [st, setSt] = useState(null);           // { def } — the definition itself (S.fromSaved)
   const [base, setBase] = useState(null);       // what "unsaved" is measured from
@@ -113,7 +113,7 @@ export function SentenceBuilder({ startDef = null, blank = false, savedId = null
 
   return <div data-testid="rb-builder" data-r7-builder="" style={{ minWidth: 0 }}>
     <style>{CSS}</style>
-    <button type="button" className="r7-back" data-testid="r7-back" onClick={onBack} style={{ all: "unset", cursor: "pointer", fontSize: 14, color: T.ink, marginBottom: 6 }}>‹ Reports</button>
+    <button type="button" className="r7-back" data-testid="r7-back" onClick={onBack} style={{ all: "unset", cursor: "pointer", fontSize: 14, color: T.ink, marginBottom: 6 }}>‹ {backLabel}</button>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
       <h1 style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 30, margin: 0, color: T.ink }}>{title}</h1>
       <span style={{ fontSize: 13, color: T.ink3 }}>Changes show as you make them</span>

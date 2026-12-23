@@ -6,10 +6,11 @@ import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
 import { ReportTable, ReportRunView } from "./ReportBuilder";
+import { useReportOpen, ReportHead, AnswerSentence, AnswerChart, NextStep } from "./reports/ReportAnswer";   // REPORTS-8
 import { BuildBox } from "./reports/ReportSentence";   // REPORTS-7 item 1: Build a report, as a sentence
 import { SentenceBuilder } from "./reports/SentenceBuilder";   // REPORTS-7 item 2
 import { leaveIfClean } from "../lib/dirtyGuard";
-import { resolveReportId, reportTabs, tabOfReport, isReportTab, START_TAB, HOME_ID, reportLabel, isTabReport, BUILD_ID, PDF_TWIN, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID } from "../lib/reportsRail";
+import { resolveReportId, reportTabs, tabOfReport, isReportTab, START_TAB, HOME_ID, reportLabel, isTabReport, BUILD_ID, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID } from "../lib/reportsRail";
 import { ReportsHome } from "./reports/ReportsHome";   // REPORTS-7 items 4 and 5: the tabs, Your reports, the answers
 import { YourDashboard } from "./reports/YourDashboard";   // REPORTS-6 item 4
 import { ReportActions } from "./reports/ReportActions";   // REPORTS-6 item 2
@@ -76,6 +77,8 @@ const REPORT_DEFS = [
 
 // Which reports take which controls
 const PERIOD_REPORTS = ["giving-summary", "by-group", "top-donors", "bookkeeper"];
+// REPORTS-8: the reports that open on a sentence of their own (server/reports/reportFile.js SENTENCES).
+const ANSWER_REPORTS = ["giving-summary", "lybunt", "by-group"];
 // Reports that take a year dropdown + fiscal/calendar toggle (BUILD-17 added
 // three-year/annual to the year-selecting family).
 const YEAR_SELECT_REPORTS = ["lybunt", "sybunt", "three-year", "annual"];
@@ -240,7 +243,10 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const onYourDash = active === YOUR_DASH_ID;   // REPORTS-6
   // REPORTS-7: an org's own saved report (not a ready-made one) opens in the sentence builder.
   const onSavedReport = !!resolveReportId(active).saved && active !== BUILD_ID;
-  const builderOpen = active === BUILD_ID || onSavedReport;
+  // REPORTS-8: a saved or ready-made builder report opens on its answer; Change in builder opens the sentence.
+  const [editingSaved, setEditingSaved] = useState(null);
+  const inBuilder = onSavedReport && editingSaved === active;
+  const builderOpen = active === BUILD_ID || inBuilder;
   const fsm = fiscalStart || 7;
   const CUR_FY = serverYears ? serverYears.fy : null;
   const CUR_CY = serverYears ? serverYears.cy : null;
@@ -329,6 +335,13 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   const paramsStr = presetPending ? "" : buildParams().toString();
   const customIncomplete = isPeriodReport && effPreset === "custom" && (!customFrom || !customTo);
+  // REPORTS-8 item 1: the answer this report opens on (its sentence, chart and next step), from the server.
+  const opened = useReportOpen(active, paramsStr, !isTab || customIncomplete || presetPending || DIGEST_REPORTS.includes(active));
+  // LYBUNT keeps its own sentence: it counts in the unit the table is in (households folded or people, RULES-1),
+  // and it carries the LYBUNT definition, the unit picker and Save as a group (FLOWS-5). Its next step still shows.
+  const ownSentence = active === "lybunt";
+  const answered = !!(opened && opened.answer) && !ownSentence;
+  const awaitingAnswer = !opened && !ownSentence && (ANSWER_REPORTS.includes(active) && (active !== "by-group" || groupBy === "funds"));
 
   useEffect(() => {
     if (customIncomplete || presetPending) return;
@@ -371,10 +384,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       : effPreset ? effPreset.toLowerCase() : "report";
     return fetchFile(`/reports/${active}?${paramsStr}&format=csv`, `${active}-${suffix}.csv`);
   }
-  // The PDF of the standard report that IS this one, offered only while the
-  // screen's controls are the ones the standard fixes — the same rows.
-  const pdfTwin = PDF_TWIN[active] && (active === "top-donors" ? scope === "lifetime"
-    : yearMode === "fiscal" && (active === "retention" || year === null)) ? PDF_TWIN[active] : null;
 
   // Every person row opens that person, through the app's own navigation.
   const openPerson = id => onNavigate && id && onNavigate("donors", { selectDonorId: id });
@@ -396,6 +405,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // ── Narrative + table per report ──────────────────────────────────────────
   let narrative = null, table = null, empty = false;
+  let afterTable = null;   // REPORTS-8: what a report shows below its next step (the giving summary's cards and events)
   // ARCH-1: a ready marker for the browser legs, never drawn. "ready" once the
   // answer for THIS report and THESE settings has come back (or failed), so a
   // check reads the report's own rows and figures, not the last report's or
@@ -426,6 +436,21 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {d.importedThisPeriod && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for this period{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>}
         {" "}<strong><RF f={d.figures?.uniqueDonors} label="Donors who gave" unit={plural(d.uniqueDonors, "donor")} /></strong> gave: <RF f={d.figures?.newDonors} label="New donors" unit="new" /> and <RF f={d.figures?.returningDonors} label="Returning donors" unit="returning" />; the median gift was <strong><RF f={d.figures?.medianGift} kind="money" label="Median gift" /></strong>.</span>;
       table = <>
+        {/* A month's unique donors do not add up to the period's (one person
+            can give in two months), so that column's foot is the period's own count.
+            REPORTS-8: the table comes straight after the sentence and the chart; its
+            last row is the sentence's total (fleet F1). */}
+        <ReportTable cols={[
+          { key: "month", label: "Month", type: "month" },
+          { key: "gifts", label: "Gifts", type: "count", render: r => r.source ? <Figure variant="cell" kind="count" value={r.gifts} label={`Gifts in ${r.month}`} source={{ ...r.source, params: { ...r.source.params, measure: "count" } }} /> : r.gifts },
+          { key: "total", label: "Received", type: "money", render: cellFig("money", "Received that month") },
+          // FIX-40: each month's givers open, through the same "givers" source the period's count uses.
+          { key: "donors", label: "Unique donors", type: "number", sum: true, footValue: d.uniqueDonors, render: r => r.source ? <Figure variant="cell" kind="count" value={r.donors} label={`Donors who gave in ${r.month}`} source={{ key: "givers", params: (({ measure, ...rest }) => rest)(r.source.params || {}) }} /> : r.donors },
+        ]} rows={d.monthly} footLabel={(opened && opened.total && opened.total.month) || "Total"} />
+      </>;
+      // REPORTS-8: the table, then the one next step, then these.
+      afterTable = <>
+        <div style={{ marginTop: 18 }} />
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10, marginBottom: 18 }}>
           {/* WIRE-1: the two cards that are the period's gifts open them. */}
           {[["Total received", d.totalSource ? <Figure variant="inline" kind="money" value={d.total} label="Total received" definition={RECEIVED_WORDS} source={d.totalSource} /> : fmtFull(d.total)],
@@ -447,15 +472,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {d.giftCount > 0 && !d.onlineCount && <div data-testid="gs-online-zero" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55, margin: "-8px 0 16px" }}>
           No gift this period was paid online. Online counts gifts paid through your giving pages or a connected giving source like PayPal; gifts brought in from a file count as offline, because Steward can't see how they were paid.
         </div>}
-        {/* A month's unique donors do not add up to the period's (one person
-            can give in two months), so that column has no foot. */}
-        <ReportTable cols={[
-          { key: "month", label: "Month", type: "month" },
-          { key: "gifts", label: "Gifts", type: "count", render: r => r.source ? <Figure variant="cell" kind="count" value={r.gifts} label={`Gifts in ${r.month}`} source={{ ...r.source, params: { ...r.source.params, measure: "count" } }} /> : r.gifts },
-          { key: "total", label: "Received", type: "money", render: cellFig("money", "Received that month") },
-          // FIX-40: each month's givers open, through the same "givers" source the period's count uses.
-          { key: "donors", label: "Unique donors", type: "number", render: r => r.source ? <Figure variant="cell" kind="count" value={r.donors} label={`Donors who gave in ${r.month}`} source={{ key: "givers", params: (({ measure, ...rest }) => rest)(r.source.params || {}) }} /> : r.donors },
-        ]} rows={d.monthly} />
         {/* HOME-3: what each event in the period raised, the way she says it. */}
         {(d.events || []).length > 0 && <div data-testid="gs-events" style={{ marginTop: 18 }}>
           {subhead("Events in this period")}
@@ -757,7 +773,9 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {/* REPORTS-7 item 2: the builder is a sentence; a saved report opens in it with its sentence filled in. */}
         {active === BUILD_ID && <SentenceBuilder key={builderStart ? builderStart.n : "build"} startDef={builderStart && builderStart.def} blank={!!(builderStart && builderStart.blank)}
           onOpen={openPerson} onBack={() => pick("")} onSaved={id => { loadList().then(() => setActive(id)); }} />}
-        {onSavedReport && <SentenceBuilder key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => pick("")}
+        {onSavedReport && !inBuilder && <ReportRunView key={active} id={active} meta={stdMeta} onOpen={openPerson} onBuilder={() => setEditingSaved(active)}
+          onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
+        {inBuilder && <SentenceBuilder key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => setEditingSaved(null)} backLabel={label || "The report"}
           onSaved={id => { loadList().then(() => setActive(id)); }}
           onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
 
@@ -791,8 +809,9 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
+        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || customIncomplete || orgHasGifts === false /* nothing to hand anyone yet */}
+          onCsv={!DIGEST_REPORTS.includes(active) ? downloadCsv : null} csvBusy={downloading || loading || customIncomplete} />}
         {isTab && <Card style={{ padding: "18px 22px" }}>
-          <div style={{ fontSize: 17, fontWeight: 800, color: T.ink, marginBottom: 12 }}>{label}</div>
           {/* Param bar */}
           <div className="reports-parambar" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 16 }}>
             {isPeriodReport && PRESETS.map(p => <button key={p.id} onClick={() => setPreset(p.id)} aria-pressed={effPreset === p.id} style={chipStyle(effPreset === p.id)}>{p.label}</button>)}
@@ -827,14 +846,6 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
               {campaigns.map(c => <option key={c.id} value={c.id}>{optionLabel(c, campaigns)}</option>)}
             </select>}
             <div style={{ flex: 1 }} />
-            {!DIGEST_REPORTS.includes(active) && <button onClick={downloadCsv} disabled={downloading || loading || customIncomplete}
-              style={{ background: T.white, border: `1.5px solid ${T.greenLine}`, borderRadius: 10, padding: "7px 16px", color: T.greenText, fontSize: 12, fontWeight: 700, cursor: downloading ? "wait" : "pointer", whiteSpace: "nowrap", opacity: downloading || loading ? 0.6 : 1 }}>
-              {downloading ? "Downloading…" : "Download CSV"}
-            </button>}
-            {pdfTwin && <button onClick={() => fetchFile(`/saved-reports/${encodeURIComponent(pdfTwin)}/pdf`, `${label || active}.pdf`)} disabled={downloading || loading}
-              style={{ background: T.white, border: `1.5px solid ${T.bg3}`, borderRadius: 10, padding: "7px 16px", color: T.ink, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", opacity: downloading || loading ? 0.6 : 1 }}>
-              PDF
-            </button>}
           </div>
 
           {DIGEST_REPORTS.includes(active) && <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 14, marginTop: -4 }}>
@@ -862,9 +873,13 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                   message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
               : d ? <>
                   {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{staleSentence(d.storedAnswer)}</div>}
-                  {narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.hair}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
+                  {answered && <AnswerSentence open={opened} />}
+                  {answered && <AnswerChart open={opened} />}
+                  {!answered && !awaitingAnswer && narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.hair}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}
+                  {(answered || ownSentence) && opened && <NextStep open={opened} onOpenPerson={openPerson} />}
+                  {afterTable}
                 </> : null);
             if (customIncomplete || loading || waiting) return null;
             return <>{errBlock}{body}</>;

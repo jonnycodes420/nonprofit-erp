@@ -66,6 +66,7 @@ export const SURFACES = [
   { name: "reports.sentence-answer", file: "components/reports/ReportSentence.jsx", read: "Build a report: the sentence's answer", shows: ["gifts", "donors", "saved_reports"] },
   { name: "reports.sentence-funds", file: "components/reports/ReportSentence.jsx", read: "Build a report: the funds a sentence can name", shows: ["funds"] },
   { name: "reports.answers", file: "components/reports/ReportsHome.jsx", read: "Reports: the answer beside each report and saved report", shows: ["gifts", "donors", "pledges", "saved_reports"] },
+  { name: "reports.open", file: "components/reports/ReportAnswer.jsx", read: "An open report: its answer sentence, chart and next step", shows: ["gifts", "donors", "pledges", "saved_reports"] },
   { name: "reports.builder", file: "components/reports/SentenceBuilder.jsx", read: "The builder: a saved report's sentence and name", shows: ["saved_reports"] },
   { name: "reports.run", file: "components/ReportBuilder.jsx", read: "A saved report on screen: its rows and totals", shows: ["gifts", "donors", "saved_reports"] },
   { name: "surveys.results", file: "components/Surveys.jsx", read: "A survey's answers and counts", shows: ["survey_responses"] },

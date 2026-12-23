@@ -343,13 +343,33 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   pack and past reports. The tab is in the address (`?list=`) as the open report is (`?report=`); every id a report
   ever arrived by (an old tab id, `std:<key>`, a saved id, `saved`) goes through `resolveReportId`. An open report has
   the page, with ‹ Reports back to its tab. Find a report (`findReports`) searches names and questions across every
-  tab. No rail, no second list. The builder is a page of its own, and a saved report opens in it. (FIX-2 B, REPORTS-7)
+  tab. No rail, no second list. The builder is a page of its own; a saved report opens on its answer and **Change in
+  builder** opens its sentence (REPORTS-8). (FIX-2 B, REPORTS-7)
 - **A row's answer is the report's own figure, read from the stored answers (REPORTS-7).** `GET /reports/answers`
   (`server/reports/rowAnswers.js`) asks the report's own route in-process through `orgSummary.cached`, and reads all of
   them in one statement (`storedMany`). A row with no current answer shows nothing, never an old number; the worker
   fills it and the page reads again. Each answer says what it counts ("61 people", "$12,300", "3 due"), and a report
   with no single honest number has no entry in `ANSWERS`. A portfolio-scoped user gets no answers, and the wealth and
   saved-report rules are the same as opening the report.
+- **Every report opens on its answer (REPORTS-8).** An open report reads ‹ Reports, its name and dates, one sentence,
+  the chart if it has one, the table, and one next step. The sentence, chart and step come from one model,
+  `GET /reports/open` (`server/reports/reportFile.js`), which asks the report's own route in-process as the person
+  asking, so it has the screen's rows, permissions and privacy mode. Sentences are templates (`SENTENCES`), filled
+  with the report's own figures or a figure source, each one opening its rows; no model writes them, and none names a
+  cause the numbers don't show ("July is up $94,969, more than any other month", never "the gala worked"). A next step
+  is a real list or person with a button, or nothing. A figure the sentence draws without its sign ("$235 less than")
+  keeps the source's signed value (`abs`). Six reports have a sentence of their own; a new one adds an entry there.
+- **A report's file is the page, finished (REPORTS-8).** Download is an .xlsx made by the server from the same model
+  (`/reports/file.xlsx`, write-excel-file): Summary (org, report, dates, who made it and when, then the table, the
+  total row last and bold, header frozen), the rows behind the totals (Every gift, person, pledge or monthly gift,
+  adding up to Summary; past 50,000 rows the sheet says how many and where the rest are), and What this means. Money
+  is a number with two decimals, a month is a date, a count is a number. Text is always a string cell, never a
+  formula (`textCell`, the CSV's `FORMULA_START`). The file name is `<org> - <report> - <period>` with nothing a
+  computer can't use. CSV stays one click away and unchanged. `tests/reports8-file-foots.test.js` reads the files back.
+- **One report PDF renderer (REPORTS-8).** Print (`/reports/file.pdf`), a saved report's PDF and a scheduled report's
+  attachment all draw through `server/reports/reportPdf.js`, in Steward's type (static Besley 400 and Jost 400/500
+  cut from the app's own files into `server/assets/fonts/`, because the server deploy has no `client/` and a PDF
+  can't carry a variable woff2), always light. The four-report `PDF_TWIN` button is gone: every report prints itself.
 - **"The same point last year" is one window, `orgTime.samePointLastYear`, read through one source,
   `samePointLastYearSource` (server/reports/handlers.js).** The Board and the giving summary both call it, so they agree in cents.
   A running period is cut at today and compared day for day, and a finished one with the same dates a year earlier.

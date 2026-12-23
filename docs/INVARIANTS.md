@@ -36,7 +36,7 @@ Retest: Monday
 From: class 1 (one ledger layer); "Every number has a sentence".
 
 ### INV-2 · Every figure opens to the rows behind it, and those rows add up to the figure, to the cent.
-Guarded by: `tests/reports4-foot.test.js`, `tests/numbers1-foot.test.js`
+Guarded by: `tests/reports4-foot.test.js`, `tests/numbers1-foot.test.js`, `tests/reports8-file-foots.test.js`
 Retest: Tuesday
 From: "Every number opens".
 

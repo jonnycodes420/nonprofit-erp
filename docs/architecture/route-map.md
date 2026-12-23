@@ -6,7 +6,7 @@ modules its handler reaches, with the functions it calls on each; `→` names th
 (`shared/numbers/`, the figure sources) those modules read. Then every screen and the routes it calls.
 Plumbing (the pool, sign-in, middleware, boot wiring) is left out.
 
-1996 routes · 322 screens · 0 Two sources rows
+1999 routes · 322 screens · 0 Two sources rows
 
 ## Two sources
 
@@ -1998,6 +1998,9 @@ None.
 | `GET /reports/board` | `server/reports/boardPack.js` | the handler itself |
 | `POST /reports/board` | `server/reports/boardPack.js` | `server/ai/aiClient.js` anthropicFor(), recordAiFallback()<br>`server/figures/engine.js` orgTz()<br>`server/money/cents.js` storedCentsOr0(), toDollars()<br>`server/reports/boardSoFar.js` besideWords(), lastYearFull()<br>`shared/numbers/index.js`<br>`shared/numbers/orgTime.js` addDays(), civilOf(), compareCivil(), daysBetween(), orgPeriodBounds(), orgToday(), parseCivil()<br>→ `server/figures/registry.js`, `shared/numbers/ago.js`, `shared/numbers/allGifts.js`, `shared/numbers/amount.js`, `shared/numbers/ask.js`, `shared/numbers/atRisk.js`, `shared/numbers/broughtIn.js`, `shared/numbers/bunt.js`, `shared/numbers/countsInTotals.js`, `shared/numbers/defaultFund.js`, `shared/numbers/deposited.js`, `shared/numbers/donorLabel.js`, `shared/numbers/donorTotals.js`, `shared/numbers/draftFigures.js`, `shared/numbers/draftRender.js`, `shared/numbers/driftFigures.js`, `shared/numbers/eventFirstGift.js`, `shared/numbers/events.js`, `shared/numbers/everyone.js`, `shared/numbers/financeBasis.js`, `shared/numbers/firstGift.js`, `shared/numbers/fiscalYear.js`, `shared/numbers/fundBooks.js`, `shared/numbers/fundBridge.js`, `shared/numbers/fundCard.js`, `shared/numbers/fundGap.js`, `shared/numbers/fundLines.js`, `shared/numbers/fundScope.js`, `shared/numbers/fundSplit.js`, `shared/numbers/giftCheck.js`, `shared/numbers/giftCount.js`, `shared/numbers/giftFacts.js`, `shared/numbers/giftPerson.js`, `shared/numbers/givingBetween.js`, `shared/numbers/goalPledges.js`, `shared/numbers/households.js`, `shared/numbers/journeyCounts.js`, `shared/numbers/lapse.js`, `shared/numbers/lapseWords.js`, `shared/numbers/lastGift.js`, `shared/numbers/ledgerSpan.js`, `shared/numbers/ledgerStatus.js`, `shared/numbers/lifetime.js`, `shared/numbers/money.js`, `shared/numbers/neverGave.js`, `shared/numbers/nextSteps.js`, `shared/numbers/orderFigures.js`, `shared/numbers/periodAmounts.js`, `shared/numbers/pickable.js`, `shared/numbers/pipeline.js`, `shared/numbers/pledgeSchedule.js`, `shared/numbers/pledges.js`, `shared/numbers/portfolioValue.js`, `shared/numbers/reach.js`, `shared/numbers/retained.js`, `shared/numbers/retention.js`, `shared/numbers/scheduled.js`, `shared/numbers/served.js`, `shared/numbers/softThrough.js`, `shared/numbers/tags.js`, `shared/numbers/thanks.js`, `shared/numbers/topDonors.js`, `shared/numbers/trash.js`, `shared/numbers/txnScope.js`, `shared/numbers/unpostedGifts.js`, `shared/numbers/volunteerStatus.js`, `shared/numbers/waitingToPost.js`, `shared/numbers/wealthScore.js`, `shared/numbers/wholeDollars.js` |
 | `GET /reports/board/:id/pdf` | `server/reports/boardPack.js` | the handler itself |
+| `GET /reports/file.pdf` | `server/reports/reportFile.js` | `server/reports/reportPdf.js` renderReportPdf() |
+| `GET /reports/file.xlsx` | `server/reports/reportFile.js` | `server/auth/exportGuard.js` largeExportRefused() |
+| `GET /reports/open` | `server/reports/reportFile.js` | the handler itself |
 | `GET /saved-dashboards` | `server/reports/dashboard.js` | the handler itself |
 | `POST /saved-dashboards` | `server/reports/dashboard.js` | the handler itself |
 | `DELETE /saved-dashboards/:id` | `server/reports/dashboard.js` | the handler itself |
