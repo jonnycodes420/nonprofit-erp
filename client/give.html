@@ -102,6 +102,8 @@
 })();
     </script>
     <style>* { box-sizing: border-box; margin: 0; padding: 0; }</style>
+    <!-- The focus ring: src/lib/focusRing.js -->
+    <style>:where(:focus-visible){outline:2px solid #C9A84C;outline-offset:2px}html[data-pointer] :focus-visible:where(:not(input,textarea,select,[contenteditable])){outline:none}</style>
   </head>
   <body style="background:#0f1a12">
     <div id="root"></div>

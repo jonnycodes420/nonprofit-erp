@@ -14,6 +14,7 @@
 //   node scripts/ops/atlas10-close-already-volunteer.js --apply         # write
 "use strict";
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const AV = require("../../server/volunteers/alreadyVolunteer");
 
 const APPLY = process.argv.includes("--apply");
@@ -23,7 +24,7 @@ const DB_URL = require("../lib/prodGuard").writerDbUrl();   // a remote database
 async function main() {
   const local = /localhost|127\.0\.0\.1/.test(DB_URL);
   const pool = new Pool({ connectionString: DB_URL, ssl: local ? false : { rejectUnauthorized: false } });
-  console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+  console.log(`Target DB: ${dbHost(DB_URL)}`);
   console.log(APPLY ? "MODE: APPLY (closes the applications)\n" : "MODE: DRY RUN (no writes)\n");
   const rows = (await pool.query(
     `SELECT a.id, a.org_id, a.name, ${AV.VOLUNTEER_OF("a")} AS person_id FROM volunteer_applications a

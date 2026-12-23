@@ -22,7 +22,7 @@ const openDeck = tab => {
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
-export function homeWork({ threadSection, setPlanFor, auth, today, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }) {
+export function homeWork({ thankYouReady = null, threadSection, setPlanFor, auth, today, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }) {
   const cards = railReads && railReads.cards;
   const drift = weekData ? weekData.drift : null;
   // NUMBERS-13 item 3: "See all N in the Thread" opens the Thread's own full list, from its first row, with each
@@ -38,7 +38,7 @@ export function homeWork({ threadSection, setPlanFor, auth, today, threadList, t
     <div data-testid="home-week" style={{ display: "flex", flexDirection: "column", gap: "var(--h-4, 24px)" }}>
       {cards && cards.jobs && cards.jobs.length > 0 && <Suspense fallback={null}><BigJobs first={cards.jobs} onNavigate={onNavigate} /></Suspense>}
       <HomePanel userId={auth && auth.user && auth.user.id} today={today} threads={threadList} threadOpen={threadsData && !threadsData.failed ? (threadStat && threadStat.open) || 0 : null}
-        threadNode={threadSection} finishRow={finishRow} onSeeThread={seeThread} onPlan={setPlanFor ? () => setPlanFor({ donor: null }) : null} cards={cards} drift={drift} thankYouDrafts={thankYouSection} onNavigate={onNavigate} openProfile={openProfile} isReadOnly={isReadOnly} />
+        threadNode={threadSection} finishRow={finishRow} onSeeThread={seeThread} onPlan={setPlanFor ? () => setPlanFor({ donor: null }) : null} cards={cards} drift={drift} thankYouDrafts={thankYouSection} thankYouReady={thankYouReady} onNavigate={onNavigate} openProfile={openProfile} isReadOnly={isReadOnly} />
       <MajorPlanned cards={cards} planned={weekData ? weekData.planned : null} onNavigate={onNavigate} openProfile={openProfile} onSeePlanned={() => openDeck("planned")} />
       <HomeBottomRow cards={cards} drift={drift} openProfile={openProfile} onNavigate={onNavigate} />
     </div>

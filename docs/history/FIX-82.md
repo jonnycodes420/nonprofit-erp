@@ -43,3 +43,11 @@ reproduced on main (36be2d47b) before it was changed, or is said here not to rep
 Also: Settings › Your data now says how to ask for erasure (one person from their record's More menu; the whole
 organization by writing to us), and the public Your data page says where Erase this person really is (More, not the
 bottom of the record).
+
+## FIX-82b — Undo at the click (the staging walk, 23 Dec)
+
+The staging walk after #899 found item 5 half done. Skip on a Home thank-you took the row away at the click, but
+Undo waited for the server's answer, and the Thank-yous tab kept counting the row until Home re-read it. Undo is now
+offered at the click: an early Undo waits for the first write, then reverses it. The tab counts the drafts list
+itself. The smoke-walk leg `thanksUndoAtOnce` holds the skip for 1.5 s. On main it fails three checks (no Undo
+within 400 ms, the tab still says "1 draft ready", the draft stays skipped); on the branch it passes.

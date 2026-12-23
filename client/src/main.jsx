@@ -22,6 +22,7 @@ import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHer
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
+import { installFocusRing } from "./lib/focusRing";   // brass, and only for the keyboard
 import { installChunkReload, reopenAfterUpdate, quietly, REOPENING_WORDS } from "./lib/chunkReload.js";   // FRESH-1 item 2
 import { safeNext } from "./lib/safeNext.js";
 import { sentHome } from "./lib/sentHome.js";   // FIX-68
@@ -140,6 +141,7 @@ installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
 installCommitGuard();
 installCopyFallback();
 installNumberWheel();
+installFocusRing();
 installChunkReload(APP_PATHS);
 function RouteFallback() {
   const path = typeof window !== "undefined" ? window.location.pathname : "/";

@@ -186,11 +186,12 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     const without=()=>setThankYous(t=>t&&t.drafts?{...t,drafts:t.drafts.filter(x=>x.id!==id)}:t);
     const back=()=>setThankYous(t=>t&&t.drafts&&d&&!t.drafts.some(x=>x.id===id)?{...t,drafts:[...t.drafts.slice(0,at),d,...t.drafts.slice(at)]}:t);
     setTyOpen(null); without();
-    try{
-      await apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"}); loadThankYous(); if(loadThreads)loadThreads();
-      offerUndo(tyUndoOffer(d||{id},what,async()=>{ back(); try{ return await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); } finally { loadThankYous(); if(loadThreads)loadThreads(); } }),"thank-you");
-    }
-    catch(e){ loadThankYous(); setTyErr(errorMessage(e,"That could not be saved.")); }
+    // FIX-82b: Undo is offered at the click too, not after the server answers (staging walk, 23 Dec: the row left and
+    // no Undo showed). An Undo pressed early waits for the first write, then reverses it.
+    const done=apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"});
+    offerUndo(tyUndoOffer(d||{id},what,async()=>{ back(); try{ await done; return await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); } finally { loadThankYous(); if(loadThreads)loadThreads(); } }),"thank-you");
+    try{ await done; loadThankYous(); if(loadThreads)loadThreads(); }
+    catch(e){ back(); loadThankYous(); setTyErr(errorMessage(e,"That could not be saved.")); }
   };
   const tyMarkAll=async()=>{
     setTyErr("");
@@ -1420,7 +1421,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       // so the stack renders straight into it.
       // HOME-7: Home's work is the five (in the header), the panel and the cards; the old stack stays the board's.
       if(holdUnderDeck) return null;
-      return surface==="home"&&!editMode&&!scopedHome?HW.homeWork({ threadSection, setPlanFor, auth, today:railReads.cards&&railReads.cards.today||null, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }):cardsBlock;
+      return surface==="home"&&!editMode&&!scopedHome?HW.homeWork({ thankYouReady:thankYous&&Array.isArray(thankYous.drafts)?thankYous.drafts.length:null, threadSection, setPlanFor, auth, today:railReads.cards&&railReads.cards.today||null, threadList, threadStat, threadsData, finishRow, setRailView, setThreadAllOpen, railReads, weekData, thankYouSection, onNavigate, openProfile, isReadOnly }):cardsBlock;
       })()}
       </div>{/* /home-shell-main */}
       {surface==="home"&&todayRail}

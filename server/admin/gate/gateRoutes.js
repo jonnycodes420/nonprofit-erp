@@ -11,8 +11,9 @@
 //                                on that exact commit: success on approve, failure on decline
 //
 // Behind GET /ops's door (opsOnly: 404 to anyone who is not a live super-admin). Deciding takes one
-// more thing: the person's own sign-in email is FOUNDER_EMAIL, Jonathan's, read live from the users
-// row. No build sets the status itself: this route is the one writer of `success`, the workflow
+// more thing: the person's own sign-in email is the approver's, read live from the users row. That is
+// OPS_APPROVER_EMAIL, or FOUNDER_EMAIL when it isn't set (FOUNDER_EMAIL is also the sending address, so
+// it can't follow the account Jonathan signs in with). No build sets the status itself: this route is the one writer of `success`, the workflow
 // (.github/workflows/invariants.yml) only ever sets pending, and a new push to the PR is a new commit,
 // so it waits for a new decision. Each decision is one row in invariant_decisions (append-only to this
 // code, actor stamped) and, through the audit middleware, one audit row.
@@ -25,6 +26,7 @@ const VERIFY = require("./verification");
 const FILE = "docs/INVARIANTS.md";
 const CONTEXT = "invariants/approved";
 const decisionToken = () => process.env.OPS_INVARIANTS_TOKEN || process.env.OPS_SHIP_TOKEN || "";
+const approverEmail = (env = process.env) => [env.OPS_APPROVER_EMAIL, env.FOUNDER_EMAIL].map(v => String(v || "").trim().toLowerCase()).find(Boolean) || "";
 
 let _table = null;
 function ensureTable(run) {
@@ -55,10 +57,10 @@ async function readPr(pr) {
 }
 
 async function mayDecide(query, req) {
-  const founder = String(process.env.FOUNDER_EMAIL || "").trim().toLowerCase();
-  if (!founder) return { ok: false, why: "FOUNDER_EMAIL is not set on this service, so nobody can approve a sentence (docs/needs-jonathan/GATE-1.md)." };
+  const approver = approverEmail();
+  if (!approver) return { ok: false, why: "OPS_APPROVER_EMAIL is not set on this service (nor FOUNDER_EMAIL), so nobody can approve a sentence (docs/needs-jonathan/GATE-1.md)." };
   const [u] = await query("SELECT email FROM users WHERE id = ?", [req.user.userId]);
-  if (!u || String(u.email || "").trim().toLowerCase() !== founder) return { ok: false, why: "Only Jonathan's own account approves or declines a sentence." };
+  if (!u || String(u.email || "").trim().toLowerCase() !== approver) return { ok: false, why: "Only Jonathan's own account approves or declines a sentence." };
   if (!decisionToken()) return { ok: false, why: "OPS_SHIP_TOKEN (or OPS_INVARIANTS_TOKEN) is not set, so the decision can't reach GitHub (docs/needs-jonathan/GATE-1.md)." };
   return { ok: true, why: null };
 }
