@@ -337,8 +337,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const customIncomplete = isPeriodReport && effPreset === "custom" && (!customFrom || !customTo);
   // REPORTS-8 item 1: the answer this report opens on (its sentence, chart and next step), from the server.
   const opened = useReportOpen(active, paramsStr, !isTab || customIncomplete || presetPending || DIGEST_REPORTS.includes(active));
-  const answered = !!(opened && opened.answer);
-  const awaitingAnswer = !opened && (ANSWER_REPORTS.includes(active) && (active !== "by-group" || groupBy === "funds"));
+  // LYBUNT keeps its own sentence: it counts in the unit the table is in (households folded or people, RULES-1),
+  // and it carries the LYBUNT definition, the unit picker and Save as a group (FLOWS-5). Its next step still shows.
+  const ownSentence = active === "lybunt";
+  const answered = !!(opened && opened.answer) && !ownSentence;
+  const awaitingAnswer = !opened && !ownSentence && (ANSWER_REPORTS.includes(active) && (active !== "by-group" || groupBy === "funds"));
 
   useEffect(() => {
     if (customIncomplete || presetPending) return;
@@ -875,7 +878,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
                   {!answered && !awaitingAnswer && narrative && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16, paddingBottom: 14, borderBottom: `1px solid ${T.hair}` }}>{narrative}{d.alsoOnFile && <span data-testid="report-also-on-file"> {d.alsoOnFile.sentence}</span>}{d.scheduled && <span data-testid="report-scheduled" title="A gift dated after today counts on its date, not before."> {d.scheduled.sentence}</span>}</div>}
                   {!DIGEST_REPORTS.includes(active) && <ReportActions spec={{ kind: "tab", key: active, query: paramsStr, label }} />}
                   {table}
-                  {answered && <NextStep open={opened} onOpenPerson={openPerson} />}
+                  {(answered || ownSentence) && opened && <NextStep open={opened} onOpenPerson={openPerson} />}
                   {afterTable}
                 </> : null);
             if (customIncomplete || loading || waiting) return null;
