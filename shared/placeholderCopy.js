@@ -91,5 +91,24 @@ export function publicEin(ein) {
   return s && !isPlaceholderEin(s) ? s : "";
 }
 
+// ── PLACEHOLDER EMAIL ADDRESSES (FIX-82 item 3) ─────────────────────────
+// An address no donor can write to: the reserved example and test domains (RFC 2606 and 6761), and the
+// "your org" stand-ins people type meaning "I'll put the real one in later". A page's questions address
+// is printed only when it is real, and a page that would print a placeholder can't be published.
+const PLACEHOLDER_DOMAIN = /(^|\.)(example\.(com|org|net)|example|test|invalid|localhost|local)$/;
+const PLACEHOLDER_LOCAL_OR_DOMAIN = /^(your|yourorg|yourorganization|youremail|yourname|organization|org|domain|email|name|mail|someone|user|test)$/;
+export function isPlaceholderEmail(email) {
+  const s = String(email == null ? "" : email).trim().toLowerCase();
+  const at = s.lastIndexOf("@");
+  if (at < 1) return false;
+  const local = s.slice(0, at), domain = s.slice(at + 1), stem = domain.split(".")[0];
+  return PLACEHOLDER_DOMAIN.test(domain) || PLACEHOLDER_LOCAL_OR_DOMAIN.test(stem) || /^(your[-_.]?)?(email|address)$/.test(local);
+}
+// The questions address a stranger may read: the org's own, or nothing while it is a placeholder.
+export function publicContactEmail(email) {
+  const s = String(email == null ? "" : email).trim();
+  return s && !isPlaceholderEmail(s) ? s : "";
+}
+
 export const PLACEHOLDER_EIN_WARNING =
   "This EIN looks like an example number, not your organization's. Until you change it, Steward leaves it off your public pages and your receipts.";

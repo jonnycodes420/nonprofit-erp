@@ -312,7 +312,7 @@ const donateHandler = async (req, res) => {
     // DONOR-4 item 2: a page made before the form designation existed names its fund on the row
     // only. Its gifts keep going there: the page's fund is the form's fixed answer.
     const pageFund = pageCfgRow && pageCfgRow.fund_id ? String(pageCfgRow.fund_id) : null;
-    const orgFunds = await query("SELECT id, name FROM fin_funds WHERE org_id=?", [org.id]);
+    const orgFunds = await require("../shared/publicFacts").fundsForDonors(org.id);   // FIX-82 item 3: a choice offers only named funds
     const amountCheck = F.checkRequestedAmount(cfg, baseCents, { funds: orgFunds });
     if (!amountCheck.ok) {
       return res.status(400).json({ error: amountCheck.message, code: amountCheck.code,

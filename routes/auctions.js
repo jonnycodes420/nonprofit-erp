@@ -212,7 +212,7 @@ app.get("/auctions", requireAuth, wrap(async (req, res) => {
     `SELECT a.id, a.title, a.public_slug, a.opens_at, a.closes_at, a.status, a.event_id, e.name AS event_name,
             (SELECT COUNT(*)::int FROM auction_items i WHERE i.auction_id=a.id AND i.org_id=a.org_id) AS items,
             (SELECT COUNT(*)::int FROM auction_bids b WHERE b.auction_id=a.id AND b.org_id=a.org_id) AS bids,
-            (a.closes_at <= NOW()) AS closed, (a.opens_at > NOW()) AS not_open
+            ${AC.AUCTION_CLOSED_SQL("a")} AS closed, (a.opens_at > NOW()) AS not_open   -- FIX-82 item 4
        FROM auctions a LEFT JOIN events e ON e.id=a.event_id AND e.org_id=a.org_id
       WHERE a.org_id=? ORDER BY a.status, a.closes_at DESC`, [orgId]);
   const events = await query(`SELECT id, name, date FROM events WHERE org_id=? AND status <> 'cancelled' AND archived_at IS NULL ORDER BY date DESC NULLS LAST LIMIT 50`, [orgId]);
@@ -312,7 +312,8 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const a = await loadAuction(orgId, req.params.id);
   if (!a) return res.status(404).json({ error: "Not found" });
   const tz = await tzOf(orgId);
-  const items = (await AC.itemStates(query, orgId, a.id)).map(st => {
+  const itemRows = await AC.itemStates(query, orgId, a.id);   // FIX-82: read once, for the items and for whether the auction is closed
+  const items = itemRows.map(st => {
     const winner = st.closed && st.bid_id ? {
       bidderId: st.bidder_id, name: st.bidder_name, email: st.bidder_email, bidderNumber: st.bidder_number,
       donorId: st.bidder_donor_id, amount: Number(st.high_amount),
@@ -358,7 +359,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
     refundSentence: "A second payment arrived for an item that was already paid for. Steward recorded no gift for it. Refund this in Stripe; Steward does not refund on its own.",
     auction: { ...a, opensLocal: localOf(a.opens_at, tz), closesLocal: localOf(a.closes_at, tz),
                opensWords: whenWords(a.opens_at, tz), closesWords: whenWords(a.closes_at, tz),
-               closed: new Date(a.closes_at) <= new Date(), notOpen: new Date(a.opens_at) > new Date(),
+               closed: AC.auctionClosed(a, itemRows), notOpen: new Date(a.opens_at) > new Date(),   // FIX-82 item 4
                publicUrl: `${publicAppUrl()}/auction/${a.public_slug}` },
     items, bidders, drafts, figures: await auctionFigures(orgId, a.id), timezone: tz,
     canTakeCards: !!(org && org.stripe_connected && org.stripe_account_id),
@@ -692,7 +693,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
   const states = (await AC.itemStates(query, a.org_id, a.id)).filter(st => !st.retired_at);
   const mine = bidder ? new Set((await query(`SELECT DISTINCT item_id FROM auction_bids WHERE bidder_id=? AND org_id=?`, [bidder.id, a.org_id])).map(r => r.item_id)) : new Set();
   const now = new Date();
-  const notOpen = new Date(a.opens_at) > now, allClosed = new Date(a.closes_at) <= now;
+  const notOpen = new Date(a.opens_at) > now, allClosed = AC.auctionClosed(a, states, now);   // FIX-82 item 4: every lot closed is closed
   const cats = [...new Set(states.map(s => s.category).filter(Boolean))].sort();
   const cat = cats.includes(String(req.query.c || "")) ? String(req.query.c) : "";
   const shown = cat ? states.filter(s => s.category === cat) : states;
@@ -771,8 +772,8 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
       <h1>${esc(a.title)}</h1>
       ${ev ? `<p class="muted">Part of ${esc(ev.name)}</p>` : ""}
       ${a.description ? `<p style="white-space:pre-line">${esc(a.description)}</p>` : ""}
-      <p class="small">${notOpen ? `Bidding opens ${esc(whenWords(a.opens_at, tz))}` : `Bidding ${allClosed ? "closed" : "closes"} ${esc(whenWords(a.closes_at, tz))}`}</p>
-      <p style="font-size:20px;font-weight:700;margin:4px 0 0" data-countdown data-to="${esc(new Date(notOpen ? a.opens_at : a.closes_at).toISOString())}" data-label="${notOpen ? "Opens in" : "Closes in"}">${allClosed ? "Bidding has closed." : ""}</p>
+      <p class="small">${notOpen ? `Bidding opens ${esc(whenWords(a.opens_at, tz))}` : (allClosed && new Date(a.closes_at) > now ? "Every item has closed." : `Bidding ${allClosed ? "closed" : "closes"} ${esc(whenWords(a.closes_at, tz))}`)}</p>
+      <p style="font-size:20px;font-weight:700;margin:4px 0 0" data-countdown data-to="${allClosed ? "" : esc(new Date(notOpen ? a.opens_at : a.closes_at).toISOString())}" data-label="${notOpen ? "Opens in" : "Closes in"}">${allClosed ? "Bidding has closed." : ""}</p>
       ${bidder ? `<p class="small" style="margin-top:8px">You are bidder #${esc(bidder.bidder_number)}, ${esc(bidder.name)}.</p>` : ""}
     </div>
     ${registerCard}

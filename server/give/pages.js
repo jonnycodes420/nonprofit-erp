@@ -653,7 +653,7 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
       message: page.status === "draft" ? PL.DRAFT_PUBLIC_SENTENCE : "This form is closed.",   // SAFE-2: a Draft is not live yet, not closed
     });
   }
-  const funds = await query("SELECT id, name FROM fin_funds WHERE org_id=? AND retired_at IS NULL ORDER BY name ASC", [page.org_id]);
+  const funds = await require("../shared/publicFacts").fundsForDonors(page.org_id, { retired: false });   // FIX-82 item 3: the names a donor reads
   res.json({
     closed: false,
     org: { name: orgName, slug: page.org_slug,
@@ -727,8 +727,8 @@ app.get("/giving-pages/:id/embed", requireAuth, requireAdmin, wrap(async (req, r
 async function orgFundIdsFor(orgId) {
   return (await query("SELECT id FROM fin_funds WHERE org_id=?", [orgId])).map(r => r.id);
 }
-async function orgFundsForSpec(orgId) {
-  return query("SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY name ASC", [orgId]);
+async function orgFundsForSpec(orgId) {   // FIX-82 item 3: the editor's preview shows what a donor sees
+  return require("../shared/publicFacts").fundsForDonors(orgId);
 }
 
 // GET /giving-pages/:id/form — the stored config, the spec the editor renders,
@@ -1147,6 +1147,7 @@ app.put("/org-form/page/settings", requireAuth, requireAdmin, checkWriteAccess, 
 }));
 app.post("/org-form/page/publish", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const { live, draft } = await orgFormRow(req.user.orgId);
+  { const no = await require("./publishCheck").placeholderContactRefusal(req.user.orgId, false); if (no) return res.status(409).json(no); }   // FIX-82 item 3
   if (!draft) return res.status(400).json({ error: "nothing_to_publish", sentence: await require("./nothingToPublish").nothingToPublish(query, req.user.orgId, ORG_FORM) });   // FLOWS-16 item 6
   await ensureBaselineVersion(req.user.orgId, ORG_FORM, orgFormSnapshot(live));
   await run(`UPDATE portal_settings SET onetime_amounts = ?, monthly_amounts = ?, form_draft = NULL, form_published_at = NOW() WHERE org_id = ?`,

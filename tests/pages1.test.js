@@ -61,7 +61,7 @@ async function wipe(org) {
            VALUES ($1,'Lantern Street Arts',$2,1,NOW(),'active','team','America/New_York','After-school art for kids in the river wards.',false,false,'acct_pages1_test',true)`, [ORG, SLUG]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Wren Adebayo','admin')`,
     ["u_" + ORG, ORG, `${ORG}@test.local`, bcrypt.hashSync("loadtest1234", 4)]);
-  await q(`INSERT INTO portal_settings (org_id, primary_color, display_name, contact_email) VALUES ($1,'#7A4A2A','Lantern Street Arts','hello@lantern.example.org')
+  await q(`INSERT INTO portal_settings (org_id, primary_color, display_name, contact_email) VALUES ($1,'#7A4A2A','Lantern Street Arts','hello@lanternstreetarts.org')
            ON CONFLICT (org_id) DO UPDATE SET primary_color=EXCLUDED.primary_color, display_name=EXCLUDED.display_name, contact_email=EXCLUDED.contact_email`, [ORG]);
   await q(`INSERT INTO membership_levels (id,org_id,name,price,term) VALUES ('ml_p1_friend',$1,'Friend',60,'12_months')`, [ORG]).catch(e => ok("seed level", false, e.message));
   const login = (await api("POST", "/auth/login", null, { email: `${ORG}@test.local`, password: "loadtest1234" })).body;

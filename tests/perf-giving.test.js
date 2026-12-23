@@ -153,7 +153,8 @@ async function measure(browser, p) {
     // FIX-74 item 4: give.html asks for the top photo the moment the payload lands, at the address the page
     // draws it from. A preload at any other address is a photo downloaded twice.
     preload: [...document.querySelectorAll("link[data-hero-preload]")].map(l => l.href),
-    hero: (document.querySelector('[data-testid="look-hero"] img') || {}).src || null }), p.ready);
+    // FIX-82: the org's own page opens on its page-cover photo, preloaded the same way, so it is the hero there.
+    hero: (document.querySelector('[data-testid="look-hero"] img, [data-testid="page-cover"] img, [data-testid="give-not-open-photo"] img') || {}).src || null }), p.ready);
   const out = {
     name: p.name, url: p.url, lcp: Math.round(r.lcp), usable: r.readyAt ? Math.round(Math.max(r.readyAt, r.longEnd)) : 0,
     jsKB: Math.round(bytes.js / 1024), totalKB: Math.round(bytes.all / 1024), requests: bytes.requests, ready: !!(readyAt && r.ready),

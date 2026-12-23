@@ -11,6 +11,9 @@
 //     stored, so a closed auction cannot disagree with its own bids.
 //   · CLOSED means the database clock has reached the auction's closing time,
 //     or the item was bought outright (`closed_at`), whichever came first.
+//   · AN AUCTION IS CLOSED (FIX-82 item 4) when its closing time has passed, or when it has lots and none of them
+//     is still open: each was bought outright (closed_at) or taken off (retired_at). One rule, AUCTION_CLOSED_SQL,
+//     for the staff list, the auction's own page and the public page, so no heading says "Open now" over closed lots.
 //   · THE DEDUCTIBLE PART of a winning bid is the amount over the item's fair
 //     market value (never below zero). The receipt states it through
 //     recordGift's quid pro quo split, exactly as an event ticket does.
@@ -153,8 +156,19 @@ function closedWords(st) {
   return "Bidding has closed with no bids.";
 }
 
+// FIX-82 item 4: the one test of an auction being closed. `a` is the auctions alias.
+const AUCTION_CLOSED_SQL = (a = "a") => `(${a}.closes_at <= NOW() OR (
+  EXISTS (SELECT 1 FROM auction_items i WHERE i.auction_id = ${a}.id AND i.org_id = ${a}.org_id)
+  AND NOT EXISTS (SELECT 1 FROM auction_items i WHERE i.auction_id = ${a}.id AND i.org_id = ${a}.org_id AND i.closed_at IS NULL AND i.retired_at IS NULL)))`;
+// The same rule over rows already read: the auction, and its items' states (itemStates: closed, retired_at).
+function auctionClosed(a, states, now = new Date()) {
+  if (a && new Date(a.closes_at) <= now) return true;
+  const all = states || [];
+  return all.length > 0 && all.every(st => !!st.retired_at || !!st.closed);
+}
+
 module.exports = {
-  closedWords,
+  closedWords, AUCTION_CLOSED_SQL, auctionClosed,
   SYS_PUBLIC, BID_MAX_CENTS, TOP_BIDS_SQL, ITEM_STATE_SQL,
   itemStates, minNextBidCents, deductibleCents, quidProQuoDesc, deductibleSentence, fmtMoney,
   cents, dollars, randomToken, hashToken, payToken, resolvePayToken, slugify,

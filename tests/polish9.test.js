@@ -57,9 +57,10 @@ function stripeStandIn() {
 
   // ── the rules, read by the screens ────────────────────────────────────────
   const CN = require("../server/give/checkoutName");
+  // FIX-82 item 3: a fund with no public name puts no name on Checkout (its inside name never reaches a donor).
   ok("§1 the Checkout line is built from the public name and the fund's public name",
     typeof CN.donationProductName === "function"
-    && CN.donationProductName({ orgPublic: F.PUBLIC, fund: { name: "Studio Scholarships", public_name: null } }) === `Donation to ${F.PUBLIC} Studio Scholarships`
+    && CN.donationProductName({ orgPublic: F.PUBLIC, fund: { name: "Studio Scholarships", public_name: null } }) === `Donation to ${F.PUBLIC}`
     && CN.donationProductName({ orgPublic: F.PUBLIC, fund: { name: "SS-RESTRICTED-07", public_name: "Studio Scholarships" } }) === `Donation to ${F.PUBLIC} Studio Scholarships`);
   const PL = require("../server/shared/periodLabel");
   const yn = PL.yearPairNames ? await PL.yearPairNames({ start: "2026-07-01" }, "2026-11-10") : null;

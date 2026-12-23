@@ -95,7 +95,7 @@ export function YourData() {
       <h3>When a donor asks what you hold</h3>
       <p>Open their record, choose More, then Export this person's data. You get one file with their profile, gifts, pledges, receipts, notes, the emails and meetings logged with them, events, volunteer hours and their opt-outs. Only owners and admins can do this, and the download is recorded in your audit log.</p>
       <h3>When a donor asks to be forgotten</h3>
-      <p>At the bottom of their record, choose Erase this person, then type ERASE to confirm. Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good, including the copies of their name on ledger lines and receipt records. Their gifts stay as anonymous gifts, so your books, the receipts you already issued and every total still match to the cent.</p>
+      <p>Open their record, choose More, then Erase this person at the bottom of that menu, and type ERASE to confirm. Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good, including the copies of their name on ledger lines and receipt records. Their gifts stay as anonymous gifts, so your books, the receipts you already issued and every total still match to the cent.</p>
       <p>Two things stay, on purpose. If they asked not to be emailed, their address stays on your do-not-email list, so they are never emailed again by accident. And your audit log keeps the history of changes made before the erasure; it records that the erasure happened and who did it, never what was erased.</p>
       <h3>Reach us</h3>
       <p>Write to <a href="mailto:jonathan@stewardapp.dev">jonathan@stewardapp.dev</a>. A person reads every message.</p>

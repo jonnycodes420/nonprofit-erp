@@ -75,6 +75,17 @@
     if (!/^https?:\/\//.test(asset)) asset = "";
     box[url].then(function (r) {
       var g = r && r.ok && r.data && r.data.givingPage, f = r && r.data && r.data.peerFundraiser, lk = g ? g.look : r && r.ok && r.data && r.data.look;
+      // FIX-82: the org's own page (and its not-open page) opens on a photo from Steward's library: preload it, with the
+      // srcset and sizes Picture.jsx draws it with (stockSrcSet, STOCK_SIZES), so a phone asks for its 480 cut, once.
+      var op = !g && !f && r && r.data && ((r.data.org && r.data.org.photo) || (r.data.brand && r.data.brand.photo));
+      var ou = op && String(op.url || ""), om = ou && /^(https?:\/\/.*\/stock-photos\/full\/[^?#]+)\?w=800$/.exec(ou);
+      if (!lk && om && !/[?&](memberships(=|&|$)|membership=)/.test(location.search)) {   // the membership page draws no top photo
+        var lo = document.createElement("link");
+        lo.rel = "preload"; lo.as = "image"; lo.href = ou; lo.setAttribute("imagesrcset", om[1] + "?w=480 480w, " + om[1] + "?w=800 800w");
+        lo.setAttribute("imagesizes", "(max-width: 600px) 100vw, 640px"); lo.setAttribute("fetchpriority", "high"); lo.setAttribute("data-hero-preload", "");
+        document.head.appendChild(lo);
+        return;
+      }
       if (!lk || lk.key === "classic" || !lk.tokens) return;
       var v = f ? (f.cover || (f.imageUrl ? { url: f.imageUrl } : null) || lk.hero) : lk.hero;
       var u = v && (typeof v === "string" ? v : (v.url || v.src));

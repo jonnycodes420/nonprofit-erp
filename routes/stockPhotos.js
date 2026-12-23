@@ -45,7 +45,7 @@ function stockBytes(p) {
 const sizedCache = new Map();
 const landscapeCache = new Map();   // HUB-1: "<id>@<width>" -> the WebP bytes
 async function stockAt(p, w) {
-  if (!["800", "1600"].includes(String(w))) return stockBytes(p);
+  if (!["480", "800", "1600"].includes(String(w))) return stockBytes(p);   // FIX-82: 480 is a phone's cut of a donor page's top photo
   const key = `${p.id}:${w}`;
   if (!sizedCache.has(key)) sizedCache.set(key, require("sharp")(stockBytes(p)).resize({ width: Number(w), withoutEnlargement: true }).jpeg({ quality: 72, mozjpeg: true }).toBuffer());
   return sizedCache.get(key);
