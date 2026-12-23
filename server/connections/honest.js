@@ -68,6 +68,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     }
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
     const books = isQbo ? qbo : card.provider === "xero" ? xero : null;
+    card.removedWords = PF.removedWords(act[card.id] || null);   // FIX-86 item 3
     card.flow = flowOf(card, { today, books, demo, oauthReady, tz });
     card.reasons = CK.reasonsOf(card, { demo, oauthReady, now, books, autoSync: isQbo ? org && org.qbo_auto_sync === true : books ? books.autoSync : null });
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });

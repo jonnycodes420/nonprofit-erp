@@ -32,11 +32,14 @@ const DEADLINE_LABEL = { loi_due: "LOI due", proposal_due: "Proposal due", decis
 const addMin = (hhmm, m) => { const [h, mm] = String(hhmm).split(":").map(Number); const t = Math.min(23 * 60 + 59, h * 60 + mm + m); return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`; };
 const hm = v => (v ? String(v).slice(0, 5) : null);
 
-async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", staff = null, types = DEFAULT_ON }) {
+async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", staff = null, isAdmin = false, types = DEFAULT_ON }) {
   const want = new Set(types.filter(t => TYPES.includes(t)));
   const owner = staff || (scope === "mine" ? userId : null);
   const out = [];
   const jobs = [];
+  // FIX-86 item 6: whose tasks, and which are live, by the one rule Home and Tasks count with (shared/numbers/taskDue.js).
+  // A declined card's task stood here for a person deleted since, and an admin's unowned tasks stood in Tasks and not here.
+  const TD = require("../../shared/numbers/taskDue"), whose = staff ? TD.MINE(false) : TD.MINE(isAdmin);
 
   if (want.has("meeting")) {
     jobs.push(query(
@@ -101,7 +104,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
           -- FIX-31: a next step's or a deadline's own task is drawn once, as that step or deadline.
           AND COALESCE(t.link_kind, '') NOT IN ('next_step', 'deadline')
           AND t.due IS NOT NULL AND LEFT(t.due::text, 10) >= ? AND LEFT(t.due::text, 10) <= ?
-          AND (t.donor_id IS NULL OR d.erased_at IS NULL) AND (?::text IS NULL OR t.assigned_to = ?)`,
+          AND (t.donor_id IS NULL OR d.erased_at IS NULL) AND ${TD.LIVE_SQL} AND (?::text IS NULL OR ${whose})`,
       [orgId, from, to, owner, owner]).then(rows => rows.forEach(r => {
         const day = String(r.due).slice(0, 10);
         out.push({ id: `task:${r.id}`, type: "step", title: r.title, start: day, end: day, allDay: true, ownerId: r.assigned_to, ownerName: r.assigned_to_name || "",
@@ -301,7 +304,9 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
         `SELECT rs.id, rs.amount, rs.interval, to_char(COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?, 'YYYY-MM-DD') AS day, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
            FROM recurring_subscriptions rs JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND d.deleted_at IS NULL
           WHERE rs.org_id = ? AND rs.status = 'past_due' AND COALESCE(rs.last_failed_at, rs.first_failed_at) IS NOT NULL
-            AND (COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?)::date BETWEEN ?::date AND ?::date AND ${ownerOk}`,
+            AND (COALESCE(rs.last_failed_at, rs.first_failed_at) AT TIME ZONE ?)::date BETWEEN ?::date AND ?::date AND ${ownerOk}
+            -- FIX-86 item 6: a failed card is a task now, drawn once, as that task (cardFailedTask.js)
+            AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = rs.org_id AND k.id = ${require("../../shared/numbers/recurringPlans").FAILURE_KEY("rs")})`,
         [tz, orgId, tz, from, to, owner, owner]),
       query(
         `SELECT rs.id, rs.amount, rs.card_brand, rs.card_last4, rs.card_exp_month, rs.card_exp_year, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name

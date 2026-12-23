@@ -966,7 +966,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
       }],
       metadata,
       subscription_data: { metadata },
-      success_url: `${publicAppUrl()}/give/${p.org_slug}?donated=true`,
+      success_url: `${publicAppUrl()}/give/${p.org_slug}?donated=true&r=1${require("./returnFacts").returnFacts(cents, metadata.frequency)}`,   // FIX-86 item 2
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
     }, { stripeAccount: p.stripe_account_id });
     return res.redirect(303, session.url);

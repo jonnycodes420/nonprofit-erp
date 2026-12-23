@@ -108,7 +108,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
     allOpened: rows.length > 0 && rows.every(r => !!r.opened_at),
     voice: { ready: voice.ready, samples: voice.count, needs: Math.max(0, draftMod.VOICE_SAMPLE_MIN - voice.count) },
     drafts: rows.map(shape),
-    before: { label: require("./beforeSteward").LABEL, count: old.length, cents: centsOf(old), sinceWords, drafts: old.map(shape) },
+    before: { label: require("./beforeSteward").LABEL, count: old.length, cents: centsOf(old), sinceWords, drafts: old.map(shape),
+      sentence: TB.beforeWords(bl) },   // FIX-86 item 1: said wherever the ready list is empty
     // FIX-80 item 5: gifts whose draft is still being written, each with "Draft on its way." (and since when, past two minutes)
     onTheWay,
   });
@@ -406,7 +407,7 @@ app.get("/acknowledgments/backlog", requireAuth, wrap(async (req, res) => {
   const all = await TB.backlog(query, orgId, since);
   const sinceWords = orgTime.formatCivil(since);
   res.json({
-    days, cutoff, since, waiting: { n: all.n, cents: all.cents, drafted: all.drafted, ready: all.ready }, older,   // ATLAS-17: `ready` is the drafts listed (READY), `drafted` the gifts in them
+    days, cutoff, since, waiting: { n: all.n, cents: all.cents, drafted: all.drafted, ready: all.ready, before: all.before }, beforeSentence: TB.beforeWords(all), older,   // ATLAS-17: `ready` is the drafts listed (READY), `drafted` the gifts in them
     // The one sentence under the count, per BUILD-97 Part 2, and how it differs from Home's count.
     sentence: `${older.toLocaleString("en-US")} of the ${all.n.toLocaleString("en-US")} ${all.n === 1 ? "gift" : "gifts"} waiting to be thanked since ${sinceWords} arrived more than ${days === 1 ? "a day" : days + " days"} ago. An administrator can change the number of days here.`,
     definition: TB.SENTENCE,

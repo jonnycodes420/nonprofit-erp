@@ -138,6 +138,7 @@ async function run(st, { get, role = "admin" }) {
     const w = r.status < 300 && r.body && r.body.waiting;
     if (!w) return cant(f);
     const since = require("../../shared/numbers/orgTime").formatCivil(r.body.since);
+    const older = r.body.beforeSentence ? ` ${r.body.beforeSentence}` : "";   // FIX-86 item 1
     const drafted = w.drafted ? ` ${plural(w.drafted, "has", "have")} a draft ready.` : "";
     // ATLAS-16 item 2: drafts asked for are their own figure, said first, then the queue they belong to.
     // ATLAS-17 item 3: drafts ready are the drafts in the queue (thankBacklog READY, the list Acknowledgments shows), not
@@ -145,7 +146,7 @@ async function run(st, { get, role = "admin" }) {
     const ready = w.ready != null ? w.ready : w.drafted || 0;
     if (st.which === "drafts") return { line: `${plural(ready, "thank-you draft is", "thank-you drafts are")} ready to review in Acknowledgments, each written and not yet marked sent. The queue itself is ${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) waiting to be thanked${w.drafted && w.drafted !== ready ? `; ${n(w.drafted)} of them are in those drafts, since one draft thanks a person for every gift they gave that day` : ""}. Same as Acknowledgments: ${plural(ready, "draft", "drafts")}, ${plural(w.n, "gift", "gifts")} waiting.`, short: `${plural(ready, "thank-you draft", "thank-you drafts")} ready`,
       link: { tab: "fundraising", section: "acknowledgments" } };
-    return { line: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${since}.${drafted} ${r.body.definition || ""} Same as Acknowledgments: ${plural(w.n, "gift", "gifts")}, ${usd(w.cents)}.`.replace(/\s+/g, " "), short: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) waiting to be thanked`,
+    return { line: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) ${w.n === 1 ? "is" : "are"} waiting to be thanked since ${since}.${older}${drafted} ${r.body.definition || ""} Same as Acknowledgments: ${plural(w.n, "gift", "gifts")}, ${usd(w.cents)}.`.replace(/\s+/g, " "), short: `${plural(w.n, "gift", "gifts")} (${usd(w.cents)}) waiting to be thanked${!w.n && older ? `;${older.replace(/\.$/, "")}` : ""}`,
       link: { tab: "fundraising", section: "acknowledgments" } };
   }
   if (f === "recurring") {

@@ -42,12 +42,47 @@ export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sH
 export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload, tyShowAll, beside = false }) {
   // FIX-84: on Home's Thank-yous tab (beside), the gifts with no draft are already a line above, so the sentence leaves them out
   const backlogLine = thankYous && thankYous.backlog && (beside && thankYous.backlog.besideUndrafted !== undefined ? thankYous.backlog.besideUndrafted : thankYous.backlog.sentence);
+  // FIX-86 item 1: one row for every draft, the ready ones and the ones from before Steward alike, with the same controls
+  const row = (d, _i, _all, pad) => (
+    <div key={d.id} data-thank-you={d.id} style={{padding:pad||(onPanel?"12px 0":"12px 24px"),borderTop:"1px solid "+T.hair}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+        <PersonMark id={d.donorId} name={d.donorName} size={30}/>
+        <div style={{flex:"1 1 180px",minWidth:0,display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
+          <DonorLink id={d.donorId} onOpen={()=>onNavigate("donors",{selectDonorId:d.donorId})}
+            style={{background:"none",border:"none",padding:0,font:"inherit",fontSize:14,fontWeight:700,color:T.ink,cursor:"pointer",textAlign:"left"}}>{displayName(d.donorName)}</DonorLink>
+          <span style={{fontSize:13,color:T.ink2,fontVariantNumeric:"tabular-nums"}}>{fmtFull(d.amount)}{d.fundName?` · ${d.fundName}`:""}</span>
+          {d.giftDate&&<span style={{fontSize:12.5,color:T.ink3}}>{displayDateShort(d.giftDate,new Date())}</span>}
+          {/* ONE-MOVE-1: "opened" is a sent email's word; an unsent draft she has looked at is "read" */}{d.opened&&<span style={{fontSize:11.5,color:T.ink3}}>read</span>}
+        </div>
+        <button onClick={()=>tyOpen===d.id?setTyOpen(null):tyOpenDraft(d)} data-testid="ty-open" aria-expanded={tyOpen===d.id}
+          style={{flexShrink:0,background:T.white,border:"1px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>
+          {tyOpen===d.id?"Close":"Read the draft"}
+        </button>
+      </div>
+      {tyOpen===d.id&&(
+        <div style={{marginTop:10}}>
+          <textarea readOnly value={d.body} aria-label={`Thank-you for ${d.donorName}`}
+            style={{width:"100%",minHeight:130,background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"10px 12px",color:T.ink,fontSize:13,lineHeight:1.55,fontFamily:"inherit",resize:"vertical",boxSizing:"border-box"}}/>
+          <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
+            <button onClick={()=>tyCopy(d)} data-testid="ty-copy"
+              style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{tyCopied===d.id?"Copied ✓":"Copy"}</button>
+            <button onClick={()=>tyAct(d.id,"sent")} data-testid="ty-sent"
+              style={{background:"transparent",border:"1px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Mark sent</button>
+            <button onClick={()=>tyAct(d.id,"skip")} data-testid="ty-skip"
+              style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink3,fontSize:12.5,cursor:"pointer"}}>Skip</button>
+            <span style={{fontSize:11.5,color:T.ink3,alignSelf:"center"}}>Steward does not send this. It goes from your own mail.</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  const old = (thankYous && thankYous.before && thankYous.before.drafts) || [];
   return (
   (thankYous&&(thankYous.count>0||(thankYous.before&&thankYous.before.count>0)))?(
     <div style={{...cardWrap}} data-testid="thank-you-queue">
       <div className="dash-cpad" style={{...cPad,...sHdrPad,...sHdr}}>
         <div style={{minWidth:0,display:"flex",flexDirection:"column",alignItems:"flex-start",gap:8}}>
-          <span style={sSerif}>{thankYous.headline||"No thank-you is waiting to be sent."}</span>
+          <span style={sSerif}>{thankYous.headline||(thankYous.before&&thankYous.before.sentence)||"No thank-you is waiting to be sent."}</span>
           {/* NUMBERS-9 item 6: the gifts waiting to be thanked behind the drafts, when the counts differ */}
           {backlogLine&&<div data-testid="ty-backlog-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{backlogLine}</div>}
           {thankYous.voice&&!thankYous.voice.ready&&(
@@ -61,41 +96,9 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
         )}
       </div>
       <div style={{display:"flex",flexDirection:"column"}}>
-        {thankYous.drafts.slice(0,tyShowAll?thankYous.drafts.length:6).map(d=>(
-          <div key={d.id} data-thank-you={d.id} style={{padding:onPanel?"12px 0":"12px 24px",borderTop:"1px solid "+T.hair}}>
-            <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
-              <PersonMark id={d.donorId} name={d.donorName} size={30}/>
-              <div style={{flex:"1 1 180px",minWidth:0,display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
-                <DonorLink id={d.donorId} onOpen={()=>onNavigate("donors",{selectDonorId:d.donorId})}
-                  style={{background:"none",border:"none",padding:0,font:"inherit",fontSize:14,fontWeight:700,color:T.ink,cursor:"pointer",textAlign:"left"}}>{displayName(d.donorName)}</DonorLink>
-                <span style={{fontSize:13,color:T.ink2,fontVariantNumeric:"tabular-nums"}}>{fmtFull(d.amount)}{d.fundName?` · ${d.fundName}`:""}</span>
-                {d.giftDate&&<span style={{fontSize:12.5,color:T.ink3}}>{displayDateShort(d.giftDate,new Date())}</span>}
-                {/* ONE-MOVE-1: "opened" is a sent email's word; an unsent draft she has looked at is "read" */}{d.opened&&<span style={{fontSize:11.5,color:T.ink3}}>read</span>}
-              </div>
-              <button onClick={()=>tyOpen===d.id?setTyOpen(null):tyOpenDraft(d)} data-testid="ty-open" aria-expanded={tyOpen===d.id}
-                style={{flexShrink:0,background:T.white,border:"1px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>
-                {tyOpen===d.id?"Close":"Read the draft"}
-              </button>
-            </div>
-            {tyOpen===d.id&&(
-              <div style={{marginTop:10}}>
-                <textarea readOnly value={d.body} aria-label={`Thank-you for ${d.donorName}`}
-                  style={{width:"100%",minHeight:130,background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"10px 12px",color:T.ink,fontSize:13,lineHeight:1.55,fontFamily:"inherit",resize:"vertical",boxSizing:"border-box"}}/>
-                <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
-                  <button onClick={()=>tyCopy(d)} data-testid="ty-copy"
-                    style={{background:T.greenDk,border:"none",borderRadius:8,padding:"7px 14px",color:T.onFill,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{tyCopied===d.id?"Copied ✓":"Copy"}</button>
-                  <button onClick={()=>tyAct(d.id,"sent")} data-testid="ty-sent"
-                    style={{background:"transparent",border:"1px solid "+T.ink,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Mark sent</button>
-                  <button onClick={()=>tyAct(d.id,"skip")} data-testid="ty-skip"
-                    style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink3,fontSize:12.5,cursor:"pointer"}}>Skip</button>
-                  <span style={{fontSize:11.5,color:T.ink3,alignSelf:"center"}}>Steward does not send this. It goes from your own mail.</span>
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
+        {thankYous.drafts.slice(0,tyShowAll?thankYous.drafts.length:6).map(row)}
       </div>
-      <div style={{padding:onPanel?"10px 0 0":"10px 24px 14px"}}>{thankYous.before&&thankYous.before.count>0&&<Suspense fallback={null}><BeforeSteward before={thankYous.before} rows={thankYous.before.drafts||[]} onNavigate={onNavigate} onChanged={tyReload}/></Suspense>}</div>
+      <div style={{padding:onPanel?"10px 0 0":"10px 24px 14px"}}>{thankYous.before&&thankYous.before.count>0&&<Suspense fallback={null}><BeforeSteward key={thankYous.drafts.length?"with":"alone"} before={thankYous.before} rows={old} startOpen={!thankYous.drafts.length} onChanged={tyReload}>{old.slice(0,50).map(d=>row(d,0,null,"12px 14px"))}</BeforeSteward></Suspense>}</div>
       {tyFooter&&(
       <div style={{padding:onPanel?"10px 0 0":"10px 24px 14px",display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>
         {thankYous.drafts.length>6&&(

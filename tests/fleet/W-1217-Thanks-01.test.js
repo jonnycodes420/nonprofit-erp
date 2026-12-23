@@ -47,6 +47,24 @@ run(async () => {
 
   const all = (await api("POST", "/thank-yous/mark-all-sent", tok)).body || {}, end = await list();
   ok("Mark all as sent takes the three it listed and never an old one", all.marked === 3 && end.count === 0 && old(end).length === 2, all);
+  // FIX-86 item 1 (fleet, 23 Dec: "0 waiting, every gift thanked" beside 13 older gifts, and Atlas: "Nobody is waiting for
+  // a thank-you right now"). With only the two 2016 gifts left, no screen and no Atlas answer says everyone is thanked.
+  const SAID = "2 gifts from before Steward aren't thanked.", DONE = /every gift (?:has|is|since)|nobody is waiting|nobody: every/i;
+  const said = {}, atlas = async m => { const x = (await api("POST", "/atlas", tok, { text: m })).body || {}; return JSON.stringify(x); };
+  const hc = ((await api("GET", "/home/cards", tok)).body || {}).thankYous || {}, bl = (await api("GET", "/acknowledgments/backlog", tok)).body || {};
+  said.home = hc.sentence; said.list = (end.before || {}).sentence; said.acks = bl.beforeSentence;
+  const db = require("../../db");
+  said.first = await atlas("Who should I thank first?");
+  said.count = (await atlas("How many thank-yous do we owe?"));
+  const one = await require("../../server/atlas/briefOpen").openItems(db.query, ORG, (await q(`SELECT donor_id FROM gifts WHERE id=$1`, [ids.old1]))[0].donor_id, {});
+  said.person = (one.items || one).filter(x => x.kind === "unthanked").map(x => x.line).join(" ");
+  ok("Home, the list, Acknowledgments and Atlas all say the two older gifts aren't thanked", [said.home, said.list, said.acks, said.first, said.count].every(x => String(x || "").includes(SAID)), said);
+  ok("none of them says everyone is thanked, and the person's own brief says theirs isn't", !Object.values(said).some(x => DONE.test(x || "")) && /1 gift from before Steward isn't thanked/.test(said.person), said);
+  ok("the queue still counts none of them: an old gift never leads it", hc.n === 0 && hc.ready === 0 && bl.waiting.n === 0 && bl.waiting.before.n === 2 && bl.waiting.before.cents === 904000, { hc: hc.n, w: bl.waiting });
+  const oldId = end.before.drafts[0].id, sent = await api("POST", `/thank-yous/${oldId}/sent`, tok, {}), left = (await list()).before || {};
+  ok("a gift from the list is thanked the way any other is, and one is left", sent.status === 200 && left.count === 1 && /^1 gift from before Steward isn't thanked/.test(left.sentence || ""), { s: sent.status, left: left.sentence });
+  await api("POST", `/thank-yous/${oldId}/unsent`, tok, {});
+
   const ap = execFileSync("node", [path.join(__dirname, "../../scripts/ops/fix63-old-thank-yous.js"), "--org", ORG, "--apply"], { env: { ...process.env, DB_SSL: "disable" }, encoding: "utf8" });
   ok("--apply sets them aside by system:fix-63, with one audit row", /2 drafts set aside/.test(ap) && old(await list()).length === 0
     && (await q(`SELECT record_count FROM fin_audit_log WHERE org_id=$1 AND user_id='system:fix-63'`, [ORG])).length === 1, ap);

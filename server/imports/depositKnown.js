@@ -13,6 +13,9 @@
 //   onFile   WHAT. The org's gifts dated the deposit date. The plan (buildDepositPlan) applies the
 //            importer's duplicate rule (server/imports/knownGifts.js): the same person, cents and date is
 //            already here, each gift on file answering for one line.
+//            FIX-86 item 5: and its gifts of the ON_FILE_DAYS before that are on no deposit yet: a check typed on Monday
+//            and banked on Friday is the same check, and the slip used to write it a second time. Each says whether it
+//            can go on this deposit (`open`), or where it is already (`where`).
 //
 // Reads only. The plan and the commit both call it, so the screen and the write are one plan.
 "use strict";
@@ -21,6 +24,12 @@ const DM = require("../donors/donorMatch");
 const ME = require("./matchEvidence");
 const PM = require("../shared/personMatch");
 const ON = require("../atlas/orgNames");
+
+const { BANKED, CAN_GO_ON, DEPOSITED, DEPOSIT_LABEL } = require("../../shared/numbers/deposited");
+const { addDays } = require("../../shared/numbers/orgTime");
+// How far back a check on file still answers for a slip's line: two weeks. Longer, and a monthly giver's last check
+// would stand in for this month's.
+const ON_FILE_DAYS = 14;
 
 const toCents = v => Math.round(Number(v || 0) * 100);
 
@@ -52,9 +61,13 @@ async function depositKnown({ query }, orgId, { rows = [], donors = [], depositD
     }
   }
   const onFile = depositDate && /^\d{4}-\d{2}-\d{2}$/.test(String(depositDate))
-    ? (await query(`SELECT id, donor_id, amount::text AS amount, date::text AS date FROM gifts
-                     WHERE org_id=? AND LEFT(date::text, 10)=? AND amount > 0 AND refund_of IS NULL ORDER BY created_at ASC NULLS LAST, id`,
-                   [orgId, depositDate])).map(g => ({ giftId: g.id, donorId: g.donor_id, cents: toCents(g.amount), date: String(g.date).slice(0, 10) }))
+    ? (await query(`SELECT g.id, g.donor_id, g.amount::text AS amount, g.date::text AS date, ${CAN_GO_ON("g")} AS open, g.stripe_payment_id IS NOT NULL AS stripe, ${DEPOSITED("g")} AS deposited, ${DEPOSIT_LABEL("g")} AS label
+                      FROM gifts g
+                     WHERE g.org_id=? AND g.refund_of IS NULL
+                       AND (LEFT(g.date::text, 10)=? OR (LEFT(g.date::text, 10) BETWEEN ? AND ? AND ${BANKED("g")} AND ${CAN_GO_ON("g")}))
+                     ORDER BY ${CAN_GO_ON("g")} DESC, LEFT(g.date::text, 10) DESC, g.created_at ASC NULLS LAST, g.id`,
+                   [orgId, depositDate, addDays(depositDate, -ON_FILE_DAYS), depositDate])).map(g => ({ giftId: g.id, donorId: g.donor_id, cents: toCents(g.amount), date: String(g.date).slice(0, 10),
+      open: g.open === true, where: g.open === true ? null : g.stripe ? "It came through Stripe, which pays it out itself." : !g.deposited ? "It isn't money that goes on a bank deposit." : `It is already on a deposit${g.label ? ` (${g.label.replace(/^Deposit run: /, "")})` : ""}.` }))
     : [];
   return { knownAs, onFile };
 }

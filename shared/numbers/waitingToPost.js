@@ -26,6 +26,8 @@ function groupLabel(key) {
   const ref = key.slice(4);
   if (ref.startsWith("sheet:")) return `Deposit sheet, ${day(ref.slice(6))}`;
   if (/^po_/.test(ref)) return `Card payout ${ref}`;
+  if (ref.startsWith("deposit run ")) return "Deposit from a slip";   // FIX-86
+  if (/^Deposit of /.test(ref)) return ref;
   return `Deposit ${ref}`;
 }
 

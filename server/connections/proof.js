@@ -42,13 +42,19 @@ function whatOf(card) {
 
 // One round trip: per connection, when Steward last read a REAL row through it, and whether every
 // row through it is a sample. Keys are giving_source ids, plus "own_stripe" for the org's own Stripe.
+// FIX-86 item 3: by the 30-day figure's own rule (shared/numbers/connectionGifts.js KEPT). Staging's Stripe card said "4
+// gifts taken Dec 23" over "Nothing has come through in the last 30 days": the four belonged to people deleted since,
+// which the figure leaves out and this counted. They are `removed` now, said apart, and in neither line.
 async function realActivity(query, orgId) {
+  const { KEPT } = require("../../shared/numbers/connectionGifts");
   const rows = await query(
-    `SELECT k, MAX(created_at) FILTER (WHERE COALESCE(is_sample, false) = false) AS real_at,
-            COUNT(*) FILTER (WHERE COALESCE(is_sample, false) = false AND day = last_day)::int AS last_n,
-            COUNT(*)::int AS n, COUNT(*) FILTER (WHERE COALESCE(is_sample, false) = false)::int AS real_n
-       FROM (SELECT x.*, MAX(day) FILTER (WHERE COALESCE(is_sample, false) = false) OVER (PARTITION BY k) AS last_day
-               FROM (SELECT COALESCE(g.giving_source_id, CASE WHEN g.stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k, COALESCE(q.created_at, g.created_at) AS created_at, g.is_sample,
+    `SELECT k, MAX(created_at) FILTER (WHERE kept AND COALESCE(is_sample, false) = false) AS real_at,
+            COUNT(*) FILTER (WHERE kept AND COALESCE(is_sample, false) = false AND day = last_day)::int AS last_n,
+            COUNT(*) FILTER (WHERE kept)::int AS n, COUNT(*) FILTER (WHERE kept AND COALESCE(is_sample, false) = false)::int AS real_n,
+            COUNT(*) FILTER (WHERE person_deleted AND COALESCE(is_sample, false) = false)::int AS removed_n
+       FROM (SELECT x.*, MAX(day) FILTER (WHERE kept AND COALESCE(is_sample, false) = false) OVER (PARTITION BY k) AS last_day
+               FROM (SELECT COALESCE(g.giving_source_id, CASE WHEN g.stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k, COALESCE(q.created_at, g.created_at) AS created_at, g.is_sample, (${KEPT("g")}) AS kept,
+                            (g.refund_of IS NULL AND EXISTS (SELECT 1 FROM donors dz WHERE dz.id = g.donor_id AND dz.org_id = g.org_id AND dz.deleted_at IS NOT NULL)) AS person_deleted,
                             ${OT.orgDateOfSql("COALESCE(q.created_at, g.created_at)", OT.orgTzSql("g.org_id"))} AS day
                        FROM gifts g
                        -- CONNECT-5: a typed gift matched to a payment was read when the payment was, not when it was typed
@@ -56,11 +62,14 @@ async function realActivity(query, orgId) {
                       WHERE g.org_id = ? AND (g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL)) x) y
       GROUP BY k`, [orgId]);
   const out = {};
-  for (const r of rows) if (r.k) out[r.k] = { at: r.real_at ? new Date(r.real_at).toISOString() : null, n: Number(r.n) || 0, realN: Number(r.real_n) || 0, lastN: Number(r.last_n) || 0 };
+  for (const r of rows) if (r.k) out[r.k] = { at: r.real_at ? new Date(r.real_at).toISOString() : null, n: Number(r.n) || 0, realN: Number(r.real_n) || 0, lastN: Number(r.last_n) || 0, removed: Number(r.removed_n) || 0 };
   return out;
 }
 
-const laterOf = (a, b) => !a ? b : !b ? a : { ...((b.at || "") > (a.at || "") ? b : a), n: a.n + b.n, realN: a.realN + b.realN };
+const laterOf = (a, b) => !a ? b : !b ? a : { ...((b.at || "") > (a.at || "") ? b : a), n: a.n + b.n, realN: a.realN + b.realN, removed: (a.removed || 0) + (b.removed || 0) };
+// What came through and is on nobody's record now, in one sentence; empty when there is none.
+const removedWords = (act, had = !!(act && act.at)) => !act || !act.removed ? ""
+  : `${act.removed.toLocaleString("en-US")} ${had ? `more ${act.removed === 1 ? "gift" : "gifts"}` : act.removed === 1 ? "gift" : "gifts"} came through for people deleted since, and ${act.removed === 1 ? "isn't" : "aren't"} counted here.`;
 // HONEST-15 item 5: the org's day the newest gift came through Steward, when that is its own day or the day after (a late
 // evening gift read before dawn); null when the gift's own day stands.
 function cameDay(card, act, { tz } = {}) {
@@ -100,7 +109,8 @@ function proofOf(card, { demo = false, act = null, tz } = {}) {
     : card.kind === "email_marketing" ? (card.credentialHeld === false ? null : card.lastSyncedAt)
     : act && act.at ? act.at : null;
   return { example: false, last: at ? { at, what: whatOf(card) } : null,
-    lastWords: at ? `${whatOf(card)} ${stampWords(at, tz)}` : NEVER, moved30 };
+    lastWords: at ? `${whatOf(card)} ${stampWords(at, tz)}` : act && act.removed ? "No gift on file came through it" : NEVER, moved30,
+    removedWords: card.kind === "bookkeeping" || card.kind === "email_marketing" ? "" : removedWords(act) };
 }
 
 // ── THE PUBLIC STATUS PAGE ─────────────────────────────────────────────────
@@ -172,5 +182,5 @@ async function applyPublicLines(query, results) {
   }
 }
 
-module.exports = { laterOf, cameDay, arrivedOn, QUIET, applyPublicLines, proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,
+module.exports = { laterOf, removedWords, cameDay, arrivedOn, QUIET, applyPublicLines, proofOf, realActivity, isExample, stampWords, platformActivity, publicLine,
   EXAMPLE_WORDS, EXAMPLE_SENTENCE, PUBLIC_WINDOW_DAYS };

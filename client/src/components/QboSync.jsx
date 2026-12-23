@@ -188,11 +188,12 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
       </div>}
       {d.mappingGaps && <div data-testid="qbo-map-gaps" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.mappingGaps.sentence}</div>}
       <QboChecklist d={d} m={m} can={can} lists={lists} loadLists={loadLists} Pick={Pick} setMap={setMap} setPart={setPart} save={save} busy={busy} waiting={!!p && (p.rows.some(r => r.problem) || !!(p.sales && p.sales.sentence))} />
+      {d.connection && d.connection.companyName && <div data-testid="qbo-company" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>QuickBooks company: <strong>{d.connection.companyName}</strong></div>}
       {d.companySentence && <div data-testid="qbo-new-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>{d.companySentence}</div>}
       {d.mappingOtherCompany && <div data-testid="qbo-map-other-company" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>
         The mapping below was chosen in a different QuickBooks company, so nothing is sent until this company's accounts are chosen.</div>}
       {d.demoSentence && <div data-testid="qbo-demo" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.demoSentence}</div>}
-      {ask && <SyncPreview ask={ask} onClose={() => setAsk(null)} onDone={x => { setAsk(null); setMsg(x); load(); }} />}
+      {ask && <SyncPreview ask={ask} company={d.connection && d.connection.companyName} onClose={() => setAsk(null)} onDone={x => { setAsk(null); setMsg(x); load(); }} />}
       {msg && <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{msg}</div>}
 
       {/* WHAT STEWARD CAN SEE · read from QuickBooks, nothing sent */}

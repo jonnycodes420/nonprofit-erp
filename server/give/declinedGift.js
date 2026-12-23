@@ -77,13 +77,13 @@ async function checkoutOf(stripe, pi, account) {
 }
 
 // The person, by email, or a new one. The same lock key the gift handlers take for this email.
-async function personFor(orgId, email, name) {
+async function personFor(orgId, email, name, who = ACTOR) {
   return withAdvisoryLock(`donor:${orgId}:${email.toLowerCase()}`, async () => {
     const found = await query("SELECT id FROM donors WHERE org_id=? AND email ILIKE ? AND deleted_at IS NULL ORDER BY created_at LIMIT 1", [orgId, email]);
     if (found.length) return { id: found[0].id, created: false };
     const id = newId("d");
     await run(`INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name)
-               VALUES (?,?,?,?,'active','steward',0,0,?,?)`, [id, orgId, name || email, email.toLowerCase(), ACTOR.id, ACTOR.name]);
+               VALUES (?,?,?,?,'active','steward',0,0,?,?)`, [id, orgId, name || email, email.toLowerCase(), who.id, who.name]);
     return { id, created: true };
   });
 }
@@ -217,4 +217,4 @@ async function onEvent(event, { stripe } = {}) {
   if (closesDecline(event)) return gaveAfterDecline(event);
 }
 
-module.exports = { onEvent, closesDecline, recordDeclinedAttempt, gaveAfterDecline, planNeverStarted, NEVER_STARTED, reasonWords, ACTOR };
+module.exports = { personFor, onEvent, closesDecline, recordDeclinedAttempt, gaveAfterDecline, planNeverStarted, NEVER_STARTED, reasonWords, ACTOR };

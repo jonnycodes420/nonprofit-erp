@@ -8,6 +8,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
+const FAILED = require("../../core/cardFailed");   // FIX-86 item 6: a failed card is a task
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
@@ -93,6 +94,7 @@ async function subscriptionEvents(event, res) {
           }
           await run("UPDATE donors SET stripe_subscription_status='past_due' WHERE id=? AND org_id=?", [donor.id, org.id]);
           await logRecoveryEvent(org.id, donor.id, invSubId, "payment_failed", event.id, { amount, invoiceId: inv.id });
+          await FAILED.failed(org.id, invSubId);   // FIX-86 item 6: on Home, in Tasks and on the Calendar, once
 
           // BUILD-13 workflows — recipe #1 (failed_recurring_recovery). Fire
           // only on a genuinely NEW failure cycle (not each Stripe retry),
@@ -163,6 +165,7 @@ async function subscriptionEvents(event, res) {
             [rs.id]
           );
           if (flipped.length) {
+            await FAILED.paidAfterAll(rs.org_id, rs.id);   // FIX-86 item 6
             const orgRows = await query("SELECT id, name, recurring_dunning_enabled FROM orgs WHERE id=?", [rs.org_id]);
             const org = orgRows[0];
             const donorRows = await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [rs.donor_id, rs.org_id]);
@@ -212,6 +215,7 @@ async function subscriptionEvents(event, res) {
               [rs.id]
             );
             if (flipped.length) {
+              await FAILED.paidAfterAll(rs.org_id, rs.id);   // FIX-86 item 6
               await run("UPDATE donors SET stripe_subscription_status='active' WHERE id=? AND org_id=?", [rs.donor_id, rs.org_id]);
               // Record the recurring gift amount so the recovered-dollars figure
               // (GET /impact) stays complete even when recovery lands via this

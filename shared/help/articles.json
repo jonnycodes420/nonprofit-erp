@@ -385,8 +385,10 @@
    {
     "h": "Record a deposit",
     "steps": [
-     "Open Money in, then Deposits, and click \"Add a deposit\".",
-     "Fill in \"Deposit date\", \"Slip total\" and the lines, then click \"Read the slip\" and check it before you commit."
+     "Open Money in, then Deposits, and click \"Record a deposit\".",
+     "Tick the gifts already in Steward that went to the bank together, and record them. The deposit is their total.",
+     "Or fill in \"Deposit date\", \"Slip total\" and the lines, then click \"Read the slip\" and check it before you commit. A line that matches a gift already in Steward puts that gift on the deposit and writes no second one.",
+     "Every deposit in the list has its own Undo. A slip can be undone for 24 hours."
     ]
    },
    {
@@ -567,7 +569,7 @@
    {
     "h": "What you see",
     "p": [
-     "The screen is titled \"Your money.\" with a \"Year basis\" switch for Fiscal Year or Calendar Year. Overview shows money in by month, what needs you, cash on hand, revenue, expenses and surplus, and your fund balances. Funds holds Funds and Budgets. Deposits and payouts holds Payouts and the Deposit sheet, whose \"Open the deposit sheet\" button opens the slip right there. Grants money holds Restricted. Exports holds Month close, Year-end statements and the Audit log."
+     "The screen is titled \"Your money.\" with a \"Year basis\" switch for Fiscal Year or Calendar Year. Overview shows money in by month, what needs you, cash on hand, revenue, expenses and surplus, and your fund balances. Funds holds Funds and Budgets. Deposits and payouts holds Payouts and the Deposit sheet, whose \"Record a deposit\" button opens it right there. Grants money holds Restricted. Exports holds Month close, Year-end statements and the Audit log."
     ]
    },
    {
@@ -598,7 +600,7 @@
    {
     "h": "Good to know",
     "p": [
-     "Budgets are edited by clicking a cell. In Month close, the download stays greyed out until the month's deposits balance. Year-end statements is a pointer: the run itself is in Settings, under Tax Receipts. To record a bank deposit, use \"Open the deposit sheet\" here, or Fundraising, Money in, Deposits, \"Add a deposit\". Both open the same sheet."
+     "Budgets are edited by clicking a cell. In Month close, the download stays greyed out until the month's deposits balance. Year-end statements is a pointer: the run itself is in Settings, under Tax Receipts. To record a bank deposit, use \"Record a deposit\" here, or in Fundraising under Money in, Deposits. Both open the same sheet."
     ]
    }
   ]

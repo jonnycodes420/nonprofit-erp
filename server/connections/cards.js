@@ -130,7 +130,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
     id: card.id, connected: card.connected,
     sentence: card.connected
       ? card.sentence
-      : "Not connected yet. Connect it and Steward reads the gifts Stripe already holds onto your donor records.",
+      : "Optional. It brings in the gifts Stripe took before Steward. Without it those older gifts are missing here, and your giving pages work the same.",   // FIX-86 item 3
     action: card.action, actionLabel: card.actionLabel, oauthProvider: card.oauthProvider,
     figureSource: card.figureSource, gifts30: card.gifts30, dollars30Cents: card.dollars30Cents,
     status: card.status,
@@ -238,7 +238,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   {
     const BK = await import("../../shared/bookkeeping.js");
     const books = await query(
-      `SELECT id, vendor, status, last_sent_at, last_error, mapping, realm_id, (credentials_sealed IS NOT NULL) AS cred FROM bookkeeping_connections
+      `SELECT id, vendor, status, last_sent_at, last_error, mapping, realm_id, company_name, (credentials_sealed IS NOT NULL) AS cred FROM bookkeeping_connections
         WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
     const byVendor = new Map(books.map(b => [b.vendor, b]));
     // PARITY-2 Part 5: QuickBooks is offered only where the founder turned
@@ -309,7 +309,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         continue;
       }
       cards.push({
-        id: b ? b.id : `unconnected:${key}`, kind: "bookkeeping", provider: key, heldForOrg, lastSentCount,
+        id: b ? b.id : `unconnected:${key}`, kind: "bookkeeping", provider: key, heldForOrg, lastSentCount, companyName: (b && b.company_name) || null,   // FIX-86 item 3
         ...(heldForOrg ? { unavailableWhy: "Steward turns QuickBooks on for each organization. Ask, and we switch it on for yours." } : {}),
         label: BK.VENDORS[key].label,
         subtitle: QSm ? QSm.sendsSentence(qMap)

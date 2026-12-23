@@ -7,7 +7,7 @@ import { useChanged } from "../lib/changes";   // STALE-1
 import { T, alpha, activeMark, fmt, fmtFull, fmtTotal, SectionTabs, EmptyState, GoldMoment, StartHere, interactive, Modal } from "./shared";
 import HubTitle from "./HubTitle";   // HUB-1
 import { SkeletonPage } from "./Skeleton";
-import { DepositSheetModal } from "./DepositSheet";
+import DepositDesk from "./finance/DepositDesk";   // FIX-86 item 5
 import { RecurringView } from "./RecurringGiving";
 import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pledges
 import { MembersView } from "./Memberships";
@@ -50,7 +50,7 @@ import { usePageCards } from "./publicPages/PagePicture";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { MoneyPeriod } from "./fundraising/MoneyPeriod";   // FLOWS-7: each money card names its period
 import AmountInput, { amountsOk } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
-import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
+import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 // FIX-14 Part 5: a campaign is /app/fundraising?fr=campaigns&campaign=<id>:
 // the Campaigns part, scrolled to that campaign's card and marked.
@@ -308,7 +308,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
           initialScope={initialScope} stageTop={mgStageTop} onView={v => setPartOf(m => (m[MG_SECTION] === v ? m : { ...m, [MG_SECTION]: v }))} />
       )}
 
-      {/* BUILD-88b B.1 — DepositsView is deliberately NOT wired to Fundraising's
+      {/* BUILD-88b B.1 — DepositDesk is deliberately NOT wired to Fundraising's
           own `load`. Found by the walk: reloading this page's data flips
           `loading` true, which UNMOUNTS the view and takes the "it foots"
           confirmation with it the instant the deposit lands. The list reloads
@@ -323,7 +323,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
       )}
 
       {!loading && subtab === "deposits" && (
-        <DepositsView isReadOnly={isReadOnly} roTip={roTip} />
+        <DepositDesk isReadOnly={isReadOnly} roTip={roTip} testid="add-a-deposit" />
       )}
 
       {!loading && subtab === "events" && (
@@ -1397,69 +1397,6 @@ function FundsView({ data, onNavigate }) {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-// ── BUILD-88b B.1 — DEPOSITS ───────────────────────────────────────────────
-// The weekly slip, and the record of the ones already recorded. A deposit is
-// ONE act — a slip that footed — so it is one row here, and one thing to undo.
-function DepositsView({ isReadOnly, roTip }) {
-  const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState(null);
-  const [today, setToday] = useState("");
-  const [err, setErr] = useState("");
-  const load = () => {
-    apiFetch("/imports").then(r => setRows((r.imports || []).filter(i => i.shape === "deposit")))
-      .catch(e => { setRows([]); setErr(errorMessage(e, "Could not load your deposits.")); });
-    apiFetch("/dashboard/home?scope=mine").then(r => setToday(r?.today || "")).catch(() => {});
-  };
-  useEffect(() => { load(); }, []);
-  useLive("fundraising.deposits", ["import", "gift"], load);
-  const th = { fontSize: 10.5, fontWeight: 700, color: T.ink3, textAlign: "left", padding: "0 12px 8px 0" };
-  const td = { fontSize: 13, color: T.ink, padding: "10px 12px 10px 0", borderTop: "1px solid " + T.bg3 };
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ maxWidth: 560, fontSize: 13, color: T.ink3, lineHeight: 1.6 }}>
-          A bank slip, in one pass. Paste its lines and Steward places what it can stand behind, asks about the
-          rest, and refuses to record the deposit until the cents add up. Nothing is sent.
-        </div>
-        <button onClick={() => !isReadOnly && setOpen(true)} disabled={isReadOnly} title={roTip} data-testid="add-a-deposit"
-          style={{ background: isReadOnly ? T.bg2 : T.greenDk, border: "none", borderRadius: 10, padding: "10px 18px", color: T.onFill, fontSize: 13, fontWeight: 700, cursor: isReadOnly ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}>
-          Add a deposit
-        </button>
-      </div>
-      {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText }}>{err}</div>}
-      {rows === null && <div style={{ fontSize: 13, color: T.ink3 }}>Loading…</div>}
-      {rows && rows.length === 0 && (
-        <EmptyState title="No deposits yet" message="The first slip you record appears here, with its own total and what it placed." />
-      )}
-      {rows && rows.length > 0 && (
-        <div style={{ overflowX: "auto" }}>
-          <table data-testid="deposits-table" style={{ borderCollapse: "collapse", width: "100%", minWidth: 560 }}>
-            <thead><tr>
-              <th style={th}>Deposit</th><th style={th}>Date</th><th style={th}>Who</th>
-              <th style={{ ...th, textAlign: "right" }}>Lines</th>
-              <th style={{ ...th, textAlign: "right" }}>Gifts</th>
-              <th style={{ ...th, textAlign: "right" }}>Total</th>
-            </tr></thead>
-            <tbody>
-              {rows.map(r => (
-                <tr key={r.id} data-testid="deposit-row">
-                  <td style={td}>{r.name}{r.reconciled === false && <div style={{ fontSize: 11.5, color: T.terraText, marginTop: 2 }}>Does not reconcile, open it on the Imports page.</div>}</td>
-                  <td style={td}>{r.committedOn || ""}</td>
-                  <td style={td}>{r.by || "Not set"}</td>
-                  <td style={{ ...td, textAlign: "right" }}>{r.rowsIn}</td>
-                  <td style={{ ...td, textAlign: "right" }}>{r.giftsCreated}</td>
-                  <td style={{ ...td, textAlign: "right" }}>{fmtFull(r.dollarsCreated)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {open && <DepositSheetModal today={today} onClose={() => { setOpen(false); load(); }} />}
     </div>
   );
 }

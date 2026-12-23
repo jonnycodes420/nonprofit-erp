@@ -31,13 +31,14 @@ import { askConfirm } from "./ConfirmDialog";
 import { sendAsking } from "../lib/farOutside";   // SAFE-5 item 1: a line far outside the pattern asks first; SAFE-6: the one handler
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { OpenGifts, UndoDeposit } from "./finance/DepositParts";   // FIX-86 item 5
 
 const STATE_META = {
   placed:           { label: "Placed",     colour: T.ink,      note: "" },
   placed_new_donor: { label: "New donor",  colour: T.greenText,  note: "Nobody on file answers to this name. Steward will add them." },
   needs_you:        { label: "Needs you",  colour: T.brassText, note: "" },
   not_a_gift:       { label: "Not a gift", colour: T.ink3,     note: "Recorded on the record as a payment, out of every giving total." },
-  on_file:          { label: "On file",    colour: T.ink3,     note: "Left out: Steward already holds this gift. It still counts toward the slip total." },   // SAFE-4 item 4
+  on_file:          { label: "On file",    colour: T.ink3,     note: "" },   // SAFE-4 item 4; FIX-86: the line says whether this deposit takes it
 };
 const cents = c => fmtFull((Number(c) || 0) / 100);
 
@@ -50,6 +51,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);
+  const [undone, setUndone] = useState("");   // FIX-86 item 5
   const fileRef = useRef(null);
 
   const askPlan = async (nextResolutions = resolutions) => {
@@ -231,15 +233,17 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
       <Modal onClose={onClose} width={620} ariaLabel="Deposit recorded" padding={26}>
         <div>
           <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, color: T.ink, marginBottom: 6 }}>
-            {cents(done.giftCents)} recorded, in {countLabel(done.gifts, "gift")}.
+            {cents(done.depositCents)} deposited, in {countLabel(done.depositGifts, "gift")}.
           </div>
-          <div style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.6, marginBottom: 16 }}>
+          <div data-testid="deposit-done" style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.6, marginBottom: 16 }}>
+            {done.fromFile ? <>{done.depositGifts === 1 ? "That gift is" : "Those gifts are"} on this deposit now, and off Not yet on a deposit.</> : <>
             {done.donorsCreated > 0 && <>{done.donorsCreated} new {done.donorsCreated === 1 ? "person" : "people"} added. </>}
             {done.payments > 0 && <>{countLabel(done.payments, "line")} recorded as {done.payments === 1 ? "a payment" : "payments"}, out of every giving total. </>}
             {done.installmentsApplied > 0 && <>{countLabel(done.installmentsApplied, "pledge installment")} applied. </>}
-            {done.onFile > 0 && <>{countLabel(done.onFile, "line")} already on file, {cents(done.onFileCents)}, left out. </>}
+            {done.putOn > 0 && <>{countLabel(done.putOn, "gift")} already on file put on this deposit, not written again. </>}
+            {done.elsewhereCents > 0 && <>{cents(done.elsewhereCents)} on the slip was already banked another way, so it isn't on this deposit. </>}
             The slip said {cents(done.slipCents)} and the lines come to {cents(done.giftCents + done.notGiftCents + (done.onFileCents || 0))}.
-            {done.footed ? " It checks out." : " The database and the plan disagree, open the deposit on the Imports page."}
+            {done.footed ? " It checks out." : " The database and the plan disagree, open the deposit on the Imports page."}</>}
             {/* BUILD-95 — the photographs, said out loud. A cheque whose image
                 would not store is a recorded gift with no evidence, and she is
                 holding the cheque RIGHT NOW, which is the only moment taking it
@@ -257,28 +261,36 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             )}
           </div>
           <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 18 }}>
-            Nothing was sent. The thank-yous this earns are waiting on Home.
-            This deposit can be undone as a whole for the next 24 hours, from Settings → Imports.
+            {done.fromFile ? "Nothing was sent." : "Nothing was sent. The thank-yous this earns are waiting on Home. You can undo this deposit as a whole for the next 24 hours, here or in the list of deposits."}
           </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           <button onClick={onClose} style={{ background: T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>Done</button>
+          <UndoDeposit undo={done.undo || { path: `/imports/${encodeURIComponent(done.id)}/reverse` }} cents={done.depositCents} gifts={done.depositGifts}
+            onUndone={s => { setDone(null); setPlan(null); setUndone(s); if (onRecorded) onRecorded(null); }} />
+          </div>
         </div>
       </Modal>
     );
   }
 
   return (
-    <Modal onClose={onClose} width={plan ? 820 : 560} ariaLabel="Add a deposit" padding={26}>
+    <Modal onClose={onClose} width={plan ? 820 : 560} ariaLabel="Record a deposit" padding={26}>
       <div>
-        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 2 }}>Add a deposit</div>
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 2 }}>Record a deposit</div>
         <div style={{ fontSize: 12.5, color: T.ink3, marginBottom: 16 }}>
-          The slip's date and total, then its lines. Steward places what it can stand behind and asks about the rest.
+          Tick the gifts you already typed in, or enter the slip. Steward places what it can stand behind and asks about the rest.
         </div>
+        {undone && <div role="status" data-testid="deposit-undone" style={{ fontSize: 13, color: T.ink, marginBottom: 12 }}>{undone}</div>}
 
         <div style={{ display: "flex", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
           <div style={{ flex: "0 1 170px" }}>
             <span style={lbl}>Deposit date</span>
-            <DateInput value={depositDate} max={today || undefined} onChange={e => setDepositDate(e.target.value)} style={{ ...inp, width: "100%" }} aria-label="Deposit date" />
+            <DateInput value={depositDate} max={today || orgTodayCivil()} onChange={e => setDepositDate(e.target.value)} style={{ ...inp, width: "100%" }} aria-label="Deposit date" />
           </div>
+        </div>
+        {!plan && <OpenGifts depositDate={depositDate} onRecorded={r => { setUndone(""); setDone(r); if (onRecorded) onRecorded(r); }} />}
+        {!plan && <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink, marginBottom: 8 }}>Or enter the bank slip</div>}
+        <div style={{ display: "flex", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
           <div style={{ flex: "0 1 170px" }}>
             <span style={lbl}>Slip total</span>
             <AmountInput value={slipTotal} onChange={e => setSlipTotal(e.target.value)}
@@ -421,6 +433,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                         {(l.state === "on_file" || l.recordAnyway) && (
                           <div style={{ marginTop: 6 }}>
                             {l.state === "on_file" && <div data-testid={`deposit-onfile-${l.line}`} style={{ color: T.ink, fontWeight: 600, marginBottom: 4 }}>{l.needs}</div>}
+                            {l.state === "on_file" && <div data-testid={`deposit-goes-on-${l.line}`} style={{ color: T.ink3, marginBottom: 4 }}>{l.goesOn ? "That gift goes on this deposit. No second gift is written." : `${l.onFileWhere || "It is already on a deposit."} It isn't on this one.`}</div>}
                             <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: T.ink, cursor: "pointer" }}>
                               <input type="checkbox" data-testid={`deposit-record-anyway-${l.line}`} checked={!!l.recordAnyway}
                                 onChange={e => resolve(l.line, { recordAnyway: e.target.checked || undefined })} />
@@ -456,10 +469,11 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             {plan.balanced === false && <span style={{ fontWeight: 700 }}> · it does not add up</span>}
           </div>
 
+          {plan.empty && plan.emptySentence && <div role="note" data-testid="deposit-empty" style={{ fontSize: 13, color: T.ink, borderLeft: "3px solid " + T.gold, paddingLeft: 8, marginBottom: 10 }}>{plan.emptySentence}</div>}
           {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText, marginBottom: 10 }}>{err}</div>}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button onClick={commit} disabled={busy || !plan.canCommit} data-testid="deposit-commit"
-              title={needsYou.length ? `${countLabel(needsYou.length, "line")} still need you` : undefined}
+              title={needsYou.length ? `${countLabel(needsYou.length, "line")} still need you` : plan.empty ? plan.emptySentence : undefined}
               style={{ background: busy || !plan.canCommit ? T.bg2 : T.greenDk, border: "none", borderRadius: 9, padding: "11px 20px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: busy || !plan.canCommit ? "not-allowed" : "pointer", opacity: busy || !plan.canCommit ? 0.6 : 1 }}>
               {busy ? "Recording…" : plan.commitLabel}
             </button>

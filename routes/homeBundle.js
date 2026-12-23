@@ -58,7 +58,7 @@ const HOME_READS = new Set([
   "/events", "/sequences/builder", "/communications/hub", "/communications/made", "/agent/waiting", "/milestone-drafts", "/org/hero", "/public-pages", "/public-pages/brand", "/campaigns/templates", "/campaigns/sent",
   "/finance/accounts", "/finance/summary", "/finance/overview",
   // LEDGER-3: Finance's Post to the books card (a plain GET; it writes nothing).
-  "/finance/ledger-post", "/qbo/morning",   // BOOKS-1: the QuickBooks card on Finance
+  "/finance/ledger-post", "/qbo/morning", "/finance/unrecorded-charges",   // BOOKS-1: the QuickBooks card on Finance; FIX-86: the charges that are no gift yet
   "/public-pages/volunteers", "/volunteer-hub/counts", "/volunteer-hub/opportunities", "/volunteer-hub/recruitment",   // DONOR-2: Volunteers' first reads (pageReads.js). Plain GETs.
 ]);
 const MAX_READS = 40;

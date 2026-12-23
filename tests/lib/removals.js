@@ -25,7 +25,7 @@ const VIA = {
   "POST /finance/funds/merge": "fund_merges", "POST /finance/funds/merge/:id/undo": "fund_merges",
   "POST /campaign-tidy/merge": "campaign_merges", "POST /campaign-tidy/merge/:id/undo": "campaign_merges",
   "POST /trash/people/restore": "donors", "POST /donors/bulk-delete": "donors", "POST /donors/purge-trash": "donors", "DELETE /donors/:id": "donors",
-  "POST /p2p-off/:op/undo": "peer_fundraisers", "POST /plans/:id/stop": "cultivation_plans", "POST /plans/:id/stop/undo": "cultivation_plans", "POST /refunds/:id/undo": "gifts",
+  "POST /p2p-off/:op/undo": "peer_fundraisers", "POST /plans/:id/stop": "cultivation_plans", "POST /plans/:id/stop/undo": "cultivation_plans", "POST /refunds/:id/undo": "gifts", "POST /finance/imported-deposited/undo": "gifts",
   "POST /memberships/:id/cancel": "memberships", "POST /memberships/:id/uncancel": "memberships",
   "POST /events/:id/archive": "events", "POST /events/:id/unarchive": "events", "DELETE /finance/transactions/:id": "fin_transactions",
   "POST /donors/:id/volunteer-status/undo": "volunteer_records", "POST /qbo/read/undo": "gifts", "POST /capture/:id/undo": "capture_items", "POST /setup/runs/:id/undo": "setup_runs",

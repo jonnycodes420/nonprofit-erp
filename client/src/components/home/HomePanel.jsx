@@ -79,7 +79,7 @@ export function HomePanel({ threadNode, userId, today, threads, threadOpen, fini
     // TRUST-3 item 2: the tab lists what it counts, the thank-you drafts ready; the gifts waiting with no draft are one
     // line above them, whose number opens those gifts (the rows of gifts that were here counted something else).
     if (tab === "thanks") return ty ? <>
-      <p style={DEF}>{ty.n ? "Thank-you drafts ready to send. The number on the tab counts them." : ty.sentence}</p>
+      <p style={DEF}>{ty.n ? "Thank-you drafts ready to send. The number on the tab counts them." : ty.before && ty.before.n ? "No draft is waiting for a gift since you started with Steward. The older ones are below." : ty.sentence}</p>
       {/* TRUST-3 item 2: the tab's count is the drafts ready, the list below. Gifts with no draft yet are this line, and open. */}
       {ty.undrafted > 0 && <div data-testid="home-thanks-undrafted" style={{ paddingTop: 12, fontSize: 13.5 }}>
         <Figure variant="inline" value={ty.undrafted} label="Gifts waiting with no draft yet" definition="Gifts waiting to be thanked that have no thank-you draft ready yet. They are not in the list of drafts." source={ty.undraftedSource} figureKey="home-thanks-undrafted" why={false} /> {ty.undrafted === 1 ? "gift waits" : "gifts wait"} with no draft ready yet, so {ty.undrafted === 1 ? "it is" : "they are"} not in this list.{ty.onTheWay > 0 ? (ty.onTheWay === ty.undrafted ? (ty.onTheWay === 1 ? " Its draft is on its way." : " Their drafts are on their way.") : ` ${ty.onTheWay.toLocaleString("en-US")} of the drafts ${ty.onTheWay === 1 ? "is" : "are"} on the way.`) : ""}</div>}

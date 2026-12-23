@@ -38,6 +38,8 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
             res.end(JSON.stringify({ error: { message: "no access to acct_blind", type: "invalid_request_error", code: "account_invalid" } }));
             return;
           }
+          const one = req.url.match(/^\/v1\/charges\/(ch_[^/?]+)/), hit = one && acct === ACCT && mockCharges.find(c => c.id === one[1]);
+          if (one) { if (!hit) { res.statusCode = 404; return res.end(JSON.stringify({ error: { type: "invalid_request_error", message: "No such charge" } })); } return res.end(JSON.stringify(hit)); }
           const data = acct === ACCT ? mockCharges : [];
           res.end(JSON.stringify({ object: "list", data, has_more: false }));
           return;
@@ -65,7 +67,7 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
   const smock = await startStripeMock(STRIPE_MOCK_PORT);
 
   // ── fixture ───────────────────────────────────────────────────────────────
-  for (const t of ["gifts", "donors", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+  for (const t of ["stripe_unrecorded", "fin_transactions", "interactions", "gifts", "donors", "accounts", "fin_funds", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   const hash = bcrypt.hashSync("loadtest1234", 10);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_account_id,stripe_connected)
@@ -233,6 +235,50 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
   ok("…while a gift its refunds leave money on is still a refunded charge with a live gift",
     (r.body.divergences || []).some(d => d.kind === "refunded_charge_with_live_gift" && d.paymentIntent === "pi_refd_here"), r.body.divergences);
   await q(`DELETE FROM gifts WHERE id IN ('g_recon_refd_r','g_recon_refd')`);
+  mockCharges = [];
+
+  // ── Scenario 11 · FIX-86 item 4 (fleet, 23 Dec: one $25 charge was no gift, and only the public status page said so).
+  //     Finance shows it to the org whose Stripe account it is on, and to no other; recording goes through the one gift path.
+  //     Red on main: the route does not exist. ────────
+  const ORG_B = "org_recon_b";
+  const wipeB = async () => { for (const t of ["users", "donors"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG_B]).catch(() => {}); await q(`DELETE FROM orgs WHERE id=$1`, [ORG_B]).catch(() => {}); };
+  await wipeB();
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Other Org','recon-b',1,'active','growth')`, [ORG_B]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_recon_b',$1,'recon-b@test.local',$2,'B Admin','admin')`, [ORG_B, hash]);
+  const tokB = await login("recon-b@test.local");
+  const ch11 = (n, cents, x = {}) => ({ id: `ch_recon_u${n}`, status: "succeeded", amount: cents, amount_refunded: 0, payment_intent: `pi_recon_u${n}`, created: nowSec() - 30 * 60, billing_details: {}, metadata: {}, ...x });
+  mockCharges = [ch11(1, 2500, { billing_details: { name: "Rae Recon", email: "rae@recon.test" } }), ch11(2, 1700), ch11(3, 4100, { billing_details: { name: "New Giver", email: "new.giver@recon.test" } }),
+    ch11(4, 3300, { billing_details: { name: "Rae Recon", email: "rae@recon.test" } })];
+  await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]).catch(() => {});   // the scenarios above left theirs
+  await runReconcile(token); await runReconcile(token);
+  const list11 = async t => (await api("GET", "/finance/unrecorded-charges", t)).body.charges || [];
+  const l11 = await list11(adminTok), byCents = c => l11.find(x => x.cents === c) || {};
+  ok("Scenario 11: Finance lists each charge once, with its amount, its day and the person it matches", l11.length === 4 && byCents(2500).donorId === "d_recon" && byCents(2500).date === today() && !byCents(1700).donorId, l11);
+  const act = (c, what, body = {}, t = adminTok) => api("POST", `/finance/unrecorded-charges/${byCents(c).id}/${what}`, t, body);
+  const bList = await list11(tokB), bRec = await act(2500, "record", { donorId: "d_recon" }, tokB), bNo = await act(2500, "not-a-gift", {}, tokB);
+  ok("Scenario 11: another organization sees none of them, and can neither record nor dismiss one", bList.length === 0 && bRec.status === 404 && bNo.status === 404, [bList.length, bRec.status, bNo.status]);
+  const giftsOf = pi => q(`SELECT id, donor_id, amount::float AS amount, date, created_by FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [ORG, pi]);
+  const rec = await act(2500, "record"), recAgain = await act(2500, "record"), g11 = await giftsOf("pi_recon_u1");
+  ok("Scenario 11: Record it writes one gift through the one gift path: the amount, the day, the person, and who recorded it; a second press writes none",
+    rec.status === 201 && recAgain.status === 409 && g11.length === 1 && g11[0].amount === 25 && g11[0].donor_id === "d_recon" && String(g11[0].date).slice(0, 10) === today() && g11[0].created_by === "u_recon_admin", [rec, recAgain.status, g11]);
+  const who = await act(1700, "record");
+  ok("Scenario 11: a charge with no payer on it asks who gave it, and writes nothing", who.status === 400 && who.body.error === "pick_person" && (await giftsOf("pi_recon_u2")).length === 0, who.body);
+  const no11 = await act(1700, "not-a-gift");
+  const added = await act(4100, "record"), p11 = await q(`SELECT created_by FROM donors WHERE org_id=$1 AND LOWER(email)='new.giver@recon.test'`, [ORG]);
+  ok("Scenario 11: a payer not on file is added with the gift, by the person who pressed", added.status === 201 && p11.length === 1 && p11[0].created_by === "u_recon_admin", [added, p11]);
+  // The same person's same amount typed by hand this week: asked first, and "Same gift" writes no second one.
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,notes,created_by,created_by_name) VALUES ('g_recon_typed',$1,'d_recon',33,$2,'typed','u_recon_admin','Plain Admin')`, [ORG, today()]);
+  const asks = await act(3300, "record");
+  const same = await act(3300, "record", { sameAs: "g_recon_typed" });
+  const at33 = await q(`SELECT id, stripe_payment_id FROM gifts WHERE org_id=$1 AND amount=33`, [ORG]);
+  ok("Scenario 11: one that looks like a gift typed already asks first, and Same gift puts the payment on it with no second gift",
+    asks.status === 409 && asks.body.error === "already_on_file" && asks.body.giftId === "g_recon_typed" && same.status === 200 && at33.length === 1 && at33[0].stripe_payment_id === "pi_recon_u4", [asks.body, same.body, at33]);
+  r = await runReconcile(token);
+  ok("Scenario 11: every answer clears it, from Finance and from the check, and one said not to be a gift stays answered",
+    no11.status === 200 && r.body.unrecordedCharges === 0 && (await list11(adminTok)).length === 0, [no11.body, r.body.unrecordedCharges]);
+  ok("Scenario 11: the payer's name and email are not kept once it is answered",
+    (await q(`SELECT 1 FROM stripe_unrecorded WHERE org_id=$1 AND status <> 'open' AND (payer_name IS NOT NULL OR payer_email IS NOT NULL)`, [ORG])).length === 0);
+  await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]); await wipeB();
   mockCharges = [];
 
   if (smock) smock.close();

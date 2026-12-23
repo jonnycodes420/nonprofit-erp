@@ -315,6 +315,12 @@ const person = (id, name, f = {}) => q(
     ok("§8 browser, receipts off: the email step and the thank-you promise no receipt from the org (Stripe's own is named as Stripe's)",
       /If you stop before paying/.test(offSeen.form) && !/receipt/i.test(offSeen.form) && /Thank you/.test(offSeen.thanks) && !promise.test(offSeen.thanks) && !/receipt/i.test(offSeen.thanks.replace("Stripe will email you a receipt for the payment.", "")),
       { form: offSeen.form, thanks: offSeen.thanks.slice(0, 300) });
+    // FIX-86 item 2: Stripe hasn't answered (the read never comes back), and the page says the gift anyway. Red on main: "Thank you!" alone.
+    await page.route(/\/confirmation\?s=/, () => {});
+    await page.goto(`${APP}/give/${SLUG}/${made.body.slug}?donated=true&r=1&amt=2500&per=monthly&s=cs_walkb1_wait`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    const first86 = await page.getByTestId("gift-confirmation").first().innerText({ timeout: 15000 }).catch(() => "");
+    ok("§8 browser: back from Stripe with nothing confirmed yet, the thank-you says the amount, monthly, and what is coming",
+      /Your monthly gift of \$25\.00 to /.test(first86) && /on the way/.test(first86), first86);
     await browser.close();
   }
 

@@ -843,6 +843,7 @@ async function retryFailedNotifications({ force = false } = {}) {
 // SPLIT-2 server.js piece 570
 async function reconcileStripeVsGifts() {
   if (!stripe) return reconciliation;
+  const UNREC = require("../core/unrecordedCharges");
   const nowSec = Math.floor(Date.now() / 1000);
   const sinceSec = nowSec - RECONCILE_WINDOW_HOURS * 3600;
   const sinceDate = new Date(sinceSec * 1000).toISOString().slice(0, 10);
@@ -875,6 +876,7 @@ async function reconcileStripeVsGifts() {
       const piId = ch.payment_intent || null;
       if (piId) seenPIs.add(piId);
       if (net <= 0) {
+        if (piId) await UNREC.givenBack(run, org.id, piId);   // FIX-86 item 4
         // BUILD-63 Part 3 — a fully-refunded charge should have had its gift
         // reversed by the charge.refunded handler. If a gift STILL exists, the
         // handler never ran — either charge.refunded raced ahead of the gift's
@@ -907,7 +909,7 @@ async function reconcileStripeVsGifts() {
       // restores from), so that charge is accounted for.
       if (!giftRows.length && ch.disputed) {
         const [rev] = await query("SELECT 1 AS x FROM dispute_reversals WHERE org_id=$1 AND stripe_payment_id=$2", [org.id, piId]);
-        if (rev) continue;
+        if (rev) { await UNREC.givenBack(run, org.id, piId); continue; }
       }
       // HONEST-10 item 1 (fleet: "Stripe gift sync collapsed: Dec 7 29.4% of 2844, Dec 8 0% of 1456 ... Health: 1
       // unrecorded charge, age 1750 min"). Read on staging: both charges were the walker's $10 monthly test gifts,
@@ -920,6 +922,7 @@ async function reconcileStripeVsGifts() {
               AND after->'gift'->>'stripe_payment_id' = $2 ORDER BY created_at DESC LIMIT 1`, [org.id, piId]).catch(() => []);
         if (rm) {
           removedByHand++;
+          await UNREC.settled(run, org.id, piId, "recorded");   // FIX-86 item 4
           divergences.push({ kind: "gift_removed_by_person", chargeId: ch.id, paymentIntent: piId, account: acct, orgId: org.id,
             amount: net / 100, removedAt: new Date(rm.created_at).toISOString() });
           continue;
@@ -927,8 +930,11 @@ async function reconcileStripeVsGifts() {
       }
       // CONNECT-5: a payment waiting on "Same gift?" is accounted for, on its card, until somebody answers.
       if (!giftRows.length && await require("../connections/stripeSameGift").waiting(query, org.id, piId)) continue;
+      if (!giftRows.length && await UNREC.notAGift(query, org.id, piId)) continue;   // FIX-86 item 4: a person said so in Finance
+      if (giftRows.length) await UNREC.settled(run, org.id, piId, "recorded");
       if (!giftRows.length) {
         unrecorded++;
+        await UNREC.found({ query, run }, org.id, ch, net).catch(e => console.error("[reconcile] keep unrecorded:", e.message));   // FIX-86 item 4: and said to its own org
         const ageMin = Math.round((nowSec - (ch.created || nowSec)) / 60);
         if (oldestAgeMin == null || ageMin > oldestAgeMin) oldestAgeMin = ageMin;
         divergences.push({ kind: "charge_without_gift", chargeId: ch.id, paymentIntent: piId,

@@ -151,4 +151,7 @@ function listSentence(rows) {
   return `${listed}: ${p.counted} running, counted here, and ${words}, not counted.`;
 }
 
-module.exports = { PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };
+// FIX-86 item 6 · SQL: what plan `rs`'s current failure is called, and the id of its one task (server/tasks/cardFailedTask.js).
+const FAILURE_KEY = (rs = "rs") => `('t_cardfail_' || ${rs}.id || '_' || FLOOR(EXTRACT(EPOCH FROM ${rs}.first_failed_at))::bigint)`;
+
+module.exports = { FAILURE_KEY, PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };

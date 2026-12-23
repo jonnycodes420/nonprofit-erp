@@ -15,6 +15,10 @@ require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
 require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
 require("../mail/featureState");
+require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
+require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
+require("../tasks/cardFailedTask");
+require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)
 require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (server/donors/planHistory.js)
 require("../thanks/welcomeClose");

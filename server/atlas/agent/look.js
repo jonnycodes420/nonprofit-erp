@@ -67,6 +67,10 @@ async function figure(input, ctx) {
     const since = await require("../../../shared/numbers/stewardStart").stewardStartFor(require("../../../db").query, ctx.orgId);
     const s = await sourceFigure(ctx, "unthanked", { since }, "count", `Gifts not yet thanked ${require("../../../shared/numbers/thankWindow").sinceWords(since)}`);
     const m = await sourceFigure(ctx, "unthanked", { since, measure: "sum" }, "money", "What those gifts come to");   // ATLAS-28: it gave a count and no dollars
+    // FIX-86 item 1 (fleet: "Nobody is waiting for a thank-you right now", beside 13 gifts from before Steward not thanked)
+    const TB = require("../../../shared/numbers/thankBacklog"), b = await TB.backlog(require("../../../db").query, ctx.orgId, since);
+    const old = b.before.n ? await sourceFigure(ctx, "thanks-before", {}, "money", "Not thanked, from before Steward") : null;
+    if (s && m && b.before.n) return { result: { figures: [s.fig, m.fig, ...(old ? [old.fig] : [])], note: `${TB.beforeWords(b)} Say so; never say everyone is thanked. They are in Acknowledgments, under From before you used Steward.` } };
     return s && m ? { result: { figures: [s.fig, m.fig] } } : err("That figure couldn't be read.");
   }
   if (input.name === "calls_to_make") {
