@@ -1920,7 +1920,7 @@ async function donorScreensSayNothingWrong(browser) {
   await require("./lib/home3Greeting").greetingFirst(browser, auth, { ok, api, APP });   // HOTFIX-GREETING: moved to tests/lib
   await emailEditorEverywhere(browser);
   await publicPagesUnderTheCsp(browser);
-  await everyPageScrolls(PW_ALL, auth);
+  await everyPageScrolls(PW_ALL, auth); await require("./lib/focusRing").brassFocusRing(PW_ALL, auth, { ok, APP });
   await profileLayout(PW_ALL, auth);
   await require("./lib/profileColumns").profileColumnsScroll(PW_ALL, auth, { ok, APP });
   await moneyScreensSayNothingWrong(browser);

@@ -18,11 +18,12 @@
 // The server must have booted against the database once first (it builds the
 // schema). Sign in as admin@<slug>.load / loadtest1234.
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const bcrypt = require("bcryptjs");
 
 const DB_URL = process.env.DATABASE_URL || "";
 if (!/@(localhost|127\.0\.0\.1)[:/]/.test(DB_URL)) {
-  console.error("Refusing to seed: DATABASE_URL must point at localhost (got: " + (DB_URL || "unset") + ")");
+  console.error("Refusing to seed: DATABASE_URL must point at localhost (got: " + dbHost(DB_URL) + ")");
   process.exit(1);
 }
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };

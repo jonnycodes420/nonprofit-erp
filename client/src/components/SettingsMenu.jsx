@@ -73,7 +73,7 @@ export default function SettingsMenu({ anchor, auth, logout, billing, customize,
   if (!at) return null;
   return <div ref={box} role="menu" aria-label="Settings" data-testid="settings-menu" data-viewer-ok="1" onKeyDown={keys}
     style={{ position: "fixed", left: 14, bottom: at.bottom, width: 318, maxHeight: at.max, overflowY: "auto", zIndex: 260, boxSizing: "border-box", background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 16, boxShadow: T.shadowLg, padding: "12px 0 10px" }}>
-    <style>{`.settings-menu-row:hover,.settings-menu-row:focus-visible{background:${T.bg2}!important}`}</style>
+    <style>{`.settings-menu-row:hover,html:not([data-pointer]) .settings-menu-row:focus-visible{background:${T.bg2}!important}`}</style>
     <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "6px 20px 12px" }}>
       <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", background: T.inkFill, color: T.wordmark, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700, flexShrink: 0 }}>
         {String(user.name || user.email || "You").split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase()}</span>
