@@ -17,6 +17,7 @@
 //   node scripts/ops/atlas8-backfill-question.js --apply         # write
 "use strict";
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const { auditQuestion } = require("../../server/atlas/rowsSteps");
 
 const APPLY = process.argv.includes("--apply");
@@ -26,7 +27,7 @@ const DB_URL = require("../lib/prodGuard").writerDbUrl();   // a remote database
 async function main() {
   const local = /localhost|127\.0\.0\.1/.test(DB_URL);
   const pool = new Pool({ connectionString: DB_URL, ssl: local ? false : { rejectUnauthorized: false } });
-  console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+  console.log(`Target DB: ${dbHost(DB_URL)}`);
   console.log(APPLY ? "MODE: APPLY (writes atlas_actions.question)\n" : "MODE: DRY RUN (no writes)\n");
   const rows = (await pool.query(
     `SELECT a.id, a.org_id, m.text FROM atlas_actions a JOIN voice_memos m ON m.id = a.request_id AND m.org_id = a.org_id

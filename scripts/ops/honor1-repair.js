@@ -13,6 +13,7 @@
 //   DATABASE_URL=… node scripts/ops/honor1-repair.js --apply [--org=<id>] [--i-know-this-is-prod]
 "use strict";
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const { DECEASED_RE, DNC_RE, PEOPLE_SQL } = require("../lib/honor1FlagsSql");
 const ACTOR = { id: "system:scripts/honor1-repair", name: "HONOR-1 repair (Jonathan ran it)" };
 
@@ -22,7 +23,7 @@ async function main() {
   const url = apply ? require("../lib/prodGuard").writerDbUrl() : process.env.DATABASE_URL;
   if (!url) { console.error("DATABASE_URL is not set."); process.exit(2); }
   const pool = new Pool({ connectionString: url, ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false }, max: 2 });
-  console.log(`Target DB: ${url.replace(/:[^:@/]+@/, ":****@")}\nMODE: ${apply ? "APPLY" : "DRY RUN (no writes)"}\n`);
+  console.log(`Target DB: ${dbHost(url)}\nMODE: ${apply ? "APPLY" : "DRY RUN (no writes)"}\n`);
   try {
     const plan = new Map();   // org -> { deceased: [ids], do_not_contact: [ids] }
     for (const [flag, re] of [["deceased", DECEASED_RE], ["do_not_contact", DNC_RE]]) {

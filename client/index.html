@@ -29,6 +29,8 @@
     <!-- TYPE-1: the two font tokens; docs/decisions/design-system.md -->
     <style>:root{--font-serif:'Besley App','Besley App Fallback','Besley App Fallback Noto','Besley App Fallback Times',Georgia,serif;--font-sans:'Jost App','Jost App Fallback','Jost App Fallback Roboto',system-ui,sans-serif}[data-type-app] :where(button,input,select,textarea){font-family:inherit}</style>
     <style>* { box-sizing: border-box; margin: 0; padding: 0; }</style>
+    <!-- The focus ring: src/lib/focusRing.js -->
+    <style>:where(:focus-visible){outline:2px solid #C9A84C;outline-offset:2px}html[data-pointer] :focus-visible:where(:not(input,textarea,select,[contenteditable])){outline:none}</style>
   </head>
   <body style="background:#0f1a12">
     <div id="root"></div>

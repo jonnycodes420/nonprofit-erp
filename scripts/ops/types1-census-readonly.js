@@ -16,6 +16,7 @@
 //   railway run --environment staging --service web -- sh -c 'DATABASE_URL="$DATABASE_PUBLIC_URL" node scripts/ops/types1-census-readonly.js'
 "use strict";
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const DB_URL = process.env.DATABASE_URL;
 if (!DB_URL) { console.error("Set DATABASE_URL."); process.exit(1); }
 
@@ -40,7 +41,7 @@ async function main() {
   const pool = new Pool({ connectionString: DB_URL, ssl: local ? false : { rejectUnauthorized: false }, max: 1 });
   const c = await pool.connect();
   try {
-    console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+    console.log(`Target DB: ${dbHost(DB_URL)}`);
     console.log("MODE: READ ONLY (no writes)\n");
     await c.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
     let k = 0;

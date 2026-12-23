@@ -20,6 +20,7 @@
 //   railway run --environment staging --service web -- sh -c 'DATABASE_URL="$DATABASE_PUBLIC_URL" node scripts/ops/money1-cents-census-readonly.js'
 "use strict";
 const { Pool } = require("pg");
+const { dbHost } = require("../lib/dbHost");
 const AMOUNT = require("../../shared/numbers/amount");   // the one reader, so the census reads a source as the app now does
 
 // Within a dollar, cents on one side and none on the other: the shape the old readers left.
@@ -83,7 +84,7 @@ async function main() {
   const pool = new Pool({ connectionString: DB_URL, ssl: local ? false : { rejectUnauthorized: false }, max: 1 });
   const c = await pool.connect();
   try {
-    console.log(`Target DB: ${DB_URL.replace(/:[^:@/]+@/, ":****@")}`);
+    console.log(`Target DB: ${dbHost(DB_URL)}`);
     console.log("MODE: READ ONLY (no writes)\n");
     await c.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
     const gifts = byGift(await findGifts(c));
