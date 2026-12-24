@@ -66,6 +66,7 @@ export const SURFACES = [
   { name: "recurring.unlinked", file: "components/RecurringGiving.jsx", read: "Monthly givers with no plan linked", shows: ["gifts", "donors"] },
   { name: "recurring.recovery", file: "components/RecurringGiving.jsx", read: "Failed cards and what was recovered", shows: ["recurring_subscriptions", "gifts"] },
   { name: "recurring.exceptions", file: "components/RecurringGiving.jsx", read: "Recurring giving on the dashboard: what needs a look", shows: ["recurring_subscriptions"] },
+  { name: "reports.start-box", file: "components/reports/ReportWrite.jsx", read: "Reports: the ready-made starts and saved reports the box offers", shows: ["saved_reports"] },
   { name: "reports.sentence-answer", file: "components/reports/ReportSentence.jsx", read: "Build a report: the count, the dollars and the rows", shows: ["gifts", "donors", "saved_reports"] },
   { name: "reports.choices", file: "components/reports/ReportPanel.jsx", read: "Build a report: each filter's choices and the number beside them", shows: ["donors", "gifts", "funds"] },
   { name: "reports.answers", file: "components/reports/ReportsHome.jsx", read: "Reports: the answer beside each report and saved report", shows: ["gifts", "donors", "pledges", "saved_reports"] },

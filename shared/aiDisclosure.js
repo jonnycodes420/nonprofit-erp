@@ -10,6 +10,7 @@ export const PROVIDER = "Anthropic";
 export function aiSent(name = "Atlas", { looks = false } = {}) {
   return [
     `What you type or say to ${name}, and what you ask in Ask Steward.`,
+    "The words you write under \"What do you want to see?\" on Reports, when Steward can't read all of them itself, with the names of your filters. No records and no numbers go with them.",
     "The records a draft, brief, score or summary is about: for example a person's name, gifts, notes and next steps, your totals for a board summary, or the grant library pieces you choose.",
     "Photos and scans of checks, forms and letters you give Steward to read.",
     "The text of new email to or from people on file, while the setting above is on, to find health details and hold them back.",

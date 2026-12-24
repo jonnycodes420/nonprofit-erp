@@ -106,7 +106,7 @@ const VIEWER_MAY = new Set([
   "POST /me/mfa/setup", "POST /me/mfa/enable", "POST /me/mfa/email-code", "POST /me/mfa/disable", "POST /me/mfa/recovery-codes",
   "POST /me/sessions/:id/sign-out", "POST /me/sessions/sign-out-others", "POST /me/password",
   "PUT /me/notification-prefs", "PUT /me/profile", "PUT /me/home-layout", "DELETE /me/home-layout", "PUT /me/nav-layout", "DELETE /me/nav-layout", "PUT /me/appearance", "PUT /donors/list-layout", "DELETE /donors/list-layout",
-  "POST /report-builder/run", "POST /why/ask", "POST /ask", "POST /ask/preview", "POST /help/ask", "POST /atlas", "POST /atlas/:id/answer",
+  "POST /report-builder/run", "POST /report-builder/read", "POST /why/ask", "POST /ask", "POST /ask/preview", "POST /help/ask", "POST /atlas", "POST /atlas/:id/answer",
 ]);
 
 // An Express path with its params filled. Parameters and wildcards become "x".

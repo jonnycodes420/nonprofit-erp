@@ -15,7 +15,8 @@ import { useDirtyGuard } from "../../lib/dirtyGuard";
 import { useLiveRev } from "../../lib/liveRead";
 import * as S from "../../lib/reportSentence";
 import * as P from "../../../../shared/reportPanel.js";
-import { WriteBox, useReportRun } from "./ReportSentence";
+import { useReportRun } from "./ReportSentence";
+import { WriteBox, useOffers, readSentence } from "./ReportWrite";
 import { ReportPanel, PANEL_CSS, useChoices } from "./ReportPanel";
 import { ReportTable, GroupEditor } from "../ReportBuilder";
 import { ReportActions } from "./ReportActions";
@@ -25,6 +26,7 @@ import { askAndRemove, offerRemovalUndo } from "../../lib/removeThrough";
 import { askConfirm } from "../ConfirmDialog";
 
 const FIRST_ROWS = 10;
+const NO_REPORTS = [];
 const NARROW = "(max-width:980px)";
 const CSS = PANEL_CSS + `
   .r9-page{display:grid;grid-template-columns:270px minmax(0,1fr) 236px;grid-template-areas:"panel main keep";gap:18px;align-items:start;margin-top:14px;}
@@ -130,7 +132,7 @@ function PanelSheet({ title, words, onClose, children }) {
 }
 
 // start: { def } a ready-made start, { text } what she wrote, or {} nothing checked. savedId/meta: a saved report.
-export function ReportMaker({ start = null, savedId = null, meta = null, onBack, onSaved, onOpen, onListChanged, backLabel = "Reports" }) {
+export function ReportMaker({ start = null, savedId = null, meta = null, onBack, onSaved, onOpen, onListChanged, backLabel = "Reports", saved = NO_REPORTS, onOpenSaved }) {
   const [cat, setCat] = useState(null);
   const [def, setDefRaw] = useState(null);      // the definition itself, as saved
   const [base, setBase] = useState(null);       // what "unsaved" is measured from
@@ -139,7 +141,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
   const [weekly, setWeekly] = useState(false);
   const [owner, setOwner] = useState(true);
   const [showAll, setShowAll] = useState(false);
-  const [words, setWords] = useState((start && start.text) || "");
+  const [words, setWords] = useState((start && (start.text || start.words)) || "");
   const [note, setNote] = useState(null), [reading, setReading] = useState(false);
   const [tab, setTab] = useState("filters"), [sheet, setSheet] = useState(false);
   const [editing, setEditing] = useState(null);   // the filter the rule editor opens on
@@ -152,7 +154,11 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
   const entity = def ? def.entity : "people";
   const choices = useChoices(entity);
 
-  const setDef = d => { setDefRaw(d); setShowAll(false); };
+  // A box she checks while her sentence is still being read is newer than the sentence: the answer on its way is let go.
+  const setDef = d => {
+    if (reading) { asked.current++; setReading(false); setNote("You changed the filters while Steward was reading, so your sentence wasn't added. Press Show me to read it again."); }
+    setDefRaw(d); setShowAll(false);
+  };
   const dirty = base != null && JSON.stringify({ def, name, shared, weekly }) !== base;
   const dirtyNow = useRef(false);
   dirtyNow.current = dirty;
@@ -162,7 +168,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
   const read = async text => {
     const mine = ++asked.current;
     setReading(true);
-    try { const r = await apiFetch(`/report-builder/read?text=${encodeURIComponent(text)}`); return mine === asked.current ? r : null; }
+    try { const r = await readSentence(text); return mine === asked.current ? r : null; }
     catch { if (mine === asked.current) setNote("That didn't load, so nothing changed. Try Show me again."); return null; }
     finally { if (mine === asked.current) setReading(false); }
   };
@@ -205,14 +211,22 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
 
   const show = async text => {
     if (!text) { if (narrow) setSheet(true); return; }
+    setNote(null);
     const r = await read(text);
     if (!r) return;
     setNote(r.note);
     kinds.current[def.entity] = def;
     // Her columns stay when she has picked her own; a report still on its first columns takes the sentence's.
     const own = def.entity === r.definition.entity && !def.groupBy && def.columns.join() !== P.newReport(def.entity).columns.join();
-    setDef(own ? { ...r.definition, columns: def.columns, sort: def.sort } : r.definition);
+    setDefRaw(own ? { ...r.definition, columns: def.columns, sort: def.sort } : r.definition); setShowAll(false);
     if (r.none) { setTab("filters"); if (narrow) setSheet(true); }
+  };
+  const others = useMemo(() => saved.filter(r => r.id !== savedId), [saved, savedId]);
+  const offers = useOffers(words, { starters: (cat && cat.starters) || NO_REPORTS, saved: others });
+  const takeOffer = o => {
+    if (o.kind === "saved") { onOpenSaved && onOpenSaved(o.id); return; }
+    asked.current++; setReading(false);   // a sentence still being read is not what she chose
+    kinds.current[def.entity] = def; setWords(o.label); setNote(null); setDefRaw(copy(o.def)); setShowAll(false);
   };
   const pickEntity = k => { if (k === def.entity) return; kinds.current[def.entity] = def; setNote(null); setDef(kinds.current[k] || P.newReport(k)); };
   const addGroup = () => { const f = def.filter && def.filter.rules ? copy(def.filter) : { op: "and", rules: [] }; f.rules.push({ op: f.op === "or" ? "and" : "or", rules: [{ field: E.fields.find(x => !x.groupOnly && !x.columnOnly && x.type !== "when").key, cmp: "", value: "" }] }); setEditing(f); };
@@ -245,7 +259,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
 
   const back = <button type="button" className="r9-back" data-testid="r7-back" onClick={onBack}>‹ {backLabel}</button>;
   if (!cat || !def) return <div data-testid="rb-builder" style={{ minWidth: 0 }}><style>{CSS}</style>{back}
-    <Card style={{ padding: 24, color: T.ink3, fontSize: 15 }}>{msg ? <span role="alert" style={{ color: T.ink }}>{msg} <button type="button" className="r9-text" onClick={() => setAgain(n => n + 1)}>Try again</button></span> : "Loading…"}</Card></div>;
+    <Card style={{ padding: 24, color: T.ink3, fontSize: 15 }}>{msg ? <span role="alert" style={{ color: T.ink }}>{msg} <button type="button" className="r9-text" onClick={() => setAgain(n => n + 1)}>Try again</button></span> : reading ? "Reading what you wrote…" : "Loading…"}</Card></div>;
 
   const panel = <ReportPanel cat={cat} def={def} onChange={setDef} onEntity={pickEntity} onAddGroup={addGroup} choices={choices} tab={tab} onTab={setTab} />;
   const sorts = S.sortChoices(cat, def.entity), sortAt = def.sort ? `${def.sort.field}:${def.sort.dir === "asc" ? "asc" : "desc"}` : "";
@@ -255,7 +269,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
     <style>{CSS}</style>
     {back}
     {savedId && <h1 style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 28, margin: "0 0 12px", color: T.ink, overflowWrap: "anywhere" }}>{name || (meta && meta.name) || "Report"}</h1>}
-    <WriteBox value={words} onChange={setWords} onShow={show} busy={reading} placeholder="People who gave over $500 last year but not this year" />
+    <WriteBox value={words} onChange={setWords} onShow={show} busy={reading} offers={offers} onOffer={takeOffer} placeholder="People who gave over $500 last year but not this year" />
     <div aria-live="polite">{note && <div data-testid="r9-note" style={{ fontSize: 15, color: T.ink, margin: "10px 2px 0", padding: "8px 12px", background: T.wash, boxShadow: `inset 3px 0 0 ${T.mark}`, borderRadius: 6, overflowWrap: "anywhere" }}>{note}</div>}</div>
 
     <div className="r9-page">

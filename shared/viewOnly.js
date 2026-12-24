@@ -46,7 +46,7 @@ const MAY_POST_EXACT = new Set([
   "/auth/switch-org",
   "/auth/invite/accept",   // joining another org, where her role is that org's
   "/ask", "/ask/preview", "/why/ask", "/help/ask",
-  "/report-builder/run",
+  "/report-builder/run", "/report-builder/read",   // REPORTS-9: her sentence, read into filters
   "/atlas",
   "/donors/list-layout",   // her own columns on People, kept per person like the nav layout
 ]);

@@ -1,4 +1,4 @@
-// server/reports/builderChoices.js · REPORTS-9. THE NUMBER BESIDE EACH CHOICE, AND A SENTENCE READ BY ORDINARY CODE.
+// server/reports/builderChoices.js · REPORTS-9. THE NUMBER BESIDE EACH CHOICE.
 //
 //   GET /report-builder/choices?entity=&group=   one group of the filter panel: each list's choices and how many the
 //        report would find if that choice were the only filter. ONE read per group, stored for the org until anything
@@ -6,11 +6,9 @@
 //        group is opened, never after each write (READ_ON_ASK). A single box (Gave last year, Has an email) is counted
 //        by compiling the definition that box alone makes, so its number IS that report's count. A list is one GROUP BY
 //        over the same rows the report reads: LOWER(value), as "is one of" compares it.
-//   GET /report-builder/read?text=   her sentence as a definition (shared/reportWords.js): fixed patterns over the
-//        catalogue and this org's own cities, tags, funds and ways of paying. No model is asked, so it is the same
-//        with AI off. What it could not read comes back in her words.
+//   Reading a sentence she wrote is readSentence.js, mounted from here with these reads.
 //
-// Both are GETs that write nothing but the store. Every statement is scoped to the caller's org as $1 and leaves out
+// It is a GET that writes nothing but the store. Every statement is scoped to the caller's org as $1 and leaves out
 // deleted, erased and sample rows because it starts from the report's own FROM and WHERE (RB.compile).
 "use strict";
 const express = require("express");
@@ -23,8 +21,8 @@ const mayWealth = req => require("./routes").mayWealth(req);
 const routers = { r1: express.Router() };
 const MOST = 500;   // choices listed for one field; past it the panel says so and takes a typed one
 
-let RB, RP, RW;
-const ready = async () => { [RB, RP, RW] = RB ? [RB, RP, RW] : await Promise.all([import("../../shared/reportBuilder.js"), import("../../shared/reportPanel.js"), import("../../shared/reportWords.js")]); };
+let RB, RP;
+const ready = async () => { [RB, RP] = RB ? [RB, RP] : await Promise.all([import("../../shared/reportBuilder.js"), import("../../shared/reportPanel.js")]); };
 
 // The catalogue's fields for one kind of report, as the client gets them.
 function fieldsFor(entity, customDefs, seesWealth) {
@@ -120,25 +118,7 @@ function mount(ctx) {
       checks: Object.fromEntries(boxes.map((b, i) => [b.id, counts[i]])), more });
   }));
 
-  // Her sentence, read. A GET: it changes nothing, and nothing outside this process is asked.
-  app.get("/report-builder/read", LANE.middleware, requireAuth, wrap(async (req, res) => {
-    await ready();
-    const orgId = req.user.orgId, text = String(req.query.text || "").slice(0, 300);
-    const entity = RW.aboutWhat(text), kit = await rbCompiler(orgId, []);
-    const fields = fieldsFor(entity, kit.customDefs, await mayWealth(req));
-    const wanted = fields.filter(f => !f.custom && RP.controlOf(entity, f) === "list" && f.type !== "types");
-    const lists = await listsOf(query, orgId, kit, entity, wanted);
-    for (const k of Object.keys(lists)) lists[k] = lists[k].map(x => ({ value: x.value, label: x.value }));
-    if (entity === "people") {
-      const [funds, methods] = await Promise.all([fundsOf(query, orgId), givenChoices(query, orgId, kit, "method")]);
-      lists.gave_to_fund = funds.map(f => ({ value: f.id, label: f.name }));
-      lists.gave_by_method = methods.map(m => ({ value: m.value, label: m.value }));
-    }
-    const out = RW.readPhrase(text, { lists: { [entity]: lists }, fields: { [entity]: fields }, today: kit.tokens.today, starters: RB.STARTERS });
-    // Whatever was read must run: a definition that would not is said to be unread, never sent on.
-    const ok = kit.compile(out.definition).ok;
-    res.json(ok ? { ...out, note: RW.unreadWords(out) } : { definition: RP.newReport(entity), read: 0, none: true, unread: [text], note: RW.unreadWords({ none: true, unread: [text] }) });
-  }));
+  require("./readSentence").mount({ app, ctx, ready, fieldsFor, listsOf, fundsOf, givenChoices, mayWealth });
 }
 
 module.exports = { routers, mount, nearest, fieldsFor };

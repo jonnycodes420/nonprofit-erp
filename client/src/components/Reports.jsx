@@ -7,7 +7,7 @@ import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
 import { ReportTable, ReportRunView } from "./ReportBuilder";
 import { useReportOpen, ReportHead, AnswerSentence, AnswerChart, NextStep } from "./reports/ReportAnswer";   // REPORTS-8
-import { StartBox } from "./reports/ReportSentence";   // REPORTS-9 item 1: What do you want to see?
+import { StartBox } from "./reports/ReportWrite";   // REPORTS-9 item 1: What do you want to see?
 import { ReportMaker } from "./reports/ReportMaker";   // REPORTS-9: write it or check it off
 import { leaveIfClean } from "../lib/dirtyGuard";
 import { resolveReportId, reportTabs, tabOfReport, isReportTab, START_TAB, HOME_ID, reportLabel, isTabReport, BUILD_ID, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID } from "../lib/reportsRail";
@@ -56,6 +56,7 @@ import { nextAskMs, staleSentence, markStopped } from "../lib/storedAsk";
 // they rendered as a decorative grey subtitle line that Part 1 cut as clutter.
 // These are the reports this file draws itself, with their controls; the rail
 // takes their labels from here.
+const NO_SAVED = [];   // one empty list, so a render before /saved-reports lands does not look like a change
 const REPORT_DEFS = [
   { key: "giving-summary", label: "Giving summary" },
   { key: "by-group", label: "Gifts by fund" },
@@ -741,7 +742,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     }
   }
 
-  const standard = list?.standard || [], saved = list?.saved || [];
+  const standard = list?.standard || [], saved = list?.saved || NO_SAVED;
   const tabs = reportTabs(REPORT_DEFS, standard, dashboards, savedDashboards);
   const label = reportLabel(active, REPORT_DEFS, standard, saved, dashboards, savedDashboards);
   const stdMeta = [...standard, ...saved].find(r => r.id === active) || null;
@@ -752,7 +753,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     {onHome && <PageTitle main="" accent="Reports." />}
 
     {/* REPORTS-9 item 1: write it, build it with filters, or pick a ready-made start. All three open the builder. */}
-    {onHome && <StartBox onBuild={start => { setBuilderStart({ start, n: Date.now() }); pick(BUILD_ID); }} />}
+    {onHome && <StartBox onBuild={start => { setBuilderStart({ start, n: Date.now() }); pick(BUILD_ID); }} saved={saved} onOpenSaved={pick} />}
 
     {/* REPORTS-7 items 4 and 5: Your reports, Find a report, and the tabs of rows with their answers. */}
     {onHome && <ReportsHome tabs={tabs} tab={tab} onTab={setTab} saved={saved} onPick={pick} onImportOld={() => setOldImport(true)} />}
@@ -766,11 +767,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     {!onHome && <div>
       <div style={{ minWidth: 0 }} data-report-active={active} data-report-state={reportState}>
         {/* REPORTS-9: the builder; a saved report opens in it with every rule it had. */}
-        {active === BUILD_ID && <ReportMaker key={builderStart ? builderStart.n : "build"} start={builderStart && builderStart.start}
+        {active === BUILD_ID && <ReportMaker saved={saved} onOpenSaved={pick} key={builderStart ? builderStart.n : "build"} start={builderStart && builderStart.start}
           onOpen={openPerson} onBack={() => pick("")} onSaved={id => { loadList().then(() => setActive(id)); }} />}
         {onSavedReport && !inBuilder && <ReportRunView key={active} id={active} meta={stdMeta} onOpen={openPerson} onBuilder={() => setEditingSaved(active)}
           onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
-        {inBuilder && <ReportMaker key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => leaveIfClean(() => setEditingSaved(null))} backLabel={label || "The report"}
+        {inBuilder && <ReportMaker saved={saved} onOpenSaved={pick} key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => leaveIfClean(() => setEditingSaved(null))} backLabel={label || "The report"}
           onSaved={id => { loadList().then(() => setActive(id)); }}
           onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
 
