@@ -44,9 +44,11 @@ async function makeOrg(name, admin) {
 }
 
 // Three people, each with a gift in the last fortnight that nobody has thanked: Home's five has them all.
+// main-fix (24 Dec): each gift is from before this week's Monday, whatever day it runs. A gift in since Monday is this week's
+// step already done (weekFive.js evidence), so "3 days ago" left the five on a Thursday or a Friday, and "6" on a Sunday.
 async function givers(tok, today) {
   const day = n => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-  for (const [name, amount, ago] of [["Odile Farrow", 2500, 3], ["Benedikt Orme", 900, 6], ["Wilhelmina Strand", 4200, 9]]) {
+  for (const [name, amount, ago] of [["Odile Farrow", 2500, 7], ["Benedikt Orme", 900, 8], ["Wilhelmina Strand", 4200, 9]]) {
     const d = await api("POST", "/donors", tok, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}-${uniq()}@test.local`, stage: "donor" });
     await api("POST", `/donors/${d.body.id}/gifts`, tok, { amount, date: day(ago), type: "check" });
   }
