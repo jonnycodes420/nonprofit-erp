@@ -61,9 +61,9 @@ async function step(browser, app, session, s, { hidden = false, settle = 4000 } 
     for (let i = 0; i < 30 && live.includes("Updating…"); i++) { await page.waitForTimeout(500); live = await page.evaluate(READ, s.sel); }
     await page.reload({ waitUntil: "networkidle", timeout: 60000 });
     await show();
-    // the reload has settled when it says the same thing twice (a rail line can land late)
+    // the reload has settled when it says the same thing twice (a rail line can land late) and nothing on it is still "Updating…"
     let fresh = await page.evaluate(READ, s.sel);
-    for (let i = 0; i < 12; i++) { await page.waitForTimeout(500); const again = await page.evaluate(READ, s.sel); const same = !diff(fresh, again).length; fresh = again; if (same && i) break; }
+    for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); const again = await page.evaluate(READ, s.sel); const same = !diff(fresh, again).length; fresh = again; if (same && i && !again.includes("Updating…")) break; }
     const stale = diff(live, fresh);
     // a step whose reload shows nothing new proves nothing: it says so rather than pass
     const moved = diff(was, fresh).length > 0;

@@ -24,6 +24,7 @@ const bcrypt = require("bcryptjs");
 const { testNow, RealDate } = require("./clock");
 const orgTime = require("../shared/numbers/orgTime");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { settled } = require("./lib/settledAnswer");   // FIX-90: a stored report is read once it says it is current
 
 const check = (cond, name, extra) => ok(name, cond, extra);
 const PW = "loadtest1234";
@@ -263,7 +264,7 @@ async function plant(o) {
     const tag = o.month === 7 ? "July year" : "January year", N = o.nine;
     const hand = o.fix.want.length + 4;   // the four just planted who gave last year and not this year
     const boxes = await run9(o, boxesDef()), wrote = await read9(o, "People who gave last year but not this year"), said = await run9(o, wrote.definition), made = await run9(o, RB9.STARTERS.find(s => s.label === "Gave last year, not this year").def);
-    const report = (await api("GET", "/reports/lybunt?yearMode=fiscal", toks[o.id])).body;
+    const report = (await settled(() => api("GET", "/reports/lybunt?yearMode=fiscal", toks[o.id]))).body;   // four people were just planted: read once it no longer says it is being updated
     check(boxes.totals && boxes.totals.count === hand && sameSet(idsOf(boxes), idsOf(said)) && sameSet(idsOf(boxes), idsOf(made)) && sameSet(idsOf(boxes), (report.rows || []).map(r => r.id)),
       `§5 ${tag}: boxes, the sentence, the starter and the report itself name the same ${hand} people`, JSON.stringify([boxes.totals, said.totals, made.totals, (report.rows || []).length]));
     check(P.hasCheck(wrote.definition, { field: "gave_last_year", cmp: "yes" }) && P.hasCheck(wrote.definition, { field: "gave_this_year", cmp: "no" }) && !wrote.unread.length, `§5 ${tag}: the sentence shows as the same two boxes, checked`, JSON.stringify(wrote));
