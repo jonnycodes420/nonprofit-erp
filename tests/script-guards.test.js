@@ -1195,8 +1195,9 @@ function runReadableTitlesGuard() {
   }
 
   // PIPE-2: two builds never conflict over a file a script writes. Two branches each add a module, a route and a test to a
-  // different product, run the generators the checks ask for, and merge. On main both rewrote docs/architecture/products.md,
-  // route-map.md and the lists in products.json, and the second one conflicted (every build, 48 merges running).
+  // different product, run the generators the checks ask for, and merge. On main (93f1c9d64) this pair conflicts in
+  // docs/architecture/products.md, whose module counts sit on neighbouring rows, and a pair further apart merges into a
+  // stale route-map.md: either way the second build was red for a file nobody wrote.
   {
     const os = require("os"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pipe2-merge-")), at = path.join(tmp, "r");
     const run = (cmd, args) => { try { return { code: 0, out: execFileSync(cmd, args, { cwd: at, encoding: "utf8", stdio: "pipe" }) }; } catch (e) { return { code: e.status || 1, out: String(e.stdout || "") + String(e.stderr || "") }; } };
@@ -1213,7 +1214,7 @@ function runReadableTitlesGuard() {
         git("add", "-A");
         return git("commit", "-q", "-m", name).code;
       };
-      ok(branch("one", "server/events", "zzpipeone") === 0 && branch("two", "server/reports", "zzpipetwo") === 0, "two branches each add a module, a route and a test to a different product");
+      ok(branch("one", "server/give", "zzpipeone") === 0 && branch("two", "server/mail", "zzpipetwo") === 0, "two branches each add a module, a route and a test to a different product");
       git("checkout", "-q", "one");
       const merged = git("merge", "-q", "--no-edit", "two");
       const fought = git("diff", "--name-only", "--diff-filter=U").out.trim().split("\n").filter(Boolean);

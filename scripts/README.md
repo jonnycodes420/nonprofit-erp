@@ -26,7 +26,13 @@ build → your new suite plus `npm run affected` (10 minutes at most) → push �
   suites that cover it: the suite's own file first, then suites that require the file, name its
   path, call a route the change touches (read from the diff), or carry its name. It runs what
   fits in 600 s by CI's timings, strongest reason first and fastest first, on its own database
-  and server. It prints what it ran, what it skipped and "CI will run the rest".
+  and server.
+- **First, whatever the ten minutes say (PIPE-2)**: every suite that reads a changed file by its path, and the quick ones
+  that list its folder. When `client/` changed, the client is built, Home's bytes on a phone are measured (`perf-app`'s
+  `PERF_LEG=first-look`, under a minute, the same limits as CI) and every page's requests are counted (`page-budget`).
+  A long suite whose own file you changed (smoke-walk) runs last and takes nothing from the others' ten minutes.
+  `PERF_LEG=first-look PERF_LIST=1` lists what Home downloads, biggest first.
+- It prints what it ran, what it skipped and "CI will run the rest".
   `-- --dry-run` plans only; `-- --files a.js,b.js` plans for those files; `-- --budget 300`.
 - **Heavy suites are CI's**: tenant-matrix, tenant-isolation, smoke-walk, every Playwright walk,
   the load suites and any suite over 240 s. They run locally only when you changed that suite's
