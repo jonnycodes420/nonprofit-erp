@@ -4,11 +4,15 @@
 // docs/architecture/products.json assigns every module and every table to one of six products (or to
 // the marketing site, which is not a product). This reads it, and the source, never a server:
 //
-//   node scripts/ci/products.js              write docs/architecture/products.md
-//                                            (and, LANES-1, every test's product into products.json "suites")
-//   node scripts/ci/products.js --check      fail (exit 1) if a module or a table has no product, if the
-//                                            map names one that is gone, or if products.md is stale
+//   node scripts/ci/products.js              write .generated/products.md, the page to read (git-ignored)
+//   node scripts/ci/products.js --check      fail (exit 1) if a module or a table has no product, or if the
+//                                            map names one that is gone. Writes nothing
 //   node scripts/ci/products.js --list [f]   every crossing (in file f), with its line
+//
+// PIPE-2 · NOTHING A SCRIPT WRITES IS COMMITTED. products.md changed in 34 of 52 merges, and so did the
+// "suites" and "touches" lists this script used to write into products.json: any two open PRs conflicted in
+// them. products.json is now only what a person decides; the page and the two lists are worked out from the
+// tree when they are read.
 //
 // The ratchet is arch-check's `cross-product`, which counts what crossings() finds. A crossing is:
 //   an import    a module requires or imports a file of another product. A product may import Core
@@ -26,28 +30,39 @@ const { execFileSync } = require("child_process");
 const P = path.posix;
 
 const MAP = "docs/architecture/products.json";
-const OUT = "docs/architecture/products.md";
+const OUT = ".generated/products.md";
 const PRODUCTS = ["core", "money", "outreach", "programs", "imports", "atlas"];
 const SITE = "site";
 const isModule = f => /^(server|routes|shared|middleware|client\/src)\//.test(f) || /^(server|db|worker)\.js$/.test(f);
 const isCode = f => /\.(js|jsx|mjs|cjs)$/.test(f);
 const isSchemaHome = f => f.startsWith("server/db/") || f === "db.js";
 
+const trackedFiles = root => execFileSync("git", ["ls-files", "-z"], { cwd: root, maxBuffer: 64 << 20 }).toString().split("\0").filter(f => f && fs.existsSync(path.join(root, f)));
+
 function loadMap(root) {
   const p = path.join(root, MAP);
   if (!fs.existsSync(p)) return null;
-  const j = JSON.parse(fs.readFileSync(p, "utf8"));
+  return mapOf(JSON.parse(fs.readFileSync(p, "utf8")), () => [trackedFiles(root), f => fs.readFileSync(path.join(root, f), "utf8")]);
+}
+// The map from its JSON. `tree()` gives [files, read], asked for only when something wants the tests' products.
+function mapOf(j, tree) {
   const exact = new Map(), twice = [];
   for (const [prod, list] of Object.entries(j.files)) for (const f of list) { if (exact.has(f)) twice.push(f); exact.set(f, prod); }
   const tables = new Map();
   for (const [prod, list] of Object.entries(j.tables)) for (const t of list) { if (tables.has(t)) twice.push(t); tables.set(t, prod); }
   const folders = Object.entries(j.folders).sort((a, b) => b[0].length - a[0].length);   // the deepest folder wins
   const productOf = f => exact.get(f) || (folders.find(([d]) => f.startsWith(d)) || [])[1] || null;
-  // LANES-1: every test's product (scripts/ci/suite-products.js writes "suites"), by its path.
-  const suites = new Map();
-  for (const [prod, list] of Object.entries(j.suites || {})) for (const t of list) { if (suites.has(t)) twice.push(t); suites.set(t, prod); }
-  const suiteOf = f => suites.get(f.replace(/^tests\//, "")) || null;
-  return { ...j, raw: j, exact, tableOf: tables, twice, folderList: folders, productOf, suiteNames: suites, suiteOf };
+  const map = { ...j, raw: j, exact, tableOf: tables, twice, folderList: folders, productOf };
+  // LANES-1 · every test's product, worked out from the tree the first time something asks (PIPE-2: never written down).
+  let got = null;
+  const suites = () => got || (got = require("./suite-products").table(...tree(), map));
+  for (const k of ["suites", "touches"]) Object.defineProperty(map, k, { enumerable: false, get: () => suites()[k] });
+  let names = null;
+  map.suiteOf = f => {
+    if (!names) names = new Map(Object.entries(map.suites).flatMap(([prod, list]) => list.map(t => [t, prod])));
+    return names.get(f.replace(/^tests\//, "")) || null;
+  };
+  return map;
 }
 
 // Comment lines out, positions kept, so a line number is still the file's.
@@ -125,11 +140,11 @@ function problems(files, read, map) {
   return [...new Set(bad)];
 }
 
-module.exports = { MAP, OUT, PRODUCTS, SITE, isModule, loadMap, crossings, counts, problems };
+module.exports = { MAP, OUT, PRODUCTS, SITE, isModule, loadMap, mapOf, trackedFiles, crossings, counts, problems };
 
 if (require.main === module) {
   const ROOT = path.join(__dirname, "..", "..");
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, maxBuffer: 64 << 20 }).toString().split("\0").filter(f => f && fs.existsSync(path.join(ROOT, f)));
+  const files = trackedFiles(ROOT);
   const read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
   const map = loadMap(ROOT);
   if (!map) { console.error(`products: ${MAP} is missing.`); process.exit(1); }
@@ -142,18 +157,13 @@ if (require.main === module) {
   }
   const bad = problems(files, read, map);
   if (bad.length) { console.error(`products: ${bad.length} thing(s) to fix in the map:`); for (const b of bad) console.error("  " + b); process.exit(1); }
-  // LANES-1 · the tests' products, worked out from the source. A test with no product, or a stale copy, fails.
-  const sp = require("./suite-products").table(files, read, map);
-  const want = JSON.stringify({ ...map.raw, ...sp }, null, 2) + "\n";
-  if (process.argv.includes("--check")) {
-    for (const f of sp.tests) if (!map.suiteOf(f)) bad.push(`${f} has no product`);
-    if (!bad.length && read(MAP) !== want) bad.push(`"suites" in ${MAP} is stale`);
-    if (bad.length) { console.error("products: " + bad.slice(0, 20).join("\n  ") + `\nRun: node scripts/ci/products.js, and commit the result.`); process.exit(1); }
-  } else fs.writeFileSync(path.join(ROOT, MAP), want);
-  const text = require("./products-page")(files, crossings(files, read, map), map);
-  if (process.argv.includes("--check")) {
-    const have = fs.existsSync(path.join(ROOT, OUT)) ? read(OUT) : "";
-    if (have !== text) { console.error(`products: ${OUT} is stale. Run: node scripts/ci/products.js, and commit the result.`); process.exit(1); }
-    console.log(`products: fresh (${files.filter(isModule).length} modules, ${map.tableOf.size} tables)`);
-  } else { fs.writeFileSync(path.join(ROOT, OUT), text); console.log(`products: wrote ${OUT}`); }
+  for (const k of ["suites", "touches"]) if (k in map.raw) bad.push(`"${k}" is in ${MAP}. It is worked out from the tree (PIPE-2); take it out`);
+  for (const f of ["docs/architecture/products.md", OUT]) if (files.includes(f)) bad.push(`${f} is committed. It is generated when it is read (PIPE-2); git rm it`);
+  if (bad.length) { console.error("products: " + bad.join("\n  ")); process.exit(1); }
+  if (process.argv.includes("--check")) console.log(`products: whole (${files.filter(isModule).length} modules, ${map.tableOf.size} tables)`);
+  else {
+    fs.mkdirSync(path.dirname(path.join(ROOT, OUT)), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, OUT), require("./products-page")(files, crossings(files, read, map), map));
+    console.log(`products: wrote ${OUT}`);
+  }
 }

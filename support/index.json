@@ -1,13 +1,5 @@
 {
  "about": "SUPPORT-1 · built by support/buildIndex.mjs from Steward's own sources. Do not edit by hand.",
- "counts": {
-  "help": 210,
-  "helpdoc": 130,
-  "faq": 16,
-  "feature": 40,
-  "messaging": 4,
-  "connection": 20
- },
  "passages": [
   {
    "id": "help:home:0",

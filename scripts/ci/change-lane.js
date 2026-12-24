@@ -47,7 +47,7 @@
 "use strict";
 const fs = require("fs");
 const { execFileSync } = require("child_process");
-const { MAP, loadMap } = require("./products");
+const { MAP, loadMap, mapOf, trackedFiles } = require("./products");
 
 const DOCS = [/^docs\//, /\.md$/];
 const MARKETING = [/^client\/src\/marketing\//, /^client\/public\/front\//, /^client\/public\/team\//,
@@ -69,19 +69,28 @@ function mapMoves(base, head) {
     const out = new Map();
     for (const [d, p] of Object.entries(j.folders || {})) out.set("folder " + d, p);
     for (const [d, p] of Object.entries(j.screens || {})) out.set("screen " + d, p);
-    for (const [n, t] of Object.entries(j.touches || {})) out.set("touches " + n, "touches " + t);
-    for (const kind of ["files", "tables", "suites"]) for (const [p, list] of Object.entries(j[kind] || {})) for (const f of list) out.set(`${kind} ${f}`, p);
+    for (const kind of ["files", "tables"]) for (const [p, list] of Object.entries(j[kind] || {})) for (const f of list) out.set(`${kind} ${f}`, p);
     return out;
   };
-  const rest = j => JSON.stringify(Object.entries(j).filter(([k]) => !["folders", "screens", "touches", "files", "tables", "suites"].includes(k)));
+  const rest = j => JSON.stringify(Object.entries(j).filter(([k]) => !["folders", "screens", "touches", "files", "tables", "suites"].includes(k)));   // "suites" and "touches": a base from before PIPE-2 still has them
   if (rest(base) !== rest(head)) return null;
-  const a = flat(base), b = flat(head), sides = new Set();
+  return movedBetween(flat(base), flat(head));
+}
+function movedBetween(a, b) {
+  const sides = new Set();
   for (const k of new Set([...a.keys(), ...b.keys()])) if (a.get(k) !== b.get(k)) for (const p of [a.get(k), b.get(k)]) if (p) sides.add(p);
   return sides;
 }
+// PIPE-2 · the tests' products are worked out from the tree, not read from products.json, so a change that moves a test
+// to another product (or changes which products an `all` suite reaches) is found by working them out on both sides.
+function suiteMoves(base, head) {
+  const flat = m => new Map([...Object.entries(m.suites).flatMap(([p, list]) => list.map(t => ["suite " + t, p])), ...Object.entries(m.touches).map(([n, t]) => ["touches " + n, "touches " + t])]);
+  return movedBetween(flat(base), flat(head));
+}
 
 // ctx: { map, read(path) → the file's text on both sides ("" for one it has not got, null when neither can
-// be read), changed(path) → its added and removed lines, baseMap() → products.json before this change }
+// be read), changed(path) → its added and removed lines, baseMap() → products.json before this change,
+// suiteMoves() → the products on each side of every test this change moves, null when the base can't be read }
 function classifyProduct(list, ctx) {
   const full = why => ({ lane: "full", why });
   const of = ` (1 of ${list.length} path${list.length === 1 ? "" : "s"})`;
@@ -110,6 +119,8 @@ function classifyProduct(list, ctx) {
     const base = ctx.baseMap(), moves = base && mapMoves(base, map.raw);
     if (!product || !moves || [...moves].some(m => m !== product)) return full(`${MAP} decides which tests run, and this changes more than one product's own entries`);
   }
+  const tests = ctx.suiteMoves();
+  if (!tests || [...tests].some(m => m !== product)) return full(tests ? `this change moves a test between products (${[...tests].join(", ")})` : "which tests this change moves could not be worked out");
   const n = list.length;
   return { lane: `product:${product}`, why: `${n === 1 ? "the 1 path is" : `all ${n} paths are`} ${LANE_PRODUCTS[product]} (${[...areas].slice(0, 5).join(", ")})` };
 }
@@ -155,15 +166,25 @@ function changedPaths(range) {
 // What classifyProduct reads, from files on disk (--paths) and from git (CI).
 function diskCtx() {
   const root = require("path").join(__dirname, "..", "..");
-  return { map: loadMap(root), read: p => { try { return fs.readFileSync(require("path").join(root, p), "utf8"); } catch { return null; } }, changed: () => [], baseMap: () => null };
+  return { map: loadMap(root), read: p => { try { return fs.readFileSync(require("path").join(root, p), "utf8"); } catch { return null; } }, changed: () => [], baseMap: () => null, suiteMoves: () => new Set() };
 }
 function gitCtx(base) {
   const show = (rev, p) => { try { return execFileSync("git", ["show", `${rev}:${p}`], { encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
+  const map = loadMap(process.cwd());
   return {
-    map: loadMap(process.cwd()),
+    map,
     read: p => { const a = show(base, p), b = show("HEAD", p); return a == null && b == null ? null : `${a || ""}\n${b || ""}`; },
     changed: p => git("diff", "--no-renames", "-U0", base, "HEAD", "--", p).split("\n").filter(l => /^[+-](?![+-]{2} )/.test(l)).map(l => l.slice(1)),
     baseMap: () => { const t = show(base, MAP); try { return t && JSON.parse(t); } catch { return null; } },
+    suiteMoves: () => {
+      try {
+        const root = process.cwd(), was = new Map();   // the base's text of every path that differs (null: it wasn't there)
+        for (const p of changedPaths(`${base}..HEAD`)) was.set(p, show(base, p));
+        const files = [...new Set([...trackedFiles(root).filter(f => !was.has(f)), ...[...was].filter(([, t]) => t != null).map(([f]) => f)])];
+        const read = f => (was.has(f) ? was.get(f) : fs.readFileSync(require("path").join(root, f), "utf8"));
+        return suiteMoves(mapOf(JSON.parse(read(MAP)), () => [files, read]), map);
+      } catch { return null; }
+    },
   };
 }
 const reachable = sha => { try { git("cat-file", "-e", `${sha}^{commit}`); return true; } catch { return false; } };

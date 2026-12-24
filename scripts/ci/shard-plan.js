@@ -75,7 +75,12 @@ const lightest = () => bins.reduce((a, b) => (b.total < a.total ? b : a));
 const place = name => { const bin = lightest(); bin.suites.push({ name, secs: weightOf(name), ...(needsDist(name) ? { dist: true } : {}) }); bin.total += weightOf(name); };
 const timed = names.filter(n => Number.isFinite(timings[n]));
 const untimed = names.filter(n => !Number.isFinite(timings[n])).sort();
-if (rand) {
+// PIPE-2 · SHARD_IN_ORDER=1 (npm run affected): one shard, the suites exactly as they were named. The quick suites that
+// read a changed file come first there, so a two-second red shows in the first minute and not after the longest walk.
+const inOrder = process.env.SHARD_IN_ORDER === "1" && shards === 1;
+if (inOrder) {
+  for (const name of names) place(name);
+} else if (rand) {
   // A random order into the lightest shard: still balanced, different neighbours.
   for (const name of shuffle(timed)) place(name);
 } else {
@@ -86,10 +91,10 @@ if (rand) {
 }
 // A suite with no timing yet (new, or renamed) goes to the lightest shard,
 // weighed at the median so several new suites spread out.
-for (const name of untimed) place(name);
+if (!inOrder) for (const name of untimed) place(name);
 // Within a shard: the `battery: last` suites at the end; otherwise in plan
 // order (or a random one, with --shuffle).
-for (const b of bins) {
+if (!inOrder) for (const b of bins) {
   const order = rand ? shuffle(b.suites) : b.suites;
   b.suites = [...order.filter(s => !isLast(s.name)), ...order.filter(s => isLast(s.name))];
 }

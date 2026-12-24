@@ -16,6 +16,8 @@ This is the standing loop for every build. It formalizes how the class builds (L
 
 **How a build merges (QUEUE-1), for every brief's footer.** Push, and when the PR's own checks are green it joins the merge queue, which tests it on top of main plus everything ahead of it and merges it. Builds stop merging main in by hand to stay current; they merge main in only when there's a real conflict. A PR the queue ejects gets the merge report as a comment and goes back to its author.
 
+**Green means merged (PIPE-2).** Finishing a build is the approval, so a PR that goes green merges itself. It gets the `no-automerge` label only when Jonathan or its own brief asks for a hold, and then its description says why in one line: `Hold: <what it waits for>`. A PR that has been green for 15 minutes with the label and no such line gets a comment naming what it waits for; taking the label off lets it merge. Two things do not change: a PR that changes a sentence in `docs/INVARIANTS.md` waits for Jonathan's Approve, and nothing reaches production until Jonathan presses Ship.
+
 **What every brief carries:** the invariant sentence as its title; "Invariants touched"; the class; Jarvis's acceptance checks verbatim, with fleet IDs; "Fleet IDs closed"; whether it's a move or a change (never both); and, for any new figure, its single source.
 
 ## Writing a brief (approved by Jonathan, 17 Dec 2026)

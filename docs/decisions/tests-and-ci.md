@@ -55,10 +55,10 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   Found by replaying history: none of the last 400 merged PRs would have taken a product lane, because Steward's PRs cross
   products or change a shared suite. The lane pays off as the MOVE builds and smaller PRs land. `tests/change-lane.test.js`
   §6 holds the rule.
-- **Every test has a product (LANES-1).** `node scripts/ci/products.js` works it out from what each test imports, names,
-  calls and opens (`scripts/ci/suite-products.js`) and writes `suites` and `touches` in `products.json`; `--check` (the guards
-  job) fails on a test with no product or a stale list. A test of two products, of the whole tree, of sign-in, or a browser
-  walk is `all`. Never sort one by hand: add the test, run the script, commit the result.
+- **Every test has a product (LANES-1).** `scripts/ci/suite-products.js` works it out from what each test imports, names,
+  calls and opens, each time a lane is chosen or planned; nothing is written down (PIPE-2), so there is no list to go stale or
+  to conflict in. A change that moves a test between products takes the full battery (`change-lane.js` compares both sides). A test of two products, of the whole tree, of sign-in, or a browser
+  walk is `all`. Never sort one by hand: add the test.
 - **A marketing-only merge is not held overnight (FASTLANE-1).** `deploy-staging` asks
   `change-lane.js --since-health` what changed since the commit staging's web serves. When that is
   only the marketing site or docs, STAGE-3's hold does not apply: inside the walk window the static

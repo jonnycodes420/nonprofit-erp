@@ -76,7 +76,7 @@ async function signalMany(orgId, list, actor, { on = null, importId = null, rene
 }
 
 async function signal(personId, kind, facts, actor, { orgId = null, sourceId = null, at = null, key = null, importId = null, on = null } = {}) {
-  if (!KINDS[kind]) throw new Error(`signal: "${kind}" is not on the list in docs/architecture/products.md`);
+  if (!KINDS[kind]) throw new Error(`signal: "${kind}" is not on the list in docs/architecture/products.json`);
   if (!personId) return null;
   let org = orgId;
   if (!org) {
@@ -141,7 +141,7 @@ const dropImport = (orgId, importId) => query("DELETE FROM person_signals WHERE 
 const stamp = moment => new Date(moment).toISOString();   // a moment, never a day
 function checkKinds(kinds) {
   const list = kinds && kinds.length ? [...new Set(kinds)] : Object.keys(KINDS);
-  for (const k of list) if (!KINDS[k]) throw new Error(`signal: "${k}" is not on the list in docs/architecture/products.md`);
+  for (const k of list) if (!KINDS[k]) throw new Error(`signal: "${k}" is not on the list in docs/architecture/products.json`);
   return list;
 }
 

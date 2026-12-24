@@ -1,6 +1,6 @@
 {
   "check": "cross-product",
-  "what": "a module importing another product's module, or SQL in one product naming another product's table (docs/architecture/products.md)",
+  "what": "a module importing another product's module, or SQL in one product naming another product's table (node scripts/ci/products.js)",
   "counts": {
     "client/src/api.js > outreach modules": 1,
     "client/src/components/AgentDraftsWaiting.jsx > outreach modules": 1,

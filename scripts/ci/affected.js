@@ -18,6 +18,15 @@
 //      name    the suite's name carries the file's name
 //      broad   a shared surface changed (db.js, tests/helpers.js, package.json
 //              …): every suite is relevant, so the fastest ones are a smoke
+// 2b. WHAT READS THEM (PIPE-2): a suite that reads a changed file by its path, or lists the folder it is in, ALWAYS
+//    runs, first, and is never dropped for time. #903 lost a 40-minute CI run to clickability, two seconds long, which
+//    reads the file #903 changed: the PR also edited smoke-walk, "its own suite always runs", and smoke-walk's
+//    1,249 s used up the 600 before anything else was considered (on #899 that left no suite at all).
+//    A suite that only lists the folder always runs when it takes FOLDER_S or less (script-guards always does when a
+//    script changed: it holds each one to its class); a longer one has first call on the ten minutes instead.
+// 2c. HOME'S FIRST LOOK (PIPE-2): when client/ changed, the client is built, Home's bytes on a phone are measured
+//    (perf-app with PERF_LEG=first-look, under a minute) and every page's requests are counted (page-budget).
+//    Never skipped for time: 1 KB over cost #900 and #901 a full run each.
 // 3. WHAT FITS: by the timings CI measured (.generated/suite-timings.json;
 //    fetched from the newest CI run when there is none), strongest reason
 //    first, fastest first within a reason, until the budget (600 s) is spent.
@@ -42,7 +51,7 @@ const { execFileSync, spawn } = require("child_process");
 const { discover, MARK, needsDist, dynamicParts } = require("../../tests/lib/suites");
 const slots = require("./affected-slots");
 
-const ROOT = path.resolve(__dirname, "..", "..");
+const ROOT = path.resolve(process.env.AFFECTED_ROOT || path.join(__dirname, "..", ".."));   // AFFECTED_ROOT: plan for another checkout (a replay of an old PR)
 const TESTS = path.join(ROOT, "tests");
 const argv = process.argv.slice(2);
 const flag = (name, dflt) => { const i = argv.indexOf("--" + name); return i === -1 ? dflt : argv[i + 1]; };
@@ -51,6 +60,9 @@ const has = name => argv.includes("--" + name);
 const BUDGET_S = parseInt(flag("budget", process.env.AFFECTED_BUDGET_S || "600"), 10);
 const BOOT_S = 30;                                    // a fresh database + a server boot
 const HEAVY_S = 240;                                  // one suite this long is CI's, not a laptop's
+const FOLDER_S = 10;                                  // a suite that only lists the changed file's folder always runs up to this long
+const SHARED_BY = 10;                                 // a tests/ helper more suites than this load is no one suite's own
+const FIRST_LOOK_S = 45;                              // perf-app's PERF_LEG=first-look
 const HEAVY_NAMED = ["tenant-matrix", "tenant-isolation", "smoke-walk", "scale1-load"];
 const BROWSER = /require\([^)]*playwright|chromium\.launch\(|webkit\.launch\(|PLAYWRIGHT_DIR|require\(\s*["'`][^"'`]*lib\/dist["'`]/;
 const WAIT_S = parseInt(process.env.AFFECTED_WAIT_S || "120", 10);
@@ -59,7 +71,9 @@ const TIMINGS = path.resolve(ROOT, flag("timings", process.env.SHARD_TIMINGS || 
 // Files that every suite leans on: a change here makes every suite relevant.
 const BROAD = /^(db\.js|server\.js|auth\.js|tests\/helpers\.js|tests\/run-all\.sh|tests\/shard\.sh|package(-lock)?\.json|middleware\/.*|shared\/numbers\/.*)$/;
 const IGNORE = /^(_briefs\/|archive\/|docs\/|audit\/|\.claude\/|.*\.md$)/;
-const TIERS = ["own", "import", "pin", "route", "name", "broad"];
+const CLIENT = /^client\/(?!.*\.md$)/;
+const NEVER = /^(_briefs\/|\.claude\/|archive\/)/;     // no suite reads these; other docs only reach a suite that reads them
+const TIERS = ["own", "import", "pin", "route", "name", "reads", "broad"];
 const GENERIC = new Set(["index", "utils", "util", "helpers", "helper", "shared", "server", "routes", "route", "test", "tests", "spec", "lib", "main", "config", "client", "src", "components", "pages", "scripts", "the", "and"]);
 
 const sh = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -68,7 +82,8 @@ const read = f => { try { return fs.readFileSync(path.join(ROOT, f), "utf8"); } 
 // A route file is any server-side file that registers a route: server.js,
 // routes/*.js and the server/<domain>/ modules (108 of them in Nov 2026).
 const ROUTE_TEST = /\b(?:app|router)\.(?:get|post|put|patch|delete|all)\(\s*["'`]\//;
-const isRouteFile = f => f === "server.js" || (/^(routes|server)\/.+\.js$/.test(f) && ROUTE_TEST.test(read(f)));
+const memo = fn => { const m = new Map(); return k => { if (!m.has(k)) m.set(k, fn(k)); return m.get(k); }; };   // PIPE-2: a plan took minutes on a big diff without it
+const isRouteFile = memo(f => f === "server.js" || (/^(routes|server)\/.+\.js$/.test(f) && ROUTE_TEST.test(read(f))));
 
 // ── 1. what changed ────────────────────────────────────────────────────────
 function changedFiles() {
@@ -114,7 +129,7 @@ function directDeps(file) {
 // suite that boots the app in-process, or borrows one helper from a route
 // module, reaches every route behind it, which says nothing about which route
 // it tests (the route tier answers that). The route file itself still counts.
-function closure(file) {
+const closure = memo(file => {
   const seen = new Set(), stack = [file];
   while (stack.length) {
     const f = stack.pop();
@@ -122,7 +137,7 @@ function closure(file) {
     for (const d of directDeps(f)) if (!seen.has(d)) { seen.add(d); stack.push(d); }
   }
   return seen;
-}
+});
 
 // ── route paths a change touches ──────────────────────────────────────────
 const ROUTE = /\b(?:app|router)\.(?:get|post|put|patch|delete|all)\(\s*["'`](\/[^"'`]*)["'`]/g;
@@ -157,6 +172,68 @@ function routeFilesRequiring(file) {
 
 const tokens = f => path.basename(f).replace(/\.(test|spec)?\.?[jt]sx?$/, "").replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase()
   .split(/[^a-z0-9]+/).filter(t => t.length >= 4 && !GENERIC.has(t));
+
+// ── 2b. who reads a file, by its path or by listing its folder ─────────────
+const noComments = t => t.split("\n").filter(l => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
+const QUOTED = /["'`]([^"'`\n$]+)["'`]/g;
+const JOINED = /\[([^[\]()]*)\]|\.(?:join|resolve)\(([^()]*)\)/g;      // path.join(ROOT, "client", "src"), ["client", "src"]
+const RUNS = /\b(?:exec|spawn)\w*\([^;]{0,240}?["'`]((?:[\w-]+\/)+[\w.-]+\.(?:mjs|cjs|js|sh))["'`]/g;
+const LISTS = /\breaddir(?:Sync)?\(|\bls-files\b/;
+const isDir = memo(d => { try { return fs.statSync(path.join(ROOT, d)).isDirectory(); } catch { return false; } });
+const tidy = p => path.posix.normalize(p).replace(/^(\.\.\/)+/, "").replace(/^\.\//, "").replace(/\/$/, "");
+// What one source file reads: the paths it names, and the folders it lists.
+const readsOf = memo(file => {
+  const text = noComments(read(file)), paths = new Set(), folders = new Set();
+  for (const m of text.matchAll(QUOTED)) if (/[\w)]/.test(m[1])) paths.add(tidy(m[1]));
+  for (const m of text.matchAll(JOINED)) {
+    const parts = [...(m[1] || m[2] || "").matchAll(QUOTED)].map(x => x[1]);
+    // A path has a handful of parts; a longer list is data, and pairing it all up took a minute.
+    for (let i = 0; i < parts.length; i++) for (let j = i + 2; j <= Math.min(parts.length, i + 8); j++) paths.add(tidy(parts.slice(i, j).join("/")));
+  }
+  if (LISTS.test(text)) {
+    for (const p of paths) if (p && !/^(node_modules|\.|tests\/fixtures)/.test(p) && isDir(p)) folders.add(p);
+    if (/readdirSync\(\s*(?:__dirname|DIR|dir)\s*\)/.test(text) && file.startsWith("tests/")) folders.add("tests");
+    if (/\bls-files\b/.test(text)) folders.add("");
+  }
+  const runs = [...text.matchAll(RUNS)].map(m => tidy(m[1])).filter(f => read(f));
+  return { text, paths, folders, runs };
+});
+// A suite's own files: itself, its .spec.js, the tests/ helpers it requires (never helpers.js, which every suite has),
+// and a script it runs (support1-answers runs support/buildIndex.mjs, which reads docs/help).
+const filesOf = memo(s => {
+  const own = [`tests/${s}.test.js`, `tests/${s}.spec.js`].filter(f => read(f));
+  const all = new Set(own.flatMap(f => [f, ...[...closure(f)].filter(d => d.startsWith("tests/") && d !== "tests/helpers.js")]));
+  for (const f of [...own]) for (const x of readsOf(f).runs) all.add(x);
+  return [...all];
+});
+// "path", "folder" or null. A root file (server.js) is on nearly every suite's lips, so there it must be inside a read call.
+// The same for a document, and a document that is not there is not read (docs/history/X.md is this picker's own test's).
+// A document counts as listed only by a suite that lists its very folder: many name "docs" and list something else.
+function howRead(s, f, own = false) {
+  let folder = false;
+  const doc = IGNORE.test(f);
+  if (doc && !read(f)) return null;
+  for (const file of filesOf(s)) {
+    if (file === f) continue;
+    const r = readsOf(file);
+    if (own && filesOf(s).includes(f)) return "path";                                                    // its own helper
+    if (r.paths.has(f) && (f.includes("/") || new RegExp(`\\bread\\w*\\([^;\\n]*["'\`/]${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`, "i").test(r.text))) return "path";
+    if (!folder) folder = [...r.folders].some(d => d === "" ? /\.(?:js|jsx|cjs|mjs)$/.test(f) : doc ? path.posix.dirname(f) === d : f.startsWith(d + "/"));
+  }
+  return folder ? "folder" : null;
+}
+function readers(files, suites) {
+  const out = new Map();
+  for (const f of files) {
+    if (NEVER.test(f)) continue;
+    const helper = f.startsWith("tests/") && f !== "tests/helpers.js" && suites.filter(s => filesOf(s).includes(f)).length <= SHARED_BY;
+    for (const s of suites) {
+      const how = howRead(s, f, helper);
+      if (how && (!out.has(s) || (how === "path" && out.get(s).how === "folder"))) out.set(s, { how, file: f });
+    }
+  }
+  return out;
+}
 
 // ── 2. which suites, and why ──────────────────────────────────────────────
 function relevance(files, base, suites) {
@@ -254,25 +331,48 @@ function plan({ files, base }) {
   const median = known.length ? known[Math.floor(known.length / 2)] : 10;
   const secsOf = s => (Number.isFinite(timings[s]) ? timings[s] : median);
   const why = relevance(files, base, suites);
+  const by = readers(files, suites), client = files.find(f => CLIENT.test(f));
+  for (const [s, r] of by) if (!why.has(s)) why.set(s, { tier: "reads", reason: r.file });
+  if (client) for (const s of ["perf-app", "page-budget"]) if (!why.has(s)) why.set(s, { tier: "reads", reason: client });
   const rows = [...why.entries()].map(([s, w]) => ({ suite: s, ...w, secs: secsOf(s), heavy: heavyReason(s, secsOf(s)) }))
     .sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.secs - b.secs || a.suite.localeCompare(b.suite));
   const run = [], skipped = [];
-  let spent = BOOT_S;
+  // PIPE-2 · first, whatever the budget says: Home's first look and the suites that read a changed file. Quickest first, so a
+  // two-second answer is not behind a browser walk; the plain ones before the ones that open a browser.
+  const always = [], lists = [];
   for (const r of rows) {
-    if (r.tier === "own") { run.push(r); spent += r.secs; continue; }          // its own suite always runs
+    if (client && r.suite === "perf-app" && r.tier !== "own") { always.push({ ...r, tier: "first look", reason: client, secs: FIRST_LOOK_S, heavy: "browser", leg: "first-look" }); continue; }
+    if (client && r.suite === "page-budget") { always.push({ ...r, tier: "first look", reason: client }); continue; }
+    const how = by.get(r.suite);
+    if (r.tier === "own" || !how || (r.heavy && r.heavy !== "browser")) continue;
+    const guard = r.suite === "script-guards" && files.some(f => f.startsWith("scripts/"));
+    if (how.how === "folder" && !guard && (r.heavy || r.secs > FOLDER_S)) { lists.push(r.suite); continue; }
+    always.push({ ...r, tier: how.how === "path" ? "reads" : "lists", reason: how.file });
+  }
+  always.sort((a, b) => !!a.heavy - !!b.heavy || a.secs - b.secs || a.suite.localeCompare(b.suite));
+  let spent = BOOT_S, over = 0;
+  for (const r of always) { run.push({ ...r, first: true }); spent += r.secs; }
+  const have = new Set(always.map(r => r.suite)), long = [];
+  for (const r of [...rows.filter(r => lists.includes(r.suite)), ...rows.filter(r => !lists.includes(r.suite))]) {
+    if (have.has(r.suite)) continue;
+    // Its own suite always runs. PIPE-2: a long one (smoke-walk, 1,249 s) runs last and is not charged to the others: it
+    // used to leave them nothing of the 600 s, which is how a two-second suite went unrun on #903.
+    if (r.tier === "own" && r.secs >= HEAVY_S) { long.push(r); over += r.secs; continue; }
+    if (r.tier === "own") { run.push(r); spent += r.secs; continue; }
     if (r.heavy) { skipped.push({ ...r, because: `heavy (${r.heavy}): CI runs it` }); continue; }
     if (spent + r.secs > BUDGET_S) { skipped.push({ ...r, because: "past the budget: CI runs it" }); continue; }
     run.push(r); spent += r.secs;
   }
-  return { base, files, run, skipped, estimate: spent, budget: BUDGET_S, timed: known.length };
+  run.push(...long);
+  return { base, files, run, skipped, estimate: spent + over, budget: BUDGET_S, timed: known.length };
 }
 
 function print(p) {
   const code = p.files.filter(f => !IGNORE.test(f));
   console.log(`[affected] ${p.files.length} changed file(s) against ${p.base.slice(0, 12)} (${code.length} that suites can see) · budget ${p.budget}s · ${p.timed} suites timed`);
   if (!p.run.length && !p.skipped.length) { console.log("[affected] no suite covers these files. CI will run the rest."); return; }
-  console.log(`[affected] will run ${p.run.length} suite(s), est ${p.estimate}s with the boot:`);
-  for (const r of p.run) console.log(`   run   ${r.suite.padEnd(34)} ${String(r.secs).padStart(4)}s  ${r.tier}: ${r.reason}`);
+  console.log(`[affected] will run ${p.run.length} suite(s), est ${p.estimate}s with the boot; ${p.run.filter(r => r.first).length} of them read a changed file or measure Home, and run first whatever the budget:`);
+  for (const r of p.run) console.log(`   run   ${r.suite.padEnd(34)} ${String(r.secs).padStart(4)}s  ${r.tier}: ${r.reason}${r.leg ? ` (${r.leg} only; CI runs the rest)` : ""}`);
   const shown = p.skipped.slice(0, 25);
   if (p.skipped.length) console.log(`[affected] skipping ${p.skipped.length}:`);
   for (const r of shown) console.log(`   skip  ${r.suite.padEnd(34)} ${String(r.secs).padStart(4)}s  ${r.tier} · ${r.because}`);
@@ -315,7 +415,11 @@ function browserLeg(p) {
 // SIGNAL-1: no retry on a laptop (SHARD_RETRY=0): a suite that fails once is
 // red, the same as CI's merge report, so nobody reads "29/30 green" off a retry.
 function runEnv(p, browser, base = process.env.BASE, out = "") {
-  const env = { ...process.env, SUITES: p.run.map(r => r.suite).join(" "), SHARDS: "1", BATTERY_LOCK: "0", SHARD_RETRY: "0" };
+  const env = { ...process.env, SUITES: p.run.map(r => r.suite).join(" "), SHARDS: "1", SHARD_IN_ORDER: "1", BATTERY_LOCK: "0", SHARD_RETRY: "0" };
+  const leg = p.run.find(r => r.leg);
+  // One leg of perf-app is not perf-app's time: this run's timings go to a copy, so the next plan is not misled.
+  if (leg) { env.PERF_LEG = leg.leg; if (out) { env.SHARD_TIMINGS = path.join(out, "timings.json"); try { fs.copyFileSync(TIMINGS, env.SHARD_TIMINGS); } catch { /* none yet */ } } }
+  else delete env.PERF_LEG;
   if (out) env.SHARD_OUT = out;
   if (!base) Object.assign(env, { SHARD_SELF: "1", SHARD_BUILD_DIST: browser.length ? "1" : "0", SHARD_PREVIEW: browser.length ? "1" : "0",
     SHARD_BROWSER_SUITES: browser.join(" ") });
@@ -403,4 +507,4 @@ function verdictLines(planned, results, rc) {
 }
 
 if (require.main === module) main().then(c => process.exit(c), e => { console.error(e); process.exit(2); });
-module.exports = { plan, relevance, heavyReason, isBrowser, browserLeg, runEnv, verdictLines };
+module.exports = { plan, relevance, readers, heavyReason, isBrowser, browserLeg, runEnv, verdictLines };

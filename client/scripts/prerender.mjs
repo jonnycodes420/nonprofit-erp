@@ -72,13 +72,26 @@ if (!fs.readFileSync(path.join(CLIENT, "..", "vercel.json"), "utf8").includes(bo
 const attr = v => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const SHELL = path.join(DIST, "app.html");
 const PRELOAD = /<!-- app-preload -->[\s\S]*?<!-- \/app-preload -->\n?/;
-const shell = fs.readFileSync(fs.existsSync(SHELL) ? SHELL : path.join(DIST, "index.html"), "utf8").replace(PRELOAD, "").replace(/<!-- app-look -->[\s\S]*?<!-- \/app-look -->/, "");
+const shell = fs.readFileSync(fs.existsSync(SHELL) ? SHELL : path.join(DIST, "index.html"), "utf8").replace(PRELOAD, "").replace(/<!-- app-look -->[\s\S]*?<!-- \/app-look -->/, "")
+  .replace(/<link rel="stylesheet" data-site-css disabled media="not all" /, '<link rel="stylesheet" ');   // a rerun reads its own app.html: the link back
 // PERF-2: ahead of the entry's scripts and stylesheet, not at the end of the
 // head. An inline script waits for every stylesheet above it, so after the
 // app's CSS it ran only once that had downloaded: 750 ms of a slow phone's
 // time with nothing of the app's code asked for.
 const FIRST_ENTRY = /\n?(\s*)<script type="module"/;
-const withLook = shell.replace(/<link rel="icon"/, () => LOOK + '<link rel="icon"');
+// PIPE-2 · THE APP DOES NOT DOWNLOAD THE PUBLIC SITE'S STYLES. The entry's stylesheet is marketing/site.css and content.css,
+// every rule under .mk, which only the marketing pages draw: 11.5 KB, and render-blocking, on every Home. The marketing pages
+// keep their link (they are drawn before any script runs); app.html carries the link switched off (disabled, so the page does
+// not fetch it; media="not all", so Chrome's look-ahead, which ignores disabled, does not either; and Vite's own loader, which would fetch the file with App.jsx's chunk, sees it is there), and
+// marketing/lazySite.jsx switches it on when somebody goes from the app to a public page. If the entry ever holds another rule the build stops.
+const SITE_CSS = /<link rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"[^>]*>/g;
+const appShell = shell.replace(SITE_CSS, (m, href) => {
+  const css = fs.readFileSync(path.join(DIST, href.slice(1)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const other = [...css.matchAll(/(?:^|[}{;])\s*([^{};@]+)\{/g)].flatMap(x => x[1].split(",")).map(x => x.trim()).filter(x => x && !/^\.mk\b/.test(x));
+  if (other.length) { console.error(`prerender: ${href} holds rules outside .mk (${other.slice(0, 5).join(", ")}). app.html leaves this file to the public site; import a stylesheet the app needs from the screen that needs it.`); process.exit(1); }
+  return m.replace('<link rel="stylesheet" ', '<link rel="stylesheet" data-site-css disabled media="not all" ');
+});
+const withLook = appShell.replace(/<link rel="icon"/, () => LOOK + '<link rel="icon"');
 fs.writeFileSync(SHELL, FIRST_ENTRY.test(withLook)
   ? withLook.replace(FIRST_ENTRY, (m, ind) => "\n" + ind + appPreload().trimEnd() + m)
   : withLook.replace("</head>", appPreload() + "</head>"));

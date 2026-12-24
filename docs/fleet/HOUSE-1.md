@@ -4,7 +4,7 @@ HOUSE-1 changed where code lives and nothing it answers. Every move PR was prove
 by `tests/house1-equivalence.test.js`: the same org, read by main's tree and the PR's,
 gave the same answer on every GET route and every figure source, byte for byte.
 So tonight's walk should find **nothing new**. If a number differs from last night,
-it is a real difference, and `docs/architecture/route-map.md` names the module that produced
+it is a real difference, and the route map (`node scripts/ci/route-map.js`, then `.generated/route-map.md`) names the module that produced
 each side.
 
 **Needs a write:** none of the checks below writes. Run them anywhere; check 5's undo

@@ -3,7 +3,7 @@
 // Public pages (server/give/publicPages.js, Money) shows an org's pages, its brand
 // and its photos. The org's own record, its funds and its photo library are Core's,
 // so Core reads and writes them here and Money calls these functions: Money's SQL
-// names none of Core's tables (docs/architecture/products.md, `core.org`, `core.funds`,
+// names none of Core's tables (docs/architecture/products.json, `core.org`, `core.funds`,
 // `core.media`).
 "use strict";
 const { query, run } = require("../../db");

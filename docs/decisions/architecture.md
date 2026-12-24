@@ -15,7 +15,7 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **PRODUCTS-1 (2026-12-16): Steward is six products on one shared core, and stays one app, one deploy and one database.**
   Core holds people, gifts and the ledger, funds, sign-in, orgs, audit, the figures, Data Health, the timeline and signals.
   Money, Outreach, Programs, Imports and Atlas sit around it. Every module and table has one product
-  (`docs/architecture/products.json`, drawn in `products.md`). The boundaries are on code, so two builds can work at once;
+  (`docs/architecture/products.json`; `node scripts/ci/products.js` draws it in `.generated/products.md`). The boundaries are on code, so two builds can work at once;
   they are never on data, because every part of Steward learns from the rest. **Signals are how products learn from each
   other:** a product writes what it noticed about a person to Core, from the after-change step, and every product reads the
   whole person from Core. A product never reads another's tables or imports its modules (`cross-product` in `arch-check`:

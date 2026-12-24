@@ -179,7 +179,7 @@ const P = require(path.join(ROOT, "scripts/ci/products.js"));
 const { mapMoves, productLane } = require(path.join(ROOT, "scripts/ci/change-lane.js"));
 const L = require(path.join(ROOT, "scripts/ci/lane-suites.js"));
 const map = P.loadMap(ROOT);
-const ctxOf = (over = {}) => ({ map, read: () => "const a = 1;\n", changed: () => [], baseMap: () => map.raw, ...over });
+const ctxOf = (over = {}) => ({ map, read: () => "const a = 1;\n", changed: () => [], baseMap: () => map.raw, suiteMoves: () => new Set(), ...over });
 const lane = (paths, over) => classify(paths, ctxOf(over));
 const suiteOfProduct = p => "tests/" + map.suites[p].find(t => /^[^/]+\.test\.js$/.test(t) && !/access|session|role|scope|auth/.test(t));
 const LISTS = {
@@ -211,6 +211,10 @@ const withMap = edit => { const base = copy(); edit(base); return classify([...P
 ok("products.json with one new Programs file stays in the lane", withMap(b => b.files.programs.pop()).lane === "product:programs", withMap(b => b.files.programs.pop()));
 ok("…but moving a Core file into Programs says full", withMap(b => { b.files.core.push(b.files.programs.pop()); }).lane === "full");
 ok("…and so does any other change to it, or a base nobody can read", withMap(b => { b.signals = "other"; }).lane === "full" && lane([...PROG, M], { baseMap: () => null }).lane === "full" && lane([M, "docs/a.md"]).lane === "full");
+// PIPE-2: the tests' products are worked out, never written into products.json, so the lane compares both sides itself.
+ok("products.json holds no list a script writes", !("suites" in map.raw) && !("touches" in map.raw) && map.suites.programs.length > 5);
+ok("a new test of the product's own stays in the lane; one that moves between products, or a base nobody can read, says full",
+  lane(PROG, { suiteMoves: () => new Set(["programs"]) }).lane === "product:programs" && lane(PROG, { suiteMoves: () => new Set(["programs", "all"]) }).lane === "full" && lane(PROG, { suiteMoves: () => null }).lane === "full");
 ok("a new site file named in products.json is still the marketing lane", (() => { const b = copy(); b.files.site = (b.files.site || []).slice(1); return mapMoves(b, map.raw) && classify(["client/src/marketing/front/Home.jsx", M], ctxOf({ baseMap: () => b })).lane; })() === "marketing");
 ok("a product run vouches for its own product and docs only", covers("product:programs", "product:programs") && covers("product:programs", "docs") && covers("full", "product:atlas")
   && !["product:atlas", "marketing", "full", undefined].some(c => covers("product:programs", c)) && !covers("marketing", "product:programs") && !covers("docs", "product:programs"));
@@ -226,6 +230,13 @@ ok("main reads a product push as full, so only a whole battery is trusted", /PUS
   const pr = run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: b0 }), push = run({ GITHUB_EVENT_NAME: "push", BEFORE: b0 });
   ok("a one-line Programs change on a PR: lane product:programs, with its base", pr.lane === "product:programs" && pr.product === "programs" && pr.base === b0 && pr.docs_only === "false", pr);
   ok("…the same change pushed to main runs the full battery", push.lane === "full" && push.product === "", push);
+  // The same change, and a shared test that now reads only Programs: it left the whole battery's list, so the PR is full.
+  write("tests/zz.test.js", 'read("client/src/components/Grants.jsx"); read("client/src/components/Finance.jsx");\n'); write("client/src/components/Finance.jsx", "export default 1;\n");
+  gg("add", "-A"); gg("commit", "-q", "-m", "a shared test"); const b1 = gg("rev-parse", "HEAD");
+  write("tests/zz.test.js", 'read("client/src/components/Grants.jsx");\n'); gg("commit", "-qam", "narrowed");
+  ok("a test that stops being shared makes the PR full, read from git", run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: b1 }).lane === "full");
+  write("tests/yy.test.js", 'read("client/src/components/Grants.jsx");\n'); gg("add", "-A"); gg("commit", "-q", "-m", "a new Programs test");
+  ok("…and a new test of Programs' own stays in its lane", run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: gg("rev-parse", "HEAD~1") }).lane === "product:programs");
   write("client/src/App.jsx", "export default 2;\n"); gg("commit", "-qam", "core");
   ok("…and with a Core line beside it the PR is full", run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: b0 }).lane === "full");
 }

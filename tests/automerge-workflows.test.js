@@ -225,6 +225,34 @@ r = runStep(stepK.run, { GH_TOKEN: "pat-fake", REPO: "example/repo", PRS_JSON: P
 const after = r.calls.filter(c => c.startsWith("pr update-branch")).map(c => Number(c.split(" ")[2]));
 ok(r.code === 0 && JSON.stringify(after) === JSON.stringify([31, 35, 40]), "a PR that cannot update does not stop the others");
 
+// ── §6 ──────────────────────────────────────────────────────────────────────
+// PIPE-2: green means merged. Taking the label off turns auto-merge on, and a green PR held with no reason is told what it waits for.
+// Red when: `unlabeled` leaves automerge.yml; a written reason, a PR green for 14 minutes, a red one or one already told gets a
+// comment; an unapproved sentence change is not named; held-green.yml runs a PR's own code or can do more than comment.
+console.log("§6 PIPE-2: a green PR held with no reason written");
+ok(prOn.types.includes("unlabeled"), "automerge.yml runs when a label comes off, so lifting no-automerge merges a green PR");
+{
+  const H = require("../scripts/ci/held-green");
+  const now = Date.parse("2026-12-23T12:00:00Z"), ago = m => new Date(now - m * 60000).toISOString();
+  const pr = o => ({ state: "OPEN", draft: false, labels: ["no-automerge"], body: "Adds a thing.", sha: "abc", comments: [], greenAt: ago(16), invariants: false, approved: "", mergeable: "MERGEABLE", changesAsked: false, ...o });
+  const told = H.decide(pr(), now);
+  ok(/green for 15 minutes/.test(told.say || "") && /take the `no-automerge` label off/.test(told.say), "green 16 minutes, labelled, no reason: told what it waits for");
+  ok(/Jonathan's Approve on \/ops/.test(H.decide(pr({ invariants: true, approved: "pending" }), now).say || ""), "…and an unapproved change to a sentence is named as Jonathan's");
+  ok(!/Approve on/.test(H.decide(pr({ invariants: true, approved: "success" }), now).say || "Approve on"), "…and not once it is approved");
+  ok(H.decide(pr({ greenAt: ago(14) }), now).wait === 60, "green 14 minutes: it waits the last one");
+  for (const [what, o] of [["its reason is written", { body: "Adds a thing.\n\n**Hold:** Jonathan reads the copy first" }], ["not labelled", { labels: [] }], ["test is red or running", { greenAt: null }],
+    ["a draft", { draft: true }], ["merged", { state: "MERGED" }], ["already told about this commit", { comments: [H.MARK("abc") + " x"] }]])
+    ok(!!H.decide(pr(o), now).quiet, `nothing is said when: ${what}`);
+  for (const b of ["Hold:", "<!-- Hold: why -->", "The household: three people", "It should hold up."]) ok(H.reasonIn(b) === "", `not a reason: ${JSON.stringify(b)}`);
+  const G = yaml.load(read("held-green.yml")), steps = G.jobs.tell.steps;
+  ok(steps[0].with.ref === "main" && !/pull_request_target/.test(read("held-green.yml")), "held-green.yml runs main's script, never the PR's");
+  ok(JSON.stringify(G.permissions) === JSON.stringify({ contents: "read", checks: "read", statuses: "read", "pull-requests": "write" }) && !/secrets\./.test(read("held-green.yml")), "…with a token that can only read and comment");
+  ok(G.on.workflow_run.workflows[0] === yaml.load(read("ci.yml")).name, "…when CI finishes, by the name CI has");
+  const R = require("../scripts/ci/room-left"), line = kb => `x\n  ROOM {"within":3,"left":[{"what":"in all","kb":${kb},"bar":335}]}\n`;
+  ok(R.tight(R.roomIn(line(333))).length === 1 && /2 KB left/.test(R.comment(R.roomIn(line(333)), R.tight(R.roomIn(line(333))))), "Home at 333 of 335 KB is said on the PR");
+  ok(!R.tight(R.roomIn(line(332))).length && !R.tight(R.roomIn("no line")).length, "…at 332 it is not, nor when perf-app did not run");
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nautomerge-workflows: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

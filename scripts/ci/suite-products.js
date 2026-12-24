@@ -1,8 +1,8 @@
 // scripts/ci/suite-products.js · LANES-1. WHICH PRODUCT DOES EACH TEST BELONG TO?
 //
 // Every file under tests/ gets a product, or `core`, or `all`, worked out from what it reads and never
-// hand-sorted. `node scripts/ci/products.js` writes the answer into docs/architecture/products.json
-// ("suites"), and `--check` (the guards job) fails when a suite has no product or the copy is stale.
+// hand-sorted. products.js hands out the answer (loadMap's `suites`, `touches` and `suiteOf`), worked out from the
+// tree each time and never written down (PIPE-2).
 //
 // What a test touches, each turned into a product by the same map the modules use:
 //   imports   the app modules it requires (through its own tests/ helpers)
@@ -94,7 +94,7 @@ function build(files, read, map) {
   return { tests, productOfTest };
 }
 
-// { suites: { <product>: [tests/ paths] }, touches: { <suite>: "money programs" } } for products.json. `touches`
+// { suites: { <product>: [tests/ paths] }, touches: { <suite>: "money programs" } }. `touches`
 // names the products an `all` suite reaches; a suite of `all` that is not in it may reach any.
 function table(files, read, map) {
   const b = build(files, read, map), suites = {}, touches = {};

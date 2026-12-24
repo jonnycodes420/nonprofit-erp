@@ -34,7 +34,7 @@ name: Automerge
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize]
+    types: [opened, reopened, ready_for_review, synchronize, unlabeled]   # PIPE-2: taking `no-automerge` off is the go-ahead
     branches: [main]
   status:
 

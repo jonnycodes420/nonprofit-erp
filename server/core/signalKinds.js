@@ -1,6 +1,6 @@
 // server/core/signalKinds.js · SIGNALS-1. THE KINDS OF SIGNAL, AND WHAT EACH MAY CARRY.
 //
-// The list is docs/architecture/products.json "signals" (products.md prints it); scripts/ci/products.js --check
+// The list is docs/architecture/products.json "signals" (node scripts/ci/products.js prints it); scripts/ci/products.js --check
 // fails when the two differ. A kind not here is refused by signals.js.
 //
 // `facts` is every fact a kind may carry and its shape. Amounts are whole cents, days are YYYY-MM-DD, and a word
@@ -40,7 +40,7 @@ const KINDS = {
 // The facts as they will be stored, or a thrown reason. A fact left null is left out.
 function checkedFacts(kind, facts) {
   const k = KINDS[kind];
-  if (!k) throw new Error(`signal: "${kind}" is not on the list in docs/architecture/products.md`);
+  if (!k) throw new Error(`signal: "${kind}" is not on the list in docs/architecture/products.json`);
   const out = {};
   for (const [name, v] of Object.entries(facts || {})) {
     if (v === null || v === undefined) continue;
