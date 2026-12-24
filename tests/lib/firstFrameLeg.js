@@ -28,6 +28,10 @@ const RECORDER = `(() => { window.__ff = []; let last = "";
   requestAnimationFrame(tick); })();`;
 
 const settle = page => page.waitForTimeout(2500);
+// FIX-90 (from CI): a page still loading has drawn no tab to judge. On a runner busy with an import, 2.5 s was not always
+// enough and the leg read no frame at all. It waits for the first tab to be drawn; the recorder has every frame from then
+// on, so what is asked of them is the same. No tab in 20 s still fails (nothing seen).
+const drawn = page => page.waitForFunction(() => window.__ff && window.__ff.some(f => f.sel.length), null, { timeout: 20000 }).catch(() => {});
 const frames = page => page.evaluate(() => window.__ff.splice(0));
 const firstOf = fr => fr.map(f => String(f.sel[0] || "").toLowerCase()).filter(Boolean);
 
@@ -46,6 +50,7 @@ async function firstFrame(page, { APP, ok, donorId }) {
   ];
   for (const [addr, want, addrRe] of ADDR) {
     await page.goto(APP + addr, { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
+    await drawn(page);
     await settle(page);
     const fr = await frames(page);
     const seen = firstOf(fr);
