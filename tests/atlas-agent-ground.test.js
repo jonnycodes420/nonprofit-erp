@@ -214,9 +214,12 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
   }
   {
     // FIX-91 item 1: whoever asks Atlas who to call gets Home's five, in Home's order, without anybody marked do not call.
-    const five = (await cx.get("/home/five")).body.open.map(f => f.donorId), no = new Set((await q("SELECT id FROM donors WHERE org_id=$1 AND (do_not_call IS TRUE OR do_not_contact IS TRUE)", [FX.ORG])).map(x => x.id));
+    let h; for (let i = 0; i < 40; i++) { h = (await cx.get("/home/five")).body; if (!h.preparing) break; await new Promise(s => setTimeout(s, 1000)); }   // the worker works the deck out once
+    const five = h.open.map(f => f.donorId), no = new Set((await q("SELECT id FROM donors WHERE org_id=$1 AND (do_not_call IS TRUE OR do_not_contact IS TRUE)", [FX.ORG])).map(x => x.id));
     const r = (await runTool("reasons", { topic: "who_to_call" }, cx)).result, want = five.filter(id => !no.has(id));
     ok(want.length > 0 && JSON.stringify((r.people || []).map(p => p.id)) === JSON.stringify(want) && r.people.every(p => p.why), "who to call: Home's five, in Home's order, each with why", [r.people || r, five]);
+    const early = (await runTool("reasons", { topic: "who_to_call" }, { ...cx, get: p => (p === "/home/five" ? { status: 200, body: { preparing: true, open: [] } } : cx.get(p)) })).result;
+    ok((early.people || []).length > 0 && early.people.every(p => !no.has(p.id)), "and before Home has worked them out, still nobody marked do not call", early.people || early);
   }
   {
     const r = (await runTool("gifts", { from: cur.from, to: w.today, over: "2000", fund: "", campaign: "", person_id: "", sort: "largest", limit: 50 }, cx)).result;
