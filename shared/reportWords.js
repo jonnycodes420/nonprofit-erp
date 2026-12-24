@@ -32,9 +32,9 @@ const dollars = (n, k) => Number(n.replace(/,/g, "")) * (k ? 1000 : 1);
 const NOT_MONEY = "(?!\\s*(?:%|gifts?|times|years?|months?|days?|hours?|people|donors|donations))(?![\\d.,]*\\d)";
 
 // Parts of a sentence read after the amounts are: they say when or how, not what the amount is of.
-const TIMES = new RegExp(`\\b(?:this|last|past) year\\b|\\b(?:last|past) (?:12|twelve) months\\b|\\b(?:since|after) (?:\\d{1,2}/\\d{1,2}/\\d{4}|\\d{4}|[a-z]+\\.?(?: \\d{1,2})?(?:,? \\d{4})?)|\\bby (?:check|cheque|card|credit card|cash)\\b|\\b(?:exactly|over|above|under|below|between|more|less|than|least|most|up|to|minimum|both)\\b`, "g");
+const TIMES = new RegExp(`\\b(?:this|last|past) year\\b|\\b(?:last|past) (?:12|twelve) months\\b|\\b(?:since|after) (?:\\d{1,2}/\\d{1,2}/\\d{4}|\\d{4}|[a-z]+\\.?(?: \\d{1,2})?(?:,? \\d{4})?)|\\bby (?:che(?:ck|que)|card|credit card|cash)\\b|\\b(?:exactly|over|above|under|below|between|more|less|than|least|most|up|to|minimum|both)\\b`, "g");
 // "Over $500 in one gift" and "$50 a month" are not what they gave in all.
-const EACH = /^\s*(?:(?:in|as|at|for) )?(?:one\b|a single\b|single\b|each\b|every\b|per\b|apiece\b|once\b|(?:a|an) (?:time|day|week|month|quarter|year)\b|\/\s?\w+)(?: (?:gift|donation|payment|check|cheque|time|day|week|month|quarter|year)s?\b)?/;
+const EACH = /^\s*(?:(?:in|as|at|for) )?(?:one\b|a single\b|single\b|each\b|every\b|per\b|apiece\b|once\b|(?:a|an) (?:time|day|week|month|quarter|year)\b|\/\s?\w+)(?: (?:gift|donation|payment|check|time|day|week|month|quarter|year)s?\b)?/;
 
 const START_OF = { people: /\b(people|persons?|donors?|supporters?|givers?|volunteers?|everyone|everybody|anyone|anybody|folks|who|whose|households?|members?)\b/, pledges: /\bpledges?\b/,
   grants: /\bgrants?\b/, proposals: /\bproposals?\b/, interactions: /\b(conversations?|notes|calls|visits)\b/, gifts: /\b(gifts?|donations?|che(?:ck|que)s)\b/ };

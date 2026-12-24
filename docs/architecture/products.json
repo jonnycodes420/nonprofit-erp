@@ -793,6 +793,7 @@
       "client/src/components/MovesPanels.jsx",
       "client/src/components/Pipeline.jsx",
       "client/src/components/RoomToGive.jsx",
+      "client/src/components/TouchpointTimeline.jsx",
       "client/src/components/VolunteerBlocks.jsx",
       "client/src/components/VolunteerList.jsx",
       "client/src/components/VolunteerPanel.jsx",

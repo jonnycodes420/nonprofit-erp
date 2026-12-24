@@ -6,7 +6,8 @@ import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates 
 import { useAuth } from "../main";
 import { DeadlinesView, GrantDeadlinesPanel } from "./GrantDeadlines";
 import { GrantDocuments } from "./GrantDocuments";
-import { T, activeMark, fmt, fmtFull, daysUntil, SC, askProse, Spin, Pill, Card, SectionLabel, AIBtn, AIPanel, PageTitle, EmptyState, TouchpointTimeline, interactive, Modal } from "./shared";
+import { T, activeMark, fmt, fmtFull, daysUntil, SC, askProse, Spin, Pill, Card, SectionLabel, AIBtn, AIPanel, PageTitle, EmptyState, interactive, Modal } from "./shared";
+import { TouchpointTimeline } from "./TouchpointTimeline";
 import { askConfirm } from "./ConfirmDialog";
 import { removalPlan, confirmOpts, offerRemovalUndo } from "../lib/removeThrough";   // TRASH-1
 import { RecordLink, useUrlWriter } from "./RecordLink";
