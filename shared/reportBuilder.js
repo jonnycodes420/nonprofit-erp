@@ -37,6 +37,7 @@ import numbersPickable from "./numbers/pickable.js";   // SAFE-7 item 4: an eras
 import numbersGiftPerson from "./numbers/giftPerson.js";   // SAFE-8 item 1: an erased person's gift is an anonymous gift, with no link
 import { MAILING_ADDRESS_SQL } from "./mailingAddress.js";   // ASKS-1: the street and the whole mailing address
 import numbersWhen from "./numbers/personWhen.js";   // REPORTS-7: the words people reach for, each from its one rule
+export { listCell } from "./reportPanel.js";   // REPORTS-9: a list in a cell, in words
 import numbersLargest from "./numbers/largestGift.js";   // REPORTS-7: "largest gift first" (the profile's Largest gift)
 
 // REPORTS-7 · THE WINDOWS A WORD CAN TAKE. "This year" and "last year" are the ORG's fiscal years
@@ -331,8 +332,8 @@ export function fieldFor(entityKey, fieldKey, customDefs = []) {
 
 // REPORTS-9: does a definition's filter read this field, at any depth.
 export function filtersOn(def, key) {
-  const walk = n => !!n && (Array.isArray(n.rules) ? n.rules.some(walk) : n.field === key);
-  return walk(def && def.filter);
+  const reads = n => !!n && (Array.isArray(n.rules) ? n.rules.some(x => filtersOn({ filter: x }, key)) : n.field === key);
+  return reads(def && def.filter);
 }
 
 // REPORTS-9: the one window a people report's giving rules name ("gave $500 or more last year"), or null when they

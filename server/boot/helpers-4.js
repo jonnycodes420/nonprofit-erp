@@ -687,7 +687,7 @@ async function runBuilderDef(orgId, def, { countOnly = false } = {}) {
   return {
     columns: c.columns.map((f, i) => ({ key: "c" + i, label: f.label, type: f.type })),
     rows: rows.map(r => {
-      const o = Object.fromEntries(c.columns.map((f, i) => ["c" + i, f.type === "money" ? rbCents(r["c" + i]) / 100 : r["c" + i]]));
+      const o = Object.fromEntries(c.columns.map((f, i) => ["c" + i, f.type === "money" ? rbCents(r["c" + i]) / 100 : ["tags", "types"].includes(f.type) ? RB.listCell(r["c" + i], f.type) : r["c" + i]]));
       if (c.person && r._pid) o._pid = r._pid;
       return o;
     }),

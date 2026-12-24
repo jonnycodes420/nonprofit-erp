@@ -15,6 +15,11 @@
 // Planted and seen red (docs/history/REPORTS-7.md): the sentence's windows as calendar years (the July org
 // goes red); rbTokens back on July for every org (the January org goes red); a word that drops the rule
 // it does not understand on save (§4 red).
+//
+// REPORTS-9 (§5 to §10): the filters she checks, the number beside each and the words she writes are three ways to one count.
+// Planted and seen red (docs/history/REPORTS-9.md): $500 left out of "$500 or more" (§5); a second city replacing the first
+// (§6); the choices read without the org (§6 and §8); a nested rule dropped when a box is checked (§7); "not" read as its
+// opposite (§9); a moved column put back where it was, and a cell of tags left as code (§10).
 const bcrypt = require("bcryptjs");
 const { testNow, RealDate } = require("./clock");
 const orgTime = require("../shared/numbers/orgTime");
@@ -343,6 +348,8 @@ async function plant(o) {
   const reopened = (await api("GET", `/saved-reports/${savedCols.body.id}/run`, toks[jul.id])).body, file = (await api("GET", `/saved-reports/${savedCols.body.id}/csv`, toks[jul.id])).body;
   check(names[0] === "City" && reopened.report.definition.columns.join() === cols.columns.join() && reopened.columns.map(c => c.label).join() === names.join(), "§10 the columns come back in her order", reopened.columns && reopened.columns.map(c => c.label).join());
   check(String(typeof file === "string" ? file : (file && file.raw) || "").replace(/^\uFEFF/, "").split(/\r?\n/)[0].replace(/"/g, "") === names.join(","), "§10 and the download has them in the same order", String(typeof file === "string" ? file : JSON.stringify(file)).slice(0, 160));
+  const both = (await run9(jul, { entity: "people", columns: ["tags", "person_type", "name"], filter: { op: "and", rules: [{ field: "city", cmp: "in", value: ["salem"] }, { field: "tags", cmp: "in", value: [jul.nine.tag] }] } })).rows[0] || {};
+  check(both.c0 === `${jul.nine.tag}, Board` && both.c1 === "Donor", "§10 a cell with several tags in it reads as words, never as code", JSON.stringify(both));
   check(reopened.totals.count === (await run9(jul, P.newReport("people"))).totals.count, "§10 a column never changes who is on the report");
 
   await reset();

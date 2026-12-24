@@ -3,7 +3,9 @@
 // "Show me people who gave last year but not this year, largest gift first." The sentence is a VIEW of
 // the definition the engine already saves (shared/reportBuilder.js): there is no second format and no
 // translation step. Each gold word points at one place in the definition, and changing a word writes
-// that one place and leaves every other key exactly as it was, so a saved report opened and saved here
+// that one place and leaves every other key exactly as it was. REPORTS-9 replaced the gold words on screen with
+// filters she checks (shared/reportPanel.js); this file still says a definition in words (the line saved under a
+// report's name), its sorts and its answer, so a saved report opened and saved here
 // keeps every rule it had (tests/reports7-same-count.test.js §4 holds it).
 //
 // What a sentence can say: the top-level "all of these" rules that are one condition each. A definition
@@ -20,16 +22,6 @@ export const ENTITY_WORDS = {
   grants: { one: "grant", many: "grants" },
   proposals: { one: "proposal", many: "proposals" },
   interactions: { one: "conversation", many: "conversations" },
-};
-// The seven choices for Blank ("What is this report about?"), each with its line.
-export const ENTITY_LINES = {
-  people: "Donors, volunteers, anyone you know",
-  gifts: "Every gift, by date, fund or amount",
-  pledges: "What's promised and what's left",
-  recurring: "Who gives on a schedule",
-  grants: "Asked, awarded and due",
-  proposals: "Large gifts you're working on",
-  interactions: "Calls, notes and visits",
 };
 const ENTITY_TITLE = { people: "People", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring gifts", grants: "Grants", proposals: "Proposals", interactions: "Conversations" };
 export const entityTitle = k => ENTITY_TITLE[k] || k;
@@ -62,7 +54,9 @@ export function valueWords(field, rule, names = {}) {
   const v = rule.value;
   if (field && field.type === "when") {
     if (field.takes === "money") return v === "" || v == null ? "an amount" : usd(v);
-    if (field.takes === "fund") return v ? (names.funds && names.funds[v]) || "a fund" : "a fund";
+    if (field.takes === "range") { const [lo, hi] = Array.isArray(v) ? v : []; return lo && hi ? `${usd(lo)} to ${usd(hi)}` : lo ? `${usd(lo)} or more` : hi ? `up to ${usd(hi)}` : "an amount"; }
+    if (field.takes === "methods") return [].concat(v || []).join(" or ").toLowerCase() || "a way of paying";
+    if (field.takes === "fund") return [].concat(v || []).map(x => (names.funds && names.funds[x]) || "a fund").join(" or ") || "a fund";
     if (field.takes === "event") return v ? (names.events && names.events[v]) || "an event" : "any event";
     return null;
   }
@@ -106,7 +100,7 @@ export function joiner(cat, entity, rule, i) {
 }
 
 // The sort, as words ("largest gift first"), or the grouping ("totalled by Fund").
-const SORT_WORDS = { "largest_gift:desc": "largest gift first", "lifetime:desc": "most given first", "last_gift_date:desc": "most recent gift first",
+const SORT_WORDS = { "given_last_year:desc": "largest last year first", "given_this_year:desc": "largest this year first", "largest_gift:desc": "largest gift first", "lifetime:desc": "most given first", "last_gift_date:desc": "most recent gift first",
   "name:asc": "A to Z", "first_gift_date:desc": "newest donors first", "amount:desc": "largest first", "date:desc": "newest first", "date:asc": "oldest first" };
 export function sortWords(cat, def) {
   if (def.groupBy) { const g = fieldOf(cat, def.entity, def.groupBy); return `totalled by ${lc(g ? g.label : def.groupBy)}`; }
@@ -158,40 +152,8 @@ export function setRule(def, i, rule) {
   rules[i] = rule;
   return withRules(def, rules);
 }
-export function removeRule(def, i) {
-  const rules = ((def.filter && def.filter.rules) || []).filter((_, j) => j !== i);
-  if (rules.length) return withRules(def, rules);
-  const { filter, ...rest } = def;   // eslint-disable-line no-unused-vars
-  return rest;
-}
-export function addRule(def, rule) {
-  // A filter of "any of these" gets the new rule beside it as "all of": the old group is kept whole inside.
-  const f = def.filter;
-  if (f && f.op === "or" && f.rules && f.rules.length > 1) return { ...def, filter: { op: "and", rules: [f, rule] } };
-  return withRules(def, [...((f && f.rules) || []), rule]);
-}
-// A new rule on a field, with the values it needs to read as a sentence.
-export function newRule(cat, entity, fieldKey, old) {
-  const f = fieldOf(cat, entity, fieldKey);
-  if (!f) return { field: fieldKey, cmp: "", value: "" };
-  if (f.type === "when") {
-    const r = { field: f.key, cmp: old && old.cmp === "no" ? "no" : "yes" };
-    if (f.takes === "money") r.value = 1000;
-    if (f.takes === "fund" || f.takes === "event") r.value = "";
-    if (f.period) r.period = "this_year";
-    return r;
-  }
-  const op = ((cat && cat.ops) || []).find(o => o.types.includes(f.type));
-  return { field: f.key, cmp: op ? op.key : "", value: f.type === "bool" ? true : "" };
-}
-// A different kind of report starts plain: its first fields as columns, no rules.
-export function newDefinition(cat, entity) {
-  const E = entityOf(cat, entity);
-  const cols = E ? E.fields.filter(f => !f.groupOnly && f.type !== "when").slice(0, 4).map(f => f.key) : [];
-  return { entity, columns: cols };
-}
 export function setSort(def, sort) {
-  const { sort: _old, groupBy: _g, ...rest } = def;   // eslint-disable-line no-unused-vars
+  const { sort: _old, groupBy: _g, ...rest } = def;
   return sort ? { ...rest, sort } : rest;
 }
 
@@ -211,6 +173,7 @@ export function unfinishedRule(cat, def) {
 // What the answer says ("61 people", "112 gifts, $48,200"). `totals` from GET /report-builder/run.
 const n0 = n => Number(n || 0).toLocaleString("en-US");
 const sumOf = (totals, key) => { const s = (totals && totals.sums || []).find(x => x.key === key); return s ? s.cents / 100 : null; };
+const GAVE_WHEN = { last_year: "last year", this_year: "this year", last_12_months: "in the last 12 months", ever: "in all" };
 export function answerWords(entity, totals) {
   if (!totals) return null;
   const w = ENTITY_WORDS[entity] || { one: "row", many: "rows" };
@@ -219,9 +182,11 @@ export function answerWords(entity, totals) {
   const money = entity === "gifts" ? sumOf(totals, "amount") : entity === "pledges" ? sumOf(totals, "remaining")
     : entity === "recurring" ? sumOf(totals, "monthly") : entity === "grants" ? sumOf(totals, "awarded") : entity === "proposals" ? sumOf(totals, "ask") : null;
   // Nothing counted has no money beside it: "0 pledges", not "0 pledges, $0 still to come".
-  const tail = money == null || !count ? null
+  // REPORTS-9: people carry what they gave in the window the report names, from the count's own statement.
+  const gave = entity === "people" && totals.money && count ? `gave ${usd(totals.money.cents / 100)} ${GAVE_WHEN[totals.money.window] || "in all"}` : null;
+  const tail = gave ? gave : money == null || !count ? null
     : entity === "pledges" ? `${usd(money)} still to come` : entity === "recurring" ? `${usd(money)} a month`
-    : entity === "grants" ? `${usd(money)} awarded` : entity === "proposals" ? `${usd(money)} asked` : usd(money);
+    : entity === "grants" ? `${usd(money)} awarded` : entity === "proposals" ? `${usd(money)} asked` : `${count === 1 ? "adds" : "add"} up to ${usd(money)}`;
   return { head, tail, count };
 }
 

@@ -324,19 +324,26 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 - **A custom-report field is a catalogue key and never SQL (`shared/reportBuilder.js`).** The standard reports
   call `REPORT_HANDLERS`, so saved and tab results are one computation. Totals are summed in the DB, and CSV
   goes only through `sendReportCsv`/`reportToCsv`. (BUILD-98 P3, BUILD-87 P4)
-- **A report's sentence is a view of its saved definition, never a second format (REPORTS-7).**
-  `client/src/lib/reportSentence.js` reads a definition into words and writes one word's change back into the same
-  definition; `toSaved(fromSaved(def))` is the definition itself, so opening and saving a report never loses a rule.
-  What the sentence can't say (an or-group, a nested group) shows as "and N more rules" and opens the rule editor.
-  The answer is the server's count of the statement the table runs (`POST /report-builder/run` with `countOnly`),
-  waits 400ms, cancels the read before it, and never shows a number beside a sentence it wasn't counted for.
+- **The builder's filters, columns and written words are three ways into the one saved definition (REPORTS-9).** A box
+  is a rule: `shared/reportPanel.js` says which group a filter sits in, what control fits it, and how a check reads and
+  writes the definition. Every filterable catalogue field is in exactly one group, and one without a group lands in
+  More. In one list, any of these; between lists, all of these. A rule no box can show is a tag that opens the rule
+  editor (`GroupEditor`), and nothing is ever dropped from a saved report. A report has at most 40 rules and 20
+  columns, and says so in a sentence.
+- **What she writes is read by ordinary code first (`shared/reportWords.js`, REPORTS-9).** It works with AI off. A part it
+  can't read is said back in her words and never guessed, "not" included, and checking a box never rewrites her words.
+- **The count, the dollars beside it, the table and the file are one statement (`runBuilderDef`).** The answer waits
+  400 ms, cancels the read before it, and never shows beside filters it wasn't counted for. The number beside a choice
+  (`server/reports/builderChoices.js`) is how many match that choice by itself, one read per group, and is not shown
+  until known. (REPORTS-7, REPORTS-9)
+- **"Gave between $500 and any" includes exactly $500; a saved "gave over $500" still does not.** (REPORTS-9)
 - **A word about giving ("gave last year", "gave to a fund", "has an open pledge") is a catalogue field of type
   `when`, and its SQL is a rule in `shared/numbers/personWhen.js` (REPORTS-7).** "Last year" and "this year" are the
   org's fiscal years (`orgPeriodBounds`, `rbPeriods`), and "gave last year but not this year" is the same predicate as
   `reportBuntList` (`bunt.gaveBetween`). A `when` field is a rule only: never a column, a total or an order.
-  `tests/reports7-same-count.test.js` keeps the sentence, the builder's table and the report on one count in a July
-  and a January org.
-- **Reports opens on its own page: the Build a report box, Your reports, Find a report, then eight tabs (REPORTS-7).**
+  `tests/reports7-same-count.test.js` keeps the written words, the boxes, the table and the report on one count in a
+  July and a January org.
+- **Reports opens on its own page: What do you want to see?, Your reports, Find a report beside Import old reports, then eight tabs (REPORTS-7, REPORTS-9).**
   The tabs are Start here, The big picture, Donors, Money in, Grants, Volunteers and members, Campaigns and board, and
   Dashboards, listed once in `REPORT_TABS` (`client/src/lib/reportsRail.js`). Every report is in exactly one tab and may
   also be in Start here (a fixed eight); a new report goes into one tab. Dashboards holds every dashboard, the board
@@ -344,7 +351,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   ever arrived by (an old tab id, `std:<key>`, a saved id, `saved`) goes through `resolveReportId`. An open report has
   the page, with ‹ Reports back to its tab. Find a report (`findReports`) searches names and questions across every
   tab. No rail, no second list. The builder is a page of its own; a saved report opens on its answer and **Change in
-  builder** opens its sentence (REPORTS-8). (FIX-2 B, REPORTS-7)
+  builder** opens it with every rule it had (REPORTS-9). (FIX-2 B, REPORTS-7)
 - **A row's answer is the report's own figure, read from the stored answers (REPORTS-7).** `GET /reports/answers`
   (`server/reports/rowAnswers.js`) asks the report's own route in-process through `orgSummary.cached`, and reads all of
   them in one statement (`storedMany`). A row with no current answer shows nothing, never an old number; the worker

@@ -124,6 +124,8 @@ export const columnGroupsFor = (entity, fields) => place(COLUMN_GROUPS[entity] |
 
 // The boxes a group's checks are: [{ field, cmp, label }].
 export const checksOf = f => (CHECKS[f.key] || []).map(([label, cmp]) => ({ field: f.key, cmp, label }));
+// "Has not given this year" reads after both years, as the picture has it.
+export const inOrder = checks => { const yes = checks.findIndex(c => c.field === "gave_last_year" && c.cmp === "yes"), no = checks.findIndex(c => c.field === "gave_this_year" && c.cmp === "no"); if (no < 0 || yes < no) return checks; const out = [...checks], [c] = out.splice(no, 1); out.splice(yes, 0, c); return out; };
 export const controlLabel = (f, labels) => LABELS[f.key] || (labels && labels[f.key]) || f.label;
 
 // ── READING THE DEFINITION ──────────────────────────────────────────────────────────────────────────
@@ -133,8 +135,13 @@ const isGroup = r => !!(r && Array.isArray(r.rules));
 const blank = v => v === "" || v === null || v === undefined;
 export const rulesOf = def => (def && def.filter && Array.isArray(def.filter.rules) ? def.filter.rules : []);
 export const matchOf = def => (def && def.filter && def.filter.op === "or" ? "or" : "and");
-export const countRules = r => (isGroup(r) ? r.rules.reduce((n, x) => n + countRules(x), 0) : 1);
-export const ruleTotal = def => rulesOf(def).reduce((n, r) => n + countRules(r), 0);
+export function countRules(r) {
+  if (!isGroup(r)) return 1;
+  let n = 0;
+  for (const x of r.rules) n += countRules(x);
+  return n;
+}
+export const ruleTotal = def => countRules({ rules: rulesOf(def) });
 
 const withRules = (def, rules) => {
   if (rules.length) return { ...def, filter: { ...(def.filter || {}), op: matchOf(def), rules } };
@@ -240,7 +247,13 @@ const PERIODS = { this_year: "this year", last_year: "last year", last_12_months
 const TYPES = { donor: "Donor", volunteer: "Volunteer", staff_board: "Staff and board", guest: "Guest", other: "Other" };
 export const cap = s => { const t = String(s ?? ""); return t.charAt(0).toUpperCase() + t.slice(1); };
 // A choice as it reads. A code the product stores in small letters (check, prospect) starts with a capital.
-export const choiceWords = (f, v) => (f && f.type === "types" ? TYPES[v] || cap(v) : /^[a-z]/.test(String(v)) && !/[@.]/.test(String(v)) ? cap(String(v).replace(/_/g, " ")) : String(v));
+export const choiceWords = (f, v) => (f && f.type === "types" ? TYPES[v] || cap(v) : /^ach$/i.test(String(v)) ? "ACH" : /^[a-z]/.test(String(v)) && !/[@.]/.test(String(v)) ? cap(String(v).replace(/_/g, " ")) : String(v));
+// A cell that holds a list (tags, the kinds of person someone is) reads as words, on screen and in every file.
+export const listCell = (v, type) => {
+  let a = v;
+  if (typeof a === "string") { try { a = JSON.parse(a); } catch { return v; } }
+  return Array.isArray(a) ? a.map(x => (type === "types" ? choiceWords({ type }, x) : String(x))).join(", ") : v;
+};
 const BARE = new Set(["city", "fund", "gave_to_fund"]);   // a tag that needs no "City:" in front
 const span = (lo, hi, w) => (!blank(lo) && !blank(hi) ? (Number(lo) === Number(hi) ? `Exactly ${w(lo)}` : `${w(lo)} to ${w(hi)}`) : blank(hi) ? `${w(lo)} or more` : `Up to ${w(hi)}`);
 
@@ -294,12 +307,14 @@ export function tagsOf(cat, def, names = {}) {
       const j = rules.findIndex((x, k) => k > i && x.field === r.field && x.cmp === "before" && x.value === "{{fyNext}}");
       if (j > 0) { done.add(j); out.push({ key: `${i}+${j}`, text: `${labelsOf(E.fields)[f.key]}: this year`, idx: [i, j], editor: true }); return; }
     }
+    // Beside "Gave last year" the amount need not say last year again (the approved picture).
+    const said = f && f.takes === "range" && matchOf(def) === "and" && rules.some(x => !isGroup(x) && x.cmp === "yes" && x.field === `gave_${r.period}`);
     const held = !!f && (control === "check" ? checksOf(f).some(c => c.cmp === r.cmp) : shownIn(def, def.entity, f) === i);
     if (held && ["list", "funds", "methods"].includes(control)) {
       valuesOf(r).forEach(v => out.push({ key: `${i}:${v}`, text: ruleTag(cat, def.entity, { ...r, value: [v] }, names), idx: [i], field: f.key, value: v, editor: false }));
       return;
     }
-    out.push({ key: String(i), text: ruleTag(cat, def.entity, r, names), idx: [i], editor: !held });
+    out.push({ key: String(i), text: ruleTag(cat, def.entity, said ? { ...r, period: null } : r, names), idx: [i], editor: !held });
   });
   return out;
 }
@@ -311,7 +326,13 @@ export function dropTag(cat, def, tag) {
 // How many picks each group holds, for its closed heading.
 export function picksIn(def, group) {
   const keys = new Set(group.fields.map(f => f.key));
-  return rulesOf(def).reduce((n, r) => n + (isGroup(r) || !keys.has(r.field) ? 0 : ["in", "yes"].includes(r.cmp) && Array.isArray(r.value) && !(r.cmp === "yes" && r.field === "gave_between") ? r.value.length : 1), 0);
+  let picks = 0;
+  for (const r of rulesOf(def)) {
+    if (isGroup(r) || !keys.has(r.field)) continue;
+    const several = ["in", "yes"].includes(r.cmp) && r.field !== "gave_between" && Array.isArray(r.value);
+    picks += several ? r.value.length : 1;
+  }
+  return picks;
 }
 
 // ── COLUMNS ─────────────────────────────────────────────────────────────────────────────────────────

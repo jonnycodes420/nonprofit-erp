@@ -257,7 +257,7 @@ export function readPhrase(raw, ctx) {
   const said1 = [...new Set(yearsGiven.map(y => y.w))];
   if (entity === "people" && said1.length === 1 && said1[0] !== "last_12_months") {
     const given = said1[0] === "last_year" ? "given_last_year" : "given_this_year";
-    def = { ...def, columns: ["name", given, "last_gift_date", "city", "email"], sort: { field: given, dir: "desc" } };
+    def = { ...def, columns: ["name", given, "last_gift_date", "city"], sort: { field: given, dir: "desc" } };
   }
   return { definition: def, read, unread, none: read <= 0 };
 }
