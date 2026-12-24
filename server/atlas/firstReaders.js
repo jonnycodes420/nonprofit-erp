@@ -11,6 +11,11 @@
 //   about         "Brief me on …", "a briefing on …", "prep me for …": the person brief, every part of it (briefAsk.js,
 //                 answers.personAnswer), item 5. "Tell me about …" stays with the agent, which reads the same brief facts.
 //   list follow   FIX-77 item 3: a place on the list just given, its head, or its people in one city (listFollow.js).
+//   risk, today   FIX-88 item 5: "What is our biggest risk?" (riskAsk.js) and "Who should I call today?" (todayAsk.js). With
+//                 AI on the model had no measure for the first, and for the second named three people whose gifts waited for
+//                 a thank-you and said no gift did.
+//   a briefing    FIX-88 item 5: one whose every listed part is known here (briefing.listed), each part answered. One with a
+//                 part no reader knows goes to the model when it is on, and says so when it is off.
 //   drafts        FIX-76 item 6: "how many thank-you drafts are waiting" is the drafts count Acknowledgments shows, said as
 //                 drafts (screenCount.js, which "drafts"). Staging's agent answered it with the 269 gifts in the queue.
 // Each answers one step, run by rowsSteps.js (the brief by its own "about" step).
@@ -19,6 +24,10 @@ const BRIEF_WORDS = /^\s*(?:(?:hey|ok|okay|so)\s+)?(?:atlas[,]?\s+)?(?:(?:please
 
 function read(text, { prior = null, all = [], orgName = null } = {}) {
   const t = String(text || "");
+  const whole = require("./briefing").listed(t);
+  if (whole) return whole.unknown ? null : whole;
+  const now = require("./riskAsk").read(t) || require("./todayAsk").read(t);
+  if (now) return now;
   // FIX-77 item 3: "name the sixth", "the first three", "just the ones in Lexington" work on the list Atlas just gave.
   const lf = require("./listFollow").read(t, prior);
   if (lf) return lf;
@@ -38,9 +47,9 @@ function read(text, { prior = null, all = [], orgName = null } = {}) {
   return null;
 }
 
-const KINDS = ["typed_sums", "erased_ask", "which_one", "budget_ask", "list_pick", "list_where"];
+const KINDS = ["typed_sums", "erased_ask", "which_one", "budget_ask", "list_pick", "list_where", "risk"];
 const RUN = { typed_sums: () => require("./typedSums").run, erased_ask: () => require("./erasedAsk").run, which_one: () => require("./otherOne").run, budget_ask: () => require("./budgetAsk").run,
-  list_pick: () => require("./listFollow").run, list_where: () => require("./listFollow").run };   // FIX-77 item 3
+  list_pick: () => require("./listFollow").run, list_where: () => require("./listFollow").run, risk: () => require("./riskAsk").run };   // FIX-77 item 3
 async function run(st, deps) {
   return RUN[st.kind](st)(st, deps);
 }

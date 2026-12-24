@@ -241,7 +241,7 @@
    "link": "/help/groups",
    "route": "/app/groups",
    "screen": "groups",
-   "text": "A group kept by hand holds the people you put in it until somebody takes them out. Add people from the Donors list (click \"Select\", tick them, then \"Add to a group\") or from a person's profile, under their name.\nA group by rule carries a lightning mark. Its rule is the same filters the Donors list has: role, giving level, lifecycle, closeness, whether they have given, and stage. Every rule must hold. Who is in it is worked out fresh each time, so a gift that takes somebody to Mid moves them into a Mid group the moment it is recorded, and a refund that takes them back under moves them out. \"Warm volunteers who have never given\" is one rule: Volunteers, Warm, Has never given."
+   "text": "A group kept by hand holds the people you put in it until somebody takes them out. Add people from the Donors list (click \"Select\", tick them, then \"Add to a group\") or from a person's profile, under their name.\nA group by rule carries a lightning mark. Its rule is the same filters the Donors list has: role, giving level, lifecycle, engagement, whether they have given, and stage. Every rule must hold. Who is in it is worked out fresh each time, so a gift that takes somebody to Mid moves them into a Mid group the moment it is recorded, and a refund that takes them back under moves them out. \"Warm volunteers who have never given\" is one rule: Volunteers, Warm, Has never given."
   },
   {
    "id": "help:groups:2",

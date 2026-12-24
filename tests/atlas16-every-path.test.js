@@ -39,6 +39,8 @@
 //       campaigns counted by campaigns.status. ATLAS-26: first-time donors this year (the Reports tile), alone and after
 //       another question; "Who gave this year?" with each person once; the Members list's rows. Planted: new_donor_count
 //       answered by the all-donors count (server/ai/askEngine.js).
+//   §14 FIX-88: a full briefing answers every part she listed, "What is our biggest risk?" is the largest late money, and
+//       "Who should I call today?" says who is still owed a thank-you. Red on 62d68818 ("Whose monthly gift?").
 // Planted defects (each turns a section red): the plan bridge off (routes/atlas.js PB.stepOf returning null) is
 // §2's 109; a calendar-year LYBUNT (populationAsk TWO_YEARS removed) is §1's LYBUNT; recurring.csv from the card
 // table alone is §3's 0 rows; CF.guard returning null (routes/atlas.js) is §2's ATLAS-19 lines; sameName.collapse
@@ -968,8 +970,9 @@ function families(S) {
     [/get-togethers/i, { answerable: true, entity: "events", where: [], related: [], measure: { fn: "count", field: null }, groupBy: null }],
     [/calendar year/i, { answerable: true, entity: "people", where: [], related: [{ entity: "gifts", where: [{ field: "date", op: "between", value: [`${Number(TODAY.slice(0, 4)) - 1}-01-01`, `${Number(TODAY.slice(0, 4)) - 1}-12-31`] }] }, { entity: "gifts", none: true, where: [{ field: "date", op: "between", value: [`${TODAY.slice(0, 4)}-01-01`, `${TODAY.slice(0, 4)}-12-31`] }] }], measure: { fn: "count" } }],
   ];
+  let modelAsked = 0;   // §14: how many times the model was asked anything
   const model = http.createServer((req, res) => {
-    let b = ""; req.on("data", c => { b += c; }); req.on("end", () => {
+    modelAsked++; let b = ""; req.on("data", c => { b += c; }); req.on("end", () => {
       let body = {}; try { body = JSON.parse(b); } catch { /* not JSON */ }
       const tool = ((body.tools || [])[0] || {}).name;
       const last = (body.messages || []).slice(-1)[0] || {};
@@ -1067,6 +1070,48 @@ function families(S) {
       await ask(t1, "How many events do we have?"); const kept = await conv(t1);
       await api("POST", "/auth/logout", t1, {}); const t2 = await login(FT.USERS.admin, FT.PASSWORD), after = await conv(t2), t3 = await login(FT.USERS.officer, FT.PASSWORD), other = await conv(t3);
       ok("§13 ATLAS-25 item 3: a new sign-in opens an empty conversation, the same sign-in keeps its own", at0 === 0 && kept === 1 && after === 0 && other === 0, { at0, kept, after, other }); }
+    // ── §14 FIX-88 item 5: every part of a briefing, the biggest risk, and a thank-you still owed ──
+    // Fleet's words (22 to 23 Dec). Fenwick's $500 waits for thanks and now owes $800 on a pledge: the largest late money, and thanked first.
+    { const b88 = [];
+      await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ('pl_a16_late',$1,$2,800,$3,'open','system:test','test')`, [ORG, F.P.Fenwick, CLOCK.dayOffset(-20)]);
+      const BRIEF = "Give me a full briefing: our lifetime total, our top 5 donors, everyone who lapsed this year, our recurring health, our year-end progress, and one risk you see";
+      const PARTS = ["Lifetime total", "Top donors", "Lapsed (LYBUNT)", "Recurring", "Year-end so far", "Biggest risk", "Who to call first"];
+      const box = async (tok, w, base) => (await (await fetch(base + "/ask", { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: JSON.stringify({ text: w }) })).json().catch(() => ({}))) || {};
+      const said88 = r => r.lines.join(" | ");
+      for (const [label, tok, base] of [["AI off, admin", F.tok, BASE], ["AI off, officer", F.off, BASE], ["AI on, admin", F.tok, B2], ["AI on, officer", F.off, B2]]) {
+        // Staging (62d68818, AI on): the model named three people whose gifts waited for thanks and said no gift did. It is not asked now.
+        const before = modelAsked, call = await ask(tok, "Who should I call today?", null, base), ppl = ((call.raw.lines || []).find(l => l.answer) || { answer: {} }).answer.people || [];
+        const held = await require("../shared/numbers/mayAsk").holdsFor(require("../db").query, ORG, ppl.map(p => p.donorId)), owed = ppl.filter(p => held.get(p.donorId) === "thank");
+        if (modelAsked !== before) b88.push(`${label} "Who should I call today?" went to the model`);
+        if (!owed.length || !owed.every(p => /thank/i.test(p.reason))) b88.push(`${label} "Who should I call today?": owed a thank-you and not said — ${JSON.stringify(owed.filter(p => !/thank/i.test(p.reason)).slice(0, 3))} of ${ppl.length}; ${said88(call).slice(0, 200)}`);
+        const g = async p => (await api("GET", p, tok)).body || {};
+        const fin = ((await api("GET", "/finance/summary", F.tok)).body.ledgerStatus || {}).all || {}, ly = (await g("/reports/lybunt")).rows || [], rec = (await g("/recurring/roster")).subs || [], top5 = ((await ask(tok, "Who are our top 5 donors?", null, base)).raw.lines || []).find(l => l.answer);
+        const names5 = ((top5 || {}).answer || {}).people || [], due = rec.filter(x => x.displayStatus === "past_due");
+        const cents = { drift: Math.round(Number((await g("/drift?all=1")).atRiskAmount || 0) * 100), pledges: ((await g("/fundraising/pledges")).pledges || []).reduce((n, p) => n + Math.round(p.overdue * 100), 0), recurring: due.reduce((n, x) => n + Math.round(x.amount * 100), 0) };
+        for (const w of [BRIEF, BRIEF.replace("our recurring health, ", ""), "Brief me on our lifetime total, our top 5 donors, our recurring health and our biggest risk"]) {
+          const r = await ask(tok, w, null, base), at = k => r.lines.find(l => l.startsWith(k)) || "";
+          const want = PARTS.filter(k => !(k === "Recurring" && !/recurring/.test(w)) && !(/^(?:Lapsed|Year-end|Who to call)/.test(k) && /^Brief me/.test(w)));
+          const miss = want.filter(k => !at(k) || /can't read|couldn't/.test(at(k)));
+          if (miss.length || /Whose monthly gift/.test(said88(r))) { b88.push(`${label} "${w.slice(0, 60)}": missing ${miss.join(", ")} — ${said88(r).slice(0, 300)}`); continue; }
+          if (centsIn(at("Lifetime total")) !== fin.cents) b88.push(`${label}: lifetime ${at("Lifetime total")} — Finance ${fin.cents}`);
+          if (names5.length !== 5 || !names5.every((p, i) => at("Top donors").includes(`${i + 1}. ${p.name}`))) b88.push(`${label}: top five ${at("Top donors")}`);
+          if (want.includes("Lapsed (LYBUNT)") && nIn(at("Lapsed"), /: ([\d,]+) /) !== ly.length) b88.push(`${label}: lapsed ${at("Lapsed")} — LYBUNT ${ly.length}`);
+          if (want.includes("Recurring") && (!due.length || !at("Recurring").includes(`${due.length} plan${due.length === 1 ? " is" : "s are"} past due`))) b88.push(`${label}: recurring ${at("Recurring")}`);
+          if (!at("Biggest risk").includes(usd(cents.pledges))) b88.push(`${label}: risk ${at("Biggest risk")}`);
+        }
+        const bb = await box(tok, BRIEF, base); if (!PARTS.every(k => String(bb.sentence || "").includes(k))) b88.push(`${label} Ask box: ${bb.sentence}`);
+        // A part no reader knows is named, never dropped (AI off; with AI on the model answers it).
+        if (/off/.test(label)) { const r = await ask(tok, "Give me a briefing: our lifetime total, the weather, our recurring health", null, base); if (!/Not in this briefing: the weather/.test(said88(r))) b88.push(`${label}: an unknown part was dropped — ${said88(r)}`); }
+        for (const w of ["What is our biggest risk right now?", "What's our biggest risk?", "What should I worry about?"]) for (const l of [(await ask(tok, w, null, base)).lines.join(" "), String((await box(tok, w, base)).sentence || "")]) {
+          if (!(cents.pledges > cents.recurring && cents.pledges > cents.drift && cents.recurring > 0)) b88.push(`${label}: the fixture no longer ranks a pledge first ${JSON.stringify(cents)}`);
+          if (!l.startsWith("Your biggest risk is") || centsIn(l) !== cents.pledges || !l.includes(`After that, `) || !l.includes(usd(cents.recurring)) || !/Start with Fenwick Holdings, Inc\. \(\$800 past due on a pledge\)\. Thank them first/.test(l) || !/can't see/.test(l)) b88.push(`${label} "${w}": ${l}`);
+        }
+      }
+      const first88 = require("../server/atlas/firstReaders").read, kinds = [["Who should I call today?", "today_plan"], ["What is our biggest risk right now?", "risk"], [BRIEF, "briefing"]].filter(([w, k]) => (first88(w) || {}).kind !== k);
+      if (kinds.length) b88.push(`read by the model before code: ${kinds.map(x => x[0].slice(0, 40)).join("; ")}`);
+      const one = await ask(F.tok, "The monthly gift stopped"); if (!/^Whose monthly gift\?/.test(one.lines[0] || "")) b88.push(`one person's missed gift still asks whose: ${one.lines[0]}`);
+      for (const b of b88) console.log("    §14 · " + b);
+      ok("§14 FIX-88: every part of a briefing is answered, the biggest risk is named by its dollars with a person and a step, and a thank-you still owed is said, AI off and on, admin and officer, in Atlas and the Ask box", b88.length === 0, b88.slice(0, 5)); }
   } finally { child.kill(); model.close(); }
 
   await closeDb();

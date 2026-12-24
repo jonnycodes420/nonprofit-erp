@@ -11,6 +11,7 @@
 // Everything reads routes/groups.js. A group by rule is the donor list's own
 // filter, worked out fresh every time, so nothing here stores who is in one.
 import { population } from "../../../shared/populationWords.js";   // DEFINE-1
+import { CLOSENESS } from "../../../shared/engagementWeights.js";
 import RemoveMenu from "./RemoveMenu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
@@ -41,7 +42,7 @@ const RULE_FIELDS = [
   { key: "role", label: "Role", options: [["", "Anyone"], ["donor", "Donors"], ["volunteer", "Volunteers"], ["staff_board", "Staff and board"]] },
   { key: "level", label: "Giving level", options: [["", "Any level"], ["general", "General"], ["mid", "Mid"], ["major", "Major"]] },
   { key: "lifecycle", label: "Lifecycle", options: [["", "Any"], ["new", "New"], ["current", "Current"], ["recaptured", "Recaptured"], ["lapsing", "Lapsing"], ["lapsed", "Lapsed"]] },
-  { key: "closeness", label: "Closeness", options: [["", "Any"], ["close", "Close"], ["warm", "Warm"], ["on_track", "On track"], ["cooling", "Cooling"], ["new", "New"]] },
+  { key: "closeness", label: "Engagement", options: [["", "Any"], ...CLOSENESS.map(c => [c.key, c.label])] },   // FIX-88 item 3: the profile's name and words
   { key: "given", label: "Has given", options: [["", "Either"], ["ever", "Has given"], ["never", "Has never given"]] },
   { key: "stage", label: "Stage", options: [["", "Any stage"], ["prospect", "Prospect"], ["qualify", "Qualify"], ["cultivate", "Cultivate"], ["solicit", "Solicit"], ["steward", "Ongoing care"], ["lapsed", "Lapsed"]] },
 ];

@@ -180,9 +180,14 @@ async function deposit(c) {
 // ── 3 · A RECURRING GIFT THAT MISSED ───────────────────────────────────────
 const RECURRING = /\b(recurring|monthly|sustain\w*|subscription)\b/i;
 const MISSED = /\b(miss\w*|fail\w*|didn'?t (?:come|go) through|declined|bounced|lapsed|stopped|skipped|late|overdue)\b/i;
+// FIX-88 item 5: about every plan, not one person's gift: "our recurring health", "which monthly gifts failed?". With no
+// person named, that is a question for the readers after this one, never "Whose monthly gift?".
+const EVERY_PLAN = /\b(?:our|any(?:one|body|thing)?|every(?:one|body)?|all|how many|who(?:se)?|which|list|donors|people|plans|gifts|givers|sustainers)\b/i;
 async function recurring(c) {
   if (!RECURRING.test(c.text) || !MISSED.test(c.text)) return null;
-  const person = await personOnScreenOrNamed(c);
+  const every = EVERY_PLAN.test(c.text);
+  const person = await personOnScreenOrNamed(every ? { ...c, screen: {} } : c);
+  if (!person && every) return null;
   if (!person) return { line: "Whose monthly gift? Open their record, or say their name." };
   const [s] = await c.query(`SELECT id, status, interval, ROUND(COALESCE(amount, 0) * 100)::bigint AS cents, LEFT(current_period_end::text, 10) AS period_end
        FROM recurring_subscriptions WHERE org_id=? AND donor_id=? ORDER BY created_at DESC LIMIT 1`, [c.orgId, person.id]);
@@ -272,7 +277,7 @@ const ALL = [setAside, deposit, recurring, merge, moveGift];
 // A question is answered, never fixed: "how many gifts aren't on a deposit?" goes to Atlas's readers.
 const ASKS = /^\s*(?:and\s+)?(how|what|why|when|which|who|whom|whose|is|are|was|were|did|does|do|has|have|should|tell me|show me|list)\b/i;
 async function propose(c) {
-  if (ASKS.test(c.text)) return null;
+  if (ASKS.test(c.text) || require("../briefing").listed(c.text)) return null;   // FIX-88: a briefing is never a fix
   for (const f of ALL) { const out = await f(c); if (out) return out; }
   return null;
 }

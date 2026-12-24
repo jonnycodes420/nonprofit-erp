@@ -656,7 +656,7 @@ function normalizeRules(raw) {
   if (rules.role && rules.role !== "contact" && !PEOPLE_ROLES.includes(rules.role)) errors.push("A role is Donor, Volunteer, Staff and board, or Contact.");
   if (rules.level && !DS.LEVELS[rules.level]) errors.push("A giving level is General, Mid or Major.");
   if (rules.lifecycle && !DS.LIFECYCLES[rules.lifecycle] && rules.lifecycle !== "lapsing") errors.push("A lifecycle is New, Current, Recaptured, Lapsing or Lapsed.");
-  if (rules.closeness && !DS.CLOSENESS[rules.closeness]) errors.push("Closeness is Close, Warm, On track, Cooling or New.");
+  if (rules.closeness && !DS.CLOSENESS[rules.closeness]) errors.push("Engagement is Close, Warm, On track, Cooling or New.");
   if (rules.retained !== undefined) {
     if (rules.retained === "true") rules.retained = "1";
     if (rules.retained !== "1") delete rules.retained;
@@ -708,7 +708,7 @@ function rulesSentence(rules = {}) {
   if (rules.level) parts.push(`at giving level ${DS.tagLabel(rules.level)}`);
   if (rules.lifecycle) parts.push(`tagged ${DS.tagLabel(rules.lifecycle)}`);
   if (rules.retained) parts.push("tagged Retained");
-  if (rules.closeness) parts.push(`whose closeness is ${DS.CLOSENESS[rules.closeness] ? DS.CLOSENESS[rules.closeness].label : rules.closeness}`);
+  if (rules.closeness) parts.push(`whose engagement is ${DS.CLOSENESS[rules.closeness] ? DS.CLOSENESS[rules.closeness].label : rules.closeness}`);
   if (rules.given === "never") parts.push("who have never given");
   if (rules.given === "ever") parts.push("who have given");
   if (rules.stage) parts.push(`in stage ${rules.stage}`);

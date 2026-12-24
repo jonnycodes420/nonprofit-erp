@@ -305,6 +305,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   not only its result file, so a killed shard is red. An attempt that stopped at setup before any
   suite ran is a note, not a red. `npm run affected` runs with `SHARD_RETRY=0` and its last line
   says "not green" on any red, touched or not.
+- **A suite that boots server.js in its own process ends with `closeDb()` (FIX-88).** It stops the job queue first and hands back what it
+  held. A bare `process.exit` leaves a job "running" for ten minutes, and every write in the suites after it waits 30 s.
 - **Every suite has its own time limit (CI-SUITE-LIMIT).** Three times its recorded seconds, from 5 to
   45 minutes, its retry included; 20 for one never timed (`tests/lib/suiteLimit.js`). A suite past it is
   stopped, its log ends with a STALLED line, it is red by name and never retried, and the shard runs the

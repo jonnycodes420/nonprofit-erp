@@ -11,7 +11,7 @@
 // The clock is the suite's own (tests/clock.js), and the email goes to the local Resend sink only. Made-up names.
 "use strict";
 const http = require("http");
-const { ok, summary, api, q, closeDb, BASE, SINK_PORT } = require("./helpers");
+const { ok, summary, api, q, closeDb, drainQueue, BASE, SINK_PORT } = require("./helpers");
 const { civilDay } = require("./clock");
 
 const uniq = () => Math.random().toString(36).slice(2, 8);
@@ -128,6 +128,8 @@ const hrefs = html => [...new Set([...String(html).matchAll(/(?:href|src)="([^"]
         return JSON.stringify([c.n, a.n, u]);
       };
       // The run's own audit row lands on the response's "finish": wait for the counts to hold still.
+      // FIX-88: and the scores a gift leaves for a few seconds later are not a link's write: let them land first.
+      await drainQueue({ orgId: A.orgId, scores: true });
       let before = await writes();
       for (let i = 0; i < 20; i++) { await settle(150); const n = await writes(); if (n === before) break; before = n; }
       const answers = [];

@@ -116,7 +116,7 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
 
   // ENGAGE-1 — ENGAGEMENT IS ONE INPUT TO THE EARLY SIGNS. A medium-confidence
   // drift (an early sign) is stronger when the person has also gone quiet
-  // (engagement Distant), and the row says so; and the list can be put in
+  // (a low engagement score), and the row says so; and the list can be put in
   // engagement order (?sort=engagement, closest first: who is likeliest to
   // pick up). The default order is unchanged: the usual gift at risk.
   const engRows = await pEng;
@@ -141,7 +141,7 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
     engagement: engMap.has(a.donorId) ? engMap.get(a.donorId).engagement : null,
     engagementBand: engMap.has(a.donorId) ? engMap.get(a.donorId).band : null,
     earlySign: a.confidence === "medium" && engMap.has(a.donorId) && engMap.get(a.donorId).band === "distant"
-      ? "Their giving has slipped and they have gone quiet too: engagement is Distant." : null,
+      ? `Their giving has slipped and they have gone quiet too: engagement is ${engMap.get(a.donorId).engagement} out of 100.` : null,
   });
   // BUILD-80 Part 7 — "Institutional giving": organisations get their own
   // list with grant-cycle language, never a Re-engage button.

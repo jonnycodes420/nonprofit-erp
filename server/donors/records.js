@@ -149,7 +149,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
     ["Total giving", d => (life.has(d.id) ? (life.get(d.id) / 100).toFixed(2) : "0.00")], ["Last gift date", "last_gift_date"],
     ["Last gift amount", "last_gift_amount"], ["Gift count", "gift_count"],
     ["Assigned to", d => d.assigned_to_name || ""],
-    ["Closeness", d => (d.closeness ? d.closeness.charAt(0).toUpperCase() + d.closeness.slice(1) : "")],
+    ["Engagement", d => (require("./donorStatus").CLOSENESS[d.closeness] || {}).label || ""],
     // ASKS-1: the whole address, as the Donors list and the People report offer it
     ["Street address", d => d.address || ""], ["Address line 2", d => d.address2 || ""],
     ["City", d => d.city || ""], ["State", d => d.state || ""], ["ZIP", d => d.zip || ""],

@@ -1,7 +1,7 @@
 // components/GlobalSearch.jsx · PHOTO-1. THE ONE SEARCH (FIX-26), out of TopBar.jsx so Home's first look on a phone,
 // where the desktop bar is hidden and the header shows only a search icon, does not download it. TopBar draws the same
 // box (SearchBox) and loads this file when it is first used: a click, the focus, a key or ⌘K; what was typed carries over.
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { apiFetch } from "../api";
 import { T, DriftBadge, PersonMark } from "./shared";
 import { PERSON_TYPES, typeLabels } from "../../../shared/personType.js";
@@ -156,7 +156,8 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
   const enterRef = useRef(null);
 
   // PHOTO-1: the caret goes after what was typed in the stand-in box, so the next key adds to it.
-  useEffect(()=>{
+  // FIX-88: in the same step that draws the box. A moment later, a letter typed in between was left behind the caret.
+  useLayoutEffect(()=>{
     const el = inputRef.current;
     if (el && initialQ && el === document.activeElement) el.setSelectionRange(initialQ.length, initialQ.length);
   // eslint-disable-next-line react-hooks/exhaustive-deps

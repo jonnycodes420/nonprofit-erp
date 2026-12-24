@@ -491,7 +491,7 @@ export function filterWords(rules = {}, ctx = {}) {
   if (rules.hasPledge) w.push("an open pledge");
   if (rules.recurring) w.push("a recurring gift running");
   if (rules.fundraiser) w.push(rules.fundraiser === "pending" ? "a peer-to-peer page waiting for approval" : "runs a peer-to-peer page");
-  if (rules.closeness) w.push(rules.closeness === "cooling" ? "gone quiet past their own pattern" : `${rules.closeness.replace(/_/g, " ")} in closeness`);
+  if (rules.closeness) w.push(rules.closeness === "cooling" ? "gone quiet past their own pattern" : `engagement is ${{ close: "Close", warm: "Warm", on_track: "On track", new: "New" }[rules.closeness] || rules.closeness}`);
   if (rules.grantReportDue) w.push(`a grant report due in the next ${rules.grantReportDue} days`);
   if (rules.memberExpiresFrom || rules.memberExpiresTo) w.push(`membership ends ${dayWords(rules.memberExpiresFrom || "")} to ${dayWords(rules.memberExpiresTo || "")}`);
   if (rules.auctionWinner) w.push(rules.auctionWinner === "unpaid" ? "won an auction item, not yet paid" : "won an auction item");

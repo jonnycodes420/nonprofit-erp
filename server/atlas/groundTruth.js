@@ -28,7 +28,7 @@ const GOALISH = /\b(?:goal|target|left to raise)\b/i;
 // The step her words make, or null. `orgName`: the organization's own name, read as "we" (monthTotal.asWe).
 function read(text, { orgName = null } = {}) {
   const raw = String(text || "").replace(/\s+/g, " ").trim();
-  if (!raw || raw.length > 400) return null;
+  if (!raw || raw.length > 400 || require("./briefing").listed(raw)) return null;   // FIX-88: a briefing's parts are answered together
   const tag = (topic, st) => (st ? { ...st, truth: topic, words: raw } : null);
   const t = require("./monthTotal").asWe(raw, orgName);
   const erased = require("./erasedAsk").read(raw);
@@ -56,6 +56,7 @@ const isMonth = p => !!p && p.kind === "dates" && require("./monthTotal").ONE_MO
 async function readAll(text, { query, orgId, orgName = null }) {
   const st = read(text, { orgName });
   if (st) return st;
+  if (require("./briefing").listed(text)) return null;   // FIX-88: never a fund's balance or a goal for the whole of it
   // ATLAS-29: a fund's balance, then the gifts waiting to post ("why haven't they posted?" is answered by the same line).
   const words = String(text || "").trim();
   const fund = await require("./fundBalance").read(words, { query, orgId });

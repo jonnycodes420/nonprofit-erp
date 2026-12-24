@@ -147,6 +147,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   import rows are a plain line for admins ("2 rows from your import couldn't be read. See them"), opening
   `GET /donors/:id/refused-rows`, which reads the rows the importer keeps on its run
   (`imports.summary_json.refusedRows`). (FIX-33)
+- **One scale, called Engagement on every screen (FIX-88).** Close, Warm, On track, Cooling, New: the list, the profile, the
+  filter, Groups and the export all print `CLOSENESS` / `closenessLabel` (shared/engagementWeights.js). `closeness` stays the
+  stored key and the address. "Distant" is an internal band and is never on a screen. No score is a dash beside the word, never
+  a word of its own. What the Donors list is sorted by from its menu is always shown on it.
 - **The closeness word is ENGAGE-1's band in words.** Close and Warm are the bands; Distant reads New
   when the person's first gift, conversation or shift is in the last 90 days, On track when their giving
   is inside their OWN usual gap (drift.js `assessDrift`, stored as `donor_scores.pattern` by the score

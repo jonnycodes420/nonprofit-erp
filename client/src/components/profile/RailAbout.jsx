@@ -64,7 +64,7 @@ function AboutThemNote({donorId,initial,isReadOnly}){
       style={{background:"none",border:"none",padding:0,margin:0,textAlign:"left",font:"inherit",fontSize:13,color:RAIL.text,lineHeight:1.45,whiteSpace:"pre-wrap",overflowWrap:"anywhere",cursor:"text"}}>{text}</button>;
 }
 
-function RailAboutSections({setRelPickerOpen,nothingLogged,noGifts,R,aboutStatusTags,canMajorGifts,contactPerson,donor,handleReassign,household,isAdmin,isReadOnly,isTeam,onSelectRelatedDonor,orgTeam,publicFiling,railData,reassignId,reassignLoading,relationships,broughtIn,givesThrough,scores,setConvoOpen,setReassignId,setRelatedOpen,setShowReassign,showReassign,status,onEdit}){
+function RailAboutSections({setRelPickerOpen,noGifts,R,aboutStatusTags,canMajorGifts,contactPerson,donor,handleReassign,household,isAdmin,isReadOnly,isTeam,onSelectRelatedDonor,orgTeam,publicFiling,railData,reassignId,reassignLoading,relationships,broughtIn,givesThrough,scores,setConvoOpen,setReassignId,setRelatedOpen,setShowReassign,showReassign,status,onEdit}){
   const cx=(railData&&railData.contact)||{};
   const wealth=railData&&railData.wealth;   // WEALTH-1: the rail carries it only for someone who may see it
   // CONTACT-1: the person's own columns answer first (address, second email,
@@ -126,7 +126,8 @@ function RailAboutSections({setRelPickerOpen,nothingLogged,noGifts,R,aboutStatus
                   {donor.importedSustainer&&<span title={`Sustainer history from import, with no payment authorization here yet${donor.importedSustainerAmount?` (was $${donor.importedSustainerAmount}/mo)`:""}. Send a reconnect link from Fundraising → Recurring.`} style={{fontSize:10,fontWeight:800,padding:"3px 9px",borderRadius:99,background:T.wash,color:T.greenText,border:`1px solid ${T.bg3}`}}>Sustainer · not reconnected</span>}
                   {(aboutStatusTags.tags.length>0||shownTags(donor.tags).length>0)&&<div data-testid="dp-about-tags" style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:4}}>{statusTagItems(aboutStatusTags)}{shownTags(donor.tags).map(t=><TagChip key={"t:"+t} tag={t} donor={donor} isReadOnly={isReadOnly}/>)}</div>}
                   {/* the giving pattern, in plain words, each fact opening its rows (was the Giving rhythm card, which could say "No pattern yet" beside it) */}
-                  {status&&(status.closeness||status.meetingSet)&&!(nothingLogged&&!status.meetingSet)&&<div data-testid="dp-about-pattern"><ClosenessLine status={status}/></div>}
+                  {/* FIX-88 item 3: on an empty record too, so the profile says the word the list and the filter say */}
+                  {status&&(status.closeness||status.meetingSet)&&<div data-testid="dp-about-pattern"><ClosenessLine status={status}/></div>}
                   {donor.drift&&<div style={{fontSize:11.5,color:T.brassText,fontWeight:600,marginTop:3,lineHeight:1.4}}>{donor.drift.reason}</div>}
                   <ImportRefusalsLine status={status}/>
                   {/* PROFILE-3 · the quiet ways to fill an empty record: the sections they

@@ -125,7 +125,13 @@ function db() {
   return _pool;
 }
 const q = (sql, params) => db().query(sql, params).then(r => r.rows);
-async function closeDb() { if (_pool) await _pool.end(); }
+// FIX-88: a suite that booted server.js in its own process runs the job queue too, and process.exit would leave the job it held
+// "running" for ten minutes, with every later write waiting on it. It stops as a deploy does: finish or hand back, then go.
+async function closeDb() {
+  const jobs = require.cache[require.resolve("../server/jobs/jobQueue")];
+  if (jobs) await jobs.exports.stop({ graceMs: 2000 }).catch(() => {});
+  if (_pool) await _pool.end();
+}
 
 // ── Local mock ports (BUILD-72) ────────────────────────────────────────────
 // Every suite that stands up its own Resend mail sink or Stripe mock binds

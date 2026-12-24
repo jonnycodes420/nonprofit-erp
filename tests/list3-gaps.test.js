@@ -171,6 +171,36 @@ async function reset(org) {
   ok("§1 the arrow keys move through the results and Enter opens the highlighted one", /\/donors\/d_l3_(17|93|181)$/.test(new URL(page.url()).pathname), page.url());
   await page.unroute(u => /\/search\?q=/.test(String(u))).catch(() => {});
 
+  // ── FIX-88 · what she types while the page opens stays in order ──
+  // The bar's box is a stand-in until the search's code is in (TopBar.jsx SearchBox). The real box put the caret after what
+  // was typed a moment after it was drawn, so a letter typed in that moment ended up behind the caret: "Marlowe" read
+  // "Mrlowea" and found nobody. Here the code is held, the swap takes 30 ms as it does on a slow computer, and one letter is
+  // typed right after it.
+  {
+    let letGo; const held = new Promise(r => { letGo = r; });
+    const isSearch = u => /\/GlobalSearch[^/]*\.js/.test(String(u));
+    await page.route(isSearch, async r => { await held; await r.continue().catch(() => {}); });
+    await page.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded" });
+    const box = page.locator('[data-testid="global-search"]');
+    await box.click(); await page.keyboard.type("M");
+    await page.evaluate(() => {
+      const was = document.querySelector('[data-testid="global-search"]');
+      document.addEventListener("focusin", () => { const t = performance.now(); while (performance.now() - t < 30); }, { capture: true, once: true });
+      new MutationObserver((_, o) => {
+        const now = document.querySelector('[data-testid="global-search"]');
+        if (!now || now === was) return;
+        o.disconnect(); window.__swapped = true; document.execCommand("insertText", false, "a");
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    letGo();
+    await page.waitForFunction(() => window.__swapped, null, { timeout: 20000 });
+    await page.waitForTimeout(200);
+    await page.keyboard.type("rlowe");
+    const typed = await box.inputValue();
+    ok("FIX-88 a name typed while the search box is still loading keeps its letters in order", typed === "Marlowe", typed);
+    await page.unroute(isSearch).catch(() => {});
+  }
+
   // ── FIX-61 · a page she has left asks for nothing more ──
   // Leaving a profile cut off its bundles, and the closing page asked for every read in them again, one by one; some went
   // out as Donors opened and never ended, so "/donors" waited on them. The bundles are held here, so each leaving happens

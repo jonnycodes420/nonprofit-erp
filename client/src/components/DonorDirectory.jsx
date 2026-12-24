@@ -7,7 +7,7 @@ import { RANK_RULES, rankBy, rankWords } from "../lib/reengageRank";   // TRUTH-
 import { useState, useEffect, useMemo, Fragment } from "react";
 import ErasedGiving from "./ErasedGiving";   // FIX-63 item 6
 import { Figure } from "./Figure";
-import { EXPLANATION as ENGAGEMENT_EXPLANATION, bandFor } from "../../../shared/engagementWeights.js";
+import { EXPLANATION as ENGAGEMENT_EXPLANATION, CLOSENESS, closenessLabel } from "../../../shared/engagementWeights.js";
 import { givingStrengthOf, givingStrengthSentence, givingStrengthPending, givingStrengthNone } from "../../../shared/givingStrength.js";   // LIST-6: the one stored score
 import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
@@ -435,7 +435,10 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   const fieldByKey=useMemo(()=>Object.fromEntries((setup.fields||[]).map(f=>[f.key,f])),[setup]);
   const allCols=cleanColumns(lay.columns,setup.fields);
   // Room to give is only ever drawn for someone who may see it.
-  const visCols=allCols.filter(k=>!((isRoomKey(k)||k==="generosity")&&!canMajorGifts));   // ACCESS-4: Giving strength too
+  const chosen=allCols.filter(k=>!((isRoomKey(k)||k==="generosity")&&!canMajorGifts));   // ACCESS-4: Giving strength too
+  // FIX-88 item 3: what the list is sorted by is on the list, beside the name, even when it isn't one of her columns.
+  const sortShown=(roomSort||sortBy==="generosity")?canMajorGifts:["engagement","last_gift_date"].includes(sortBy);
+  const visCols=sortShown&&!chosen.some(k=>k===sortBy||(roomSort&&isRoomKey(k)))?[NAME_KEY,sortBy,...chosen.filter(k=>k!==NAME_KEY)]:chosen;
   const colWidths=lay.widths||{};
   const [editingCols,setEditingCols]=useState(false);
   const [dragCol,setDragCol]=useState(null);
@@ -692,11 +695,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         <div className={"dir-filters"+(filtersOpen?" open":"")} style={{display:"contents"}}>
         {/* PARITY-1 — the tags and the closeness word, as filters. The same
             rules a Group uses (donorStatus.js). */}
-        {setStatusFilter&&<select data-testid="dir-status-filter" aria-label="Tag or closeness" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={filterSel}>
+        {setStatusFilter&&<select data-testid="dir-status-filter" aria-label="Tag or engagement" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={filterSel}>
           <option value="">Any tag</option>
           <optgroup label="Giving level">{[["general","General"],["mid","Mid"],["major","Major"]].map(([k,l])=><option key={k} value={"level:"+k}>{l}</option>)}</optgroup>
           <optgroup label="Lifecycle">{[["new","New"],["current","Current"],["recaptured","Recaptured"],["lapsing","Lapsing"],["lapsed","Lapsed"]].map(([k,l])=><option key={k} value={"lifecycle:"+k}>{l}</option>)}<option value="retained:1">Retained</option></optgroup>
-          <optgroup label="Closeness">{[["close","Close"],["warm","Warm"],["on_track","On track"],["cooling","Cooling"],["new","New, no pattern yet"]].map(([k,l])=><option key={k} value={"closeness:"+k}>{l}</option>)}</optgroup>
+          <optgroup label={ENGAGEMENT_LABEL}>{CLOSENESS.map(c=><option key={c.key} value={"closeness:"+c.key}>{c.label}</option>)}</optgroup>
           <optgroup label="Giving"><option value="given:never">Has never given</option></optgroup>
         </select>}
         <select data-testid="dir-stage-filter" aria-label="Stage" value={stageFilter} onChange={e=>setStageFilter(e.target.value)} style={filterSel}>
@@ -1091,14 +1094,14 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                     ?<><span style={{...oneLine,fontSize:12,color:T.ink}}>{displayMonth(d.lastGift)}</span>{!compact&&<span style={{...oneLine,fontSize:11,color:T.ink3}}>{d.lastAmount>0?lastAmountWords(d):"—"}</span>}</>
                     :<><span style={{...oneLine,fontSize:12,color:T.ink3}}>No gift</span>{!compact&&<span style={{...oneLine,fontSize:11,color:T.ink3}}>—</span>}</>),
                   engagement:()=>{
-                    // TABLE-1: one shape on every row, a score and a word. Nothing
-                    // logged reads "— Quiet", and the tooltip says what that means.
+                    // TABLE-1: one shape on every row, a score and a word. FIX-88 item 3: the word is
+                    // always the profile's and the filter's; nothing logged is "—" for the score, said on hover.
                     // SWEEP-2: Engagement counts calls, meetings and events, not gifts, so
                     // a giver from last month reads "Nothing logged", never "Nothing in 24 months".
                     const quiet=d.engagement===0, unscored=d.engagement==null;
-                    const word=quiet?"Quiet":unscored?"Not scored":d.closeness?(d.closeness==="on_track"?"On track":d.closeness.charAt(0).toUpperCase()+d.closeness.slice(1)):((bandFor(d.engagement)||{}).label||"");
-                    const tip=quiet?(d.lastTouchpoint?"Nothing logged in 24 months":"Nothing logged yet"):unscored?"Worked out overnight and after each gift or touch":`${d.engagement} out of 100: ${word}`;
-                    const color=quiet||unscored?T.ink3:d.engagementBand==="close"?T.greenText:d.engagementBand==="distant"&&d.closeness!=="on_track"?T.brassText:T.ink3;
+                    const word=closenessLabel(d.closeness);
+                    const tip=quiet?(d.lastTouchpoint?"Nothing logged in 24 months, so no score":"Nothing logged yet, so no score"):unscored?"The score is worked out overnight and after each gift or touch":`${d.engagement} out of 100: ${word}`;
+                    const color=d.closeness==="close"?T.greenText:d.closeness==="cooling"?T.brassText:T.ink3;
                     return(<span data-testid="dir-engagement" title={tip} style={{...oneLine,fontSize:12}}>
                       <span style={{display:"inline-block",minWidth:"2.2em",fontWeight:800,color:quiet||unscored?T.ink3:T.ink}}>{quiet||unscored?"—":d.engagement}</span>{" "}
                       <span data-testid="dir-closeness" style={{color}}>{word}</span>
@@ -1147,6 +1150,9 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                   <div style={{fontSize:14,color:T.ink3,marginTop:3}}>
                     {fmtFull(d.total)}
                     {d.lastGift?<>{" · "}{d.lastAmount>0?lastAmountWords(d)+" ":""}{displayMonth(d.lastGift)}</>:" · no gifts yet"}
+                    {/* FIX-88 item 3: the sort's own answer, on a phone too */}
+                    {roomSort&&canMajorGifts&&<>{" · "}<span data-testid="dir-m-room" style={{whiteSpace:"nowrap"}}>Room to give: {(d.room||{}).label||ROOM_LABEL.unknown}</span></>}
+                    {sortBy==="engagement"&&<span data-testid="dir-m-engagement">{" · "}{closenessLabel(d.closeness)}</span>}
                   </div>
                 </div>
                 {!canMajorGifts?null:sc!=null
