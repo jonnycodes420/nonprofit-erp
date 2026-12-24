@@ -17,4 +17,6 @@
   jobs mid-run; the row stayed `running` until the reaper's ten minutes, and every write after it waited 30 s for it.
   Such a row is now cleared when its suite ends. #915's three freezes (FIX-86 read them as slow
   machines) fit the same pattern: several suites in a row slow, then normal; no report exists to prove those.
+- **A green run re-run whole went red**: GitHub deletes the earlier attempt's files on "Re-run all jobs", and the merge
+  report called those shards DEAD. It now takes that attempt's own green `test` for them, and nothing less.
 - **Tried and dropped:** turning Postgres's JIT and `synchronous_commit` off in CI. The battery was no quicker.

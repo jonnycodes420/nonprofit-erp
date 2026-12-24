@@ -27,12 +27,14 @@
 // An earlier attempt whose shard died before any suite ran (a setup step, a
 // server that never started) is noted and does not gate: no suite had a first
 // run there. One that died inside the battery step with no result is red,
-// because suites ran there and nobody knows how they did.
+// because suites ran there and nobody knows how they did. The one exception (CI-SPEED-2): "Re-run all jobs"
+// deletes the earlier attempt's files, so a shard whose job ended in success in an attempt whose own `test`
+// ended in success is noted. That report had read every suite; a dead, red or retried one would have made it red.
 //
 //   verdict({ want, shards, runs, quarantine, quarantineProblems, shardJobsResult })
 //     want      the suite names this tree has (tests/lib/suites.js discover().run)
 //     shards    how many shards the plan has
-//     runs      { [n]: [{ attempt, result: <shard-n.json>|null, job: { conclusion, failedStep }|null }] }
+//     runs      { [n]: [{ attempt, result: <shard-n.json>|null, job: { conclusion, failedStep }|null, testWas }] }
 //               oldest first; the last is the shard's latest run
 //     quarantine          Map(suite → entry), the ACTIVE entries for today
 //     quarantineProblems  refused entries (each is red)
@@ -82,6 +84,9 @@ function verdict({ want = [], shards = 6, runs = {}, quarantine = new Map(), qua
         if (latest) reds.push({ kind: "DEAD", shard: n, attempt: run.attempt, suite: null, line: `shard ${n} produced no result${how}` });
         else if (job && job.failedStep && !BATTERY_STEP.test(job.failedStep))
           notes.push(`attempt ${run.attempt}: shard ${n} stopped at "${job.failedStep}" before any suite ran; not counted`);
+        // Its files went with "Re-run all jobs", after this same gate had read them and passed that attempt.
+        else if (run.testWas === "success" && job && job.conclusion === "success")
+          notes.push(`attempt ${run.attempt}: shard ${n} was green in that attempt's own report; GitHub deleted its files when every job was re-run`);
         else reds.push({ kind: "DEAD", shard: n, attempt: run.attempt, suite: null, line: `attempt ${run.attempt}: shard ${n} died inside the battery and left no result${how}` });
         return;
       }

@@ -322,7 +322,9 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   `test`), by name, with the first run's error. The report reads every attempt of the run, so a red
   shard re-run to green stays red with its attempt named; it counts every shard job's conclusion,
   not only its result file, so a killed shard is red. An attempt that stopped at setup before any
-  suite ran is a note, not a red. `npm run affected` runs with `SHARD_RETRY=0` and its last line
+  suite ran is a note, not a red. "Re-run all jobs" makes
+  GitHub delete the earlier attempt's files: that attempt is excused only if its own `test` job ended green,
+  and is DEAD otherwise (CI-SPEED-2). `npm run affected` runs with `SHARD_RETRY=0` and its last line
   says "not green" on any red, touched or not.
 - **Every suite has its own time limit (CI-SUITE-LIMIT).** Three times its recorded seconds, from 5 to
   45 minutes, its retry included; 20 for one never timed (`tests/lib/suiteLimit.js`). A suite past it is

@@ -51,6 +51,7 @@ function fakeRun({ latest, attempts = null, quarantine = null }) {
     history = path.join(dir, "hist");
     const jobs = [], arts = [];
     let id = 1000;
+    for (const a of attempts) if (a.test) jobs.push({ attempt: a.attempt, name: "test", conclusion: a.test, failedStep: "", started_at: T(14, 0), completed_at: T(14, 1) });
     for (const a of attempts) for (const j of a.jobs) {
       jobs.push({ attempt: a.attempt, name: `shard (${j.n})`, conclusion: j.conclusion, failedStep: j.failedStep || "", started_at: j.start, completed_at: j.end });
       if (j.result && !j.copied) {
@@ -131,6 +132,20 @@ const ok1 = n => ({ n, conclusion: "success", start: T(10, n), end: T(11, n) });
   const r4c = gate(setup);
   ok(r4c.rc === 0 && r4c.json.notes.some(n => /Install Playwright/.test(n)),
     `§4 an attempt whose shard stopped at setup, before any suite ran, is noted and does not gate (rc ${r4c.rc})`);
+
+  // §4b CI-SPEED-2: every job re-run. GitHub deleted attempt 1's files, so only its jobs are left to read (PR #920, run 51533193562)
+  const again = n => ({ n, conclusion: "success", start: T(12, n), end: T(13, n), result: clean(n) });
+  const allAgain = (test, first = ok1(1), last = again(1)) => gate(fakeRun({ latest: { 1: last.result || null, 2: clean(2) }, attempts: [
+    { attempt: 1, test, jobs: [first, ok1(2)] }, { attempt: 2, jobs: [last, again(2)] }] }));
+  const deadIn = (r, n, re) => r.rc === 1 && r.json.reds.some(x => x.kind === "DEAD" && x.shard === n && re.test(x.line));
+  const g1 = allAgain("success");
+  ok(g1.rc === 0 && g1.json.notes.filter(n => /^attempt 1: shard [12] was green/.test(n)).length === 2, `§4b a green run re-run whole is green, and says attempt 1's files are gone (rc ${g1.rc}: ${g1.json.reds.map(r => r.line).join("; ")})`);
+  const g2 = allAgain("failure"), g3 = allAgain("");
+  ok(deadIn(g2, 1, /^attempt 1: /) && deadIn(g3, 1, /^attempt 1: /), "§4b …but with attempt 1's own report red, or unknown, its missing results are still DEAD");
+  const g4 = allAgain("success", { ...ok1(1), conclusion: "failure", failedStep: "The battery (shard 1 of 2)" });
+  ok(deadIn(g4, 1, /^attempt 1: .*died inside the battery/), "§4b …and a shard that died in the battery is DEAD whatever that report said");
+  const g5 = allAgain("success", ok1(1), { ...again(1), result: null });
+  ok(deadIn(g5, 1, /^shard 1 produced no result/), "§4b …and so is a shard with no result in the attempt being judged");
 
   // §5 quarantine
   const qe = [{ suite: A, cause: "the first page.goto races the dist's first load", added: "2026-12-06", until: "2026-12-07" }];
