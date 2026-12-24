@@ -16,6 +16,7 @@ module.exports = async function screens({ ok, api, q, browser, app, org, tok, se
   const person = (id, name, types = '["donor"]') => q(`INSERT INTO donors (id,org_id,name,email,stage,status,person_types,created_by,created_by_name)
     VALUES ($1,$2,$3,$4,'cultivate','active',$5::jsonb,'system:test','stale2 §P') ON CONFLICT DO NOTHING`, [P(id), org, name, `${id}.${T}@stale2.example.org`, types]);
   const idOf = r => { const b = r.body || {}; return b.id || (b.gift || b.event || b.plan || b.report || {}).id; };
+  const drain = () => require("./lib/drainQueue").drainQueue(q, { orgId: org, scores: true }).catch(() => null);   // the server finishes what the change set off, the scores included
   const steps = [], reports = {};
   for (const [w, hidden] of [["f", false], ["h", true]]) {
     for (const [i, n] of [["pg", "Ada Quillon"], ["pd", "Bram Oduyale"], ["tk", "Cleo Vargas"], ["pl", "Eli Strandberg"]]) await person(i + w, `${n} ${w}`);
@@ -50,8 +51,8 @@ module.exports = async function screens({ ok, api, q, browser, app, org, tok, se
   ]]);
   const say = rows => { for (const r of rows) ok(`§P ${r.what}: right without a reload (window ${r.hidden ? "behind another" : "in front"})`, r.ok, r); };
   // Different records, so the many go side by side; the last two pairs follow in turn.
-  say(await walk(browser, app, session, steps, { width: 5 }));
-  for (const pair of last) say(await walk(browser, app, session, pair, { width: 2 }));
+  say(await walk(browser, app, session, steps, { width: 5, drain }));
+  for (const pair of last) say(await walk(browser, app, session, pair, { width: 2, drain }));
 
   // THE LATE ROW. The server is still working when the screen reads again: what lands then must still reach it. On main
   // anything within 1.5 s of a press was marked as already seen. Written past the app, as a worker writes it.

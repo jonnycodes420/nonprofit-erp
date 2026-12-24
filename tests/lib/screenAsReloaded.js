@@ -30,6 +30,9 @@ const diff = (live, fresh) => {
   return out;
 };
 
+// A page still drawing says so with one of these, a line of its own. It is waited for, never excused.
+const DRAWING = lines => lines.some(t => t === "Updating…" || t === "…");
+
 // A signed-in window, in front or behind another one.
 async function open(browser, session, hidden) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
@@ -43,27 +46,35 @@ async function open(browser, session, hidden) {
 }
 
 // One step: { what, url, shows (there before the change), ready (there before and after), before (clicks after open, run again after the reload), change (page) => status, sel, settle }
-async function step(browser, app, session, s, { hidden = false, settle = 4000 } = {}) {
+async function step(browser, app, session, s, { hidden = false, settle = 4000, drain = async () => {} } = {}) {
   const { ctx, page } = await open(browser, session, hidden);
   const send = (m, p, b) => page.evaluate(([m, p, b]) => window.__stewardFetch(p, { method: m, ...(b ? { body: JSON.stringify(b) } : {}) }).then(r => ({ ok: true, r }), e => ({ ok: false, e: String(e.message) })), [m, p, b || null]);
   const show = async () => { if (s.ready) await page.locator(s.ready).first().waitFor({ timeout: 20000 }); if (s.before) await s.before(page); await page.waitForLoadState("networkidle").catch(() => {}); await page.waitForTimeout(500); };
   try {
+    await drain();   // what the fixtures queued is done before the page is read
     await page.goto(app + s.url, { waitUntil: "networkidle", timeout: 60000 });
     if (s.shows) await page.locator(s.shows).first().waitFor({ state: "attached", timeout: 20000 });   // there before the change; it may be gone after
     await show();
-    const was = await page.evaluate(READ, s.sel);
+    let was = await page.evaluate(READ, s.sel);
+    for (let i = 0; i < 30 && DRAWING(was); i++) { await page.waitForTimeout(500); was = await page.evaluate(READ, s.sel); }
     const wrote = await s.change({ page, send });
     if (wrote && wrote.ok === false) return { what: s.what, hidden, ok: false, why: "the change failed: " + wrote.e };
+    // FIX-89 (CI, 24 Dec): on a busy machine a person's scores landed between the two reads, so each was right for its own
+    // moment and they differed. The server finishes first (`drain`); then the page has `settle` to be right, as before.
+    await drain();
     await page.waitForTimeout(settle);
     // "Updating…" is Steward saying the server is still working. It is waited for, never excused: still there after 15 s, it
     // is a line the reload doesn't have.
     let live = await page.evaluate(READ, s.sel);
-    for (let i = 0; i < 30 && live.includes("Updating…"); i++) { await page.waitForTimeout(500); live = await page.evaluate(READ, s.sel); }
+    for (let i = 0; i < 30 && DRAWING(live); i++) { await page.waitForTimeout(500); live = await page.evaluate(READ, s.sel); }
     await page.reload({ waitUntil: "networkidle", timeout: 60000 });
     await show();
     // the reload has settled when it says the same thing twice (a rail line can land late) and nothing on it is still "Updating…"
     let fresh = await page.evaluate(READ, s.sel);
-    for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); const again = await page.evaluate(READ, s.sel); const same = !diff(fresh, again).length; fresh = again; if (same && i && !again.includes("Updating…")) break; }
+    for (let i = 0; i < 40; i++) { await page.waitForTimeout(500); const again = await page.evaluate(READ, s.sel); const same = !diff(fresh, again).length; fresh = again; if (same && i && !DRAWING(again)) break; }
+    // "The same twice" can be twice without a rail that lands late (FIX-89): while the two differ, the reload gets up to 20 s more to finish.
+    // It never goes back to an old figure, so a page that is stale differs to the end and fails; `live` is not read again.
+    for (let i = 0; i < 40 && diff(live, fresh).length; i++) { await page.waitForTimeout(500); fresh = await page.evaluate(READ, s.sel); }
     const stale = diff(live, fresh);
     // a step whose reload shows nothing new proves nothing: it says so rather than pass
     const moved = diff(was, fresh).length > 0;
