@@ -379,7 +379,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         const sem = await apiFetch("/donors/import-semantics", { method: "POST", body: JSON.stringify({
           importId: runId,   // FIX-60: Undo import takes these pledges with the gifts
           // IMPORT-13: the name and email ride too, so a Pledges sheet keyed by name finds its person
-          pledges: submission.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, date: p.date, externalId: p.externalId, status: p.status })),
+          pledges: submission.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status })),
           // BUILD-83 FIX — send the fold in the shape the persist path stores:
           // surviving + an ARRAY of folded identities with their source ids and
           // gift ids, so every fold gets an undo record. (The old flat string
@@ -634,6 +634,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             {s.pledges.pledges.length > 0 && <> · {fmtN(s.pledges.pledges.length)} pledges as commitments ({fmt$(s.pledges.totalPledged)}, $0 in cash)</>}
             {s.recurring.claims.length > 0 && <> · {fmtN(s.recurring.recovery.length)} failed sustainers to the recovery list · {fmtN(s.recurring.stale.length)} stale “Active” flags</>}
           </div>
+          {s.pledges.dateLine && <div data-testid="wb-pledge-dates" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{s.pledges.dateLine}</div>}
           {peopleMatch && (
             <div data-testid="wb-people-match" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>
               <strong>{fmtN(peopleMatch.matched)}</strong> already in Steward, <strong>{fmtN(peopleMatch.new)}</strong> new.

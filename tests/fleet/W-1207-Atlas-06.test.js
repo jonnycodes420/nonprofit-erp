@@ -14,7 +14,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 run(async () => {
   const tok = await freshOrg("org_fleet_w1207a06", "Fleet W-1207-Atlas-06 (test)");
-  let k = 0; for (const n of ["Thaddeus Wrenmoor", "Imogen Saltcombe", "Leopold Ashgrove"]) await give(tok, await person(tok, n), { amount: 2000 - 500 * k++, date: dayOffset(-8 - k), paymentMethod: "check" });
+  let k = 0; for (const n of ["Thaddeus Wrenmoor", "Imogen Saltcombe", "Leopold Ashgrove"]) await give(tok, await person(tok, n, { phone: "555-0100" }), { amount: 2000 - 500 * k++, date: dayOffset(-8 - k), paymentMethod: "check" });
   const five = ((await api("GET", "/home/five", tok)).body || {}).open || [];
   const r = await askAtlas(tok, "Which donor should I call first today?"), l = said(r);
   ok("Home's five is not empty", five.length > 0, five);

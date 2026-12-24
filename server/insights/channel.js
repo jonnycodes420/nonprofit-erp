@@ -47,7 +47,12 @@ const CALLS = /^Call\b/;
 // Whose words: each product says which step labels are Steward's (server/outreach/ownSteps.js, the starter journeys').
 const _own = [];
 const ownWords = labels => { _own.push(labels); };   // () => Promise of labels
+// FIX-91: loaded here, on the first read, like every other reader's (server/core/signalSources.js). Until something else
+// had loaded them, no label was Steward's, and a journey step opened just after a restart said to call somebody with no number.
+let loaded = false;
+function load() { if (!loaded) { loaded = true; require("../boot/signalReaders"); } }
 async function isOurs(label) {
+  load();
   for (const l of _own) if ((await l()).includes(String(label || ""))) return true;
   return false;
 }

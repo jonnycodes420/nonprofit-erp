@@ -31,6 +31,8 @@
 const GB = require("../../shared/numbers/givingBetween");
 const { newId } = require("../shared/newId");
 const TF = require("./thankFirst");
+const { putStakes } = require("./fiveStake");
+const { stakesFor, stakeKey } = require("../../shared/numbers/stakes");
 const AT = require("../../shared/numbers/atStake");   // FIX-67 item 3: what is at stake, and the order of the five
 
 const FIVE = 5;
@@ -71,7 +73,9 @@ function whose(five, mine) {
 }
 const MINE_WORDS = "people on your Mine tab in Donors, everyone there assigned to you";
 
-function rankMoves(deck, units = [], owned = new Set(), personOf = new Map()) {
+// FIX-91 item 1: `stakes` is what each move's own figure says today (fiveStake.js stakesFor), read for the whole deck before
+// this ranks it, so nobody is passed over on a guess. Without it (a test of the ranking alone) the deck's own guess stands.
+function rankMoves(deck, units = [], owned = new Set(), personOf = new Map(), stakes = null) {
   const byId = new Map();
   for (const u of units || []) for (const id of u.ids || []) byId.set(id, u);
   const seen = new Map(), out = [];
@@ -89,7 +93,7 @@ function rankMoves(deck, units = [], owned = new Set(), personOf = new Map()) {
       }
       // FIX-67 item 3: the move's own money (shared/numbers/atStake.js): the ask, the gifts waiting for thanks, the year, or
       // for someone who lapsed the year up to their last gift.
-      const st = AT.stakeOf(m, byId.get(lead));
+      const guess = AT.stakeOf(m, byId.get(lead)), st = (stakes && stakes.get(stakeKey({ donorId: lead, figure: guess.figure }))) || guess;
       const slot = { lead, m, stakeCents: st.cents, figure: st.figure, planned: t.key === "planned" || m.kind === "planned",
         owned: (m.ids || [lead]).some(id => owned.has(id)), n: n++, also: [] };
       seen.set(key, slot);
@@ -101,6 +105,26 @@ function rankMoves(deck, units = [], owned = new Set(), personOf = new Map()) {
   // somebody else's $26,175.
   out.sort((a, b) => (a.planned - b.planned) || (b.owned - a.owned) || (b.stakeCents - a.stakeCents) || (a.n - b.n));
   return out;
+}
+
+// FIX-91 item 1 · WHO HAS MORE AT STAKE THAN SOMEBODY IN THE FIVE AND IS NOT IN IT, WITH WHY. Pure. Two reasons, both kept on
+// purpose: her own people come first, and the week's five do not change midweek. `rows`: everyone in this week's list, in any
+// state; `mine`: the ids she owns; `five`: the rows shown ({ donorId, ids, stakeCents, planned }).
+function outranked(ranked, rows, five, mine = new Set()) {
+  const inWeek = new Set(rows.map(r => r.donor_id)), hers = r => (r.ids || [r.donorId]).some(id => mine.has(id));
+  if (five.length < FIVE) return [];   // a place is open, and the next in comes on the page's own POST
+  return ranked.filter(c => !c.planned && !inWeek.has(c.lead)).map(c => ({ c, less: five.filter(r => !r.planned && r.stakeCents < c.stakeCents) }))
+    .filter(x => x.less.length).sort((a, b) => AT.byStake(a.c, b.c))
+    .map(({ c, less }) => ({ donorId: c.lead, ids: c.m.ids || [c.lead], kind: c.m.kind, itemKey: c.m.itemKey, name: c.m.name, why: !c.owned && less.every(hers) ? "yours" : "week" }));
+}
+function outrankedWords(list) {
+  const said = (why, but) => {
+    const l = list.filter(x => x.why === why), names = l.slice(0, 2).map(x => x.name);
+    if (!l.length) return "";
+    if (l.length > 2) names.push(`${(l.length - 2).toLocaleString("en-US")} more`);
+    return `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]} ${l.length === 1 ? "has" : "have"} more at stake than somebody in the five, but ${but}`;
+  };
+  return [said("yours", "your own people come first."), said("week", "the five were chosen earlier this week and stay until Monday.")].filter(Boolean).join(" ");
 }
 
 // What a row keeps of the move (the snapshot it reads all week).
@@ -118,7 +142,8 @@ const figureWords = f => AT.WORDS[f] || AT.WORDS.year;
 function doneBy(row, { gifts, talks, outcomes }) {
   if (row.state === "done") return { words: row.outcome || "marked done" };
   const ids = (row.move && row.move.ids) || [row.donor_id];
-  const g = ids.map(id => gifts.get(id)).filter(Boolean);
+  // FIX-91 item 1: a gift in is not a thank-you said. Somebody waiting for one stays until they are thanked, here and on the Call List.
+  const g = row.move && row.move.kind === "thank" ? [] : ids.map(id => gifts.get(id)).filter(Boolean);
   if (g.length) return { words: `gave ${money(g.reduce((n, x) => n + x.cents, 0))}` };
   const t = talks.find(x => ids.includes(x.donor_id));
   if (t) return { words: t.type === "meeting" ? "met with them" : "called" };
@@ -166,9 +191,14 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   async function context(req) {
     const d = await deckFor(req);
     if (d.preparing) return { ...d, ranked: [] };
-    const mine = await own(req);
-    const ranked = rankMoves(d.deck, d.units, mine, await personOf(req.user.orgId, d.deck));
-    return { ...d, ranked, mine, weekOf: weekStartOf(d.asOf) };
+    const orgId = req.user.orgId, weekOf = weekStartOf(d.asOf);
+    const unitOf = new Map((d.units || []).flatMap(u => (u.ids || []).map(id => [id, u])));
+    const moves = ((d.deck && d.deck.tabs) || []).flatMap(t => (t.moves || []).map(m => ({ donorId: m.lead || (m.ids || [])[0], m }))).filter(x => x.donorId)
+      .map(x => ({ donorId: x.donorId, figure: AT.stakeOf(x.m, unitOf.get(x.donorId)).figure }));
+    // FIX-91 item 1: what is at stake first, then the pick. This week's rows are in the same read: their move may have left the deck.
+    const [mine, persons, rows] = await Promise.all([own(req), personOf(orgId, d.deck), stored(orgId, req.user.userId, weekOf)]);
+    const stakes = await stakesFor(query, orgId, [...moves, ...rows.map(r => ({ donorId: r.donor_id, figure: (r.move || {}).figure }))], d.asOf);
+    return { ...d, ranked: rankMoves(d.deck, d.units, mine, persons, stakes), mine, weekOf, rows, stakes };
   }
 
   // What makes a person done this week, read once for a set of people (never a statement per person).
@@ -189,18 +219,25 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   // HOME-7 staging walk: the next in rank who is not already done this week (a gift in, a call logged, the
   // deck's Done). Bringing in someone already called sent them straight to the done strip, and Not now
   // left four people showing instead of five.
+  const reachedIn = (c, ev) => !!doneBy({ state: "open", donor_id: c.lead, move: { ids: c.m.ids || [c.lead], kind: c.m.kind, itemKey: c.m.itemKey } }, ev);
   async function fresh(orgId, ctx, cands, n) {
     const look = cands.slice(0, Math.max(n * 6, 30));
     const ev = await evidence(orgId, ctx, [...new Set(look.flatMap(c => c.m.ids || [c.lead]))]);
-    return look.filter(c => !doneBy({ state: "open", donor_id: c.lead, move: { ids: c.m.ids || [c.lead], kind: c.m.kind, itemKey: c.m.itemKey } }, ev)).slice(0, n);
+    return Object.assign(look.filter(c => !reachedIn(c, ev)).slice(0, n), { ev });
   }
 
-  // The rows Home draws: the open five (or fewer, when the deck ran out), the done strip, and how many more.
-  async function view(req, ctx, rows, { preview = false } = {}) {
-    const orgId = req.user.orgId;
+  // FIX-91 item 1 · THE ONE PICK. This week's rows (the ones kept on Monday, or the ones a first open would keep) as they
+  // stand today: Home draws them, and the Call List starts with them (callList.js). Atlas's "who should I call" reads GET /home/five.
+  async function pick(req, ctx, kept) {
+    const orgId = req.user.orgId, preview = !kept.length;
+    const start = preview ? await fresh(orgId, ctx, ctx.ranked, FIVE) : null;
+    const rows = preview ? start.map((c, i) => asRow(ctx, c, i + 1)) : kept;
     const live = rows.filter(r => r.state === "open" || r.state === "done");
     const ids = [...new Set(live.flatMap(r => (r.move && r.move.ids) || [r.donor_id]))];
-    const [ev, look] = await Promise.all([preview ? null : evidence(orgId, ctx, ids), lookOf(orgId, ctx, ids)]);
+    // Whoever may outrank the five is in the same read, so nobody already reached this week is named as waiting.
+    const over = ctx.ranked.filter(c => !c.planned && !rows.some(r => r.donor_id === c.lead)).sort(AT.byStake).slice(0, 30);
+    const [read, look] = await Promise.all([preview ? start.ev : evidence(orgId, ctx, [...new Set([...ids, ...over.flatMap(c => c.m.ids || [c.lead])])]), lookOf(orgId, ctx, ids)]);
+    const ev = preview ? null : read;
     const open = [], done = [];
     // LEDGER-1 item 4: the row keeps its place all week, but its words (what, say, ask, when) are read from
     // today's deck when the same move is still in it, so a gift's amount, fund or date is never a copy
@@ -225,21 +262,27 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       if (by) done.push({ ...out, outcome: by.words }); else open.push(out);
       if (by && r.state === "open" && r.replaced_by == null && r.id) unreplaced++;   // HONEST-8 item 6: a Done found at read, slot not yet taken
     }
-    const total = ((ctx.deck && ctx.deck.tabs) || []).reduce((n, t) => n + (Number(t.count) || 0), 0);
-    const inWeek = new Set(rows.map(r => r.donor_id));
     // HONEST-6 item 5: each stake is a figure source's value, so it opens its rows (server/insights/fiveStake.js).
     // FIX-67 item 3: the preview's too (it only reads), so the first look and the kept five show the same numbers in the
     // same order; then the five are shown largest stake first (atStake.byStake), whatever order they were stored in.
     const five = open.slice(0, FIVE);
-    await require("./fiveStake").stakeFigures(query, orgId, [...five, ...done], ctx.asOf);
+    await putStakes([...five, ...done], ctx.stakes);
     five.sort(AT.byStake);
+    return { preview, rows, live, open, done, five, unreplaced, higher: outrankedWords(outranked(over.filter(c => !reachedIn(c, read)), rows, five, ctx.mine)) };
+  }
+
+  // The rows Home draws: the open five (or fewer, when the deck ran out), the done strip, and how many more.
+  async function view(req, ctx, kept) {
+    const orgId = req.user.orgId, { preview, rows, live, open, done, five, unreplaced, higher } = await pick(req, ctx, kept);
+    const total = ((ctx.deck && ctx.deck.tabs) || []).reduce((n, t) => n + (Number(t.count) || 0), 0);
+    const inWeek = new Set(rows.map(r => r.donor_id));
     // FIX-89 item 5: the five, this week's done and set aside, the rest of the deck and whoever has no move add up to everybody.
     const idsIn = rs => rs.flatMap(r => (r.move && r.move.ids) || r.ids || [r.donor_id || r.donorId]);
     const account = await require("./fiveAccount").accountFor(query, orgId, { deck: ctx.deck, asOf: ctx.asOf, five: idsIn(five), done: idsIn(done), aside: idsIn(rows.filter(r => r.state !== "open" && r.state !== "done")) });
     const more = Math.max(0, total - live.length - rows.filter(r => r.state !== "open" && r.state !== "done" && ctx.ranked.some(c => c.lead === r.donor_id)).length);
     return {
       // HONEST-8 item 6: the five are the open five; a Done is replaced and listed under Done this week, counted on its own.
-      asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: SENTENCE, open: five, done, shown: Math.min(FIVE, open.length),
+      asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: [SENTENCE, higher].filter(Boolean).join(" "), open: five, done, shown: Math.min(FIVE, open.length),
       ...whose(five, ctx.mine),   // SCOPE-1 item 5: whose people the five are, said in the heading
       counter: `${Math.min(FIVE, open.length)} to reach · ${done.length} done this week`,
       topUp: !preview && open.length < FIVE && unreplaced > 0 && ctx.ranked.some(c => !inWeek.has(c.lead)),
@@ -282,15 +325,13 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     // FIX-80 item 4: while Insights are rebuilt (an erasure deletes them) Drift is not known, so it has no
     // number, never 0: "Drift 0" and "Nobody is past their own giving rhythm" were said all morning on staging.
     if (ctx.preparing) return res.json({ preparing: true, sentence: SENTENCE, open: [], done: [], more: 0, drift: { preparing: true, count: null, people: [], sentence: DRIFT_PREPARING } });
-    const rows = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
-    if (rows.length) return res.json(await view(req, ctx, rows));
-    res.json(await view(req, ctx, (await fresh(req.user.orgId, ctx, ctx.ranked, FIVE)).map((c, i) => asRow(ctx, c, i + 1)), { preview: true }));
+    res.json(await view(req, ctx, ctx.rows));
   }));
 
   app.post("/home/five/start", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const ctx = await context(req);
     if (ctx.preparing) return res.json({ preparing: true, open: [], done: [] });
-    const have = await stored(req.user.orgId, req.user.userId, ctx.weekOf);
+    const have = ctx.rows;
     if (!have.length) await insert(req, ctx, await fresh(req.user.orgId, ctx, ctx.ranked, FIVE), 1);
     else {
       // HONEST-8 item 6 (fleet: "This week's five holds 6 names after a Done while the counter reads '2 of 5 done'"): Done
@@ -366,7 +407,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     await run(`UPDATE home_week_five SET called_on=COALESCE(?::date, CURRENT_DATE) WHERE id=? AND org_id=?`, [day, r.id, req.user.orgId]);
     res.json({ ok: true });
   }));
-  return { context, evidence };   // FIX-89 item 1: the Call List reads the same deck, ranking and "already reached"
+  return { context, evidence, pick };   // FIX-89 item 1, FIX-91 item 1: the Call List reads the same deck, ranking, "already reached" and pick
 }
 
-module.exports = { mount, rankMoves, rowToday, weekStartOf, doneBy, SENTENCE, PLANNED_SENTENCE, FIVE };
+module.exports = { mount, rankMoves, outranked, outrankedWords, rowToday, weekStartOf, doneBy, SENTENCE, PLANNED_SENTENCE, FIVE };

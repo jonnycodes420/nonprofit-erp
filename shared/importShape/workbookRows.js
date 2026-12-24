@@ -4,6 +4,7 @@
 import { parseExclusionValue } from "../customFieldShape.js";
 import { parseBirthday } from "../birthday.js";
 import { normalizeName } from "./headers.js";
+import { isDueHeader, isPledgedOnHeader, pledgedOnLine } from "../pledgeDates.js";
 import { normalizeEmail, emailIdentity, matchNameKey, matchNamesCompatible } from "./cells.js";
 import { wealthScoreOf, wealthScreenOf, parseBoolFlag } from "./flags.js";
 import { detectNoteMarkers, resolveDonorIdentity } from "./people.js";
@@ -285,6 +286,7 @@ export function extractWorkbookPledges(sheet, opts = {}) {
   const emailCol = find(/e-?mail/i);
   const donorCol = headers.find(h => /constituent|donor|account|^id$/i.test(String(h)) && h !== nameCol && h !== emailCol && h !== idCol) || "";
   const dateCol = find(/pledge\s*date|^date$/i);
+  const dueCol = headers.find(isDueHeader) || "", promised = isPledgedOnHeader(dateCol);   // FIX-91
   const totalCol = find(/total\s*pledged|pledge\s*amount|^amount$/i);
   const paidCol = find(/paid\s*to\s*date|^paid$/i);
   const installCol = find(/installment/i);
@@ -304,6 +306,9 @@ export function extractWorkbookPledges(sheet, opts = {}) {
       donorName: nameCol ? String(row[nameCol] || "").trim() : "",
       donorEmail: emailCol ? String(row[emailCol] || "").trim().toLowerCase() : "",
       date: d.value || null,
+      // FIX-91: due on the due column's day. A day it was promised is that, and is no due date.
+      dueDate: dueCol ? normalizeDateCell(cellOf(dueCol), opts).value || null : null,
+      ...(dueCol || promised ? { dueStated: true } : {}), ...(promised && d.value ? { pledgedOn: d.value } : {}),
       amount: total.value,
       paidToDate: paid.value || 0,
       installments: installCol ? parseInt(row[installCol]) || null : null,
@@ -311,7 +316,8 @@ export function extractWorkbookPledges(sheet, opts = {}) {
     });
   });
   const totalPledged = Math.round(pledges.reduce((s, p) => s + p.amount, 0) * 100) / 100;
-  return { pledges, refusals, totalPledged };
+  const undated = pledges.filter(p => p.dueStated && !p.dueDate).length;
+  return { pledges, refusals, totalPledged, undated, dateLine: promised ? pledgedOnLine(dateCol, dueCol) : null };
 }
 
 // ── Part 5 — RECURRING → THE BUILD-77 SUSTAINER STATES ─────────────────────

@@ -10,11 +10,17 @@
 // ATLAS-20 item 6: "Which donor should I call first today?" is the same question (Jarvis: it "named Brackenridge instead
 // of Home's number 1 Fenwick and said 'tomorrow' when asked for today"): it read Ask's tomorrow-morning call list.
 const ASK = /^(?:so |ok(?:ay)? |hey |atlas,? )?(?:what|who|which (?:donor|person|supporter|giver|one|of (?:them|my donors|our donors)))\s+(?:should|do|can|could|must|shall)\s+i\s+(?:do|work on|focus on|start with|call|tackle|get done|look at)\s*(?:first\s*)?(?:today|this morning|now|right now|first)?\b(?:\s+today)?\s*\??$|^(?:what(?:'s| is)\s+)?(?:on\s+)?my\s+(?:plan|list|day)\s+(?:for\s+)?today\??$|^where\s+(?:should|do)\s+i\s+start(?:\s+today)?\??$/i;
+// FIX-91 item 1: every way of asking who to call or reach out to, now or this week, is this question, so Atlas names the
+// people Home's five and the Call List lead with. "Tomorrow" stays Ask's morning list (it knows tomorrow's meetings), and a
+// question about a group ("which lapsed donors should I call") stays that group's.
+const WHO = /^(?:so |ok(?:ay)? |hey |atlas,? )?(?:who|which (?:donors?|people|person|supporters?|givers?))\s+(?:should|do|can|could|must)\s+(?:i|we)\s+(?:(?:be\s+)?call(?:ing)?|phone|ring|contact|reach out to|talk to|get in touch with)\s*(?:first|next)?\s*(?:today|this morning|this afternoon|now|right now|this week|first|next)?\s*[?.!]*$/i;
 const MAX_THREAD = 5;
 
-function read(text) {
+// `beforeModel`: read ahead of the agent (firstReaders.js), only the wordings it has always answered in code. With the agent on, the
+// others are the agent's, whose who_to_call look-up (agent/look.js) is Home's five too.
+function read(text, { beforeModel = false } = {}) {
   const t = String(text || "").replace(/[’]/g, "'").replace(/\s+/g, " ").trim();
-  return ASK.test(t) ? { kind: "today_plan", words: text } : null;
+  return ASK.test(t) || (!beforeModel && WHO.test(t)) ? { kind: "today_plan", words: text } : null;
 }
 
 const clip = s => String(s || "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
@@ -49,6 +55,15 @@ async function run(st, { get, query = null, orgId = null }) {
       else if (h === "wait" && /\bask\b/i.test(i.step)) i.step = clip(NM.WAIT_LINE);
     }
   }
+  // FIX-91 item 1: asked who to CALL, nobody marked do not call is named, and the one named first has a number to call.
+  const calling = /\b(?:call|calling|phone|ring)\b/i.test(String(st.words || "")), left = [];
+  let reach = null;
+  if (calling && query && orgId && items.length) {
+    reach = new Map((await require("../../shared/numbers/everyone").mayCall(query, orgId, items.map(i => i.donorId))).map(p => [p.id, p]));
+    for (let k = items.length - 1; k >= 0; k--) { const p = reach.get(items[k].donorId); if (!p || p.do_not_call) left.unshift(...items.splice(k, 1)); }
+  }
+  const leftWords = left.length ? ` ${left.map(i => i.name).join(", ")} ${left.length === 1 ? "is" : "are"} left out: marked do not call or not to be contacted.` : "";
+  if (!items.length && left.length) return { line: `Nobody to call today.${leftWords}`, link: { tab: "fundraising" } };
   if (!items.length) {
     return { line: "Nothing is waiting on you today: This week's five is done and the Thread has nothing due or overdue. Home shows what's coming up.", link: { tab: "fundraising" } };
   }
@@ -56,11 +71,13 @@ async function run(st, { get, query = null, orgId = null }) {
   const parts = [nFive ? `${nFive} from This week's five` : "", nThread ? `${nThread} from the Thread's Today` : ""].filter(Boolean).join(", then ");
   // ATLAS-20 item 6: a call question names Home's number 1 for the day asked (today), and the sentence names the first
   // three only, whole: the full list is drawn below it (a list cut at 1,200 characters left "7. 8. 9. 10.").
-  const lead = /\bcall\b/i.test(String(st.words || "")) ? `Call ${items[0].name} first today, Home's number 1. ` : "";
+  const first = items[0], p1 = reach && reach.get(first.donorId), number = !reach || !!(p1 && (p1.phone || p1.mobile));
+  const place = first.from === "five" && fiveOpen.length && fiveOpen[0].donorId === first.donorId ? ", Home's number 1" : "";
+  const lead = !calling ? "" : number ? `Call ${first.name} first today${place}. ` : `Start with ${first.name} today${place}. No phone number is on file, so write. `;
   const shown = items.slice(0, 3);
   const line = `${lead}Start here, ${parts}. Each is a suggestion; nothing is done until you do it. `
     + shown.map((i, k) => `${k + 1}. ${i.name}: ${i.reason}. ${i.step}.`).join(" ")
-    + (items.length > shown.length ? ` The other ${items.length - shown.length} are listed below.` : "");
+    + (items.length > shown.length ? ` The other ${items.length - shown.length} are listed below.` : "") + leftWords;
   return {
     line,
     link: { tab: "donor", donorId: items[0].donorId },

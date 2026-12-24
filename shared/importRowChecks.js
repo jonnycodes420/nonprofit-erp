@@ -43,7 +43,7 @@ export function rowChecks(answers = {}) {
       // IMPORT-13: twins with no ID are counted, one rule everywhere (two $125 rows are two gifts); a copy that
       // carries an ID is IMPORT-11's copy, skipped by default on a dated sheet
       if (!hasId) return copiesChoice === "skip" ? { aside: { reason: `an exact copy of row ${first}`, copyOf: first, twin: true } } : { mark: { copyOf: first, twin: true } };
-      const skip = copiesChoice ? copiesChoice === "skip" : t.cols.some(c => c.role === "date");
+      const skip = copiesChoice ? copiesChoice === "skip" : t.cols.some(c => ["date", "pledgedOn", "dueDate"].includes(c.role));
       if (skip) return { aside: { reason: `an exact copy of row ${first}`, copyOf: first } };
       return { mark: { copyOf: first } };
     },

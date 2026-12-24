@@ -115,6 +115,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     t.isVolunteer = /volunteer/i.test(t.sheet) || t.cols.some(c => c.volunteerSignal);
   }
   const roleOf = (t, r) => t.cols.find(c => c.role === r);
+  const anyDate = t => roleOf(t, "date") || roleOf(t, "pledgedOn") || roleOf(t, "dueDate");   // FIX-91: the day a gift on this sheet was given
   const cellOf = (t, b, c) => (b.raw ? b.raw[c.index] : b.cells[c.index]);
   const sheetKindRefused = applySheetKinds(tables, answers, (t, r) => !!roleOf(t, r));   // IMPORT-11: her answer per sheet
   const isNamed = t => ["name", "first", "last", "lastFirst", "org", "email"].some(r => roleOf(t, r));
@@ -240,7 +241,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     const p = c.profile;
     // a list of people with a date and a column of numbers may be a list of gifts
     const maybeAmount = !roleOf(t, "amount") && p.money >= 0.8 && p.smallCount < 0.9
-      && (t.kind === "gifts" || roleOf(t, "date") || p.currency >= 0.2);
+      && (t.kind === "gifts" || anyDate(t) || p.currency >= 0.2);
     if (maybeAmount || (c.mismatch && p.money >= 0.8 && !roleOf(t, "amount"))) {
       c.disposition = "question";
       help.push({ kind: "column", key: `${t.key}|${c.index}`, sheet: t.sheet, header: c.header || `(column ${c.index + 1})`,
@@ -269,7 +270,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         continue;
       }
       // TYPES-1: a column of dates on a list of gifts with no date yet is the gift's date, never its note
-      if (!roleOf(t, "date") && p.count && (p.date >= 0.5 || p.dateLoose >= 0.5)) {
+      if (!anyDate(t) && p.count && (p.date >= 0.5 || p.dateLoose >= 0.5)) {
         c.role = "date"; c.disposition = "mapped"; c.by = "contents";
         c.reason = `${Math.round(Math.max(p.date, p.dateLoose) * 100)}% of its cells read as dates: the date each gift was given`;
         continue;
@@ -356,10 +357,16 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   for (const t of usable) {
     const role = r => roleOf(t, r);
     const get = (b, r) => { const c = role(r); return c ? cellOf(t, b, c) : null; };
-    const dateCol = role("date");
+    // FIX-91: a pledge is due on its due column. The day it was promised dates only a gift, on a sheet with no other date.
+    const dueCol = role("dueDate"), pledgedCol = role("pledgedOn"), dateCol = anyDate(t);
+    const dateCell = b => (dateCol ? cellOf(t, b, dateCol) : null);
+    // the row's own key reads the date column it always read, the first one, so a file imported before is still known
+    const keyDateCol = [role("date"), pledgedCol, dueCol].filter(Boolean).sort((a, b) => a.index - b.index)[0];
     const dg = dateCol ? guessDates({ t, dateCol, rows: dataRows(t), cellOf, dateOf, T, answers }) : null;   // IMPORT-9: never a silent guess
     if (dg) { if (dg.question) questions.push(dg.question); dateGuesses.push(dg.guess); }
     const dctx = dateCol ? { serials: true, dayFirst: dg.dayFirst, today: T } : null;
+    const dueGuess = dueCol && dueCol !== dateCol ? guessDates({ t, dateCol: dueCol, rows: dataRows(t), cellOf, dateOf, T, answers }) : dg;
+    if (dueGuess && dueGuess !== dg) { if (dueGuess.question) questions.push(dueGuess.question); dateGuesses.push(dueGuess.guess); }
     const nameCols = ["name", "first", "last", "lastFirst", "org", "email"].map(role).filter(Boolean);
     const moneyCols = t.cols.filter(c => c.role === "amount" || c.role === "pledgeTotal");
     // IMPORT-5 (7a): the whole address in one column, with no city, state or ZIP column beside it
@@ -616,7 +623,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (fromTotal) amt = totalOnRow;
       tidier.note(t.sheet, b.line, amtRaw, amt);
       // MIGRATE-1: what this row said beside its amount, kept for the row's ledger line even when the row is set aside
-      rowFacts.set(`${t.sheet}:${b.line}`, { date: dateCol && !isBlank(get(b, "date")) ? dateOf(get(b, "date"), { ...dctx, year: answers.year || null }) || null : null,
+      rowFacts.set(`${t.sheet}:${b.line}`, { date: dateCol && !isBlank(dateCell(b)) ? dateOf(dateCell(b), { ...dctx, year: answers.year || null }) || null : null,
         fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || null, oldId: s(get(b, "externalId")) || null, personKey: pkey });
       for (const m of moneyCols) { const v = moneyOf(cellOf(t, b, m)); if (v != null) { tableSums[m.index] += cents(v); sinceSubtotal[m.index] += cents(v); } }
       if (amt == null) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: isBlank(amtRaw) ? "no amount on this row" : `the amount "${s(amtRaw)}" is not a number` }); continue; }
@@ -642,14 +649,14 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
       if (rk.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rk.aside }); continue; }
       const ownId = role("giftId") && GR.isGiftIdHeader(role("giftId").header) ? get(b, "giftId") : null;   // a check number is not the gift
-      const rep = !isRefund && idOnce.check({ giftId: ownId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(get(b, "date")), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
+      const rep = !isRefund && idOnce.check({ giftId: ownId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(dateCell(b)), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
       if (rep && !rep.split) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rep }); continue; }
       let unreadable = null;
       // when: a gift with a person and an amount always lands. No date, or a
       // date Steward cannot place in a day, is a gift with no date, flagged.
       let date = null, dateNote = null;
       if (dateCol) {
-        const raw = get(b, "date");
+        const raw = dateCell(b);
         if (!isBlank(raw)) {
           const t0 = s(raw);
           if (FISCAL_RE.test(t0)) dateNote = `Date in your file: ${t0}`;
@@ -666,7 +673,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         }
       }
       if (!date && dateAnswer) date = dateAnswer;
-      let datedBy = date ? (dateCol && !isBlank(get(b, "date")) ? "file" : "you") : null;
+      let datedBy = date ? (dateCol && !isBlank(dateCell(b)) ? "file" : "you") : null;
       if (!date && answers.useEventDate && eventDateAnswer) { date = eventDateAnswer; datedBy = "event"; }
       // paid or promised
       const rowKey = `${t.sheet}:${b.line}`;
@@ -734,10 +741,15 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // HARDEN-1: a monthly word ("Reccuring") is kept on the gift as written; no plan is made from it
       if (freq.kind === "monthly" && freq.original) noteParts.push(`Frequency in your file: ${freq.original}`);
       if (dateNote) noteParts.push(dateNote);
+      // FIX-91: the due date the file gave, and the day it was promised, which stays on the note
+      const dueRaw = dueCol ? get(b, "dueDate") : null, pledgedRaw = pledgedCol ? get(b, "pledgedOn") : null;
+      const dueRead = isBlank(dueRaw) || FISCAL_RE.test(s(dueRaw)) ? null : dateOf(dueRaw, { serials: true, dayFirst: dueGuess.dayFirst, today: T, year: answers.year || null }) || null;
+      if (!isBlank(pledgedRaw) && !dateNote && (!paid || dateCol !== pledgedCol)) { const on = dateCol === pledgedCol ? date : dateOf(pledgedRaw, { serials: true, today: T, year: answers.year || null }); noteParts.push(on ? `Promised ${longIso(on)}` : `Pledge date in your file: ${s(pledgedRaw)}`); }
+      if (!isBlank(dueRaw) && dateCol !== dueCol && (paid || !dueRead)) noteParts.push(`Due date in your file: ${s(dueRaw)}`);
       { const cw = currencyWord(amtRaw); if (cw && !t.cols.some(x => x.role === "giftNote" && CURRENCY_HEADER_RE.test(hnorm(x.header)))) noteParts.push(`Currency in your file: ${cw}`); }   // IMPORT-14
       // a stable key for this row, so a second import adds nothing
       const sig = [hnorm(t.header.join("|")), who.name.toLowerCase(), email, cents(amt), methodRaw.toLowerCase(), freq.original.toLowerCase(),
-                   s(get(b, "paid")).toLowerCase(), dateCol ? s(get(b, "date")) : "", s(get(b, "giftId")), extId.toLowerCase(),
+                   s(get(b, "paid")).toLowerCase(), keyDateCol ? s(cellOf(t, b, keyDateCol)) : "", s(get(b, "giftId")), extId.toLowerCase(),
                    ...(role("item") ? [s(get(b, "item")).toLowerCase()] : [])].join("|");
       const n = (occ.get(sig) || 0) + 1; occ.set(sig, n);
       const rowId = hash(sig + "#" + n);
@@ -757,12 +769,17 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // IMPORT-5: a pledge's due dates come from the file, or from her answer
       // (the event's date, a date she chose, or "No set due date"). Never from
       // the day of the import: Steward does not make up a day.
-      const ownDate = datedBy === "file" || datedBy === "you" ? date : null;
+      // FIX-91: from the due column when the sheet has one, and never from the day it was promised
+      const ownDate = dueCol ? dueRead : pledgedCol && dateCol === pledgedCol ? null : datedBy === "file" || datedBy === "you" ? date : null;
+      const dueBy = dueCol ? "file" : datedBy;
       // FIX-58: due from the event's day (her answer, never the file's own
       // date) counts from Dec 31 of that year
-      const fromEvent = !ownDate && answers.pledgeDue === "event" && !!pledgeDueBase;
-      const dueBase = ownDate || (fromEvent ? yearEnd(pledgeDueBase) : pledgeDueBase);
-      if (!ownDate) noteParts.push(dueBase ? `Your file gave no date. Due dates count from ${dueBase}, ${answers.pledgeDue === "choose" ? "the date you chose" : `the end of the event's year (the event was ${pledgeDueBase})`}` : "No set due date");
+      // FIX-91: a sheet that gives only the day it was promised gave no due date. The check page says so (pledgeDates.js) and
+      // she can set one after; the import isn't held for it, and an answer about other pledges never dates this one.
+      const promisedOnly = !!pledgedCol && !dueCol;
+      const fromEvent = !ownDate && !promisedOnly && answers.pledgeDue === "event" && !!pledgeDueBase;
+      const dueBase = ownDate || (promisedOnly ? null : fromEvent ? yearEnd(pledgeDueBase) : pledgeDueBase);
+      if (!ownDate) noteParts.push(dueBase ? `Your file gave no ${dueCol ? "due date" : "date"}. Due dates count from ${dueBase}, ${answers.pledgeDue === "choose" ? "the date you chose" : `the end of the event's year (the event was ${pledgeDueBase})`}` : "No set due date");
       if (freq.kind === "multiYear" && freq.years > 1) {
         const total0 = multiTotal != null && cents(multiTotal) > 0 ? cents(multiTotal) : null;
         // MONEY-2 item 5: when the total stood in for a $0 Amount, a year is the total over the years
@@ -775,7 +792,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
           remaining -= amtK;
           installments.push({ seq: k + 1, dueDate: dueBase ? addYears(dueBase, k) : null, cents: amtK, paid: k === 0 && paid });
         }
-        pledges.push({ ...base, datedBy: ownDate ? datedBy : (dueBase ? answers.pledgeDue : "none"), note: noteParts.join(". ") || null, kind: "pledge", pledgeCents: total, years: freq.years, installments, firstPaid: paid,
+        pledges.push({ ...base, promisedOnly, datedBy: ownDate ? dueBy : (dueBase ? answers.pledgeDue : "none"), note: noteParts.join(". ") || null, kind: "pledge", pledgeCents: total, years: freq.years, installments, firstPaid: paid,
                        paidCents: paid ? yearly : 0, openCents: total - (paid ? yearly : 0),
                        thisYearCents: yearly, dueDate: dueBase, why: `"${freq.original}": ${fmt$(total)} over ${freq.years} years, ${fmt$(yearly)} a year` + (paid ? ", the first year paid" : "") });
         person.roles.add("pledger");
@@ -785,7 +802,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (!paid) {
         pledges.push({ ...base, note: noteParts.join(". ") || null, kind: "pledge", pledgeCents: cents(amt), years: 1, thisYearCents: cents(amt), paidCents: 0, openCents: cents(amt),
                        installments: [{ seq: 1, dueDate: singleDue(dueBase, !!ownDate), cents: cents(amt), paid: false }],   // MONEY-2 item 5: the file's own day
-                       dueDate: singleDue(dueBase, !!ownDate), datedBy: ownDate ? datedBy : (dueBase ? answers.pledgeDue : "none"), why: fromTotal ? `Amount ${isBlank(amtRaw) ? "blank" : "$0"}, pledge total ${fmt$(cents(amt))}: a promise, not yet paid` : paidSource === "you" ? "you said not yet paid" : /^pledge$/i.test(methodRaw) ? `Method "Pledge": a promise, not yet paid`
+                       dueDate: singleDue(dueBase, !!ownDate), promisedOnly, datedBy: ownDate ? dueBy : (dueBase ? answers.pledgeDue : "none"), why: fromTotal ? `Amount ${isBlank(amtRaw) ? "blank" : "$0"}, pledge total ${fmt$(cents(amt))}: a promise, not yet paid` : paidSource === "you" ? "you said not yet paid" : /^pledge$/i.test(methodRaw) ? `Method "Pledge": a promise, not yet paid`
                          : typePledge && !paidCol && !(status && (STATUS_PAID.has(status) || STATUS_PLEDGE.has(status))) ? `${role("type").header || "Type"} "${type}": a promise, not yet paid`
                          : pledgeList && !paidCol ? (t.pledgeSheet ? `Sheet "${t.sheet}": a promise, not yet paid` : `"${t.header[role("amount").index]}": a promise, not yet paid`) : `"${t.header[(paidCol || role("status") || {}).index] || "Status"}" says not yet paid` });
         person.roles.add("pledger");
@@ -824,7 +841,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const titleEventName = eventNameFromTitles(tables);
   const suggestedEventName = titleEventName || (hasEngagement ? eventNameFromFile(fileName) : null);
   const evName = s(answers.eventName) || suggestedEventName || "";
-  const fileHasDates = usable.some(t => t.cols.some(c => c.role === "date"));
+  const fileHasDates = usable.some(t => t.cols.some(c => ["date", "pledgedOn", "dueDate"].includes(c.role)));
   // a title row or a file name names the event only for a file with no dates:
   // a dated gift export called "Gala gifts" is gifts, not an event to create.
   // NUMBERS-5: a file name alone never makes an event ("walk-people.csv" was an
@@ -834,7 +851,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const eventWanted = eventNamed || (answers.linkEvent && answers.eventName);
   // the gifts that would take the event's date: no date of their own
   const eventGiftCount = gifts.filter(g => !g.date || g.datedBy === "event").length;
-  const undatedPledges = pledges.filter(p => p.datedBy !== "file" && p.datedBy !== "you");
+  const undatedPledges = pledges.filter(p => p.datedBy !== "file" && p.datedBy !== "you" && !p.promisedOnly);
   const rowsInFile = usable.reduce((a, t) => a + (t.readCount != null ? t.readCount : dataRows(t).length), 0);
   const eventNeedsDate = eventNamed && !eventDateAnswer && (eventGiftCount + undatedPledges.length > 0 || (hasEngagement && !fileHasDates));
   const peopleWithAttendance = [...people.values()].filter(p => p.attendance && (p.attendance.invited || p.attendance.attended || p.attendance.rsvp != null)).length;
@@ -862,7 +879,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     const multi = undatedPledges.filter(p => p.years > 1).length;
     questions.push({ id: "pledgeDue", kind: "pledgeDue", count: undatedPledges.length, multiYear: multi,
                      text: undatedPledges.length === 1 ? "When is this pledge due?" : `When are these ${undatedPledges.length.toLocaleString("en-US")} pledges due?`,
-                     hint: (eventDateAnswer ? `Same as the event date: the first installment is due ${longIso(yearEnd(eventDateAnswer))}, the end of the event's year` : "Your file gives no due dates")
+                     hint: (eventDateAnswer ? `Same as the event date: the first installment is due ${longIso(yearEnd(eventDateAnswer))}, the end of the event's year` : undatedPledges.length < pledges.length && pledges.some(p => p.datedBy === "file") ? `Your file gives a due date for the others, and none for ${undatedPledges.length === 1 ? "this one" : "these"}` : "Your file gives no due dates")
                        + (multi ? `; ${plural(multi, "multi-year pledge")} ${multi === 1 ? "gets" : "get"} a yearly installment from the first date${eventDateAnswer ? ", each on Dec 31" : ""}.` : ".")
                        + " Steward never counts from the day of the import.",
                      options: [...(eventNamed ? [{ key: "event", label: "Same as the event date", needs: eventDateAnswer ? null : "the event's date" }] : []),
@@ -1015,7 +1032,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       columns: t.cols.map(c => ({ index: c.index, header: c.header, role: c.role, roleLabel: c.role ? ROLE_LABELS[c.role] : null, by: c.by,
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),
       refused: t.refused })),
-    dateLines: dateColumnLines(tables),   // FIX-89 item 4
+    dateLines: dateColumnLines(tables, new Set(pledges.map(p => p.sheet))),   // FIX-89 item 4
     ownCreditRows, refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, rowFacts, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
     nearDuplicates: nearDupes, noteRows, namesCleaned, giftsDeposited: answers.giftsDeposited === "no" ? "no" : "yes",
     addressExample: (() => { const p = peopleList.find(x => x.addressFrom); return p ? { from: p.addressFrom, address: p.address, address2: p.address2, city: p.city, state: p.state, zip: p.zip } : null; })(),

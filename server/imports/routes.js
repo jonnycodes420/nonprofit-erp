@@ -406,7 +406,10 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
     const donor = await findDonor(p.donorEmail, p.donorName, p.donorExternalId);
     if (!donor) { counts.unresolved.push({ kind: "pledge", name: p.donorName }); continue; }
     const idem = `import:pledge:${p.externalId || `${p.donorName}:${p.amount}:${p.date || ""}`}`.slice(0, 200);
-    const due = p.dueDate || p.date || (await (async () => orgToday(await orgTz(orgId)))());  // ORG_TZ_SEAM_OK
+    // FIX-91: the due date the file gave. A sheet that gives only the day it was promised (dueStated, no dueDate) gave none,
+    // and neither did one with no date at all: the pledge has no due date, never the day of the import.
+    const due = p.dueDate || (p.dueStated ? null : p.date) || null;
+    const promised = /^\d{4}-\d{2}-\d{2}$/.test(String(p.pledgedOn || "")) ? `Promised ${(await import("../../shared/displayDate.js")).displayDate(p.pledgedOn)}` : null;
     let amountCents;
     try { amountCents = parseMoneyOrThrow(p.amount, "amount"); } catch { amountCents = 0; }
     if (!(amountCents > 0)) { counts.unresolved.push({ kind: "pledge", name: p.donorName, reason: "no_amount" }); continue; }
@@ -438,10 +441,10 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
       return [];
     };
     const wrote = await PW.writePledge({ orgId, donorId: donor.id, amountCents, dueDate: due,
-      status: p.status === "fulfilled" ? "fulfilled" : "open", notes: (p.notes || "").slice(0, 500) || null,
+      status: p.status === "fulfilled" ? "fulfilled" : "open", notes: [p.notes, promised].filter(Boolean).join(". ").slice(0, 500) || null,
       idempotencyKey: idem, createdBy: actor(req).id, createdByName: actor(req).name,
       importId: semRunId || "semantics:" + idem.slice(0, 120),   // SEND-GATE-1: an imported pledge is never reminded
-      plan: p.shell ? { firstDue: null, undatedOk: true } : { firstDue: due }, link },
+      plan: p.shell ? { firstDue: null, undatedOk: true } : { firstDue: due, undatedOk: !due }, link },
       { door: "history_import", history: true });
     if (wrote.created) {
       counts.pledges++;

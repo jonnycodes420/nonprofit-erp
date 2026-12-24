@@ -3,6 +3,7 @@
 // SPLIT-5: moved VERBATIM from shared/sheetRead.js, which stays as the index. Nothing in it changed.
 import { shapeColumn } from "../exportShapes.js";
 import { tidyAuctionColumns } from "../auctionSheet.js";
+import { placePledgeDates } from "../pledgeDates.js";
 import { looksMoney, hasCurrencyMark, serialToIso } from "../sheetCells.js";
 import { currencyWord, CURRENCY_HEADER_RE } from "../localeCells.js";
 import {
@@ -56,7 +57,7 @@ function contentFits(role, p) {
     case "amount": return p.money >= 0.5;
     case "pledgeTotal": return p.money >= 0.8;
     // TYPES-1: mostly dates (or mostly money) is enough; the cells that don't read are set aside by name, row by row (IMPORT-13)
-    case "date": return p.date >= 0.5 || p.dateLoose >= 0.5;
+    case "date": case "dueDate": case "pledgedOn": return p.date >= 0.5 || p.dateLoose >= 0.5;
     case "email": return p.email >= 0.6;
     case "phone": return p.phone >= 0.6 || p.money < 0.5;
     case "zip": return p.zip >= 0.6 || p.money < 0.5;
@@ -135,7 +136,7 @@ export function mapColumns(table, opts = {}) {
     }
   }
   // A second unclaimed money column next to "Amount" is unknown, not a gift.
-  return tidyAuctionColumns(cols);
+  return tidyAuctionColumns(placePledgeDates(cols, c => c.profile.count > 0 && contentFits("date", c.profile)));   // FIX-91
 }
 
 // IMPORT-5: a known export's shape places the columns it knows. Each role is
@@ -175,7 +176,7 @@ export function applyOverrides(cols, overrides = {}) {
     if (!ROLE_LABELS[role]) { refused.push({ header: col.header, role, reason: "not a place Steward can put a column" }); continue; }
     const herDate = role === "date" && (col.profile.date > 0 || col.profile.dateLoose > 0 || DATE_HDR_WORD.test(hnorm(col.header)));   // TYPES-1: her Date given stands; unreadable rows are set aside
     if (!herDate && !["ignore", "note", "giftNote", "category", "keep", "logistics"].includes(role) && !contentFits(role, col.profile)) {
-      refused.push({ header: col.header, role, reason: `This column has no ${role === "amount" || role === "pledgeTotal" ? "amounts" : role === "date" ? "dates" : ROLE_LABELS[role].toLowerCase()} Steward can read: ${(col.profile.sample || []).slice(0, 3).map(v => `'${v}'`).join(", ")}…` });   // IMPORT-14: said on the column, never a silent revert
+      refused.push({ header: col.header, role, reason: `This column has no ${role === "amount" || role === "pledgeTotal" ? "amounts" : ["date", "dueDate", "pledgedOn"].includes(role) ? "dates" : ROLE_LABELS[role].toLowerCase()} Steward can read: ${(col.profile.sample || []).slice(0, 3).map(v => `'${v}'`).join(", ")}…` });   // IMPORT-14: said on the column, never a silent revert
       continue;
     }
     // the role moves: whoever held it lets go

@@ -26,7 +26,7 @@ function read(text, { prior = null, all = [], orgName = null } = {}) {
   const t = String(text || "");
   const whole = require("./briefing").listed(t);
   if (whole) return whole.unknown ? null : whole;
-  const now = require("./riskAsk").read(t) || require("./todayAsk").read(t);
+  const now = require("./riskAsk").read(t) || require("./todayAsk").read(t, { beforeModel: true });
   if (now) return now;
   // FIX-77 item 3: "name the sixth", "the first three", "just the ones in Lexington" work on the list Atlas just gave.
   const lf = require("./listFollow").read(t, prior);

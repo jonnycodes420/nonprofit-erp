@@ -19,9 +19,11 @@ const REASON = {
 const reasonOf = (p, hold) => (p.deceased ? "deceased" : p.do_not_contact ? "dnc" : !Number(p.gift_count) ? "none" : REASON[hold] ? hold : "due");
 
 // parts: { total, five, done, aside, more, rest } in people, always adding up to total. Pure.
-function partsOf({ everyone, moveIds, restPersons = 0, five, done, aside }) {
+function partsOf({ everyone, moveIds, restPersons = 0, five, done, aside, noCall = [] }) {
   const seen = new Set(), take = ids => { let n = 0; for (const id of ids) if (everyone.has(id) && !seen.has(id)) { seen.add(id); n++; } return n; };
-  const p = { total: everyone.size, five: take(five), done: take(done), aside: take(aside), more: take(moveIds) };
+  const p = { total: everyone.size, five: take(five), done: take(done), aside: take(aside), more: 0 };
+  p.noCall = take(noCall); p.aside += p.noCall;   // the Call List: marked do not call, one kind of aside
+  p.more = take(moveIds);
   p.more += Math.min(restPersons, Math.max(0, p.total - seen.size));
   p.rest = p.total - p.five - p.done - p.aside - p.more;
   return { parts: p, left: [...everyone].filter(id => !seen.has(id)) };
@@ -36,12 +38,12 @@ function restWords(parts, named, lead = "Not counted here") {
   return out.join(" ");
 }
 
-async function accountFor(query, orgId, { deck, asOf, five, done, aside }) {
+async function accountFor(query, orgId, { deck, asOf, five, done, aside, noCall }) {
   const tabs = (deck && deck.tabs) || [];
   const everyone = new Set(await everyoneIds(query, orgId));
   const idsOf = t => (t.moves || []).flatMap(m => m.ids || [m.lead]);
   const restPersons = tabs.reduce((n, t) => n + Math.max(0, (Number(t.persons) || 0) - idsOf(t).length), 0);
-  const { parts, left } = partsOf({ everyone, moveIds: tabs.flatMap(idsOf), restPersons, five, done, aside });
+  const { parts, left } = partsOf({ everyone, moveIds: tabs.flatMap(idsOf), restPersons, five, done, aside, noCall });
   let named = null;
   if (parts.rest && parts.rest <= NAMED && left.length === parts.rest) {
     const [rows, held] = await Promise.all([

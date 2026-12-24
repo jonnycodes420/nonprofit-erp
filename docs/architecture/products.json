@@ -935,6 +935,7 @@
       "shared/sheetCells.js",
       "shared/sheetGuesses.js",
       "shared/sheetRead.js",
+      "shared/pledgeDates.js",
       "shared/sheetReadLines.js",
       "shared/sheetReadRoute.js",
       "shared/sheetWorkbook.js",

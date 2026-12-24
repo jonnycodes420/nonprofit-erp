@@ -4,6 +4,7 @@
 import { parseBirthday } from "../birthday.js";
 import { countLabel } from "../countWords.js";
 import { normalizeName } from "./headers.js";
+import { isDueHeader, isPledgedOnHeader } from "../pledgeDates.js";
 import {
   normalizeDate, inferDateConvention, normalizeMoney, inferAmountConvention, moneyOptsFor, normalizeEmail,
   matchNameKey, matchNamesCompatible,
@@ -191,6 +192,10 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
   // surfaces: pledges (commitments), in-kind (FMV records), soft credits and
   // matching/DAF attributions (relationship links), plus the review-queue
   // twins and the unrecognized types the mapper must show.
+  // FIX-91: a commitment row is due on the file's due column, and the day it was promised is not a due date
+  const dueHdr = ((parsed && parsed.headers) || []).find(isDueHeader) || "", datePromised = isPledgedOnHeader(txMap.date);
+  const pledgeDays = (row, dayFirst, dateVal) => (!dueHdr && !datePromised ? {} : { dueStated: true, ...(datePromised && dateVal ? { pledgedOn: dateVal } : {}),
+    dueDate: (dueHdr && normalizeDate(row[dueHdr], { currentYear, dayFirst }).value) || undefined });
   const semantics = { pledges: [], inKind: [], links: [], reviewTwins: [], unrecognizedTypes: new Map() };
   const semanticTally = { softCredits: { rows: 0, dollars: 0 }, pledges: { rows: 0, dollars: 0 },
     inKind: { rows: 0, dollars: 0 }, matching: { rows: 0, dollars: 0 }, pledgeScheduled: { rows: 0, dollars: 0 },
@@ -557,7 +562,7 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
         semanticTally.pledges.rows++; semanticTally.pledges.dollars += dollars;
         semantics.pledges.push({ donorKey: key, donorName: donor.name, donorEmail: donor.email || "",
           amount: dollars, date: dateVal || null, notes: noteText.slice(0, 500),
-          externalId: externalIdVal || undefined, line });
+          externalId: externalIdVal || undefined, line, ...pledgeDays(row, dayFirst, dateVal) });
         record("skipped", "pledge_commitment", dollars, donor.name);
         fileDollars += dollars;
         return;
@@ -581,7 +586,7 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
       items.push({ key, donor, gift: null });
       semanticTally.pledges.rows++; semanticTally.pledges.dollars += dollars;
       semantics.pledges.push({ donorKey: key, donorName: donor.name, donorEmail: donor.email || "",
-        amount: dollars, date: dateVal || null, notes: noteText.slice(0, 500), externalId: externalIdVal || undefined, line });
+        amount: dollars, date: dateVal || null, notes: noteText.slice(0, 500), externalId: externalIdVal || undefined, line, ...pledgeDays(row, dayFirst, dateVal) });
       record("skipped", "pledge_commitment", dollars, donor.name);
       fileDollars += dollars;
       return;
@@ -731,7 +736,7 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
       // An open pledge whose remaining installments are SCHEDULED in the
       // future is on schedule — due when the last installment is, so no
       // reminder chases a donor who is paying as agreed.
-      if (p.status === "open" && lastSched && (!p.date || lastSched > p.date)) p.dueDate = lastSched;
+      if (p.status === "open" && lastSched && !p.dueDate && (!p.date || lastSched > p.date)) p.dueDate = lastSched;
     }
 
     // ── BUILD-88a A.7 — A PLEDGE PAYMENT IMPLIES A PLEDGE ────────────────

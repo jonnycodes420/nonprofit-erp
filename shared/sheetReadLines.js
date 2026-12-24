@@ -7,6 +7,7 @@
 // these and re-exports countLines.
 import { countLabel as plural } from "./countWords.js";
 import { pledgeMoneyWords } from "./pledgeWords.js";
+import { pledgedOnLine } from "./pledgeDates.js";
 import { noteFlagsOf } from "./importGiftRules.js";
 import { receiptOf } from "./importReceipt.js";   // TYPES-1: a note that says deceased is offered like do not contact
 
@@ -97,7 +98,7 @@ export function demotePeopleSheetAmounts(tables, { cellOf, dataRows }) {
     const last = /last|recent|latest|largest|first/i.test(hnorm(amt.header));
     amt.role = "totalOf"; amt.checkKind = last ? "lastGift" : "lifetime"; amt.by = "rule";
     amt.reason = `an amount on the people sheet, checked against the ${others.map(o => o.sheet).join(" and ")} sheet, never a gift`;
-    for (const c of t.cols) if (["date", "method", "fund", "campaign", "giftId", "paid", "status", "frequency", "type"].includes(c.role)) {
+    for (const c of t.cols) if (["date", "dueDate", "pledgedOn", "method", "fund", "campaign", "giftId", "paid", "status", "frequency", "type"].includes(c.role)) {
       c.role = "keep"; c.by = "rule"; c.reason = `a gift detail on the people sheet; the gifts come from the ${others.map(o => o.sheet).join(" and ")} sheet`;
     }
     t.kind = "people"; t.giftsElsewhere = others.map(o => o.sheet);
@@ -307,11 +308,13 @@ export function peopleSheetGiftsOf(tables, giftTables) {
 // whose header names a date, on a sheet of gifts, that is not the date those gifts are recorded with.
 const CALLED_DATE = /\b(date|datetime|when|given on|received on)\b/i;
 const NOT_A_GIFT_DATE = /\b(birth|dob|born|anniversary|due|event|start|end|expir\w*|renew\w*|updated|modified|joined|member|deceased|ack\w*|thank\w*|letter|receipt|deposit\w*|post(ed|ing)?|batch|pledge)\b/i;
-export function dateColumnLines(tables) {
+export function dateColumnLines(tables, pledgeSheets = new Set()) {
   const out = [];
   for (const t of tables) {
     if (t.kind !== "gifts") continue;
     const used = t.cols.find(c => c.role === "date");
+    const promised = t.cols.find(c => c.role === "pledgedOn"), due = t.cols.find(c => c.role === "dueDate");   // FIX-91
+    if (promised && pledgeSheets.has(t.sheet)) out.push({ sheet: t.sheet, header: promised.header, used: due ? due.header : null, sentence: pledgedOnLine(promised.header, due && due.header) });
     for (const c of t.cols) {
       if (c.role === "date" || c.role === "ignore" || !CALLED_DATE.test(c.header || "") || NOT_A_GIFT_DATE.test(c.header)) continue;
       const seen = (c.profile.sample || []).slice(0, 2).map(v => `"${v}"`).join(", ");

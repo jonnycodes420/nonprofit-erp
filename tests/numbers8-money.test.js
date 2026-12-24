@@ -81,6 +81,12 @@ const cents = v => Math.round(Number(v || 0) * 100);
     && dlg.waitingCents === 7550 && dlg.waitingCount === 1, { card: card.waiting, dialog: [dlg.waitingCents, dlg.waitingCount] });
   ok("§1 the dialog says what each figure counts, including the gift that names no fund", /^Balance \$380 from 3 transactions/.test(dlg.sentence || "")
     && /1 row of another type is in no balance/.test(dlg.sentence || "") && /names? no fund and posts? here/.test(dlg.sentence || ""), dlg.sentence);
+  // FIX-91 item 3: a fund with nothing in it opens with zeros; a request that names no fund is told so. Red on main: a 500.
+  const made = (await api("POST", "/finance/funds", tok, { name: "Quiet Harbor " + run, type: "restricted" })).body || {}, quiet = made.id || (made.fund || {}).id;
+  const eo = await api("GET", `/finance/funds-detail/rows?fund=${encodeURIComponent(quiet)}`, tok);
+  ok("§1 FIX-91 a fund nobody has given to opens, with zeros and no rows", !!quiet && eo.status === 200 && eo.body.balanceCents === 0 && eo.body.count === 0 && eo.body.waitingCount === 0, { quiet: made, status: eo.status, body: eo.body });
+  const blank = [await api("GET", "/finance/funds-detail/rows", tok), await api("GET", "/finance/funds-detail/rows?fund=", tok)];
+  ok("§1 FIX-91 asked with no fund named, it says not found, never an error", blank.every(r => r.status === 404), blank.map(r => r.status));
   const a1 = await assertSurfacesAgree(ORG, { token: tok, only: ["numbers8"], soft: true, label: "§1" });
   ok("§1 the truth check's numbers8 pass agrees", a1.ok, a1.diffs);
 
