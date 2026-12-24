@@ -27,3 +27,13 @@
 
 **Chosen.** A gift removed from a plan stays in what the plan charged, because the card was charged, and stays out of every
 giving total. A do-not-call person is left off the Call List and counted in its sentence, not listed without a number.
+
+**After the merge.** FIX-90 landed 22 minutes earlier, and the two together put two suites red on main. The page editor was
+0.2 KB over its download limit: `askProse` has its own file, and the "Preview as" menu loads when it is opened. FIX-90's
+screen-against-reload check (`stale2` §P) read a person's page before and after a background job filled in their scores, so
+two right pages differed. It waits for the server's queue, then holds the page to the same 4 seconds. Proven with changes the
+page was never told of: all 18 steps fail, each for its own reason.
+
+The fix for main then met a third fault, and this one was in the product: a double click on "Log shift" could ask "Is this
+another shift?" about the shift she had just logged, because the entry's own key was read before the shifts it matched.
+One statement reads both now (`server/volunteers/sameShift.js`, `tests/fleet/W-1223-Volunteers-16.test.js`).

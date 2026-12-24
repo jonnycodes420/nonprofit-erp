@@ -13,7 +13,8 @@ import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../lib/domainError";
 import { censusById } from "../../../shared/numberCensus.js";
-import { T, alpha, interactive, activeMark, fmtFull, daysDiff, askProse, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
+import { T, alpha, interactive, activeMark, fmtFull, daysDiff, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
+import { askProse } from "../lib/askProse";
 import { PlanFollowUpModal } from "./PlanFollowUp";
 import { EveryoneBreakdown } from "./EveryoneBreakdown";   // INTEGRITY-2
 import AtlasListChip from "./donors/AtlasListChip";   // SENDS-3 item 4
