@@ -1,3 +1,4 @@
+// battery: solo — it measures time: Home, the lists and the import preview against millisecond budgets.
 // battery: last — a load-heavy browser leg; in a serial run it goes after the rest so it measures a quiet server.
 // tests/perf-app.test.js: HARDEN-2 item 2. The app's own speed budgets, on an
 // org the size of a real customer's: 2,000 people and 10,000 gifts (SCALE-1's

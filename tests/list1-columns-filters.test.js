@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// battery: solo — it measures time: the list of 10,000 loads inside a second.
 // LIST-1 · THE DONOR LIST: YOUR COLUMNS, 100 PER PAGE, FILTER BY ANYTHING.
 //
 // Guards donor data: the list must hold exactly the people a filter names

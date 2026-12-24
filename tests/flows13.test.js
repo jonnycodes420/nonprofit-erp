@@ -1,3 +1,4 @@
+// battery: solo — it measures time: an edit is on the open profile inside 2 s, and Atlas stops at its limits.
 // tests/flows13.test.js — FLOWS-13. THE SCREEN AFTER AN ACTION, AND FIVE SMALLER TRUTHS.
 //
 // One made-up org per run (no real name anywhere), one check per item:

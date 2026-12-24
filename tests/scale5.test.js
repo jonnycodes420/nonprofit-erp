@@ -1,3 +1,4 @@
+// battery: solo — it measures time: a new row wakes an idle worker inside a second.
 // SCALE-5 · smart moves stop holding the pool, and background sweeps skip orgs
 // nobody uses. Prod's /ops on 17 Nov: processSmartMoves held 56.6% of the
 // database's connection time and the queue's own claims, beats and reaps 25.3%.

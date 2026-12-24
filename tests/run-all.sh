@@ -137,8 +137,11 @@ if [ "${1:-}" = "--plan" ]; then
   if [ -n "${SUITE_LANE:-}" ] && [ "$SUITE_LANE" != "full" ]; then
     lane_names=$(node scripts/ci/lane-suites.js) || exit 2
     CORE=(); while IFS= read -r _suite; do [ -n "$_suite" ] && CORE+=("$_suite"); done <<<"$lane_names"
+  else
+    # CI-SPEED-2: the battery's entries, a split suite as its parts (import-systems@neon, …). Everywhere else a suite's name is the whole suite.
+    CORE=(); while IFS= read -r _suite; do [ -n "$_suite" ] && CORE+=("$_suite"); done < <(node tests/lib/suites.js --entries)
   fi
-  node scripts/ci/shard-plan.js --shards "${SHARDS:-3}" --timings "${SHARD_TIMINGS:-.generated/suite-timings.json}" \
+  node scripts/ci/shard-plan.js --shards "${SHARDS:-3}" --lanes "${SHARD_LANES:-1}" --timings "${SHARD_TIMINGS:-.generated/suite-timings.json}" \
     --out "${2:?usage: run-all.sh --plan <file>}" ${SHARD_SHUFFLE:+--shuffle "$SHARD_SHUFFLE"} "${CORE[@]}"
   exit $?
 fi
@@ -163,7 +166,7 @@ if [ -n "${SUITES:-}" ]; then
   done
   echo "[run-all] SUITES selection: running ${#RUN[@]} of ${#CORE[@]} suites: ${RUN[*]}"
 else
-  RUN=("${CORE[@]}")
+  RUN=(); while IFS= read -r _suite; do [ -n "$_suite" ] && RUN+=("$_suite"); done < <(node tests/lib/suites.js --entries)
 fi
 
 # Each suite's FULL output is kept in $SUITE_LOG_DIR (default /tmp/steward-suite-logs),
@@ -200,6 +203,8 @@ mkdir -p "$LOGDIR"
 #   SHARDS=1            the old serial run, unchanged, against $BASE
 #   SHARDS=3            the default locally
 #   SHARDS=<n> + SHARD_ONLY=<i>   run just shard i (this is what CI's matrix does)
+#   SHARD_LANES=2       each shard runs two suites at once, on two databases and two servers (CI-SPEED-2; what CI does,
+#                       a shard to a machine). Unset, one: a laptop already runs a shard a lane.
 #   SHARD_PLAN=<file>   run that plan (from `run-all.sh --plan`) instead of planning
 #   SHARD_SHUFFLE=<seed> a seeded random plan: other neighbours, other orders
 #
@@ -274,7 +279,10 @@ rm -f "$LOGDIR"/*.log 2>/dev/null || true
 # FIX-15 — SHARD_SELF=1 runs even a single shard the sharded way: its own
 # database and its own server, instead of an already-booted $BASE. This is what
 # the pre-push hook uses when nothing is listening on $BASE.
+SHARD_LANES="${SHARD_LANES:-1}"
 if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
+  # Lane l of shard i has the ports of slot (i-1)*lanes + l; with one lane, slot i, as ever.
+  slot_of() { echo $(( ($1 - 1) * SHARD_LANES + $2 )); }
   # THE PORT BLOCK. Shard n uses SHARD_PORT_BASE + 10n .. +9, so a run of
   # SHARDS shards needs 10*(SHARDS+1) ports from the base. The base is claimed
   # with an atomic `mkdir` lock holding this run's pid; a block whose lock is
@@ -282,7 +290,8 @@ if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
   # lock (its pid is gone) is reclaimed. The first block tried is a hash of the
   # worktree tag, so the same worktree usually lands on the same ports.
   if [ -z "${SHARD_PORT_BASE:-}" ]; then
-    span=$(( 10 * (SHARDS + 1) ))
+    span=$(( 10 * (SHARDS * SHARD_LANES + 1) ))
+    [ "$span" -le 100 ] || { echo "ERROR: $SHARDS shards of $SHARD_LANES lanes need $span ports, and a block is 100. Set SHARD_PORT_BASE to a free run of them" >&2; exit 2; }
     slots=30   # bases 6000..8900 in steps of 100 (clear of 5544, 56xx, 59xx)
     start=$(( $(printf '%s' "$WT_TAG" | cksum | cut -d' ' -f1) % slots ))
     for k in $(seq 0 $((slots - 1))); do
@@ -319,7 +328,7 @@ if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
     [ "$planned" = "$SHARDS" ] || { echo "ERROR: $SHARD_PLAN has $planned shards and SHARDS is $SHARDS" >&2; exit 2; }
     echo "[run-all] the plan from $SHARD_PLAN"
   else
-    node scripts/ci/shard-plan.js --shards "$SHARDS" --timings "$TIMINGS" --out "$SHARD_OUT/plan.json" \
+    node scripts/ci/shard-plan.js --shards "$SHARDS" --lanes "$SHARD_LANES" --timings "$TIMINGS" --out "$SHARD_OUT/plan.json" \
       ${SHARD_SHUFFLE:+--shuffle "$SHARD_SHUFFLE"} ${RUN[@]+"${RUN[@]}"} \
       || { echo "ERROR: could not plan the shards" >&2; exit 2; }
   fi
@@ -335,29 +344,32 @@ if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
   # shard, so client/dist is simply built for that shard. Without a dist the
   # browser legs skip, and the run is green with the browser coverage missing.
   BSHARDS=$(node -e 'const p=require(process.argv[1]);process.stdout.write((p.browserShards||[]).join(" "))' "$SHARD_OUT/plan.json")
-  DIST_FOR=()   # DIST_FOR[i] = the dist shard i walks
+  DIST_FOR=()   # DIST_FOR[slot] = the dist that lane walks
   first_bshard=""
   for i in $BSHARDS; do
     [ -n "${SHARD_ONLY:-}" ] && [ "$SHARD_ONLY" != "$i" ] && continue
     [ "${SHARD_BUILD_DIST:-1}" = "1" ] || break
-    bapi=$(( ${SHARD_PORT_BASE:-5700} + 10 * i ))
+    for l in $(seq 1 "$SHARD_LANES"); do
+    s=$(slot_of "$i" "$l")
+    bapi=$(( ${SHARD_PORT_BASE:-5700} + 10 * s ))
     if [ -z "$first_bshard" ]; then
-      first_bshard="$i"
+      first_bshard="$s"
       if node scripts/ci/dist-fresh.js --rebuild --api "http://localhost:$bapi"; then
-        DIST_FOR[$i]="client/dist"
+        DIST_FOR[$s]="client/dist"
       else
         echo "[run-all] WARNING: the client build failed — the browser legs will skip"
         # FLAKE-3: under `npm run affected` an old client/dist (built for some
         # other API) is never served: no build, so its browser suites skip.
-        if [ -n "${SHARD_BROWSER_SUITES:-}" ]; then DIST_FOR[$i]=".generated/dist/none"; else DIST_FOR[$i]="client/dist"; fi
+        if [ -n "${SHARD_BROWSER_SUITES:-}" ]; then DIST_FOR[$s]=".generated/dist/none"; else DIST_FOR[$s]="client/dist"; fi
       fi
     else
       fapi=$(( ${SHARD_PORT_BASE:-5700} + 10 * first_bshard ))
-      node scripts/ci/dist-for-shard.js --from client/dist --to ".generated/dist/shard-$i" \
+      node scripts/ci/dist-for-shard.js --from client/dist --to ".generated/dist/shard-$s" \
         --api-from "http://localhost:$fapi" --api-to "http://localhost:$bapi" \
-        && DIST_FOR[$i]=".generated/dist/shard-$i" \
+        && DIST_FOR[$s]=".generated/dist/shard-$s" \
         || echo "[run-all] WARNING: no dist for shard $i — its browser legs will skip"
     fi
+    done
   done
 
   echo "[run-all] $SHARDS shards · ${#RUN[@]} suites · plan $SHARD_OUT/plan.json"
@@ -366,10 +378,27 @@ if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
     [ -n "${SHARD_ONLY:-}" ] && [ "$SHARD_ONLY" != "$i" ] && continue
     list=$(node -e 'const p=require(process.argv[1]);process.stdout.write((p.shards[process.argv[2]-1]||[]).map(s=>s.name).join(" "))' "$SHARD_OUT/plan.json" "$i")
     [ -z "$list" ] && continue
-    STEWARD_DIST="${DIST_FOR[$i]:-client/dist}" SHARD_N="$i" SHARD_SUITES="$list" bash tests/shard.sh &
-    pids+=($!)
+    if [ "$SHARD_LANES" = "1" ]; then
+      STEWARD_DIST="${DIST_FOR[$i]:-client/dist}" SHARD_N="$i" SHARD_SUITES="$list" bash tests/shard.sh &
+      pids+=($!); continue
+    fi
+    # CI-SPEED-2: the shard's lanes, over one list. A lane's .over file is written when its shell ends, however it ends:
+    # lane 1 waits for the others' before the suites that need the machine to themselves.
+    solo=$(node -e 'const p=require(process.argv[1]);process.stdout.write((p.shards[process.argv[2]-1]||[]).filter(s=>s.solo).map(s=>s.name).join(" "))' "$SHARD_OUT/plan.json" "$i")
+    rm -rf "$LOGDIR/shard-$i" "$SHARD_OUT/claims-$i"; mkdir -p "$LOGDIR/shard-$i" "$SHARD_OUT/claims-$i"
+    for l in $(seq 1 "$SHARD_LANES"); do
+      s=$(slot_of "$i" "$l")
+      ( STEWARD_DIST="${DIST_FOR[$s]:-client/dist}" SHARD_N="$i" SHARD_LANE="$l" SHARD_LANES="$SHARD_LANES" SHARD_SLOT="$s" \
+          SHARD_SUITES="$list" SHARD_SOLO="$solo" bash tests/shard.sh; : >"$SHARD_OUT/lane-$i-$l.over" ) &
+      pids+=($!)
+    done
   done
   for pid in "${pids[@]}"; do wait "$pid" || true; done
+  if [ "$SHARD_LANES" != "1" ]; then
+    for i in $(seq 1 "$SHARDS"); do
+      [ -d "$SHARD_OUT/claims-$i" ] && node tests/lib/shardResults.js --merge-lanes "$SHARD_OUT" "$i" "$SHARD_LANES"
+    done
+  fi
 
   # SHARD_ONLY: this run reports its own shard only; the combine job reads them all.
   node scripts/ci/shard-report.js --out "$SHARD_OUT" --plan "$SHARD_OUT/plan.json" --started "$total_start" --timings "$TIMINGS" \
@@ -396,11 +425,11 @@ if [ "$want_demo" -eq 1 ] && [ "${DEMO_SEEDED:-}" != "1" ]; then
   fi
 fi
 for name in "${RUN[@]}"; do
-  file="tests/${name}.test.js"
+  file="tests/${name%@*}.test.js"
   [ -f "$file" ] || { echo "  SKIP  $name (missing)"; continue; }
   log="$LOGDIR/${name}.log"
   t0=$(date +%s)
-  node "$file" >"$log" 2>&1
+  env $(node -p 'Object.entries(require("./tests/lib/suites").envOf(process.argv[1])).map(x=>x.join("=")).join(" ")' "$name") node "$file" >"$log" 2>&1
   rc=$?
   t1=$(date +%s)
   secs=$((t1 - t0))

@@ -1,3 +1,4 @@
+// battery: solo — it measures time: a request with no connection is told so at 3 s.
 // tests/scale6.test.js · SCALE-6. GET /donors STOPS TIMING OUT UNDER LOAD.
 //
 // §1 The Donors list's reads ask each person's giving unit once per read, never per row.

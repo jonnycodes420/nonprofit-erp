@@ -1,3 +1,4 @@
+// battery: solo — it measures time: the search's p95 with 1,200 people.
 // SEARCH-2 · ⌘K FINDS EVERYTHING, AND NOTHING IT SHOULDN'T.
 //
 // The one test this build earns, because search is a way to READ donor data:

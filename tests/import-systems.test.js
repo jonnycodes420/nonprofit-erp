@@ -3,8 +3,9 @@
 // system our prospects run (tests/fixtures/import/systems-full/, made up by its
 // make.cjs, its answer key computed from the model it writes, never by the
 // reader) goes into a fresh org and every figure agrees with the file.
-// @no-retry: one run is ~18 minutes, so a retry pushes its shard past the 45-minute job limit and the shard dies;
-// it is quarantined (tests/quarantine.json), so its first-run failure is reported yellow without the retry.
+// @no-retry: a system is minutes of imports, and a pass on the retry is red anyway (SIGNAL-1).
+// CI-SPEED-2: each system is its own entry in the battery's plan (30 minutes in one piece was the floor under every build).
+// battery: parts SYSTEMS=salesforce,bloomerang,donorperfect,neon,littlegreenlight,ekyros
 //
 //   §1 per system, through the routes the import screen calls: the file reads
 //      as that system's export with no column question, every row is
@@ -43,7 +44,12 @@ const { DIST } = require("./lib/dist");
 const PASSWORD = "loadtest1234";
 const ONLY = process.env.SYSTEMS ? new Set(process.env.SYSTEMS.split(",")) : null;
 // the plain one-tab spreadsheet is its own build (year columns, no dates): it is listed, not yet graded
-const GRADED = Object.keys(KEY).filter(k => k !== "plain" && (!ONLY || ONLY.has(k)));
+const EVERY = Object.keys(KEY).filter(k => k !== "plain");
+const GRADED = EVERY.filter(k => !ONLY || ONLY.has(k));
+// CI-SPEED-2: a system the fixtures have and the parts line above does not would be graded nowhere, and nothing would say so.
+const DECLARED = require("./lib/suites").partsOf("import-systems").parts;
+if (String(DECLARED) !== String(EVERY)) throw new Error(`the parts line says ${DECLARED}; expected.json grades ${EVERY}`);
+if (ONLY && [...ONLY].some(k => !EVERY.includes(k))) throw new Error(`SYSTEMS names no system here: ${process.env.SYSTEMS}`);
 let assertSurfacesAgree = null;
 try { ({ assertSurfacesAgree } = require("./lib/surfacesAgree")); } catch {}
 const usd = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -228,7 +234,7 @@ async function browserLeg() {
         ok(`§2 ${k}: the check page reads agree (no line differs)`, differs === 0 && sentence.includes(`Your file: ${usd(key.cents)} `) && sentence.includes("✓"), `${sentence} · ${differs} differ: ${differing.slice(0, 3).join(" / ")}`);
         // FIX-61: each figure opens the gifts behind it. FIX-65: the money is one table (Your file · In Steward · ✓); the
         // gifts row's figure in each column opens the rows it is the sum of.
-        if (k === GRADED[0] || k === "donorperfect") {
+        if (k === EVERY[0] || k === "donorperfect") {
           const row = page.locator('[data-testid="verify-money-row"][data-row="gifts"]');
           for (const [which, col, attr] of [["Your file", 1, "data-file"], ["In Steward", 2, "data-held"]]) {
             const cents = Number(await row.getAttribute(attr));
@@ -266,7 +272,7 @@ async function refundedGiftLeg() {
 
 (async () => {
   try {
-    await refundedGiftLeg();
+    if (GRADED.includes(EVERY[0])) await refundedGiftLeg();   // once, with the first system
     for (const k of GRADED) await apiLeg(k);
     await browserLeg();
   } catch (e) { ok("the suite ran to the end", false, e.stack); }

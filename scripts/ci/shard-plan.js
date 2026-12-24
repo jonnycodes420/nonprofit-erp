@@ -29,17 +29,18 @@ const path = require("path");
 // Detected by reading the suite files (tests/lib/suites.js `needsDist`, which
 // `npm run affected` shares), never a hand-kept list.
 // `// battery: last` suites (the load-heavy ones) run after the rest of their shard.
-const { MARK, needsDist } = require("../../tests/lib/suites");
-function isLast(name) {
-  try { const m = fs.readFileSync(path.join(__dirname, "..", "..", "tests", `${name}.test.js`), "utf8").match(MARK); return !!m && m[1] === "last"; }
-  catch { return false; }
-}
+// CI-SPEED-2 · A SPLIT SUITE AND A TIMED ONE. The names given here are entries (tests/lib/suites.js):
+// `import-systems@neon` is one part of a split suite, planned like any suite. A `// battery: solo` suite
+// measures time, so it runs alone after its shard's lanes have finished.
+const { needsDist, isLast, isSolo, partsOf, partOf, wholeOf } = require("../../tests/lib/suites");
 
 const argv = process.argv.slice(2);
 const flag = (name, dflt) => { const i = argv.indexOf("--" + name); return i === -1 ? dflt : argv[i + 1]; };
 const shards = Math.max(1, parseInt(flag("shards", "6"), 10) || 6);
 const timingsPath = flag("timings", ".generated/suite-timings.json");
 const outPath = flag("out", "");
+// CI-SPEED-2 · --lanes n: each shard's machine runs n suites at once (tests/shard.sh).
+const LANES = Math.max(1, parseInt(flag("lanes", "1"), 10) || 1);
 const names = argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
 
 if (!names.length) { console.error("shard-plan: no suites given"); process.exit(2); }
@@ -55,7 +56,9 @@ const median = known.length ? known[Math.floor(known.length / 2)] : 1;
 // LANES-1: on a product lane smoke-walk walks one product's screens, not the hour its recorded time is for.
 const LANE = process.env.SUITE_LANE && process.env.SUITE_LANE !== "full" ? process.env.SUITE_LANE : "";
 const SMOKE_S = LANE ? require("./lane-suites").SMOKE_S : 0;
-const weightOf = n => (LANE && n === "smoke-walk" ? SMOKE_S : Number.isFinite(timings[n]) ? timings[n] : median);
+// A part with no time of its own yet (the run after a suite is first split) weighs its share of the whole suite's.
+const shareOf = n => { const p = partOf(n) && partsOf(n), w = timings[wholeOf(n)]; return p && Number.isFinite(w) ? Math.round(w / p.parts.length) : null; };
+const weightOf = n => (LANE && n === "smoke-walk" ? SMOKE_S : Number.isFinite(timings[n]) ? timings[n] : shareOf(n) ?? median);
 
 // --shuffle <seed>: a different, seeded, random plan: which suites share a
 // shard and their order in it. CI-2 uses it to prove the suites do not lean
@@ -70,10 +73,20 @@ if (shuffleSeed) {
 }
 const shuffle = xs => { const out = [...xs]; for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } return out; };
 
-const bins = Array.from({ length: shards }, () => ({ total: 0, suites: [] }));
+// A shard takes its lanes' suites divided by its lanes (never less than its longest one), then its solo suites one by one.
+const bins = Array.from({ length: shards }, () => ({ total: 0, shared: 0, longest: 0, solo: 0, suites: [] }));
 const lightest = () => bins.reduce((a, b) => (b.total < a.total ? b : a));
-const place = name => { const bin = lightest(); bin.suites.push({ name, secs: weightOf(name), ...(needsDist(name) ? { dist: true } : {}) }); bin.total += weightOf(name); };
-const timed = names.filter(n => Number.isFinite(timings[n]));
+// Two parts of one suite never share a shard while there is a shard without one: smoke-walk's last part writes on the demo
+// its others read, and the parts of one long suite are what the plan most needs apart.
+const binFor = name => { if (!partOf(name)) return lightest();
+  const free = bins.filter(b => !b.suites.some(s => partOf(s.name) && wholeOf(s.name) === wholeOf(name)));
+  return free.length ? free.reduce((a, b) => (b.total < a.total ? b : a)) : lightest(); };
+const place = name => { const bin = binFor(name); const secs = weightOf(name), solo = LANES > 1 && isSolo(name);
+  bin.suites.push({ name, secs, ...(needsDist(name) ? { dist: true } : {}), ...(solo ? { solo: true } : {}) });
+  if (solo) bin.solo += secs; else { bin.shared += secs; bin.longest = Math.max(bin.longest, secs); }
+  bin.total = Math.max(bin.shared / LANES, bin.longest) + bin.solo; };
+const costOf = n => (LANES > 1 && !isSolo(n) ? weightOf(n) / LANES : weightOf(n));
+const timed = names.filter(n => Number.isFinite(timings[n]) || shareOf(n) !== null);
 const untimed = names.filter(n => !Number.isFinite(timings[n])).sort();
 // PIPE-2 · SHARD_IN_ORDER=1 (npm run affected): one shard, the suites exactly as they were named. The quick suites that
 // read a changed file come first there, so a two-second red shows in the first minute and not after the longest walk.
@@ -87,22 +100,26 @@ if (inOrder) {
   // Longest first into the lightest shard (LPT). Ties broken by NAME, so the
   // same list always produces the same plan: a plan that shuffles between
   // runs makes a flake impossible to reproduce.
-  for (const name of [...timed].sort((a, b) => (weightOf(b) - weightOf(a)) || a.localeCompare(b))) place(name);
+  for (const name of [...timed].sort((a, b) => (costOf(b) - costOf(a)) || a.localeCompare(b))) place(name);
 }
 // A suite with no timing yet (new, or renamed) goes to the lightest shard,
 // weighed at the median so several new suites spread out.
-if (!inOrder) for (const name of untimed) place(name);
+if (!inOrder) for (const name of untimed) if (!timed.includes(name)) place(name);
 // Within a shard: the `battery: last` suites at the end; otherwise in plan
 // order (or a random one, with --shuffle).
 if (!inOrder) for (const b of bins) {
   const order = rand ? shuffle(b.suites) : b.suites;
-  b.suites = [...order.filter(s => !isLast(s.name)), ...order.filter(s => isLast(s.name))];
+  // With lanes, whichever lane is free takes the next suite, so the longest go first and only the solo ones wait to the end.
+  const end = LANES > 1 ? s => !!s.solo : s => isLast(s.name);
+  if (LANES > 1 && !rand) order.sort((a, b) => b.secs - a.secs || a.name.localeCompare(b.name));
+  b.suites = [...order.filter(s => !end(s)), ...order.filter(end)];
 }
 const browserShards = bins.map((b, i) => (b.suites.some(s => s.dist) ? i + 1 : 0)).filter(Boolean);
 
 const plan = {
   shards: bins.map(b => b.suites),
   totals: bins.map(b => Math.round(b.total)),
+  ...(LANES > 1 ? { lanes: LANES } : {}),
   suiteCount: names.length,
   median,
   knownTimings: known.length,
@@ -115,7 +132,7 @@ const plan = {
 };
 if (outPath) fs.writeFileSync(outPath, JSON.stringify(plan, null, 1));
 const spread = plan.totals.length > 1 ? Math.max(...plan.totals) - Math.min(...plan.totals) : 0;
-console.log(`[shard-plan] ${names.length} suites → ${shards} shards · est ${plan.totals.join("s / ")}s · spread ${spread}s`
+console.log(`[shard-plan] ${names.length} suites → ${shards} shards${LANES > 1 ? ` of ${LANES} lanes` : ""} · est ${plan.totals.join("s / ")}s · spread ${spread}s`
   + (known.length ? ` · ${known.length} timed, median ${median}s` : " · no timings yet, every suite weighed equally")
   + (untimed.length && known.length ? ` · ${untimed.length} with no timing yet, to the lightest shard` : "")
   + (plan.browserSuites ? ` · ${plan.browserSuites} browser legs in shards ${browserShards.join(",")}` : "")

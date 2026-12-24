@@ -1,5 +1,6 @@
 // smoke-walk — CHORE-2. EVERY SCREEN, OPENED, AT LEAST ONCE. @retry-reseeds-demo: its last leg saves on the demo.
 // guards: INV-11 (docs/INVARIANTS.md)
+// battery: parts SMOKE_PART=tabs,layout,words,writes,controls
 //
 // The 238 suites retired in CHORE-2 (docs/tests-retired.md) included nearly
 // all the per-screen browser checks. This is what replaces them: one walk
@@ -1431,6 +1432,12 @@ async function donorScreensSayNothingWrong(browser) {
 
 (async () => {
   console.log("smoke-walk");
+  // CI-SPEED-2 · THE WALK IN FIVE PARTS (the line at the top; twenty minutes in one piece). Unset, all of it, in this order.
+  // What every part needs first (the sign-in, the donors) and the policy at the end count once, with the tabs; in another
+  // part they still fail it, and say nothing when they pass, so the five add up to the whole walk's own count.
+  const PART = process.env.SMOKE_PART || "", runs = p => !PART || PART === p;
+  if (PART && !require("./lib/suites").partsOf("smoke-walk").parts.includes(PART)) throw new Error(`SMOKE_PART names no part: ${PART}`);
+  const once = (name, cond, got) => { if (runs("tabs") || !cond) ok(name, cond, got); };
   // SWEEP-6: SMOKE_LEG=<a leg below> runs that one leg alone (how a leg's red on main is watched).
   const live2WriteLeg = b => require("./lib/live2WriteLeg")(b, { ok, q: require("./helpers").q, api, APP, BASE });   // LIVE-2: screens move from what a write changed
   const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
@@ -1440,14 +1447,14 @@ async function donorScreensSayNothingWrong(browser) {
     ok("the demo org is on this database (run scripts/ci/seed-demo.js)", false, login.status);
     return summary("smoke-walk");
   }
-  ok("logged in to the demo", true);
+  once("logged in to the demo", true);
   const auth = login.body;
 
-  if (!process.env.SMOKE_PRODUCT) await groupsAreQuick();
+  if (!process.env.SMOKE_PRODUCT && runs("tabs")) await groupsAreQuick();
 
   const donors = await api("GET", "/donors?limit=3", auth.token);
   const three = (Array.isArray(donors.body) ? donors.body : (donors.body.donors || donors.body.rows || [])).slice(0, 3);
-  ok("the demo has donors to walk", three.length === 3, three.length);
+  once("the demo has donors to walk", three.length === 3, three.length);
 
   const browser = await chromium.launch();
   // SECURE-2 item 5 · every page any leg opens is watched for a CSP violation.
@@ -1563,6 +1570,9 @@ async function donorScreensSayNothingWrong(browser) {
        { names: r.length, bad: bad.slice(0, 3) });
   };
 
+  const want = [...new Map(routes().filter(id => id !== "dashboard")
+    .map(id => [(LABELS[id] || id).toLowerCase(), id])).values()];
+  if (runs("tabs")) {   // to the "end of the tabs part" below
   // ── every tab, by clicking the nav ────────────────────────────────────
   trouble = [];
   await page.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -1575,9 +1585,7 @@ async function donorScreensSayNothingWrong(browser) {
   }));
 
   // Two ids can share one nav entry (workflows deep-links into Agent), so the
-  // walk visits each LABEL once.
-  const want = [...new Map(routes().filter(id => id !== "dashboard")
-    .map(id => [(LABELS[id] || id).toLowerCase(), id])).values()];
+  // walk visits each LABEL once (`want`, above).
   const seen = []; if (process.env.SMOKE_PRODUCT) { await require("./lib/smokeProduct").walkProduct(process.env.SMOKE_PRODUCT, { browser, page, auth, api, ok, look, legs: { ...LEGS, emailEditorEverywhere }, want, csp, APP, password: DEMO.password }); await browser.close(); await closeDb(); return summary("smoke-walk"); }   // LANES-1: a product lane walks its own screens
   for (const id of want) {
     trouble = [];
@@ -1676,64 +1684,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look("groups · click anywhere");
   }
 
-  // FIX-55 item 6 · HIDE WHAT ISN'T CONNECTED. The Donors Map tab drew an
-  // empty US map and a configuration error when no address lookup provider
-  // was set up. GET /org now says, as a boolean only, whether one is
-  // (capabilities.geocoding, from geocode.js's own rule), and the tab exists
-  // only when it is. shard.sh boots with no provider, so the server says
-  // false and there is no tab; the same answer rewritten to true (what a
-  // GEOCODIO_API_KEY gives) brings the tab back and the map opens.
-  // Red when the tab is always shown, or when the flag is always true.
-  {
-    trouble = [];
-    const org = await api("GET", "/org", auth.token);
-    const caps = (org.body && org.body.capabilities) || {};
-    ok("§connected GET /org says address lookup is not set up (no provider on this server), as a boolean",
-       caps.geocoding === false, caps);
-    ok("§connected …and the same rule says it is with a key", require("../server/donors/geocode").geocodingConfigured({ GEOCODIO_API_KEY: "fake" }) === true);
-    ok("§connected …and the answer carries no key", !/GEOCODIO|api_key|NOMINATIM/i.test(JSON.stringify(caps)), caps);
-    // Its own page with the service worker blocked: the app's worker answers
-    // fetches itself, and a route on the walk's page never sees /org.
-    const p2 = await browser.newPage({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
-    await p2.addInitScript(([t, u, o]) => {
-      localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
-    }, [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
-    const p2errors = [];
-    p2.on("pageerror", e => p2errors.push(e.message.slice(0, 160)));
-    const mapTabs = () => p2.locator(".donors-view-toggle button").filter({ hasText: /^Map$/ }).count();
-    const openDonors = async () => {
-      await p2.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 45000 });
-      await p2.locator(".donors-view-toggle").waitFor({ timeout: 15000 }).catch(() => {});
-      await p2.waitForTimeout(800);
-    };
-    let orgSeen = 0;
-    // PERF-2: /org also arrives inside the app's boot bundle (GET /home/bundle?p=/org…,
-    // asked for by app.html's preloader), so the route watches and rewrites it there too.
-    const isOrg = u => { try { const x = new URL(u); return x.pathname === "/org" || (x.pathname === "/home/bundle" && x.searchParams.getAll("p").includes("/org")); } catch { return false; } };
-    await p2.route(isOrg, async route => { orgSeen++; await route.continue(); });
-    await openDonors();
-    ok("§connected with no address lookup provider the Donors page has no Map tab", orgSeen > 0 && (await mapTabs()) === 0,
-       { orgSeen, tabs: await mapTabs() });
-    await p2.unroute(isOrg);
-    await p2.route(isOrg, async route => {
-      const r = await route.fetch();
-      const j = await r.json();
-      const geo = o => ({ ...o, capabilities: { ...(o.capabilities || {}), geocoding: true } });
-      const inBundle = new URL(route.request().url()).pathname === "/home/bundle";
-      await route.fulfill({ response: r, json: inBundle ? { ...j, "/org": { ...j["/org"], body: geo(j["/org"].body) } } : geo(j) });
-    });
-    await openDonors();
-    ok("§connected with a provider set up the Map tab appears", (await mapTabs()) === 1, await mapTabs());
-    if (await mapTabs()) {
-      await p2.locator(".donors-view-toggle button").filter({ hasText: /^Map$/ }).first().click();
-      await p2.waitForTimeout(1500);
-      const t = await p2.evaluate(() => (document.querySelector(".app-content") || document.body).innerText || "");
-      ok("§connected …and the map opens, with no error boundary and nothing thrown",
-         !/Something went wrong|An error occurred in this part/i.test(t) && p2errors.length === 0, p2errors.slice(0, 3));
-    }
-    await p2.close();
-    trouble = [];
-  }
+  await require("./lib/mapTabLeg").mapTabWhenConnected(browser, auth, { ok, api, APP }); trouble = [];   // FIX-55 item 6: moved to tests/lib by CI-SPEED-2
 
   ok("the walk visited a DIFFERENT screen each time (not the dashboard N times)",
      new Set(seen).size === seen.length, seen);
@@ -1914,6 +1865,9 @@ async function donorScreensSayNothingWrong(browser) {
     }
   }
 
+  }   // end of the tabs part
+
+  if (runs("layout")) {
   await eventsAndPledgesSayNothingWrong(browser);
   await demoDoor(browser);
   await require("./lib/home3Greeting").greetingFirst(browser, auth, { ok, api, APP });   // HOTFIX-GREETING: moved to tests/lib
@@ -1922,22 +1876,25 @@ async function donorScreensSayNothingWrong(browser) {
   await everyPageScrolls(PW_ALL, auth); await require("./lib/focusRing").brassFocusRing(PW_ALL, auth, { ok, APP });
   await profileLayout(PW_ALL, auth);
   await require("./lib/profileColumns").profileColumnsScroll(PW_ALL, auth, { ok, APP });
+  }
+  if (runs("words")) {
   await moneyScreensSayNothingWrong(browser);
   await givingSideAndPhoneSayNothingWrong(browser);
   await commsScreensSayNothingWrong(browser);
   await donorScreensSayNothingWrong(browser);
   await homeSaysNothingWrong(browser); await looks.appearanceWalk(browser, { ok, api, APP, auth, officer: (await api("POST", "/auth/login", null, { ...DEMO, email: "officer@harborlight.demo" })).body, donorPage: "/give/harborlight" });   // SWEEP-1 · APPEAR-1
-  for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
-  await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
+  }
+  if (runs("writes")) for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
+  if (runs("controls")) await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means
   // something), it runs no inline script and no eval, and nothing any leg
   // opened was refused by it.
   const head = (await fetch(APP + "/")).headers.get("content-security-policy") || "";
   const scriptSrc = (/(?:^|;)\s*script-src ([^;]*)/.exec(head) || [])[1] || "";
-  ok("§csp the app is served an enforced Content-Security-Policy with a script-src", !!scriptSrc, head.slice(0, 200));
-  ok("§csp …which runs no inline script and no eval", !/'unsafe-inline'|'unsafe-eval'/.test(scriptSrc), scriptSrc);
-  ok(`§csp no Content-Security-Policy violation on any page the walk opened`, csp.length === 0, csp.slice(0, 5));
+  once("§csp the app is served an enforced Content-Security-Policy with a script-src", !!scriptSrc, head.slice(0, 200));
+  once("§csp …which runs no inline script and no eval", !/'unsafe-inline'|'unsafe-eval'/.test(scriptSrc), scriptSrc);
+  once(`§csp no Content-Security-Policy violation on any page the walk opened`, csp.length === 0, csp.slice(0, 5));
 
   await browser.close();
   await closeDb();

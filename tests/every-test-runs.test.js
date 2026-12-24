@@ -18,7 +18,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { discover } = require("./lib/suites");
+const { discover, entries, partsOf } = require("./lib/suites");
 
 const root = path.join(__dirname, "..");
 const testsDir = path.join(root, "tests");
@@ -86,12 +86,12 @@ ok("no suite builds its own client/dist path (tests/lib/dist.js gives this shard
 // job's shard-<n>.json) and SHARD_COUNT: every suite discovered in this tree
 // ran exactly once across the shards, by name. In the battery itself there are
 // no shard results to read, and only the plants below run.
-const { read, ranOnce } = require("./lib/shardResults");
+const { read, ranOnce, passCounts, mergeLanes } = require("./lib/shardResults");
 if (process.env.SHARD_RESULTS) {
   const got = read(process.env.SHARD_RESULTS, Number(process.env.SHARD_COUNT || 0));
   ok(`every shard reported (${process.env.SHARD_COUNT} shards)`, Number(process.env.SHARD_COUNT) > 0 && got.problems.length === 0, got.problems.join("; "));
   // LANES-1: on a product lane, the lane's suites (the plan must hold every one the lane requires)
-  let want = listed, lane = "";
+  let want = entries(), lane = "";   // CI-SPEED-2: a split suite is wanted as its parts, each once
   if (process.env.SUITE_LANE && process.env.SUITE_LANE !== "full") {
     try { want = require("../scripts/ci/lane-suites").want(); lane = ` of the ${process.env.SUITE_LANE} lane`; }
     catch (e) { ok("the plan is this lane's, with every suite the lane requires", false, e.message); }
@@ -128,6 +128,37 @@ try {
   ok("plant: a shard that crashed before reporting goes red, and its suites never ran", r.problems.some(p => /shard 2 produced no result/.test(p)) && ranOnce(["alpha", "beta"], r.results).some(p => /beta never ran/.test(p)));
   fs.writeFileSync(path.join(shardDir, "shard-2.json"), JSON.stringify({ shard: 2, error: "server did not start", suites: [] }));
   ok("plant: a shard whose server never started goes red", read(shardDir, 2).problems.some(p => /shard 2 did not run/.test(p)));
+
+  // CI-SPEED-2: a split suite. The gate itself (shard-combine.js) on this tree's own entries, one shard, every one green;
+  // then with one part dropped, and with a part that passed less.
+  const all = entries(), split = discover().run.find(n => partsOf(n)), part = `${split}@${(partsOf(split) || { parts: [] }).parts[1]}`;
+  const gateDir = path.join(tmp, "gate"); fs.mkdirSync(gateDir);
+  const floor = path.join(gateDir, "floor.json");
+  const gate = rows => {
+    fs.writeFileSync(path.join(gateDir, "shard-1.json"), JSON.stringify({ shard: 1, suites: rows }));
+    fs.writeFileSync(floor, JSON.stringify({ suites: { [split]: 3 * partsOf(split).parts.length } }));
+    try { return { rc: 0, out: execFileSync("node", ["scripts/ci/shard-combine.js", "--in", gateDir, "--shards", "1", "--baseline", path.relative(root, floor)], { cwd: root, encoding: "utf8", env: { ...process.env, SUITE_LANE: "", REQUIRE_BROWSER: "" }, stdio: "pipe" }) }; }
+    catch (e) { return { rc: e.status, out: String(e.stdout) }; }
+  };
+  const green = all.map(name => ({ name, rc: 0, secs: 1, last: "3 passed, 0 failed" }));
+  let g = gate(green);
+  ok(`plant: every suite once, ${split} as its ${partsOf(split).parts.length} parts, is green`, g.rc === 0, g.out.slice(-300));
+  g = gate(green.filter(s => s.name !== part));
+  ok("plant: one part of a split suite dropped turns the gate red, and the part is named", g.rc === 1 && g.out.includes(`${part} never ran`), g.out.slice(-300));
+  g = gate(green.map(s => (s.name === part ? { ...s, last: "2 passed, 0 failed" } : s)));
+  ok("plant: a part that checks less is a drop in its suite's own floor", g.rc === 1 && new RegExp(`${split}: \\d+ → \\d+`).test(g.out), g.out.slice(-300));
+  g = gate([...green, { name: split, rc: 0, secs: 1, last: "3 passed, 0 failed" }]);
+  ok("plant: the whole suite run beside its parts goes red", g.rc === 1 && g.out.includes(`${split} ran but is not a suite`), g.out.slice(-300));
+
+  // CI-SPEED-2: two lanes read as one shard, and a lane that died is the shard's error
+  const lane = (l, j) => fs.writeFileSync(path.join(shardDir, `lane-1-${l}.json`), JSON.stringify(j));
+  lane(1, { shard: 1, suites: [{ name: "alpha", rc: 0, last: "4 passed, 0 failed", at: 2 }], numbers: { rc: 0, last: "ok" } });
+  lane(2, { shard: 1, suites: [{ name: "beta", rc: 0, last: "5 passed, 0 failed", at: 1 }], numbers: { rc: 1, last: "1 of 2 orgs left a stored total wrong" } });
+  let m = mergeLanes(shardDir, 1, 2);
+  ok("two lanes merge into one shard's result, and one lane's red after-battery check is the shard's", m.suites.map(s => s.name).join() === "beta,alpha" && m.numbers.rc === 1 && !m.error);
+  fs.unlinkSync(path.join(shardDir, "lane-1-2.json")); mergeLanes(shardDir, 1, 2);
+  ok("plant: a lane that died without a result makes its shard red", read(shardDir, 1).problems.some(p => /shard 1 did not run: lane 2 left no readable result/.test(p)));
+  ok("a split suite's passes are its parts' added up", passCounts([{ name: "x@a", last: "4 passed, 0 failed" }, { name: "x@b", last: "5 passed, 0 failed" }]).x === 9);
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
 console.log(`\n${pass} passed, ${fail} failed`);

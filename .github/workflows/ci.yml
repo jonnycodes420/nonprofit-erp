@@ -416,6 +416,7 @@ jobs:
     if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     env:
       SHARDS: "6"
+      SHARD_LANES: "2"                                        # CI-SPEED-2: two suites at once on each shard's machine (the shard job's too)
       SUITE_LANE: ${{ needs.tree-check.outputs.lane }}        # LANES-1: full, or product:<name>
       LANE_BASE: ${{ needs.tree-check.outputs.lane_base }}
     steps:
@@ -558,6 +559,10 @@ jobs:
       # shards run every suite; the `test` job refuses the run if any suite
       # did not run exactly once.
       SHARDS: "6"
+      # CI-SPEED-2 · TWO SUITES AT ONCE. A runner has four cores and one suite used about one of them. Each lane has its own
+      # database, server, preview and ports; a suite that measures time (`// battery: solo`) runs after both have finished.
+      SHARD_LANES: "2"
+      SHARD_PORT_BASE: "7000"         # a runner of our own: no other run to keep clear of
       SHARD_ONLY: ${{ matrix.shard }}
       SHARD_PLAN: /tmp/plan/plan.json
       # LANES-1: on a product lane smoke-walk walks that product's screens (tests/lib/smokeProduct.js).
@@ -708,9 +713,9 @@ jobs:
           name: shard-plan
           path: /tmp/plan
 
-      # tests/shard.sh creates this shard's database, boots its own server on
-      # its own port block, waits for /health, runs its suites serially and
-      # tears everything down. A shard that holds a suite needing the demo
+      # tests/shard.sh, once per lane, creates its own database, boots its own
+      # server on its own port block, waits for /health, runs suites from the
+      # shard's one list and tears everything down. A shard that holds a suite needing the demo
       # seeds its own (FIX-1 §11), and one that holds a browser suite builds
       # client/dist for its own API.
       - name: The battery (shard ${{ matrix.shard }} of 6)

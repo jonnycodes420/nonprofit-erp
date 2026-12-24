@@ -30,8 +30,8 @@ const ok = (cond, name) => helpers.ok(name, !!cond);
 
 const ROOT = path.join(__dirname, "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "signal1-"));
-const { discover } = require("./lib/suites");
-const SUITES = discover().run;
+const { entries } = require("./lib/suites");
+const SUITES = entries();   // CI-SPEED-2: a split suite is its parts
 const half = Math.ceil(SUITES.length / 2);
 const SPLIT = [SUITES.slice(0, half), SUITES.slice(half)];
 const A = SPLIT[0][0], B = SPLIT[1][0];   // the suites the scenarios make red
@@ -82,6 +82,12 @@ const ok1 = n => ({ n, conclusion: "success", start: T(10, n), end: T(11, n) });
   const c = gate(fakeRun({ latest: { 1: clean(1), 2: clean(2) }, attempts: [{ attempt: 1, jobs: [{ ...ok1(1), result: clean(1) }, { ...ok1(2), result: clean(2) }] }] }));
   ok(c.rc === 0 && c.json && c.json.green && c.json.firstTime === SUITES.length && /^\*\*test: GREEN/.test(c.md),
     `§1 a clean run is green: every one of ${SUITES.length} suites passed on its first run (rc ${c.rc}${c.rc ? `: ${c.out.slice(-300)}` : ""})`);
+
+  // §1b CI-SPEED-2: one part of a split suite is dropped (nothing else is wrong), then run whole in its parts' place
+  const PART = SUITES.find(n => n.includes("@")), drop = n => ({ ...clean(n), suites: clean(n).suites.filter(s => s.name !== PART) });
+  const c2 = gate(fakeRun({ latest: { 1: drop(1), 2: drop(2) } }));
+  ok(PART && c2.rc === 1 && c2.json.reds.length === 1 && c2.json.reds[0].kind === "ONCE" && c2.json.reds[0].line === `${PART} never ran`,
+    `§1 a split suite with one part missing is red, naming the part (rc ${c2.rc}: ${c2.json && c2.json.reds.map(r => r.line).join("; ").slice(0, 200)})`);
 
   // §2 retry-only
   const flaky = withSuite(clean(1), A, { tries: 2, flaky: true, firstLast: "2 passed, 1 failed", firstErr: "FAIL  §3 the total is $1,250.00" });

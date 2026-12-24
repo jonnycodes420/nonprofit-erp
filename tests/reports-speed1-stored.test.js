@@ -1,3 +1,4 @@
+// battery: solo — it measures time: a stored report answers at once.
 // tests/reports-speed1-stored.test.js · REPORTS-SPEED-1. RETENTION, ANNUAL AND
 // SYBUNT FROM A STORED PER-ORG ANSWER, AND NOT ONE NUMBER DIFFERENT.
 //

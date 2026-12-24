@@ -1,3 +1,4 @@
+// battery: solo — it measures time: p95 of profile opens and list reads on a 10,000-person org.
 // tests/profile-speed1.test.js · PROFILE-SPEED-1. A PROFILE OPENS IN ONE TRIP,
 // WITH THE SAME ANSWERS, AND NO ONE REQUEST TAKES THE POOL.
 //

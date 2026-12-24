@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// battery: solo — it measures time: first rows under a second, and Review duplicates inside 5 s.
 // LIST-2 · THE DONORS LIST SHOWS WHAT YOU ASKED FOR.
 //
 // Guards donor data: a list that says "Tag, Cultivate, Bo Owner" must hold

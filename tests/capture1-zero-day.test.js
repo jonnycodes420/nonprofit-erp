@@ -1,3 +1,4 @@
+// battery: solo — it measures time: the confirm answers inside 2 s at a slowed database.
 // tests/capture1-zero-day.test.js · CAPTURE-1. NOBODY TYPES A GIFT.
 //
 // Money, donor data and security in one suite: a photographed check becomes a

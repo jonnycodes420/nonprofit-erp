@@ -1,3 +1,4 @@
+// battery: solo — it measures time: every page's reads answered within its budget of the click.
 // page-budget — PROFILE-SPEED-1 item 7. EVERY MAIN PAGE OPENS IN A FEW REQUESTS,
 // AND NO REQUEST HOLDS MORE THAN THREE CONNECTIONS.
 //

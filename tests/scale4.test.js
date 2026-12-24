@@ -1,3 +1,4 @@
+// battery: solo — it measures time: a short job starts at once beside two long ones.
 // SCALE-4 · WHAT FILLS THE POOL, THE NUMBER CHECK OFF THE WEB, A LONG JOB
 // NEVER STARVES A SHORT ONE, AND REPLICA ADVICE THAT FITS THE CONNECTIONS.
 //

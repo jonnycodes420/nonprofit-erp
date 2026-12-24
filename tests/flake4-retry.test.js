@@ -86,7 +86,22 @@ function runSuite(name, fixture, env = {}) {
   ok(r.rc === 1 && r.tries === 2 && r.runs === 2 && !r.flaky && !/FLAKY: /.test(r.out), `a suite that fails twice fails, after exactly two runs (rc ${r.rc}, runs ${r.runs})`);
 
   // §2b a suite that hangs is stopped at its own limit: red, named, once, and its log says so
+  // CI-SPEED-2: while one transaction really waits on another, and one request is really half sent
+  const { Client } = require("pg"), KEY = 915915, SECRET = "Marlowe Fenn 4242";
+  const holder = new Client({ connectionString: process.env.DATABASE_URL, ssl: false }), waiter = new Client({ connectionString: process.env.DATABASE_URL, ssl: false });
+  await holder.connect(); await waiter.connect();
+  await holder.query("BEGIN"); await holder.query(`SELECT pg_advisory_xact_lock(${KEY})`);
+  const blocked = waiter.query(`SELECT pg_advisory_xact_lock(${KEY}), '${SECRET}' /* ${SECRET} */`);
+  for (let i = 0; i < 100 && !(await holder.query("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND objid = $1", [KEY])).rows.length; i++) await new Promise(r => setTimeout(r, 50));
+  const base = new URL(helpers.BASE), half = require("net").connect(Number(base.port), base.hostname);
+  await new Promise((r, x) => { half.on("error", x); half.write(`POST /auth/login?who=${encodeURIComponent(SECRET)} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 99\r\n\r\n{"email":"${SECRET}`, r); });
   const h = runSuite("fixture-hang", "hangs.js", { SUITE_LIMIT_SECS: "2" });
+  half.destroy(); await holder.query("COMMIT"); await blocked; await holder.end(); await waiter.end();
+  const said = fs.readFileSync(h.log.replace(/\.log$/, ".stall.txt"), "utf8");
+  ok(/THE MACHINE\nload [\d.]+/.test(said) && /1 blocked by another/.test(said) && /waits|Lock:advisory/.test(said) && /BLOCKED BY \{\d+\} · SELECT pg_advisory_xact_lock\(\?\), \?/.test(said),
+    `…and beside its log is what the database was doing: which session waited, on whom, at which query (${(said.match(/.*BLOCKED BY.*/) || [said.slice(-300)])[0].trim()})`);
+  ok(/THE SERVER\nanswered in \d+ ms/.test(said) && /[\d.]+s {2}POST \/auth\/…/.test(said), `…and the request the server had not answered (${(said.match(/THE SERVER\n[\s\S]*?\n\n/) || [""])[0].trim().replace(/\n/g, " | ")})`);
+  ok(!/Marlowe|Fenn|4242|915915|steward(:|@)|postgres(ql)?:\/\//.test(said), "…with nothing from a row, a query's values, an address or a connection string in it");
   const hlog = fs.readFileSync(h.log, "utf8"), hlast = hlog.trimEnd().split("\n").pop();
   ok(h.rc === 124 && h.tries === 1 && h.runs === 1 && !h.flaky && /stalled/.test(h.no), `a suite that hangs is stopped, red, and not retried (rc ${h.rc}, runs ${h.runs}, "${h.no}")`);
   ok(/PASS {2}§1/.test(hlog) && /^STALLED: fixture-hang .*2s limit.*Last line: PASS §1 "the last thing"/.test(hlast), `…its log is kept, and ends with its name and where it stopped (${hlast})`);

@@ -18,6 +18,8 @@ const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 
+const { envOf } = require("./suites");
+const { report } = require("./stallReport");
 const TIMES = 3, MIN_S = 300, MAX_S = 2700, NEW_S = 1200, STALLED_RC = 124;
 
 function limitFor(name, plan, override) {
@@ -45,7 +47,8 @@ function main([name, file, used, log]) {
   const limit = limitFor(name, readPlan(), process.env.SUITE_LIMIT_SECS);
   const left = Math.max(1, limit - (Number(used) || 0));   // the retry shares its suite's limit
   // Its own process group, so what the suite started (a mock server, a child server) stops with it.
-  const child = spawn(process.execPath, [file], { stdio: "inherit", detached: true });
+  // CI-SPEED-2: `import-systems@neon` runs with SYSTEMS=neon.
+  const child = spawn(process.execPath, [file], { stdio: "inherit", detached: true, env: { ...process.env, ...envOf(name) } });
   const group = sig => { try { process.kill(-child.pid, sig); } catch { /* already gone */ } };
 
   // How long it had been silent: the log's size, looked at once a second.
@@ -57,8 +60,14 @@ function main([name, file, used, log]) {
     stalled = true;
     quiet = Math.round((performance.now() - spoke) / 1000);
     clearInterval(watch);
-    group("SIGTERM");                                      // Playwright closes its browser on this
-    setTimeout(() => group("SIGKILL"), 5000).unref();
+    const stop = () => {
+      group("SIGTERM");                                    // Playwright closes its browser on this
+      setTimeout(() => group("SIGKILL"), 5000).unref();
+    };
+    // CI-SPEED-2: first, what the server and the database were doing (tests/lib/stallReport.js), while it is still true.
+    // Ten seconds at most; the suite is stopped whatever becomes of it.
+    if (!log) return stop();
+    Promise.race([report(name).then(t => fs.writeFileSync(`${log.replace(/\.log$/, "")}.stall.txt`, t)), new Promise(r => setTimeout(r, 10000))]).catch(() => {}).then(stop);
   }, left * 1000);
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.on(sig, () => { group("SIGKILL"); process.exit(128 + os.constants.signals[sig]); });

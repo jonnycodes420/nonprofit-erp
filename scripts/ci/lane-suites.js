@@ -17,7 +17,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { discover } = require("../../tests/lib/suites");
+const { discover, entries } = require("../../tests/lib/suites");
 const { loadMap } = require("./products");
 const { productLane } = require("./change-lane");
 
@@ -74,7 +74,7 @@ function planNames() {
 // hold every required suite. Throws when it is not.
 function want(planFile) {
   const all = discover().run;
-  if (lane() === "full") return all;
+  if (lane() === "full") return entries();   // CI-SPEED-2: the battery, a split suite as its parts; a lane runs suites whole
   const product = productLane(lane());
   if (!product) throw new Error(`"${lane()}" is not a lane that has suites`);
   const plan = JSON.parse(fs.readFileSync(planFile || process.env.LANE_PLAN, "utf8"));
