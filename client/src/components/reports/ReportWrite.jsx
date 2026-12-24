@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { apiFetch, apiWriteQuiet } from "../../api";
 import { T, alpha } from "../shared";
 import { suggest } from "../../lib/reportSuggest";
+import { useLiveRead } from "../../lib/liveRead";
 import { Glass } from "./ReportSentence";
 import { useChoices } from "./ReportPanel";
 
@@ -49,6 +50,7 @@ export function useOffers(text, { starters, saved }) {
   const city = list("where", "city"), tags = list("who", "tags"), fund = list("giving", "gave_to_fund");
   return useMemo(() => suggest(text, { starters, saved, lists: { city, tags, fund } }), [text, starters, saved, city, tags, fund]);
 }
+const NO_STARTERS = [];   // one empty list, so the offers are not worked out again on every draw
 const OFFER_KIND = { start: "Ready-made", saved: "Saved report", filter: "Filter" };
 
 // onShow(text). offers and onOffer(offer): what is under the box while she types; a filter finishes her sentence and
@@ -85,11 +87,9 @@ export function WriteBox({ value, onChange, onShow, busy = false, placeholder = 
 // saved: the org's saved reports; onOpenSaved(id) opens one.
 export function StartBox({ onBuild, saved, onOpenSaved }) {
   const [text, setText] = useState("");
-  const [starters, setStarters] = useState([]);
-  useEffect(() => {
-    // The box works without them: writing and Build with filters need no list.
-    apiFetch("/report-builder/catalogue").then(c => setStarters(c.starters || [])).catch(() => {});
-  }, []);
+  // The box works without them: writing and Build with filters need no list.
+  const { data } = useLiveRead("reports.start-box", ["report"], () => apiFetch("/report-builder/catalogue"));
+  const starters = (data && data.starters) || NO_STARTERS;
   const offers = useOffers(text, { starters, saved });
   return <section className="r9-start" data-testid="reports-build" aria-labelledby="r9-start-title">
     <h2 id="r9-start-title" style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 28, lineHeight: 1.2, color: T.inkInverse, margin: "0 0 16px" }}>What do you want to see?</h2>
