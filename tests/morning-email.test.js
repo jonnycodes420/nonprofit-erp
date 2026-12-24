@@ -11,7 +11,7 @@
 // The clock is the suite's own (tests/clock.js), and the email goes to the local Resend sink only. Made-up names.
 "use strict";
 const http = require("http");
-const { ok, summary, api, q, closeDb, BASE, SINK_PORT } = require("./helpers");
+const { ok, summary, api, q, closeDb, drainQueue, BASE, SINK_PORT } = require("./helpers");
 const { civilDay } = require("./clock");
 
 const uniq = () => Math.random().toString(36).slice(2, 8);
@@ -43,10 +43,13 @@ async function makeOrg(name, admin) {
   return { tok, orgId, email };
 }
 
-// Three people, each with a gift in the last fortnight that nobody has thanked: Home's five has them all.
+// Three people, each with a gift in the last fortnight that nobody has thanked: Home's five has them all. Dated from before
+// this week's Monday (FIX-88): a gift since Monday is done for the week's five (weekFive.js doneBy), so "3 days ago" left one
+// person out from Thursday to Sunday, and the suite was red on those days.
 async function givers(tok, today) {
-  const day = n => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-  for (const [name, amount, ago] of [["Odile Farrow", 2500, 3], ["Benedikt Orme", 900, 6], ["Wilhelmina Strand", 4200, 9]]) {
+  const sinceMonday = (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const day = n => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - sinceMonday - n); return d.toISOString().slice(0, 10); };
+  for (const [name, amount, ago] of [["Odile Farrow", 2500, 1], ["Benedikt Orme", 900, 4], ["Wilhelmina Strand", 4200, 7]]) {
     const d = await api("POST", "/donors", tok, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}-${uniq()}@test.local`, stage: "donor" });
     await api("POST", `/donors/${d.body.id}/gifts`, tok, { amount, date: day(ago), type: "check" });
   }
@@ -126,6 +129,8 @@ const hrefs = html => [...new Set([...String(html).matchAll(/(?:href|src)="([^"]
         return JSON.stringify([c.n, a.n, u]);
       };
       // The run's own audit row lands on the response's "finish": wait for the counts to hold still.
+      // FIX-88: and the scores a gift leaves for a few seconds later are not a link's write: let them land first.
+      await drainQueue({ orgId: A.orgId, scores: true });
       let before = await writes();
       for (let i = 0; i < 20; i++) { await settle(150); const n = await writes(); if (n === before) break; before = n; }
       const answers = [];

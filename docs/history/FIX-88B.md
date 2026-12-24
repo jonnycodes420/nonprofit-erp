@@ -30,3 +30,10 @@ donor's scores job. The row stayed "running" until the ten-minute reaper, and ev
 for the queue to empty. Before: 8 runs of 8 left a job behind. After: 0 of 12. `closeDb()` in tests/helpers.js, which all 26 such
 suites end with, now stops the queue as a deploy does. The day before, comms2-statement-total and numbers9-agree stalled on another
 branch right after the same suite. menu-deletes stalled that day too, in another shard, and its cause was not looked into.
+
+**The second red run (51515662703), also not this change: the day of the week.** On Thursday 24 Dec, morning-email and
+thread2-links found Home's five a person short, on main's code too. A gift since Monday counts as done for the week's five
+(weekFive.js), and both suites dated a gift "three days back", which is inside the week from Thursday on. They date it from
+before Monday now. thread2-links also stepped back to Friday on a weekend while "Your day" reads the server's day, so it lost
+the meeting; its org has weekends on, so it uses the real day. morning-email waits for the scores job before it counts writes.
+Each was run on all seven days of the week with the clock moved.
