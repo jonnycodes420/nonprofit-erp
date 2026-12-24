@@ -101,15 +101,18 @@ function ago(today, n, unit) {
   const at = y * 12 + (m - 1) - n * (unit === "year" ? 12 : 1), yy = Math.floor(at / 12), mm = at - yy * 12 + 1;
   return `${yy}-${pad(mm)}-${pad(Math.min(d, new Date(Date.UTC(yy, mm, 0)).getUTCDate()))}`;
 }
+// Her words are compared with a value, never searched with a pattern made from one.
+const tokensOf = span => span.match(/[a-z0-9]+/g) || [];
+const numbersAt = (span, pattern) => [...span.matchAll(pattern)].map(m => Number(m[1]));
 // A date as the rule holds it, or null when her words do not hold it.
 function dateFrom(value, span, today) {
   const v = norm(value), said = numbersIn(span), a = /^(\d+) (day|week|month|year)s? ago$/.exec(v);
-  if (a) return (said.has(Number(a[1])) || (a[1] === "1" && /\b(?:past|last) (?:day|week|month|year)\b/.test(span))) && new RegExp(`\\b${a[2]}`).test(span) && Number(a[1]) <= 1200 ? ago(today, Number(a[1]), a[2]) : null;
+  if (a) return (said.has(Number(a[1])) || (a[1] === "1" && /\b(?:past|last) (?:day|week|month|year)\b/.test(span))) && tokensOf(span).some(w => w.startsWith(a[2])) && Number(a[1]) <= 1200 ? ago(today, Number(a[1]), a[2]) : null;
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!iso || Number(iso[2]) < 1 || Number(iso[2]) > 12 || Number(iso[3]) < 1 || Number(iso[3]) > new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate()) return null;
-  const year = said.has(Number(iso[1])), month = MONTHS.some((m, i) => i + 1 === Number(iso[2]) && new RegExp(`\\b(?:${m}|${m.slice(0, 3)})\\b`).test(span)) || new RegExp(`\\b0?${Number(iso[2])}/\\d`).test(span);
+  const year = said.has(Number(iso[1])), month = MONTHS.some((m, i) => i + 1 === Number(iso[2]) && tokensOf(span).some(w => w === m || w === m.slice(0, 3))) || numbersAt(span, /\b(\d{1,2})\/\d/g).includes(Number(iso[2]));
   // A year alone is its first or last day. A month alone is within a year of today, on a day she named or an end of it.
-  const edge = iso[3] === "01" || Number(iso[3]) === new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate(), day = edge || said.has(Number(iso[3])) || new RegExp(`\\b${Number(iso[3])}(?:st|nd|rd|th)\\b`).test(span);
+  const edge = iso[3] === "01" || Number(iso[3]) === new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate(), day = edge || said.has(Number(iso[3])) || numbersAt(span, /\b(\d{1,2})(?:st|nd|rd|th)\b/g).includes(Number(iso[3]));
   if (!day) return null;
   if (year) return month || ["01-01", "12-31"].includes(v.slice(5)) ? v : null;
   return month && Math.abs(Number(iso[1]) - Number(today.slice(0, 4))) <= 1 ? v : null;
@@ -126,7 +129,7 @@ function choiceFor(f, items, value, span) {
   if (!hits.length) return undefined;
   if (new Set(hits.map(i => norm(i.value))).size > 1) return undefined;   // two funds of one name: hers to pick
   // Steward's own choices may be meant by other words. The org's own must be named in hers.
-  const named = CODED.has(f.key) || span.includes(v) || span.includes(bare(v)) || (f.key === "state" && [stateCode(v), US_STATES[stateCode(v)]].some(x => x && new RegExp(`\\b${x.toLowerCase()}\\b`).test(span)));
+  const named = CODED.has(f.key) || span.includes(v) || span.includes(bare(v)) || (f.key === "state" && [stateCode(v), US_STATES[stateCode(v)]].some(x => x && ` ${tokensOf(span).join(" ")} `.includes(` ${x.toLowerCase()} `)));
   return named ? hits[0].value : undefined;
 }
 
@@ -252,12 +255,14 @@ export function addPieces(text, out, pieces, ctx) {
     for (const c of part.clauses) {
       const left = part.ws.filter(x => x.at >= c.at && x.at < c.end);
       if (left.every(covered(i, good))) continue;
-      unread.push(part.said.length === part.plain.length ? part.said.slice(left[0].at, left[left.length - 1].end).replace(/[^\w%]+$/, "") : left.map(x => x.w).join(" "));
+      unread.push(sameLetters(part) ? part.said.slice(left[0].at, left[left.length - 1].end).replace(/[^\w%]+$/, "") : left.map(x => x.w).join(" "));
     }
   });
   const read = out.read + good.length;
   return { definition: def, read, unread, none: read <= 0 };
 }
+// Her own letters line up with the ones read, so a piece can be cut out of what she typed.
+const sameLetters = part => part.said.length === part.plain.length;
 function changeOf(p, f, ctx, span, all) {
   const plainSpan = !wordsIn(span).some(x => NOT(x.w) || x.w === "or");
   if (p.does === "filter") {
