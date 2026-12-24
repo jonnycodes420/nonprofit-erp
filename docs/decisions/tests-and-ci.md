@@ -233,22 +233,22 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
 - **The real-AI run is started by hand only** (`gh workflow run nightly-ai.yml --ref main`, $2 cap, cost in the
   run's summary line). No schedule and no push trigger, pinned by `tests/script-guards.test.js`. The
   post-deploy prod AI smoke in ci.yml is the only AI call CI makes on its own. (FIX-44)
-- **CI's battery is a matrix of six jobs, planned once (CI-2).** A `plan` job writes the shard plan
+- **CI's battery is a matrix of eight jobs, planned once (CI-2).** A `plan` job writes the shard plan
   from the cached timings and every `shard (n)` job runs its shard of THAT plan (`SHARD_PLAN`,
   `SHARD_ONLY`), on its own runner, Postgres and client build. The job named `test` (the check main's
   ruleset requires) reads every shard's result: a crashed shard, a suite that did not run exactly once
   (`tests/lib/shardResults.js`, also checked by `every-test-runs` with `SHARD_RESULTS`), a failed suite
   or a lower pass count is red. Timings live in the Actions cache; main's `timings` job copies a
-  trusted run's into main's cache, because a PR's cache is visible to that PR only. Six because PR
-  #294's suites took 2,770 s and the longest one 396 s. Locally `SHARDS=n bash tests/run-all.sh` plans
+  trusted run's into main's cache, because a PR's cache is visible to that PR only. Locally `SHARDS=n bash tests/run-all.sh` plans
   the same way; `SHARD_SHUFFLE=<seed>` gives a random plan to prove the suites are independent. The
   scratch Postgres allows 100 connections, which holds about three shards beside other sessions: six
   on one laptop fails with "too many clients already". CI has a Postgres per shard.
 - **Each shard's machine runs two suites at once (CI-SPEED-2).** `SHARD_LANES=2` in ci.yml (one lane locally
   unless set): each lane has its own database (`…_lane2`), server, preview and ports, and takes the next suite of
   the shard's list by making its claim folder, so a suite runs in one lane only. One lane left the four cores 22 to
-  58% busy. Still six jobs: GitHub's Free plan runs 20 standard jobs at once
-  (https://docs.github.com/en/actions/reference/limits, "Job concurrency limits"), and two PRs, main and the queue share them.
+  58% busy. Eight jobs, not six, because one runner can be a quarter slower than the next; not more, because
+  GitHub's Free plan runs 20 standard jobs at once (https://docs.github.com/en/actions/reference/limits,
+  "Job concurrency limits") and a run has at most 10 going, so two still fit.
 - **A suite that measures time says `// battery: solo — <reason>` and never shares the machine (CI-SPEED-2).** It runs
   after both lanes have finished their shared suites. A limit missed only beside another suite means the suite is
   missing this line; the limit never goes up.
@@ -257,6 +257,12 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   `entries()` in `tests/lib/suites.js` lists them. Every part must run exactly once or the `test` gate is red, and a
   suite's pass count is the sum of its parts'. By name on a laptop: the whole suite, or one part. Quarantine, retry
   rules and `affected` go by the whole suite's name.
+- **A suite's own server must not leave a job running (CI-SPEED-2).** Every write in every suite waits for the queue
+  (`tests/lib/drainQueue.js`), so one row held by a process that had exited froze whatever ran next, 30 s a write, for
+  ten minutes: caught freezing `menu-deletes`, and the likely cause of #915's three stalls. `suiteLimit.js` clears such a row when a suite ends
+  (`tests/lib/leftoverJobs.js`), and a stall report lists the jobs running and whether their process is gone.
+- **A fixture giver for Home's five gives before this week's Monday.** A gift dated in the week makes that person's row
+  done, so "three days back" is red every Thursday and Friday. (CI-SPEED-2)
 - **A wait names what it waits for, and a `.catch(() => {})` on one hides that it never comes (CI-SPEED-2).** Ten suites
   waited out their full limit on every run for something the screen no longer draws. When a screen's test id goes, grep `tests/` for it.
 - **A browser suite may sit in any shard (CI-2).** Each shard holding one walks its own dist: in CI it

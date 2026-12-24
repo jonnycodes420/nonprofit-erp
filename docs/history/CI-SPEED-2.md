@@ -11,5 +11,12 @@
   `onboard4`, `list2-list-shows`, `money4`, `stale1`, `flows5`, `flows6` and `table1-columns-clean` had their own.
 - **The server looked its helper modules up on every database statement** (`require` inside
   `server/shared/requestLimits.js`): a quarter of its busy time under the tests. They are kept after the first look.
-- **A stalled suite now leaves a report** of the machine, the open requests and the database's locks.
+- **Eight jobs, not six.** On six the average shard fitted 25 minutes and the slowest runner's did not (28 to 30).
+- **Why suites froze.** On a trial run the new stall report caught `menu-deletes`, one of #915's three, doing it again: machine, server and
+  database all idle. `access2-portfolio` boots its own server on the shard's database and had exited with one of its
+  jobs mid-run; the row stayed `running` until the reaper's ten minutes, and every write after it waited 30 s for it.
+  Such a row is now cleared when its suite ends. #915's three freezes (FIX-86 read them as slow
+  machines) fit the same pattern: several suites in a row slow, then normal; no report exists to prove those.
+- **Two suites were red every Thursday and Friday** (`morning-email`, `thread2-links`): their "three days back" gift
+  fell in the current week, which makes that person's row on Home done. They date it before Monday now.
 - **Tried and dropped:** turning Postgres's JIT and `synchronous_commit` off in CI. The battery was no quicker.

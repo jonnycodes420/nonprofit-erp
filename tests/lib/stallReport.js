@@ -5,7 +5,8 @@
 // before it stops a stalled suite, and writes `<suite>.stall.txt` beside its log (in the shard's artifact):
 //   the machine    load, cores, free memory, the busiest programs by name
 //   the server     the requests it has not answered, oldest first (openRequests.js), or that it did not reply
-//   the database   every session at work or waiting: what it waits on, for how long, and who blocks whom
+//   the database   every session at work or waiting: what it waits on, for how long, and who blocks whom,
+//                  and the queue's running jobs, by name
 //
 // NO SECRETS AND NO ROW DATA. A program is its name, never its arguments. A request is its method and the
 // route it matched. A query loses every quoted string and number (`maskSql`), and the values of a
@@ -14,6 +15,8 @@
 const fs = require("fs");
 const os = require("os");
 const { execFileSync } = require("child_process");
+
+const { workerGone } = require("./leftoverJobs");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -67,8 +70,11 @@ async function database(url) {
     await c.connect();
     const { rows: [n] } = await c.query("SELECT COUNT(*)::int AS sessions, current_setting('max_connections') AS most FROM pg_stat_activity");
     const { rows } = await c.query(SESSIONS);
+    // What a suite's write waits for (tests/lib/drainQueue.js): the job's name, never its payload.
+    const jobs = (await c.query("SELECT name, locked_by, EXTRACT(EPOCH FROM clock_timestamp() - started_at)::int AS s FROM job_queue WHERE status = 'running' ORDER BY started_at LIMIT 10").catch(() => ({ rows: [] }))).rows;
     return [`${n.sessions} of ${n.most} connections · ${rows.length} at work or in a transaction · ${rows.filter(r => r.blocked_by !== "{}").length} blocked by another`,
-      ...rows.map(r => `  pid ${r.pid} ${r.state} · ${r.waits} · query ${r.query_s ?? "?"}s, transaction ${r.xact_s ?? "-"}s${r.blocked_by !== "{}" ? ` · BLOCKED BY ${r.blocked_by}` : ""} · ${maskSql(r.query)}`)];
+      ...rows.map(r => `  pid ${r.pid} ${r.state} · ${r.waits} · query ${r.query_s ?? "?"}s, transaction ${r.xact_s ?? "-"}s${r.blocked_by !== "{}" ? ` · BLOCKED BY ${r.blocked_by}` : ""} · ${maskSql(r.query)}`),
+      `${jobs.length} job${jobs.length === 1 ? "" : "s"} running`, ...jobs.map(j => `  ${j.s}s  ${j.name}${workerGone(j.locked_by) ? " · ITS PROCESS IS GONE" : ""}`)];
   } catch (e) { return [`did not answer: ${e.code || "no reply in 3 s"}`]; }
   finally { c.end().catch(() => {}); }
 }

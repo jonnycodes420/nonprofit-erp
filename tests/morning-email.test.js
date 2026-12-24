@@ -46,7 +46,9 @@ async function makeOrg(name, admin) {
 // Three people, each with a gift in the last fortnight that nobody has thanked: Home's five has them all.
 async function givers(tok, today) {
   const day = n => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-  for (const [name, amount, ago] of [["Odile Farrow", 2500, 3], ["Benedikt Orme", 900, 6], ["Wilhelmina Strand", 4200, 9]]) {
+  // Before this week's Monday: a gift dated in the week is that person's row done ("gave $2,500"), so three days back was red every Thursday and Friday.
+  const last = Math.max(3, (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7 + 1);
+  for (const [name, amount, ago] of [["Odile Farrow", 2500, last], ["Benedikt Orme", 900, last + 3], ["Wilhelmina Strand", 4200, last + 6]]) {
     const d = await api("POST", "/donors", tok, { name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".")}-${uniq()}@test.local`, stage: "donor" });
     await api("POST", `/donors/${d.body.id}/gifts`, tok, { amount, date: day(ago), type: "check" });
   }

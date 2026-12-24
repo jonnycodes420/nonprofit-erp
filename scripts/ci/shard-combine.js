@@ -27,7 +27,7 @@ const path = require("path");
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i === -1 ? d : argv[i + 1]; };
 const IN = flag("in", "/tmp/shards");
-const SHARDS = Number(flag("shards", "6"));
+const SHARDS = Number(flag("shards", "8"));
 const BASELINE = flag("baseline", "audit/suite-counts.json");
 const ROOT = path.join(__dirname, "..", "..");
 const R = "\x1b[31m", G = "\x1b[32m", Y = "\x1b[33m", Z = "\x1b[0m";

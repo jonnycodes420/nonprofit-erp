@@ -24,7 +24,7 @@ const { productLane } = require("./change-lane");
 const ROOT = path.join(__dirname, "..", "..");
 const ALWAYS = ["core-contract", "tenant-isolation", "smoke-walk"];
 const SMOKE_S = 300;       // smoke-walk on one product's screens; its recorded time is the whole walk's
-const LANE_S = 2300;       // suite seconds across the six shards: about 6.5 minutes each, beside 5 of setup
+const LANE_S = 2300;       // suite seconds across the eight shards, two at once in each: about 3 minutes each, beside 5 of setup
 const ONE_S = 150;        // a related suite longer than this is the battery's: its retry alone would pass 15 minutes (#792: fleet twice, 16 min 37 s)
 const RELATED = ["own", "import", "pin", "route"];
 const lane = () => process.env.SUITE_LANE || "full";

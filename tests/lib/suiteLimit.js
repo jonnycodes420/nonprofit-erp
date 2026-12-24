@@ -19,6 +19,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 
 const { envOf } = require("./suites");
+const { clearLeftoverJobs } = require("./leftoverJobs");
 const { report } = require("./stallReport");
 const TIMES = 3, MIN_S = 300, MAX_S = 2700, NEW_S = 1200, STALLED_RC = 124;
 
@@ -73,10 +74,11 @@ function main([name, file, used, log]) {
     process.on(sig, () => { group("SIGKILL"); process.exit(128 + os.constants.signals[sig]); });
 
   child.on("error", e => { console.log(`could not start ${file}: ${e.message}`); process.exit(1); });
-  child.on("exit", (code, sig) => {
+  child.on("exit", async (code, sig) => {
     clearInterval(watch); clearTimeout(timer);
+    if (stalled) group("SIGKILL");
+    await clearLeftoverJobs();   // CI-SPEED-2: a job its own server left mid-run would hold up every suite after it
     if (!stalled) process.exit(code === null ? 128 + (os.constants.signals[sig] || 1) : code);
-    group("SIGKILL");
     const last = log ? lastLine(log) : "";
     fs.writeSync(1, `\nSTALLED: ${name} was still running at its ${limit}s limit and was stopped, ${quiet}s after its last output.${last ? ` Last line: ${last}` : ""}\n`);
     process.exit(STALLED_RC);

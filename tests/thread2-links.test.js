@@ -180,8 +180,9 @@ const BLANK = /(^|\s)(null|undefined|unknown|untitled)(\s|$)/i;
 
   console.log("§4 staff emails link every name and end with one button");
   // THREAD-4: the morning email names Home's five calls and her day, not the Thread's items. One giver
-  // three days back puts someone in the five, so "every name links" is never checked on an empty list.
-  const day3 = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 3); return d.toISOString().slice(0, 10); })();
+  // three days back puts someone in the five, so "every name links" is never checked on an empty list. Before this week's
+  // Monday, whatever today is: a gift dated in the week is that person's row done, so this was red every Thursday and Friday.
+  const day3 = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - Math.max(3, (d.getUTCDay() + 6) % 7 + 1)); return d.toISOString().slice(0, 10); })();
   const giver = await api("POST", "/donors", tok, { name: "Rosalind Teague", email: "rosalind@thread2.example", stage: "donor" });
   await api("POST", `/donors/${giver.id}/gifts`, tok, { amount: 1800, date: day3, type: "check" });
   const homeFive = (((await api("GET", `/home/five?asOf=${today}`, tok)) || {}).open || []).slice(0, 5);
