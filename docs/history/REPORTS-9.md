@@ -39,8 +39,10 @@ left as code (§10).
 - **The read that asks a model is a POST.** The AI switch counts each call, and a GET changes nothing.
 - **A box checked while the sentence is being read wins.** The answer on its way is let go, and she is told.
 
-**Not checked:** a real model. Staging has AI off, and the suite and the walk used a stand-in. What is proven is that a
-wrong answer can't reach the report; how often a right one comes back is for the first nights with AI on.
+**A real model, checked on staging after the merge.** Staging has AI on (this file first said it was off). Twelve sentences were tried on
+24 Dec: two needed no AI, seven came back right ("short of $500", "haven't heard from in two years, biggest gift first", "after
+3/5/2025"), and three were said back ("love dogs", "rich people who like opera", and an attempt to trick it). No wrong filter. One it
+should learn: "at least six gifts" is said back. Each took about 1.4 seconds.
 
 **The guard, seen red.** §11 to §13 of the same suite. Each defect was planted, went red, and was put back: an amount taken without the
 words before it (§12 and §13, 6 checks); a number she never wrote (1); the first of the
