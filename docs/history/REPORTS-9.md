@@ -43,6 +43,11 @@ left as code (§10).
 wrong answer can't reach the report; how often a right one comes back is for the first nights with AI on.
 
 **The guard, seen red.** §11 to §13 of the same suite. Each defect was planted, went red, and was put back: an amount taken without the
-words before it (§12 and §13, 6 checks); a number she never wrote (1); the check on "not", "over" and "under" taken out (3);
+words before it (§12 and §13, 6 checks); a number she never wrote (1); the first of the
+month taken when she named the 5th (1); the check on "not", "over" and "under" taken out (3);
 half a clause kept (1); a tag the org doesn't have (3); a suggestion made after a "not" (§11, 1); the org's tags put in
 what the model is told (1).
+
+**After the first push.** Semgrep refused two lines of `shared/reportAsk.js`: a search pattern built from the model's value, and a
+length comparison. No pattern is built from a value now; her words are taken apart by fixed patterns and compared. That turned up a
+real hole: "since 3/5/2025" would have taken May (from "5/2") or March 1 (an end of the month). A day she names is now the only day taken.
