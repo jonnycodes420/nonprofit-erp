@@ -246,21 +246,23 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Other Org','recon-b',1,'active','growth')`, [ORG_B]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_recon_b',$1,'recon-b@test.local',$2,'B Admin','admin')`, [ORG_B, hash]);
   const tokB = await login("recon-b@test.local");
-  const ch11 = (n, cents, x = {}) => ({ id: `ch_recon_u${n}`, status: "succeeded", amount: cents, amount_refunded: 0, payment_intent: `pi_recon_u${n}`, created: nowSec() - 30 * 60, billing_details: {}, metadata: {}, ...x });
+  // main-fix (24 Dec): the charges are half an hour old, so from midnight to 12:30 AM they are yesterday's: their own day, never the run's.
+  const at11 = nowSec() - 30 * 60, day11 = civilDay(at11 * 1000);
+  const ch11 = (n, cents, x = {}) => ({ id: `ch_recon_u${n}`, status: "succeeded", amount: cents, amount_refunded: 0, payment_intent: `pi_recon_u${n}`, created: at11, billing_details: {}, metadata: {}, ...x });
   mockCharges = [ch11(1, 2500, { billing_details: { name: "Rae Recon", email: "rae@recon.test" } }), ch11(2, 1700), ch11(3, 4100, { billing_details: { name: "New Giver", email: "new.giver@recon.test" } }),
     ch11(4, 3300, { billing_details: { name: "Rae Recon", email: "rae@recon.test" } })];
   await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]).catch(() => {});   // the scenarios above left theirs
   await runReconcile(token); await runReconcile(token);
   const list11 = async t => (await api("GET", "/finance/unrecorded-charges", t)).body.charges || [];
   const l11 = await list11(adminTok), byCents = c => l11.find(x => x.cents === c) || {};
-  ok("Scenario 11: Finance lists each charge once, with its amount, its day and the person it matches", l11.length === 4 && byCents(2500).donorId === "d_recon" && byCents(2500).date === today() && !byCents(1700).donorId, l11);
+  ok("Scenario 11: Finance lists each charge once, with its amount, its day and the person it matches", l11.length === 4 && byCents(2500).donorId === "d_recon" && byCents(2500).date === day11 && !byCents(1700).donorId, l11);
   const act = (c, what, body = {}, t = adminTok) => api("POST", `/finance/unrecorded-charges/${byCents(c).id}/${what}`, t, body);
   const bList = await list11(tokB), bRec = await act(2500, "record", { donorId: "d_recon" }, tokB), bNo = await act(2500, "not-a-gift", {}, tokB);
   ok("Scenario 11: another organization sees none of them, and can neither record nor dismiss one", bList.length === 0 && bRec.status === 404 && bNo.status === 404, [bList.length, bRec.status, bNo.status]);
   const giftsOf = pi => q(`SELECT id, donor_id, amount::float AS amount, date, created_by FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2`, [ORG, pi]);
   const rec = await act(2500, "record"), recAgain = await act(2500, "record"), g11 = await giftsOf("pi_recon_u1");
   ok("Scenario 11: Record it writes one gift through the one gift path: the amount, the day, the person, and who recorded it; a second press writes none",
-    rec.status === 201 && recAgain.status === 409 && g11.length === 1 && g11[0].amount === 25 && g11[0].donor_id === "d_recon" && String(g11[0].date).slice(0, 10) === today() && g11[0].created_by === "u_recon_admin", [rec, recAgain.status, g11]);
+    rec.status === 201 && recAgain.status === 409 && g11.length === 1 && g11[0].amount === 25 && g11[0].donor_id === "d_recon" && String(g11[0].date).slice(0, 10) === day11 && g11[0].created_by === "u_recon_admin", [rec, recAgain.status, g11]);
   const who = await act(1700, "record");
   ok("Scenario 11: a charge with no payer on it asks who gave it, and writes nothing", who.status === 400 && who.body.error === "pick_person" && (await giftsOf("pi_recon_u2")).length === 0, who.body);
   const no11 = await act(1700, "not-a-gift");
