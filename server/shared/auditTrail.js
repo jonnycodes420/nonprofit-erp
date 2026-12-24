@@ -188,6 +188,7 @@ const READ_ONLY_POSTS = [
   /^\/receipts\/preview$/,
   /^\/(ai|agent)\/(draft|suggest|stream|preview|brief)$/,
   /^\/ask\/preview$/,              // HARDEN-1: the prod AI smoke's question; skips the question log
+  /^\/report-builder\/read$/,      // REPORTS-9: her sentence read into filters; nothing is saved
   /^\/email\/preview$/,
   /^\/appeals\/[^/]+\/preview$/,
   /^\/search$/,

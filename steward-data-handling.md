@@ -82,6 +82,7 @@ features send data to it, and nothing else in Steward does.
 | **Reading a cheque photograph** | the photograph your treasurer chose to upload, and nothing beside it — no donor record, no name lookup, no history | your donor list. The image is read on its own; the payer's name is matched against your records **afterwards, inside Steward** |
 | **Drafting a grant section from your library** (GRANTS-1) | the library pieces your staff picked for that section, the funder's giving interests as written on its record, and any instruction typed with it | your donor list, the grant's money, any other funder's record. The draft is shown to edit and is never saved or sent on its own |
 | **Steward's agent drafting text** | the instruction your staff typed, your organisation's vocabulary, and the rows **Steward selected for that instruction** — capped, org-scoped, and excluding anyone nothing may be drafted for | a database handle, a query the model wrote, any row outside the org, or any row outside the selection |
+| **Reading a sentence on Reports** (REPORTS-9) | the sentence your staff typed, only when Steward could not read all of it itself, with the names of the report filters (your own field names included) and Steward's own words for a stage or a status | any person, gift or number, and your lists of cities, tags and funds. What comes back is checked against your own lists inside Steward, and never supplies a number |
 
 **Images and records are not retained by the provider for training.**
 

@@ -1034,6 +1034,8 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   }
   const said = await mfetch("GET", `/report-builder/read?text=${encodeURIComponent("people who gave to ZZMARKB Fund this year")}`, aAdmin);
   ok("a sentence naming B's fund finds no fund at A", said.status === 200 && !said.text.includes(`fnd_${B}`), said.text.slice(0, 200));
+  const saidMore = await mfetch("POST", "/report-builder/read", aAdmin, { text: "people who gave to ZZMARKB Fund this year" });   // part 2: the same read, with AI's turn after it
+  ok("...nor when the rest of it is asked for", saidMore.status === 200 && !saidMore.text.includes(`fnd_${B}`), saidMore.text.slice(0, 200));
   // FIX-77 item 5: ⌘K finds a gift by its receipt number, exactly, and only this org's. A's own number finds A's gift
   // (so the second line can't pass by finding nothing at all); B's number, typed at A, finds nothing of B's.
   {

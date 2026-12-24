@@ -69,6 +69,7 @@ function count(schema) {
     { name: "record_items (CAPTURE-1 To confirm)", strict: true, schema: require("../server/money/capture").READ_SCHEMA },
     { name: "pick_fund (FIX-45 To confirm, a memo's fund)", strict: true, schema: require("../server/money/capture").FUND_PICK_SCHEMA },
     { name: "memo_actions (VOICE-1 Tell Steward)", strict: true, schema: (await imp("shared/voiceMemo.js")).MEMO_TOOL.input_schema },
+    { name: "read_report_words (REPORTS-9 a report's sentence)", strict: true, schema: (await imp("shared/reportAsk.js")).REPORT_READ_TOOL.input_schema },
     { name: "talk_intent (VOICE-3 log, do or ask)", strict: true, schema: (await imp("shared/voiceTalk.js")).INTENT_TOOL.input_schema },
     { name: "call_lines (FIX-89)", strict: true, schema: require("../server/insights/callList").LINES_TOOL.input_schema },
     { name: "health_details (CLIENT-SAFE-1)", strict: true, schema: (await imp("shared/clientSafe.js")).HEALTH_TOOL.input_schema },
@@ -108,6 +109,7 @@ function count(schema) {
     "routes/agent.js": 3, "scripts/ops/build95-cheque-drill.js": 1, "server/money/capture.js": 2,   // FIX-45: the fund pick   // AGENT-3: the batched plan call is PLAN_SCHEMA again
     "shared/voiceMemo.js": 1, "routes/voice.js": 2, "shared/voiceTalk.js": 1,   // VOICE-3: the log/do/ask sort, defined in shared and sent by the route (meeting mode's two went with it)
     "shared/clientSafe.js": 1, "server/shared/clientSafe.js": 1, "server/insights/callList.js": 1,
+    "shared/reportAsk.js": 1,   // REPORTS-9: a report's sentence, defined in shared and sent by server/reports/readSentence.js
     "shared/sheetRead/mapping.js": 1, "routes/sheetImport.js": 1,
     "shared/atlas.js": 2, "routes/atlas.js": 2, "routes/atlasMore.js": 2 };   // ATLAS-3: the call script, defined and sent in one file   // AGENT-5: the read and the email, defined in shared and sent by the route   // IMPORT-3: the column-role proposal, defined in shared and sent by the route   // CLIENT-SAFE-1: the health read, defined once and sent by clientSafe.js   // VOICE-1: the memo read, defined once and sent by the route
   const found = {};
@@ -161,6 +163,11 @@ function count(schema) {
     ["filter_spec", SM.specPrompt(Q, { today: "2026-10-06", events: big(200), campaigns: big(200) })],
     ["ask_plan", C.planPrompt(Q, { today: "2026-10-06", funds: big(60), campaigns: big(200), events: big(200) }, { kind: "metric", metric: "raised" })],
     ["query_plan", AQ.queryPrompt(Q, { today: "2026-10-06", catalog: AQ.catalogText({}), previous: { entity: "people" } })],
+    ["a report's sentence", await (async () => {
+      const [RA, RB] = [await imp("shared/reportAsk.js"), await imp("shared/reportBuilder.js")];
+      const own = Array.from({ length: 100 }, (_, i) => ({ key: `cf:own_field_number_${i}`, label: `A field of their own, number ${i}`, type: "text", custom: true }));
+      return RA.reportReadPrompt(Q.slice(0, 300), [Q.slice(0, 300)], { entity: "people", fields: [...Object.entries(RB.ENTITIES.people.fields).map(([key, f]) => ({ key, ...f })), ...own], lists: {}, today: "2026-10-06" });
+    })()],
     ["meeting note chips", N.buildNoteChipPrompt(Q.repeat(4), { funds: big(60), openAsk: null }, "system")],
     ["Ask Steward help", HS.buildHelpPrompt(Q, HA.HELP_ARTICLES)],
     ["why sentence", WS.sentencePrompt(Q, facts)],

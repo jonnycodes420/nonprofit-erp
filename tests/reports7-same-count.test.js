@@ -20,6 +20,11 @@
 // Planted and seen red (docs/history/REPORTS-9.md): $500 left out of "$500 or more" (§5); a second city replacing the first
 // (§6); the choices read without the org (§6 and §8); a nested rule dropped when a box is checked (§7); "not" read as its
 // opposite (§9); a moved column put back where it was, and a cell of tags left as code (§10).
+//
+// REPORTS-9 part 2 (§11 to §13): what the box offers is read whole by ordinary code; an amount or a date stays with the words
+// it belongs to; and nothing AI answers is on the report unless her words, the catalogue and this org's own lists hold it.
+// Planted and seen red (docs/history/REPORTS-9.md): an amount taken without the words before it (§12); a number AI made up
+// kept; a "not" AI turned round kept; half a clause kept as if it were the whole; a tag this org does not have kept (§13).
 const bcrypt = require("bcryptjs");
 const { testNow, RealDate } = require("./clock");
 const orgTime = require("../shared/numbers/orgTime");
@@ -363,6 +368,107 @@ async function plant(o) {
   const both = (await run9(jul, { entity: "people", columns: ["tags", "person_type", "name"], filter: { op: "and", rules: [{ field: "city", cmp: "in", value: ["salem"] }, { field: "tags", cmp: "in", value: [jul.nine.tag] }] } })).rows[0] || {};
   check(both.c0 === `${jul.nine.tag}, Board` && both.c1 === "Donor", "§10 a cell with several tags in it reads as words, never as code", JSON.stringify(both));
   check(reopened.totals.count === (await run9(jul, P.newReport("people"))).totals.count, "§10 a column never changes who is on the report");
+
+  // §11 — WHAT THE BOX OFFERS AS SHE TYPES. Every filter it offers is a sentence ordinary code reads whole, with AI off.
+  const { suggest } = await import("../client/src/lib/reportSuggest.js");
+  const choicesOf = async g => (await api("GET", `/report-builder/choices?entity=people&group=${g}`, toks[jul.id])).body.lists;
+  const lists11 = { city: (await choicesOf("where")).city, tags: (await choicesOf("who")).tags, fund: (await choicesOf("giving")).gave_to_fund };
+  const with11 = { starters: RB9.STARTERS, saved: [{ id: "sr_x", name: "Garden friends" }], lists: lists11 };
+  const offered = new Map();
+  for (const t of ["ga", "gave", "gave last y", "people in jul", "sal", "people tagged jul", "people who gave to the jul", "over", "mon", "people who gave last year but not", "people who gave over $500 last year but not th",
+    "people in Julyton who gave ov", "people who gave last year and have an em", "never g", "gifts th", "gifts ov", "gifts to the jul", "by ch", "has a ma"]) for (const o of suggest(t, with11)) if (o.kind === "filter") offered.set(o.text, t);
+  const unreadOffers = [];
+  for (const [text, t] of offered) { const r = await read9(jul, text); if (r.none || r.unread.length || !(await run9(jul, r.definition)).totals) unreadOffers.push([t, text, r.note]); }
+  check(offered.size > 14 && !unreadOffers.length, `§11 each of ${offered.size} filters offered is read whole with AI off`, JSON.stringify(unreadOffers));
+  const said11 = (t, kind) => suggest(t, with11).filter(o => o.kind === kind).map(o => o.text || o.label);
+  check(said11("pledges ow", "start").includes("Pledges outstanding") && said11("garden fr", "saved").includes("Garden friends") && said11("people in jul", "filter").includes("People in Julyton") && !suggest("p", with11).length, "§11 a ready-made start, a saved report and her own city are offered as she types");
+  check(!said11("people who do not live in jul", "filter").some(x => !/not/.test(x)) && !suggest("people in jan", with11).some(o => /January/.test(o.text || "")), "§11 a \"not\" is never dropped by what is offered, and another org's city is never in it", JSON.stringify(said11("people who do not live in jul", "filter")));
+
+  // §12 — AN AMOUNT OR A DATE BELONGS TO THE WORDS BEFORE IT. "Biggest gift topped $600" is not what they gave in all.
+  for (const [text, part] of [["people whose biggest gift ever topped $1,600", "biggest gift ever topped $1,600"], ["people whose first gift was after 2020", "first gift was after 2020"], ["people whose first gift came between 2020 and 2022", "first gift came between 2020 and 2022"], ["people who gave $50 a month", "$50 a month"], ["people who gave over $500 in one gift", "over $500 in one gift"]]) {
+    const r = await read9(jul, text);
+    check(r.none && !P.rulesOf(r.definition).length && r.note === `I couldn't read '${part}'. Check off what you want to see.`, `§12 "${text}" is said back whole, never read as something near it`, JSON.stringify(r));
+  }
+  const whole12 = await read9(jul, "people who gave over $500 since July");
+  check(!whole12.unread.length && P.rulesOf(whole12.definition).length === 2, "§12 and a plain amount with a plain date still reads", JSON.stringify(whole12));
+
+  // §13 — AI READS THE REST. A stand-in model answers on a port of this suite's own; `reply` is what it says next.
+  const http = require("http"), path = require("path"), { spawn } = require("child_process");
+  let reply = { pieces: [] }, how = "ok"; const sent = [];
+  const model = http.createServer((req, res) => {
+    let b = ""; req.on("data", c => { b += c; });
+    req.on("end", () => {
+      sent.push(b);
+      if (how === "down") { res.writeHead(500, { "Content-Type": "application/json" }); return res.end('{"type":"error","error":{"type":"api_error","message":"down"}}'); }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ id: "msg_t", type: "message", role: "assistant", model: "x", stop_reason: how === "short" ? "max_tokens" : "tool_use", content: [{ type: "tool_use", id: "tu_1", name: "read_report_words", input: reply }], usage: { input_tokens: 1, output_tokens: 1 } }));
+    });
+  });
+  await new Promise(r => model.listen(0, r));
+  const port = await new Promise(r => { const x = http.createServer(); x.listen(0, () => { const n = x.address().port; x.close(() => r(n)); }); });
+  const child = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), stdio: ["ignore", "ignore", "pipe"],
+    env: { ...process.env, PORT: String(port), ANTHROPIC_API_KEY: "sk-ant-test-dummy", ANTHROPIC_BASE_URL: `http://localhost:${model.address().port}`, DISABLE_BACKGROUND_TICKS: "1", TEST_MODE: "1",
+      JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: process.env.RESEND_API_KEY || "re_dummy_local", SENTRY_DSN: "" } });
+  let errs = ""; child.stderr.on("data", d => { errs += d; });
+  try {
+    const B = `http://localhost:${port}`;
+    let up = false;
+    for (let i = 0; i < 90 && !up; i++) { await new Promise(r => setTimeout(r, 1000)); up = await fetch(B + "/health").then(r => r.ok).catch(() => false); }
+    check(up, "§13 the server with a stand-in model started", errs.slice(-300));
+    const H = { "Content-Type": "application/json", Authorization: "Bearer " + toks[jul.id] };
+    const plain = async text => (await fetch(`${B}/report-builder/read?text=${encodeURIComponent(text)}`, { headers: H })).json();
+    const post = (text, headers = H) => fetch(B + "/report-builder/read", { method: "POST", headers, body: JSON.stringify({ text }) });
+    const ask = async (text, ...pieces) => { reply = { pieces }; return (await post(text)).json(); };
+    const piece = (words, fieldKey, rule, values = [], more = {}) => ({ words, does: "filter", field: fieldKey, rule, values, window: "none", ...more });
+    const BIG = "people in Julyton whose biggest gift ever topped $300", TOPPED = "biggest gift ever topped $300";
+    const rightBig = piece(TOPPED, "largest_gift", "gt", ["300"]);
+
+    const off = await ask(BIG, rightBig), offPlain = await plain(BIG);
+    check(!sent.length && offPlain.more === false && off.note === `I couldn't read '${TOPPED}'. Everything else is on.` && JSON.stringify(off.definition) === JSON.stringify(offPlain.definition), "§13 AI off: the model is not asked, what code read is on and the rest is said back", JSON.stringify([sent.length, off]));
+
+    await q(`UPDATE orgs SET ai_enabled = true, name = 'Quillfeather House' WHERE id = $1`, [jul.id]);
+    const trail = async () => Number((await q(`SELECT COUNT(*)::int AS c FROM fin_audit_log WHERE org_id = $1`, [jul.id]))[0].c), trail0 = await trail();
+    check((await plain(BIG)).more === true && (await plain("people in Julyton")).more === false && !sent.length, "§13 AI on: the ordinary read says there is more to ask about, and asks no model itself");
+    const res13 = await (async () => { reply = { pieces: [rightBig] }; return post(BIG); })(), big = await res13.json();
+    const hand13 = await q(`SELECT d.id FROM donors d WHERE d.org_id = $1 AND d.city = 'Julyton' AND EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id = d.id AND g.amount >= 300)`, [jul.id]);
+    check(big.note === null && !big.unread.length && P.rulesOf(big.definition).length === 2 && sameSet(idsOf(await run9(jul, big.definition)), hand13.map(r => r.id)) && hand13.length === 1, "§13 the part code could not read is on the report, and it names the people a count by hand names", JSON.stringify([big, hand13]));
+    check(res13.headers.get("x-steward-changed") === "none", "§13 reading a sentence tells no screen that something changed");
+    const told = sent.join("\n");
+    check(sent.length === 1 && !["Quillfeather", jul.nine.tag, "Julyton Garden", "Salem", "Dayton", "nine.example.org", "Nine 1"].some(x => told.includes(x)), "§13 the model is told her words and the fields, never a person, a tag, a fund or another city", told.slice(0, 200));
+
+    // NOTHING IT SAYS IS TAKEN ON ITS WORD. Each of these leaves the report as ordinary code read it, with the words said back.
+    const DOGS = "people in Julyton who love dogs", NOTTAG = "people who gave last year who never came to the July gala";
+    for (const [why, text, pieces] of [
+      ["a number she never wrote", BIG, [piece(TOPPED, "largest_gift", "gt", ["5000"])]],
+      ["the wrong way round", BIG, [piece(TOPPED, "largest_gift", "lt", ["300"])]],
+      ["a direction her words do not give", "people in Julyton whose biggest gift landed near $300", [piece("biggest gift landed near $300", "largest_gift", "gte", ["300"])]],
+      ["a field that does not exist", DOGS, [piece("love dogs", "loves_dogs", "yes")]],
+      ["a tag this org does not have", DOGS, [piece("love dogs", "tags", "in", ["Dogs"])]],
+      ["a tag of theirs she never named", DOGS, [piece("love dogs", "tags", "in", [jul.nine.tag])]],
+      ["another org's tag", `people in Julyton who love ${jan.nine.tag}`, [piece(`love ${jan.nine.tag}`, "tags", "in", [jan.nine.tag])]],
+      ["words she never wrote", DOGS, [piece("live in Salem", "city", "in", ["Salem"])]],
+      ["a \"not\" read as its opposite", NOTTAG, [piece("never came to the July gala", "tags", "in", [jul.nine.tag])]],
+      ["half of a \"not\"", NOTTAG, [piece("July gala", "tags", "in", [jul.nine.tag])]],
+      ["the first of the month, when she named the 5th", "people in Julyton aboard since 3/5/2025", [piece("aboard since 3/5/2025", "first_gift_date", "on_or_after", ["2025-03-01"])]],
+      ["3/5 read as the 3rd of May", "people in Julyton aboard since 3/5/2025", [piece("aboard since 3/5/2025", "first_gift_date", "on_or_after", ["2025-05-03"])]],
+      ["code for a value", DOGS, [piece("love dogs", "email", "contains", ["'; DROP TABLE donors; --"])]],
+      ["nonsense", DOGS, [null, 7, { words: "love dogs" }, piece("love dogs", "city", "in", "Salem")]],
+    ]) {
+      const code = await plain(text), r = await ask(text, ...pieces);
+      check(JSON.stringify(r.definition) === JSON.stringify(code.definition) && r.note === code.note && /couldn't read/.test(r.note), `§13 ${why} is not put on the report, and she is told which words were not read`, JSON.stringify(r));
+    }
+    const fifth = await ask("people in Julyton aboard since 3/5/2025", piece("aboard since 3/5/2025", "first_gift_date", "on_or_after", ["2025-03-05"]));
+    check(fifth.note === null && P.rulesOf(fifth.definition).some(r => r.field === "first_gift_date" && r.value === "2025-03-05"), "§13 3/5/2025 is March 5, 2025, and only that day", JSON.stringify(fifth));
+    const half = await ask("people in Julyton whose biggest gift topped $300 and love dogs", piece("biggest gift topped $300", "largest_gift", "gte", ["300"]), piece("love dogs", "tags", "in", ["Dogs"]));
+    check(half.note === "I couldn't read 'love dogs'. Everything else is on." && P.rulesOf(half.definition).some(r => r.field === "largest_gift" && r.value === 300) && P.rulesOf(half.definition).length === 2, "§13 what holds up is on, and only the rest is said back", JSON.stringify(half));
+    for (const w of ["down", "short"]) {
+      how = w;
+      const r = await ask(BIG, rightBig); how = "ok";
+      check(r.note === `I couldn't read '${TOPPED}'. Everything else is on.` && P.rulesOf(r.definition).length === 1, `§13 with the model ${w === "down" ? "down" : "cut short"}, what code read is on and she is told the rest`, JSON.stringify(r));
+    }
+    check((await trail()) === trail0, "§13 and none of these reads is in the record of changes");
+    check((await post(BIG, { "Content-Type": "application/json" })).status === 401, "§13 it does not answer without a sign-in");
+  } finally { child.kill(); model.close(); }
 
   await reset();
   await closeDb();

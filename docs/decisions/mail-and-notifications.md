@@ -489,7 +489,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 
 ### Frontend pattern
 - Settings Integrations section calls `POST /gmail/auth-url` then redirects; reads `?gmailConnected` on return
-- `TouchpointTimeline` in shared.jsx parses email note format and shows direction badge (Received=green, Sent=blue), ✉ icon, "via Gmail" label when `metadata.gmail_message_id` exists
+- `TouchpointTimeline` (its own file) parses email note format and shows direction badge (Received=green, Sent=blue), ✉ icon, "via Gmail" label when `metadata.gmail_message_id` exists
 - Dashboard activity feed shows "Email — [subject]" for Gmail-synced messages
 - `DonorProfile` (Donors.jsx): fetches `GET /gmail/status` on mount; "✉ Send Email" button opens inline compose panel. `draftWithAI` fetches thread + streams AI; `sendEmail` replaces {{tokens}} and calls `POST /gmail/send`.
 - `getAI` in Donors component: fetches thread for "email"/"outreach" types and prepends to prompt

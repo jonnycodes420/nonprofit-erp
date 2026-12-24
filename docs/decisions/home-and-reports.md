@@ -337,7 +337,18 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   editor (`GroupEditor`), and nothing is ever dropped from a saved report. A report has at most 40 rules and 20
   columns, and says so in a sentence.
 - **What she writes is read by ordinary code first (`shared/reportWords.js`, REPORTS-9).** It works with AI off. A part it
-  can't read is said back in her words and never guessed, "not" included, and checking a box never rewrites her words.
+  can't read is said back in her words and never guessed, "not" included, and checking a box never rewrites her words. An
+  amount or a date with a word before it that code can't read ("biggest gift topped $2,500", "first gift after 2020")
+  is said back with that word, never read as what they gave in all or their last gift.
+- **What code can't read goes to AI, and nothing AI says is taken on its word (`shared/reportAsk.js`,
+  `server/reports/readSentence.js`, REPORTS-9).** GET `/report-builder/read` asks no model; the POST does, through the AI
+  switch, and only for the parts left over. The model gets her sentence and the names of the fields, never a person, a
+  number, or the org's cities, tags and funds. A piece it returns counts only when its words are in her sentence, its
+  field is in the catalogue, its value is one of the org's own that she named, its numbers and dates are in her words, and
+  its "not", "or", "over" and "under" are the ones she wrote. A clause is read whole or said back whole. Off, slow or
+  broken, she gets what code read. A new kind of rule gets its check there before the model may return it.
+- **What the box offers as she types is read whole by ordinary code (`client/src/lib/reportSuggest.js`, REPORTS-9).** So a
+  suggestion means the same with AI off. A filter finishes her sentence; a ready-made start or a saved report opens.
 - **The count, the dollars beside it, the table and the file are one statement (`runBuilderDef`).** The answer waits
   400 ms, cancels the read before it, and never shows beside filters it wasn't counted for. The number beside a choice
   (`server/reports/builderChoices.js`) is how many match that choice by itself, one read per group, and is not shown
