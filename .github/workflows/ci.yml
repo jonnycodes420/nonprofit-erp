@@ -554,7 +554,7 @@ jobs:
       FOUNDER_EMAIL: jonathan@stewardapp.dev   # From on the close-link welcome + the 7-day reminder
       DISABLE_BACKGROUND_TICKS: "1"   # SPEED: no periodic job fires mid-suite (the flake fix);
                                       # every sweep stays drivable via its ops route.
-      # CI-2 — this job runs ONE shard of the plan. Between them the six
+      # CI-2 — this job runs ONE shard of the plan. Between them the eight
       # shards run every suite; the `test` job refuses the run if any suite
       # did not run exactly once.
       SHARDS: "8"
@@ -830,7 +830,7 @@ jobs:
           retention-days: 14
       - name: Every suite ran exactly once
         if: always() && needs.tree-check.outputs.lane != 'marketing'
-        run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=6 node tests/every-test-runs.test.js
+        run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=8 node tests/every-test-runs.test.js
       # THE COUNT RATCHET. A suite can go green by asserting less, so the
       # per-suite pass counts are compared against audit/suite-counts.json and
       # a DROP fails the build.
