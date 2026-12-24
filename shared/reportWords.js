@@ -17,11 +17,11 @@ const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Words that carry nothing by themselves. Anything left over that is not one of these is unread.
-const QUIET = new Set(("show me list find see get give all every everyone everybody anyone anybody the a an any of our us we i want to please who whose that which those them they their are is was were be been "
+export const QUIET = new Set(("show me list find see get give all every everyone everybody anyone anybody the a an any of our us we i want to please who whose that which those them they their are is was were be been "
   + "have has had having people person persons donor donors supporter supporters giver givers folks gave given gives giving donated donate donates made make makes from in for by with and but also then than at on "
   + "gift gifts donation donations money dollars live lives living based tagged tag tags labeled fund funds city town total altogether yet far so only just ever us report reports "
   + "came come paid pay one some").split(" "));
-const TURNS = new Set(["not", "no", "never", "without", "except", "excluding", "or", "nor", "didn't", "haven't", "hasn't", "don't", "aren't", "isn't", "wasn't", "weren't", "outside"]);
+export const TURNS = new Set(["not", "no", "never", "without", "except", "excluding", "or", "nor", "didn't", "haven't", "hasn't", "don't", "aren't", "isn't", "wasn't", "weren't", "outside"]);
 const NEG = "(?:not|never|no longer|haven'?t|hasn'?t|hadn'?t|have not|has not|had not|didn'?t|did not|don'?t|doesn'?t|do not|does not)";
 const GAVE = "(?:given|gives|gave|giving|give|donated|donate)";
 const NEAR_NO = /(?:^|\s)(?:not|no|never|without|except(?: for)?|excluding|outside(?: of)?|isn't|aren't|wasn't|weren't|don't|doesn't|didn't|haven't|hasn't)(?:\s+(?:in|from|the|a|an|to|by|tagged|tag|live|living|based|given|give|gave|paid|pay|city|of|with|any|been)){0,4}\s*$/;
@@ -30,6 +30,11 @@ const AMOUNT = "\\$?\\s?(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s?(k\\b)?";
 const dollars = (n, k) => Number(n.replace(/,/g, "")) * (k ? 1000 : 1);
 // "over 5 gifts" is a count, not dollars.
 const NOT_MONEY = "(?!\\s*(?:%|gifts?|times|years?|months?|days?|hours?|people|donors|donations))(?![\\d.,]*\\d)";
+
+// Parts of a sentence read after the amounts are: they say when or how, not what the amount is of.
+const TIMES = new RegExp(`\\b(?:this|last|past) year\\b|\\b(?:last|past) (?:12|twelve) months\\b|\\b(?:since|after) (?:\\d{1,2}/\\d{1,2}/\\d{4}|\\d{4}|[a-z]+\\.?(?: \\d{1,2})?(?:,? \\d{4})?)|\\bby (?:check|cheque|card|credit card|cash)\\b|\\b(?:exactly|over|above|under|below|between|more|less|than|least|most|up|to|minimum|both)\\b`, "g");
+// "Over $500 in one gift" and "$50 a month" are not what they gave in all.
+const EACH = /^\s*(?:(?:in|as|at|for) )?(?:one\b|a single\b|single\b|each\b|every\b|per\b|apiece\b|once\b|(?:a|an) (?:time|day|week|month|quarter|year)\b|\/\s?\w+)(?: (?:gift|donation|payment|check|cheque|time|day|week|month|quarter|year)s?\b)?/;
 
 const START_OF = { people: /\b(people|persons?|donors?|supporters?|givers?|volunteers?|everyone|everybody|anyone|anybody|folks|who|whose|households?|members?)\b/, pledges: /\bpledges?\b/,
   grants: /\bgrants?\b/, proposals: /\bproposals?\b/, interactions: /\b(conversations?|notes|calls|visits)\b/, gifts: /\b(gifts?|donations?|che(?:ck|que)s)\b/ };
@@ -78,6 +83,13 @@ export function readPhrase(raw, ctx) {
   const on = (field, value) => { if (!isChecked(def, entity, fields[field], value)) def = toggleValue(def, entity, fields[field], value); };
   const noBefore = i => NEAR_NO.test(left.slice(0, i).replace(/\u0001+/g, " \u0001 "));
 
+  // An amount or a date belongs to the words in front of it. "Biggest gift topped $2,500" is not what they gave in all, and
+  // "first gift after 2020" is not their last one: with a word there this can't read, the whole of it is said back.
+  const belongs = i => {
+    const clause = left.slice(0, i).split(/\u0001|[,;:]|\b(?:and|but|who|that|people|persons?|donors?|supporters?|givers?|everyone|everybody|anyone|anybody|folks)\b/).pop();
+    return clause.replace(TIMES, " ").split(/\s+/).some(w => w && !QUIET.has(w));
+  };
+
   // ── The org's own words, longest first: "Gala 2025" is a tag before "2025" is a year. ────────────
   const own = [];
   for (const [key, items] of Object.entries(lists)) {
@@ -112,7 +124,7 @@ export function readPhrase(raw, ctx) {
     if (own.some(o => o.name.length > m[0].length && [...left.matchAll(new RegExp(esc(o.name), "g"))].some(x => x.index <= at && x.index + o.name.length >= at + m[0].length))) continue;
     const hit = NOS.map(([re, fn]) => [new RegExp(`^(?:${re})`).exec(rest), fn]).find(([x]) => x);
     if (hit && hit[1](hit[0]) !== false) { blankOut(at, hit[0][0].length); read++; continue; }
-    const end = rest.search(/,|\s(?:but|who)\s|\sand\s(?!\$?\d)/), n = end < 0 ? rest.length : end;
+    const end = rest.search(/,(?!\d{3}(?!\d))|\s(?:but|who)\s|\sand\s(?!\$?\d)/), n = end < 0 ? rest.length : end;
     unread.push(said.slice(at, at + n).trim()); blankOut(at, n);
   }
 
@@ -139,6 +151,7 @@ export function readPhrase(raw, ctx) {
   if (entity === "people") {
     take("\\b(?:(?:gave|given|give|made) (?:their|a|the) first (?:gift|time)|first[- ]time (?:donors?|givers?)|first gift|new donors?)(?: (?:in|for))? ?(this year|last year)?\\b", m => {
       if (!fields.first_gift_date) return false;
+      if (!m[1] && new RegExp(`^\\s*(?:was |is |came )?(?:since|after|before|between|on|of|over|under|above|below|more|less|at|\\$|\\d|(?:in|during) (?:${MONTH}|\\d))`).test(left.slice(m.index + m[0].length))) return false;   // "first gift over $50", "first gift before May"
       const w = m[1] === "last year" ? ["{{lyStart}}", "{{lyEnd}}"] : ["{{fyStart}}", "{{fyEnd}}"];
       def = setRange(def, entity, fields.first_gift_date, w[0], w[1]);
     });
@@ -151,8 +164,12 @@ export function readPhrase(raw, ctx) {
 
   // ── Amounts. The ends are in it: "over $500" checks "$500 or more", and its tag says so. ─────────
   const amounts = [];
-  const amount = (lo, hi, m) => { if (noBefore(m.index)) return false; amounts.push({ lo, hi, at: m.index }); return true; };
-  take(`\\bbetween ${AMOUNT} and ${AMOUNT}${NOT_MONEY}`, m => amount(dollars(m[1], m[2]), dollars(m[3], m[4]), m));
+  const amount = (lo, hi, m) => { if (noBefore(m.index) || (people && belongs(m.index))) return false;
+    const end = m.index + m[0].length, each = people && EACH.exec(left.slice(end));
+    if (each) { unread.push(said.slice(m.index, end + each[0].length).trim()); blankOut(end, each[0].length); read--; return true; }   // take counts what it is handed back; this was not read
+    amounts.push({ lo, hi, at: m.index }); return true; };
+  const years = m => /\bbetween (?:19|20)\d\d and (?:19|20)\d\d$/.test(m[0].trim());   // "between 2020 and 2022" is years, not dollars
+  take(`\\bbetween ${AMOUNT} and ${AMOUNT}${NOT_MONEY}`, m => years(m) ? false : amount(dollars(m[1], m[2]), dollars(m[3], m[4]), m));
   take(`(?:${GAVE} )?\\$\\s?(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s?(k\\b)?\\s?(?:to|-)\\s?${AMOUNT}${NOT_MONEY}`, m => amount(dollars(m[1], m[2]), dollars(m[3], m[4]), m));
   take(`${AMOUNT}(?: ?\\+| or more| or over| and up| and over)`, m => amount(dollars(m[1], m[2]), "", m));
   take(`${AMOUNT} or less`, m => amount("", dollars(m[1], m[2]), m));
@@ -165,7 +182,7 @@ export function readPhrase(raw, ctx) {
   const dateField = { people: "last_gift_date", gifts: "date", interactions: "date", recurring: "started", pledges: "due_date" }[entity];
   const setDates = (lo, hi) => { if (!fields[dateField]) return false; def = setRange(def, entity, fields[dateField], lo, hi); return true; };
   take(`\\b(?:since|after|starting(?: in)?) (?:(${MONTH})\\b\\.?(?: (\\d{1,2})(?:st|nd|rd|th)?\\b(?!\\d))?,?(?: (\\d{4}))?|(\\d{1,2})/(\\d{1,2})/(\\d{4})|(\\d{4})\\b)`, m => {
-    if (entity === "pledges" || noBefore(m.index) || new RegExp(`${NEG}(?: ${GAVE})?(?: anything| a gift)*\\s*$`).test(left.slice(0, m.index))) return false;
+    if (entity === "pledges" || noBefore(m.index) || (people && belongs(m.index)) || new RegExp(`${NEG}(?: ${GAVE})?(?: anything| a gift)*\\s*$`).test(left.slice(0, m.index))) return false;
     if (m[7]) return setDates(`${m[7]}-01-01`, "");
     const mo = m[1] ? monthNo(m[1]) : Number(m[4]), day = Number(m[1] ? m[2] || 1 : m[5]);
     const y = Number(m[3] || m[6]) || (mo > tm || (mo === tm && day > Number(ctx.today.slice(8))) ? ty - 1 : ty);
@@ -235,7 +252,7 @@ export function readPhrase(raw, ctx) {
   });
   if (entity === "pledges") left = left.replace(/\bpledges?\b/g, m => " ".repeat(m.length)).replace(/\b(open|still owed|outstanding|unpaid)\b/g, m => { on("status", "open"); read++; return "\u0001".repeat(m.length); });
   else if (entity !== "people" && entity !== "gifts") left = left.replace(START_OF[entity], m => " ".repeat(m.length)).replace(/\b(gifts?|plans?|donations?)\b/g, m => " ".repeat(m.length));
-  for (const part of left.split(/\u0001+|[,;:]/)) {
+  for (const part of left.split(/\u0001+|[;:]|,(?!\d{3}(?!\d))/)) {
     const words = part.trim().split(/\s+/).map(w => w.replace(/^[^\w$'-]+|[^\w$%'-]+$/g, "")).filter(Boolean);
     if (!words.some(w => (!QUIET.has(w) && !/^['-]+$/.test(w)) || TURNS.has(w))) continue;
     while (words.length && QUIET.has(words[0]) && !TURNS.has(words[0])) words.shift();

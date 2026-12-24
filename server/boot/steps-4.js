@@ -1096,6 +1096,7 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
   threadRankMod, threadShapeMod, thresholdsMod, toCents, toDollars, unsubscribeEmailFooterHtml,
   uploadImageError, uuid, validateCustomFields, validateStoryBlocks, volunteerSummary, weekBounds,
   widgetMod, withAdvisoryLock, withTransaction, wrap, writeAuditLog, writeGiftExtras,
+  whyAskLimiter,   // REPORTS-9: a report sentence read with AI has the Ask box's ceiling
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 804

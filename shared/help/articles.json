@@ -632,6 +632,7 @@
     "h": "Build your own",
     "steps": [
      "Write what you want to see and click \"Show me\", for example: people who gave over $500 last year but not this year. The filters it understood check themselves, and it tells you any part it couldn't read.",
+     "As you type, it offers ready-made reports, your saved reports and filters. Click one, or use the arrow keys and Enter.",
      "Or click \"Build with filters\" and check what you want. In one list, a check means any of these. Between lists, it means all of these. \"Match\" switches between All and Any.",
      "Every filter shows above the table. Click its ✕ to take it off. \"Add a group\" is for filters that go together, like this city or that tag.",
      "Open \"Columns\" to check the columns you want, and drag them into order. The arrow keys move them too.",

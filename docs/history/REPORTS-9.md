@@ -5,7 +5,7 @@ time. The brief asked for every filter in view, how many match beside each, and 
 
 **Part 1 of 2** (this pull request): the top of Reports, the Filters and Columns panel, what a check means, the numbers,
 plain phrases read by ordinary code, and the phone, narrow, dark, empty and failed states. Part 2 is suggestions as she
-types and AI reading what the ordinary code could not.
+types and AI reading what the ordinary code could not; it is at the end of this file.
 
 **What we learned.**
 - **A box is a rule, not a second format.** `shared/reportPanel.js` reads and writes the saved definition that has always
@@ -24,3 +24,25 @@ types and AI reading what the ordinary code could not.
 was put back: exactly $500 left out (§5, 2 checks); a second city replacing the first (§6, 2); choices read without the
 org (§6 and §8); nested rules dropped (§7); "not" read as its opposite (§9); a column's move dropped (§10); a cell of tags
 left as code (§10).
+
+## Part 2 · What it offers as she types, and AI for the rest
+
+**What we learned.**
+- **Ordinary code was guessing quietly about amounts.** "Biggest gift topped $2,500" came back as "gave exactly $2,500 in
+  all" with "biggest gift topped" said to be unread, and "first gift after 2020" as a last gift date. "Everything else is on" was
+  then untrue. An amount or a date now stays with the words before it: all of it is read, or all of it is said back.
+- **A model's answer is a suggestion about her words, so it is checked against her words.** The first check looked for words
+  like "under" to catch a rule the wrong way round, and "topped $300" read as "$300 or less" went straight through. It is
+  the other way now: an end needs a word in her sentence that points its way, or it is said back.
+- **Half a clause is the dangerous half.** "Never came to the July gala" with only "July gala" read is the list of people who
+  came. A clause is taken whole or not at all.
+- **The read that asks a model is a POST.** The AI switch counts each call, and a GET changes nothing.
+- **A box checked while the sentence is being read wins.** The answer on its way is let go, and she is told.
+
+**Not checked:** a real model. Staging has AI off, and the suite and the walk used a stand-in. What is proven is that a
+wrong answer can't reach the report; how often a right one comes back is for the first nights with AI on.
+
+**The guard, seen red.** §11 to §13 of the same suite. Each defect was planted, went red, and was put back: an amount taken without the
+words before it (§12 and §13, 6 checks); a number she never wrote (1); the check on "not", "over" and "under" taken out (3);
+half a clause kept (1); a tag the org doesn't have (3); a suggestion made after a "not" (§11, 1); the org's tags put in
+what the model is told (1).
