@@ -23,6 +23,10 @@ const BRIEFING = /\b(?:briefing|brief me|morning brief|daily brief|weekly brief|
 const ABOUT_SOMEONE = /\b(?:brief(?:ing)?|catch me up|rundown|summary|overview|snapshot)\s+(?:me\s+)?(?:on|about|for|of)\s+(?!(?:today|this (?:week|morning|month)|the (?:week|day|month|org(?:ani[sz]ation)?|team|board)|things|everything|where we are|us|our org(?:ani[sz]ation)?|monday)\b)\S/;
 
 const FACETS = [
+  // FIX-88 item 5: first, so "our lifetime total" and "our top 5 donors" are never the Donors tab's count.
+  { key: "risk", label: "Biggest risk", re: /\brisks?\b(?! of\b)|\bworr(?:y|ied) about\b/ },
+  { key: "lifetime", label: "Lifetime total", re: /\b(?:lifetime|all[- ]time)\b(?=.*\b(?:total|giving|raised|gifts?|donations?|revenue)\b)|\b(?:total|giving|raised)\b.*\b(?:lifetime|all[- ]time|ever)\b/ },
+  { key: "top", label: "Top donors", re: /\b(?:top|biggest|largest)\b(?:\s+(?:\d{1,2}|three|five|ten))?\s+(?:donors?|givers?|supporters)\b/ },
   { key: "overdue", label: "Overdue tasks", re: /\b(?:overdue|past due|late)\b(?:\s+(?:tasks?|to-?dos?))?|\btasks?\b[^,;]*\b(?:overdue|past due|late)\b/ },
   { key: "thanks", label: "Thank-yous waiting", re: /\bthank(?:-| )?yous?\b|\bunthanked\b|\backnowledg\w*|\bthanks? (?:waiting|owed|due|to (?:send|write))\b/ },
   { key: "recurring", label: "Recurring", re: /\brecurring\b|\bmonthly (?:gifts?|givers?|donors?|revenue|plans?)\b|\bsustainers?\b|\bmrr\b/ },
@@ -78,9 +82,18 @@ const ONE_ANSWER = /\s*,?\s*(?:(?:in|as) (?:one|a single) (?:answer|go|line|repl
 const DEFAULT = ["donors", "money_month", "money_fy", "overdue", "thanks", "recurring", "lapsed", "goal"];
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 
+const topN = clause => { const m = /\b(\d{1,2}|three|five|ten)\b/.exec(clause), k = m ? ({ three: 3, five: 5, ten: 10 }[m[1]] || Number(m[1])) : 5; return Math.min(10, Math.max(1, k)); };
+// FIX-88 item 5: the parts she listed after "briefing:" (or "with", "covering", "including"), and those no facet knows.
+const LISTED = /(?::|\bwith\b|\bcovering\b|\bincluding\b|\bon\b|\babout\b)\s*(.+)$/;
+const NOT_A_PART = /^(?:please|thanks|thank you|now|right now|today|so on|more|the rest|everything|anything else|etc)$/;
+function unknownParts(t) {
+  const m = LISTED.exec(t);
+  if (!m) return [];
+  return m[1].split(/\s*(?:,|;|\band\b|\bplus\b|\balso\b)\s*/).map(x => x.trim()).filter(x => x && !NOT_A_PART.test(x) && !facetOf(x));
+}
 // The facets one clause names (a clause names one; "money this month" is money, never donors).
 function facetOf(clause) {
-  for (const f of FACETS) if (f.re.test(clause)) return f.key;
+  for (const f of FACETS) if (f.re.test(clause)) return f.key === "top" ? `top:${topN(clause)}` : f.key;
   if (MONEYISH.test(clause) && PERIODISH.test(clause) && !/\b(?:donors?|people|who)\b/.test(clause)) return `money:${clause.replace(new RegExp(`^(?:the\\s+|our\\s+)?(${MONTHS})\\b`), "in $1")}`;
   return null;
 }
@@ -102,7 +115,8 @@ function read(text) {
   if (BRIEFING.test(t) && !ABOUT_SOMEONE.test(t)) {
     const named = facetsIn(t.replace(BRIEFING, " "));
     const facets = named.length ? [...named.filter(k => k !== "call"), "call"] : [...DEFAULT, "call"];
-    return { kind: "briefing", facets, full: true, words: String(text || "").trim() };
+    const unknown = named.length ? unknownParts(t) : [];
+    return { kind: "briefing", facets, full: true, ...(named.length > 1 ? { listed: true } : {}), ...(unknown.length ? { unknown } : {}), words: String(text || "").trim() };
   }
   // A question in parts, every part one of the families: "how many tasks are overdue, and how many thank-yous are waiting?"
   // ATLAS-18 item 5: "Donor count, December total, overdue count in one answer" has no question word: three parts or
@@ -113,8 +127,12 @@ function read(text) {
   if (parts.length < 2 || (!lead && !one && parts.length < 3)) return null;
   const keys = parts.map(facetOf);
   if (keys.some(k => !k) || new Set(keys).size < 2) return null;
-  return { kind: "briefing", facets: [...new Set(keys)], full: false, words: String(text || "").trim() };
+  return { kind: "briefing", facets: [...new Set(keys)], full: false, ...(new Set(keys).size > 2 ? { listed: true } : {}), words: String(text || "").trim() };
 }
+
+// FIX-88 item 5: a briefing whose parts she listed is one question. Read before every reader that would answer one part
+// of it as the whole (the missed monthly gift's fix, the lifetime total, year-end, a fund, the thank-you queue).
+const listed = text => { const b = read(text); return b && b.listed ? b : null; };
 
 const firstSentence = s => { const m = /^(.+?[.!?])(?:\s|$)/.exec(String(s || "")); return (m ? m[1] : String(s || "")).trim(); };
 
@@ -129,7 +147,10 @@ async function facetLine(key, { get, query, orgId, role }) {
       const st = { donors: { family: "people", which: "donors" }, overdue: { family: "tasks", which: "overdue" },
         thanks: { family: "unthanked", which: "gifts" }, recurring: { family: "recurring", which: "money" } }[key];
       const o = await SC.run({ kind: "screen_count", ...st }, { get, role });
-      return o && o.short ? { label, line: `${label}: ${o.short}.`, link: o.link } : cant;
+      if (!o || !o.short) return cant;
+      // FIX-88 item 5: recurring health is what comes in and whether a plan is behind (the Recurring page's own Past due).
+      const due = key === "recurring" ? require("../../shared/numbers/chosenSums").pastDuePlans(((await get("/recurring/roster")).body || {}).subs).length : 0;
+      return { label, line: `${label}: ${o.short}${due ? `; ${due} ${due === 1 ? "plan is" : "plans are"} past due` : ""}.`, link: o.link };
     }
     if (key === "money_month" || key === "money_fy") {
       const period = key === "money_month" ? { kind: "dates", said: "this month" } : { kind: "fiscal", said: "this fiscal year", arg: "this" };
@@ -148,13 +169,26 @@ async function facetLine(key, { get, query, orgId, role }) {
       const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
       return { label: lab, line: `${lab}: ${usd(part.cents)} (${o.answer.period.words.replace(/^.*?\(([^)]*)\)\s*$/, "$1")}).`, link: o.link, answer: o.answer };
     }
+    if (key === "risk") {
+      const o = await require("./riskAsk").run({ kind: "risk" }, { get, query, orgId });
+      return o.short ? { label, line: `${label}: ${o.short.replace(/\.$/, "")}.`, link: o.link, answer: o.answer } : cant;
+    }
+    if (key === "lifetime") {
+      const o = await require("./lifetimeTotal").run({ kind: "lifetime_total" }, { query, orgId });
+      return { label, line: `${label}: ${firstSentence(o.line).replace(/^Your lifetime total is /, "").split(":")[0].replace(/\.$/, "")}.`, link: o.link, answer: o.answer };
+    }
+    if (key.startsWith("top:")) {
+      const o = await require("./donorRank").run({ kind: "donor_rank", mode: "rank", top: Number(key.slice(4)) }, { get, query, orgId });
+      const ppl = (o && o.answer && o.answer.people) || [];
+      return ppl.length ? { label: "Top donors", line: `Top donors, by lifetime giving: ${ppl.map((p, i) => `${i + 1}. ${p.name} (${p.lifetime.replace(/^Lifetime /, "")})`).join(", ")}.`, link: o.link, answer: o.answer } : cant;
+    }
     if (key === "year_end") {
       const o = await require("./yearEnd").run({ kind: "year_end" }, { get });
       return o && o.answer ? { label, line: o.line, link: o.link, answer: o.answer } : cant;
     }
     if (key === "lapsed") {
       const o = await require("./populations").populationAnswer("lybunt", { get, query, orgId });
-      return o && o.line && !/couldn't/.test(o.line) ? { label, line: `${label}: ${firstSentence(o.line)}`, link: o.link || { tab: "reports", report: "lybunt" } } : cant;
+      return o && o.line && !/couldn't/.test(o.line) ? { label, line: `${label}: ${firstSentence(o.line)}`, link: o.link || { tab: "reports", report: "lybunt" }, ...(o.answer && o.answer.count ? { answer: o.answer } : {}) } : cant;
     }
     if (key === "goal") {
       const o = await require("./whyRows").homeAnswer("goal_left", get, null);
@@ -185,6 +219,7 @@ async function run(st, { log, save, get, query, orgId, role, opener = null, word
   const shown = () => { if (!words) return; const ready = []; for (const l of got) { if (l === undefined) break; if (l && !l.skip) ready.push(l.line); } if (ready.length) words(ready.join("\n")); };
   await Promise.all(st.facets.map((key, i) => facetLine(key, { get, query, orgId, role }).then(l => { got[i] = l || null; shown(); })));
   const lines = got.filter(l => l && !l.skip);
+  if (st.unknown && st.unknown.length) lines.push({ line: `Not in this briefing: ${st.unknown.join("; ")}. Ask me that on its own.`, cant: true });
   let open = st.facets.length > 2 || st.full ? OPEN_TEMPLATE.full : OPEN_TEMPLATE.part;
   if (opener && st.full) { const said = await Promise.resolve(opener(lines.map(l => l.line))).catch(() => null); if (said && !/\d/.test(said) && said.length < 240) open = said; }
   let last = await log({ kind: "answer", state: "done", line: open });
@@ -224,4 +259,4 @@ async function aiOpener(orgId, lines, { gate, model }) {
   }
 }
 
-module.exports = { read, run, aiOpener, cleanOpener, facetsIn, FACETS };
+module.exports = { read, listed, run, aiOpener, cleanOpener, facetsIn, FACETS };

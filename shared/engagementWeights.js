@@ -90,6 +90,8 @@ export const CLOSENESS = Object.freeze([
   { key: "cooling",  label: "Cooling" },
   { key: "new",      label: "New" },
 ]);
+// FIX-88 item 3: the one word a list, the profile, the filter and a file print for a stored key.
+export const closenessLabel = key => (CLOSENESS.find(c => c.key === key) || {}).label || "";
 export function closenessFor(band, { isNew = false, pattern = null } = {}) {
   const key = typeof band === "string" ? band : bandFor(band).key;
   if (key === "close" || key === "warm") return key;
@@ -104,7 +106,7 @@ export const EXPLANATION = Object.freeze({
     + "named survey answer (3), event ticket (3), auction bid in (3), membership year (3), volunteer shift (2), newsletter click (1) or open (half a point) in the last 24 months counts. "
     + "A touch in the last 90 days counts in full and older ones fade to nothing at 24 months. "
     + "The score is where their total stands among the people you have been in touch with in those 24 months: 80 means closer than about 80 in 100 of them (people tied with them count as half). "
-    + "67 and above is Close, 34 to 66 is Warm, 33 and below is Distant.",
+    + "67 and above is Close, 34 to 66 is Warm. Below 34 the word comes from their own pattern: New in their first 90 days, On track while their next gift isn't late, Cooling otherwise.",
   generosity:
     "Giving strength is how much this person gives, from 0 to 100, against your own donors only. Five parts, each a percentile among everyone who has given: "
     + "lifetime giving (30%), the last 24 months (30%), how many of the last five years they gave (20%), a monthly gift running now (10%) "

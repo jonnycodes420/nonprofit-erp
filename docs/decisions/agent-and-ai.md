@@ -3,6 +3,10 @@
 Read this when you touch anything a model or an automation does: drafts, the Anthropic gate, `askClaude`, workflows, or system actors.
 
 ## Rules
+- **A question in parts is answered in every part (FIX-88).** `briefing.listed` is read before any reader that would take one part
+  for the whole, and before the fixes. A part no reader knows is named with AI off and goes to the model with AI on; never dropped.
+  A new reader that answers one part of a briefing adds a facet there. "Our biggest risk" is late money, ranked by dollars, never added
+  together (`riskAsk.js`), and "Who should I call today?" is answered in code in both modes.
 - **A follow-up works on the list just given, read before any model (FIX-77, 21 Dec 2026).** "Name the sixth", "the first
   three", "just the ones in Lexington" are read in code (`server/atlas/listFollow.js`, from `firstReaders`) on the stored
   list's ids in their order, never a new search; with no list in the conversation Atlas says so. A briefing on an area

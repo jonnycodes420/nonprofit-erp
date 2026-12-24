@@ -32,6 +32,8 @@ function read(text, prior) {
   // ATLAS-22 item 4: a question in parts is each part, read alone, with the days it named carried along (multiPart.js).
   const mp = require("./multiPart").read(text, part => read(part, null));
   if (mp) return mp;
+  const whole = require("./briefing").listed(text) || require("./riskAsk").read(text);   // FIX-88 item 5: before a reader that takes one part for the whole
+  if (whole) return [whole];
   // ATLAS-17 items 5, 2, 6: a briefing or a question in several known parts (briefing.js), "who is our biggest donor"
   // (biggestDonor.js), "what changed this week" (weekChanges.js), each before the single-count readers.
   // ATLAS-19 item 3: year-end is the Year-end card's figure (yearEnd.js), before a briefing or a person's brief reads it.

@@ -13,7 +13,7 @@
 //      words sit where the cells' words sit (left, right or centred); a
 //      heading is one line; no row has words in a column with no heading
 //   §2 every cell says one kind of thing: Engagement is a score and a word on
-//      every row ("42 Warm", "— Quiet"); Phone is one format; the two-line
+//      every row ("42 Warm", "— Cooling"); Phone is one format; the two-line
 //      columns (Donor, Last gift) are two lines on every row, the rest one
 //   §3 every column resized to the narrowest it allows: §1 holds, no column
 //      is narrower than its min, and the table scrolls sideways instead
@@ -21,6 +21,8 @@
 //      width she gave Owner travels with it, both survive a reload; Reset
 //      columns brings the default back, and the default fits at 1440
 //   §5 a phone width shows the card list, never the squeezed table
+//   §6 FIX-88: the same person reads the same on the list, the filter and their profile, in the profile's words
+//      (red before: "Quiet", "Not scored"); the list sorted by Room to give shows it, at 1440 and at 390
 //
 // Against a booted server at $BASE and the client dist at $APP_URL.
 // TABLE1_SHOTS=<dir> saves the before/after screenshots for the report.
@@ -309,6 +311,46 @@ function checkLayout(m, label) {
     overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
   }));
   ok("§5 at 390px the list is cards, never the squeezed table, and the page does not scroll sideways", !phone.table && phone.cards > 0 && !phone.overflow, phone);
+  // ── §6 one set of words, and the sort she chose is on the list ──
+  const W = await import("../shared/engagementWeights.js");
+  const labels = W.CLOSENESS.map(c => c.label);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await open();
+  const opts = await page.locator('[data-testid="dir-status-filter"] optgroup[label="Engagement"] option').allInnerTexts();
+  ok("§6 the filter names the scale Engagement and offers the profile's words", opts.map(t => t.trim()).join() === labels.join(), opts);
+  const wordOf = async () => page.locator(".dir-donor-row").evaluateAll(rs => rs.filter(r => r.offsetParent !== null).map(r => (r.querySelector('[data-testid="dir-closeness"]') || {}).innerText || ""));
+  const listed = (await api("GET", "/donors?role=donor&limit=200", tok)).body.donors || [], N = listed.length;   // the tab she lands on: everyone who has given
+  const all = await wordOf();
+  ok("§6 every row says one of those words (never Quiet, Not scored or Distant)", N > 30 && all.length === N && all.every(t => labels.includes(t.trim())), all.filter(t => !labels.includes(t.trim())).slice(0, 5));
+  const wrong = []; let seen = 0;
+  for (const c of W.CLOSENESS) {
+    const want = ((await api("GET", `/donors?role=donor&limit=200&closeness=${c.key}`, tok)).body.donors || []);
+    if (!want.length) continue;
+    await page.getByTestId("dir-status-filter").selectOption(`closeness:${c.key}`);
+    await page.waitForFunction(n => [...document.querySelectorAll(".dir-donor-row")].filter(r => r.offsetParent !== null).length === n, want.length, { timeout: 15000 }).catch(() => {});
+    const rows = await wordOf(); seen += rows.length;
+    if (rows.length !== want.length || rows.some(t => t.trim() !== c.label)) wrong.push(`filter ${c.label}: rows say ${[...new Set(rows)].join()}`);
+    for (const d of want) { const st = (await api("GET", `/donors/${d.id}/status`, tok)).body || {}; if (((st.closeness || {}).label) !== c.label) wrong.push(`${d.name}: list ${c.label}, profile ${(st.closeness || {}).label}`); }
+  }
+  ok("§6 the filter, the row and the profile say the same word for everyone on it", seen === N && wrong.length === 0, { seen, wrong: wrong.slice(0, 5) });
+  // On the profile itself: someone with nothing logged and no gift (the word was hidden there), and someone scored.
+  for (const id of ["d_t1_20", "d_t1_2"]) {
+    const row = ((await api("GET", `/donors?limit=200`, tok)).body.donors || []).find(d => d.id === id) || {};
+    await page.goto(`${APP}/donors/${id}`, { waitUntil: "networkidle", timeout: 60000 });
+    const said = await page.getByTestId("dp-closeness").first().innerText({ timeout: 20000 }).catch(() => "");
+    ok(`§6 ${id}'s profile says the list's word`, !!row.closeness && said.replace(/^Engagement: /, "").startsWith(W.closenessLabel(row.closeness)), { list: row.closeness, said });
+  }
+  await open();
+  await page.getByTestId("dir-sort").selectOption("room_to_give");
+  await page.locator('[data-testid="dir-col-head-room_to_give"]').waitFor({ timeout: 15000 }).catch(() => {});
+  const rooms = await page.locator('.dir-donor-row [data-testid="dir-room"]').allInnerTexts();
+  ok("§6 sorted by Room to give, the list shows it beside the name on every row", (await order())[1] === "room_to_give" && rooms.length === N && rooms.every(t => ["Strong", "Some", "Not yet known"].includes(t.trim())), { order: await order(), rooms: rooms.slice(0, 3) });
+  checkLayout(await page.evaluate(measure), "1440px, sorted by Room to give");
+  await shot("table-1440-room");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-testid="dir-m-room"]').first().waitFor({ timeout: 15000 }).catch(() => {});
+  ok("§6 and on a phone", (await page.locator('[data-testid="dir-m-room"]').count()) === N, await page.locator('[data-testid="dir-m-room"]').count());
+  await shot("table-390-room");
   ok("no page error on the Donors list", errors.length === 0, errors.slice(0, 3));
 
   await browser.close();

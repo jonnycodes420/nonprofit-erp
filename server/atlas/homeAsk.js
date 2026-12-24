@@ -64,7 +64,7 @@ const dropRate = phrase => String(phrase || "").replace(/\s*\(\d+% kept against 
 // Before /ask refuses, the question is read by Atlas's code readers (rowsSteps.read, then campaignAsk) and, when one
 // answers it whole, that answer is Ask's, word for word: the two boxes say the same thing for the same words.
 const BRIDGE = new Set(["waiting_post", "fund_totals", "refunds", "thanks_sent", "week_changes", "data_changes", "period_total", "lifetime_total",
-  "biggest_donor", "year_end", "gift_list", "no_email", "screen_count", "population", "retention", "donor_rank", "recurring_trouble", "home_figure", "reach_email", "members_count", "campaign_count", "campaign_rank", "events_count"]);
+  "biggest_donor", "year_end", "gift_list", "no_email", "screen_count", "population", "retention", "donor_rank", "recurring_trouble", "home_figure", "reach_email", "members_count", "campaign_count", "campaign_rank", "events_count", "briefing", "risk"]);
 // Read first, before Ask's own catalog: the words Ask's catalog read wrong (ATLAS-22 items 2, 5, 6): "today's changes" (it
 // said "no readout yet"), "in total" (it said this year), a calendar year, "after <date>", a gift count, thank-yous since.
 // ATLAS-24 items 1 and 4: who she can email and a membership status, before the catalog counts them its own way.
@@ -81,7 +81,8 @@ async function codeAnswer(req, typed, { query, first = false }) {
   if (first && !truth && !(steps && steps.length === 1 && FIRST(steps[0]))) return null;
   let out = null, answer = null;
   if (steps && steps.length === 1 && (truth || BRIDGE.has(steps[0].kind))) {
-    const log = async a => { out = a; return "ask-bridge"; };
+    const said = [];
+    const log = async a => { said.push(a.line); out = { ...a, line: said.join(" ") }; return "ask-bridge"; };   // FIX-88: a briefing is all of its lines, never the last one alone
     await require("./rowsSteps").run(steps[0], { log, save: async (id, ans) => { answer = ans; }, get, query, orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role });
   } else if (!steps) {
     const CA = require("./campaignAsk");

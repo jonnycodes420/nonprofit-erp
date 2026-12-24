@@ -191,6 +191,8 @@ export function ClosenessLine({ status, onOpenDonor }) {
     : null;
   return (
     <div data-testid="dp-closeness" style={{ fontSize: 12.5, color: T.ink3, marginTop: 5, lineHeight: 1.5 }}>
+      {/* FIX-88: with no fact beside it, the word says what it measures */}
+      {!c.facts.length && "Engagement: "}
       {status.updating
         ? <span data-testid="dp-closeness-updating" title="Steward is recomputing this after the latest change." style={{ fontWeight: 700, color: T.ink3 }}>Updating…</span>
         : <span title={c.sentence} style={{ fontWeight: 700, color: c.key === "cooling" ? T.brassText : T.ink }}>{c.label}</span>}

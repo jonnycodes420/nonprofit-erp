@@ -114,7 +114,7 @@ Data: ${d.name} | Total giving: $${total.toLocaleString()} | ${gc} gifts avg $${
   }
 }
 const UNKNOWN_ROLE = { error: "unknown_role", sentence: "A role is Donor, Volunteer, or Staff and board." };
-const UNKNOWN_STATUS = { error: "unknown_status", sentence: "A tag is General, Mid, Major, New, Current, Recaptured, Lapsed or Retained, and closeness is Close, Warm, On track, Cooling or New." };
+const UNKNOWN_STATUS = { error: "unknown_status", sentence: "A tag is General, Mid, Major, New, Current, Recaptured, Lapsed or Retained, and engagement is Close, Warm, On track, Cooling or New." };
 // PARITY-1 — the filters a Group rule can also use: giving level, lifecycle,
 // retained, closeness, and "has never given". Each is donorStatus.js's one
 // definition, so a list, a Group and a profile tag cannot disagree.
