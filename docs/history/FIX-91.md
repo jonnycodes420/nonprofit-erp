@@ -20,4 +20,5 @@ $375. FIX-90's found a sheet's Pledge Date used as the day its pledges were due.
 
 **Chosen.** A sheet with only a Pledge Date is not held for an answer: the check page says no due date was given and that she
 can set one. "Who should I call tomorrow?" stays Ask's morning list, which knows tomorrow's meetings; every "now" or "this week"
-wording is Home's five. A call question names nobody marked do not call, and says "Start with" for somebody with no number.
+wording is Home's five. With the agent on, "this week" is still the agent's to answer,
+and its `who_to_call` look-up is Home's five (CI caught the first try, which took the question from it). A call question names nobody marked do not call, and says "Start with" for somebody with no number.

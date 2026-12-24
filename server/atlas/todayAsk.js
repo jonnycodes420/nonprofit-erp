@@ -16,9 +16,11 @@ const ASK = /^(?:so |ok(?:ay)? |hey |atlas,? )?(?:what|who|which (?:donor|person
 const WHO = /^(?:so |ok(?:ay)? |hey |atlas,? )?(?:who|which (?:donors?|people|person|supporters?|givers?))\s+(?:should|do|can|could|must)\s+(?:i|we)\s+(?:(?:be\s+)?call(?:ing)?|phone|ring|contact|reach out to|talk to|get in touch with)\s*(?:first|next)?\s*(?:today|this morning|this afternoon|now|right now|this week|first|next)?\s*[?.!]*$/i;
 const MAX_THREAD = 5;
 
-function read(text) {
+// `beforeModel`: read ahead of the agent (firstReaders.js), only the wordings it has always answered in code. With the agent on, the
+// others are the agent's, whose who_to_call look-up (agent/look.js) is Home's five too.
+function read(text, { beforeModel = false } = {}) {
   const t = String(text || "").replace(/[’]/g, "'").replace(/\s+/g, " ").trim();
-  return ASK.test(t) || WHO.test(t) ? { kind: "today_plan", words: text } : null;
+  return ASK.test(t) || (!beforeModel && WHO.test(t)) ? { kind: "today_plan", words: text } : null;
 }
 
 const clip = s => String(s || "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");

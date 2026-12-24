@@ -121,6 +121,13 @@ async function figure(input, ctx) {
 
 // ── reasons ─────────────────────────────────────────────────────────────────
 const TOPICS = ["giving_change", "who_to_call", "retention", "stopped_monthly", "second_gift"];
+// This week's five as Home has them for her (weekFive.js pick), without anybody who isn't to be called.
+async function homesFive(ctx) {
+  const r = await ctx.get("/home/five"), open = r.status < 300 && r.body && Array.isArray(r.body.open) ? r.body.open.filter(f => f.donorId) : [];
+  if (!open.length) return [];
+  const may = new Set((await require("../../../shared/numbers/everyone").mayCall(ctx.query, ctx.orgId, open.map(f => f.donorId))).filter(p => !p.do_not_call).map(p => p.id));
+  return open.filter(f => may.has(f.donorId)).map(f => ({ donorId: f.donorId, name: f.name, reason: f.what || f.pill, cents: f.stakeCents }));
+}
 const WHY_KEY = { who_to_call: "call", retention: "retention", stopped_monthly: "stopped", second_gift: "second" };
 async function reasons(input, ctx) {
   if (closed(ctx)) return err(PORTFOLIO);
@@ -152,14 +159,16 @@ async function reasons(input, ctx) {
   }
   const key = WHY_KEY[input.topic];
   const a = await require("../../ai/why").answer(ctx.orgId, key, { user: ctx.me.id }, ctx.figureDeps);
-  if (!a || !(a.reasons || []).length) return { result: { nothing: key === "call" ? "Nothing pressing is on file: no large gift waiting for thanks, no ask past its date, no failed card. The next best calls are people who gave last year and not yet this year: find_people with status lybunt, purpose call." : "Nothing on file answers that.", cannot_see: (a && a.cantSee) || null } };
-  const who = (a.who || []).filter(w => w.donorId && !hide(w.donorId)).slice(0, 10);
-  return { result: { reasons_worth_the_most_first: [...(a.reasons || [])].sort((x, y) => (y.cents || 0) - (x.cents || 0)).map((r, i) => {
+  const home = key === "call" ? (await homesFive(ctx)).filter(p => !hide(p.donorId)) : [];
+  if (!home.length && (!a || !(a.reasons || []).length)) return { result: { nothing: key === "call" ? "Nothing pressing is on file: no large gift waiting for thanks, no ask past its date, no failed card. The next best calls are people who gave last year and not yet this year: find_people with status lybunt, purpose call." : "Nothing on file answers that.", cannot_see: (a && a.cantSee) || null } };
+  // FIX-91 item 1: who to call is Home's five, in Home's order; the groups above them say what else is waiting.
+  const who = home.length ? home : (a.who || []).filter(w => w.donorId && !hide(w.donorId)).slice(0, 10);
+  return { result: { ...(home.length ? { who_they_are: "This week's five, as Home and the Call List show them, in that order. Name them in this order. Anyone marked do not call is left out." } : {}), reasons_worth_the_most_first: [...((a && a.reasons) || [])].sort((x, y) => (y.cents || 0) - (x.cents || 0)).map((r, i) => {
     const f = figureOf(ctx, { label: r.label, kind: r.measure === "count" ? "count" : "money", value: r.measure === "count" ? r.count : null, cents: r.cents, source: { key: "why", params: { q: key, part: r.key } }, definition: r.definition });
     return { rank: i + 1, reason: r.label, ref: f.ref, people_count: r.count, dollars: usd(r.cents || 0), means: r.definition }; }),
     people: who.map(w => ({ id: w.donorId, name: w.name, why: w.reason, worth: w.cents ? usd(w.cents) : null })),
-    ...(a.facts && a.facts.rate != null ? { rate: `${a.facts.rate}%`, ...(a.facts.prevRate != null ? { rate_a_year_earlier: `${a.facts.prevRate}%` } : {}) } : {}),
-    steward_suggests: a.step ? a.step.label : null, cannot_see: a.cantSee || null },
+    ...(a && a.facts && a.facts.rate != null ? { rate: `${a.facts.rate}%`, ...(a.facts.prevRate != null ? { rate_a_year_earlier: `${a.facts.prevRate}%` } : {}) } : {}),
+    steward_suggests: a && a.step ? a.step.label : null, cannot_see: (a && a.cantSee) || null },
     people: who.map(w => ({ donorId: w.donorId, name: w.name, records: 1, recordIds: [w.donorId], reason: w.reason, worth: w.cents ? usd(w.cents) : null })) };
 }
 
