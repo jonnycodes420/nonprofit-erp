@@ -261,8 +261,6 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   (`tests/lib/drainQueue.js`), so one row held by a process that had exited froze whatever ran next, 30 s a write, for
   ten minutes: caught freezing `menu-deletes`, and the likely cause of #915's three stalls. `suiteLimit.js` clears such a row when a suite ends
   (`tests/lib/leftoverJobs.js`), and a stall report lists the jobs running and whether their process is gone.
-- **A fixture giver for Home's five gives before this week's Monday.** A gift dated in the week makes that person's row
-  done, so "three days back" is red every Thursday and Friday. (CI-SPEED-2)
 - **A wait names what it waits for, and a `.catch(() => {})` on one hides that it never comes (CI-SPEED-2).** Ten suites
   waited out their full limit on every run for something the screen no longer draws. When a screen's test id goes, grep `tests/` for it.
 - **A browser suite may sit in any shard (CI-2).** Each shard holding one walks its own dist: in CI it

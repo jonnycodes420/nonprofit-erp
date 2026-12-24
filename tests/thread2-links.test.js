@@ -69,10 +69,9 @@ const BLANK = /(^|\s)(null|undefined|unknown|untitled)(\s|$)/i;
   const L = await import("../shared/itemLinks.js");
   const sink = await startSink();
   await reset();
-  // The morning email leaves the Thread out on a weekend (threadNudgeDayOk),
-  // even forced, so the fixture's day is the latest weekday: this suite was
-  // red every Saturday and Sunday (found on Sunday 25 Oct by AGENT-5's run).
-  const today = (() => { let d = civilToday(); for (let i = 0; i < 3 && [0, 6].includes(new Date(d + "T12:00:00Z").getUTCDay()); i++) { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() - 1); d = t.toISOString().slice(0, 10); } return d; })();
+  // The run's own day, weekends too: the org below has weekends on (thread_nudge_weekends). It was the latest weekday until
+  // 24 Dec, and since THREAD-4 the email's "Your day" reads the calendar's real day, so a Saturday looked for Friday's meeting.
+  const today = civilToday();
   const pw = bcrypt.hashSync(PW, 4);
   for (const [o, name] of [[ORG, "Thread Two Rowing"], [OTHER, "Other Harbor"]]) {
     // NUMBERS-2: the morning email leaves the Thread out on weekends unless the
@@ -180,8 +179,9 @@ const BLANK = /(^|\s)(null|undefined|unknown|untitled)(\s|$)/i;
 
   console.log("§4 staff emails link every name and end with one button");
   // THREAD-4: the morning email names Home's five calls and her day, not the Thread's items. One giver
-  // three days back puts someone in the five, so "every name links" is never checked on an empty list. Before this week's
-  // Monday, whatever today is: a gift dated in the week is that person's row done, so this was red every Thursday and Friday.
+  // from before this week puts someone in the five, so "every name links" is never checked on an empty list.
+  // main-fix (24 Dec): a gift in since Monday is this week's step already done (weekFive.js evidence), and on a Thursday or a
+  // Friday three days back is Monday or later. So the gift is three days back, or the Sunday before this week when that is earlier.
   const day3 = (() => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - Math.max(3, (d.getUTCDay() + 6) % 7 + 1)); return d.toISOString().slice(0, 10); })();
   const giver = await api("POST", "/donors", tok, { name: "Rosalind Teague", email: "rosalind@thread2.example", stage: "donor" });
   await api("POST", `/donors/${giver.id}/gifts`, tok, { amount: 1800, date: day3, type: "check" });
@@ -191,7 +191,7 @@ const BLANK = /(^|\s)(null|undefined|unknown|untitled)(\s|$)/i;
   const brief = captured.find(c => c.to.includes("t2-admin@thread2.example"));
   ok("the morning email was sent", !!brief, captured.map(c => c.to + " " + c.subject).join("; "));
   const links = brief ? hrefs(brief.html) : [];
-  ok("Home's five is not empty here (the giver three days back)", homeFive.some(r => r.donorId === giver.id), homeFive.map(r => r.name).join(" | "));
+  ok("Home's five is not empty here (the giver from before this week)", homeFive.some(r => r.donorId === giver.id), homeFive.map(r => r.name).join(" | "));
   for (const r of homeFive) {
     ok(`the email links ${r.name} (in the five) to their record`, links.some(a => a.text === r.name && pathOf(a.href) === `/donors/${r.donorId}`), links.map(a => a.text).join(" | "));
   }

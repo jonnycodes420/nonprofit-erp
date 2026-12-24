@@ -17,6 +17,4 @@
   jobs mid-run; the row stayed `running` until the reaper's ten minutes, and every write after it waited 30 s for it.
   Such a row is now cleared when its suite ends. #915's three freezes (FIX-86 read them as slow
   machines) fit the same pattern: several suites in a row slow, then normal; no report exists to prove those.
-- **Two suites were red every Thursday and Friday** (`morning-email`, `thread2-links`): their "three days back" gift
-  fell in the current week, which makes that person's row on Home done. They date it before Monday now.
 - **Tried and dropped:** turning Postgres's JIT and `synchronous_commit` off in CI. The battery was no quicker.
