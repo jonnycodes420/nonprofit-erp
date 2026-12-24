@@ -23,3 +23,10 @@ Room to give was a sort with no column: whatever the list is sorted by from that
 
 **A check that couldn't fail.** The first test of "Who should I call today?" passed on main: earlier failed looks stop the agent being
 asked, so code answered. It also asserts now that code claims the question before any model, which is red on main.
+
+**The red CI run that wasn't this change (#917, run 51503342267, shard 5).** reports-speed1-stored, 7 s on main, was stopped at 300 s.
+ids1-new-ids, three suites earlier, boots server.js in its own process and ended with process.exit while that server's queue held a
+donor's scores job. The row stayed "running" until the ten-minute reaper, and every write in every later suite waited its full 30 s
+for the queue to empty. Before: 8 runs of 8 left a job behind. After: 0 of 12. `closeDb()` in tests/helpers.js, which all 26 such
+suites end with, now stops the queue as a deploy does. The day before, comms2-statement-total and numbers9-agree stalled on another
+branch right after the same suite. menu-deletes stalled that day too, in another shard, and its cause was not looked into.

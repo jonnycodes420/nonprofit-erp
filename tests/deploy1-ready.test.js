@@ -195,6 +195,24 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   ok("§3 the next worker runs it at once, not ten minutes later", !!await waitFor(async () => (await row(j3)).status === "done", { timeout: 20000, interval: 100 }), await row(j3));
   ok("§3 exactly once", await probeRuns(k3) === 1, await probeRuns(k3));
 
+  // FIX-88: a suite that boots server.js in its own process ends with closeDb() and process.exit. It died holding a job
+  // (ids1-new-ids, a donor's scores), and for the ten minutes until the reaper every write in every later suite waited 30 s.
+  const heldName = `deploy1q:suite:${RUN}`;
+  const inSuite = execFileSync(process.execPath, ["-e", `
+    const JQ = require("./server/jobs/jobQueue"), { closeDb } = require("./tests/helpers");
+    JQ.handle(${JSON.stringify(heldName)}, () => new Promise(() => {}));
+    (async () => {
+      await JQ.enqueue({ name: ${JSON.stringify(heldName)}, orgId: ${JSON.stringify(ORG)} });
+      JQ.start({ scheduler: false });
+      for (let i = 0; i < 200 && !JQ.holding(); i++) await new Promise(r => setTimeout(r, 50));
+      console.log("holding " + JQ.holding());
+      await closeDb();
+      process.exit(0);
+    })();`], { cwd: ROOT, env: { ...process.env, STEWARD_PROCESS: "", WORKER: "" }, encoding: "utf8" });
+  const [left] = await q(`SELECT status, attempts, locked_by FROM job_queue WHERE name = $1`, [heldName]);
+  ok("§3 a suite with the server in its own process hands back the job it held when it ends", /holding 1/.test(inSuite) && left && left.status === "waiting" && left.locked_by === null, { left, inSuite });
+  await q(`DELETE FROM job_queue WHERE name = $1`, [heldName]);
+
   // ── §4 · a stale running job with its key enqueued again behind it ─────
   const JQ = require("../server/jobs/jobQueue");
   const k4 = KEY("twin");
