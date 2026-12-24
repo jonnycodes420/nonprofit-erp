@@ -91,8 +91,9 @@ const { DIST } = require("./lib/dist");
     const typeInto = async (sel, text) => { const el = page.locator(sel).first(); await el.click({ clickCount: 3 }); await el.fill(""); await el.type(text, { delay: 15 }); await el.press("Tab"); };
     const part = async (section, partLabel) => {
       await page.goto(`${APP}/app/volunteers`, { waitUntil: "networkidle", timeout: 60000 });
-      await page.getByRole("button", { name: section, exact: true }).first().click({ timeout: 15000 }).catch(() => page.getByRole("tab", { name: section, exact: true }).first().click({ timeout: 5000 }).catch(() => {}));
-      await page.getByRole("button", { name: partLabel, exact: true }).first().click({ timeout: 15000 }).catch(() => page.getByRole("tab", { name: partLabel, exact: true }).first().click({ timeout: 5000 }).catch(() => {}));
+      const press = name => page.getByRole("button", { name, exact: true }).or(page.getByRole("tab", { name, exact: true })).first().click({ timeout: 20000 }).catch(() => {});   // whichever it is
+      await press(section);
+      await press(partLabel);
     };
     const step = async (name, fn) => { try { await fn(); } catch (e) { ok(`${name} ran to the end on the screen`, false, String(e.message || e).split("\n")[0]); } };
     const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -244,6 +244,21 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   the same way; `SHARD_SHUFFLE=<seed>` gives a random plan to prove the suites are independent. The
   scratch Postgres allows 100 connections, which holds about three shards beside other sessions: six
   on one laptop fails with "too many clients already". CI has a Postgres per shard.
+- **Each shard's machine runs two suites at once (CI-SPEED-2).** `SHARD_LANES=2` in ci.yml (one lane locally
+  unless set): each lane has its own database (`…_lane2`), server, preview and ports, and takes the next suite of
+  the shard's list by making its claim folder, so a suite runs in one lane only. One lane left the four cores 22 to
+  58% busy. Still six jobs: GitHub's Free plan runs 20 standard jobs at once
+  (https://docs.github.com/en/actions/reference/limits, "Job concurrency limits"), and two PRs, main and the queue share them.
+- **A suite that measures time says `// battery: solo — <reason>` and never shares the machine (CI-SPEED-2).** It runs
+  after both lanes have finished their shared suites. A limit missed only beside another suite means the suite is
+  missing this line; the limit never goes up.
+- **A suite too long for one shard is split by its own file: `// battery: parts ENV=a,b,c` (CI-SPEED-2).** Each part is an
+  entry of its own, `import-systems@neon`, run with `ENV=<part>`, planned, timed, retried and counted like a suite;
+  `entries()` in `tests/lib/suites.js` lists them. Every part must run exactly once or the `test` gate is red, and a
+  suite's pass count is the sum of its parts'. By name on a laptop: the whole suite, or one part. Quarantine, retry
+  rules and `affected` go by the whole suite's name.
+- **A wait names what it waits for, and a `.catch(() => {})` on one hides that it never comes (CI-SPEED-2).** Ten suites
+  waited out their full limit on every run for something the screen no longer draws. When a screen's test id goes, grep `tests/` for it.
 - **A browser suite may sit in any shard (CI-2).** Each shard holding one walks its own dist: in CI it
   builds client/dist for its API; locally the first such shard gets client/dist and the rest a copy
   with the API origin rewritten (`scripts/ci/dist-for-shard.js`), named in `STEWARD_DIST`. A suite
@@ -308,7 +323,9 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
 - **Every suite has its own time limit (CI-SUITE-LIMIT).** Three times its recorded seconds, from 5 to
   45 minutes, its retry included; 20 for one never timed (`tests/lib/suiteLimit.js`). A suite past it is
   stopped, its log ends with a STALLED line, it is red by name and never retried, and the shard runs the
-  rest. The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
+  rest. Before it is stopped, `<suite>.stall.txt` beside its log says what the machine, the server's open
+  requests (by route) and the database's statements and locks were doing, with no values, rows or secrets
+  (CI-SPEED-2, `tests/lib/stallReport.js`). The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
 - **A flaky suite is fixed or quarantined, and a quarantine ends (SIGNAL-1).** `tests/quarantine.json`:
   suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
   yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a

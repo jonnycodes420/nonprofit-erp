@@ -163,7 +163,7 @@ const short = iso => `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)}`;
       await page.goto(`${APP}/donors?view=reengage&owner=${f.users.bram}`, { waitUntil: "networkidle", timeout: 60000 });
       await page.waitForTimeout(1500);
       const badge = ((await page.locator('[data-testid="reengage-count"]').first().innerText().catch(() => "")) || "").trim();
-      const body = await page.locator("main").first().innerText().catch(() => "");
+      const body = await page.locator(".app-content").first().innerText({ timeout: 5000 }).catch(() => "");
       ok("§4 Re-engage's count follows the list: \"0 of 3\" beside an empty filtered list", badge === "0 of 3", { badge, list: body.slice(0, 300) });
       await shot("s4-reengage");
     });

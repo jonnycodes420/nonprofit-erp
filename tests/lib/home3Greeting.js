@@ -43,7 +43,7 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
       [a.token, JSON.stringify(a.user), JSON.stringify(a.org)]);
     const page = await ctx.newPage();
     await page.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await page.waitForSelector('[data-testid="home-moves"]', { timeout: 30000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
     await page.waitForTimeout(800);
     const r = await page.evaluate(() => {
       const root = document.querySelector(".dash-root");

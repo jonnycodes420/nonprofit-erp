@@ -1,5 +1,6 @@
 // NUMBERS-1 · EVERY NUMBER ADDS UP, AFTER EVERY CHANGE.
 // guards: INV-2 (docs/INVARIANTS.md)
+// battery: parts NUMBERS1_PART=1,2
 //
 // Jonathan added a $25,000 gift to Margaret Chen (21 Oct): Average stayed at
 // "$14,423.08 of 13 gifts", Largest at $15,000, and the gift counted toward
@@ -42,7 +43,9 @@ process.env.ANTHROPIC_BASE_URL = `http://localhost:${MOCK}`;
 
 const { ok, summary, login, api, q, closeDb, civilToday, civilPlusDays } = require("./helpers");
 
-const SEQUENCES = Number(process.env.NUMBERS1_SEQUENCES || 500);
+// CI-SPEED-2: in two parts, half the sequences each from a seed of its own, 500 a build as before. The fixed cases go with the first.
+const PART = process.env.NUMBERS1_PART || "";
+const SEQUENCES = Number(process.env.NUMBERS1_SEQUENCES || 500) / (PART ? 2 : 1);
 const SEED = Number(process.env.NUMBERS1_SEED || require("crypto").randomInt(1, 1e9));
 const PREFIX = "org_n1_";
 const sys = "'system:test','test'";
@@ -344,6 +347,7 @@ async function shrink(seq, today) {
   // §1 runs LAST (below): it checks the orgs this suite made, so it waits until they exist.
 
   // ── §2 Margaret's gift ─────────────────────────────────────────────────
+  if (PART !== "2") {
   console.log("\n§2 a $25,000 gift to Margaret, and GivingTuesday");
   {
     const m = { org: "org_n1m_" + SEED, today };
@@ -466,6 +470,7 @@ async function shrink(seq, today) {
     ok("§3a a full refund of the draft's own gift leaves the draft thanking for the other", (await refundAll(fourth, 7500)) === 200 && (await draft())[0]?.gift_id === fifth, await draft());
     const chk = await checkOrg(o.org, { screens: NUM.screens });
     ok("§3a every figure still agrees", !chk.problems.length, chk.problems);
+  }
   }
   await wipe(`${PREFIX}${SEED}_%`);
 

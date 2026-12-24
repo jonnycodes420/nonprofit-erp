@@ -455,11 +455,9 @@ jobs:
   # is red when its own suites are; the `test` job below is the one that says
   # whether the battery passed.
   #
-  # SIX shards: PR #294's suites took 2,770 s between them, the longest one
-  # (numbers1-foot) 396 s. Six shards is ~460 s of suites each, plus about four
-  # minutes a job spends installing, building the client and booting the
-  # server: about ten minutes a shard. Five is ~550 s each (about thirteen
-  # minutes); seven gains little because numbers1-foot alone is 396 s.
+  # SIX shards, two suites at once in each (CI-SPEED-2: SHARD_LANES). One suite at a time took 39 to 45 minutes with
+  # the four cores 22-58% busy, so the room was on the machines already running, not in more jobs: GitHub runs 20
+  # standard jobs at once on this plan, and every open PR, main and the merge queue share them.
   #
   # (CHORE-2's matrix failed because every job ran the reporter for ALL
   # shards and found the others missing. A job now reports only its own
@@ -468,7 +466,7 @@ jobs:
     runs-on: ubuntu-24.04
     # FLAKE-1: 45, not 25, so the Playwright step's three attempts fit inside
     # the job; a shard that installs on the first try takes what it always did.
-    # 70, not 45: a shard now runs 30-41 min, and a retry of smoke-walk (~20 min)
+    # 70, not 45: a shard ran 30-41 min then, and a retry of smoke-walk (~20 min)
     # or fleet (~15) ran past 45. The job was cancelled before it wrote a result,
     # so the gate saw DEAD and could not name the suite or apply its quarantine
     # (#729 run 49212249639 shard 3, main 6470361b shard 4 on quarantined fleet).

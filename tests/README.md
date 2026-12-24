@@ -134,7 +134,9 @@ soon as `/health` is ok. Never set this in production.
 (each name is a `tests/<name>.test.js`; run-all.sh finds every suite itself, through
 `tests/lib/suites.js`, and `bash tests/run-all.sh --list` prints them. An unknown name is a hard
 error that prints the valid names). A suite the battery cannot run says
-`// battery: skip — <reason>` on one line in its own file (ARCH-1). Per-suite elapsed seconds and a total are printed.
+`// battery: skip — <reason>` on one line in its own file (ARCH-1). `// battery: solo — <reason>` keeps a
+suite that measures time off a shared machine, and `// battery: parts ENV=a,b` splits a long one:
+`SUITES="import-systems@neon"` runs one part, `SUITES="import-systems"` the whole (CI-SPEED-2). Per-suite elapsed seconds and a total are printed.
 
 `npm run affected` (`scripts/ci/affected.js`, CI-SPEED-1) is the builder's
 ten-minute run before a push: the suites that cover the diff against

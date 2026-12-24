@@ -239,8 +239,12 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
   await page.waitForLoadState("networkidle", { timeout: 45000 }).catch(() => {});
   await page.waitForTimeout(300);
   // MOPUP-3: a read held in a route handler does not keep "networkidle" open,
-  // so these legs wait for the deck itself to be drawn, then a moment more.
-  if (deckMoves != null) { await page.locator(".moves-deck").first().waitFor({ timeout: 30000 }).catch(() => {}); await page.waitForTimeout(800); }
+  // so these legs wait for the held answer to be drawn, then a moment more. HOME-7: what it draws on Home is this week's
+  // five, or the deck itself for nobody to call (CI-SPEED-2: this waited thirty seconds a visit for a deck Home no longer has).
+  if (deckMoves != null) {
+    await page.waitForFunction(() => { const five = document.querySelector('[data-testid="home-five"]'); return document.querySelector(".moves-deck") || (five && !/Reading your donors/.test(five.innerText)); }, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+  }
   // When the network went quiet, as Lighthouse's Time to Interactive defines
   // it: from then on no more than two requests are in flight (one trailing
   // beacon, such as "these cards were seen", is not a page still loading).

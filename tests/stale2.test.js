@@ -1,3 +1,4 @@
+// battery: solo — it measures time: a change is on every open screen within 1.5 s.
 // tests/stale2.test.js: STALE-2. NO FIGURE ON SCREEN IS OLDER THAN THE LAST
 // guards: INV-10 (docs/INVARIANTS.md)
 // ACTION, AND AN EVENT'S GUEST LEAVES NOTHING BEHIND ON A PROFILE.
