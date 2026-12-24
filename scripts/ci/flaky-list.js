@@ -6,7 +6,7 @@
 // its shard's result. This reads every shard's result (tests/lib/shardResults)
 // and writes the list down, so a flake is named every time and never hidden:
 //
-//   --in <dir> --shards <n>   the shard results (CI's combine job: /tmp/steward-shards, 6)
+//   --in <dir> --shards <n>   the shard results (CI's combine job: /tmp/steward-shards, 8)
 //   --out <file>              flaky.json: { run, sha, pr, at, suites: [{ name, shard, firstLast }] }
 //   --comment <file>          the PR comment's body, written only when the list is not empty
 //
@@ -42,7 +42,7 @@ function commentBody(list, env = process.env) {
 
 if (require.main === module) {
   const IN = flag("in", "/tmp/shards");
-  const SHARDS = Number(flag("shards", "6"));
+  const SHARDS = Number(flag("shards", "8"));
   const OUT = flag("out", "");
   const COMMENT = flag("comment", "");
   const list = flakyOf(read(IN, SHARDS).results);

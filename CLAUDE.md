@@ -91,7 +91,7 @@ Every future build is checked against this (WHY-1, `docs/decisions/why.md`).
   merge queue → merge.** No local full battery. `affected` maps your diff to the suites that cover it,
   runs what fits in ten minutes in one of two machine slots (never the battery lock, never a
   wait past two minutes), and leaves tenant-matrix, smoke-walk, the browser walks and load to
-  CI (CI-SPEED-1, `scripts/README.md`). CI's six shards are the gate, and green means every
+  CI (CI-SPEED-1, `scripts/README.md`). CI's eight shards are the gate, and green means every
   suite passed on its first run (SIGNAL-1): a pass on the retry, or on a re-run of the job, is
   still red. A red suite your change didn't touch is fixed, or quarantined in
   `tests/quarantine.json` with its cause and a date. If **main is red for the same reason**,
@@ -144,7 +144,7 @@ Every future build is checked against this (WHY-1, `docs/decisions/why.md`).
   run prints one summary. Two tabs can run batteries side by side: the names, ports and logs
   come from the worktree folder, and a run drops only its own databases. `SHARDS=1` is the serial run against an already-booted `$BASE`; `SHARDS=n` to
   change the width. Balance comes from `.generated/suite-timings.json` (git-ignored), which the run refreshes.
-  CI plans once and runs six shards as parallel jobs (`SHARDS=6` here runs the same plan); the
+  CI plans once and runs eight shards as parallel jobs, two suites at once in each (`SHARDS=8 SHARD_LANES=2` here is the same plan); the
   job named `test` is the one gate: a dead shard, a suite not run exactly once, a drop in a pass count.
 - **The tenant battery:** `node tests/tenant-matrix.test.js` (boots server.js in-process on
   :5697) and `node tests/tenant-isolation.test.js`. The route inventory is generated into

@@ -79,9 +79,7 @@ for (const r of failed) {
 // counts by eye at the end of every build; this writes them down so the
 // combine job can do it. The count comes from the suite's own last line
 // ("N passed, M failed"), which every suite in this repo prints.
-const countOf = last => { const m = /(\d+)\s+passed/.exec(last || ""); return m ? Number(m[1]) : null; };
-const counts = {};
-for (const r of results) { const c = countOf(r.last); if (c !== null) counts[r.name] = c; }
+const counts = require("../../tests/lib/shardResults").passCounts(results);
 if (OUT) fs.writeFileSync(path.join(OUT, "counts.json"), JSON.stringify(counts, null, 1));
 
 for (const r of retryOnly) console.log(`${R}FLAKY: ${r.name} passed on retry (red: a pass on the retry is not a pass)${Z}`);
@@ -114,6 +112,12 @@ try {
     if (r.missing || r.stalled) continue;   // a stalled suite's time is its limit, not its time
     prev[r.name] = Number.isFinite(prev[r.name]) ? Math.round((prev[r.name] + r.secs) / 2) : r.secs;
   }
+  // CI-SPEED-2: a split suite's own time is its parts' together (npm run affected and the product lanes run it whole).
+  const { partsOf, wholeOf } = require("../../tests/lib/suites");
+  for (const whole of new Set(results.filter(r => r.name.includes("@")).map(r => wholeOf(r.name)))) {
+    const secs = partsOf(whole).parts.map(p => prev[`${whole}@${p}`]);
+    if (secs.every(Number.isFinite)) prev[whole] = secs.reduce((a, b) => a + b, 0);
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({
     note: "Seconds per suite: half the previous figure plus half the last sharded run's (CI-SPEED-1). Data for scripts/ci/shard-plan.js, never a gate: a stale entry costs seconds, never correctness.",
@@ -128,8 +132,11 @@ for (const p of Q.problems) { console.log(`${R}${p}${Z}`); bad++; }
 // in no plan and no pass count; a red one fails the run with its log shown.
 for (const n of numbersRed) {
   console.log(`${R}After the battery, shard ${n.shard}: ${n.last}${Z}`);
-  const log = path.join(process.env.SUITE_LOG_DIR || "/tmp/steward-suite-logs", `shard-${n.shard}`, "after-battery-numbers.log");
-  try { console.log(fs.readFileSync(log, "utf8")); } catch { console.log("  (no log)"); }
+  const dir = path.join(process.env.SUITE_LOG_DIR || "/tmp/steward-suite-logs", `shard-${n.shard}`);
+  let logs = [];   // one per lane (CI-SPEED-2)
+  try { logs = fs.readdirSync(dir).filter(f => /^after-battery-numbers.*\.log$/.test(f)).sort(); } catch { /* none */ }
+  for (const f of logs) console.log(fs.readFileSync(path.join(dir, f), "utf8"));
+  if (!logs.length) console.log("  (no log)");
   bad++;
 }
 if (missingShards.length) { console.log(`${R}Shards that produced no result: ${missingShards.join(", ")}${Z}`); bad += missingShards.length; }

@@ -1,3 +1,4 @@
+// battery: solo — it measures time: /me stays under 200 ms while the pool is held.
 // LOAD-1 · ONE SLOW PAGE CAN'T SLOW ANYONE ELSE.
 //
 // On 4 Nov a fresh org's Donors list took 146 s; the user refreshed, every

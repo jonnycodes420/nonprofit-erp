@@ -62,7 +62,9 @@ function load(file = FILE) {
 
 // Active through the day before `until`: on the until day the suite gates again.
 function active(entries, today) {
-  return new Map(entries.filter(e => today < e.until).map(e => [e.suite, e]));
+  // CI-SPEED-2: an entry names a suite; a split suite's parts (`import-systems@neon`) are that suite.
+  const { partsOf } = require("./suites");
+  return new Map(entries.filter(e => today < e.until).flatMap(e => [[e.suite, e], ...((partsOf(e.suite) || { parts: [] }).parts.map(p => [`${e.suite}@${p}`, e]))]));
 }
 
 function todayUTC(env = process.env) {

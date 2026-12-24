@@ -2,7 +2,7 @@
 // scripts/ci/affected.js — CI-SPEED-1. `npm run affected`: ONE COMMAND, TEN MINUTES.
 //
 // The loop is: build → your new suite plus `npm run affected` → push → CI
-// gates → auto-merge. CI runs the full battery on six shards; this is the few
+// gates → auto-merge. CI runs the full battery on eight shards; this is the few
 // minutes of it that tell you, before the push, that your change did not
 // break what it touches. It is not a local battery and it never grows into one.
 //

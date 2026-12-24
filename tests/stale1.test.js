@@ -289,7 +289,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
     await go(`/app/settings?section=imports&import=${IMP}`);
     await page.locator('[data-testid="import-undo-open"]').first().click({ timeout: 20000 });
     await page.locator('[data-testid="import-undo-yes"]').first().click({ timeout: 15000 });
-    await page.locator('[data-testid="import-undo-done"], [data-testid="import-undone"]').first().waitFor({ timeout: 30000 }).catch(() => {});
+    await page.locator('[data-testid="import-undo-done"], [data-testid="import-undone"], [data-testid="import-receipt-undone"], [data-testid="import-undo-confirm"]:has-text("already undone")').first().waitFor({ timeout: 30000 }).catch(() => {});
     await drainQueue(q).catch(() => {});
     await go(`/donors?view=directory`);
     const cm = await until(([n]) => Number(((document.querySelector('[data-testid="dir-people-everyone-count"]') || {}).textContent || "").replace(/[^0-9]/g, "")) === n - 3, [n0]);

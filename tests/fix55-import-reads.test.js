@@ -1,3 +1,4 @@
+// battery: solo — it measures time: the re-read after an answer is inside 2 s.
 // tests/fix55-import-reads.test.js: FIX-55. THE IMPORT SCREEN READS RIGHT.
 // Guards donor data: what the preview says before Import is what Import
 // writes, the window closes without writing, a dropped file is the same file,

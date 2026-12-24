@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// battery: solo — it measures time: first rows under a second, and Review duplicates inside 5 s.
 // LIST-2 · THE DONORS LIST SHOWS WHAT YOU ASKED FOR.
 //
 // Guards donor data: a list that says "Tag, Cultivate, Bo Owner" must hold
@@ -232,7 +233,7 @@ async function reset(org) {
   // ── §2 Lifetime at least $20,000 ──
   await page.goto(`${APP}/donors`, { waitUntil: "networkidle" });
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-  await page.locator('text=Clear filters').click().catch(() => {});
+  if (await page.locator('text=Clear filters').count()) await page.locator('text=Clear filters').first().click();   // the rows are in, so it is there or it is not
   await settle();
   await addChip("Lifetime", "lifetime", "20000", "gte");
   const got2 = await rowNames();
@@ -244,7 +245,7 @@ async function reset(org) {
   // ── §3 sorts ──
   await page.goto(`${APP}/donors`, { waitUntil: "networkidle" });
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-  await page.locator('text=Clear filters').click().catch(() => {});
+  if (await page.locator('text=Clear filters').count()) await page.locator('text=Clear filters').first().click();   // the rows are in, so it is there or it is not
   await settle();
   const header = k => page.locator(`[data-testid="dir-col-head-${k}"]`).first();
   const pageDates = async () => (await rowNames()).map(nm => lastGift.get((byName.get(nm) || {}).id) || "");

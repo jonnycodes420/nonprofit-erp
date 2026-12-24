@@ -27,6 +27,12 @@
 # come from run-all.sh, which derives them from the worktree (see its
 # "WORKTREE IDENTITY" block). The defaults below are only for a hand-run shard.
 #
+# CI-SPEED-2 · TWO LANES ON ONE MACHINE. CI gives each shard a runner of its own, with four cores, and one suite at a
+# time left most of them idle. run-all.sh (LANES=2) starts this file once per lane: SHARD_LANE of SHARD_LANES, each with
+# its own database, server, preview and port block (SHARD_SLOT), and both take the next suite from the shard's one list,
+# longest first. A `// battery: solo` suite (it measures time) waits until every other lane has stopped, its server
+# too, and runs in lane 1 alone. Each suite's row says its lane and when it started, so a run's order can be read back.
+#
 # Usage (run-all.sh does this for you):
 #   SHARD_N=1 SHARD_SUITES="tasks greeting" bash tests/shard.sh
 #
@@ -40,10 +46,14 @@ OUT="${SHARD_OUT:-/tmp/steward-shards}"
 PORT_BASE="${SHARD_PORT_BASE:-5700}"
 PGHOSTP="${SHARD_PGPORT:-5544}"
 PGUSER_="${SHARD_PGUSER:-steward}"
-DBNAME="${SHARD_DB_PREFIX:-steward_shard_}$N"
+LANE="${SHARD_LANE:-1}"; LANES="${SHARD_LANES:-1}"
+SLOT="${SHARD_SLOT:-$N}"                                  # which block of ten ports
+TAG="$N"; [ "$LANE" -gt 1 ] && TAG="$N-lane$LANE"          # this lane's files
+DBNAME="${SHARD_DB_PREFIX:-steward_shard_}$N"; [ "$LANE" -gt 1 ] && DBNAME="${DBNAME}_lane$LANE"
+RESULT="$OUT/shard-$N.json"; [ "$LANES" -gt 1 ] && RESULT="$OUT/lane-$N-$LANE.json"
 KEEP_DB="${SHARD_KEEP_DB:-0}"
 
-api=$((PORT_BASE + 10 * N))
+api=$((PORT_BASE + 10 * SLOT))
 sink=$((api + 1)); stripe=$((api + 2)); billing=$((api + 3)); preview=$((api + 4))
 # FIX-11 Part 5 — the stand-in for Resend's RECEIVING api, which is a different
 # API from the one RESEND_BASE_URL points at (that is the mail sink). Inside
@@ -55,10 +65,10 @@ cal=$((api + 8))
 mkdir -p "$OUT"
 LOGDIR="${SUITE_LOG_DIR:-/tmp/steward-suite-logs}/shard-$N"
 mkdir -p "$LOGDIR"
-rm -f "$LOGDIR"/*.log 2>/dev/null || true
-SERVER_LOG="$OUT/server-$N.log"
+[ "$LANES" -gt 1 ] || rm -f "$LOGDIR"/*.log 2>/dev/null || true   # (with lanes, run-all.sh clears it before the first starts)
+SERVER_LOG="$OUT/server-$TAG.log"
 
-say() { echo "[shard $N] $*"; }
+say() { echo "[shard $TAG] $*"; }
 
 # ── the database ───────────────────────────────────────────────────────────
 # FRESH each run: a shard that inherits yesterday's rows is a shard whose
@@ -142,7 +152,7 @@ start_server() {
   PAYPAL_API_BASE="http://localhost:$cal/paypal" \
   CONSTANT_CONTACT_API_BASE="http://localhost:$cal/constantcontact/v3" \
   HUBSPOT_API_BASE="http://localhost:$cal/hubspot" HUBSPOT_PRIVATE_APP_TOKEN=hs_test_local \
-  node server.js >"$SERVER_LOG" 2>&1 &
+  STALL_WATCH_FILE="$OUT/requests-$TAG.json" node -r ./tests/lib/openRequests.js server.js >"$SERVER_LOG" 2>&1 &
   echo $!
 }
 SRV_PID=$(start_server)
@@ -154,7 +164,7 @@ PREV_PID=""
 # suites read the same variable (tests/lib/dist.js).
 export STEWARD_DIST="${STEWARD_DIST:-client/dist}"
 if [ -f "$STEWARD_DIST/index.html" ] && [ "${SHARD_PREVIEW:-1}" = "1" ]; then
-  API="http://localhost:$api" PORT="$preview" node scripts/ci/local-preview.js >"$OUT/preview-$N.log" 2>&1 &
+  API="http://localhost:$api" PORT="$preview" node scripts/ci/local-preview.js >"$OUT/preview-$TAG.log" 2>&1 &
   PREV_PID=$!
 fi
 
@@ -182,12 +192,14 @@ done
 if [ "$ready" -ne 1 ]; then
   say "server did not come up on :$api — see $SERVER_LOG"
   tail -30 "$SERVER_LOG" || true
-  printf '{"shard":%s,"error":"server did not start","suites":[]}\n' "$N" >"$OUT/shard-$N.json"
+  printf '{"shard":%s,"error":"server did not start","suites":[]}\n' "$N" >"$RESULT"
   exit 2
 fi
 
 export BASE="http://localhost:$api"
 export APP_URL="http://localhost:$preview"
+# What a stalled suite's report asks (tests/lib/stallReport.js): this lane's server.
+export STALL_SERVER_PID="$SRV_PID" STALL_WATCH_FILE="$OUT/requests-$TAG.json"
 
 # FLAKE-3 · NEVER HALF-READY. A browser suite started before this shard's
 # preview answers fails with "connection refused", which reads as a broken app
@@ -203,7 +215,7 @@ if [ -n "$PREV_PID" ]; then
     kill -0 "$PREV_PID" 2>/dev/null || break
     sleep 1
   done
-  if [ "$pready" -ne 1 ]; then browser_unready="the client preview on :$preview never answered (see $OUT/preview-$N.log)"; say "$browser_unready"; fi
+  if [ "$pready" -ne 1 ]; then browser_unready="the client preview on :$preview never answered (see $OUT/preview-$TAG.log)"; say "$browser_unready"; fi
 else
   browser_unready="no client preview was started for it (no build at $STEWARD_DIST, or SHARD_PREVIEW=0)"
 fi
@@ -252,22 +264,22 @@ export AUDIT_PORT="$((api + 9))"
 # demo org or says so itself. A seed that fails is a loud line, never a skip.
 needs_demo=0
 for name in $SUITES_IN; do
-  f="tests/${name}.test.js"
+  f="tests/${name%@*}.test.js"
   [ -f "$f" ] || continue
   if grep -qE 'org_b72demo|the demo org is not seeded|run-all seeds it before the battery|seed-demo' "$f" 2>/dev/null; then needs_demo=1; break; fi
 done
 if [ "$needs_demo" -eq 1 ] && [ "${DEMO_SEEDED:-}" != "1" ]; then
-  if node scripts/ci/seed-demo.js >"$LOGDIR/seed-demo.log" 2>&1; then
+  if node scripts/ci/seed-demo.js >"$LOGDIR/seed-demo-$TAG.log" 2>&1; then
     say "seeded the demo org"
   else
-    say "seed-demo FAILED — see $LOGDIR/seed-demo.log"
-    tail -5 "$LOGDIR/seed-demo.log" || true
+    say "seed-demo FAILED — see $LOGDIR/seed-demo-$TAG.log"
+    tail -5 "$LOGDIR/seed-demo-$TAG.log" || true
   fi
 fi
 
 # NUMBERS-6: the orgs that exist before the first suite (the boot fixture and the
 # demo), so the after-battery check reads only the orgs the suites made.
-psql -q -At -h localhost -p "$PGHOSTP" -U "$PGUSER_" -d "$DBNAME" -c "SELECT id FROM orgs" >"$OUT/orgs-before-$N.txt" 2>/dev/null || : >"$OUT/orgs-before-$N.txt"
+psql -q -At -h localhost -p "$PGHOSTP" -U "$PGUSER_" -d "$DBNAME" -c "SELECT id FROM orgs" >"$OUT/orgs-before-$TAG.txt" 2>/dev/null || : >"$OUT/orgs-before-$TAG.txt"
 
 # ── the suites ─────────────────────────────────────────────────────────────
 # Serial within a shard, deliberately: the parallelism is the shard, and two
@@ -283,8 +295,19 @@ psql -q -At -h localhost -p "$PGHOSTP" -U "$PGUSER_" -d "$DBNAME" -c "SELECT id 
 # SHARD_RETRY=0.
 . tests/lib/run-suite.sh
 rows=""
+# The lanes share one list. A lane takes suite k by making its folder, which only one of them can.
+CLAIMS="$OUT/claims-$N"
+take() { [ "$LANES" -eq 1 ] || mkdir "$CLAIMS/$1" 2>/dev/null; }
+others_over() { local l; for l in $(seq 2 "$LANES"); do [ -e "$OUT/lane-$N-$l.over" ] || return 1; done; }
+k=0; alone=0
 for name in $SUITES_IN; do
-  file="tests/${name}.test.js"
+  k=$((k + 1))
+  if [ "$LANES" -gt 1 ] && [[ " ${SHARD_SOLO:-} " == *" $name "* ]]; then
+    [ "$LANE" -eq 1 ] || continue
+    if [ "$alone" -eq 0 ]; then until others_over; do sleep 1; done; alone=1; say "every other lane has stopped; the timed suites run alone"; fi
+  fi
+  take "$k" || continue
+  file="tests/${name%@*}.test.js"                          # import-systems@neon is one part of import-systems
   if [ -n "$browser_unready" ] && [ -n "${SHARD_BROWSER_SUITES:-}" ] && [[ " $SHARD_BROWSER_SUITES " == *" $name "* ]]; then
     say "skip $name: a browser suite, and $browser_unready. CI will run it."
     rows="$rows{\"name\":\"$name\",\"rc\":0,\"secs\":0,\"skips\":1,\"legSkips\":1,\"last\":\"skipped: $browser_unready. CI will run it.\"},"
@@ -327,6 +350,7 @@ for name in $SUITES_IN; do
     first=$(printf '%s' "$SUITE_FIRST_LAST" | sed 's/\\/\\\\/g; s/"/\\"/g')
     retry=",\"tries\":$SUITE_TRIES,\"flaky\":$([ "$SUITE_FLAKY" -eq 1 ] && echo true || echo false),\"firstLast\":\"$first\""
   fi
+  [ "$LANES" -gt 1 ] && retry="$retry,\"lane\":$LANE,\"at\":$t0"
   # SIGNAL-1: the first run's first failing line (already JSON-safe), and a red
   # suite's own, so the merge report names the error, not only the tally.
   [ -n "$SUITE_FIRST_ERR" ] && retry="$retry,\"firstErr\":\"$SUITE_FIRST_ERR\""
@@ -341,9 +365,9 @@ done
 nb='"numbers":null'
 if [ "${SHARD_NUMBERS_CHECK:-1}" = "1" ]; then
   nb_rc=0
-  node scripts/ci/after-battery-numbers.js --before "$OUT/orgs-before-$N.txt" >"$LOGDIR/after-battery-numbers.log" 2>&1 || nb_rc=$?
-  nb_last=$(tail -1 "$LOGDIR/after-battery-numbers.log" | tr -d '\r' | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-300)
+  node scripts/ci/after-battery-numbers.js --before "$OUT/orgs-before-$TAG.txt" >"$LOGDIR/after-battery-numbers${TAG#$N}.log" 2>&1 || nb_rc=$?
+  nb_last=$(tail -1 "$LOGDIR/after-battery-numbers${TAG#$N}.log" | tr -d '\r' | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-300)
   [ "$nb_rc" -ne 0 ] && printf "  \033[31mFAIL\033[0m  [%s] %-26s %s\n" "$N" "after-battery numbers" "$nb_last"
   nb="\"numbers\":{\"rc\":$nb_rc,\"last\":\"$nb_last\"}"
 fi
-printf '{"shard":%s,"api":%s,"db":"%s","suites":[%s],%s}\n' "$N" "$api" "$DBNAME" "${rows%,}" "$nb" >"$OUT/shard-$N.json"
+printf '{"shard":%s,"api":%s,"db":"%s","suites":[%s],%s}\n' "$N" "$api" "$DBNAME" "${rows%,}" "$nb" >"$RESULT"

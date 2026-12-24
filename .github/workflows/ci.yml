@@ -107,8 +107,8 @@ jobs:
 
   # ── CHORE-2 · THE GUARDS THAT ARE NOT SUITES ──────────────────────────────
   # Lint, the TDZ scan and the dependency audit are one-shot checks of the
-  # tree. They used to sit inside the battery job; with six shards that would
-  # run each of them six times for one answer. They run once, here.
+  # tree. They used to sit inside the battery job; with eight shards that would
+  # run each of them eight times for one answer. They run once, here.
   # CI-SPEED-1: the shards no longer wait on them. Waiting put about 45 s on
   # every run's critical path; the `test` gate below still fails unless guards
   # succeeded, so nothing goes green that went green before.
@@ -403,10 +403,10 @@ jobs:
   # ── CI-2 · THE PLAN, WRITTEN ONCE ─────────────────────────────────────────
   # Which suites go in which shard, from the cached suite timings (ARCH-1's
   # .generated/, never committed). Planned ONCE and handed to every matrix job
-  # as an artifact: six jobs each restoring "the latest" cache could restore
+  # as an artifact: eight jobs each restoring "the latest" cache could restore
   # different files if a run saved one in between, and two different plans
   # would run some suites twice and others never. The same planner is what
-  # `SHARDS=6 bash tests/run-all.sh` runs on a laptop.
+  # `SHARDS=8 SHARD_LANES=2 bash tests/run-all.sh` runs on a laptop.
   plan:
     # LANES-1: the name says which lane the shards ran; tree-already-passed.js reads it back.
     name: plan (${{ needs.tree-check.outputs.lane }})
@@ -415,7 +415,8 @@ jobs:
     needs: [tree-check]
     if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
     env:
-      SHARDS: "6"
+      SHARDS: "8"
+      SHARD_LANES: "2"                                        # CI-SPEED-2: two suites at once on each shard's machine (the shard job's too)
       SUITE_LANE: ${{ needs.tree-check.outputs.lane }}        # LANES-1: full, or product:<name>
       LANE_BASE: ${{ needs.tree-check.outputs.lane_base }}
     steps:
@@ -446,7 +447,7 @@ jobs:
           path: /tmp/plan/
           retention-days: 7
 
-  # ── CI-2 · THE BATTERY, A MATRIX OF SIX JOBS ──────────────────────────────
+  # ── CI-2 · THE BATTERY, A MATRIX OF EIGHT JOBS ────────────────────────────
   # One job per shard, in parallel, each on its own runner with its own
   # Postgres service, its own server and its own client build. Each runs
   # `bash tests/run-all.sh` with SHARD_ONLY: the same entry point as a laptop,
@@ -454,11 +455,10 @@ jobs:
   # is red when its own suites are; the `test` job below is the one that says
   # whether the battery passed.
   #
-  # SIX shards: PR #294's suites took 2,770 s between them, the longest one
-  # (numbers1-foot) 396 s. Six shards is ~460 s of suites each, plus about four
-  # minutes a job spends installing, building the client and booting the
-  # server: about ten minutes a shard. Five is ~550 s each (about thirteen
-  # minutes); seven gains little because numbers1-foot alone is 396 s.
+  # EIGHT shards, two suites at once in each (CI-SPEED-2: SHARD_LANES). One suite at a time on six took 39 to 45
+  # minutes with the four cores 22-58% busy. Two at once on six averaged 24.6, but one runner can be a quarter slower
+  # than the next, so its slowest was 28 to 30. Not more than eight: GitHub runs 20 standard jobs at once on this plan
+  # (docs.github.com/en/actions/reference/limits), a run has at most 10 going, so two PRs still run side by side.
   #
   # (CHORE-2's matrix failed because every job ran the reporter for ALL
   # shards and found the others missing. A job now reports only its own
@@ -467,7 +467,7 @@ jobs:
     runs-on: ubuntu-24.04
     # FLAKE-1: 45, not 25, so the Playwright step's three attempts fit inside
     # the job; a shard that installs on the first try takes what it always did.
-    # 70, not 45: a shard now runs 30-41 min, and a retry of smoke-walk (~20 min)
+    # 70, not 45: a shard ran 30-41 min then, and a retry of smoke-walk (~20 min)
     # or fleet (~15) ran past 45. The job was cancelled before it wrote a result,
     # so the gate saw DEAD and could not name the suite or apply its quarantine
     # (#729 run 49212249639 shard 3, main 6470361b shard 4 on quarantined fleet).
@@ -477,7 +477,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
 
     services:
       postgres:
@@ -554,10 +554,14 @@ jobs:
       FOUNDER_EMAIL: jonathan@stewardapp.dev   # From on the close-link welcome + the 7-day reminder
       DISABLE_BACKGROUND_TICKS: "1"   # SPEED: no periodic job fires mid-suite (the flake fix);
                                       # every sweep stays drivable via its ops route.
-      # CI-2 — this job runs ONE shard of the plan. Between them the six
+      # CI-2 — this job runs ONE shard of the plan. Between them the eight
       # shards run every suite; the `test` job refuses the run if any suite
       # did not run exactly once.
-      SHARDS: "6"
+      SHARDS: "8"
+      # CI-SPEED-2 · TWO SUITES AT ONCE. A runner has four cores and one suite used about one of them. Each lane has its own
+      # database, server, preview and ports; a suite that measures time (`// battery: solo`) runs after both have finished.
+      SHARD_LANES: "2"
+      SHARD_PORT_BASE: "7000"         # a runner of our own: no other run to keep clear of
       SHARD_ONLY: ${{ matrix.shard }}
       SHARD_PLAN: /tmp/plan/plan.json
       # LANES-1: on a product lane smoke-walk walks that product's screens (tests/lib/smokeProduct.js).
@@ -708,12 +712,12 @@ jobs:
           name: shard-plan
           path: /tmp/plan
 
-      # tests/shard.sh creates this shard's database, boots its own server on
-      # its own port block, waits for /health, runs its suites serially and
-      # tears everything down. A shard that holds a suite needing the demo
+      # tests/shard.sh, once per lane, creates its own database, boots its own
+      # server on its own port block, waits for /health, runs suites from the
+      # shard's one list and tears everything down. A shard that holds a suite needing the demo
       # seeds its own (FIX-1 §11), and one that holds a browser suite builds
       # client/dist for its own API.
-      - name: The battery (shard ${{ matrix.shard }} of 6)
+      - name: The battery (shard ${{ matrix.shard }} of 8)
         run: bash tests/run-all.sh
         env:
           SHARD_OUT: /tmp/steward-shards
@@ -814,7 +818,7 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          node scripts/ci/flaky-list.js --in /tmp/steward-shards --shards 6 --out /tmp/flaky/flaky.json --comment /tmp/flaky/comment.md
+          node scripts/ci/flaky-list.js --in /tmp/steward-shards --shards 8 --out /tmp/flaky/flaky.json --comment /tmp/flaky/comment.md
           if [ -s /tmp/flaky/comment.md ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
         if: always() && needs.tree-check.outputs.lane != 'marketing'
@@ -826,7 +830,7 @@ jobs:
           retention-days: 14
       - name: Every suite ran exactly once
         if: always() && needs.tree-check.outputs.lane != 'marketing'
-        run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=6 node tests/every-test-runs.test.js
+        run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=8 node tests/every-test-runs.test.js
       # THE COUNT RATCHET. A suite can go green by asserting less, so the
       # per-suite pass counts are compared against audit/suite-counts.json and
       # a DROP fails the build.
@@ -834,7 +838,7 @@ jobs:
         if: always() && needs.tree-check.outputs.lane != 'marketing'
         env:
           REQUIRE_BROWSER: "1"
-        run: node scripts/ci/shard-combine.js --in /tmp/steward-shards --shards 6 --baseline audit/suite-counts.json
+        run: node scripts/ci/shard-combine.js --in /tmp/steward-shards --shards 8 --baseline audit/suite-counts.json
       # ── SIGNAL-1 · THE MERGE REPORT. GREEN ONLY WHEN EVERY SUITE IN EVERY SHARD PASSED THE FIRST TIME.
       # Reads EVERY attempt of this run (a "Re-run failed jobs" makes a new
       # attempt, and a red shard that went green on its second go used to
@@ -849,7 +853,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHARD_RESULT: ${{ needs.shard.result }}
-        run: node scripts/ci/merge-report.js --collect --history /tmp/run-history --in /tmp/steward-shards --shards 6 --shard-result "$SHARD_RESULT" --md /tmp/merge-report/report.md --json /tmp/merge-report/report.json
+        run: node scripts/ci/merge-report.js --collect --history /tmp/run-history --in /tmp/steward-shards --shards 8 --shard-result "$SHARD_RESULT" --md /tmp/merge-report/report.md --json /tmp/merge-report/report.json
       - uses: actions/upload-artifact@v4
         if: always() && needs.tree-check.outputs.lane != 'marketing'
         with:

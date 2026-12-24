@@ -1,3 +1,4 @@
+// battery: solo — it measures time: a known and an unknown sign-in take the same time, within 250 ms.
 // tests/security.test.js — SECURE-1. THE HOLES A HOSTILE REVIEWER FOUND, KEPT SHUT.
 //
 // One section per fix, in the order they were fixed (worst first). Every

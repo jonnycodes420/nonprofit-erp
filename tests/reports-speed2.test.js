@@ -1,3 +1,4 @@
+// battery: solo — it measures time: ten reports at once on 10,000 people, none over its limit.
 // tests/reports-speed2.test.js · REPORTS-SPEED-2. YEAR-OVER-YEAR AND ANNUAL,
 // THE SAME ANSWERS, AND THEY NO LONGER FILL THE POOL.
 //

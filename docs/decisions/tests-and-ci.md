@@ -233,17 +233,36 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
 - **The real-AI run is started by hand only** (`gh workflow run nightly-ai.yml --ref main`, $2 cap, cost in the
   run's summary line). No schedule and no push trigger, pinned by `tests/script-guards.test.js`. The
   post-deploy prod AI smoke in ci.yml is the only AI call CI makes on its own. (FIX-44)
-- **CI's battery is a matrix of six jobs, planned once (CI-2).** A `plan` job writes the shard plan
+- **CI's battery is a matrix of eight jobs, planned once (CI-2).** A `plan` job writes the shard plan
   from the cached timings and every `shard (n)` job runs its shard of THAT plan (`SHARD_PLAN`,
   `SHARD_ONLY`), on its own runner, Postgres and client build. The job named `test` (the check main's
   ruleset requires) reads every shard's result: a crashed shard, a suite that did not run exactly once
   (`tests/lib/shardResults.js`, also checked by `every-test-runs` with `SHARD_RESULTS`), a failed suite
   or a lower pass count is red. Timings live in the Actions cache; main's `timings` job copies a
-  trusted run's into main's cache, because a PR's cache is visible to that PR only. Six because PR
-  #294's suites took 2,770 s and the longest one 396 s. Locally `SHARDS=n bash tests/run-all.sh` plans
+  trusted run's into main's cache, because a PR's cache is visible to that PR only. Locally `SHARDS=n bash tests/run-all.sh` plans
   the same way; `SHARD_SHUFFLE=<seed>` gives a random plan to prove the suites are independent. The
   scratch Postgres allows 100 connections, which holds about three shards beside other sessions: six
   on one laptop fails with "too many clients already". CI has a Postgres per shard.
+- **Each shard's machine runs two suites at once (CI-SPEED-2).** `SHARD_LANES=2` in ci.yml (one lane locally
+  unless set): each lane has its own database (`…_lane2`), server, preview and ports, and takes the next suite of
+  the shard's list by making its claim folder, so a suite runs in one lane only. One lane left the four cores 22 to
+  58% busy. Eight jobs, not six, because one runner can be a quarter slower than the next; not more, because
+  GitHub's Free plan runs 20 standard jobs at once (https://docs.github.com/en/actions/reference/limits,
+  "Job concurrency limits") and a run has at most 10 going, so two still fit.
+- **A suite that measures time says `// battery: solo — <reason>` and never shares the machine (CI-SPEED-2).** It runs
+  after both lanes have finished their shared suites. A limit missed only beside another suite means the suite is
+  missing this line; the limit never goes up.
+- **A suite too long for one shard is split by its own file: `// battery: parts ENV=a,b,c` (CI-SPEED-2).** Each part is an
+  entry of its own, `import-systems@neon`, run with `ENV=<part>`, planned, timed, retried and counted like a suite;
+  `entries()` in `tests/lib/suites.js` lists them. Every part must run exactly once or the `test` gate is red, and a
+  suite's pass count is the sum of its parts'. By name on a laptop: the whole suite, or one part. Quarantine, retry
+  rules and `affected` go by the whole suite's name.
+- **A suite's own server must not leave a job running (CI-SPEED-2).** Every write in every suite waits for the queue
+  (`tests/lib/drainQueue.js`), so one row held by a process that had exited froze whatever ran next, 30 s a write, for
+  ten minutes: caught freezing `menu-deletes`, and the likely cause of #915's three stalls. `suiteLimit.js` clears such a row when a suite ends
+  (`tests/lib/leftoverJobs.js`), and a stall report lists the jobs running and whether their process is gone.
+- **A wait names what it waits for, and a `.catch(() => {})` on one hides that it never comes (CI-SPEED-2).** Ten suites
+  waited out their full limit on every run for something the screen no longer draws. When a screen's test id goes, grep `tests/` for it.
 - **A browser suite may sit in any shard (CI-2).** Each shard holding one walks its own dist: in CI it
   builds client/dist for its API; locally the first such shard gets client/dist and the rest a copy
   with the API origin rewritten (`scripts/ci/dist-for-shard.js`), named in `STEWARD_DIST`. A suite
@@ -303,14 +322,18 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   `test`), by name, with the first run's error. The report reads every attempt of the run, so a red
   shard re-run to green stays red with its attempt named; it counts every shard job's conclusion,
   not only its result file, so a killed shard is red. An attempt that stopped at setup before any
-  suite ran is a note, not a red. `npm run affected` runs with `SHARD_RETRY=0` and its last line
+  suite ran is a note, not a red. "Re-run all jobs" makes
+  GitHub delete the earlier attempt's files: that attempt is excused only if its own `test` job ended green,
+  and is DEAD otherwise (CI-SPEED-2). `npm run affected` runs with `SHARD_RETRY=0` and its last line
   says "not green" on any red, touched or not.
 - **A suite that boots server.js in its own process ends with `closeDb()` (FIX-88).** It stops the job queue first and hands back what it
   held. A bare `process.exit` leaves a job "running" for ten minutes, and every write in the suites after it waits 30 s.
 - **Every suite has its own time limit (CI-SUITE-LIMIT).** Three times its recorded seconds, from 5 to
   45 minutes, its retry included; 20 for one never timed (`tests/lib/suiteLimit.js`). A suite past it is
   stopped, its log ends with a STALLED line, it is red by name and never retried, and the shard runs the
-  rest. The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
+  rest. Before it is stopped, `<suite>.stall.txt` beside its log says what the machine, the server's open
+  requests (by route) and the database's statements and locks were doing, with no values, rows or secrets
+  (CI-SPEED-2, `tests/lib/stallReport.js`). The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
 - **A flaky suite is fixed or quarantined, and a quarantine ends (SIGNAL-1).** `tests/quarantine.json`:
   suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
   yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a

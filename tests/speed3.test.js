@@ -1,3 +1,4 @@
+// battery: solo — it measures time: Atlas's first words inside 3 s.
 // tests/speed3.test.js · SPEED-3. ATLAS ANSWERS FAST AND SAYS WHAT IT'S DOING,
 // AND THE LOAD TEST'S SLOW READS.
 //

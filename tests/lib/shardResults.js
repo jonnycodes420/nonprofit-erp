@@ -37,4 +37,34 @@ function ranOnce(want, results) {
   return out;
 }
 
-module.exports = { read, ranOnce };
+// CI-SPEED-2 · A SPLIT SUITE'S PASSES ARE ITS PARTS' ADDED UP, so its floor in audit/suite-counts.json is the whole
+// suite's, the same number before and after a split: a part that ran nothing, or never ran, is a drop.
+//   passCounts(results) → { suite: passes }, by the suite's own name
+const { wholeOf } = require("./suites");
+const passesIn = last => { const m = /(\d+)\s+passed/.exec(last || ""); return m ? Number(m[1]) : null; };
+function passCounts(results) {
+  const out = {};
+  for (const r of results) { const n = passesIn(r.last); if (n !== null) out[wholeOf(r.name)] = (out[wholeOf(r.name)] || 0) + n; }
+  return out;
+}
+
+// CI-SPEED-2 · a shard run as lanes: lane-<n>-<l>.json, one per lane, read as the one shard-<n>.json every reader above
+// knows. A lane that left nothing, or whose server never started, is the shard's error, whatever the others ran.
+//   node tests/lib/shardResults.js --merge-lanes <dir> <shard> <lanes>
+function mergeLanes(dir, n, lanes) {
+  const got = [], bad = [];
+  for (let l = 1; l <= lanes; l++) {
+    let j = null;
+    try { j = JSON.parse(fs.readFileSync(path.join(dir, `lane-${n}-${l}.json`), "utf8")); } catch { bad.push(`lane ${l} left no readable result`); continue; }
+    if (j.error) bad.push(`lane ${l}: ${j.error}`);
+    got.push(j);
+  }
+  const red = got.filter(j => j.numbers && j.numbers.rc !== 0);
+  const out = { shard: n, api: got[0] && got[0].api, db: got[0] && got[0].db, lanes, suites: got.flatMap(j => j.suites || []).sort((a, b) => a.at - b.at),
+    numbers: red.length ? { rc: 1, last: red.map(j => j.numbers.last).join(" · ") } : (got.find(j => j.numbers) || { numbers: null }).numbers, ...(bad.length ? { error: bad.join("; ") } : {}) };
+  fs.writeFileSync(path.join(dir, `shard-${n}.json`), JSON.stringify(out) + "\n");
+  return out;
+}
+
+module.exports = { read, ranOnce, passCounts, mergeLanes };
+if (require.main === module && process.argv[2] === "--merge-lanes") mergeLanes(process.argv[3], Number(process.argv[4]), Number(process.argv[5]));

@@ -238,7 +238,7 @@ async function caseClicks() {
   await page.waitForSelector('[data-testid="import-undo-yes"]', { timeout: 15000 });
   await page2.waitForSelector('[data-testid="import-undo-yes"]', { timeout: 15000 });
   await Promise.all([page.locator('[data-testid="import-undo-yes"]').click({ clickCount: 3 }), page2.locator('[data-testid="import-undo-yes"]').click({ clickCount: 3 })]);
-  await Promise.all([page, page2].map(p => p.waitForSelector('[data-testid="import-undo-done"], [role="alert"]', { timeout: 60000 }).catch(() => null)));
+  await Promise.all([page, page2].map(p => p.waitForSelector('[data-testid="import-undo-done"], [data-testid="import-undone"], [data-testid="import-receipt-undone"], [data-testid="import-undo-confirm"]:has-text("already undone"), [role="alert"]', { timeout: 60000 }).catch(() => null)));
   c = await counts(o.orgId);
   const undos = [...writesTo(page, /\/reverse$/, "2xx"), ...writesTo(page2, /\/reverse$/, "2xx")];
   ok(`${L} §1 Undo pressed six times in two tabs: ONE undo ran, the import is gone`, undos.length === 1 && c.reversed === 1 && c.gifts === 0 && c.alive === 6,
@@ -439,8 +439,11 @@ async function caseDrop() {
     await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded" });
     await openSheetImport(page);
     const following = await page.waitForSelector('[data-testid="sheet-job"], [data-testid="sheet-result"]', { timeout: 4000 }).then(() => true).catch(() => false);
-    await page.setInputFiles('[data-testid="sheet-file"]', file).catch(() => {});
-    if (await page.waitForSelector('[data-testid="sheet-import-go"]:not([disabled])', { timeout: 30000 }).then(() => true).catch(() => false)) {
+    // Following it there is no file to choose. A file read again either can be imported or asks "You imported this file":
+    // its Import stays off until that is answered (CI-SPEED-2: this waited out both, thirty seconds a time).
+    if (await page.locator('[data-testid="sheet-file"]').count()) await page.setInputFiles('[data-testid="sheet-file"]', file).catch(() => {});
+    if (!following) await page.waitForSelector('[data-testid="sheet-import-go"]:not([disabled]), [data-testid="sheet-imported-before"]', { timeout: 30000 }).catch(() => {});
+    if (await page.locator('[data-testid="sheet-import-go"]:not([disabled])').count()) {
       await page.locator('[data-testid="sheet-import-go"]').click();
       await page.waitForSelector('[data-testid="sheet-result"], [data-testid="sheet-failed"]', { timeout: 60000 }).catch(() => {});
     }

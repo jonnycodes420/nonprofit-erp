@@ -303,7 +303,7 @@ function checkLayout(m, label) {
   // ── §5 a phone width ──
   await api("PUT", "/donors/list-layout", tok, { columns: COLUMNS, widths: {}, pageSize: 50 });
   await page.setViewportSize({ width: 390, height: 844 });
-  await open().catch(() => {});
+  await page.goto(`${APP}/donors`, { waitUntil: "networkidle", timeout: 60000 });   // cards here: open() would wait for a table row
   await page.locator(".dir-row-mobile").first().waitFor({ timeout: 30000 }).catch(() => {});
   const phone = await page.evaluate(() => ({
     table: [...document.querySelectorAll(".dir-donor-row, .dir-header-row")].some(r => r.offsetParent !== null),

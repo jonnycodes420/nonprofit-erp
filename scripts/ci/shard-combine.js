@@ -27,15 +27,15 @@ const path = require("path");
 const argv = process.argv.slice(2);
 const flag = (n, d) => { const i = argv.indexOf("--" + n); return i === -1 ? d : argv[i + 1]; };
 const IN = flag("in", "/tmp/shards");
-const SHARDS = Number(flag("shards", "6"));
+const SHARDS = Number(flag("shards", "8"));
 const BASELINE = flag("baseline", "audit/suite-counts.json");
 const ROOT = path.join(__dirname, "..", "..");
 const R = "\x1b[31m", G = "\x1b[32m", Y = "\x1b[33m", Z = "\x1b[0m";
 
 // CI-2: one reader of the shard files (tests/lib/shardResults.js), shared
 // with tests/every-test-runs.test.js. A shard with no file is a problem here.
-const { read, ranOnce } = require("../../tests/lib/shardResults");
-const { discover } = require("../../tests/lib/suites");
+const { read, ranOnce, passCounts } = require("../../tests/lib/shardResults");
+const { entries, wholeOf } = require("../../tests/lib/suites");   // CI-SPEED-2: a split suite is wanted as its parts
 const got = read(IN, SHARDS);
 const problems = [...got.problems];
 const suites = got.results;
@@ -45,7 +45,7 @@ if (!seen) problems.push("no shard produced a result — the battery did not run
 // LANES-1: on a product lane, that lane's suites (scripts/ci/lane-suites.js), and smoke-walk's count is not
 // compared: it walked one product's screens.
 const LANE = process.env.SUITE_LANE && process.env.SUITE_LANE !== "full" ? process.env.SUITE_LANE : "";
-let want = discover().run;
+let want = entries();
 if (LANE) try { want = require("./lane-suites").want(); } catch (e) { problems.push(e.message); }
 const once = ranOnce(want, suites);
 if (seen === SHARDS && once.length) problems.push(`not every suite ran exactly once:\n    ` + once.join("\n    "));
@@ -57,9 +57,7 @@ const quarantine = require("../../tests/lib/quarantine");
 const Q = quarantine.active(quarantine.load().entries, quarantine.todayUTC());
 const unsteady = new Set(suites.filter(s => Q.has(s.name) && (s.rc !== 0 || s.flaky)).map(s => s.name));
 const failed = suites.filter(s => s.rc !== 0 && !Q.has(s.name));
-const countOf = last => { const m = /(\d+)\s+passed/.exec(last || ""); return m ? Number(m[1]) : null; };
-const counts = {};
-for (const s of suites) { const c = countOf(s.last); if (c !== null) counts[s.name] = c; }
+const counts = passCounts(suites);   // a split suite: its parts' passes added up, held to the whole suite's floor
 
 // ── the count ratchet ──────────────────────────────────────────────────────
 const basePath = path.join(ROOT, BASELINE);
@@ -86,7 +84,7 @@ catch { console.log(`${Y}no ${BASELINE} yet — this run writes the first one${Z
 const legless = suites.filter(s => (s.legSkips || 0) > 0).map(s => s.name);
 if (process.env.REQUIRE_BROWSER === "1" && legless.length)
   problems.push(`REQUIRE_BROWSER=1 but a browser leg still skipped: ${legless.join(" ")}`);
-const skipped = new Set([...legless, ...unsteady, ...(LANE ? ["smoke-walk"] : [])]);
+const skipped = new Set([...legless.map(wholeOf), ...[...unsteady].map(wholeOf), ...(LANE ? ["smoke-walk"] : [])]);
 const dropped = [];
 const notCompared = [];
 for (const [name, was] of Object.entries(base)) {

@@ -1,3 +1,4 @@
+// battery: solo — it measures time: each public page is ready inside 2 s at a slow round trip.
 // tests/pages1.test.js · PAGES-1. EVERY DONOR-FACING PAGE, ONE PAGE SYSTEM.
 //
 // The build's one new test. It earns its place under CLAUDE.md's rule because

@@ -277,7 +277,7 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
         await pg.route("**/public/book/times*", r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ source: "calendly", days }) }));
         await pg.goto(APP + "/book", { waitUntil: "load" });
         // LANDING-6: the card asks who first; "See open times" then shows the days on the card.
-        await pg.fill("#book-name", "Pat Example").catch(() => {}); await pg.fill("#book-email", "pat@example.org").catch(() => {});
+        await pg.fill("#book-name", "Pat Example").catch(() => {}); await pg.fill("#book-email", "pat@example.org").catch(() => {}); await pg.fill("#book-org", "Example Org").catch(() => {});
         await pg.click("[data-book-button]").catch(() => {});
         await pg.waitForSelector("[data-book-slot]", { timeout: 15000 }).catch(() => {});
         await pg.click("[data-book-slot]").catch(() => {});

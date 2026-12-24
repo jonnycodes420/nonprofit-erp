@@ -457,7 +457,7 @@ async function fire(evt) {
     await page.locator("button", { hasText: "+ Add Gift" }).first().click({ timeout: 15000 });
     const amt = page.locator('[data-testid="dp-gift-amount"]').first();
     await amt.fill("250", { timeout: 5000 });   // at once, as the fleet types
-    await page.reload().catch(() => {});
+    await Promise.race([page.reload().catch(() => {}), page.waitForEvent("dialog", { timeout: 30000 }).catch(() => {})]);   // asked and refused, a reload never ends
     await new Promise(r => setTimeout(r, 800));
     ok("§6 FORMS-1 refresh with a typed amount in Record a gift asks first (beforeunload)", unloadAsked, page.url());
     const still = await amt.inputValue({ timeout: 3000 }).catch(() => null);

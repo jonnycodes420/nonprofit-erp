@@ -1,3 +1,4 @@
+// battery: solo — it measures time: the public giving page's load times against millisecond budgets.
 // battery: last — a load-heavy browser leg; in a serial run it goes after the rest so it measures a quiet server.
 // tests/perf-giving.test.js: HARDEN-2 item 1. A donor on a phone who waits
 // four seconds for a giving page leaves. This holds every public page a donor

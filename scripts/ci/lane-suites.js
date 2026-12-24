@@ -17,14 +17,14 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { discover } = require("../../tests/lib/suites");
+const { discover, entries } = require("../../tests/lib/suites");
 const { loadMap } = require("./products");
 const { productLane } = require("./change-lane");
 
 const ROOT = path.join(__dirname, "..", "..");
 const ALWAYS = ["core-contract", "tenant-isolation", "smoke-walk"];
 const SMOKE_S = 300;       // smoke-walk on one product's screens; its recorded time is the whole walk's
-const LANE_S = 2300;       // suite seconds across the six shards: about 6.5 minutes each, beside 5 of setup
+const LANE_S = 2300;       // suite seconds across the eight shards, two at once in each: about 3 minutes each, beside 5 of setup
 const ONE_S = 150;        // a related suite longer than this is the battery's: its retry alone would pass 15 minutes (#792: fleet twice, 16 min 37 s)
 const RELATED = ["own", "import", "pin", "route"];
 const lane = () => process.env.SUITE_LANE || "full";
@@ -74,7 +74,7 @@ function planNames() {
 // hold every required suite. Throws when it is not.
 function want(planFile) {
   const all = discover().run;
-  if (lane() === "full") return all;
+  if (lane() === "full") return entries();   // CI-SPEED-2: the battery, a split suite as its parts; a lane runs suites whole
   const product = productLane(lane());
   if (!product) throw new Error(`"${lane()}" is not a lane that has suites`);
   const plan = JSON.parse(fs.readFileSync(planFile || process.env.LANE_PLAN, "utf8"));

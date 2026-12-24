@@ -20,7 +20,8 @@ const NEVER = Object.freeze({
 });
 const TAG = /@no-retry\b/;
 
-function mayRetry(name, source) {
+function mayRetry(entry, source) {
+  const name = require("./suites").wholeOf(entry);   // CI-SPEED-2: a part is its suite
   if (NEVER[name]) return { retry: false, why: NEVER[name] };
   if (TAG.test(source || "")) return { retry: false, why: `${name} is tagged @no-retry` };
   return { retry: true, why: "" };

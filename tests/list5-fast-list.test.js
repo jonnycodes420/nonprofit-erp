@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// battery: solo — it measures time: the Donors list's server time and first rows against millisecond budgets.
 // LIST-5 · THE DONORS LIST OPENS FAST, AND SAYS THE SAME THING.
 //
 // Guards donor data: GET /donors was made faster (one grouped count for

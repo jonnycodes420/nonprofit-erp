@@ -1,3 +1,4 @@
+// battery: solo — it measures time: each write is on screen within a second of it.
 // tests/lag1.test.js: LAG-1. A CONFIRMED CHANGE SHOWS EVERYWHERE AT ONCE.
 // Guards donor data: the 8 Nov fleet measured, on production, confirmed
 // writes that took 30 to 60 seconds to reach the totals, a receipted gift's

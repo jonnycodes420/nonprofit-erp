@@ -7,7 +7,7 @@
 // Green means every suite in every shard passed on its first run.
 //
 //   --in <dir>          the latest shard results (shard-<n>.json), as the gate downloads them
-//   --shards <n>        how many shards (6 in CI)
+//   --shards <n>        how many shards (8 in CI)
 //   --history <dir>     every attempt's shard jobs and artifacts (see `collect` below);
 //                       without it only --in is read, as on a laptop
 //   --collect           first fill --history from the GitHub API (needs gh, GH_TOKEN,
@@ -20,6 +20,8 @@
 // and artifacts/<id>/shard-<n>.json, listed in artifacts.json = [{ id, name, created_at }].
 // "Re-run failed jobs" copies a passed job into the new attempt with its old
 // times, so a run of a shard is keyed by its start time and counted once.
+// "Re-run all jobs" makes GitHub delete the earlier attempts' artifacts. Such an attempt was judged when it
+// ended: `testWas` is its own `test` job's conclusion, and only "success" excuses the missing files (CI-SPEED-2).
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
@@ -51,7 +53,7 @@ function collect(dir, env = process.env) {
     const pages = gh(["api", "--paginate", `repos/${repo}/actions/runs/${run}/attempts/${a}/jobs?per_page=100`, "--jq", ".jobs[]"]);
     for (const line of pages.split("\n").filter(Boolean)) {
       const j = JSON.parse(line);
-      if (!/^shard \(\d+\)$/.test(j.name)) continue;
+      if (!/^(shard \(\d+\)|test)$/.test(j.name)) continue;   // `test`: what this report said of that attempt
       const bad = (j.steps || []).find(s => s.conclusion === "failure" || s.conclusion === "cancelled");
       jobs.push({ attempt: a, name: j.name, conclusion: j.conclusion, failedStep: bad ? bad.name : "", started_at: j.started_at, completed_at: j.completed_at });
     }
@@ -98,7 +100,8 @@ function runsFrom({ inDir, shards, history, attempt = 1 }) {
       const latest = i === distinct.length - 1;
       let result = art ? readResult(path.join(history, "artifacts", String(art.id), `shard-${n}.json`)) : null;
       if (!result && latest) result = readResult(latestFile);
-      return { attempt: j.attempt, result, job: { conclusion: j.conclusion, failedStep: j.failedStep } };
+      const judged = jobs.find(x => x.name === "test" && x.attempt === j.attempt);
+      return { attempt: j.attempt, result, testWas: judged ? judged.conclusion : "", job: { conclusion: j.conclusion, failedStep: j.failedStep } };
     });
     runs[n] = list.length ? list : [{ attempt, result: readResult(latestFile), job: null }];
   }
@@ -107,7 +110,7 @@ function runsFrom({ inDir, shards, history, attempt = 1 }) {
 
 function main() {
   const inDir = flag("in", "/tmp/steward-shards");
-  const shards = Number(flag("shards", "6"));
+  const shards = Number(flag("shards", "8"));
   const history = flag("history", "");
   if (has("collect")) {
     if (!history) { console.error("--collect needs --history <dir>"); process.exit(2); }

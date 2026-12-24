@@ -12,15 +12,56 @@
 //
 //   // battery: last — <reason>
 //
+// CI-SPEED-2 · a suite that measures time against a wall clock says
+//
+//   // battery: solo — <reason>
+//
+// and on a runner with two lanes (tests/shard.sh) it runs after both have finished, alone on the
+// machine. It may say `last` as well. And a suite too long for one shard says how it splits:
+//
+//   // battery: parts SYSTEMS=salesforce,bloomerang,neon
+//
+// Each part is planned, timed, run and reported by itself, as `<suite>@<part>`: the same file with
+// that variable set to that part. The gate wants every part exactly once (`entries` below), and holds the SUM
+// of the parts' passes to the suite's own floor. Named whole (`SUITES=import-systems`, `npm run affected`, Repeat) the
+// suite runs whole, in one piece.
+//
 // A <name>.spec.js is run by its <name>.test.js wrapper. run-all.sh,
 // tests/affected.sh and tests/every-test-runs.test.js all read this module.
 //   node tests/lib/suites.js            the battery's suite names, in run order
+//   node tests/lib/suites.js --entries  the same, a split suite as its parts
 //   node tests/lib/suites.js --skipped  the skipped files and their reasons
 const fs = require("fs");
 const path = require("path");
 
 const TESTS = path.join(__dirname, "..");
 const MARK = /^\s*\/\/\s*battery:\s*(skip|last)\s*[—–-]+\s*(.*)$/m;
+const SOLO = /^\s*\/\/\s*battery:\s*solo\s*[—–-]+\s*(.*)$/m;
+const PARTS = /^\s*\/\/\s*battery:\s*parts\s+([A-Z][A-Z0-9_]*)=([\w,-]+)\s*$/m;
+
+const wholeOf = entry => String(entry).split("@")[0];
+const partOf = entry => String(entry).split("@")[1] || "";
+const sourceOf = (entry, dir = TESTS) => { try { return fs.readFileSync(path.join(dir, `${wholeOf(entry)}.test.js`), "utf8"); } catch { return ""; } };
+// { env, parts } when the suite's file says how it splits, else null
+function partsOf(name, dir = TESTS) {
+  const m = sourceOf(name, dir).match(PARTS);
+  return m ? { env: m[1], parts: m[2].split(",").filter(Boolean) } : null;
+}
+const isLast = (entry, dir = TESTS) => (sourceOf(entry, dir).match(MARK) || [])[1] === "last";
+const isSolo = (entry, dir = TESTS) => SOLO.test(sourceOf(entry, dir));
+// What the environment must hold for this entry to be its part; {} for a whole suite. A part the file does not
+// declare throws: run with no variable set, it would be the whole suite under one part's name.
+function envOf(entry, dir = TESTS) {
+  const part = partOf(entry);
+  if (!part) return {};
+  const p = partsOf(entry, dir);
+  if (!p || !p.parts.includes(part)) throw new Error(`${wholeOf(entry)} declares no part "${part}"`);
+  return { [p.env]: part };
+}
+// The battery as it is planned and as the gate counts it: every suite once, a split one as its parts.
+function entries(dir = TESTS) {
+  return discover(dir).run.flatMap(n => { const p = partsOf(n, dir); return p ? p.parts.map(x => `${n}@${x}`) : [n]; });
+}
 
 function discover(dir = TESTS) {
   const suites = [], last = [], skipped = [];
@@ -52,7 +93,8 @@ function dynamicParts(file) {
   }
   return out;
 }
-function needsDist(name, dir = TESTS) {
+function needsDist(entry, dir = TESTS) {
+  const name = wholeOf(entry);
   const needs = f => { try { return NEEDS_DIST.test(fs.readFileSync(f, "utf8")); } catch { return false; } };
   if (needs(path.join(dir, `${name}.test.js`))) return true;
   if (dynamicParts(path.join(dir, `${name}.test.js`)).some(needs)) return true;
@@ -62,10 +104,11 @@ function needsDist(name, dir = TESTS) {
   catch { return false; }
 }
 
-module.exports = { discover, MARK, NEEDS_DIST, needsDist, dynamicParts };
+module.exports = { discover, entries, wholeOf, partOf, partsOf, envOf, isLast, isSolo, MARK, SOLO, PARTS, NEEDS_DIST, needsDist, dynamicParts };
 
 if (require.main === module) {
   const d = discover();
   if (process.argv.includes("--skipped")) for (const s of d.skipped) console.log(`${s.file}\t${s.reason}`);
+  else if (process.argv.includes("--entries")) console.log(entries().join("\n"));
   else console.log(d.run.join("\n"));
 }

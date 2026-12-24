@@ -20,6 +20,10 @@
 "use strict";
 const { AsyncLocalStorage } = require("async_hooks");
 const HOLD = require("../perf/holders");   // SCALE-4: who held each connection (the Capacity card)
+// CI-SPEED-2: loaded on first use (they read this file too) and kept. Every statement asks for all three, and asking
+// require() each time was a quarter of a busy server's CPU.
+const kept = load => { let m; return () => m || (m = load()); };
+const pools = kept(() => require("./pools")), capacity = kept(() => require("../perf/capacity")), changedTables = kept(() => require("./changedTables"));
 
 const DEFAULT_MS = Math.max(1000, Number(process.env.REQUEST_STATEMENT_TIMEOUT_MS) || 10000);
 // The named longer limits, and the routes that take them. A limit is per
@@ -71,7 +75,7 @@ const RESERVE = Math.max(0, Number(process.env.WEB_RESERVED_CONNECTIONS ?? 2));
 const BG = { held: 0, queue: [], timer: null };
 const backgroundHolding = new AsyncLocalStorage();
 const gated = (pool) => process.env.STEWARD_PROCESS !== "worker" && RESERVE > 0
-  && pool.options && pool.options.max === require("./pools").POOL_MAX;
+  && pool.options && pool.options.max === pools().POOL_MAX;
 const roomForBackground = (pool) => {
   const inUse = pool.totalCount - pool.idleCount;
   return (pool.waitingCount || 0) === 0 && inUse < pool.options.max - RESERVE;
@@ -105,7 +109,7 @@ async function backgroundConnect(pool) {
 // it back. It goes past the cap only when every place the request has is a
 // held callback, the one case where waiting could never end; that is counted
 // (overCap) and said once, by route ("[conn-cap]").
-const PER_REQUEST = () => require("./pools").PER_REQUEST_MAX;
+const PER_REQUEST = () => pools().PER_REQUEST_MAX;
 const holdingStore = new AsyncLocalStorage();
 const placesOf = sc => sc.places || (sc.places = { used: 0, holders: 0, queue: [] });
 // Run fn as `client`'s holder: what fn asks for is nested (see above).
@@ -254,14 +258,14 @@ async function checkout(pool) {
     }, wait.fail);
     takePlace(sc, wait, go, nested);
   });
-  require("../perf/capacity").noteWait(Date.now() - t0);
+  capacity().noteWait(Date.now() - t0);
   if (place) client.__stewardPlace = true;
   if (over && !sc.overCapSaid) {   // PROFILE-SPEED-1: past the cap, because every place was a held callback waiting on this
     sc.overCapSaid = true;
     console.warn(`[conn-cap] ${sc.route || "shared work"} went past ${PER_REQUEST()} connections: every one it held was a callback waiting on another`);
   }
   const busy = pool.totalCount - pool.idleCount;
-  if (pool.options && pool.options.max === require("./pools").POOL_MAX) {
+  if (pool.options && pool.options.max === pools().POOL_MAX) {
     if (busy > counters.poolPeak) counters.poolPeak = busy;
     client.__stewardWeb = true;
     if (++webHeld > counters.webPeak) counters.webPeak = webHeld;
@@ -271,7 +275,7 @@ async function checkout(pool) {
   return aligned;
 }
 async function align(client, ms, sc) {
-  if (sc) require("./changedTables").watch(client);   // LIVE-2: each write statement notes its tables on the scope
+  if (sc) changedTables().watch(client);   // LIVE-2: each write statement notes its tables on the scope
   try {
     const needPid = sc && !client.__stewardPid;
     if ((client.__stewardLimit || 0) !== ms || needPid) {

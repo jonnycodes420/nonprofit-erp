@@ -20,11 +20,12 @@ function mount(ctx) {
 // writes, which is why this surfaced here and not years ago.
 //
 // "-8.30" is a number. "-2+3" is not, and still gets the apostrophe.
+const { csvCell } = require("./csvCell");
 const CSV_PLAIN_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 function reportCsvCell(v) {
   // REDTEAM-1: the one guard (server/shared/csvCell.js), which also catches a tab or CR.
   if (v === null || v === undefined) return "";
-  return require("./csvCell").csvCell(v);
+  return csvCell(v);
 }
 
 // Full-file CSV builder for the org export zip — same cell encoding as the
