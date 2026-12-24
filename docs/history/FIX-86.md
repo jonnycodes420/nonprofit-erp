@@ -19,3 +19,14 @@
 6. **A failed card is a task.** Two causes: the Calendar kept a deleted person's task and left out an admin's unowned ones,
    and a running plan's failed card never opened a task at all (`server/core/cardFailed.js`). Home, Tasks and the
    Calendar read `shared/numbers/taskDue.js`.
+
+**After the merge (#915).** `staging/atlas` went red on #913: it demanded "Nobody" for "Who should I thank first?" while
+Atlas rightly named the older gifts. The check now demands their number, as Acknowledgments counts it, and refuses "Nobody"
+while any wait. The build changed a sentence that a staging-only check reads, and nothing before the merge runs that check
+on an organization whose only waiting gifts are older ones; `tests/atlas28-ground-truth.test.js` does now.
+
+**#915's first CI run (51453722057) was red on slow machines, not on code.** Shards 1 and 6, two separate runners, slowed
+over the same minutes (about 23:01 to 23:16 UTC, 23 Dec). On shard 1 four suites in a row took well over 3 times their usual
+seconds, then the rest ran normally; three suites (menu-deletes, comms2-statement-total, numbers9-agree) met their 300 s
+limit. Each then ran 30 times on CI without a red (Repeat 51462830551), and menu-deletes passed in 19 s straight after
+import-systems, the order it had stopped in. No limit was raised and nothing was quarantined.
