@@ -1436,7 +1436,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                           )}
                         </td>
                         <td style={{ padding:"10px 14px" }}>
-                          {(t.fund_name || t.fund_words) && (/* HONEST-9 item 2: a gift row names the gift's own fund, or "No fund" */
+                          {(t.fund_name || t.fund_words) && (/* HONEST-9 item 2: a gift row names the gift's own fund, or that it has none, in the profile's words (FIX-90) */
                             <span data-testid="txn-fund" title={t.fund_sentence || undefined} style={{ background:t.fund_restricted?T.wash:T.bg2, color:t.fund_restricted?T.brassText:T.ink, borderRadius:6, padding:"2px 8px", fontSize:11, fontWeight:600 }}>
                               {(t.gift_fund_id || t.fund_id) && fundById[t.gift_fund_id || t.fund_id] ? fundDisplayName(fundById[t.gift_fund_id || t.fund_id]) : (t.fund_name || t.fund_words)}
                             </span>

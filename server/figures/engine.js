@@ -38,6 +38,7 @@
 // amount, detail }. `date` stays ISO for a machine; `dateLabel` is what a
 // person reads ("Jan 14, 2026", shared/displayDate.js).
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
 const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTotals");   // FIX-66: confirmed, received, its person counts
 const { CONFIRMED } = require("../../shared/numbers/giftCheck");
@@ -364,7 +365,7 @@ function sameDatesLastYear(period) {
   return { from1: addYears(period.from1, -1), to1: addYears(period.to1, -1), from0: period.from1, to0: addYears(period.to0, -1) };
 }
 const ROUND2 = v => money.toDollars(money.toCents(String(v ?? "0")) ?? 0);
-const DONOR_GIFT_SELECT = `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, 'Unrestricted') AS name, g.date,
+const DONOR_GIFT_SELECT = `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, '${NO_FUND}') AS name, g.date,
               ROUND(g.amount::numeric, 2) AS amount,
               COALESCE(NULLIF(g.payment_method, ''), INITCAP(NULLIF(g.type, ''))) AS detail
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id

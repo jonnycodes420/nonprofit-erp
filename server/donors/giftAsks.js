@@ -12,6 +12,7 @@
 //   far outside   shared/numbers/giftOutlier.js: at or above the org's line: 10 times its usual large gift once
 //                 it holds 10 or more (ORG_TIMES, ORG_PATTERN), the amount set in Settings, or $50,000.
 //                 Answered by confirmFarOutside.
+//   odd date      shared/giftDateOdd.js: before 1970, or more than a year ahead (FIX-90). Answered by confirmDate.
 //   on file       server/donors/giftOnFile.js: the same person, cents and date as a gift of theirs already on file.
 //                 Answered by confirmOnFile. Needs a date and someone on file; a new person has nothing on file.
 // A replay of the same press (its idempotency key is already a gift) is never asked: the door returns that gift.
@@ -21,12 +22,14 @@
 "use strict";
 const O = require("../../shared/numbers/giftOutlier");
 const F = require("./giftOnFile");
+const { oddGiftDate } = require("../../shared/giftDateOdd.js");
+const { formatCivil } = require("../../shared/numbers/orgTime");
 
 // Her answers so far, read the same way by every door (the body, or a nested gift object such as a conversation's).
 function answersOf(...bodies) {
   const yes = k => bodies.some(b => b && b[k] === true);
   // FIX-75 item 2: "It's a second gift" (secondGift) is her answer to the exact copy; so is a yes to on file.
-  return { confirmFarOutside: yes("confirmFarOutside"), confirmOnFile: yes("confirmOnFile") || yes("secondGift"), secondGift: yes("secondGift") || yes("confirmOnFile") };
+  return { confirmFarOutside: yes("confirmFarOutside"), confirmDate: yes("confirmDate"), confirmOnFile: yes("confirmOnFile") || yes("secondGift"), secondGift: yes("secondGift") || yes("confirmOnFile") };
 }
 
 async function isReplay(query, orgId, key) {
@@ -48,9 +51,12 @@ async function askBeforeGift(query, { orgId, donorId = null, cents, date = null,
   const c = typeof cents === "number" && Number.isFinite(cents) ? Math.round(Math.abs(cents)) : 0;   // every caller hands in whole cents it already read
   if (!c) return null;
   const far = ask.far !== false, onFile = ask.onFile !== false, exact = ask.exact !== false;
-  if ((far && !answers.confirmFarOutside) || (onFile && !answers.confirmOnFile) || (exact && !answers.secondGift)) {
+  const odd = date && ask.date !== false && !answers.confirmDate ? oddGiftDate(date, await require("./donorStatus").todayFor(orgId)) : null;
+  if (odd || (far && !answers.confirmFarOutside) || (onFile && !answers.confirmOnFile) || (exact && !answers.secondGift)) {
     if (await isReplay(query, orgId, replayKey)) return null;
   }
+  // FIX-90 item 6: a date before 1970, or more than a year ahead, is asked about once (answered by confirmDate).
+  if (odd) return { error: "odd_date", code: "odd_date", date: odd.date, title: `Is ${formatCivil(odd.date)} right?`, sentence: `${odd.why} Keep the date as typed, or change it.` };
   if (exact && !answers.secondGift && donorId && /^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) {
     const q = await F.askExactCopy(query, { orgId, donorId, cents: c, date: String(date).slice(0, 10) });
     // The copy it found may be this very press, written by a twin request since the replay check above: then it is a replay.

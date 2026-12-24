@@ -9,6 +9,8 @@
 import { useEffect, useState } from "react";
 import { T } from "./publicTheme";
 import { displayDate } from "../../../shared/displayDate";
+import FactList from "../components/FactList";
+import { NO_RENEWAL, membershipFactRows, referenceReady } from "../../../shared/paidFactRows.js";   // FIX-90 item 3
 
 // `back` arrives in the address bar, so anyone can hand-craft it. The server cleans it before Stripe
 // sees it (cleanBack), and the page cleans it again here: only an http(s) page elsewhere, rebuilt from
@@ -29,11 +31,11 @@ export default function JoinedWelcome({ api, orgSlug, orgName, th, sessionId, ba
       .then(r => (r.ok ? r.json() : null)).then(x => {
         if (!live) return;
         if (x) setC(x);
-        if ((!x || !x.landed) && ++tries < 15) timer = setTimeout(read, 2000);
-      }).catch(() => { if (live && ++tries < 15) timer = setTimeout(read, 2000); });
+        if (!referenceReady(x, receiptComing) && ++tries < 27) timer = setTimeout(read, tries < 15 ? 2000 : 10000);   // the reference fills in by itself
+      }).catch(() => { if (live && ++tries < 27) timer = setTimeout(read, tries < 15 ? 2000 : 10000); });
     read();
     return () => { live = false; clearTimeout(timer); };
-  }, [api, orgSlug, sessionId]);
+  }, [api, orgSlug, sessionId, receiptComing]);
 
   const name = orgName;
   const backTo = safeBack(back);
@@ -52,6 +54,9 @@ export default function JoinedWelcome({ api, orgSlug, orgName, th, sessionId, ba
           <div style={{ fontSize: 24, fontFamily: th.serif, margin: "10px 0 6px", lineHeight: 1.2 }}>{c.levelName}</div>
           <div data-testid="joined-dates" style={{ fontSize: 13.5, opacity: 0.92 }}>{dates}</div>
         </div>)}
+      {c && <FactList rows={membershipFactRows(c)} testId="joined-facts" />}
+      {c && c.landed && !c.autoRenews && c.expiresOn && <div data-testid="joined-renewal" style={{ fontSize: 14.5 }}>{NO_RENEWAL}</div>}
+      {c && !c.reference && <div data-testid="joined-coming" aria-live="polite" style={{ fontSize: 13.5, opacity: 0.85 }}>Your reference is on the way. This page fills it in when Stripe confirms.</div>}
       {receiptComing ? <div style={{ fontSize: 14.5 }}>Your receipt is on its way to your email, and it says how much of the membership is tax-deductible.</div> : null}
       <div data-testid="joined-your-page" style={{ fontSize: 14.5 }}>
         Your member card, with the code to show at the door, is on your own page.{" "}

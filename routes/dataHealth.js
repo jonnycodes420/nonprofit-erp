@@ -473,6 +473,7 @@ function afterImport(orgId, importId) {
 // together are one run: a bulk merge of forty pairs checks once.
 const RECHECK_MS = 500;
 const rechecks = new Map();
+const rechecking = new Map();   // FIX-90 item 1: org → checks running now; GET /changes/marks counts them, so the page waits for the re-check's own answer
 function recheckSoon(orgId, trigger, { importId = null } = {}) {
   if (!orgId) return;
   const prev = rechecks.get(orgId);
@@ -482,7 +483,9 @@ function recheckSoon(orgId, trigger, { importId = null } = {}) {
   const ask = { trigger, importId: trigger === "import" ? (importId || (prev && prev.importId) || null) : null };
   const timer = setTimeout(() => {
     rechecks.delete(orgId);
-    runDataHealth(orgId, ask).catch(e => console.error("[data-health] recheck:", e.message));
+    rechecking.set(orgId, (rechecking.get(orgId) || 0) + 1);
+    runDataHealth(orgId, ask).catch(e => console.error("[data-health] recheck:", e.message))
+      .finally(() => { const n = (rechecking.get(orgId) || 1) - 1; if (n > 0) rechecking.set(orgId, n); else rechecking.delete(orgId); });
   }, RECHECK_MS);
   if (timer.unref) timer.unref();
   rechecks.set(orgId, { timer, importId: ask.importId });
@@ -1480,6 +1483,7 @@ require("../server/atlas/sameName").readPairsWith(async orgId =>   // ATLAS-26: 
   (await pairsAndFamilies(orgId, await livePeople(orgId), { sure: true })).pairs.filter(p => p.confidence === "high"));   // one that only shares a name may be two people
 module.exports.afterImport = afterImport;
 module.exports.recheckSoon = recheckSoon;
+module.exports.recheckPending = orgId => (rechecks.has(orgId) || rechecking.has(orgId) ? 1 : 0);
 module.exports.runDataHealth = runDataHealth;
 module.exports.mergePeople = mergePeople;
 module.exports.undoMergeIn = undoMergeIn;   // HOUSEHOLD-1: split a merged couple back into a household

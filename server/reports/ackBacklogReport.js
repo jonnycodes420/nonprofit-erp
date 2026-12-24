@@ -10,6 +10,7 @@
 // gifts in pages of 50, oldest first. A wider range is hers to pick. CSV and
 // PDF carry the whole range.
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { query } = require("../../db");
 const TB = require("../../shared/numbers/thankBacklog");
 
@@ -54,7 +55,7 @@ async function ackBacklogReport(orgId, opts = {}) {
     columns: [{ key: "c0", label: "Donor", type: "text" }, { key: "c1", label: "Date", type: "date" },
       { key: "c2", label: "Amount", type: "money" }, { key: "c3", label: "Fund", type: "text" }],
     // SAFE-3 item 3: staff thank the donor by name, so the name stays; the gift says it was anonymous.
-    rows: rows.map(r => ({ c0: r.anonymous === true ? `${r.name} (anonymous gift)` : r.name, c1: String(r.date || "").slice(0, 10), c2: cents(r.amount) / 100, c3: r.fund || "Unrestricted", _pid: r.donor_id })),
+    rows: rows.map(r => ({ c0: r.anonymous === true ? `${r.name} (anonymous gift)` : r.name, c1: String(r.date || "").slice(0, 10), c2: cents(r.amount) / 100, c3: r.fund || NO_FUND, _pid: r.donor_id })),
     totals: { count: n, sums: [{ key: "amount", label: "Waiting to be thanked", cents: c }] },
     figures: {
       count: { value: n, source: countSrc, definition: countWords || TB.SENTENCE },

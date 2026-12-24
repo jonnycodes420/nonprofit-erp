@@ -215,6 +215,17 @@ async function plant(o) {
   const read9 = async (o, text) => (await api("GET", `/report-builder/read?text=${encodeURIComponent(text)}`, toks[o.id])).body;
   const field = (entity, key) => cat.entities.find(e => e.key === entity).fields.find(f => f.key === key);
   const idsOf = b => (b.rows || []).map(r => r._pid);
+  // FIX-90 item 5 (fleet, 24 Dec): a workbook's pledges were in the report all along. Its chip said "Pledges still owed", the
+  // report says "Pledges outstanding", and typing "pledges" answered "I couldn't read that". One name, and the plain words open it.
+  {
+    const o = ORGS[0], chip = RB9.STARTERS.find(s => s.def && s.def.entity === "pledges"), std = (await api("GET", "/saved-reports/std:pledges-outstanding/run", toks[o.id])).body;
+    check(!!chip && chip.label === "Pledges outstanding", "§5 FIX-90: the chip carries the report's own name", chip && chip.label);
+    const chipRun = await run9(o, chip.def), heard = [];
+    for (const t of ["Pledges outstanding", "pledges", "Pledges still owed", "show me pledges due"]) { const r = await read9(o, t); if (r.none || JSON.stringify(r.definition) !== JSON.stringify(chip.def)) heard.push([t, r]); }
+    check(heard.length === 0, "§5 FIX-90: typing pledges, in any of the plain ways, opens that report", JSON.stringify(heard).slice(0, 400));
+    const n = b => (b.totals && b.totals.count) ?? b.totalRows ?? (b.rows || []).length;
+    check(std.rows && n(chipRun) === n(std), "§5 FIX-90: the chip and the report list the same pledges", JSON.stringify([n(chipRun), n(std)]));
+  }
   let nine = 0;
   for (const o of ORGS) {
     await q(`UPDATE orgs SET ai_enabled = false WHERE id = $1`, [o.id]);

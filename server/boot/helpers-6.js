@@ -761,17 +761,18 @@ async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind,
 // a silently-lost reset email locks a donor out.
 // MAIL-1: an org-to-supporter kind passes `orgId`; a refusal by the org's mail
 // policy is a decision, not a failure, so it is never queued for retry.
-async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null) {
+async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}) {   // FIX-90 item 2: `told` carries why it did not go
   if (orgId) {
     const gate = await orgMaySendEmail(orgId, mailPolicy.CATEGORY.DONOR);
-    if (!gate.send) { console.log(`[mail-policy] ${kind} not sent for org ${orgId} (${gate.reason})`); return false; }
+    if (!gate.send) { console.log(`[mail-policy] ${kind} not sent for org ${orgId} (${gate.reason})`); told.reason = gate.reason; return false; }
   }
   const tag = orgId ? { orgId, kind, confirm } : null;
   const ok = await sendRawEmail(toEmail, subject, html, fromOverride, tag);
   if (ok) return true;
   // SEND-GATE-1: a person whose automatic emails are off is an answer, not an
   // outage. The message waits on their profile, never in this retry queue.
-  if (tag && tag.refused) return false;
+  if (tag && tag.refused) { told.error = { name: tag.refused, message: tag.refusedWhy || "" }; return false; }
+  told.retrying = true;
   try {
     await run(
       `INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,last_error,next_retry_at)

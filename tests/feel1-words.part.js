@@ -37,6 +37,11 @@ async function wordsChecks({ ok }) {
      && !read("client/src/components/RecurringGiving.jsx").includes('s.fundName || "General"')
      && !/No fund named|'No fund'|"No fund"|[,"]'?\(no fund\)/.test(read("server/reports/handlers.js") + read("shared/reportBuilder.js") + require("../scripts/lib/readSource").splitText("routes/finance.js")),   // SPLIT-4: read as the one file
      fundSplit.NO_FUND);
+  // FIX-90 item 4 (fleet, 24 Dec): a giving page gift read "Unrestricted" on the profile and "No fund" in Finance.
+  const says = ["client/src/components/profile/OfflinePlans.jsx", "client/src/components/LogConversation.jsx", "client/src/components/atlas/GiftConfirm.jsx", "client/src/components/QboRead.jsx",
+    "client/src/lib/fundChoice.js", "server/figures/gifts.js", "server/figures/engine.js", "server/figures/donors.js", "server/finance/ledgerLines.js", "server/finance/xeroSources.js", "server/atlas/giftConfirm.js", "server/ai/askQuery.js"]
+    .filter(f => /["'>]No fund["'<]|(?:\?|:|\|\|) *["']Unrestricted["']/.test(read(f)));
+  ok("§4 FIX-90: no screen has a word of its own for a gift with no fund", says.length === 0, says);
   ok("§4 the event's line reads like a person: \"1 came, and nobody gave yet.\"",
      W.eventStoryText({ attended: 1, cameGave: 0, cameDidntGive: 1, gave: 0, gaveNotCame: 0 }) === "1 came, and nobody gave yet."
      && W.eventStoryText({ attended: 5, cameGave: 2, cameDidntGive: 3, gave: 3, gaveNotCame: 1 }) === "5 came, and 2 of them gave; 3 haven't yet. 1 other gave or pledged without coming."

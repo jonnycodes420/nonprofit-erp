@@ -50,7 +50,7 @@ export function readPhrase(raw, ctx) {
   const plain = said.toLowerCase().replace(/[.!?]+$/, "").trim();
   if (!plain) return { definition: newReport("people"), read: 0, unread: [], none: true };
   const bare = plain.replace(/^(?:please )?(?:show me|show|list|find|see|give me|i want to see|get)\s+(?:all |the |my |our )*/, "");
-  const starter = (ctx.starters || []).find(s => s.def && [s.label, s.name].some(n => n && n.toLowerCase() === bare));
+  const starter = (ctx.starters || []).find(s => s.def && [s.label, s.name, ...(s.also || [])].some(n => n && n.toLowerCase() === bare));
   if (starter) return { definition: JSON.parse(JSON.stringify(starter.def)), read: 1, unread: [], none: false };
 
   const entity = aboutWhat(plain);

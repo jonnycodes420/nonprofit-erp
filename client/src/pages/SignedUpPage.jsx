@@ -65,9 +65,9 @@ export default function SignedUpPage() {
         body: JSON.stringify({ sessionId: params.current.sessionId, key: params.current.key }),
       });
       const d = await r.json().catch(() => ({}));
-      setMail(d.message || "We could not send that just now. Try again in a minute.");
+      setMail(d.message || "Steward's server answered with an error, so no email was sent. Try again in a minute.");
     } catch {
-      setMail("We could not send that just now. Try again in a minute.");
+      setMail("We lost the connection to Steward before it answered. Check your inbox, then try again.");
     }
     setSending(false);
   };

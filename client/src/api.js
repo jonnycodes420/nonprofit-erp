@@ -287,7 +287,7 @@ const forgetLists = (w) => { for (const fn of writeHooks) { try { fn(w || {}); }
 // (the Tasks badge's kept count did that for 60 seconds after Atlas added one).
 // SAFE-8 item 5: sign-out forgets every read this page kept.
 export function forgetReads() { writeGen++; kept.clear(); parked.clear(); handed.clear(); inFlight.clear(); }
-onAnyChange(c => { if (c.source !== "write") { writeGen++; kept.clear(); parked.clear(); handed.clear(); forgetLists({ path: null, method: "TOLD", phase: "after" }); } });   // STALE-2: and the answer just handed over (a re-read inside 1.5 s was given it back)
+onAnyChange(c => { if (c.source !== "write") { writeGen++; kept.clear(); parked.clear(); handed.clear(); inFlight.clear(); forgetLists({ path: null, method: "TOLD", phase: "after" }); } });   // STALE-2: and the answer just handed over (a re-read inside 1.5 s was given it back); FIX-90: nor the answer to a read that left before the change
 
 // HOME-7: a write that changes nothing any screen shows (its answer says X-Steward-Changed: none),
 // sent without forgetting the answers the boot parked: keeping this week's five on Home's first
@@ -350,6 +350,12 @@ export async function apiFetch(path, options = {}) {
       .finally(() => inFlight.delete(key)));
   }
   return copy(await inFlight.get(key));
+}
+
+// FIX-90: a suite makes a change exactly as a screen does (the header, the announcement and the follow of the worker),
+// then reads the screen and what a reload would show (tests/lib/screenAsReloaded.js). Only where a test turned it on.
+if (typeof window !== "undefined") {
+  try { if (window.localStorage.getItem("steward_test_hooks") === "1") window.__stewardFetch = apiFetch; } catch { /* storage blocked */ }
 }
 
 // PERF-3: the answer to a GET the boot has already parked, handed over now

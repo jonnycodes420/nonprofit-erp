@@ -265,8 +265,8 @@ async function person(name) {
   {
     const FC = await import(path.join(__dirname, "..", "client", "src", "lib", "fundChoice.js"));
     const GF = await import(path.join(__dirname, "..", "client", "src", "lib", "giftForm.js"));
-    ok("§6 the edit form's empty choice reads \"No fund\"; a new gift's still names the default",
-      FC.emptyFundLabel({ name: "General Operating" }, { editing: true }) === "No fund"
+    ok("§6 the edit form's empty choice reads \"Unrestricted (no fund)\", the word every screen uses (FIX-90 item 4); a new gift's still names the default",
+      FC.emptyFundLabel({ name: "General Operating" }, { editing: true }) === "Unrestricted (no fund)"
       && FC.emptyFundLabel({ name: "General Operating" }) === "Fund: General Operating (your default)");
     const ffSrc = src("client/src/components/gifts/FundField.jsx"), gfSrc = src("client/src/components/gifts/GiftForm.jsx");
     ok("§6 the form draws that label (FundField reads emptyFundLabel; the edit form passes editing)",

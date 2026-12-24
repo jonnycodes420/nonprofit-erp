@@ -14,6 +14,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // FIX-11 Part 1 — the audit log's own vocabulary (the sentence a row reads as).
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
 const auditTrailMod = require("../shared/auditTrail");
+const WNS = require("../core/whyNotSent");   // FIX-90 item 2: a send that did not go says why
 const SEND_GATE = require("../mail/sendGate");   // SEND-GATE-1: a staff click is the confirm for one message
 const TL = require("./timelineLine");
 const NUM = require("../money/campaignMatch");
@@ -977,11 +978,11 @@ app.delete("/pledges/:id", requireAuth, wrap(async (req, res) => {
 // resend from DonorProfile), so a resend is always byte-identical to what
 // was originally issued.
 // SEND-GATE-1: a resend is a person's click, the confirm for this one receipt.
-async function resendReceiptEmail(receipt, org, donor, by) {
+async function resendReceiptEmail(receipt, org, donor, by, told = {}) {   // FIX-90 item 2: `told.reason` is why it did not go
   if (require("../receipts/statementOut").isStatement(receipt)) return (await YER.emailOne(org, receipt, by)).ok;   // YEAREND-1
   if (!donor.email) return false;
   const decision = await donorMailDecision("receipt", donor.email, org.id, { donorId: donor.id });
-  if (!decision.send) return false;
+  if (!decision.send) { told.reason = decision.reason; return false; }
   const pdfBuffer = Buffer.from(receipt.pdf_data, "base64");
   const filename = `receipt-${receipt.receipt_number}.pdf`;
   const extra = by ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
@@ -1335,7 +1336,7 @@ app.post("/pledges/:id/resend", requireAuth, wrap(async (req, res) => {
   if (!p.donor_email) return res.status(400).json({ error: "This donor has no email on file." });
 
   const decision = await donorMailDecision("pledge_reminder", p.donor_email, req.user.orgId, { donorId: p.donor_id });
-  if (!decision.send) return res.status(400).json({ error: `Cannot send, ${decision.reason === "deceased" ? "this donor is marked deceased" : decision.reason === "do_not_contact" ? "this donor is marked do-not-contact" : `this donor's email is suppressed (${decision.reason})`}.` });
+  if (!decision.send) return res.status(400).json({ error: WNS.notSentSentence("The reminder", { reason: decision.reason }), reason: decision.reason });   // FIX-90 item 2: "suppressed (org_emails_disabled)" was a code, about the wrong thing
 
   const orgRows = await query(
     "SELECT id, name, org_slug, pledge_reminder_subject, pledge_reminder_body FROM orgs WHERE id=?", [req.user.orgId]
@@ -1343,8 +1344,8 @@ app.post("/pledges/:id/resend", requireAuth, wrap(async (req, res) => {
   // FIX-15 Part 3: the provider's answer, not an assumed "Sent".
   // SEND-GATE-1: she pressed Send now; that press is the confirm for this one reminder.
   const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: p.donor_email, what: "Pledge reminder", by: actor(req) });
-  const { sent } = await sendPledgeReminderEmail(orgRows[0], { name: p.donor_name, email: p.donor_email }, p, { _stewardConfirm: confirm });
-  if (!sent) return res.status(502).json({ sent: false, error: "The email provider did not accept the reminder, so it was not sent. Try again in a few minutes." });
+  const { sent, refused, error: mailErr } = await sendPledgeReminderEmail(orgRows[0], { name: p.donor_name, email: p.donor_email }, p, { _stewardConfirm: confirm });
+  if (!sent) return res.status(502).json({ sent: false, error: WNS.notSentSentence("The reminder", { reason: refused, error: mailErr }) });
   res.json({ sent: true });
 }));
 

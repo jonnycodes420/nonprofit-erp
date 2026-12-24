@@ -97,6 +97,11 @@ const idsOf = async (tok, path) => new Set((((await api("GET", `${path}&limit=20
     // FIX-33 kept: four gifts in February, twice a year usually, is their year given.
     const burst = gifts(["2024-03-01", "2024-09-01", "2025-03-01", "2025-09-01", "2026-02-02", "2026-02-09", "2026-02-16", "2026-02-23"]);
     ok("§1 FIX-33: a person who has given their usual year is due when it runs out, so on track", patternOf(burst, T) === "on_track" && !RHY.rhythmFor(burst, T).late, RHY.rhythmFor(burst, T).expectedNext);
+    // FIX-90 item 6 (fleet, 24 Dec): a gift typed 1900 and one this year read "Gives about every 127 years", next in 2153.
+    const old = RHY.rhythmFor(gifts(["1900-01-01", "2026-10-20"]), T);
+    ok("§1 FIX-90: a gift dated 1900 makes no pattern and no next date", old.hasPattern === false && old.expectedNext === null && old.nextGift === null && old.lastGiftDate === "2026-10-20", old);
+    const oldToo = RHY.rhythmFor(gifts(["1900-01-01", "2024-04-02", "2025-04-04", "2026-04-03"]), T);
+    ok("§1 FIX-90: …and beside a real yearly pattern it changes nothing", oldToo.expectedNext === RHY.rhythmFor(yearly, T).expectedNext && oldToo.cadenceDays === RHY.rhythmFor(yearly, T).cadenceDays, oldToo);
     // IDS-1's flake: 00:05 UTC on 4 Nov is 3 Nov in New York, and the rule reads New York's day.
     const at = new Date(Date.UTC(2026, 10, 4, 0, 5));
     const ny = orgTime.orgToday({ timezone: "America/New_York" }, at);
@@ -168,6 +173,23 @@ const idsOf = async (tok, path) => new Set((((await api("GET", `${path}&limit=20
   // sees it against her gifts (storedRhythm).
   const planted = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "STATUS-1 planted", skip: only, storedRhythm: true });
   ok("§4 planted: a stale stored rhythm behind a list is caught (the key can fail)", planted.diffs.some(x => x.startsWith("on time:") && x.includes("Bea Marlow") && /stored on-time date/.test(x)), planted.diffs);
+
+  // ── §5 FIX-90 item 6: an old date is asked about once, and a name of spaces is not a name ──
+  console.log("\n§5 a 1900 gift and a name made of spaces");
+  await person(tok, "old", "Dot Farrow", [add(today, -40)]);
+  const oldGift = more => api("POST", `/donors/${P("old")}/gifts`, tok, { amount: 50, date: "1900-01-01", type: "cash", ...more });
+  const asked = await oldGift({}), count = async () => (await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE donor_id=$1`, [P("old")]))[0].n, held = await count();
+  ok("§5 the server asks before it writes a 1900 gift, whoever sends it", asked.status === 409 && asked.body.code === "odd_date" && /January 1, 1900/.test(asked.body.title) && held === 1, { s: asked.status, b: asked.body, held });
+  ok("§5 …and her yes saves it, asked once", (await oldGift({ confirmDate: true })).status === 201 && await count() === 2);
+  const reads = {}; for (const p of ["", "/status", "/rail", "/scores"]) { const r = await api("GET", `/donors/${P("old")}${p}`, tok); reads[p || "/"] = [r.status, (JSON.stringify(r.body).match(/every 12\d years|for 12\d years|2[01]\d\d-\d\d-\d\d/g) || []).filter(x => !/^20[0-3]/.test(x))]; }
+  ok("§5 …and no screen of theirs says 126 years or a date in the next century", Object.values(reads).every(([s, bad]) => s === 200 && !bad.length), reads);
+  const saved = [];
+  for (const [path, body] of [["/donors", {}], ["/campaigns", { goal: 100 }], ["/finance/funds", { type: "unrestricted" }], ["/volunteers", {}], ["/grants", { funder: "   ", amount: 100 }], ["/membership-levels", { amount: 10 }]]) {
+    const r = await api("POST", path, tok, { name: "   ", ...body }); if (r.status !== 400 || !/Type a name/.test(JSON.stringify(r.body))) saved.push([path, r.status, r.body]);
+  }
+  ok("§5 a name made only of spaces is refused, in words, at every door", saved.length === 0, saved);
+  const keep = await api("PUT", `/donors/${P("old")}`, tok, { name: " \t " });
+  ok("§5 …and can't replace a name already there", keep.status === 400 && (await q(`SELECT name FROM donors WHERE id=$1`, [P("old")]))[0].name === "Dot Farrow", keep.body);
 
   await summary();
   await closeDb();

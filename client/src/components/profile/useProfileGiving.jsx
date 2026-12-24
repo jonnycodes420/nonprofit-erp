@@ -173,7 +173,6 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     if(unpicked){setGiftErr(unpicked);return;}
     const fundProblem=fundLinesProblem(f.amount,f.fund);
     if(fundProblem){setGiftErr(fundProblem);return;}
-    if(!(await confirmGiftDate(askConfirm,f.date)))return;   // INPUT-1: "Change it" leaves the form as it is
     setGiftErr("");
     setGiftSaving(true);
     if(!addGiftIdemRef.current)addGiftIdemRef.current=crypto.randomUUID();

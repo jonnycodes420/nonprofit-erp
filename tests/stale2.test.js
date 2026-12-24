@@ -59,6 +59,8 @@
 //   §K FRESH-4 item 5, the walk: each of those writes with real clicks, and the visible number or line
 //      changes within 1.5 s with no reload; the template's Event invite taken out stays out (item 4)
 //
+//   §P FIX-90 item 1, the screens: a change, an addition or a removal, then the page against its own reload, in front
+//      and behind another window, and a row the server writes late (tests/stale2-screens.part.js)
 //   §O FRESH-6 item 5: switching reports (three, twice round), the Donors list's pinned views and sort,
 //      and two profiles, frame by frame with the switch's read held back: no frame shows the last key's
 //      rows; a task and a note show within 1.5 s of the click; the Tasks badge and Room to give follow
@@ -1058,6 +1060,12 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
       people: { a: P("f6ash"), aName: "Ash Tamberlane", aLine, aGift, b: P("f6bex"), bName: "Bex Oyelaran" } });
     for (const st of steps) ok(`§O ${st.label}`, st.ok, st);
     await ctxO.close();
+  }
+
+  // ── §P · FIX-90 item 1: AFTER ANY CHANGE THE SCREEN IS THE SCREEN A RELOAD SHOWS (tests/stale2-screens.part.js) ──
+  {
+    const lgP = (await api("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD })).body;
+    await require("./stale2-screens.part")({ ok, api, q, browser, app: APP, org: ORG, tok, session: { token: lgP.token, user: lgP.user, org: lgP.org }, today });
   }
 
   await browser.close();

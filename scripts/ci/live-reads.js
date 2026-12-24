@@ -14,8 +14,9 @@ const SRC = path.join(ROOT, "client/src");
 const HOOK = /\buseLive(?:Read|Rev)?\(|\buseChang(?:ed|eRev)\(|\buseProfileRefresh\(|\buseWrite(?:Stamp|Rev)\(|\buseEventRowsRev\(|\bonWrite\(|\buseStewardTold\(|\bonAnyChange\(/;
 // A top-level component or hook: `function X(`, `const X = (`, with export / default / memo in front.
 const TOP = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s+(\w+)|(?:const|let)\s+(\w+)\s*=\s*(?:(?:React\.)?(?:memo|forwardRef)\()?(?:async\s*)?(?:\(|function|\w+\s*=>))/gm;
-// The reads whose rows are people, gifts or tasks, or a figure made of them.
-const DATA = /^\/(donors|people|gifts|gift-starts|tasks|groups|households|pledges|recurring|memberships|acknowledgments|thank-yous|data-health|drift|home|dashboard|dashboards|saved-dashboards|saved-reports|your-dashboard|figures|reports|finance|funders|major-gifts|pipeline|meetings|calendar|insights|peer-fundraisers|receipts|readouts|recent-changes|campaigns|capture|volunteer-hub|events|ask\/pins|going-out|grants|portfolio|threads)\b/;
+// The reads whose rows are people, gifts or tasks, or a figure made of them. FIX-90: a journey's steps, the board pack and
+// planned gifts were not named here, so three deaf screens passed (a settings form of /org saves its own fields and is not).
+const DATA = /^\/(journeys|board-pack|planned-gifts|donors|people|gifts|gift-starts|tasks|groups|households|pledges|recurring|memberships|acknowledgments|thank-yous|data-health|drift|home|dashboard|dashboards|saved-dashboards|saved-reports|your-dashboard|figures|reports|finance|funders|major-gifts|pipeline|meetings|calendar|insights|peer-fundraisers|receipts|readouts|recent-changes|campaigns|capture|volunteer-hub|events|ask\/pins|going-out|grants|portfolio|threads)\b/;
 // A finder or a picker asks afresh at each key or press: it is an answer to what was just typed, not a list that stands.
 const FINDER = /[?&](?:q|search|match)=|\/pick\b|funder-search|\/ids\b/;
 

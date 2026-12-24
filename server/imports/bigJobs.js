@@ -28,17 +28,19 @@ const took = (a, b) => { const s = Math.max(1, Math.round((new Date(b) - new Dat
 
 // FIX-88 item 2: what a job is called. A file's name ("05-load-10000.csv") is not a word for what she did, so a card names
 // the import by what it brought in and its sentence keeps the file's name; the name leads only while the counts aren't known.
+// FIX-90 item 6: that is the bell and the email. Home's card never says the file's name, running or done (Settings, Imports,
+// one press away, keeps it).
 const things = (gifts, people) => (Number(gifts) > 0 ? `${N(gifts)} ${Number(gifts) === 1 ? "gift" : "gifts"}` : Number(people) > 0 ? `${N(people)} ${Number(people) === 1 ? "person" : "people"}` : "");
 
-function view({ id, kind, file, rows, status, done, total, from, startedAt, endedAt, result, error, who, gifts, people }) {
+function view({ id, kind, file, rows, status, done, total, from, startedAt, endedAt, result, error, who, gifts, people, home = false }) {
   const what = things(gifts, people), named = !!what && (kind === "undo" || status === "done");
-  const name = named ? (kind === "undo" ? `your import of ${what}` : what) : file ? `“${file}”` : "your file", doing = kind === "undo" ? "Undoing" : "Importing";
+  const name = named ? (kind === "undo" ? `your import of ${what}` : what) : home ? `${kind === "undo" ? "your import" : "your file"}${Number(rows) > 0 ? ` of ${N(rows)} ${kind === "undo" ? "records" : "rows"}` : ""}` : file ? `“${file}”` : "your file", doing = kind === "undo" ? "Undoing" : "Importing";
   const size = kind === "undo" ? `${N(rows)} records to take back` : `${N(rows)} rows`;
   const left = status === "running" ? minutesLeft({ done, total, from }) : null;
   const pct = status === "running" ? (total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0) : status === "done" ? 100 : null;
   return { id: `${kind}:${id}`, importId: id, kind, file: file || null, rows, status, done, total, percent: pct, minutesLeft: left, startedAt, endedAt: endedAt || null, who: who || null,
     title: status === "running" ? `${doing} ${name}` : status === "done" ? `Finished ${doing.toLowerCase()} ${name}` : `${doing} ${name} stopped`,
-    sentence: `${named && file ? `The file was “${file}”. ` : ""}${status === "running"
+    sentence: `${named && file && !home ? `The file was “${file}”. ` : ""}${status === "running"
       ? done >= total && total > 0 ? `${size}. ${kind === "undo" ? "Everything it wrote is taken back" : "Everything is written"}; the last checks are running.`
         : `${size}, ${pct}% done. ${leftWords(left) || "Steward says how long is left once a little more is done."} You can keep working; the totals settle when it finishes.`
       : status === "done" ? `${result || (kind === "undo" ? "The import was taken back." : "The file is in.")} It took ${took(startedAt, endedAt)}.`
@@ -61,7 +63,7 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) 
               AND (i.reversed_at IS NULL OR i.reversed_at > NOW() - (? * interval '1 hour')) ORDER BY i.committed_at DESC LIMIT 10`, [orgId, BIG_ROWS, hours]),
     home ? CORE.closedCards(query, orgId, home) : new Set(),
   ]);
-  const out = ins.filter(j => !(home && j.undone)).map(j => view({ id: j.id, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
+  const out = ins.filter(j => !(home && j.undone)).map(j => view({ id: j.id, home: !!home, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
     from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at, result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name, gifts: j.gifts_created, people: j.donors_created }));
   const queue = await CORE.queued(query, undos.map(i => obj(i.undo_state).jobId).filter(Boolean));
   for (const i of undos) {
@@ -69,7 +71,7 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) 
     const status = i.reversed_at && st.status !== "running" ? "done" : st.status === "failed" || q.status === "dead" ? "failed" : "running";
     const at = st.queuedAt || st.startedAt || i.reversed_at;
     if (status === "failed" && st.endedAt && Date.now() - new Date(st.endedAt) > hours * 3600e3) continue;
-    out.push(view({ id: i.id, kind: "undo", file: i.file_name, rows: Number(st.size), status, done: Number(o.done) || 0, total: Number(o.total) || 0, from: o.from || { at, done: 0 }, startedAt: at,
+    out.push(view({ id: i.id, home: !!home, kind: "undo", file: i.file_name, rows: Number(st.size), status, done: Number(o.done) || 0, total: Number(o.total) || 0, from: o.from || { at, done: 0 }, startedAt: at,
       endedAt: i.reversed_at, result: st.result && st.result.sentence, error: st.error || q.last_error, who: i.reversed_by, gifts: i.gifts_created, people: i.donors_created }));
   }
   const shut = closed;

@@ -166,7 +166,7 @@ let tabs = null;
 if (typeof window !== "undefined") {
   try {
     tabs = new BroadcastChannel("steward-changes");
-    tabs.onmessage = e => { const d = e.data || {}; if (d.org && d.org === pageOrgId()) announce({ kinds: d.kinds, ids: Object.fromEntries(Object.entries(d.ids || {}).map(([k, v]) => [k, new Set(v)])), source: "tab", path: d.path, method: d.method }); };
+    tabs.onmessage = e => { const d = e.data || {}; if (d.org && d.org === pageOrgId()) announce({ kinds: d.kinds, ids: Object.fromEntries(Object.entries(d.ids || {}).map(([k, v]) => [k, new Set(v)])), source: d.worker ? "worker" : "tab", path: d.path, method: d.method }); };
   } catch { tabs = null; }
 }
 const subs = new Set();
@@ -180,6 +180,7 @@ export function onAnyChange(fn) { first.add(fn); return () => first.delete(fn); 
 // Home's figures: 20 requests a gift). The worker's later rows move the marks again and are heard then.
 let lastWrite = { at: 0, kinds: new Set() };
 const RECENT_WRITE_MS = 1500;
+const REREAD_MS = 120;   // a view the write names re-reads this long after it (useChanged)
 export function announce(change) {
   const c = { kinds: change.kinds instanceof Set ? change.kinds : new Set(change.kinds || []), ids: change.ids || {}, source: change.source || "write", path: change.path || null, method: change.method || null, own: isOwn({ own: change.own, source: change.source || "write" }) };
   log.push({ kinds: [...c.kinds], source: c.source, path: c.path, at: Date.now() }); if (log.length > 50) log.shift();
@@ -187,7 +188,8 @@ export function announce(change) {
   for (const f of first) { try { f(c); } catch { /* never stops the announcement */ } }
   for (const s of subs) { try { s(c); } catch { /* one view's re-read never stops another */ } }
   // FRESH-3: the browser's other tabs on this org hear this tab's write at once, not at the bell's next minute.
-  if (c.source === "write" && tabs) { try { tabs.postMessage({ org: pageOrgId(), kinds: [...c.kinds], ids: Object.fromEntries(Object.entries(c.ids).map(([k, v]) => [k, [...v]])), path: c.path, method: c.method }); } catch { /* closed */ } }
+  // FIX-90: and what the worker did because of it, which only the tab that wrote follows.
+  if ((c.source === "write" || (c.source === "worker" && change.own)) && tabs) { try { tabs.postMessage({ org: pageOrgId(), worker: c.source === "worker", kinds: [...c.kinds], ids: Object.fromEntries(Object.entries(c.ids).map(([k, v]) => [k, [...v]])), path: c.path, method: c.method }); } catch { /* closed */ } }
 }
 if (typeof window !== "undefined") { try { Object.defineProperty(window, "__stewardChanges", { value: log, configurable: true }); } catch { /* read-only window */ } }
 
@@ -251,7 +253,7 @@ export function isWide(change) {
   return !!change && (change.source === "write" || change.source === "tab") && change.kinds && change.kinds.size > 0;
 }
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
-export function useChanged(kinds, fn, ids = null, delayMs = 120) {
+export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS) {
   const ref = useRef({ fn, kinds, ids });
   ref.current = { fn, kinds, ids };
   useEffect(() => {
@@ -266,8 +268,8 @@ export function useChanged(kinds, fn, ids = null, delayMs = 120) {
       const r = ref.current;
       const named = reaches(c, r.kinds, r.ids);
       if (!named && !isWide(c)) return;
-      const heard = { ...c, wide: isWide(c), own: isOwn(c) };
-      last = last ? { ...mergeChanges(last, heard), wide: last.wide || heard.wide, own: last.own || heard.own } : heard;
+      const heard = { ...c, wide: isWide(c), own: isOwn(c), worker: c.source === "worker" };
+      last = last ? { ...mergeChanges(last, heard), wide: last.wide || heard.wide, own: last.own || heard.own, worker: last.worker || heard.worker } : heard;
       const at = Date.now() + (named ? delayMs : Math.max(delayMs, WIDE_MS));
       if (t && due <= at) return;   // one round: the earlier of the two stands
       if (t) clearTimeout(t);
@@ -318,8 +320,18 @@ const kindsOfTable = t => { const k = topics.topicsOfTable(t); return k.includes
 let seen = null;
 // LAG-1: `covered` is the kinds a write just announced itself (lib/catchUp.js):
 // its own rows moved those tables, so they are not announced a second time.
+// FIX-90 item 1: only the follow's first read, made before the screens re-read, may say so. The bell's answer inside a
+// second and a half of a write was read as covered too, and swallowed what the worker wrote after the screens had read;
+// while that first read is out, the bell's answer is left for the follow to hear.
+let follows = 0, followedAt = 0;
+export const beginFollow = () => { follows++; followedAt = Date.now(); };
+export const endFollow = () => { follows = Math.max(0, follows - 1); };
+export const rereadLeavesAt = () => lastWrite.at + REREAD_MS;
 export function noteServerChanges(changes, covered = null, own = false) {
-  if (!covered && Date.now() - lastWrite.at < RECENT_WRITE_MS) covered = lastWrite.kinds;
+  if (!own && Date.now() - lastWrite.at < RECENT_WRITE_MS) {
+    if (follows) return;
+    if (followedAt < lastWrite.at) covered = lastWrite.kinds;   // nobody follows it here: another tab's write (that tab passes on what the worker did), or one just landed
+  }
   const tables = changes && changes.tables;
   if (!tables || typeof tables !== "object") return;
   if (!seen) { seen = { ...tables }; loadTopics().catch(() => {}); return; }

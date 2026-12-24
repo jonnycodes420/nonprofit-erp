@@ -12,6 +12,7 @@ const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
 const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
+const WNS = require("../core/whyNotSent");   // FIX-90 item 2: a send that did not go says why
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 
 const routers = {
@@ -20,7 +21,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  actor, asJson, checkWriteAccess, composeBoardPack, escapeHtml, orgTime, orgToday, orgTz, query,
+  actor, asJson, checkWriteAccess, composeBoardPack, escapeHtml, orgMaySendEmail, orgTime, orgToday, orgTz, query,
   rbFormatCell, requireAdmin, requireAuth, run, savedDashboardFor, sendBoardPackEmail, toCents, toDollars,
   uuid, wrap, reportHooks,
 } = ctx;
@@ -241,9 +242,18 @@ async function boardPackRecipients(orgId) {
   return (Array.isArray(list) ? list : []).map(String).filter(Boolean);
 }
 
+// FIX-90 item 2: can a pack leave at all? The gate the send itself asks, read here so the page and the refusal agree.
+async function packMail(orgId) {
+  const gate = await orgMaySendEmail(orgId, "staff", "board_pack");
+  if (gate.send) return { on: true, reason: null, sentence: null };
+  const w = WNS.whyNotSent({ reason: gate.reason });
+  return { on: false, reason: w.reason, sentence: `${w.why} No board pack goes out until it's on.` };
+}
+
 app.get("/board-pack/schedule", requireAuth, wrap(async (req, res) => {
   const B = await BP_READY;
   const [s] = await query("SELECT * FROM board_pack_schedules WHERE org_id=?", [req.user.orgId]);
+  const [me] = await query("SELECT email FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
   const sends = s ? await query(
     "SELECT period_key, period_label, recipients, created_at FROM board_pack_sends WHERE schedule_id=? ORDER BY created_at DESC LIMIT 12",
     [s.id]) : [];
@@ -253,6 +263,8 @@ app.get("/board-pack/schedule", requireAuth, wrap(async (req, res) => {
     recipients: await boardPackRecipients(req.user.orgId),
     frequencies: B.PACK_FREQUENCIES, dayMin: B.SCHEDULE_DAY_MIN, dayMax: B.SCHEDULE_DAY_MAX,
     offSentence: B.SCHEDULE_OFF_SENTENCE,
+    mail: await packMail(req.user.orgId),   // FIX-90 item 2: said on the page before anyone presses
+    testTo: me ? me.email : null,
     sends: sends.map(r => ({ periodKey: r.period_key, periodLabel: r.period_label, recipients: r.recipients, at: r.created_at })),
   });
 }));
@@ -294,12 +306,17 @@ app.post("/board-pack/schedule/test", requireAuth, wrap(async (req, res) => {
     frequency: (s && s.frequency) || "quarterly",
   });
   if (!pack) return res.status(400).json({ error: "The dashboard this schedule names is not there any more." });
+  const mail = await packMail(req.user.orgId);
+  if (!mail.on) return res.json({ sent: false, to: me.email, period: pack.period.label, reason: mail.reason, off: true, sentence: WNS.notSentSentence("The test", { reason: mail.reason }) });
   const [org] = await query("SELECT id, name FROM orgs WHERE id=?", [req.user.orgId]);
   const pdf = await renderBoardPackPdf(pack);
+  const told = {};
   const sent = await sendBoardPackEmail(org, me.email, `Test · ${pack.title} · ${pack.period.label}`,
-    boardPackEmailHtml(pack, { test: true }), pdf, boardPackFilename(pack));
-  // FIX-15 Part 3 — the provider's answer, not an optimistic one.
-  res.json({ sent, to: me.email, period: pack.period.label });
+    boardPackEmailHtml(pack, { test: true }), pdf, boardPackFilename(pack), told);
+  // FIX-15 Part 3 — the provider's answer, not an optimistic one. FIX-90 item 2: and the reason, when it did not go.
+  const w = sent ? null : WNS.whyNotSent({ error: told.error });
+  res.json({ sent, to: me.email, period: pack.period.label, ...(w ? { reason: w.reason, off: w.off } : {}),
+    sentence: sent ? `The test went to ${me.email}, and to nobody else.` : WNS.notSentSentence("The test", { error: told.error }) });
 }));
 
 function boardPackEmailHtml(pack, { test = false } = {}) {

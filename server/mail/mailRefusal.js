@@ -24,29 +24,14 @@ const ORG_WAIT_REASONS = new Set([
   "org_emails_disabled", "not_onboarded", "demo_org", "org_not_found", "org_gate_unreadable", "no_org",
   "donor_mail_off", "staff_mail_off", "billing_mail_off", "not_a_customer",
 ]);
-// Provider error names that are Steward's own configuration, not this message.
-const OUR_CONFIG = new Set(["missing_api_key", "invalid_api_key", "restricted_api_key", "invalid_from_address", "invalid_access"]);
 
 function classifyDecision(reason) {
   if (!reason) return null;
   return ORG_WAIT_REASONS.has(reason) ? "wait" : "permanent";
 }
 
-// `err` is the `error` a Resend send returned (or the proxy's own refusal).
-function classifyProviderError(err) {
-  if (!err) return null;
-  const name = String(err.name || "");
-  if (name === "org_mail_off") return "wait";
-  if (name === "blocked_address") return "permanent";
-  // SEND-GATE-1: this person's automatic emails are off. The message is kept
-  // on their profile with a Send button; no sweep tries it again.
-  if (name === "auto_email_off") return "permanent";
-  if (OUR_CONFIG.has(name)) return "transient";
-  const code = Number(err.statusCode || err.status || 0);
-  if (code === 429 || code >= 500 || !code) return "transient";
-  if (code === 401 || code === 403) return "transient";
-  return code >= 400 ? "permanent" : "transient";
-}
+// FIX-90: which kind a provider's answer is lives in server/core/whyNotSent.js, where every product can read it.
+const { classifyProviderError } = require("../core/whyNotSent");
 
 function reasonText(err) {
   if (!err) return "unknown";

@@ -18,6 +18,7 @@
 //     never with a whole year.
 // Every figure carries the source that opens its rows (server/reports/yoySources.js).
 "use strict";
+const NO_FUND = require("../giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { COUNTS_ROW, PERSON_COUNTS } = require("./countsInTotals");   // FIX-66: a gift counts when confirmed, received and its person counts
 const orgTime = require("./orgTime");
 const FY = require("./fiscalYear");
@@ -372,7 +373,7 @@ function donorYearSql(orgId, p) {
     if (p.to) { span += " AND LEFT(g.date, 10) <= ?"; args.push(p.to); }
   }
   if (p.largest || p.measure === "count") span += ` AND ${require("./giftCount").COUNTED("g")}`;   // FLOWS-9: the counted gifts, a full refund out   // TRUTH-3: a count opens the counted gifts (giftCount.js)
-  const inner = `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, 'Unrestricted') AS name, g.date,
+  const inner = `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, '${NO_FUND}') AS name, g.date,
                         ROUND(g.amount::numeric, 2) AS amount, COALESCE(NULLIF(g.payment_method, ''), INITCAP(NULLIF(g.type, ''))) AS detail
                    FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                    LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
@@ -405,7 +406,7 @@ function donorSoftYearSql(orgId, p) {
 function yearLargestSql(orgId, p) {
   return {
     sql: `SELECT * FROM (SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                 COALESCE(f.name, 'Unrestricted') AS detail
+                 COALESCE(f.name, '${NO_FUND}') AS detail
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
             LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
            WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")} AND g.amount > 0

@@ -26,7 +26,7 @@ export const PROFILE_KINDS = ["person", "task", "note", "volunteer", "event"];
 export function useProfileRefresh(donorId, fn) {
   useStewardTold(d => { if (fn) fn({ ...(d || {}), fromWrite: false }); });
   useChanged(PROFILE_KINDS, c => {
-    if (c.source === "told" || !fn) return;   // told() is heard above, at once
+    if ((c.source === "told" && !c.worker) || !fn) return;   // told() is heard above, at once; FIX-90: not what the worker did after it
     const mine = c.kinds.has("person") && (!c.ids.person || c.ids.person.has(String(donorId)));
     // FRESH-4 item 2: a write that names neither this person nor money (wide) re-reads the figures too
     fn({ fromWrite: true, money: !!c.wide || (mine && (c.kinds.has("gift") || c.kinds.has("pledge"))) });

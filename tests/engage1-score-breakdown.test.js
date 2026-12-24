@@ -164,6 +164,27 @@ async function reset() {
   const aCalls = (await api("GET", `/figures/donor-engagement-part/rows?donor=${P[0]}&part=calls&pageSize=200`, tok)).body.rows.map(r => r.id);
   ok("a call older than 24 months is not counted", !aCalls.includes("i_e1_old"), aCalls);
 
+  // FIX-90 item 6 (fleet, 24 Dec: Giving strength 70, then 58, after an address was added and cleared). The address is no part
+  // of the score; any edit re-ranked that one person against today's givers while everyone else kept the last full pass's rank.
+  // So the population moves under them (three larger givers, scored), and an address edit leaves both scores exactly alone.
+  const EN = require("../server/insights/engagement"), DBM = require("../db"), today90 = require("./helpers").civilToday();
+  const who = (await q(`SELECT donor_id, generosity, engagement FROM donor_scores WHERE org_id=$1 AND generosity > 0 ORDER BY generosity DESC, donor_id LIMIT 1`, [ORG]))[0];
+  for (const i of [1, 2, 3]) {
+    await q(`INSERT INTO donors (id,org_id,name,stage,status,created_by,created_by_name) VALUES ($1,$2,$3,'cultivate','active','system:test','engage1')`, [`d_e90_${i}`, ORG, `Rank Mover ${i}`]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,90000,$4,'cash','system:test','engage1')`, [`g_e90_${i}`, ORG, `d_e90_${i}`, today90]);
+  }
+  const one = async ids => (await EN.scorePeople(DBM.query, ORG, today90, ids)).scores;
+  const put = async ss => { for (const s of ss) await q(`INSERT INTO donor_scores (org_id,donor_id,engagement,generosity,band,parts,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,'system:test','engage1') ON CONFLICT (org_id,donor_id) DO UPDATE SET engagement=$3,generosity=$4,band=$5,parts=$6`, [ORG, s.donor_id || s.donorId || s.id, s.engagement, s.generosity, s.band, JSON.stringify(s.parts)]); };
+  await put(await one([1, 2, 3].map(i => `d_e90_${i}`)));
+  await q(`UPDATE donors SET address='1 Elm St' WHERE id=$1`, [who.donor_id]);
+  const [after] = await one([who.donor_id]);
+  ok("FIX-90: an address added moves neither score", after.generosity === Number(who.generosity) && after.engagement === Number(who.engagement), { was: who, now: [after.generosity, after.engagement] });
+  ok("FIX-90: …and the parts still add to it", after.parts.generosity.reduce((t, p) => t + p.points, 0) === after.generosity, after.parts.generosity);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_e90_own',$1,$2,250000,$3,'cash','system:test','engage1')`, [ORG, who.donor_id, today90]);
+  const [moved] = await one([who.donor_id]);
+  ok("FIX-90: a gift of their own does move it (the check above can fail)", JSON.stringify(moved.parts.generosity) !== JSON.stringify(after.parts.generosity), moved.parts.generosity);
+  if (DBM.closePool) await DBM.closePool().catch(() => {});
+
   await clear();
   await closeDb();
   summary();

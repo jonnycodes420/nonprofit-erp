@@ -149,6 +149,28 @@ const join = async (slug, body) => {
   const c = await get(`/give/${SLUG_A}/membership-confirmation?s=${s1.id}`);
   ok("the welcome reads the membership the session bought", c.status === 200 && c.body?.landed === true && c.body?.levelName === "Friend" && !!c.body?.expiresOn, c.body);
   ok("and says nothing about the person (no email, no name)", c.body && !/ada|testwell/i.test(JSON.stringify(c.body)), c.body);
+  // FIX-90 item 3 (fleet, 24 Dec): the welcome said the level and the dates, and no amount, no number to quote and nothing on
+  // renewing. The first look can come before the payment's gift is written: Stripe's total is said, the reference is not yet.
+  const early = c.body || {};
+  ok("FIX-90: before the gift is written it has no reference to quote, and says it won't renew", early.reference === null && early.autoRenews === false && early.nextCharge === null, early);
+  sessions[s1.id].body.amount_total = 6000;
+  ok("FIX-90: …and says what Stripe charged", ((await get(`/give/${SLUG_A}/membership-confirmation?s=${s1.id}`)).body || {}).amountWords === "$60.00");
+  await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,amount,interval,status,stripe_subscription_id,current_period_end) VALUES ('rs_m3a',$1,'d_m3a',60,'year','active','sub_m3a','2027-12-24T03:30:00Z')`, [A]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,recurring_subscription_id,created_by,created_by_name) VALUES ('g_m3a',$1,'d_m3a',60,'2026-12-24','membership','rs_m3a','system:test','members3 suite')`, [A]);
+  await q(`UPDATE memberships SET gift_id='g_m3a' WHERE id='mb_m3a'`);
+  const paid = (await get(`/give/${SLUG_A}/membership-confirmation?s=${s1.id}`)).body || {};
+  const { giftRef } = require("../server/give/confirmation");
+  ok("FIX-90: once it is, the amount and the gift's own reference, the one its confirmation would show", paid.amountWords === "$60.00" && paid.reference === giftRef("g_m3a") && paid.referenceKind === "gift", paid);
+  sessions[s1.id].body.mode = "subscription";
+  const renews = (await get(`/give/${SLUG_A}/membership-confirmation?s=${s1.id}`)).body || {};
+  // 03:30 UTC on the 24th is the evening of the 23rd where the org is.
+  ok("FIX-90: one that renews names the day it is next charged, in the org's day", renews.autoRenews === true && renews.nextCharge === "2027-12-23", renews);
+  sessions[s1.id].body.mode = "payment";
+  const GSW = await import("../shared/paidFactRows.js");
+  const facts = GSW.membershipFactRows(renews).map(r => r.key).join();
+  ok("FIX-90: the page draws them with the giving confirmation's own rows, and asks again until the reference is there",
+    facts === "amount,receipt,next" && !GSW.referenceReady(early) && GSW.referenceReady(paid) && !GSW.referenceReady(paid, true) && GSW.referenceReady({ ...paid, referenceKind: "receipt" }, true), facts);
+  ok("FIX-90: still nothing about the person", !/ada|testwell|d_m3a/i.test(JSON.stringify([early, paid, renews])), paid);
   const viaB = await get(`/give/${SLUG_B}/membership-confirmation?s=${s1.id}`);
   ok("A's session asked through B's address finds nothing", viaB.status === 404, viaB);
   sessions.cs_test_m3_foreign = { acct: "acct_someone_else", body: { mode: "payment", created, customer_details: { email: "ada.m3@test.local" }, metadata: { membership_level_id: L.a1 } } };

@@ -694,11 +694,11 @@ async function sendGiftAlertEmail(org, toEmail, subject, bodyHtml) {
 // Returns TRUE only when the provider accepted it (FIX-15 Part 3's honest
 // "sent"): a scheduled send releases its ledger row on false, so a pack that
 // did not go out can go out on the next tick.
-async function sendBoardPackEmail(org, toEmail, subject, bodyHtml, pdf, filename) {
+async function sendBoardPackEmail(org, toEmail, subject, bodyHtml, pdf, filename, told = {}) {   // FIX-90: `told.error` is why it did not go
   if (!toEmail) return false;
   // mailBlock.js, from any org, for any reason — the same wall every other
   // send in this file is behind.
-  if (isBlockedAddress(toEmail)) { console.error("[board-pack] refused a blocked address"); return false; }
+  if (isBlockedAddress(toEmail)) { console.error("[board-pack] refused a blocked address"); told.error = { name: "blocked_address" }; return false; }
   const html = await brandEmailHeaderHtml(org.id, { staff: true }) + bodyHtml;
   const from = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
   if (!process.env.RESEND_API_KEY) return true; // email not configured — nothing to deliver
@@ -709,9 +709,9 @@ async function sendBoardPackEmail(org, toEmail, subject, bodyHtml, pdf, filename
         ? [{ filename: filename || "board-pack.pdf", content: pdf.toString("base64") }]
         : undefined,
     });
-    if (error) { console.error("[board-pack] email error:", error.message); return false; }
+    if (error) { console.error("[board-pack] email error:", error.message); told.error = error; return false; }
     return true;
-  } catch (e) { console.error("[board-pack] email threw:", e.message); return false; }
+  } catch (e) { console.error("[board-pack] email threw:", e.message); told.error = e; return false; }
 }
 
 // ── BUILD-36 A4: internal-notification dedup + per-user email toggles ────────

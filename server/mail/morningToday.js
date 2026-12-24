@@ -361,18 +361,18 @@ const itemCount = p => p.five.length + p.day.length + p.wins.length + (p.notice 
 
 // Send it from the org's own sender (orgSendingIdentity: a verified person at its domain, else its name over
 // Steward's shared address), to her own address, with both parts. The org's Staff mail switch still decides first.
-async function send(org, to, subject, html, text) {
+async function send(org, to, subject, html, text, told = {}) {   // FIX-90 item 2: `told` carries why it did not go
   const c = S();
   if (!to) return false;
   const gate = await c.orgMaySendEmail(org.id, c.mailPolicy.CATEGORY.STAFF);
-  if (!gate.send) { console.log(`[morning-today] not sending to ${to} (${gate.reason})`); return false; }
-  if (!process.env.RESEND_API_KEY) return false;
+  if (!gate.send) { console.log(`[morning-today] not sending to ${to} (${gate.reason})`); told.reason = gate.reason; return false; }
+  if (!process.env.RESEND_API_KEY) { told.reason = "no_provider"; return false; }
   const ident = await c.orgSendingIdentity(org.id).catch(() => null);
   const from = (ident && ident.from) || process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
   try {
     const { error } = await c.resend.emails.send({ from, to, subject, html, text, _stewardOrgId: org.id, _stewardKind: "digest" });
-    if (error) { console.error("[morning-today] email error:", error.message); return false; }
-  } catch (e) { console.error("[morning-today] email threw:", e.message); return false; }
+    if (error) { console.error("[morning-today] email error:", error.message); told.error = error; return false; }
+  } catch (e) { console.error("[morning-today] email threw:", e.message); told.error = e; return false; }
   return true;
 }
 

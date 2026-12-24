@@ -214,6 +214,11 @@ async function main() {
   ok("§3 the receipt offers Undo, for 30 days", rc.canUndo === true && rc.undoUntil && (new Date(rc.undoUntil) - testNow()) > 29 * 86400e3, JSON.stringify([rc.canUndo, rc.undoUntil]));
   const list = (await api("GET", "/imports", tok)).body.imports || [];
   ok("§3 the Imports list shows it done, reconciled", list.some(x => x.id === RUN && x.reconciled && x.state === "done"), JSON.stringify(list.map(x => [x.id, x.state, x.reconciled])));
+  // FIX-90 item 6: the list says newest first. A file that failed three days ago sat above one brought in just now.
+  await q(`INSERT INTO sheet_import_jobs (id,request_key,org_id,file_name,rows,status,error,started_at,finished_at,created_by,created_by_name) VALUES ('imp_f90_old','f90',$1,'three days ago.csv',9,'failed','It stopped.',NOW() - interval '3 days',NOW() - interval '3 days','system:test','fix52')`, [ORG]);
+  const when = ((await api("GET", "/imports", tok)).body.imports || []).map(x => [x.id, x.committedAt]);
+  ok("§3 FIX-90: the Imports list is newest first, a failed file in its own place", when.length > 1 && when.some(x => x[0] === "imp_f90_old") && when.every((x, i) => !i || new Date(when[i - 1][1]) >= new Date(x[1])), JSON.stringify(when));
+  await q(`DELETE FROM sheet_import_jobs WHERE id='imp_f90_old'`);
   // POLISH-11 item 5 (W-1119-Atlas-13): each row carries what Undo can still do, the receipt's own window.
   const row5 = list.find(x => x.id === RUN) || {};
   ok("§3 …and its row says until when Undo is open, the same date as the receipt", row5.canUndo === true && row5.undoUntil === rc.undoUntil, JSON.stringify([row5.canUndo, row5.undoUntil, rc.undoUntil]));

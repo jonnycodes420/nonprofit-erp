@@ -286,7 +286,7 @@ async function sendHeld(req, heldId, donorId) {
     await giveBack();
     const off = out.error.name === "org_mail_off";
     return { status: off ? 409 : 502, body: { error: off ? "donor_mail_off" : "send_failed",
-      sentence: off ? "Email is off for your organization, so nothing was sent." : "The message could not be sent. Nothing went out; try again in a minute." } };
+      sentence: off ? "Email is off for your organization, so nothing was sent." : require("../server/core/whyNotSent").notSentSentence("The message", { error: out.error }) } };
   }
   if (b.donor_id) {
     const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK

@@ -593,7 +593,7 @@ export const STARTING_SENTENCE = { entity: "people", columns: ["name", "largest_
 export const STARTERS = [
   { key: "lybunt", label: "Gave last year, not this year", def: STARTING_SENTENCE },
   { key: "first-time", label: "First gift this year", def: stdDef("first-time") },
-  { key: "pledges-outstanding", label: "Pledges still owed", def: stdDef("pledges-outstanding") },
+  { key: "pledges-outstanding", label: "Pledges outstanding", also: ["Pledges", "Pledges still owed", "Pledges owed", "Pledges due"], def: stdDef("pledges-outstanding") },
   { key: "by-fund", label: "Gifts by fund", def: stdDef("by-fund") },
   { key: "gave-over", label: "Gave over $1,000", def: { entity: "people", columns: ["name", "lifetime", "last_gift_date", "email"],
     filter: { op: "and", rules: [{ field: "gave_total", cmp: "yes", value: 1000, period: "this_year" }] }, sort: { field: "lifetime", dir: "desc" } } },

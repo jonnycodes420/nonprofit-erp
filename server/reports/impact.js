@@ -55,7 +55,8 @@ async function impactData(orgId, donorId) {
     const first = orgTime.parseCivil(orgTime.civilOf(donor.first_gift_date) || "");
     if (first) {
       const t = orgTime.parseCivil(orgToday(await orgTz(orgId))); // ORG_TZ_SEAM_OK
-      yearsGiving = t.y - first.y - ((t.m < first.m || (t.m === first.m && t.d < first.d)) ? 1 : 0);
+      // FIX-90 item 6: a first gift dated 1900 is a date to check, not 127 years of giving
+      if (first.y >= 1970) yearsGiving = t.y - first.y - ((t.m < first.m || (t.m === first.m && t.d < first.d)) ? 1 : 0);
       firstGiftLabel = orgTime.civilLocale(donor.first_gift_date, { month: "long", year: "numeric" });
     }
   }

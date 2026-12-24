@@ -121,7 +121,9 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   // finishing its last step at 90 s; the retry ended in time. The order and the end are what §2 checks, not the clock.
   const home = (await api("GET", "/home/cards", tok)).body.jobs || [];
   const a = await follow("import");
-  ok("§2 the import is a card on Home from its first second", c.status === 202 && home.some(j => j.importId === imp && j.status === "running" && /^Importing .old donors.csv.$/.test(j.title)), [c.status, home]);
+  ok("§2 the import is a card on Home from its first second", c.status === 202 && home.some(j => j.importId === imp && j.status === "running" && /^Importing your file of 10,400 rows$/.test(j.title)), [c.status, home]);
+  // FIX-90 item 6 (fleet, 24 Dec): a Home banner says what came in, not a file's name. Settings, the bell and the email keep it.
+  ok("§2 FIX-90: no banner on Home carries the file's name", home.length > 0 && !home.some(j => /old donors|\.csv/.test(`${j.title} ${j.sentence || ""}`)), home.map(j => [j.title, j.sentence]));
   ok("§2 … with its progress, going up, and its end", a.seen.some(j => j.status === "running" && j.percent > 0) && a.seen.every((j, i) => !i || (j.percent ?? 0) >= (a.seen[i - 1].percent ?? 0)) && a.end && a.end.status === "done" && /10,400 gifts/.test(a.end.sentence),
     [a.seen.map(j => j.percent), a.end]);
   ok("§2 no other org sees it", !((await api("GET", "/import-jobs/big", next)).body.jobs || []).length);

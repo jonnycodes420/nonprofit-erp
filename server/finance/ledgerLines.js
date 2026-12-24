@@ -13,14 +13,14 @@
 // gift that names no fund is posted to the org's default fund (recordGift's Rule 3, defaultFund.js), and Transactions
 // printed that row's fund as the gift's. A row that is a gift's now names the GIFT's fund, read through
 // fundLines.GIFT_FUND_ROWS, the cut Finance's "Gifts with no fund" and Reports' Gifts by fund read: a fundless online
-// gift says "No fund" here too, with the fund its row is booked to in its sentence (`booked_fund_name`). `fund_id`
+// gift says so here too, in the profile's own word, with the fund its row is booked to in its sentence (`booked_fund_name`). `fund_id`
 // stays the books' (the fund filter and a fund's lines still foot to its balance); `gift_fund_id` is the gift's.
 "use strict";
 const { LEDGER_FUND_ROWS, GIFT_FUND_ROWS } = require("../../shared/numbers/fundLines");
 const GP = require("../../shared/numbers/giftPerson");   // SAFE-8: who a gift line names
 
 // The words for a gift row whose gift names no fund, and the sentence beside them.
-const NO_FUND_WORDS = "No fund";
+const NO_FUND_WORDS = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: the profile's own word
 const noFundSentence = booked => `The gift names no fund, so it is counted in Finance's "Gifts with no fund" and Reports' "Unrestricted (no fund)".${booked ? ` Its row is booked to ${booked}, the organization's default fund.` : ""}`;
 
 // GET /finance/transactions's rows. `year` a calendar year, or "all"/empty for every year.

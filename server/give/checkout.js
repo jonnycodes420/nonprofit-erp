@@ -806,10 +806,10 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
       const { error } = await resend.emails.send({ ...(await donorSendOpts(orgId, r.email, "campaign")), to: r.email, subject, html, _stewardConfirm: confirm,
         _stewardKind: "gift_unfinished" });   // SEND-GATE-2: named for what it is
-      if (error) throw new Error(error.message);
+      if (error) throw Object.assign(new Error(error.message), { name: error.name });
     } catch (e) {
       await run("UPDATE gift_starts SET note_sent_at=NULL, note_sent_by=NULL, note_sent_by_name=NULL WHERE id=? AND org_id=?", [r.id, orgId]);
-      return res.status(502).json({ error: "send_failed", sentence: "The note could not be sent. Nothing went out; try again in a minute." });
+      return res.status(502).json({ error: "send_failed", sentence: require("../core/whyNotSent").notSentSentence("The note", { error: e }) });
     }
   }
   const [donor] = await query("SELECT id FROM donors WHERE org_id=? AND LOWER(email)=LOWER(?) AND deleted_at IS NULL ORDER BY created_at LIMIT 1", [orgId, r.email]);

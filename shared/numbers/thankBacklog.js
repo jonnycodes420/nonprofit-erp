@@ -20,6 +20,7 @@
 // the waiting gifts older than her N days; Home's dashboard list is the largest five of the last 90
 // days. The Report builder's Thanked = No is this rule over whatever dates the report picks.
 "use strict";
+const NO_FUND = require("../giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { AWAITING } = require("./thanks");
 // IMPORT-11: a gift dated after today (TRUTH-6, scheduled.js) waits for no thanks until its day:
 // the rail read "No draft yet" for a gift that had not come in.
@@ -177,7 +178,7 @@ async function donorOfGifts(query, orgId, ids) {
 
 // The gifts a subquery names (`ids`, with its `args`), one row each, less its refunds (server/outreach/thanksSources.js).
 const GIFT_ROWS = (orgId, ids, args) => ({
-  sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND((${AMOUNT("g")})::numeric, 2) AS amount, COALESCE(f.name, 'Unrestricted') AS detail
+  sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND((${AMOUNT("g")})::numeric, 2) AS amount, COALESCE(f.name, '${NO_FUND}') AS detail
           FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
          WHERE g.org_id = ? AND d.erased_at IS NULL AND g.id IN (${ids})`,
   args: [orgId, ...args],

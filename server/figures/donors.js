@@ -6,6 +6,7 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, LAST_GIFT_ORDER, LG9, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, NMONEY, FigureParamError, proposalShapeMod, BOOKKEEPER_EXCLUDED_TYPES, LAPSED_MEMBER_SQL, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, ROUND2, DONOR_GIFT_SELECT, topGiversSql, figure } = require("./engine");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
@@ -691,7 +692,7 @@ module.exports = [
       w += ` AND ${NMONEY.MONEY("g")}`;
       return {
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                     COALESCE(f.name, 'Unrestricted') AS detail
+                     COALESCE(f.name, '${NO_FUND}') AS detail
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.donor_id IN (${m.sql})${w}`,
