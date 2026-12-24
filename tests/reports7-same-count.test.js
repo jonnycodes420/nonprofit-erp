@@ -449,12 +449,16 @@ async function plant(o) {
       ["words she never wrote", DOGS, [piece("live in Salem", "city", "in", ["Salem"])]],
       ["a \"not\" read as its opposite", NOTTAG, [piece("never came to the July gala", "tags", "in", [jul.nine.tag])]],
       ["half of a \"not\"", NOTTAG, [piece("July gala", "tags", "in", [jul.nine.tag])]],
+      ["the first of the month, when she named the 5th", "people in Julyton aboard since 3/5/2025", [piece("aboard since 3/5/2025", "first_gift_date", "on_or_after", ["2025-03-01"])]],
+      ["3/5 read as the 3rd of May", "people in Julyton aboard since 3/5/2025", [piece("aboard since 3/5/2025", "first_gift_date", "on_or_after", ["2025-05-03"])]],
       ["code for a value", DOGS, [piece("love dogs", "email", "contains", ["'; DROP TABLE donors; --"])]],
       ["nonsense", DOGS, [null, 7, { words: "love dogs" }, piece("love dogs", "city", "in", "Salem")]],
     ]) {
       const code = await plain(text), r = await ask(text, ...pieces);
       check(JSON.stringify(r.definition) === JSON.stringify(code.definition) && r.note === code.note && /couldn't read/.test(r.note), `§13 ${why} is not put on the report, and she is told which words were not read`, JSON.stringify(r));
     }
+    const fifth = await ask("people in Julyton aboard since 3/5/2025", piece("aboard since 3/5/2025", "first_gift_date", "on_or_after", ["2025-03-05"]));
+    check(fifth.note === null && P.rulesOf(fifth.definition).some(r => r.field === "first_gift_date" && r.value === "2025-03-05"), "§13 3/5/2025 is March 5, 2025, and only that day", JSON.stringify(fifth));
     const half = await ask("people in Julyton whose biggest gift topped $300 and love dogs", piece("biggest gift topped $300", "largest_gift", "gte", ["300"]), piece("love dogs", "tags", "in", ["Dogs"]));
     check(half.note === "I couldn't read 'love dogs'. Everything else is on." && P.rulesOf(half.definition).some(r => r.field === "largest_gift" && r.value === 300) && P.rulesOf(half.definition).length === 2, "§13 what holds up is on, and only the rest is said back", JSON.stringify(half));
     for (const w of ["down", "short"]) {

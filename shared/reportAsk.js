@@ -104,6 +104,8 @@ function ago(today, n, unit) {
 // Her words are compared with a value, never searched with a pattern made from one.
 const tokensOf = span => span.match(/[a-z0-9]+/g) || [];
 const numbersAt = (span, pattern) => [...span.matchAll(pattern)].map(m => Number(m[1]));
+const MONTH_WORD = `(?:${MONTHS.flatMap(m => [m, m.slice(0, 3)]).join("|")}|sept)`, ORDINAL = /\b(\d{1,2})(?:st|nd|rd|th)\b/g;
+const DAY_AFTER = new RegExp(`\\b${MONTH_WORD}\\.? (\\d{1,2})\\b`, "g"), DAY_BEFORE = new RegExp(`\\b(\\d{1,2}) ${MONTH_WORD}\\b`, "g");
 // A date as the rule holds it, or null when her words do not hold it.
 function dateFrom(value, span, today) {
   const v = norm(value), said = numbersIn(span), a = /^(\d+) (day|week|month|year)s? ago$/.exec(v);
@@ -111,8 +113,9 @@ function dateFrom(value, span, today) {
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!iso || Number(iso[2]) < 1 || Number(iso[2]) > 12 || Number(iso[3]) < 1 || Number(iso[3]) > new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate()) return null;
   const year = said.has(Number(iso[1])), month = MONTHS.some((m, i) => i + 1 === Number(iso[2]) && tokensOf(span).some(w => w === m || w === m.slice(0, 3))) || numbersAt(span, /\b(\d{1,2})\/\d/g).includes(Number(iso[2]));
-  // A year alone is its first or last day. A month alone is within a year of today, on a day she named or an end of it.
-  const edge = iso[3] === "01" || Number(iso[3]) === new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate(), day = edge || said.has(Number(iso[3])) || numbersAt(span, /\b(\d{1,2})(?:st|nd|rd|th)\b/g).includes(Number(iso[3]));
+  // A day she names is the only day taken. A year alone is its first or last day, and a month alone an end of it, within a year of today.
+  const named = [ORDINAL, DAY_AFTER, DAY_BEFORE, /\b\d{1,2}\/(\d{1,2})\b/g].flatMap(pattern => numbersAt(span, pattern));
+  const edge = iso[3] === "01" || Number(iso[3]) === new Date(Date.UTC(Number(iso[1]), Number(iso[2]), 0)).getUTCDate(), day = named.length ? named.includes(Number(iso[3])) : edge;
   if (!day) return null;
   if (year) return month || ["01-01", "12-31"].includes(v.slice(5)) ? v : null;
   return month && Math.abs(Number(iso[1]) - Number(today.slice(0, 4))) <= 1 ? v : null;
