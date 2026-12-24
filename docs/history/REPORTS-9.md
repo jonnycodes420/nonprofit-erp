@@ -51,3 +51,8 @@ what the model is told (1).
 **After the first push.** Semgrep refused two lines of `shared/reportAsk.js`: a search pattern built from the model's value, and a
 length comparison. No pattern is built from a value now; her words are taken apart by fixed patterns and compared. That turned up a
 real hole: "since 3/5/2025" would have taken May (from "5/2") or March 1 (an end of the month). A day she names is now the only day taken.
+
+**A flaky suite fixed on the way.** `scale2-same-numbers` §3 passed only on its retry in this branch's CI. It compares answers byte for byte,
+and a stored report that something wrote near since carries a note ("being brought up to date") even when every number is right. The
+note is set aside and everything behind it is still compared on the first read. With the server's 300 ms grace taken away, a truly old
+total is still red and the answer that differed only by its note is not.

@@ -121,6 +121,7 @@ async function readAll(tok, paths = ALL) {
   return out;
 }
 const fySummaryTotal = b => { try { return JSON.parse(b).figures.total.value; } catch { return null; } };
+const withoutNote = b => b.replace(/^\{"storedAnswer":\{[^{}]*\},?/, "{");
 const driftIds = b => { try { const j = JSON.parse(b); return (j.donors || j.list || j.rows || []).map(r => r.donorId || r.id); } catch { return []; } };
 
 async function fireStripe(evtId, piId, cents, email, name) {
@@ -243,7 +244,10 @@ async function fireStripe(evtId, piId, cents, email, name) {
       !driftIds(after["/drift?all=1&includeMedium=1"].body).includes(`d_s2_${who}`), who);
     await forgetStore();
     const freshNow = await readAll(tok, OTHERS);
-    const off = OTHERS.filter(p => freshNow[p].body !== after[p].body);
+    // A stored report that something wrote near since is answered with a note in front of it (server/reports/storedServe.js:
+    // "being brought up to date"). Whether a second write lands between the refresh and this read is the worker's timing; the
+    // note is set aside and every byte behind it is held to the fresh answer, so an old number is still red.
+    const off = OTHERS.filter(p => freshNow[p].body !== withoutNote(after[p].body));
     ok(`§3 ${door}: every answer equals a fresh computation`, off.length === 0, off.join(" "));
     if (runsStep) {
       // The queue re-stores what had been stored, a moment after the step.
