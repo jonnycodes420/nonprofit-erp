@@ -21,8 +21,11 @@ polish9 on #899, stale2 on #903) and perf-giving's paint time.
 
 **Home, 329 KB to 318.** Every Home downloaded the public site's stylesheet (11.5 KB, render-blocking), whose every rule is under
 `.mk`. app.html now carries that link switched off, and `lazySite.jsx` switches it on when somebody goes from the app to a public
-page. Naming the file in a meta tag was not enough: Vite's own loader fetched it with App.jsx's chunk, because no stylesheet link
-with that address was on the page. The prerender stops the build if the file ever holds a rule outside `.mk`. The limits did not move.
+page. "Switched off" took three tries, each found by looking at what a browser asked for and not at the total. Naming the file in
+a meta tag was not enough: Vite's own loader fetched it with App.jsx's chunk, because no stylesheet link
+with that address was on the page. A `disabled` link fixed that, and perf-app read 318 KB, but Chrome's look-ahead ignores
+`disabled` and fetched the file after perf-app had stopped counting. `media="not all"` stops that too, and perf-app now fails if
+Home asks for the file at all. The prerender stops the build if the file ever holds a rule outside `.mk`. The limits did not move.
 
 **Green means merged.** The rule is in `docs/architecture/HOW-WE-BUILD.md`; `held-green.yml` comments on a green PR held for 15
 minutes with no `Hold:` line. Taking `no-automerge` off did nothing before, because automerge.yml did not listen for it. It does now.

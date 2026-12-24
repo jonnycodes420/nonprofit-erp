@@ -17,7 +17,7 @@ let site = null, pending = null;
 function siteStyles() {
   const off = document.querySelector("link[data-site-css][disabled]");
   if (!off) return null;
-  return new Promise(done => { off.onload = off.onerror = done; off.removeAttribute("disabled"); });
+  return new Promise(done => { off.onload = off.onerror = done; off.removeAttribute("media"); off.removeAttribute("disabled"); });
 }
 export function loadMarketing() {
   if (!pending) pending = Promise.all([import("./siteBundle.js"), siteStyles()]).then(([m]) => (site = m));

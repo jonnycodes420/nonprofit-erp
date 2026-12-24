@@ -263,6 +263,9 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     // low priority beside them so it is on screen with the greeting (about 47 KB at a phone's width, 334 -> 381 on PR #886).
     firstKB: Math.round(done.filter(([, , at, homeDrew, url]) => !homeDrew && !(r.wallSrc && url === r.wallSrc) && r.readyAt && at <= r.readyAt + 50).reduce((n, [, b]) => n + b, 0) / 1024),
     photoKB: Math.round(done.filter(([, , , , url]) => r.wallSrc && url === r.wallSrc).reduce((n, [, b]) => n + b, 0) / 1024),
+    // PIPE-2: asked for at all, however late it lands. A link switched off with `disabled` alone was still fetched by Chrome, after
+    // this file's cut-off, and read as 11 KB saved.
+    siteCss: [...asked.values()].map(x => x.url).filter(u => SITE_CSS && u.endsWith(SITE_CSS)),
     // PIPE-2: what firstKB is made of, biggest first (PERF_LIST=1 prints it): where a build looks for bytes to trim
     first: done.filter(([, , at, homeDrew, url]) => !homeDrew && !(r.wallSrc && url === r.wallSrc) && r.readyAt && at <= r.readyAt + 50).map(([type, b, , , url]) => ({ type, kb: Math.round(b / 102.4) / 10, url })).sort((a, b) => b.kb - a.kb),
     twice: sent.filter(x => x.method === "GET" && /\/home\/bundle\?/.test(x.url)).flatMap(x => new URL(x.url).searchParams.getAll("p")).filter((p, i, a) => a.indexOf(p) !== i),
@@ -395,7 +398,7 @@ async function measureN(browser, machine, auth, url, ready, rows, opts) {
   const runs = [];
   for (let i = 0; i < RUNS; i++) runs.push(await measure(browser, machine, auth, url, ready, rows, opts));
   const m = { ...runs[0], ready: runs.every(r => r.ready), errors: runs.flatMap(r => r.errors), fail5xx: runs.flatMap(r => r.fail5xx),
-    lateRail: runs.flatMap(r => lateRailReads(r)), twice: runs.flatMap(r => r.twice), scripts: runs.flatMap(r => r.scripts) };
+    lateRail: runs.flatMap(r => lateRailReads(r)), twice: runs.flatMap(r => r.twice), scripts: runs.flatMap(r => r.scripts), siteCss: runs.flatMap(r => r.siteCss) };
   for (const k of ["usable", "readyAt", "lcp", "longEnd", "net", "jsKB", "jsFirstKB", "firstKB", "photoKB", "totalKB", "requests"]) m[k] = median(runs.map(r => r[k]));
   m.cls = Math.max(...runs.map(r => r.cls));   // PERF-3: the worst run, not the median
   m.shifts = runs.reduce((w, r) => (r.cls > w.cls ? r : w), runs[0]).shifts;   // what moved in that run
@@ -445,6 +448,9 @@ function preloaderAllowed() {
 // about a minute and a laptop's answer is CI's. (#900 and #901 each lost a 40-minute run to 1 KB.)
 const FIRST_LOOK = process.env.PERF_LEG === "first-look";
 // PIPE-2 item 3 · the last ROOM_KB under either bar is said out loud, for the PR (scripts/ci/room-left.js reads the line).
+// The public site's stylesheet, which index.html links and app.html must not download (client/scripts/prerender.mjs).
+const SITE_CSS = (() => { try { return (/<link rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"/.exec(fs.readFileSync(path.join(DIST, "index.html"), "utf8")) || [])[1]; } catch { return ""; } })();
+const noSiteCss = runs => ok("Home never asks for the public site's stylesheet", !!SITE_CSS && runs.every(r => !r.siteCss.length), { file: SITE_CSS, asked: runs.map(r => r.siteCss.length) });
 const ROOM_KB = 3;
 const room = homeP => {
   const left = [{ what: "in all", kb: homeP.firstKB, bar: FIRST_KB }, { what: "of JavaScript", kb: homeP.jsFirstKB, bar: JS_FIRST_KB }];
@@ -493,6 +499,7 @@ const room = homeP => {
     ok("Home on a phone draws with no error and no 5xx", m.ready && !m.errors.length && !m.fail5xx.length, { errors: m.errors.slice(0, 3), fail5xx: m.fail5xx.slice(0, 3) });
     ok(`Home's first look downloads at most ${JS_FIRST_KB} KB of JavaScript on a phone (${m.jsFirstKB} KB)`, m.jsFirstKB > 0 && m.jsFirstKB <= JS_FIRST_KB, m.jsFirstKB);
     ok(`Home's first look downloads at most ${FIRST_KB} KB in all on a phone (${m.firstKB} KB)`, m.firstKB > 0 && m.firstKB <= FIRST_KB, m.firstKB);
+    noSiteCss([m]);
     ok("Home asks for none of its bundled reads twice", !m.twice.length, m.twice.slice(0, 3));
     room(m);
     summary();
@@ -586,6 +593,7 @@ const room = homeP => {
   timed(`Home, a second time, usable under ${WARM_MS / 1000} s on a phone (${homeW.usable} ms)`, { ms: homeW.usable, budget: WARM_MS });
   ok(`Home's first look downloads at most ${FIRST_KB} KB in all on a phone (${homeP.firstKB} KB)`, homeP.firstKB > 0 && homeP.firstKB <= FIRST_KB, homeP.firstKB);
   room(homeP);
+  noSiteCss([homeP, homeW, homeD]);
   // SHIFT-2: strict everywhere again, CI included (step 1 let it warn there
   // while the shift was found), and held to a fourth load: the header's reads late.
   ok(`nothing on Home moves as it loads on a phone, at ${HOURS.map(h => `${h}:00`).join(", ")} UTC, and when its header's reads land late (CLS ${homeP.cls} cold at ${homeP.clsHour}:00, ${homeW.cls} warm, ${homeL.cls} late; under ${CLS_MAX}; worst of ${RUNS} each)`,
