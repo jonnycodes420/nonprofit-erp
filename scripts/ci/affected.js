@@ -217,7 +217,7 @@ function howRead(s, f, own = false) {
     if (file === f) continue;
     const r = readsOf(file);
     if (own && filesOf(s).includes(f)) return "path";                                                    // its own helper
-    if (r.paths.has(f) && (f.includes("/") || new RegExp(`\\bread\\w*\\([^;\\n]*["'\`/]${f.replace(/\./g, "\\.")}["'\`]`, "i").test(r.text))) return "path";
+    if (r.paths.has(f) && (f.includes("/") || new RegExp(`\\bread\\w*\\([^;\\n]*["'\`/]${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`, "i").test(r.text))) return "path";
     if (!folder) folder = [...r.folders].some(d => d === "" ? /\.(?:js|jsx|cjs|mjs)$/.test(f) : doc ? path.posix.dirname(f) === d : f.startsWith(d + "/"));
   }
   return folder ? "folder" : null;

@@ -12,8 +12,10 @@ const LABEL = "no-automerge", GREEN_MIN = 15;
 const MARK = sha => `<!-- held-green ${sha} -->`;
 
 // The written reason: a line that starts "Hold:" (or "Hold because …"), outside the PR template's HTML comments, with words after it.
+// What a reader sees: the text before each "<!--" and after its "-->"; an unclosed comment hides the rest, as on GitHub.
+const shown = body => String(body || "").split("<!--").map((x, i) => (i ? x.split("-->").slice(1).join("-->") : x)).join("");
 function reasonIn(body) {
-  const m = /^[ \t>*_-]*hold(?:[ \t]*[*_]*:[*_]*|[ \t]+(?:because|until|for)\b)[ \t]*(\S.*)$/im.exec(String(body || "").replace(/<!--[\s\S]*?-->/g, ""));
+  const m = /^[ \t>*_-]*hold(?:[ \t]*[*_]*:[*_]*|[ \t]+(?:because|until|for)\b)[ \t]*(\S.*)$/im.exec(shown(body));
   return m ? m[1].replace(/[*_]+$/, "").trim() : "";
 }
 // What it is waiting for, from what GitHub says about it. The label is always one of them.
