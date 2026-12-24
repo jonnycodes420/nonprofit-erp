@@ -391,3 +391,24 @@ export function guardDraft(text, record = {}) {
   }
   return { ok: reasons.length === 0, reasons: [...new Set(reasons)] };
 }
+
+// ── FIX-89 item 1 · PROSE A MODEL WROTE, BEFORE IT IS PRINTED ───────────────
+// Every place that shows a model's own paragraphs (a grant's fit, a letter, a re-engage plan, funder ideas) prints this and
+// never the reply as it came: markdown comes off, a long dash becomes a comma, and a line holding a figure, a date or a
+// share that was not in what Steward sent (`sent`) is left out and counted. The lines keep their order and their breaks.
+export function checkedProse(text, sent = "") {
+  const have = factsIn(String(sent).replace(/(\d{4})-(\d{2})-(\d{2})/g, (m, y, mo, d) => ` ${y} ${Number(d)} ${m} `)).numbers.map(n => n.value);
+  const known = new Set([...have, ...(String(sent).match(/\d+(?:\.\d+)?/g) || []).map(Number)]);
+  let left = 0;
+  const lines = plainText(text).replace(/\s*[\u2014\u2013]\s*(?=\D)/g, ", ").split(/\n/).map(line => {
+    if (!line.trim()) return "";
+    const kept = line.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\u201c$])/).filter(s => {
+      const ok = factsIn(s).numbers.every(n => n.kind === "word" || known.has(n.value));
+      if (!ok) left++;
+      return ok;
+    });
+    return kept.length ? kept.join(" ") : null;
+  }).filter(l => l !== null);
+  return { text: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), left };
+}
+export const leftOutWords = n => (n ? `${n} ${n === 1 ? "line was" : "lines were"} left out: ${n === 1 ? "it held" : "they held"} a figure or a date that isn't in Steward.` : "");

@@ -1117,10 +1117,10 @@ app.post("/voice-memos/save", requireAuth, checkWriteAccess, wrap(async (req, re
   let taskId = null;
   if (createFollowUpTask && actionText && actionText.trim()) {
     taskId = newId("t");
-    const due = new Date(); due.setDate(due.getDate() + 7);
+    const due = orgTime.addDays(today, 7);   // FIX-89 item 3: a week from the org's today
     await run(
       "INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,created_by,created_by_name) VALUES (?,?,?,?,?,?,0,?,?,?)",
-      [taskId, req.user.orgId, actionText.trim(), due.toISOString().slice(0, 10), "medium", "donor", donorId, actor(req).id, actor(req).name]
+      [taskId, req.user.orgId, actionText.trim(), due, "medium", "donor", donorId, actor(req).id, actor(req).name]
     );
   }
 

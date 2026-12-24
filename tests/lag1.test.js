@@ -83,7 +83,9 @@ const person = (id, name, f = {}) => q(
   // L1: Ada's one $100 gift. L2: Bram's $80 gift with an issued receipt.
   const g1 = await api("POST", `/donors/${P("ada")}/gifts`, tok, { amount: 100, date: civilPlusDays(-20), type: "cash", paymentMethod: "Cash" });
   const g2 = await api("POST", `/donors/${P("bram")}/gifts`, tok, { amount: 80, date: civilPlusDays(-15), type: "check", paymentMethod: "Check" });
-  // L5: Esme's one gift keeps a move on the deck after Ada's leaves it, so the fresh deck is never an empty one.
+  // L5: Ada's first gift is thanked, so the $500 added on screen is what puts a thank-you for Ada in Keep, beside Esme's. (Until
+  // FIX-89 a second unthanked gift took Ada off the deck, which this read as the counts moving: owed a thank-you, in no count.)
+  await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, P("ada")]);
   await api("POST", `/donors/${P("esme")}/gifts`, tok, { amount: 60, date: civilPlusDays(-18), type: "cash", paymentMethod: "Cash" });
   const G2 = g2.body && (g2.body.id || (g2.body.gift && g2.body.gift.id));
   await q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,receipt_number,amount,deductible_amount,snapshot)

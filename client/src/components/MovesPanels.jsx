@@ -4,6 +4,7 @@
 // the same figure sources the profile reads, so every number opens its rows:
 //   · who have we not met in 90 days (owner and amount aware), on Donors
 //   · how many meetings each of us held, month by month, in Reports
+import { orgTodayPlus } from "../lib/orgToday";
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
 import { T, fmtFull } from "./shared";
@@ -16,7 +17,7 @@ import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 const LABEL = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "20px 24px" };
 const field = { padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 8, fontSize: 13, background: T.white, color: T.ink, fontFamily: "inherit" };
-const isoDaysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+const isoDaysAgo = n => orgTodayPlus(-n);   // FIX-89 item 3: the org's day
 // HONEST-9 item 5 (fleet: the quick filters "open an editor whose count never resolves ('…people')"): a read that fails
 // or takes over 20 seconds says so with Try again, never "…" forever and never a 0 it did not count.
 const WAIT_MS = 20000;

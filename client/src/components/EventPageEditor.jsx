@@ -8,6 +8,7 @@
 // ends, the page's address, the film, the cover photo and the photographs
 // that appear once the night is over. Everything is one of the page's fields,
 // saved through PUT /events/:id, the two photo routes, or the one picture door.
+import { orgTodayCivil } from "../lib/orgToday";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { apiFetch } from "../api";
@@ -146,7 +147,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
   const published = !!ev.public_slug;
   const video = parseEventVideo(form.heroVideoUrl);
   const gallery = Array.isArray(ev.gallery) ? ev.gallery : [];
-  const over = galleryShows({ date: ev.date, endDate: ev.end_date, today: new Date().toISOString().slice(0, 10) });
+  const over = galleryShows({ date: ev.date, endDate: ev.end_date, today: orgTodayCivil() });
   const dirty = form.startTime !== (ev.start_time || "") || form.endTime !== (ev.end_time || "") || form.heroVideoUrl !== (ev.hero_video_url || "")
     || form.publicSlug !== (ev.public_slug || "") || form.name !== (ev.name || "") || form.description !== (ev.description || "");
   const save = async (body, ok) => {

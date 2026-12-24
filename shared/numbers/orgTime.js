@@ -373,6 +373,22 @@ function orgDateOfSql(col, tzSql) {
   return `((${col}) AT TIME ZONE ${tzSql})::date`;
 }
 
+// FIX-89 item 3 · A day somebody picked ("resume on Feb 1") is that day on the org's calendar, from its first minute.
+// new Date("2027-02-01") is midnight in London, which is still Jan 31 in New York.
+function chosenDayInstant(value, org) {
+  const s = String(value == null ? "" : value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return civilOf(s) ? localToInstant(`${s}T00:00`, org && org.timezone) : null;
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// FIX-89 item 3 · A MOMENT'S DAY AS TEXT, "YYYY-MM-DD", ON THE ORG'S CALENDAR. TO_CHAR(moment, …) and LEFT(moment::text, 10)
+// are the database session's day (UTC): a monthly gift started at 7:05 PM Eastern said Jan 23 on its confirmation and
+// Jan 24 on the donor's page. `orgIdSql` is the row's own org id column.
+function orgDayTextSql(col, orgIdSql) {
+  return `TO_CHAR(${orgDateOfSql(col, orgTzSql(orgIdSql))}, 'YYYY-MM-DD')`;
+}
+
 // HONEST-15 item 5 · "TODAY", "YESTERDAY", "N DAYS AGO", ONE WAY. A day counted as milliseconds over 86,400,000 is the
 // server's clock, or UTC's: a gift at 11:52 PM Eastern read "yesterday" a few minutes later. An instant is first put on
 // the org's calendar; a civil date already is a day. Then calendar days are counted to the org's today.
@@ -392,7 +408,7 @@ function daysAgo(value, org, atInstant = new Date()) {
 const { agoWords } = require("./ago");   // FIX-72 item 1: the words, written once
 
 module.exports = {
-  orgDayOf, daysAgo, agoWords,
+  orgDayTextSql, chosenDayInstant, orgDayOf, daysAgo, agoWords,
   samePointLastYear, equalYearSpans,
   DEFAULT_TZ, PERIODS,
   isValidTimezone, normalizeTimezone,

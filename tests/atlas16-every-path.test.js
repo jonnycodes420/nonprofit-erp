@@ -229,12 +229,15 @@ function families(S) {
 
   // ── §3 Recurring: offline plans, the export, Change this month ─────────
   ok("§3 the Recurring page counts the offline plan: 1 plan, $20 a month", S.recurring.plans === 1 && S.recurring.monthlyCents === 2000, S.recurring);
-  const exp = await fetch(BASE + "/org/export/csv", { headers: { authorization: `Bearer ${F.tok}` } });
-  const zip = path.join(os.tmpdir(), `atlas16-${process.pid}.zip`);
-  fs.writeFileSync(zip, Buffer.from(await exp.arrayBuffer()));
-  let csv = "";
-  try { csv = execFileSync("unzip", ["-p", zip, "recurring.csv"]).toString("utf8"); } catch (e) { csv = ""; } finally { fs.rmSync(zip, { force: true }); }
-  const csvRows = csv.replace(/^﻿/, "").trim().split(/\r?\n/).slice(1).filter(Boolean);
+  const exportRows = async () => {
+    const res = await fetch(BASE + "/org/export/csv", { headers: { authorization: `Bearer ${F.tok}` } });
+    const zip = path.join(os.tmpdir(), `atlas16-${process.pid}.zip`);
+    fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
+    let text = "";
+    try { text = execFileSync("unzip", ["-p", zip, "recurring.csv"]).toString("utf8"); } catch (e) { text = ""; } finally { fs.rmSync(zip, { force: true }); }
+    return { status: res.status, csv: text, rows: text.replace(/^\uFEFF/, "").trim().split(/\r?\n/).slice(1).filter(Boolean) };
+  };
+  const exp = await exportRows(), csv = exp.csv, csvRows = exp.rows;
   ok("§3 Your Data's recurring.csv lists both offline plans (running and cancelled), each saying it is offline", exp.status === 200 && csvRows.length === 2 && csvRows.every(l => /Offline, recorded by staff/.test(l)), { status: exp.status, csv: csv.slice(0, 400) });
   const before = S.movement.waterfall;
   const np = await api("POST", `/donors/${F.P.Ferdinand}/offline-plans`, F.tok, { amount: 25, frequency: "monthly", startDate: F.today, method: "check" });
@@ -243,6 +246,13 @@ function families(S) {
     np.status === 201 && after.mrr === 45 && after.waterfall.new.count === before.new.count + 1 && Math.round((after.waterfall.net - before.net) * 100) === 2500, { before, after: after.waterfall, mrr: after.mrr });
   const rr = await ask(F.tok, "How many recurring gifts do we have?");
   ok("§3 and Atlas says 2 plans, $45 a month, the page's figure", /^2 plans running, \$45 a month/.test(rr.lines[0] || ""), rr.lines);
+
+  // FIX-89 items 3 and 6 (tests/lib/fix89Checks.js): a canceled plan in the Trash, and one day on every screen
+  const F89 = require("./lib/fix89Checks"), f89 = (await api("POST", "/donors", F.tok, { name: "Isolde Trashworth", email: "isolde.trashworth@fixture.invalid" })).body.id;
+  await F89.plans({ ok, api, q, tok: F.tok, orgId: ORG, donorId: f89, today: F.today, csvRows: async () => (await exportRows()).rows, askAtlas: t => ask(F.tok, t) });
+  await F89.oneDay({ ok, api, q, tok: F.tok, orgId: ORG, donorId: f89, askAtlas: t => ask(F.tok, t) });
+  for (const g of await q(`SELECT id FROM gifts WHERE donor_id=$1`, [f89])) await api("DELETE", `/gifts/${g.id}`, F.tok);
+  await q(`DELETE FROM offline_recurring_plans WHERE donor_id=$1`, [f89]); await api("DELETE", `/donors/${f89}`, F.tok);
 
   // ── §4 Names and follow-ups ────────────────────────────────────────────
   const fh = await ask(F.tok, "Tell me about Fenwick Holdings");

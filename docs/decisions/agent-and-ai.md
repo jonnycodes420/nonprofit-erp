@@ -3,6 +3,9 @@
 Read this when you touch anything a model or an automation does: drafts, the Anthropic gate, `askClaude`, workflows, or system actors.
 
 ## Rules
+- **No screen prints a model's text as it came (FIX-89).** A paragraph goes through `askProse` (`checkedProse`,
+  `shared/suggestionGuard.js`), a sentence beside a record through its own check: a figure, date or name the record doesn't
+  hold drops the sentence, never corrects it. The Call List's people, order and facts are Steward's; notes are never sent.
 - **A question in parts is answered in every part (FIX-88).** `briefing.listed` is read before any reader that would take one part
   for the whole, and before the fixes. A part no reader knows is named with AI off and goes to the model with AI on; never dropped.
   A new reader that answers one part of a briefing adds a facet there. "Our biggest risk" is late money, ranked by dollars, never added

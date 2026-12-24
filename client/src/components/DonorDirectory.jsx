@@ -13,7 +13,7 @@ import { apiFetch } from "../api";
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../lib/domainError";
 import { censusById } from "../../../shared/numberCensus.js";
-import { T, alpha, interactive, activeMark, fmtFull, daysDiff, askClaude, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
+import { T, alpha, interactive, activeMark, fmtFull, daysDiff, askProse, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
 import { PlanFollowUpModal } from "./PlanFollowUp";
 import { EveryoneBreakdown } from "./EveryoneBreakdown";   // INTEGRITY-2
 import AtlasListChip from "./donors/AtlasListChip";   // SENDS-3 item 4
@@ -155,11 +155,11 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
 
   const getStrategy=async()=>{
     setAiLoading(true);setAiText("");
-    await askClaude(
+    const said=await askProse(
       `You are a nonprofit major gifts officer. Be specific and tactical. Max 250 words.`,
-      `Re-engagement strategy for ${org?.name||"this organization"}.\n\nLapsed donors: ${lapsed.length} total, ${fmtFull(totalValue)} combined lifetime value, avg ${avgDays} days lapsed.\n\nLapsed donors, ranked by ${RANK_RULES[rankRule].label.toLowerCase()}, highest first (this order is fixed: keep it, and when you name who to call first, take them in this order and say it is by ${RANK_RULES[rankRule].label.toLowerCase()}):\n${lapsed.slice(0,8).map(d=>`- ${d.name}: ${fmtFull(d.total)} lifetime, last gift ${d.lastGift||"unknown"} (${fmtFull(d.lastAmount)})${(d.lastGift||d.lastTouchpoint)?`, ${daysDiff(d.lastGift||d.lastTouchpoint)}d lapsed`:", no dates on file"}`).join("\n")}\n\nProvide:\n1. Top 3 highest-priority donors to call this week and why\n2. Best re-engagement message angle for this portfolio\n3. One creative re-engagement tactic for the full group`,
-      chunk=>setAiText(chunk)
+      `Re-engagement strategy for ${org?.name||"this organization"}.\n\nLapsed donors: ${lapsed.length} total, ${fmtFull(totalValue)} combined lifetime value, avg ${avgDays} days lapsed.\n\nLapsed donors, ranked by ${RANK_RULES[rankRule].label.toLowerCase()}, highest first (this order is fixed: keep it, and when you name who to call first, take them in this order and say it is by ${RANK_RULES[rankRule].label.toLowerCase()}):\n${lapsed.slice(0,8).map(d=>`- ${d.name}: ${fmtFull(d.total)} lifetime, last gift ${d.lastGift||"unknown"} (${fmtFull(d.lastAmount)})${(d.lastGift||d.lastTouchpoint)?`, ${daysDiff(d.lastGift||d.lastTouchpoint)}d lapsed`:", no dates on file"}`).join("\n")}\n\nProvide:\n1. Top 3 highest-priority donors to call this week and why\n2. Best re-engagement message angle for this portfolio\n3. One creative re-engagement tactic for the full group`
     );
+    setAiText(said);
     setAiLoading(false);
   };
 

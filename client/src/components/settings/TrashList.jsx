@@ -1,3 +1,4 @@
+import { displayOrgDate } from "../../lib/orgDay";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
@@ -11,7 +12,7 @@ import { T } from "../shared";
 // row and on a selection, through the one door back, so their gifts, notes,
 // household and relationship links come back with them.
 const PAGE = 50;
-const dayOf = iso => { try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch { return ""; } };
+const dayOf = iso => displayOrgDate(iso);   // FIX-89 item 3: the org's day, as every date reads
 
 export function TrashList({ isAdmin, isReadOnly, onChanged }) {
   const [q, setQ] = useState("");

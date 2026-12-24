@@ -125,7 +125,8 @@ async function deckFor(req) {
   const of = ids.length ? (await D.insightsForPeople(req.user.orgId, asOf, ids, { explicitDay: explicitDay(req) })).result : null;
   return { asOf, deck, units: of ? of.units : [], stale: got.stale };
 }
-require("../server/insights/weekFive").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor });
+const five = require("../server/insights/weekFive").mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, deckFor, asOfFor });
+require("../server/insights/callList").mount(app, { query, wrap, requireAuth, ...five, doneBy: require("../server/insights/weekFive").doneBy, AGENT_MODEL: ctx.AGENT_MODEL, ...require("../server/ai/aiClient") });   // FIX-89 item 1
 require("../server/reports/homeCards").mount(app, { query, wrap, requireAuth, orgTz, orgToday, orgTime: ctx.orgTime, computeRetentionRate: ctx.computeRetentionRate });   // HOME-7: Home's panel, cards and rail
 
 app.get("/insights", requireAuth, wrap(async (req, res) => {

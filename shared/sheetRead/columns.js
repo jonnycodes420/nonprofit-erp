@@ -99,7 +99,10 @@ export function mapColumns(table, opts = {}) {
     if (role === "date" && !contentFits("date", p) && p.yesno >= 0.8) role = "paid";
     if (role === "name" && p.lastFirst >= 0.8) role = "lastFirst";
     if (role === "type" && p.method >= 0.8) role = "method";
-    if (role && !contentFits(role, p)) { col.mismatch = `the header says ${ROLE_LABELS[role].toLowerCase()}, but the cells do not read that way`; role = null; }
+    // FIX-89 item 4: a column called Date is the gifts' date even when no cell of it reads ("next Friday"): those rows are
+    // set aside by name (plan.js). It was kept under its own name, and the gift came in with no date and nothing said.
+    const namedDate = role === "date" && HEADER_INDEX.get(h) === "date" && p.money < 0.5 && !p.serials;
+    if (role && !namedDate && !contentFits(role, p)) { col.mismatch = `the header says ${ROLE_LABELS[role].toLowerCase()}, but the cells do not read that way`; role = null; }
     if (role) { col.by = "header"; col.reason = `the header "${header[c]}"`; }
     // contents alone, only when unmistakable
     if (!role && !col.mismatch) {
@@ -170,7 +173,7 @@ export function applyOverrides(cols, overrides = {}) {
     const col = next.find(c => String(c.index) === String(k) || c.header === k);
     if (!col || !byKey(k)) continue;
     if (!ROLE_LABELS[role]) { refused.push({ header: col.header, role, reason: "not a place Steward can put a column" }); continue; }
-    const herDate = role === "date" && (col.profile.date > 0 || col.profile.dateLoose > 0);   // TYPES-1: her Date given stands; unreadable rows are set aside
+    const herDate = role === "date" && (col.profile.date > 0 || col.profile.dateLoose > 0 || DATE_HDR_WORD.test(hnorm(col.header)));   // TYPES-1: her Date given stands; unreadable rows are set aside
     if (!herDate && !["ignore", "note", "giftNote", "category", "keep", "logistics"].includes(role) && !contentFits(role, col.profile)) {
       refused.push({ header: col.header, role, reason: `This column has no ${role === "amount" || role === "pledgeTotal" ? "amounts" : role === "date" ? "dates" : ROLE_LABELS[role].toLowerCase()} Steward can read: ${(col.profile.sample || []).slice(0, 3).map(v => `'${v}'`).join(", ")}…` });   // IMPORT-14: said on the column, never a silent revert
       continue;

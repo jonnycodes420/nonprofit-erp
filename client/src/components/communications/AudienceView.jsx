@@ -10,6 +10,7 @@
 //     tick people for "N selected · $X given between them", Email these N, Add to a group.
 // Every number comes from GET /communications/audience (server/outreach/audienceView.js) and
 // opens through its figure source (server/outreach/audienceSources.js).
+import { orgTodayPlus } from "../../lib/orgToday";
 import { useMemo, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Spin } from "../shared";
@@ -34,7 +35,7 @@ const money = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractio
 const initials = name => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
 const th = { fontSize: 11.5, letterSpacing: ".05em", textTransform: "uppercase", color: T.ink3, textAlign: "left", padding: "11px 14px", borderBottom: "1px solid " + T.hair, fontWeight: 700 };
 const td = { padding: "11px 14px", borderBottom: "1px solid " + T.hair, verticalAlign: "middle", fontSize: 13.5 };
-const yearAgo = () => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); };
+const yearAgo = () => orgTodayPlus(-365);   // FIX-89 item 3: the org's day
 
 export function AudienceTab({ onEmailSegment, onNavigate, onOpenLetters }) {
   const read = useLiveRead("comms.audience", ["person", "gift", "totals"], () => apiFetch("/communications/audience"));

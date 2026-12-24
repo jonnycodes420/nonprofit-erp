@@ -52,7 +52,7 @@ run(async () => {
   const perMonth = r => r.amount * ({ year: 1 / 12, quarter: 1 / 3, week: 52 / 12 }[r.interval] || 1);
   ok("HONEST-13: the rows the list marks as counted are the headline's count and its money", pg.status === 201 && rows.length === 10 && counted.length === mv.headline.plans
     && Math.round(counted.reduce((n, r) => n + perMonth(r), 0) * 100) === mv.headline.monthlyCents, { rows: rows.map(r => [r.displayStatus, r.amount, r.interval, r.counted]), headline: mv.headline });
-  ok("HONEST-13: one sentence sorts every row it lists", ro.listSentence === "10 plans are listed below: 6 running, counted here, and 1 paused, 2 canceled and 1 declined before starting, not counted.", ro.listSentence);
+  ok("HONEST-13: one sentence sorts every row it lists", ro.listSentence === "10 plans are listed below: 6 running, counted here, and 1 paused, 2 canceled (1 for somebody in the Trash) and 1 declined before starting, not counted.", ro.listSentence);
   const res = await assertSurfacesAgree(ORG, { token: tok, only: ["numbers13"], soft: true, label: "the walk org's shape" });
   ok("the page, the report, the tile, the Recurring dashboard and Groups give one answer (assertSurfacesAgree numbers13)", res.ok, res.diffs);
   const tile = (await api("GET", "/your-dashboard/preview/recurring", tok)).body || {};

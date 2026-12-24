@@ -32,4 +32,18 @@ function read(text) {
 const keeps = (th, cents) => (th.strict ? cents > th.cents : cents >= th.cents);
 const said = th => (th.strict ? `Counted as strictly more than ${usd(th.cents)}: ${usd(th.cents)} itself is left out.` : `Counted as ${usd(th.cents)} or more: ${usd(th.cents)} itself counts.`);
 
-module.exports = { read, readAll, keeps, said };
+// FIX-89 item 6. "Gave more than $300" is one gift that size, or all of a person's gifts together, and the two are different
+// people. The answer says which it counted and offers the other. measure: "one_gift" | "gave_total".
+const phrase = th => (th.strict ? `more than ${usd(th.cents)}` : `at least ${usd(th.cents)}`);
+const MEANS = {
+  one_gift: { said: "That is one gift of that size, not all their gifts added together.", label: th => `All their gifts together: ${phrase(th)}`, ask: th => `Who gave ${phrase(th)} in total?` },
+  gave_total: { said: "That is all their gifts added together, not one gift of that size.", label: th => `In one gift: ${phrase(th)}`, ask: th => `Who gave ${phrase(th)} in one gift?` },
+};
+// { said, other: { label, ask } }, or null. `more`: other filters stood beside it, so the other reading is asked as a follow-up.
+function meant(th, measure, { more = false } = {}) {
+  const m = th && MEANS[measure];
+  if (!m) return null;
+  return { said: m.said, other: { label: m.label(th), ask: more ? `The same question, but ${measure === "one_gift" ? `${phrase(th)} in total, all their gifts together` : `${phrase(th)} in one gift`}` : m.ask(th) } };
+}
+
+module.exports = { read, readAll, keeps, said, meant };

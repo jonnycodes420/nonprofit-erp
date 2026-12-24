@@ -3,6 +3,8 @@
 Read this when you touch file import (CSV, xlsx, workbooks), shape detection, the column mapper, money or date parsing, dedupe on import, exclusions, or export files.
 
 ## Rules
+- **A date Steward can't read is set aside by name (FIX-89),** even when it is the file's only date; a blank stays undated. A
+  second date column that isn't used is said on the check page.
 - **The verification sheet is worked out from the file's own rows (MIGRATE-1).** `import_file_rows` holds every money row
   of a spreadsheet import as the file said it, written in the import's transaction by `server/imports/migrations/keepRows.js`.
   `shared/numbers/migrationSheet.js` is the one place a difference is worked out and named: the parts plus Not explained are

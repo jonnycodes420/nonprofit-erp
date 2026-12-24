@@ -31,4 +31,11 @@ async function everyoneCount(query, orgId, visible) {
   return r ? Number(r.n) : 0;
 }
 
-module.exports = { EVERYONE, SENTENCE, everyoneCount, isEveryone, hasEmail };
+// FIX-89: the same people by id, and who some of them are, so another product reads a person here and never the table.
+const everyoneIds = async (query, orgId) => (await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND ${EVERYONE("d")}`, [orgId])).map(r => r.id);
+const whoAre = (query, orgId, ids) => query(`SELECT id, name, deceased, do_not_contact, gift_count FROM donors WHERE org_id = ? AND id = ANY(?) ORDER BY name, id`, [orgId, ids]);
+// Who may be contacted at all, with the phone and what is known of it: never the deceased or a do-not-contact.
+const mayCall = (query, orgId, ids) => query(`SELECT id, name, phone, mobile, do_not_call, phone_unreachable FROM donors
+  WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL AND deceased IS NOT TRUE AND do_not_contact IS NOT TRUE`, [orgId, ids]);
+
+module.exports = { EVERYONE, SENTENCE, everyoneCount, everyoneIds, whoAre, mayCall, isEveryone, hasEmail };

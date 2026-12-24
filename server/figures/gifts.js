@@ -445,7 +445,7 @@ module.exports = [
       ? `Every monthly gift that charged again after a failed card, on or after ${dd(p.since)}.`
       : `Every failed monthly charge Steward began working, on or after ${dd(p.since)}.`,
     sql: (orgId, p) => ({
-      sql: `SELECT e.id, 'event' AS type, e.donor_id, d.name, TO_CHAR(e.created_at, 'YYYY-MM-DD') AS date, NULL::numeric AS amount,
+      sql: `SELECT e.id, 'event' AS type, e.donor_id, d.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("e.created_at", "e.org_id")} AS date, NULL::numeric AS amount,
                    CASE e.type WHEN 'payment_recovered' THEN 'Charged again' ELSE 'Card failed' END AS detail
               FROM payment_recovery_events e LEFT JOIN donors d ON d.id = e.donor_id AND d.org_id = e.org_id
              WHERE e.org_id = ? AND e.type = ? AND e.created_at >= ?`,

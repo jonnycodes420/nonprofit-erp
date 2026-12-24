@@ -53,6 +53,7 @@ async function refresh(orgId, since) {
       const day = new Date(p.arrival_date * 1000).toISOString().slice(0, 10);
       await run(`INSERT INTO processor_payouts (id,org_id,provider,payout_ref,amount_cents,arrived_on,lines,created_by,created_by_name) VALUES (?,?,'stripe',?,?,?,?::jsonb,?,?)
                  ON CONFLICT (org_id, provider, payout_ref) DO NOTHING`, [newId("ppo"), orgId, p.id, p.amount, day, JSON.stringify(lines), WHO.id, WHO.name]);
+      if (!read) { const EM = require("../connections/everMoved"); await EM.markMoved(run, orgId, EM.STRIPE); }   // FIX-89 item 2
       read++;
     }
     const paidOut = new Map();

@@ -82,7 +82,7 @@ function setYouCookie(res, token) {
 
 async function orgBySlug(slug) {
   if (!slug || typeof slug !== "string" || slug.length > 120) return null;
-  const [o] = await query(`SELECT id, name, org_slug, stripe_account_id, stripe_connected,
+  const [o] = await query(`SELECT id, name, org_slug, timezone, stripe_account_id, stripe_connected,
                                   membership_grace_days FROM orgs WHERE org_slug=?`, [String(slug)]);
   return o || null;
 }
@@ -368,7 +368,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   // ── Your giving (the donor portal, folded in) ─────────────────────────
   if (have.gifts.length || have.recurring.length) {
     const rec = have.recurring.map(r => {
-      const nextOn = r.current_period_end ? String(r.current_period_end instanceof Date ? r.current_period_end.toISOString() : r.current_period_end).slice(0, 10) : null;
+      const nextOn = r.current_period_end ? require("../shared/numbers/orgTime").orgDayOf(new Date(r.current_period_end), org) : null;
       const s = SP.recurringSentence({ amountCents: Math.round(Number(r.amount) * 100), interval: r.interval, status: r.status, nextOn });
       return `<div class="card">
         <h2>Your regular gift</h2>

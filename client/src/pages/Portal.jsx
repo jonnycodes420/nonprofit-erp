@@ -375,7 +375,7 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
         </div>
         {sub.cardLast4 && <div style={S.muted}>Card ending {sub.cardLast4}</div>}
       </div>
-      {sub.status === "paused" && <div style={{ ...S.muted, marginTop: 6 }}>Paused{sub.resumeAt ? ` resumes automatically ${fmtDay(sub.resumeAt)}` : ""}. No charges while paused.</div>}
+      {sub.status === "paused" && <div style={{ ...S.muted, marginTop: 6 }}>Paused{sub.resumeAt ? ` resumes automatically ${fmtDay(sub.resumeOn || sub.resumeAt)}` : ""}. No charges while paused.</div>}
       {sub.nextChargeDate && sub.status !== "canceled" && sub.status !== "paused" && (
         <div style={{ ...S.muted, marginTop: 6 }}>Next charge: {fmtDay(sub.nextChargeDate)}</div>
       )}

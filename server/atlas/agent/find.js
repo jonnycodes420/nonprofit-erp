@@ -49,7 +49,7 @@ async function compile(filters, ctx) {
       // ATLAS-27 item 2: "over" is strictly more; "at_least" keeps the amount itself (shared/numbers/threshold.js), and the
       // answer says which (reply.js). The Donors list's gaveOver is strict, so "at least" asks for more than one cent less.
       const inclusive = ["at_least", "gte"].includes(op), cents = toCents(a);
-      threshold = { cents, strict: !inclusive };
+      threshold = { cents, strict: !inclusive, measure: field };
       if (field === "one_gift" && inclusive) { where.push({ field: "largest_gift", op: "gte", value: a }); said.push(`one gift of at least ${money(a)}`); }
       else if (field === "one_gift") { q.giftOver = a; said.push(`one gift over ${money(a)}`); }
       else if (inclusive) { q.gaveOver = ((cents - 1) / 100).toFixed(2); said.push(`gave ${money(a)} or more in total`); }

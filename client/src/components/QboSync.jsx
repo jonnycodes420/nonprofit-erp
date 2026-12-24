@@ -17,6 +17,7 @@
 // A problem is a sentence with a Retry beside it, never a code.
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";
 import { T, Card } from "./shared";
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
@@ -79,6 +80,9 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
     apiFetch("/qbo/pending").then(setP).catch(() => setP(null));
   };
   useEffect(() => { load(); }, []);
+  // FIX-89 item 2: "22 waiting" on the card and 2 here, then 0 and 22 the same night. Each read once, at a different moment,
+  // and neither read again when gifts were deleted. Both follow the same change now (Connections.jsx does the cards).
+  useLive("connections.quickbooks", ["gift", "fund"], () => apiFetch("/qbo/pending").then(setP).catch(() => {}));
 
   if (!d || !d.enabled || !d.connection) return null;
   if (connectionId && !String(connectionId).startsWith("unconnected") && d.connection.id !== connectionId) return null;

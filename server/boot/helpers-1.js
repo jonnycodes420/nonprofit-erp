@@ -1270,6 +1270,7 @@ async function ingestPosSale(orgId, sale, { sourceId = null, actorId = null, act
      classed.totalCents, classed.giftCents, classed.eventCents, classed.otherCents,
      classed.unmapped, JSON.stringify(classed.lines),
      actorId || SYS_SOURCE.id, actorName || SYS_SOURCE.name]);
+  if (sourceId) await require("../connections/everMoved").markMoved(run, orgId, sourceId);   // FIX-89 item 2
 
   return { ok: true, saleId: id, giftId, personId, needsConfirm,
            giftCents: classed.giftCents, eventCents: classed.eventCents, otherCents: classed.otherCents,

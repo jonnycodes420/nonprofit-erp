@@ -3,6 +3,10 @@
 Read this when you touch Stripe Connect, the donation webhook, recurring gifts, dunning, card expiry or the Stripe mocks.
 
 ## Rules
+- **Which plans are listed is one rule (FIX-89).** `recurringPlans.LISTED`, read by the page, Atlas and `recurring.csv`; a plan
+  whose person is in the Trash is counted and said. What a plan charged is its charges, a removed gift included.
+- **"Nothing has moved" is a claim about all of time (FIX-89).** It reads `everMoved.js`. A new kind of row that comes through
+  a connection calls `markMoved` where it is written.
 - **Never make a money-recording webhook depend on the order of sibling events.** On a new subscription
   Stripe sends `payment_intent.succeeded` before `checkout.session.completed`, at the same time. When the
   sub row is missing, resolve the donor from `pi.customer` via Stripe. (BUILD-62)

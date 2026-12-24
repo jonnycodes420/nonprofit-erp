@@ -201,9 +201,9 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
         {msg && <div role="status" style={{ padding: "10px 20px", borderTop: "1px solid " + T.hair, fontSize: 13.5, color: T.ink, ...(msg.err ? { borderLeft: "3px solid " + T.gold } : {}) }}>
           {msg.text}{msg.tasks && onNavigate && <> <button type="button" style={LNK} onClick={() => onNavigate("tasks")}>Open Tasks</button></>}</div>}
       </section>
-      {!data.preparing && data.more > 0 && Deck && (
+      {!data.preparing && (data.more > 0 || data.restSentence) && Deck && (
         <div data-testid="five-more" style={{ fontSize: 14, color: T.ink2 }}>
-          {data.moreSentence} <button type="button" data-testid="five-see-all" style={LNK} onClick={() => setDeck(true)}>See all</button>
+          {[data.more > 0 && data.moreSentence, data.restSentence].filter(Boolean).join(" ") + " "}<button type="button" data-testid="five-see-all" style={LNK} onClick={() => setDeck(true)}>See all</button>
         </div>
       )}
     </div>

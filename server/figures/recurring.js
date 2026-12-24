@@ -11,7 +11,7 @@ const { inOrgDays, orgDayOf, money, MONTHLY, STATUS_WORD } = require("./engine")
 const RP = require("../../shared/numbers/recurringPlans");
 const { PERSON } = require("../../shared/numbers/households");
 const PLAN_ROWS = (amount, where) => `SELECT p.id, (CASE WHEN p.source = 'offline' THEN 'offline_plan' ELSE 'subscription' END) AS type, p.donor_id, d.name,
-         TO_CHAR(p.created_at, 'YYYY-MM-DD') AS date, ${amount} AS amount,
+         ${require("../../shared/numbers/orgTime").orgDayTextSql("p.created_at", "p.org_id")} AS date, ${amount} AS amount,
          (CASE p.every WHEN 'year' THEN 'Yearly' WHEN 'quarter' THEN 'Quarterly' WHEN 'week' THEN 'Weekly' ELSE 'Monthly' END) || ' · ' || (CASE WHEN p.source = 'offline' THEN 'offline, recorded by staff' ELSE p.standing END) AS detail
     FROM ${RP.PLANS()} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
    WHERE p.org_id = ? AND ${PERSON("d")} AND ${where}`;
@@ -52,7 +52,7 @@ module.exports = [
       if (p.endedSince) { w += " AND s.status = 'canceled' AND s.canceled_at >= ?"; args.push(p.endedSince); }
       if (p.recoveredSince) { w += " AND s.status = 'recovered' AND s.recovered_at >= ?"; args.push(p.recoveredSince); }
       return {
-        sql: `SELECT s.id, 'subscription' AS type, s.donor_id, d.name, TO_CHAR(s.created_at, 'YYYY-MM-DD') AS date,
+        sql: `SELECT s.id, 'subscription' AS type, s.donor_id, d.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("s.created_at", "s.org_id")} AS date,
                      ROUND(s.amount::numeric, 2) AS amount,
                      (CASE WHEN s.interval = 'year' THEN 'Yearly' ELSE 'Monthly' END) || ' · ' || ${STATUS_WORD} AS detail
                 FROM recurring_subscriptions s LEFT JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
@@ -129,7 +129,7 @@ module.exports = [
     params: {},
     sentence: () => "Every monthly gift charging successfully today, with how many months it has been giving.",
     sql: orgId => ({
-      sql: `SELECT s.id, 'subscription' AS type, s.donor_id, d.name, TO_CHAR(s.created_at, 'YYYY-MM-DD') AS date,
+      sql: `SELECT s.id, 'subscription' AS type, s.donor_id, d.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("s.created_at", "s.org_id")} AS date,
                    (EXTRACT(EPOCH FROM (NOW() - s.created_at)) / 2629800.0)::numeric AS amount, 'Months giving' AS detail
               FROM recurring_subscriptions s LEFT JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
              WHERE s.org_id = ? AND s.status IN ('active','recovered')`,

@@ -258,7 +258,7 @@ function firstSeenSql(a) {
       (SELECT MIN(LEFT(gn.date,10)) FROM gifts gn WHERE gn.org_id = ${a}org_id AND gn.donor_id = ${a}id AND ${require("../../shared/numbers/giftCount").KEPT("gn")}),
       (SELECT MIN(LEFT(ix.date,10)) FROM interactions ix WHERE ix.org_id = ${a}org_id AND ix.donor_id = ${a}id AND COALESCE(ix.date,'') <> ''),
       (SELECT MIN(LEFT(vs.date::text,10)) FROM volunteer_shifts vs WHERE vs.org_id = ${a}org_id AND vs.person_id = ${a}id)),
-    LEFT(${a}created_at::text,10))`;
+    ${require("../../shared/numbers/orgTime").orgDayTextSql(`${a}created_at`, `${a}org_id`)})`;
 }
 function closenessCondition(key, today, alias = "") {
   if (!CLOSENESS[key]) return null;

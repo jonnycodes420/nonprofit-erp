@@ -1104,14 +1104,14 @@ async function agentObjects(orgId, ids, today) {
                   JOIN auction_bidders bw ON bw.id = tb.bidder_id AND bw.org_id = ai.org_id
                  WHERE ai.org_id = ? AND bw.donor_id = ANY(?::text[]) AND LEAST(au.closes_at, COALESCE(ai.closed_at, au.closes_at)) <= NOW()
                  ORDER BY ai.id LIMIT 2000`, [orgId, only])),
-    safe(query(`SELECT id, donor_id, amount, interval, status, to_char(current_period_end, 'YYYY-MM-DD') AS next_charge,
-                       card_brand, card_last4, card_exp_month, card_exp_year, LEFT(created_at::text, 10) AS started
+    safe(query(`SELECT id, donor_id, amount, interval, status, ${require("../shared/numbers/orgTime").orgDayTextSql("current_period_end", "recurring_subscriptions.org_id")} AS next_charge,
+                       card_brand, card_last4, card_exp_month, card_exp_year, ${require("../shared/numbers/orgTime").orgDayTextSql("created_at", "recurring_subscriptions.org_id")} AS started
                   FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ANY(?::text[]) AND status = ANY(?::text[])
                  ORDER BY id LIMIT 2000`, [orgId, only, LIVE_PLANS])),
-    safe(query(`SELECT ia.id, ia.donor_id, ia.filename AS name, LEFT(ia.created_at::text, 10) AS added, 'attached to a note' AS place
+    safe(query(`SELECT ia.id, ia.donor_id, ia.filename AS name, ${require("../shared/numbers/orgTime").orgDayTextSql("ia.created_at", "ia.org_id")} AS added, 'attached to a note' AS place
                   FROM interaction_attachments ia WHERE ia.org_id = ? AND ia.donor_id = ANY(?::text[]) AND ia.deleted_at IS NULL
                 UNION ALL
-                SELECT gd.id, g.funder_donor_id AS donor_id, gd.file_name AS name, LEFT(gd.uploaded_at::text, 10) AS added,
+                SELECT gd.id, g.funder_donor_id AS donor_id, gd.file_name AS name, ${require("../shared/numbers/orgTime").orgDayTextSql("gd.uploaded_at", "gd.org_id")} AS added,
                        'on the grant ' || COALESCE(g.program, g.funder, g.id) AS place
                   FROM grant_documents gd JOIN grants g ON g.id = gd.grant_id AND g.org_id = gd.org_id
                  WHERE gd.org_id = ? AND g.funder_donor_id = ANY(?::text[])
@@ -3114,7 +3114,7 @@ app.get("/sequences/home", requireAuth, wrap(async (req, res) => {
          FROM sequence_enrollments WHERE sequence_id=?`, [s.id]);
     const [f] = await query(
       `SELECT COUNT(*)::int AS n FROM sequence_sends WHERE sequence_id=? AND status='failed'`, [s.id]);
-    const nextCivil = counts?.next_at ? new Date(counts.next_at).toISOString().slice(0, 10) : null;
+    const nextCivil = counts?.next_at ? orgTime.orgDayOf(new Date(counts.next_at), await orgTz(orgId)) : null;
     lines.push({
       id: s.id, name: s.name, status: s.status,
       activeCount: counts?.active || 0, nextSend: nextCivil, failedCount: f?.n || 0,

@@ -59,7 +59,7 @@ function cardShape(card, { act = null, stamp, waiting = 0 }) {
   const stopped = !!held || why.length > 0;
   const found = STEP.find(([re]) => why.some(r => re.test(r)));
   const step = flow.step && flow.step.to ? flow.step : found ? { label: found[1], to: { section: "connections", focus: card.kind === "own_stripe" ? "stripe" : card.provider } } : null;
-  return shapeOf({ connected: !!card.connected, last, stopped, step, sentence: flow.sentence || card.sentence || "", questions: card.questions, disconnect: disconnectOf(card) });
+  return shapeOf({ connected: !!card.connected, last, before: !!card.movedBefore, stopped, step, sentence: flow.sentence || card.sentence || "", questions: card.questions, disconnect: disconnectOf(card) });
 }
 
 module.exports = { cardShape, disconnectOf };

@@ -78,7 +78,7 @@ module.exports = [
     params: { campaign: "id:required" },
     sentence: () => "Every grant awarded toward this campaign.",
     sql: (orgId, p) => ({
-      sql: `SELECT gr.id, 'grant' AS type, gr.funder_donor_id AS donor_id, gr.funder AS name, TO_CHAR(gr.awarded_at, 'YYYY-MM-DD') AS date,
+      sql: `SELECT gr.id, 'grant' AS type, gr.funder_donor_id AS donor_id, gr.funder AS name, ${require("../../shared/numbers/orgTime").orgDayTextSql("gr.awarded_at", "gr.org_id")} AS date,
                    ROUND(COALESCE(gr.amount, 0)::numeric, 2) AS amount, 'Grant awarded' AS detail
               FROM grants gr WHERE gr.org_id = ? AND gr.campaign_id = ? AND gr.awarded_at IS NOT NULL`,
       args: [orgId, p.campaign],
@@ -104,7 +104,7 @@ module.exports = [
       if (!key) throw new FigureParamError("status is not a grant stage Steward knows.");
       return {
         sql: `SELECT g.id, 'grant' AS type, g.funder_donor_id AS donor_id, COALESCE(d.name, g.funder) AS name,
-                     CASE WHEN g.awarded_at IS NOT NULL THEN TO_CHAR(g.awarded_at, 'YYYY-MM-DD') ELSE NULLIF(g.deadline, '') END AS date,
+                     CASE WHEN g.awarded_at IS NOT NULL THEN ${require("../../shared/numbers/orgTime").orgDayTextSql("g.awarded_at", "g.org_id")} ELSE NULLIF(g.deadline, '') END AS date,
                      g.pv AS amount, g.program AS detail
                 FROM ${grantBaseSql(G)} g
                 LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
@@ -169,7 +169,7 @@ module.exports = [
       const f = await funderTypeFilter(p);
       return {
         sql: `SELECT g.id, 'grant' AS type, g.funder_donor_id AS donor_id, COALESCE(d.name, g.funder) AS name,
-                     TO_CHAR(g.awarded_at, 'YYYY-MM-DD') AS date, g.pv AS amount, g.program AS detail
+                     ${require("../../shared/numbers/orgTime").orgDayTextSql("g.awarded_at", "g.org_id")} AS date, g.pv AS amount, g.program AS detail
                 FROM ${grantBaseSql(G)} g
                 LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
                WHERE g.st IN (${G.AWARDED_STATUS_KEYS.map(k => `'${k}'`).join(",")})${f.sql}`,
@@ -187,7 +187,7 @@ module.exports = [
       const f = await funderTypeFilter(p);
       return {
         sql: `SELECT g.id, 'grant' AS type, g.funder_donor_id AS donor_id, COALESCE(d.name, g.funder) AS name,
-                     CASE WHEN g.st = 'declined' THEN NULLIF(g.declined_on, '') ELSE TO_CHAR(g.awarded_at, 'YYYY-MM-DD') END AS date,
+                     CASE WHEN g.st = 'declined' THEN NULLIF(g.declined_on, '') ELSE ${require("../../shared/numbers/orgTime").orgDayTextSql("g.awarded_at", "g.org_id")} END AS date,
                      g.pv AS amount, CASE WHEN g.st = 'declined' THEN 'Declined' ELSE 'Awarded' END AS detail
                 FROM ${grantBaseSql(G)} g
                 LEFT JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id
