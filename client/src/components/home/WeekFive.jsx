@@ -203,7 +203,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
       </section>
       {!data.preparing && (data.more > 0 || data.restSentence) && Deck && (
         <div data-testid="five-more" style={{ fontSize: 14, color: T.ink2 }}>
-          {data.more > 0 ? data.moreSentence : null} {data.restSentence} <button type="button" data-testid="five-see-all" style={LNK} onClick={() => setDeck(true)}>See all</button>
+          {[data.more > 0 && data.moreSentence, data.restSentence].filter(Boolean).join(" ") + " "}<button type="button" data-testid="five-see-all" style={LNK} onClick={() => setDeck(true)}>See all</button>
         </div>
       )}
     </div>
