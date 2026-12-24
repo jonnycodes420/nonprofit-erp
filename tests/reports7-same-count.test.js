@@ -15,6 +15,11 @@
 // Planted and seen red (docs/history/REPORTS-7.md): the sentence's windows as calendar years (the July org
 // goes red); rbTokens back on July for every org (the January org goes red); a word that drops the rule
 // it does not understand on save (§4 red).
+//
+// REPORTS-9 (§5 to §10): the filters she checks, the number beside each and the words she writes are three ways to one count.
+// Planted and seen red (docs/history/REPORTS-9.md): $500 left out of "$500 or more" (§5); a second city replacing the first
+// (§6); the choices read without the org (§6 and §8); a nested rule dropped when a box is checked (§7); "not" read as its
+// opposite (§9); a moved column put back where it was, and a cell of tags left as code (§10).
 const bcrypt = require("bcryptjs");
 const { testNow, RealDate } = require("./clock");
 const orgTime = require("../shared/numbers/orgTime");
@@ -23,13 +28,15 @@ const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const check = (cond, name, extra) => ok(name, cond, extra);
 const PW = "loadtest1234";
 const ORGS = [{ id: "org_rp7_jul", month: 7, slug: "rp7-jul" }, { id: "org_rp7_jan", month: 1, slug: "rp7-jan" }];
-const TABLES = ["saved_reports", "gift_fund_lines", "gifts", "fin_funds", "donors", "users"];
+const TABLES = ["custom_field_defs", "saved_reports", "gift_fund_lines", "gifts", "fin_funds", "donors", "users"];
 async function reset() {
   for (const o of ORGS) {
     for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o.id]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [o.id]).catch(() => {});
   }
 }
+// jsonb keeps no key order, so two definitions are compared with their keys sorted.
+const sortKeys = v => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortKeys(v[k])])) : v);
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 const START = { entity: "people", columns: ["name", "largest_gift", "last_gift_date", "lifetime", "email"],
   filter: { op: "and", rules: [{ field: "gave_last_year", cmp: "yes" }, { field: "gave_this_year", cmp: "no" }] }, sort: { field: "largest_gift", dir: "desc" } };
@@ -196,6 +203,154 @@ async function plant(o) {
   const deep = S.sentenceOf(cat, shapes.find(d => d.limit === 25), {});
   check(deep.rules.length === 1 && deep.more === 2, "§4 a deep definition shows its plain part, then \"and 2 more rules\"", JSON.stringify(deep));
   check(S.sentenceText(cat, START, {}) === "Show me people who gave last year but not this year, largest gift first", "§4 the starting sentence reads as the mockup's", S.sentenceText(cat, START, {}));
+
+  // ── REPORTS-9 · THE SAME COUNT BY BOX, BY SENTENCE AND BY READY-MADE REPORT ─────────────────────────────────
+  // §5 checking boxes, writing the same thing and the ready-made report count the same people in both orgs, and
+  //    $500 means $500 is in. §6 two cities in one list are either, and the number beside every choice is the count
+  //    the report gives for that choice alone. §7 a saved report with nested rules opens and saves with nothing lost.
+  //    §8 an org's choices and what a sentence can read are its own. §9 the plain phrases work with AI off.
+  //    §10 columns picked and reordered come back in order, saved and in the file.
+  const P = await import("../shared/reportPanel.js"), RB9 = await import("../shared/reportBuilder.js");
+  const run9 = async (o, def, more = "") => (await api("GET", `/report-builder/run?definition=${encodeURIComponent(JSON.stringify(def))}${more}`, toks[o.id])).body;
+  const read9 = async (o, text) => (await api("GET", `/report-builder/read?text=${encodeURIComponent(text)}`, toks[o.id])).body;
+  const field = (entity, key) => cat.entities.find(e => e.key === entity).fields.find(f => f.key === key);
+  const idsOf = b => (b.rows || []).map(r => r._pid);
+  let nine = 0;
+  for (const o of ORGS) {
+    await q(`UPDATE orgs SET ai_enabled = false WHERE id = $1`, [o.id]);
+    const town = o.month === 7 ? "Julyton" : "Januaryville", tag = o.month === 7 ? "July gala" : "January gala";
+    await q(`INSERT INTO fin_funds (id,org_id,name) VALUES ($1,$2,$3)`, [`f9_${o.slug}`, o.id, `${town} Garden`]);
+    const add = async ({ city, tags = [], email = null, gifts = [] }) => {
+      const id = `d_${o.slug}_nine${++nine}`;
+      await q(`INSERT INTO donors (id,org_id,name,email,city,tags,created_at) VALUES ($1,$2,$3,$4,$5,$6,NOW() - INTERVAL '900 days')`, [id, o.id, `Nine ${nine}`, email, city || null, JSON.stringify(tags)]);
+      let g = 0;
+      for (const [date, amount, type = "cash", method = null, fund = null] of gifts)
+        await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,fund_id,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())`, [`g_${id}_${++g}`, o.id, id, amount, date, type, method, fund]);
+      return id;
+    };
+    const { ly, cy } = o.fix;
+    // The org's own fields: one called "Tags" too, an amount (stored in cents) and a pick-several.
+    for (const [key, label, type, options] of [["own_tags", "Tags", "select", ["Red", "Blue"]], ["pledge_goal", "Goal", "money", []], ["likes", "Likes", "multi_select", ["Art", "Music"]]])
+      await q(`INSERT INTO custom_field_defs (id,org_id,entity,key,label,type,options) VALUES ($1,$2,'donor',$3,$4,$5,$6)`, [`cfd_${o.slug}_${key}`, o.id, key, label, type, JSON.stringify(options)]);
+    o.nine = {
+      town, tag,
+      exact: await add({ city: town, tags: [tag], email: "x@nine.example.org", gifts: [[ly.start, 250, "cash", "Check"], [ly.end, 250, "cash", "check", `f9_${o.slug}`]] }),   // exactly $500 last year, in two gifts
+      under: await add({ city: town, gifts: [[ly.start, 499.99, "cash", "card"]] }),
+      soft: await add({ city: "Salem", gifts: [[ly.start, 400], [ly.end, 100, "soft credit"]] }),       // $400 of money: not $500
+      over: await add({ city: "salem", tags: [tag, "Board"], gifts: [[ly.start, 900, "cash", "ach", `f9_${o.slug}`]] }),
+      both: await add({ city: "Dayton", tags: [tag], gifts: [[ly.start, 900], [cy.start, 5]] }),        // gave this year too
+      never: await add({ city: "Dayton" }),
+    };
+  }
+  for (const o of ORGS) {
+    await q(`UPDATE donors SET custom_fields = '{"own_tags":"Red","pledge_goal":50000,"likes":["Art","Music"]}'::jsonb WHERE id = $1`, [o.nine.exact]);
+    await q(`UPDATE donors SET custom_fields = '{"own_tags":"Blue","pledge_goal":49999,"likes":["Music"]}'::jsonb WHERE id = $1`, [o.nine.over]);
+  }
+  Object.assign(cat, (await api("GET", "/report-builder/catalogue", toks[jul.id])).body);
+  const boxesDef = () => { let d = P.newReport("people"); d = P.toggleCheck(d, { field: "gave_last_year", cmp: "yes" }); return P.toggleCheck(d, { field: "gave_this_year", cmp: "no" }); };
+  for (const o of ORGS) {
+    const tag = o.month === 7 ? "July year" : "January year", N = o.nine;
+    const hand = o.fix.want.length + 4;   // the four just planted who gave last year and not this year
+    const boxes = await run9(o, boxesDef()), wrote = await read9(o, "People who gave last year but not this year"), said = await run9(o, wrote.definition), made = await run9(o, RB9.STARTERS.find(s => s.label === "Gave last year, not this year").def);
+    const report = (await api("GET", "/reports/lybunt?yearMode=fiscal", toks[o.id])).body;
+    check(boxes.totals && boxes.totals.count === hand && sameSet(idsOf(boxes), idsOf(said)) && sameSet(idsOf(boxes), idsOf(made)) && sameSet(idsOf(boxes), (report.rows || []).map(r => r.id)),
+      `§5 ${tag}: boxes, the sentence, the starter and the report itself name the same ${hand} people`, JSON.stringify([boxes.totals, said.totals, made.totals, (report.rows || []).length]));
+    check(P.hasCheck(wrote.definition, { field: "gave_last_year", cmp: "yes" }) && P.hasCheck(wrote.definition, { field: "gave_this_year", cmp: "no" }) && !wrote.unread.length, `§5 ${tag}: the sentence shows as the same two boxes, checked`, JSON.stringify(wrote));
+    // The dollars beside the count: what these people gave last year, from the gifts by hand.
+    const [byHand] = await q(`SELECT ROUND(SUM(amount) * 100)::bigint AS c FROM gifts WHERE org_id = $1 AND donor_id = ANY($2) AND date >= $3 AND date <= $4 AND type <> 'soft credit'`, [o.id, idsOf(boxes), o.fix.ly.start, o.fix.ly.end]);
+    check(boxes.totals.money && boxes.totals.money.window === "last_year" && boxes.totals.money.cents === Number(byHand.c), `§5 ${tag}: the dollars are what they gave last year, to the cent`, JSON.stringify([boxes.totals.money, byHand]));
+    let five = P.setRange(boxesDef(), "people", field("people", "gave_between"), 500, "");
+    five = P.setPeriod(five, "people", field("people", "gave_between"), "last_year");
+    const byBox = await run9(o, five), bySentence = await run9(o, (await read9(o, "people who gave over $500 last year but not this year")).definition);
+    check(sameSet(idsOf(byBox), [N.exact, N.over]) && sameSet(idsOf(bySentence), idsOf(byBox)), `§5 ${tag}: $500 or more last year has exactly $500 in it, not $499.99 and not a soft credit`, JSON.stringify([idsOf(byBox), idsOf(bySentence)]));
+    const more = await run9(o, { entity: "people", columns: ["name"], filter: { op: "and", rules: [{ field: "gave_total", cmp: "yes", value: 500, period: "last_year" }] } });
+    check(sameSet(idsOf(more), [N.over, N.both]), `§5 ${tag}: "gave over $500" in a saved report still leaves out exactly $500`, JSON.stringify(idsOf(more)));
+
+    // §6
+    const city = field("people", "city"), tags = field("people", "tags");
+    const one = P.toggleValue(P.newReport("people"), "people", city, N.town), two = P.toggleValue(one, "people", city, "Salem"), tagged = P.toggleValue(two, "people", tags, N.tag);
+    const [r1, r2, r3] = [await run9(o, one), await run9(o, two), await run9(o, tagged)];
+    check(sameSet(idsOf(r1), [N.exact, N.under]) && sameSet(idsOf(r2), [N.exact, N.under, N.soft, N.over]) && sameSet(idsOf(r3), [N.exact, N.over]), `§6 ${tag}: two cities are either one, and a tag then narrows them`, JSON.stringify([r1.totals, r2.totals, r3.totals]));
+    const goal = field("people", "cf:pledge_goal"), likes = field("people", "cf:likes");
+    check(sameSet(idsOf(await run9(o, P.setRange(P.newReport("people"), "people", goal, 500, ""))), [N.exact]) && sameSet(idsOf(await run9(o, P.toggleValue(P.newReport("people"), "people", likes, "Music"))), [N.exact, N.over])
+      && P.labelsOf(cat.entities[0].fields)["cf:own_tags"] === "Tags (your field)", `§6 ${tag}: her own fields: an amount from $500 is dollars, a pick-several field matches one of its picks, and a second "Tags" says whose it is`);
+    check(sameSet(idsOf(await run9(o, P.toggleValue(tagged, "people", tags, N.tag))), idsOf(r2)), `§6 ${tag}: taking the tag off puts them back`);
+    let tried = 0; const wrong = [];
+    for (const entity of ["people", "gifts"]) {
+      const fields = cat.entities.find(e => e.key === entity).fields;
+      for (const g of P.groupsFor(entity, fields)) {
+        const c = (await api("GET", `/report-builder/choices?entity=${entity}&group=${g.key}`, toks[o.id])).body;
+        const asks = [];
+        for (const f of g.fields) {
+          for (const k of P.checksOf(f)) if (entity === "people") asks.push([`${f.key}:${k.cmp}`, c.checks[`${f.key}:${k.cmp}`], P.toggleCheck(P.newReport(entity), k)]);
+          for (const x of ((c.lists || {})[f.key] || []).slice(0, 4)) {
+            const d = P.toggleValue(P.newReport(entity), entity, f, x.value);
+            if (typeof x.n === "number") asks.push([`${f.key}=${x.value}`, x.n, d]);
+            else for (const w of Object.keys(x.n)) asks.push([`${f.key}=${x.value} ${w}`, x.n[w], P.setPeriod(d, entity, f, w)]);
+          }
+        }
+        for (const [name, n, d] of asks) { tried++; const t = (await run9(o, d, "&countOnly=1")).totals; const got = t && (t.counted ?? t.count); if (n !== got) wrong.push(`${name}: ${n} beside it, ${got} in the report`); }
+      }
+    }
+    check(tried > 40 && !wrong.length, `§6 ${tag}: the number beside each of ${tried} choices is the count that choice alone gives`, wrong.slice(0, 5).join("; "));
+    const none = await run9(o, P.toggleCheck(P.toggleValue(P.newReport("people"), "people", city, N.town), { field: "gave_ever", cmp: "no" }), "&near=1");
+    check(none.totals.count === 0 && none.nearest && none.nearest.count > 0 && [0, 1].includes(none.nearest.i), `§6 ${tag}: with no one found it names the filter to take off`, JSON.stringify(none.nearest));
+  }
+
+  // §7 — nested rules: opened, a box checked and unchecked, saved: the same JSON, and every rule is on a tag.
+  const nested = shapes.find(d => d.limit === 25), before9 = JSON.stringify(nested);
+  const saved9 = await api("POST", "/saved-reports", toks[jul.id], { name: "Nested nine", definition: nested });
+  const opened = (await api("GET", `/saved-reports/${saved9.body.id}/run`, toks[jul.id])).body;
+  const box = { field: "gives_monthly", cmp: "yes" };
+  const there = P.toggleCheck(opened.report.definition, box), back9 = P.toggleCheck(there, box);
+  await api("PUT", `/saved-reports/${saved9.body.id}`, toks[jul.id], { definition: back9 });
+  const again = (await api("GET", `/saved-reports/${saved9.body.id}/run`, toks[jul.id])).body;
+  check(JSON.stringify(sortKeys(again.report.definition)) === JSON.stringify(sortKeys(JSON.parse(before9))) && again.totals.count === opened.totals.count, "§7 a saved report with nested rules opens and saves with nothing lost", JSON.stringify(again.report && again.report.definition));
+  for (const def of shapes) {
+    const tags = P.tagsOf(cat, def), shown = new Set(tags.flatMap(t => t.idx)), rules = P.rulesOf(def);
+    check(rules.every((_, i) => shown.has(i)) && tags.every(t => t.text && !/undefined|null|NaN/.test(t.text)), `§7 every rule is on a tag: ${tags.map(t => t.text).join(" · ").slice(0, 90) || "(no rules)"}`);
+  }
+
+  // §8 — another org's cities, tags, funds and numbers are never in this org's choices, nor readable in a sentence.
+  for (const [o, other] of [[jul, jan], [jan, jul]]) {
+    let text = "";
+    for (const g of ["giving", "who", "where", "team"]) text += JSON.stringify((await api("GET", `/report-builder/choices?entity=people&group=${g}`, toks[o.id])).body);
+    for (const g of ["gift", "fund", "appeal"]) text += JSON.stringify((await api("GET", `/report-builder/choices?entity=gifts&group=${g}`, toks[o.id])).body);
+    check([o.nine.town, o.nine.tag, `f9_${o.slug}`].every(x => text.includes(x)) && [other.nine.town, other.nine.tag, `f9_${other.slug}`].every(x => !text.includes(x)), `§8 ${o.slug}: the choices hold this org's own and none of the other's`);
+    const r = await read9(o, `people in ${other.nine.town} tagged ${other.nine.tag}`);
+    check(r.none && r.unread.length && !JSON.stringify(r.definition).includes(other.nine.town), `§8 ${o.slug}: a sentence cannot read the other org's city`, JSON.stringify(r));
+  }
+  check((await api("GET", "/report-builder/choices?entity=people&group=where")).status === 401 && (await api("GET", "/report-builder/read?text=x")).status === 401, "§8 neither answers without a sign-in");
+
+  // §9 — AI is off for both orgs (set above). Each phrase reads whole, into these rules.
+  const [offRow] = await q(`SELECT ai_enabled FROM orgs WHERE id = $1`, [jul.id]);
+  check(offRow.ai_enabled === false, "§9 AI is off for this org");
+  const y = jul.fix.today.slice(0, 4), sinceJuly = jul.fix.today >= `${y}-07-01` ? `${y}-07-01` : `${Number(y) - 1}-07-01`;
+  for (const [text, want9] of [
+    ["gave last year", [["gave_last_year", "yes"]]], ["not this year", [["gave_this_year", "no"]]], ["over $500", [["gave_between", "yes", [500, ""]]]],
+    ["people in Julyton", [["city", "in", ["Julyton"]]]], ["people tagged July gala", [["tags", "in", ["July gala"]]]], ["gave to the Julyton Garden fund", [["gave_to_fund", "yes", ["f9_rp7-jul"]]]],
+    ["people since July", [["last_gift_date", "on_or_after", sinceJuly]]], ["people who paid by check", [["gave_by_method", "yes"]]], ["gives monthly", [["gives_monthly", "yes"]]]]) {
+    const r = await read9(jul, text), rules = P.rulesOf(r.definition);
+    check(!r.unread.length && !r.none && rules.length === want9.length && want9.every(([f, c, v]) => rules.some(x => x.field === f && x.cmp === c && (v === undefined || JSON.stringify(x.value) === JSON.stringify(v)))), `§9 "${text}" reads with AI off`, JSON.stringify(r));
+    check((await run9(jul, r.definition)).totals, `§9 "${text}" runs`);
+  }
+  const dogs = await read9(jul, "people in Julyton who love dogs");
+  check(dogs.note === "I couldn't read 'love dogs'. Everything else is on." && P.rulesOf(dogs.definition).length === 1, "§9 the part it could not read is said back, and the rest is on", JSON.stringify(dogs));
+  const notIn = await read9(jul, "people not in Julyton");
+  check(notIn.none && !P.rulesOf(notIn.definition).length && /not in Julyton/.test(notIn.note), "§9 a \"not\" it cannot read is said back, never read as its opposite", JSON.stringify(notIn));
+
+  // §10 — columns: checked, moved to the front, saved, reopened, downloaded.
+  let cols = P.newReport("people");
+  for (const k of ["phone", "city", "given_last_year"]) cols = P.toggleColumn(cols, k);
+  cols = P.moveColumn(cols, cols.columns.indexOf("city"), 0);
+  const names = cols.columns.map(k => field("people", k).label);
+  const savedCols = await api("POST", "/saved-reports", toks[jul.id], { name: "Columns nine", definition: cols });
+  const reopened = (await api("GET", `/saved-reports/${savedCols.body.id}/run`, toks[jul.id])).body, file = (await api("GET", `/saved-reports/${savedCols.body.id}/csv`, toks[jul.id])).body;
+  check(names[0] === "City" && reopened.report.definition.columns.join() === cols.columns.join() && reopened.columns.map(c => c.label).join() === names.join(), "§10 the columns come back in her order", reopened.columns && reopened.columns.map(c => c.label).join());
+  check(String(typeof file === "string" ? file : (file && file.raw) || "").replace(/^\uFEFF/, "").split(/\r?\n/)[0].replace(/"/g, "") === names.join(","), "§10 and the download has them in the same order", String(typeof file === "string" ? file : JSON.stringify(file)).slice(0, 160));
+  const both = (await run9(jul, { entity: "people", columns: ["tags", "person_type", "name"], filter: { op: "and", rules: [{ field: "city", cmp: "in", value: ["salem"] }, { field: "tags", cmp: "in", value: [jul.nine.tag] }] } })).rows[0] || {};
+  check(both.c0 === `${jul.nine.tag}, Board` && both.c1 === "Donor", "§10 a cell with several tags in it reads as words, never as code", JSON.stringify(both));
+  check(reopened.totals.count === (await run9(jul, P.newReport("people"))).totals.count, "§10 a column never changes who is on the report");
 
   await reset();
   await closeDb();

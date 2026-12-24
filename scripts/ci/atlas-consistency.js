@@ -118,7 +118,7 @@ async function moneyTruth(ok) {
     lybunt: people, lapsed_or_lybunt: people,
     ...(page && !Number(page.goal_amount) && !page.campaign_id ? { no_goal: { say: [PAGE, "no goal set"], link: page.id, deny: true } } : {}),
     help_posting: { say: ["recorded in Steward and not on the books yet", "Post to the books"], deny: true },
-    help_saved_report: { say: ["open it under Your saved reports and click \"Delete\""], deny: true },
+    help_saved_report: { say: ["open it under Your reports and click \"Delete\""], deny: true },
   };
 }
 

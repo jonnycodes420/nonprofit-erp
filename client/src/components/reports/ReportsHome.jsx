@@ -1,6 +1,6 @@
 // client/src/components/reports/ReportsHome.jsx · REPORTS-7 items 4 and 5. REPORTS WITH NO REPORT OPEN.
 //
-// Under the Build a report box: Your reports (up to three of the org's saved reports as cards, each with its
+// Under the box she writes in (REPORTS-9): Your reports (up to three of the org's saved reports as cards, each with its
 // answer, then "All N saved"), Find a report, and eight tabs of rows. A row is a report's name, its question and
 // its answer on the right; anywhere on it, the answer included, opens the report. The list of what is where is
 // lib/reportsRail.js (REPORT_TABS); the answers are GET /reports/answers (server/reports/rowAnswers.js), read
@@ -14,6 +14,7 @@ import { RecordLink } from "../RecordLink";
 import { tabHref } from "../../lib/appUrls";
 import { findReports } from "../../lib/reportsRail";
 import { rowAnswerWords } from "../../lib/reportSentence";
+import { Glass } from "./ReportSentence";
 
 const CARDS = 3;
 // Answers not yet worked out are asked for again, further apart each time, a few times at most.
@@ -48,9 +49,9 @@ export function useReportAnswers() {
 function Answer({ a, big = false }) {
   const w = rowAnswerWords(a);
   if (!w) return null;
-  return <span data-testid="report-answer" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+  return <span data-testid="report-answer" style={{ display: "block", textAlign: big ? "left" : "right", whiteSpace: "nowrap" }}>
     <span style={{ display: "block", fontFamily: "var(--font-serif)", fontSize: big ? 24 : 17, color: T.ink, lineHeight: 1.2 }}>{w.head}</span>
-    {w.tail && <span style={{ display: "block", fontSize: 12.5, color: T.ink3, marginTop: 2 }}>{w.tail}</span>}
+    {w.tail && (big || a.entity !== "people") && <span style={{ display: "block", fontSize: 12.5, color: T.ink3, marginTop: 2 }}>{w.tail}</span>}
   </span>;
 }
 
@@ -114,13 +115,15 @@ export function ReportsHome({ tabs, tab, onTab, saved = [], onPick, onImportOld 
     <style>{HOME_CSS}</style>
     <YourReports saved={saved} answers={answers} onPick={onPick} />
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
+      <span style={{ position: "relative", flex: "1 1 220px", maxWidth: 330, display: "flex", alignItems: "center" }}>
+      <span style={{ position: "absolute", left: 15, display: "inline-flex", pointerEvents: "none" }}><Glass color={T.ink3} /></span>
       <input type="search" data-testid="reports-search" aria-label="Find a report by name or question" placeholder="Find a report"
         value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); setSearch(""); } }}
-        style={{ flex: "1 1 220px", maxWidth: 360, boxSizing: "border-box", padding: "9px 12px", borderRadius: 10, border: `1.5px solid ${T.bg3}`,
-          background: T.white, color: T.ink, fontSize: 14, fontFamily: "var(--font-sans)" }} />
+        style={{ width: "100%", minWidth: 0, boxSizing: "border-box", padding: "9px 12px 9px 41px", minHeight: 40, borderRadius: 10, border: `1px solid ${T.bg3}`,
+          background: T.white, color: T.ink, fontSize: 15, fontFamily: "var(--font-sans)" }} /></span>
       <div style={{ flex: 1 }} />
       <button type="button" data-testid="reports-import-old" onClick={onImportOld}
-        style={{ all: "unset", cursor: "pointer", color: T.greenText, fontWeight: 700, fontSize: 13 }}>Import old reports</button>
+        style={{ background: T.white, color: T.greenText, border: `1px solid ${T.greenText}`, borderRadius: 10, padding: "9px 16px", minHeight: 40, cursor: "pointer", fontWeight: 600, fontSize: 15, fontFamily: "var(--font-sans)" }}>Import old reports</button>
     </div>
     {searching
       ? <div data-testid="reports-found">

@@ -11,6 +11,7 @@
 // totals row summed from the rows in cents, sortable headers with the total
 // kept at the foot, and every person row opening that person.
 import { useState, useEffect, useMemo } from "react";
+import { DATE_WINDOWS, dayWords } from "../../../shared/reportPanel.js";   // REPORTS-9: the date words a saved rule may hold
 import { apiFetch } from "../api";
 import { useAnswerFor, useLiveRev } from "../lib/liveRead";
 import { T, Card } from "./shared";
@@ -42,7 +43,7 @@ const SUMMED = new Set(["money", "count"]);
 // sticky: POLISH-1 Part 6. A long table scrolls inside its own frame with the
 // column headers and the first column held in place, so a number scrolled to
 // row 900, or scrolled sideways on a phone, still says whose and which year.
-export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true, footLabel = "Total", testid = "report-table", sticky = false }) {
+export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true, footLabel = "Total", testid = "report-table", sticky = false, whole = false }) {
   const isBlank = v => v === null || v === undefined || String(v).trim() === "";
   const cols = allCols.filter(c => !c.hideWhenEmpty || rows.some(r => !isBlank(c.value ? c.value(r) : r[c.key])));
   // FIX-14 Part 5: on Reports the sort is in the URL (?sort=-total is
@@ -92,8 +93,11 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
   };
   // Sticky cells need an opaque ground and the separate border model (a
   // collapsed border scrolls away from a sticky cell in Chrome and Safari).
+  // `whole` (REPORTS-9's builder): an email or a name is never cut across two lines; the table scrolls inside its own frame instead.
   const stickTop = sticky ? { position: "sticky", top: 0, zIndex: 2, background: T.white } : null;
-  const stickLeft = (i, ground) => sticky && i === 0 ? { position: "sticky", left: 0, zIndex: 1, background: ground } : null;
+  // REPORTS-9: the column held in place is the one that names the row (the person), wherever she has put it.
+  const held = Math.max(0, cols.findIndex(c => c.person));
+  const stickLeft = (i, ground) => sticky && i === held ? { position: "sticky", left: 0, zIndex: 1, background: ground } : null;
   return <div className="reports-table-wrap" data-sticky={sticky ? "" : undefined}
     style={{ overflowX: "auto", ...(sticky ? { overflowY: "auto", maxHeight: "min(72vh, 760px)" } : null) }}>
     <table data-testid={testid} style={{ width: "100%", fontSize: 13, ...(sticky ? { borderCollapse: "separate", borderSpacing: 0 } : { borderCollapse: "collapse" }) }}>
@@ -101,7 +105,7 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
         <tr>
           {cols.map((c, ci) => {
             const on = sort?.key === c.key;
-            return <th key={c.key} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} style={{ ...th, textAlign: align(c), ...stickTop, ...(sticky && ci === 0 ? { left: 0, zIndex: 3 } : null) }}>
+            return <th key={c.key} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} style={{ ...th, textAlign: align(c), ...stickTop, ...(sticky && ci === held ? { left: 0, zIndex: 3 } : null) }}>
               <button type="button" data-sort-key={c.key} onClick={() => setSort(nextSort(sort, c.key))}
                 style={{ all: "unset", cursor: "pointer", font: "inherit", letterSpacing: "inherit", textTransform: "inherit", color: on ? T.ink : T.ink3 }}>
                 {c.label}{on ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}
@@ -117,7 +121,7 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
             onClick={pid ? () => open(r) : undefined} className={pid ? "rpt-row-click" : undefined}
             style={{ cursor: pid ? "pointer" : "default" }}>
             {cols.map((c, ci) => <td key={c.key} data-cents={c.type === "money" && summed(c) ? centsOf(raw(c, r)) : undefined}
-              style={{ ...td, textAlign: align(c), ...(wraps(c) ? { whiteSpace: "pre-line", overflowWrap: "anywhere", minWidth: 96 } : null), ...stickLeft(ci, T.white) }}>{cell(c, r)}</td>)}
+              style={{ ...td, textAlign: align(c), ...(wraps(c) ? { whiteSpace: "pre-line", overflowWrap: whole ? "break-word" : "anywhere", minWidth: 96 } : null), ...(whole && (c.person || String(raw(c, r) ?? "").length <= 28) && !String(raw(c, r) ?? "").includes("\n") ? { whiteSpace: "nowrap" } : null), ...stickLeft(ci, T.white) }}>{cell(c, r)}</td>)}
           </tr>;
         })}
       </tbody>
@@ -125,7 +129,7 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
       {showFoot && <tfoot data-plain-on-purpose="the total of the rows above">
         <tr data-testid="report-total-row">
           {cols.map((c, i) => {
-            const style = { padding: "10px 10px", borderTop: `2px solid ${T.bg3}`, fontWeight: 800, color: T.ink, whiteSpace: "nowrap", textAlign: align(c), ...(sticky ? { position: "sticky", bottom: 0, zIndex: i === 0 ? 3 : 2, background: T.white, ...(i === 0 ? { left: 0 } : null) } : null) };
+            const style = { padding: "10px 10px", borderTop: `2px solid ${T.bg3}`, fontWeight: 800, color: T.ink, whiteSpace: "nowrap", textAlign: align(c), ...(sticky ? { position: "sticky", bottom: 0, zIndex: i === held ? 3 : 2, background: T.white, ...(i === held ? { left: 0 } : null) } : null) };
             if (summed(c) && c.type === "money") {
               const cents = footCents(rows, r => raw(c, r));
               return <td key={c.key} data-cents={cents} style={style}>{cellText(cents / 100, "money")}</td>;
@@ -169,36 +173,62 @@ function ResultTable({ out, onOpen, listId = null }) {
   );
 }
 
-function RuleRow({ rule, fields, ops, periods = [], onChange, onRemove }) {
+// REPORTS-9: what a rule is compared with, by its kind. A date a ready-made report wrote as words ("the start of this
+// year") shows as those words, never as an empty date box.
+const plainTokens = v => typeof v === "string" && /^\{\{\w+\}\}$/.test(v);
+function RuleValue({ rule, f, lists, onChange }) {
+  const set = value => onChange({ ...rule, value }), pair = Array.isArray(rule.value) ? rule.value : [rule.value || "", ""];
+  const both = (type, words) => <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 13, color: T.ink3 }}>
+    {[0, 1].map(i => <span key={i} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>{i ? "to" : ""}
+      <input aria-label={i ? "To" : "From"} type={type} inputMode={type === "text" ? "decimal" : undefined} placeholder={words[i]} value={pair[i] ?? ""} onChange={e => set(i ? [pair[0] ?? "", e.target.value] : [e.target.value, pair[1] ?? ""])} style={{ ...inp, width: type === "date" ? 140 : 90 }} /></span>)}
+  </span>;
+  if (f?.type === "bool") return <select aria-label="Yes or no" value={String(rule.value)} onChange={e => set(e.target.value === "true")} style={inp}><option value="">choose…</option><option value="true">Yes</option><option value="false">No</option></select>;
+  if (f?.takes === "range") return both("text", ["$0", "Any"]);
+  if (f?.takes === "fund" || f?.takes === "methods") {
+    const now = [].concat(rule.value ?? []).filter(Boolean), items = (lists && lists[f.key]) || [];
+    return <select multiple aria-label={f.takes === "fund" ? "Funds" : "Ways of paying"} value={now} size={Math.min(4, Math.max(2, items.length))} onChange={e => set([...e.target.selectedOptions].map(o => o.value))} style={{ ...inp, minWidth: 160 }}>
+      {now.filter(v => !items.some(i => i.value === v)).map(v => <option key={v} value={v}>{f.takes === "fund" ? "A fund" : v}</option>)}
+      {items.map(i => <option key={i.value} value={i.value}>{i.label || i.value}</option>)}
+    </select>;
+  }
+  if (rule.cmp === "between" && f?.type === "date") {
+    const named = DATE_WINDOWS.find(w => w.value.join() === pair.join());
+    return <><select aria-label="When" value={named ? named.key : ""} onChange={e => { const w = DATE_WINDOWS.find(x => x.key === e.target.value); set(w ? [...w.value] : ["", ""]); }} style={inp}>
+      <option value="">these dates</option>{DATE_WINDOWS.map(w => <option key={w.key} value={w.key}>{w.label.toLowerCase()}</option>)}</select>
+      {!named && !pair.some(plainTokens) && both("date", ["", ""])}{!named && pair.some(plainTokens) && <span style={{ fontSize: 13, color: T.ink }}>{pair.map(dayWords).join(" to ")}</span>}</>;
+  }
+  if (rule.cmp === "between") return both("text", ["from", "to"]);
+  if (f?.type === "date" && plainTokens(rule.value)) return <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 13, color: T.ink }}>{dayWords(rule.value)}
+    <button type="button" onClick={() => set("")} style={{ ...btn(false), padding: "5px 9px", fontWeight: 500 }}>Pick a date</button></span>;
+  return <input aria-label="Value" value={Array.isArray(rule.value) ? rule.value.join(", ") : rule.value ?? ""} type={f?.type === "date" ? "date" : "text"} placeholder={rule.cmp === "in" ? "a, b, c" : ""} onChange={e => set(e.target.value)} style={{ ...inp, width: 160 }} />;
+}
+
+function RuleRow({ rule, fields, ops, periods = [], lists, onChange, onRemove }) {
   const f = fields.find(x => x.key === rule.field) || fields[0];
-  const allowed = ops.filter(o => o.types.includes(f?.type));
+  const allowed = ops.filter(o => o.types.includes(f?.type) || (rule.cmp === o.key && f?.custom));
   // REPORTS-7: a word (type "when") is yes or no, and takes a value only when it names one (an amount, a fund).
   const needsValue = !["empty", "not_empty"].includes(rule.cmp) && (f?.type !== "when" || !!f?.takes);
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-      <select value={rule.field} onChange={e => onChange({ ...rule, field: e.target.value, cmp: "" , value: "" })} style={inp}>
+      <select aria-label="Filter" value={rule.field} onChange={e => onChange({ field: e.target.value, cmp: "", value: "" })} style={{ ...inp, maxWidth: "100%" }}>
+        {!fields.some(x => x.key === rule.field) && <option value={rule.field}>{rule.field}</option>}
         {fields.filter(x => !x.groupOnly).map(x => <option key={x.key} value={x.key}>{x.label}</option>)}
       </select>
-      <select value={rule.cmp} onChange={e => onChange({ ...rule, cmp: e.target.value })} style={inp}>
+      <select aria-label="How it compares" value={rule.cmp} onChange={e => onChange({ ...rule, cmp: e.target.value })} style={inp}>
         <option value="">choose…</option>
         {allowed.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
       </select>
-      {needsValue && (f?.type === "bool"
-        ? <select value={String(rule.value)} onChange={e => onChange({ ...rule, value: e.target.value === "true" })} style={inp}><option value="true">Yes</option><option value="false">No</option></select>
-        : <input value={rule.cmp === "between" ? (Array.isArray(rule.value) ? rule.value.join(",") : rule.value || "") : (rule.value ?? "")}
-            type={f?.type === "date" && rule.cmp !== "between" ? "date" : "text"}
-            placeholder={rule.cmp === "between" ? "from,to" : rule.cmp === "in" ? "a,b,c" : ""}
-            onChange={e => onChange({ ...rule, value: rule.cmp === "between" ? e.target.value.split(",").map(s => s.trim()) : e.target.value })} style={{ ...inp, width: 160 }} />)}
+      {needsValue && <RuleValue rule={rule} f={f} lists={lists} onChange={onChange} />}
       {f?.type === "when" && f.period && <select aria-label="When" value={rule.period || ""} onChange={e => onChange({ ...rule, period: e.target.value })} style={inp}>
         <option value="">choose…</option>
         {periods.map(p => <option key={p.key} value={p.key}>{p.words}</option>)}
       </select>}
-      <button onClick={onRemove} style={{ ...btn(false), padding: "5px 9px" }} aria-label="Remove this filter">×</button>
+      <button type="button" onClick={onRemove} style={{ ...btn(false), padding: "5px 9px" }} aria-label="Remove this filter">×</button>
     </div>
   );
 }
 
-export function GroupEditor({ group, fields, ops, periods = [], onChange, depth = 1 }) {
+export function GroupEditor({ group, fields, ops, periods = [], lists, onChange, depth = 1 }) {
   const set = (i, r) => onChange({ ...group, rules: group.rules.map((x, j) => j === i ? r : x) });
   const del = i => onChange({ ...group, rules: group.rules.filter((_, j) => j !== i) });
   const first = fields.find(x => !x.groupOnly)?.key || "";
@@ -210,95 +240,14 @@ export function GroupEditor({ group, fields, ops, periods = [], onChange, depth 
       </div>
       {group.rules.map((r, i) => r.rules
         ? <div key={i} style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
-            <GroupEditor group={r} fields={fields} ops={ops} periods={periods} depth={depth + 1} onChange={g => set(i, g)} />
+            <GroupEditor group={r} fields={fields} ops={ops} periods={periods} lists={lists} depth={depth + 1} onChange={g => set(i, g)} />
             <button onClick={() => del(i)} style={{ ...btn(false), padding: "5px 9px" }} aria-label="Remove this group">×</button>
           </div>
-        : <RuleRow key={i} rule={r} fields={fields} ops={ops} periods={periods} onChange={x => set(i, x)} onRemove={() => del(i)} />)}
+        : <RuleRow key={i} rule={r} fields={fields} ops={ops} periods={periods} lists={lists} onChange={x => set(i, x)} onRemove={() => del(i)} />)}
       <div style={{ display: "flex", gap: 6 }}>
         <button onClick={() => onChange({ ...group, rules: [...group.rules, { field: first, cmp: "", value: "" }] })} style={btn(false)}>Add a filter</button>
         {depth < 3 && <button onClick={() => onChange({ ...group, rules: [...group.rules, { op: group.op === "and" ? "or" : "and", rules: [] }] })} style={btn(false)}>Add a group</button>}
       </div>
-    </div>
-  );
-}
-
-function Builder({ catalogue, initial, onSaved, onCancel, onOpen }) {
-  const [entity, setEntity] = useState(initial?.entity || "people");
-  const E = catalogue.entities.find(e => e.key === entity) || catalogue.entities[0];
-  const [columns, setColumns] = useState(initial?.columns || ["name"]);
-  const [filter, setFilter] = useState(initial?.filter || { op: "and", rules: [] });
-  const [groupBy, setGroupBy] = useState(initial?.groupBy || "");
-  const [name, setName] = useState("");
-  const [shared, setShared] = useState(false);
-  const [weekly, setWeekly] = useState(false);
-  const [out, setOut] = useState(null);
-  const [msg, setMsg] = useState("");
-  const pickEntity = k => { setEntity(k); const e = catalogue.entities.find(x => x.key === k); setColumns([e.fields.find(f => !f.groupOnly)?.key].filter(Boolean)); setFilter({ op: "and", rules: [] }); setGroupBy(""); setOut(null); };
-  const def = () => ({ entity, columns: groupBy ? [] : columns, filter: filter.rules.length ? filter : undefined, groupBy: groupBy || undefined });
-  const [ranDef, setRanDef] = useState(null);   // REPORTS-6: the definition the results on screen came from
-  const runIt = async () => { setMsg(""); const d = def(); try { setOut(await apiFetch("/report-builder/run", { method: "POST", body: JSON.stringify({ definition: d }) })); setRanDef(d); } catch (e) { setOut(null); setRanDef(null); setMsg(errorMessage(e, "That report could not run.")); } };
-  const save = async () => {
-    setMsg("");
-    try { const r = await apiFetch("/saved-reports", { method: "POST", body: JSON.stringify({ name, shared, schedule: weekly ? "weekly" : null, definition: def() }) }); onSaved(r.id); }
-    catch (e) { setMsg(errorMessage(e, "That report could not be saved.")); }
-  };
-  const toggleCol = k => setColumns(c => c.includes(k) ? c.filter(x => x !== k) : [...c, k]);
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="rb-builder">
-      <div style={{ fontSize: 17, fontWeight: 800, color: T.ink }}>Build a report</div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 13, color: T.ink }}>A report about</span>
-        <select value={entity} onChange={e => pickEntity(e.target.value)} style={inp} data-testid="rb-entity">
-          {catalogue.entities.map(e => <option key={e.key} value={e.key}>{e.label}</option>)}
-        </select>
-      </div>
-      {!groupBy && <div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>Columns</div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {E.fields.filter(f => !f.groupOnly).map(f => (
-            <label key={f.key} style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5, alignItems: "center" }}>
-              <input type="checkbox" checked={columns.includes(f.key)} onChange={() => toggleCol(f.key)} style={{ accentColor: T.greenLine }} />{f.label}
-            </label>))}
-        </div>
-      </div>}
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>Filters</div>
-        <GroupEditor group={filter} fields={E.fields} ops={catalogue.ops} onChange={setFilter} />
-      </div>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 13, color: T.ink }}>Group and total by</span>
-        <select value={groupBy} onChange={e => setGroupBy(e.target.value)} style={inp}>
-          <option value="">no grouping</option>
-          {E.fields.filter(f => ["text", "date"].includes(f.type)).map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
-        </select>
-        <button onClick={runIt} style={btn(false)} data-testid="rb-run">Run it</button>
-      </div>
-      {msg && <div role="alert" style={{ fontSize: 13, color: T.terraText }}>{msg}</div>}
-      {out && ranDef && out.rows && out.rows.length > 0 && <ReportActions spec={{ kind: "builder", def: ranDef, label: name.trim() || "This report" }} />}
-      <ResultTable out={out} onOpen={onOpen} />
-      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid " + T.bg3, paddingTop: 12 }}>
-        <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this report" style={{ ...inp, width: 240, maxWidth: "100%" }} data-testid="rb-name" />
-        <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} style={{ accentColor: T.greenLine }} />Share with everyone here</label>
-        <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 5 }}><input type="checkbox" checked={weekly} onChange={e => setWeekly(e.target.checked)} style={{ accentColor: T.greenLine }} />Email it to me every Monday</label>
-        <button onClick={save} disabled={!name.trim()} style={{ ...btn(true), opacity: name.trim() ? 1 : 0.5 }} data-testid="rb-save">Save report</button>
-        <button onClick={onCancel} style={btn(false)}>Cancel</button>
-      </div>
-    </div>
-  );
-}
-
-// The builder, in its own card. `onSaved(id)` lands on the saved report.
-export function BuilderView({ onSaved, onCancel, onOpen }) {
-  const [catalogue, setCatalogue] = useState(null);
-  const [msg, setMsg] = useState("");
-  useEffect(() => { apiFetch("/report-builder/catalogue").then(setCatalogue).catch(e => setMsg(errorMessage(e, "The builder could not load."))); }, []);
-  return (
-    <div data-testid="rb-view">
-      <Card style={{ padding: "18px 22px" }}>
-        {catalogue
-          ? <Builder catalogue={catalogue} onCancel={onCancel} onSaved={onSaved} onOpen={onOpen} />
-          : <div style={{ color: T.ink3, fontSize: 13 }}>{msg || "Loading…"}</div>}
-      </Card>
     </div>
   );
 }

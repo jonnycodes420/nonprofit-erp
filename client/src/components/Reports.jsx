@@ -7,8 +7,8 @@ import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
 import { ReportTable, ReportRunView } from "./ReportBuilder";
 import { useReportOpen, ReportHead, AnswerSentence, AnswerChart, NextStep } from "./reports/ReportAnswer";   // REPORTS-8
-import { BuildBox } from "./reports/ReportSentence";   // REPORTS-7 item 1: Build a report, as a sentence
-import { SentenceBuilder } from "./reports/SentenceBuilder";   // REPORTS-7 item 2
+import { StartBox } from "./reports/ReportSentence";   // REPORTS-9 item 1: What do you want to see?
+import { ReportMaker } from "./reports/ReportMaker";   // REPORTS-9: write it or check it off
 import { leaveIfClean } from "../lib/dirtyGuard";
 import { resolveReportId, reportTabs, tabOfReport, isReportTab, START_TAB, HOME_ID, reportLabel, isTabReport, BUILD_ID, isDashboard, dashKeyOf, isSavedDashboard, savedDashIdOf, SDASH_PREFIX, BOARD_PACK_ID, NEW_DASH_ID, STORED_REPORTS_ID, WHAT_WORKED_ID, STAFF_MEETINGS_ID, YOUR_DASH_ID } from "../lib/reportsRail";
 import { ReportsHome } from "./reports/ReportsHome";   // REPORTS-7 items 4 and 5: the tabs, Your reports, the answers
@@ -29,7 +29,6 @@ import { useNavigate } from "react-router-dom";
 import { tabHref } from "../lib/appUrls";
 import { RecordLink } from "./RecordLink";
 import { WhyLink } from "./WhyAnswer";
-import { AskBox } from "./AskPanel";
 import { WhatWorked } from "./Insights";   // INSIGHTS-1
 import EventRaised from "./EventRaised";   // HOME-3
 import { yoyView } from "./YearOverYear";   // HISTORY-1
@@ -170,7 +169,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const [savedDashboards, setSavedDashboards] = useState([]);
   const [editingDash, setEditingDash] = useState(null);   // a dashboard id, or "" for a new one
   const [builderStart, setBuilderStart] = useState(null);
-  const [oldImport, setOldImport] = useState(false);   // REPORTS-5: the old-reports wizard, opened from Reports' own page   // REPORTS-7: { def, blank } the builder opens on
+  const [oldImport, setOldImport] = useState(false);   // REPORTS-5: the old-reports wizard, opened from Reports' own page   // REPORTS-9: { start: { def } | { text } | {} } the builder opens on
   const [yearMode, setYearModeState] = useState(() => initialParams?.yearMode || localStorage.getItem("steward_reports_yearmode") || "fiscal");
   const [preset, setPreset] = useState(() => (initialParams?.from && initialParams?.to) ? "custom" : (initialParams?.preset || null)); // null → default per yearMode
   const [customFrom, setCustomFrom] = useState(initialParams?.from || "");
@@ -241,9 +240,9 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const onWorked = active === WHAT_WORKED_ID;   // INSIGHTS-1
   const onStaffMeetings = active === STAFF_MEETINGS_ID;
   const onYourDash = active === YOUR_DASH_ID;   // REPORTS-6
-  // REPORTS-7: an org's own saved report (not a ready-made one) opens in the sentence builder.
+  // REPORTS-7: an org's own saved report (not a ready-made one) opens in the builder.
   const onSavedReport = !!resolveReportId(active).saved && active !== BUILD_ID;
-  // REPORTS-8: a saved or ready-made builder report opens on its answer; Change in builder opens the sentence.
+  // REPORTS-8: a saved or ready-made builder report opens on its answer; Change in builder opens it there.
   const [editingSaved, setEditingSaved] = useState(null);
   const inBuilder = onSavedReport && editingSaved === active;
   const builderOpen = active === BUILD_ID || inBuilder;
@@ -752,12 +751,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     <style>{REPORTS_CSS}</style>
     {onHome && <PageTitle main="" accent="Reports." />}
 
-    {/* REPORTS-7 item 1: Build a report comes first. Its starting sentence is the old first-visit signpost's
-        list (gave last year, not this year), now with its answer. */}
-    {onHome && <BuildBox onBuild={(def, o) => { setBuilderStart({ def, blank: !!(o && o.blank), n: Date.now() }); pick(BUILD_ID); }} />}
-
-    {/* PARITY-4: Show me: a plain question becomes a list. */}
-    {onHome && <div style={{ marginBottom: 18 }}><AskBox testid="reports-ask" /></div>}
+    {/* REPORTS-9 item 1: write it, build it with filters, or pick a ready-made start. All three open the builder. */}
+    {onHome && <StartBox onBuild={start => { setBuilderStart({ start, n: Date.now() }); pick(BUILD_ID); }} />}
 
     {/* REPORTS-7 items 4 and 5: Your reports, Find a report, and the tabs of rows with their answers. */}
     {onHome && <ReportsHome tabs={tabs} tab={tab} onTab={setTab} saved={saved} onPick={pick} onImportOld={() => setOldImport(true)} />}
@@ -770,12 +765,12 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     </div>}
     {!onHome && <div>
       <div style={{ minWidth: 0 }} data-report-active={active} data-report-state={reportState}>
-        {/* REPORTS-7 item 2: the builder is a sentence; a saved report opens in it with its sentence filled in. */}
-        {active === BUILD_ID && <SentenceBuilder key={builderStart ? builderStart.n : "build"} startDef={builderStart && builderStart.def} blank={!!(builderStart && builderStart.blank)}
+        {/* REPORTS-9: the builder; a saved report opens in it with every rule it had. */}
+        {active === BUILD_ID && <ReportMaker key={builderStart ? builderStart.n : "build"} start={builderStart && builderStart.start}
           onOpen={openPerson} onBack={() => pick("")} onSaved={id => { loadList().then(() => setActive(id)); }} />}
         {onSavedReport && !inBuilder && <ReportRunView key={active} id={active} meta={stdMeta} onOpen={openPerson} onBuilder={() => setEditingSaved(active)}
           onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
-        {inBuilder && <SentenceBuilder key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => setEditingSaved(null)} backLabel={label || "The report"}
+        {inBuilder && <ReportMaker key={active} savedId={active} meta={stdMeta} onOpen={openPerson} onBack={() => leaveIfClean(() => setEditingSaved(null))} backLabel={label || "The report"}
           onSaved={id => { loadList().then(() => setActive(id)); }}
           onListChanged={back => { loadList(); if (back === null) pickNow(""); else if (back) pickNow(back); }} />}
 

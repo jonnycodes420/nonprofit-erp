@@ -106,15 +106,16 @@ export function confirmIfDirty(message) {
 let asking = null;
 export function leaveIfClean(go, onStay) {
   if (!isDirty()) { go(); return true; }
-  if (!asking) asking = askLeave(1).then(ok => { asking = null; if (ok === true) { holders.clear(); forgetTyping(); } return ok === true; });
+  if (!asking) asking = askLeave(![...holders].some(h => h.lost)).then(ok => { asking = null; if (ok === true) { holders.clear(); forgetTyping(); } return ok === true; });
   asking.then(ok => { if (ok) go(); else if (onStay) onStay(); });
   return false;
 }
 
 // Returns release(): a form that just saved calls it before it moves on, so
 // its own save never asks "Leave without saving?".
-export function useDirtyGuard(dirty) {
-  const token = useRef({});
+// lost (REPORTS-9): what is unsaved here is not typing a draft keeps (a report's checked boxes), so the question says it goes.
+export function useDirtyGuard(dirty, lost) {
+  const token = useRef({ lost });
   const released = useRef(false);
   const live = !!dirty && !released.current;
   useEffect(() => {

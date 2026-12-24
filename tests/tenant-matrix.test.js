@@ -1027,6 +1027,13 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   ok("searching a B-only string at A returns zero rows", (searchRows.donors || searchRows).length === 0, search.text.slice(0, 120));
   const gsearch = await mfetch("GET", "/grants?search=ZZMARKB", aAdmin);
   ok("grant search for a B-only funder returns zero rows", !gsearch.text.toLowerCase().includes("zzmarkb"), gsearch.text.slice(0, 120));
+  // REPORTS-9: the choices beside each filter and the sentence reader, asked with what they need (the walk above sends no query).
+  for (const group of ["giving", "who", "where", "team"]) {
+    const r = await mfetch("GET", `/report-builder/choices?entity=people&group=${group}`, aAdmin);
+    ok(`the builder's ${group} choices name nothing of B's`, r.status === 200 && JSON.parse(r.text).lists !== undefined && !markerIn(r.text), { status: r.status, text: r.text.slice(0, 160) });
+  }
+  const said = await mfetch("GET", `/report-builder/read?text=${encodeURIComponent("people who gave to ZZMARKB Fund this year")}`, aAdmin);
+  ok("a sentence naming B's fund finds no fund at A", said.status === 200 && !said.text.includes(`fnd_${B}`), said.text.slice(0, 200));
   // FIX-77 item 5: ⌘K finds a gift by its receipt number, exactly, and only this org's. A's own number finds A's gift
   // (so the second line can't pass by finding nothing at all); B's number, typed at A, finds nothing of B's.
   {

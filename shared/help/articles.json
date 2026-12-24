@@ -616,14 +616,14 @@
    {
     "h": "What you see",
     "p": [
-     "The screen is titled \"Your Reports\". The rail on the left has \"Build a report\", a search box, and groups: Dashboards (Board, Fundraising, People and Recurring, any dashboards your team saved, \"Board pack\", \"Past reports\" and \"New dashboard\"), Your saved reports, Who stopped giving, Who gives the most, The year, Money in, Grants, and Volunteers and members.",
-     "Who stopped giving holds LYBUNT, SYBUNT, lapsed donors and retention. Every figure comes with the sentence that defines it, and clicking a figure shows the rows behind it."
+     "At the top is \"What do you want to see?\", where you write it in your own words, click \"Build with filters\", or pick a ready-made start. Under it are your saved reports (\"Your reports\"), \"Find a report\", \"Import old reports\", and eight tabs: Start here, The big picture, Donors, Money in, Grants, Volunteers and members, Campaigns and board, and Dashboards.",
+     "The Donors tab holds LYBUNT, SYBUNT, lapsed donors and retention. Every figure comes with the sentence that defines it, and clicking a figure shows the rows behind it."
     ]
    },
    {
     "h": "Run and export a report",
     "steps": [
-     "Pick a report in the rail.",
+     "Pick a report from a tab, or type its name in \"Find a report\".",
      "Click \"Download CSV\". LYBUNT, SYBUNT, Retention and Top donors also offer \"PDF\".",
      "On a dashboard, click \"Export PDF\" for a copy to share with your board."
     ]
@@ -631,18 +631,18 @@
    {
     "h": "Build your own",
     "steps": [
-     "Click \"Build a report\".",
-     "Choose what it is about under \"A report about…\", then pick \"Columns\".",
-     "Add filters with \"Add a filter\", and group them with \"Add a group\" if you need to.",
-     "If you want totals, set \"Group and total by\". Click \"Run it\".",
-     "Type a name in \"Name this report\". Tick \"Share with everyone here\" or \"Email it to me every Monday\" if you want.",
-     "Click \"Save report\". It appears under Your saved reports."
+     "Write what you want to see and click \"Show me\", for example: people who gave over $500 last year but not this year. The filters it understood check themselves, and it tells you any part it couldn't read.",
+     "Or click \"Build with filters\" and check what you want. In one list, a check means any of these. Between lists, it means all of these. \"Match\" switches between All and Any.",
+     "Every filter shows above the table. Click its ✕ to take it off. \"Add a group\" is for filters that go together, like this city or that tag.",
+     "Open \"Columns\" to check the columns you want, and drag them into order. The arrow keys move them too.",
+     "If you want totals, set \"Group and total by\".",
+     "Under \"Keep this report\", type a name and click \"Save\". You can also turn on \"Email it every Monday\" and \"Share with the team\". It appears under Your reports."
     ]
    },
    {
     "h": "Change, edit or delete a saved report",
     "p": [
-     "To delete a saved report you made, open it under Your saved reports and click \"Delete\". An Undo shows right after, and its scheduled emails stop with it. To change what a saved report shows, click \"Build a report\", set it up the way you want, save it, then delete the old one. A dashboard you saved can be edited in place: open it and click \"Edit tiles\"."
+     "To delete a saved report you made, open it under Your reports and click \"Delete\". An Undo shows right after, and its scheduled emails stop with it. To change what a saved report shows, open it, click \"Change in builder\", change it and click \"Save\". A dashboard you saved can be edited in place: open it and click \"Edit tiles\"."
     ]
    }
   ]
