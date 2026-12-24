@@ -156,7 +156,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
   const dirty = base != null && JSON.stringify({ def, name, shared, weekly }) !== base;
   const dirtyNow = useRef(false);
   dirtyNow.current = dirty;
-  const release = useDirtyGuard(dirty);
+  const release = useDirtyGuard(dirty, true);
 
   // What she wrote, as a definition. A part it could not read comes back in `note`; every part it could is on.
   const read = async text => {
