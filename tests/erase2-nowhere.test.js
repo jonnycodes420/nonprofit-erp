@@ -204,9 +204,10 @@ run(async () => {
       ok(`§6 ${label}: the screen loaded, names nobody erased and links to nobody erased`, seen.text.length > 300 && !NAMED.test(seen.text) && !f.erased.some(id => seen.hrefs.includes(id)), (seen.text.match(NAMED) || [seen.text.slice(0, 200)])[0]);
     }
     // §7 ATLAS-28: an amount in the Ask box opens its rows OVER the box. They opened under it: cut in half at 1440, not seen at all on a phone.
+    // REPORTS-9: Reports' ask box is the report builder now, so the same question is asked in the Calendar's box, which is the same panel.
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       await page.setViewportSize({ width: w, height: h });
-      await page.goto(`${APP}/app/reports`, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.goto(`${APP}/app/calendar`, { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.locator('[data-testid="ask-input"]').first().fill("How much has this organization raised, and how much of that is erased money?");
       await page.keyboard.press("Enter");
       await page.locator('[data-testid="ask-sentence"] [data-source-key="gifts-erased"]').first().click({ timeout: 30000 }).catch(() => {});
@@ -219,5 +220,14 @@ run(async () => {
       });
       ok(`§7 at ${w}, an Ask amount's rows open over the Ask panel, and say no build's name`, top && top.left && top.right && !/\b[A-Z]+-\d+\b/.test(top.text), top);
     }
+    // REPORTS-9: the box on Reports now builds a report of people. Everyone, all shown: nobody erased, by name or by link.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`${APP}/app/reports`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.locator('[data-testid="r9-build-with-filters"]').click({ timeout: 30000 });
+    await page.waitForSelector('[data-testid="r7-answer"][data-state="done"]', { timeout: 30000 });
+    if (await page.locator('[data-testid="r7-show-all"]').count()) await page.locator('[data-testid="r7-show-all"]').click();
+    const built = await page.evaluate(() => ({ n: Number(document.querySelector('[data-testid="r7-answer"]').dataset.count), rows: document.querySelectorAll('[data-testid="report-row"]').length,
+      text: document.querySelector('[data-testid="rb-builder"]').innerText, ids: [...document.querySelectorAll('[data-person-id]')].map(a => a.dataset.personId) }));
+    ok("§7 the report builder lists everyone but nobody erased, and its count is its rows", built.n > 0 && built.n === built.rows && !NAMED.test(built.text) && !f.erased.some(id => built.ids.includes(id)), { n: built.n, rows: built.rows, named: (built.text.match(NAMED) || [])[0] });
   } finally { await browser.close(); }
 });

@@ -30,7 +30,7 @@ function mount(ctx) {
 const {
   ACTIVITY_DEFINITIONS, RB_READY, REPORT_HANDLERS, actor, asJson, checkWriteAccess, composeActivityReport,
   computeDriftForDonors, computeRetentionRate, figureSources, orgForYears, orgTime, orgToday, orgTz,
-  parseReportParams, query, rbCustomDefs, rbFormatCell, reportCsvCell, reportToCsv, requireAdmin, requireAuth,
+  parseReportParams, query, rbCompiler, rbCustomDefs, rbFormatCell, reportCsvCell, reportToCsv, requireAdmin, requireAuth,
   run, runBuilderDef, runSaved, runSavedReportScheduleForOrg, savedReportFor, uuid, wrap, reportHooks,
 } = ctx;
 let RB = null;
@@ -127,8 +127,8 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
       const E = RB.ENTITIES[k];
       const custom = E.custom ? defs.filter(d => d.entity === E.custom.entity && RB.CUSTOM_KEY.test(d.key)).map(d => RB.fieldFor(k, "cf:" + d.key, defs)).filter(Boolean) : [];
       return { key: k, label: E.label, fields: [...Object.entries(E.fields).filter(([, f]) => !f.wealth || seesWealth).map(([fk, f]) => ({ key: fk, label: f.label, type: f.type, groupOnly: !!f.groupOnly,
-          ...(f.type === "when" ? { takes: f.takes || null, period: !!f.period, words: f.words } : {}), ...(f.sum ? { sum: true } : {}) })),
-        ...custom.map(f => ({ key: f.key, label: f.label, type: f.type, custom: true }))] };
+          ...(f.type === "when" ? { takes: f.takes || null, period: !!f.period, words: f.words } : {}), ...(f.sum ? { sum: true } : {}), ...(f.columnOnly ? { columnOnly: true } : {}) })),
+        ...custom.map(f => ({ key: f.key, label: f.label, type: f.type, custom: true, ...(f.long ? { long: true } : {}) }))] };
     }),
     ops: Object.entries(RB.OPS).map(([k, o]) => ({ key: k, label: o.label, types: o.types })),
     // REPORTS-7: the sentence's windows, where it starts, and its chips (shared/reportBuilder.js).
@@ -145,6 +145,8 @@ async function runUnsaved(req, res, definition, countOnly) {
   if (await wealthRefused(req, res, definition)) return;
   const out = await runBuilderDef(req.user.orgId, definition || {}, { countOnly });
   if (out.errors) return res.status(400).json({ error: out.errors.join(" "), errors: out.errors });
+  // REPORTS-9: nothing found, and she is looking at it: the one filter whose removal brings back the most.
+  if (req.query.near === "1" && out.totals.count === 0) out.nearest = await require("./builderChoices").nearest(query, req.user.orgId, rbCompiler, definition);
   res.json(out);
 }
 app.post("/report-builder/run", requireAuth, wrap(async (req, res) => runUnsaved(req, res, req.body?.definition, req.body?.countOnly === true)));

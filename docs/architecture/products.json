@@ -455,6 +455,8 @@
       "shared/publicPage.js",
       "shared/receiptsReady.js",
       "shared/reportBuilder.js",
+      "shared/reportPanel.js",
+      "shared/reportWords.js",
       "shared/reservedDomains.js",
       "shared/retentionWords.js",
       "shared/richText.js",

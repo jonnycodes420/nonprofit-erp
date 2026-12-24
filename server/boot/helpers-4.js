@@ -645,10 +645,17 @@ const rbPeriods = t => ({ this_year: { from: t.fyStart, to: t.fyEnd }, last_year
 // Run a builder definition for one org. Returns {columns, rows, totals, groups}.
 // The compiled SQL carries its own $n placeholders and contains no `?`, so it
 // passes through query()'s ?-to-$n rewrite untouched (asserted in the suite).
-async function runBuilderDef(orgId, def, { countOnly = false } = {}) {
+// REPORTS-9: what every compile for an org needs, read once: its days, its years, its own fields and (only when a
+// rule asks) who gives every month (givesMonthly.js). `compile` binds from $2; the org is $1.
+async function rbCompiler(orgId, defs) {
   await RB_READY;
-  const tokens = await rbTokens(orgId);
-  const c = RB.compile(RB.resolveDateTokens(def, tokens), { customDefs: await rbCustomDefs(orgId), paramStart: 2, periods: rbPeriods(tokens) });
+  const tokens = await rbTokens(orgId), customDefs = await rbCustomDefs(orgId);
+  const monthlyIds = defs.some(d => RB.filtersOn(d, "gives_monthly")) ? await require("../../shared/numbers/givesMonthly").givesMonthlyIds(query, orgId, tokens.today) : [];
+  return { tokens, customDefs, periods: rbPeriods(tokens),
+    compile: (def, paramStart = 2) => RB.compile(RB.resolveDateTokens(def, tokens), { customDefs, paramStart, periods: rbPeriods(tokens), monthlyIds }) };
+}
+async function runBuilderDef(orgId, def, { countOnly = false } = {}) {
+  const c = (await rbCompiler(orgId, [def])).compile(def);
   if (!c.ok) return { errors: c.errors };
   const where = [`${c.orgCol} = $1`, ...c.where].join(" AND ");
   const params = [orgId, ...c.params];
@@ -656,8 +663,10 @@ async function runBuilderDef(orgId, def, { countOnly = false } = {}) {
   // then read back to the cent — never re-added from a capped page.
   const sumSel = c.sums.map((s, i) => `COALESCE(SUM(${s.sql}),0) AS s${i}`).join(", ");
   // REPORTS-7: a gifts report's counted gifts (giftCount.js COUNTED) ride beside its rows, for the sentence's answer.
-  const [tot] = await query(`SELECT COUNT(*)::int AS n${c.countSql ? `, ${c.countSql}::int AS counted` : ""}${sumSel ? ", " + sumSel : ""} FROM ${c.from} WHERE ${where}`, params);
-  const totals = { count: tot.n, ...(c.countSql ? { counted: tot.counted } : {}), sums: c.sums.map((s, i) => ({ key: s.key, label: s.label, cents: rbCents(tot["s" + i]) })) };
+  const [tot] = await query(`SELECT COUNT(*)::int AS n${c.countSql ? `, ${c.countSql}::int AS counted` : ""}${c.money ? `, COALESCE(SUM(${c.money.sql}),0) AS given` : ""}${sumSel ? ", " + sumSel : ""} FROM ${c.from} WHERE ${where}`, params);
+  const totals = { count: tot.n, ...(c.countSql ? { counted: tot.counted } : {}), sums: c.sums.map((s, i) => ({ key: s.key, label: s.label, cents: rbCents(tot["s" + i]) })),
+    // REPORTS-9: the dollars beside a count of people, from the count's own statement.
+    ...(c.money ? { money: { window: c.money.window, cents: rbCents(tot.given) } } : {}) };
   // REPORTS-7: the sentence's live answer is this count, from this statement: the builder's table and the answer cannot disagree.
   if (countOnly) return { totals, entity: c.entity };
   if (c.group) {
@@ -678,7 +687,7 @@ async function runBuilderDef(orgId, def, { countOnly = false } = {}) {
   return {
     columns: c.columns.map((f, i) => ({ key: "c" + i, label: f.label, type: f.type })),
     rows: rows.map(r => {
-      const o = Object.fromEntries(c.columns.map((f, i) => ["c" + i, f.type === "money" ? rbCents(r["c" + i]) / 100 : r["c" + i]]));
+      const o = Object.fromEntries(c.columns.map((f, i) => ["c" + i, f.type === "money" ? rbCents(r["c" + i]) / 100 : ["tags", "types"].includes(f.type) ? RB.listCell(r["c" + i], f.type) : r["c" + i]]));
       if (c.person && r._pid) o._pid = r._pid;
       return o;
     }),
@@ -1413,4 +1422,4 @@ function morningBriefSubject(threads, taskCount, org, meetingCount = 0, readoutC
 }
 // SPLIT-2 end
 
-__share({ opsAlert, noteServerError, thresholdsMod, agentGate, resolveSegmentSpec, resolveSegmentSpecInner, filterBySegment, resolveCampaignRecipients, campaignAudience, legacyCampaignBody, runCampaignSend, slugifyGivingPage, bumpFormEvent, formConfigMod, ratesMod, footingMod, smartAmountsMod, employerMatchMod, campaignPageMod, coverFeePayload, escapeHtml, reportYearBounds, reportCurrentYear, rbCustomDefs, rbTokens, runBuilderDef, rbFormatCell, runSavedReportScheduleForOrg, weekBounds, monthBounds, composeActivityReport, composeWeekInReview, composeOfficerMonthly, digestSectionHtml, renderWeekInReviewBody, renderOfficerMonthlyBody, countDonorsDueForTouch, reserveDigest, runDigestsForOrg, composeDailyTaskReminder, renderDailyTaskReminderBody, runDailyTaskRemindersForOrg, processGeocodeQueue, fetchRemoteImage, processPhotoQueue, threadNudgeDayOk, composeThreadNudge, composeThreadNudgeQueue, morningBriefSubject });
+__share({ opsAlert, noteServerError, thresholdsMod, agentGate, resolveSegmentSpec, resolveSegmentSpecInner, filterBySegment, resolveCampaignRecipients, campaignAudience, legacyCampaignBody, runCampaignSend, slugifyGivingPage, bumpFormEvent, formConfigMod, ratesMod, footingMod, smartAmountsMod, employerMatchMod, campaignPageMod, coverFeePayload, escapeHtml, reportYearBounds, reportCurrentYear, rbCustomDefs, rbTokens, rbCompiler, runBuilderDef, rbFormatCell, runSavedReportScheduleForOrg, weekBounds, monthBounds, composeActivityReport, composeWeekInReview, composeOfficerMonthly, digestSectionHtml, renderWeekInReviewBody, renderOfficerMonthlyBody, countDonorsDueForTouch, reserveDigest, runDigestsForOrg, composeDailyTaskReminder, renderDailyTaskReminderBody, runDailyTaskRemindersForOrg, processGeocodeQueue, fetchRemoteImage, processPhotoQueue, threadNudgeDayOk, composeThreadNudge, composeThreadNudgeQueue, morningBriefSubject });

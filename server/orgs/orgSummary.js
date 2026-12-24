@@ -292,7 +292,8 @@ async function computeFresh(row) {
 // SPEED-5: an answer that is never served out of date (stale: false) is worked out by the first read after a change
 // anyway, so the at-once refresh recomputing it beside that read was the same work twice, at the same moment: the
 // Donors counts went from 291 to 368 ms at 30,000 people. They keep to the later refresh, for the visits after.
-const READ_ON_ASK = ["people-counts|%", "report|%|/reports/by-group?%"];
+// REPORTS-9: the numbers beside the report builder's choices are worked out when a group is opened, never after every write.
+const READ_ON_ASK = ["people-counts|%", "report-choices|%", "report|%|/reports/by-group?%"];
 const ON_ASK = `(s.key LIKE ANY(ARRAY[${READ_ON_ASK.map(k => `'${k}'`).join(", ")}]))`;
 const NAMED = `(s.deps IS NOT NULL AND s.deps[1] NOT LIKE '!%' AND NOT ${ON_ASK})`;
 async function refreshOrg(orgId, { named = false } = {}) {

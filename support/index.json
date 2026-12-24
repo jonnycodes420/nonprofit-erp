@@ -771,7 +771,7 @@
    "link": "/help/reports",
    "route": "/app/reports",
    "screen": "reports",
-   "text": "The screen is titled \"Your Reports\". The rail on the left has \"Build a report\", a search box, and groups: Dashboards (Board, Fundraising, People and Recurring, any dashboards your team saved, \"Board pack\", \"Past reports\" and \"New dashboard\"), Your saved reports, Who stopped giving, Who gives the most, The year, Money in, Grants, and Volunteers and members.\nWho stopped giving holds LYBUNT, SYBUNT, lapsed donors and retention. Every figure comes with the sentence that defines it, and clicking a figure shows the rows behind it."
+   "text": "At the top is \"What do you want to see?\", where you write it in your own words, click \"Build with filters\", or pick a ready-made start. Under it are your saved reports (\"Your reports\"), \"Find a report\", \"Import old reports\", and eight tabs: Start here, The big picture, Donors, Money in, Grants, Volunteers and members, Campaigns and board, and Dashboards.\nThe Donors tab holds LYBUNT, SYBUNT, lapsed donors and retention. Every figure comes with the sentence that defines it, and clicking a figure shows the rows behind it."
   },
   {
    "id": "help:reports:2",
@@ -781,7 +781,7 @@
    "link": "/help/reports",
    "route": "/app/reports",
    "screen": "reports",
-   "text": "1. Pick a report in the rail.\n2. Click \"Download CSV\". LYBUNT, SYBUNT, Retention and Top donors also offer \"PDF\".\n3. On a dashboard, click \"Export PDF\" for a copy to share with your board."
+   "text": "1. Pick a report from a tab, or type its name in \"Find a report\".\n2. Click \"Download CSV\". LYBUNT, SYBUNT, Retention and Top donors also offer \"PDF\".\n3. On a dashboard, click \"Export PDF\" for a copy to share with your board."
   },
   {
    "id": "help:reports:3",
@@ -791,7 +791,7 @@
    "link": "/help/reports",
    "route": "/app/reports",
    "screen": "reports",
-   "text": "1. Click \"Build a report\".\n2. Choose what it is about under \"A report about…\", then pick \"Columns\".\n3. Add filters with \"Add a filter\", and group them with \"Add a group\" if you need to.\n4. If you want totals, set \"Group and total by\". Click \"Run it\".\n5. Type a name in \"Name this report\". Tick \"Share with everyone here\" or \"Email it to me every Monday\" if you want.\n6. Click \"Save report\". It appears under Your saved reports."
+   "text": "1. Write what you want to see and click \"Show me\", for example: people who gave over $500 last year but not this year. The filters it understood check themselves, and it tells you any part it couldn't read.\n2. Or click \"Build with filters\" and check what you want. In one list, a check means any of these. Between lists, it means all of these. \"Match\" switches between All and Any.\n3. Every filter shows above the table. Click its ✕ to take it off. \"Add a group\" is for filters that go together, like this city or that tag.\n4. Open \"Columns\" to check the columns you want, and drag them into order. The arrow keys move them too.\n5. If you want totals, set \"Group and total by\".\n6. Under \"Keep this report\", type a name and click \"Save\". You can also turn on \"Email it every Monday\" and \"Share with the team\". It appears under Your reports."
   },
   {
    "id": "help:reports:4",
@@ -801,7 +801,7 @@
    "link": "/help/reports",
    "route": "/app/reports",
    "screen": "reports",
-   "text": "To delete a saved report you made, open it under Your saved reports and click \"Delete\". An Undo shows right after, and its scheduled emails stop with it. To change what a saved report shows, click \"Build a report\", set it up the way you want, save it, then delete the old one. A dashboard you saved can be edited in place: open it and click \"Edit tiles\"."
+   "text": "To delete a saved report you made, open it under Your reports and click \"Delete\". An Undo shows right after, and its scheduled emails stop with it. To change what a saved report shows, open it, click \"Change in builder\", change it and click \"Save\". A dashboard you saved can be edited in place: open it and click \"Edit tiles\"."
   },
   {
    "id": "help:agent:0",

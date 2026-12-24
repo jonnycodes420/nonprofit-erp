@@ -37,6 +37,7 @@ import numbersPickable from "./numbers/pickable.js";   // SAFE-7 item 4: an eras
 import numbersGiftPerson from "./numbers/giftPerson.js";   // SAFE-8 item 1: an erased person's gift is an anonymous gift, with no link
 import { MAILING_ADDRESS_SQL } from "./mailingAddress.js";   // ASKS-1: the street and the whole mailing address
 import numbersWhen from "./numbers/personWhen.js";   // REPORTS-7: the words people reach for, each from its one rule
+export { listCell } from "./reportPanel.js";   // REPORTS-9: a list in a cell, in words
 import numbersLargest from "./numbers/largestGift.js";   // REPORTS-7: "largest gift first" (the profile's Largest gift)
 
 // REPORTS-7 · THE WINDOWS A WORD CAN TAKE. "This year" and "last year" are the ORG's fiscal years
@@ -90,6 +91,16 @@ export const ENTITIES = {
       gave_this_year:    { label: "Gave this year", type: "when", when: "gave", window: "this_year", words: { yes: "gave this year", no: "not this year" } },
       gave_total:        { label: "Gave over an amount", type: "when", when: "gaveOver", takes: "money", period: true, words: { yes: "gave over", no: "did not give over" } },
       gave_to_fund:      { label: "Gave to a fund", type: "when", when: "gaveToFund", takes: "fund", period: true, words: { yes: "gave to", no: "did not give to" } },
+      // REPORTS-9 · THE CHECKBOXES' WORDS. "Gave between" has both ends in it ($500 means $500 is in); "Gave over an
+      // amount" stays more than, as every saved report means it. gives_monthly is givesMonthly.js's own rule.
+      gave_between:      { label: "Gave between", type: "when", when: "gaveBetween", takes: "range", period: true, words: { yes: "gave", no: "did not give" } },
+      gave_by_method:    { label: "Paid by", type: "when", when: "gaveBy", takes: "methods", period: true, words: { yes: "paid by", no: "did not pay by" } },
+      gave_ever:         { label: "Has ever given", type: "when", when: "gave", window: "ever", words: { yes: "have given", no: "have never given" } },
+      gives_monthly:     { label: "Gives every month", type: "when", when: "monthly", words: { yes: "give every month", no: "do not give every month" } },
+      has_mailing_address: { label: "Has a mailing address", type: "when", when: "mailable", words: { yes: "have a mailing address", no: "have no full mailing address" } },
+      // REPORTS-9: what a person gave in the org's year (personWhen.js GIVEN). A column and a sort; the filter is "Gave between".
+      given_last_year:   { label: "Given last year", type: "money", given: "last_year", columnOnly: true },
+      given_this_year:   { label: "Given this year", type: "money", given: "this_year", columnOnly: true },
       gives_on_schedule: { label: "Gives on a schedule", type: "when", when: "schedule", words: { yes: "give on a schedule", no: "do not give on a schedule" } },
     },
     custom: { entity: "donor", sql: key => `d.custom_fields->>'${key}'` },
@@ -99,6 +110,7 @@ export const ENTITIES = {
     from: "gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id",
     base: [numbersMoney.LIVE("d"), "g.is_sample IS NOT TRUE", numbersMoney.MONEY("g")],
     // FLOWS-9 (W-1113-Finance-27X): a gifts report's Count is the gifts (giftCount.js COUNTED); a refund row and a gift refunded in full are listed, not counted.
+    countWhere: numbersMoney.GIFT("g"),
     countSql: `COUNT(*) FILTER (WHERE ${numbersMoney.GIFT("g")})`,
     orgCol: "g.org_id",
     person: numbersGiftPerson.PERSON_ID("d"),   // SAFE-8: none for an erased person · FIX-2 B: the person a row opens (never a column, never in a file)
@@ -274,9 +286,10 @@ export const OPS = {
   lte: { label: "at most", types: ["number", "money"] },
   before: { label: "before", types: ["date"] },
   on_or_after: { label: "on or after", types: ["date"] },
+  on_or_before: { label: "on or before", types: ["date"] },   // REPORTS-9: the panel's "to" date, that day in it
   between: { label: "between", types: ["date", "number", "money"] },
   contains: { label: "contains", types: ["text", "tags", "types"] },
-  in: { label: "is one of", types: ["text"] },
+  in: { label: "is one of", types: ["text", "tags", "types"] },   // REPORTS-9: any of these tags
   empty: { label: "is empty", types: ["text", "date", "number", "money"] },
   not_empty: { label: "is not empty", types: ["text", "date", "number", "money"] },
   // REPORTS-7: a word is true of the row (yes) or not (no).
@@ -303,12 +316,40 @@ export function fieldFor(entityKey, fieldKey, customDefs = []) {
   if (m && E.custom && CUSTOM_KEY.test(m[1])) {
     const def = customDefs.find(d => d.key === m[1] && d.entity === E.custom.entity);
     if (!def) return null;
+    const raw = E.custom.sql(m[1]), extra = def.type === "long_text" ? { long: true } : {};
+    // REPORTS-9: an amount is stored in whole cents (an old one as the text it came as), and a pick-several field as a
+    // list. Both were read as raw text. `raw` keeps that reading for the text rules a saved report may already hold.
+    if (def.type === "money") return { key: fieldKey, label: def.label, type: "money", custom: true, raw,
+      sql: `(CASE WHEN jsonb_typeof(${raw.replace("->>", "->")}) = 'number' THEN (${raw})::numeric / 100 WHEN (${raw}) ~ '^-{0,1}[0-9]+([.][0-9]+){0,1}$' THEN (${raw})::numeric END)` };
+    if (def.type === "multi_select") return { key: fieldKey, label: def.label, type: "tags", custom: true, raw,
+      sql: `(CASE WHEN jsonb_typeof(${raw.replace("->>", "->")}) = 'array' THEN ${raw} ELSE '[]' END)` };
     const t = def.type === "number" || def.type === "currency" ? "number" : def.type === "date" ? "date" : def.type === "checkbox" ? "bool" : "text";
-    const raw = E.custom.sql(m[1]);
     const sql = t === "number" ? `NULLIF(${raw},'')::numeric` : t === "bool" ? `(${raw} IN ('true','yes','1'))` : raw;
-    return { key: fieldKey, label: def.label, sql, type: t, custom: true };
+    return { key: fieldKey, label: def.label, sql, type: t, custom: true, ...extra };
   }
   return null;
+}
+
+// REPORTS-9: does a definition's filter read this field, at any depth.
+export function filtersOn(def, key) {
+  const reads = n => !!n && (Array.isArray(n.rules) ? n.rules.some(x => filtersOn({ filter: x }, key)) : n.field === key);
+  return reads(def && def.filter);
+}
+
+// REPORTS-9: the one window a people report's giving rules name ("gave $500 or more last year"), or null when they
+// name none, or more than one. Only what people DID counts: "has not given this year" names no money.
+export function moneyWindow(filter) {
+  const seen = new Set();
+  const walk = n => {
+    if (!n) return;
+    if (Array.isArray(n.rules)) return n.rules.forEach(walk);
+    const f = ENTITIES.people.fields[n.field];
+    if (!f || f.type !== "when" || n.cmp === "no") return;
+    const w = f.window || (f.period ? n.period : null);
+    if (w && w !== "ever") seen.add(w);
+  };
+  walk(filter);
+  return seen.size === 1 ? [...seen][0] : null;
 }
 
 // Validate and compile a definition. Returns { ok, errors } or the SQL
@@ -321,17 +362,6 @@ export function compile(def, opts = {}) {
   const params = [];
   const ph = v => { params.push(v); return `$${paramStart + params.length - 1}`; };
 
-  const cols = (Array.isArray(def.columns) ? def.columns : []).slice(0, MAX_COLUMNS);
-  const colFields = [];
-  for (const c of cols) {
-    const f = fieldFor(def.entity, c, customDefs);
-    if (!f) errors.push(`Steward does not have a column called "${c}".`);
-    else if (f.groupOnly && !def.groupBy) errors.push(`${f.label} is only for grouping.`);
-    else if (f.type === "when") errors.push(`${f.label} is a rule, not a column.`);
-    else colFields.push(f);
-  }
-  if (!colFields.length && !def.groupBy) errors.push("Choose at least one column.");
-
   // REPORTS-7: a word's SQL (personWhen.js, `?` placeholders) with its values bound here as $n.
   const periods = opts.periods || null;
   const bindQ = ({ sql, args }) => { let i = 0; return sql.replace(/\?/g, () => ph(args[i++])); };
@@ -341,6 +371,19 @@ export function compile(def, opts = {}) {
     if (!w || !ISO.test(String(w.from || "")) || !ISO.test(String(w.to || ""))) { errors.push("internal: the org's years were not given to the report"); return { from: "2000-01-01", to: "2000-01-01" }; }
     return w;
   };
+  // REPORTS-9: a column that is money over a window (given_last_year) gets its SQL here, from the org's own years.
+  const resolved = f => (f && f.given ? { ...f, sql: numbersWhen.GIVEN("d", windowOf(f.given)) } : f);
+  const cols = (Array.isArray(def.columns) ? def.columns : []).slice(0, MAX_COLUMNS);
+  const colFields = [];
+  for (const c of cols) {
+    const f = resolved(fieldFor(def.entity, c, customDefs));
+    if (!f) errors.push(`Steward does not have a column called "${c}".`);
+    else if (f.groupOnly && !def.groupBy) errors.push(`${f.label} is only for grouping.`);
+    else if (f.type === "when") errors.push(`${f.label} is a rule, not a column.`);
+    else colFields.push(f);
+  }
+  if (!colFields.length && !def.groupBy) errors.push("Choose at least one column.");
+
   const whenSql = (f, node) => {
     const W = numbersWhen;
     let pred;
@@ -351,11 +394,17 @@ export function compile(def, opts = {}) {
       const n = Number(node.value);
       if (node.value === "" || node.value == null || !Number.isFinite(n) || n < 0) { errors.push(`${f.label} needs an amount.`); return "FALSE"; }
       pred = W.gaveOver("d", windowOf(period), n);
-    } else if (f.when === "gaveToFund") {
-      const id = String(node.value ?? "").trim();
-      if (!id) { errors.push(`${f.label} needs a fund.`); return "FALSE"; }
-      pred = W.gaveToFund("d", windowOf(period), id);
-    } else if (f.when === "schedule") pred = W.givesOnSchedule("d");
+    } else if (f.when === "gaveBetween") {
+      const ends = Array.isArray(node.value) ? node.value : [];
+      const [low, high] = [0, 1].map(i => (ends[i] === "" || ends[i] == null ? null : Number(ends[i])));
+      if ((low == null && high == null) || [low, high].some(n => n != null && (!Number.isFinite(n) || n < 0))) { errors.push(`${f.label} needs an amount.`); return "FALSE"; }
+      pred = W.gaveBetweenAmounts("d", windowOf(period), low, high);
+    } else if (f.when === "gaveToFund" || f.when === "gaveBy") {
+      const some = (Array.isArray(node.value) ? node.value : [node.value]).map(x => String(x ?? "").trim()).filter(Boolean);
+      if (!some.length) { errors.push(`${f.label} needs ${f.when === "gaveBy" ? "a way of paying" : "a fund"}.`); return "FALSE"; }
+      pred = f.when === "gaveBy" ? W.gaveBy("d", windowOf(period), some) : W.gaveToFund("d", windowOf(period), some);
+    } else if (f.when === "monthly") pred = W.givesMonthly("d", opts.monthlyIds || []);
+    else if (f.when === "mailable") pred = W.mailable("d"); else if (f.when === "schedule") pred = W.givesOnSchedule("d");
     else { errors.push(`Steward cannot filter on "${node.field}".`); return "FALSE"; }
     const sql = bindQ(pred);
     return node.cmp === "no" ? `NOT ${sql}` : sql;
@@ -373,8 +422,10 @@ export function compile(def, opts = {}) {
       return parts.length ? `(${parts.join(join)})` : "";
     }
     ruleCount++;
-    const f = fieldFor(def.entity, node.field, customDefs);
+    let f = fieldFor(def.entity, node.field, customDefs);
+    if (f && f.raw && !(f.type === "tags" ? ["in"] : ["gt", "gte", "lt", "lte", "between"]).includes(node.cmp)) f = { ...f, type: "text", sql: f.raw };
     if (!f) { errors.push(`Steward cannot filter on "${node.field}".`); return "FALSE"; }
+    if (f.columnOnly) { errors.push(`${f.label} is a column. Filter with "Gave between" instead.`); return "FALSE"; }
     const op = OPS[node.cmp];
     if (!op || !op.types.includes(f.type)) { errors.push(`${f.label} cannot be filtered with "${node.cmp}".`); return "FALSE"; }
     if (f.type === "when") return whenSql(f, node);
@@ -392,6 +443,7 @@ export function compile(def, opts = {}) {
       case "lte": return `${f.sql} <= ${ph(val(v))}`;
       case "before": return `${f.sql} < ${ph(val(v))}`;
       case "on_or_after": return `${f.sql} >= ${ph(val(v))}`;
+      case "on_or_before": return `${f.sql} <= ${ph(val(v))}`;
       case "between": {
         const a = Array.isArray(v) ? v : [];
         if (a.length !== 2) { errors.push(`${f.label} "between" needs two values.`); return "FALSE"; }
@@ -402,8 +454,11 @@ export function compile(def, opts = {}) {
           return `EXISTS (SELECT 1 FROM jsonb_array_elements_text((${f.sql})::jsonb) x WHERE LOWER(x) = LOWER(${ph(String(v ?? ""))}))`;
         return `${f.sql} ILIKE ${ph("%" + String(v ?? "").replace(/[\\%_]/g, m => "\\" + m) + "%")}`;
       case "in": {
-        const a = (Array.isArray(v) ? v : String(v || "").split(",")).map(x => String(x).trim()).filter(Boolean);
+        // A choice is matched as it is stored too, so a stored space at the end does not hide it.
+        const a = [...new Set((Array.isArray(v) ? v.flatMap(x => [String(x).trim(), String(x)]) : String(v || "").split(",").map(x => x.trim())).filter(x => x.trim()))];
         if (!a.length) { errors.push(`${f.label} "is one of" needs at least one value.`); return "FALSE"; }
+        if (f.type === "tags" || f.type === "types")
+          return `EXISTS (SELECT 1 FROM jsonb_array_elements_text((${f.sql})::jsonb) x WHERE LOWER(x) = ANY(${ph(a.map(x => x.toLowerCase()))}))`;
         return f.type === "text" ? `LOWER(${f.sql}) = ANY(${ph(a.map(x => x.toLowerCase()))})` : `${f.sql} = ANY(${ph(a)})`;
       }
       case "empty": return `(${f.sql} IS NULL${f.type === "text" ? ` OR ${f.sql} = ''` : ""})`;
@@ -422,15 +477,21 @@ export function compile(def, opts = {}) {
   }
   let sortField = null, thenField = null;
   if (def.sort?.field) {
-    sortField = group ? null : fieldFor(def.entity, def.sort.field, customDefs);
+    sortField = group ? null : resolved(fieldFor(def.entity, def.sort.field, customDefs));
     if (sortField && sortField.type === "when") sortField = null;
     if (!group && !sortField) errors.push(`Steward cannot sort by "${def.sort.field}".`);
     // WEALTH-1: a second key ("by Wealth Score, then lifetime").
     if (!group && def.sort.then?.field) {
-      thenField = fieldFor(def.entity, def.sort.then.field, customDefs);
+      thenField = resolved(fieldFor(def.entity, def.sort.then.field, customDefs));
       if (!thenField) errors.push(`Steward cannot sort by "${def.sort.then.field}".`);
     }
   }
+  if (errors.length) return { ok: false, errors };
+
+  // REPORTS-9: the dollars beside a count of people: what they gave in the window the report names, else in all.
+  const spoken = def.entity === "people" ? moneyWindow(def.filter) : null;
+  const money = def.entity !== "people" ? null : spoken
+    ? { window: spoken, sql: numbersWhen.GIVEN("d", windowOf(spoken)) } : { window: "ever", sql: E.fields.lifetime.sql };
   if (errors.length) return { ok: false, errors };
 
   const where = [...E.base];
@@ -442,7 +503,7 @@ export function compile(def, opts = {}) {
   if (sqlText.includes("?")) return { ok: false, errors: ["internal: the compiled report contains a ? and would bind wrongly"] };
   const sums = Object.entries(E.fields).filter(([, f]) => f.sum).map(([k, f]) => ({ key: k, label: f.label, sql: f.sql }));
   return {
-    ok: true, entity: def.entity, from: E.from, orgCol: E.orgCol, countSql: E.countSql || null, person: E.person || null, where, params,
+    ok: true, entity: def.entity, from: E.from, orgCol: E.orgCol, countSql: E.countSql || null, countWhere: E.countWhere || null, money, person: E.person || null, where, params,
     columns: colFields.map(f => ({ key: f.key, label: f.label, type: f.type, sql: f.sql })),
     group: group ? { key: group.key, label: group.label, sql: group.sql } : null,
     sums,
@@ -528,12 +589,14 @@ const stdDef = key => (STANDARD_REPORTS.find(r => r.key === key) || {}).def;
 export const STARTING_SENTENCE = { entity: "people", columns: ["name", "largest_gift", "last_gift_date", "lifetime", "email"],
   filter: { op: "and", rules: [{ field: "gave_last_year", cmp: "yes" }, { field: "gave_this_year", cmp: "no" }] },
   sort: { field: "largest_gift", dir: "desc" } };
+// REPORTS-9: Reports shows the first four under "Or pick one"; all of them are also read as phrases (reportWords.js).
 export const STARTERS = [
+  { key: "lybunt", label: "Gave last year, not this year", def: STARTING_SENTENCE },
   { key: "first-time", label: "First gift this year", def: stdDef("first-time") },
-  { key: "gave-over", label: "Gave over $1,000", def: { entity: "people", columns: ["name", "lifetime", "last_gift_date", "email"],
-    filter: { op: "and", rules: [{ field: "gave_total", cmp: "yes", value: 1000, period: "this_year" }] }, sort: { field: "lifetime", dir: "desc" } } },
   { key: "pledges-outstanding", label: "Pledges still owed", def: stdDef("pledges-outstanding") },
   { key: "by-fund", label: "Gifts by fund", def: stdDef("by-fund") },
+  { key: "gave-over", label: "Gave over $1,000", def: { entity: "people", columns: ["name", "lifetime", "last_gift_date", "email"],
+    filter: { op: "and", rules: [{ field: "gave_total", cmp: "yes", value: 1000, period: "this_year" }] }, sort: { field: "lifetime", dir: "desc" } } },
   { key: "monthly-givers", label: "Monthly givers", def: stdDef("monthly-givers") },
 ];
 
@@ -541,11 +604,11 @@ export const STARTERS = [
 // year. Returns a new definition; the stored one keeps its placeholders.
 export function resolveDateTokens(def, tokens) {
   const walk = n => {
+    // REPORTS-9: inside a pair too ("between the start and the end of this year").
+    if (typeof n === "string") return /^\{\{\w+\}\}$/.test(n) ? (tokens[n.slice(2, -2)] ?? n) : n;
     if (!n || typeof n !== "object") return n;
     if (Array.isArray(n)) return n.map(walk);
-    const o = {};
-    for (const [k, v] of Object.entries(n)) o[k] = typeof v === "string" && /^\{\{\w+\}\}$/.test(v) ? (tokens[v.slice(2, -2)] ?? v) : walk(v);
-    return o;
+    return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, walk(v)]));
   };
   return walk(def);
 }
@@ -553,7 +616,8 @@ export function resolveDateTokens(def, tokens) {
 // Validates a definition before it is stored, without compiling it for a run.
 export function validateDefinition(def, opts) {
   const y = { from: "2000-01-01", to: "2000-12-31" };
-  const c = compile(resolveDateTokens(def, { fyStart: "2000-01-01", fyNext: "2001-01-01", twoYearsAgo: "2000-01-01", today: "2000-01-01" }),
+  const c = compile(resolveDateTokens(def, { fyStart: "2000-01-01", fyNext: "2001-01-01", twoYearsAgo: "2000-01-01", today: "2000-01-01",
+    fyEnd: "2000-12-31", lyStart: "1999-01-01", lyEnd: "1999-12-31", last12Start: "1999-01-02" }),
     { ...opts, periods: { this_year: y, last_year: y, last_12_months: y } });
   return c.ok ? { ok: true, errors: [] } : { ok: false, errors: c.errors };
 }
