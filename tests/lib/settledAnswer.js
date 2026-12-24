@@ -5,12 +5,12 @@
 // (24 Dec: reports7-same-count read 33 people for 37, reconcile1-checks $0 for $40,000). This reads again only while the
 // answer itself says it is out of date. An answer that is wrong and does not say so comes straight back, and fails.
 "use strict";
-async function settled(read, { timeout = 30000, every = 250 } = {}) {
-  const until = Date.now() + timeout;
-  for (;;) {
-    const r = await read();
-    if (!(r && r.body && r.body.storedAnswer && r.body.storedAnswer.stale) || Date.now() > until) return r;
+async function settled(read, { tries = 120, every = 250 } = {}) {
+  let r = await read();
+  for (let i = 1; i < tries && r && r.body && r.body.storedAnswer && r.body.storedAnswer.stale; i++) {
     await new Promise(z => setTimeout(z, every));
+    r = await read();
   }
+  return r;
 }
 module.exports = { settled };
