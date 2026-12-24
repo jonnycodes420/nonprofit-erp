@@ -157,6 +157,8 @@ if [ -n "${SUITES:-}" ]; then
     for name in "${CORE[@]}"; do
       if [ "$name" = "$want" ]; then found=1; break; fi
     done
+    # CI-SPEED-2: or one part of a split suite (SUITES=import-systems@neon)
+    [[ "$want" == *@* ]] && node tests/lib/suites.js --entries | grep -qxF -- "$want" && found=1
     if [ "$found" -ne 1 ]; then
       echo "ERROR: unknown suite '$want' (no tests/$want.test.js, or it is marked battery: skip)." >&2
       echo "Valid names: ${CORE[*]}" >&2
