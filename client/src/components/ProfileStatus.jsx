@@ -41,6 +41,30 @@ export function useDonorGone(donorId, onGone) {
     return () => window.removeEventListener(GONE_EVENT, on);
   }, [donorId]);
 }
+// FIX-90: one read of a person's status is out at a time. What asks while it is out shares ONE read that leaves when it is
+// back, so the answer is after every change that asked for it, and a record merged away is found gone once, not by two
+// reads that left together. null = gone.
+const asks = new Map();   // donorId -> { now, next }
+function startStatus(id) {
+  if (GONE.has(id)) { asks.delete(id); return Promise.resolve(null); }
+  const a = { now: null, next: null };
+  a.now = apiFetch(`/donors/${id}/status`).catch(e => {
+    if (!e || e.status !== 404) throw e;
+    const b = e.body || e;
+    const g = { gone: b.gone || "deleted", keptId: b.keptId || null, keptName: b.keptName || null };
+    GONE.set(id, g);
+    sayGone(id, g);
+    return null;
+  }).finally(() => { if (asks.get(id) === a && !a.next) asks.delete(id); });
+  asks.set(id, a);
+  return a.now;
+}
+function askStatus(id) {
+  const a = asks.get(id);
+  if (!a) return startStatus(id);
+  if (!a.next) a.next = a.now.catch(() => {}).then(() => startStatus(id));
+  return a.next;
+}
 export function useDonorStatus(donorId, refreshKey, stepKey) {
   const [status, setStatus] = useState(null);
   // FIX-66 item 6 (Jarvis, 17-18 Dec: after a gift was deleted the profile still said "thank them for the $18.18 gift"
@@ -51,21 +75,11 @@ export function useDonorStatus(donorId, refreshKey, stepKey) {
     let live = true, timer = null, tries = 0;
     if (!donorId) return undefined;
     if (GONE.has(donorId)) { setStatus(null); return undefined; }
-    const read = () => apiFetch(`/donors/${donorId}/status`).then(s => {
+    const read = () => askStatus(donorId).then(s => {
       if (!live) return;
       setStatus(s || null);
       if (s && s.updating && tries++ < 15 && !GONE.has(donorId)) timer = setTimeout(read, 2000);
-    }).catch(e => {
-      if (e && e.status === 404) {
-        const b = (e && e.body) || e || {};
-        const g = { gone: b.gone || "deleted", keptId: b.keptId || null, keptName: b.keptName || null };
-        GONE.set(donorId, g);
-        if (live) setStatus(null);
-        sayGone(donorId, g);
-        return;
-      }
-      if (live) setStatus(null);
-    });
+    }).catch(() => { if (live) setStatus(null); });
     read();
     return () => { live = false; clearTimeout(timer); };
   }, [donorId, refreshKey, stepKey]);
@@ -77,7 +91,7 @@ export function useDonorStatus(donorId, refreshKey, stepKey) {
     if (!donorId || rev === seenRev.current || GONE.has(donorId)) return;
     seenRev.current = rev;
     const id = donorId;
-    apiFetch(`/donors/${id}/status`).then(s => { if (shownId.current === id && !GONE.has(id)) setStatus(s || null); }).catch(() => {});
+    askStatus(id).then(s => { if (shownId.current === id && !GONE.has(id)) setStatus(s || null); }).catch(() => {});
   }, [rev]);   // eslint-disable-line react-hooks/exhaustive-deps
   return status;
 }

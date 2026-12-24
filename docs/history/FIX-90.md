@@ -27,5 +27,8 @@
 
 **Two good ways, and the one taken.** An old date is asked about, not refused: a real gift from 1962 can be typed.
 
+**What CI caught.** Telling the profile about late rows made its two status reads leave together, so a person just merged away
+was asked for twice (`flows1` §6). One status read per person is out at a time now, and what asks meanwhile shares the next.
+
 **Found, not fixed.** A pledge sheet with both "Pledge Date" and "Due Date" takes Pledge Date as the due date and keeps Due
 Date as a custom field, so the pledge reads as overdue (`shared/sheetRead/columns.js`, which FIX-89 has open). Next brief.

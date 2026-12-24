@@ -240,6 +240,8 @@ async function reset(org) {
     await page.goto(`${APP}/donors/d_f1_m`, { waitUntil: "networkidle", timeout: 60000 });
     await page.getByText("Barnaby Kettlewel", { exact: true }).first().waitFor({ timeout: 20000 });
     const m = await api("POST", "/data-health/merge", tok, { keptId: "d_f1_k", mergedId: "d_f1_m" });
+    // FIX-90: on a slow line, always: the second re-read used to leave before the first had heard the record was gone.
+    await page.route(/\/donors\/d_f1_m\/status/, async r => { await new Promise(res => setTimeout(res, 600)); await r.continue().catch(() => {}); });
     // Anything that re-reads the profile (Tell Steward, a step done) asks for the status again.
     for (let i = 0; i < 3; i++) { await page.evaluate(() => window.dispatchEvent(new CustomEvent("steward:told", { detail: {} }))); await page.waitForTimeout(1200); }
     await page.waitForTimeout(2500);

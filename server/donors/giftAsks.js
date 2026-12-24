@@ -51,7 +51,9 @@ async function askBeforeGift(query, { orgId, donorId = null, cents, date = null,
   const c = typeof cents === "number" && Number.isFinite(cents) ? Math.round(Math.abs(cents)) : 0;   // every caller hands in whole cents it already read
   if (!c) return null;
   const far = ask.far !== false, onFile = ask.onFile !== false, exact = ask.exact !== false;
-  const odd = date && ask.date !== false && !answers.confirmDate ? oddGiftDate(date, await require("./donorStatus").todayFor(orgId)) : null;
+  // The org's own day is read only for a date that could be odd: no place's today is earlier than yesterday in UTC.
+  const mayBeOdd = date && ask.date !== false && !answers.confirmDate && oddGiftDate(date, new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+  const odd = mayBeOdd ? oddGiftDate(date, await require("./donorStatus").todayFor(orgId)) : null;
   if (odd || (far && !answers.confirmFarOutside) || (onFile && !answers.confirmOnFile) || (exact && !answers.secondGift)) {
     if (await isReplay(query, orgId, replayKey)) return null;
   }
