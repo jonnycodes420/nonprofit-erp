@@ -35,3 +35,9 @@ branch right after the same suite. menu-deletes stalled that day too, in another
 thread2-links found Home's five a person short, on main's code too: a gift "three days back" is inside the week from Thursday on.
 #919 fixed both on main the same night, and this build takes its version. It adds one thing: morning-email waits for the scores job
 before it counts writes, so "following every link wrote nothing" can't blame a link for a score.
+
+**The third red run (51525360494) was a real bug in the search box.** list3-gaps timed out once and passed on its retry. The top bar's
+box is a stand-in until the search's code loads (PHOTO-1, #906); the real box put the caret after what was typed in a `useEffect`, and
+on a slow machine a letter typed first ended up behind it: "Marlowe" read "Mrlowea" and found nobody. 22 of 90 tries on a slowed
+processor, 0 of 90 with `useLayoutEffect`. The new check makes the swap take 30 ms, because on a fast machine the gap never opens:
+without that it passed on the unfixed build.
