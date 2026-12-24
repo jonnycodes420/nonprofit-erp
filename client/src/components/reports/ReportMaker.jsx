@@ -47,7 +47,7 @@ const CSS = PANEL_CSS + `
   @media (max-width:1280px){ .r9-page{grid-template-columns:270px minmax(0,1fr);grid-template-areas:"panel main" "panel keep";grid-template-rows:auto 1fr;} }
   @media (max-width:980px){ .r9-page{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "keep";grid-template-rows:auto;} .r9-openpanel{display:inline-flex;align-items:center;gap:8px;}
     .r9-back,.r9-text{min-height:44px;display:inline-flex;align-items:center;} .r9-tag .w,.r9-tag button.w{padding-top:11px;padding-bottom:11px;} .r9-tag .x{padding:14px 15px 14px 10px;} }
-  @media print{ .r9-panel,.r9-keep,.r9-back,.r9-controls,.r9-match,.r9-openpanel,.r9-actions,.r9-text,.r9-tag .x{display:none !important;} .r9-page{display:block;} }
+  @media print{ .r9-panel,.r9-keep,.r9-back,.r9-controls,.r9-match,.r9-openpanel,.r9-actions,.r9-text,.r9-tag .x{display:none !important;} .r9-page{display:block;} .r9-main .reports-table-wrap{overflow:visible !important;max-height:none !important;} .r9-main table{font-size:10px !important;} .r9-main td,.r9-main th{white-space:normal !important;min-width:0 !important;padding:4px 5px !important;} }
 `;
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : `1px solid ${T.bg3}`,
   borderRadius: 10, padding: "10px 14px", minHeight: 40, fontSize: 15, fontWeight: primary ? 600 : 500, cursor: "pointer", fontFamily: "var(--font-sans)" });
