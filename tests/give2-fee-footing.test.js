@@ -382,6 +382,15 @@ async function footingOf(piId) {
       cash.feeKnown === true && cash.netCents === 10000, cash);
   }
 
+  // FIX-90 item 4: what the gift's own row says. Fleet, 24 Dec: a one-time giving page gift had no fee line at all.
+  {
+    const F = await import("../shared/giftFooting.js");
+    const say = (feeCents, feeSource, online = true, amountCents = 2500) => F.feeLine({ amountCents, feeCents, feeSource, online });
+    ok("FIX-90: a known fee says what was taken and what arrived", say(103, "stripe") === "Fee $1.03, $23.97 arrived", say(103, "stripe"));
+    ok("FIX-90: an online gift nobody has stated the fee of says so, never nothing", say(0, null) === "The fee isn't known yet", say(0, null));
+    ok("FIX-90: a cheque, a refund and a gift of nothing have no fee line", say(0, null, false) === null && say(0, null, true, -2500) === null && say(0, null, true, 0) === null);
+  }
+
   // ════════════════════════════════════════════════════════════════════════
   console.log("\n§5 the Fundraising panel's dollars foot to its own rows");
   // ════════════════════════════════════════════════════════════════════════

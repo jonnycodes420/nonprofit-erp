@@ -23,6 +23,7 @@
 // It READS. The only write is the stored result (old_report_checks), which a
 // re-check replaces. It never creates a gift, a person or a fund.
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 
 const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const { query, run } = require("../../db");
@@ -157,7 +158,7 @@ async function fundsAndMaps(orgId) {
     resolve(label) {
       const k = nameKey(label);
       // A line for gifts with no fund named: the `gifts` source's own "Unrestricted".
-      if (["unrestricted", "no fund", "none", "undesignated"].includes(k)) return { fund: "none", name: "Unrestricted" };
+      if (["unrestricted", "no fund", "none", "undesignated", nameKey(NO_FUND)].includes(k)) return { fund: "none", name: NO_FUND };
       const mapped = maps.find(m => m.label_key === k);
       if (mapped && fundById.has(mapped.fund_id)) return { fund: mapped.fund_id, name: fundById.get(mapped.fund_id).name, mapped: true };
       const f = funds.find(x => nameKey(x.name) === k);

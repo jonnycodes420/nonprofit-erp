@@ -6,9 +6,10 @@
 // Fleet (11 to 12 Dec): "The gift Edit form pre-selects the default fund on a no fund gift, so saving an
 // untouched edit would assign General Operating." On a NEW gift the empty choice is the org's default
 // (recordGift puts a gift with no fund there), so it says so. On an EDIT it is the gift's own state,
-// "No fund", and an untouched save sends that state back, which the server reads as "keep it".
+// NO_FUND_LABEL, and an untouched save sends that state back, which the server reads as "keep it".
 
-export const NO_FUND_LABEL = "No fund";
+import { NO_FUND_LABEL } from "../../../shared/giftWords.js";   // FIX-90 item 4: one word for it
+export { NO_FUND_LABEL };
 export const emptyFund = () => ({ fund_id: "", split: false, lines: [] });
 export const fundFromGift = g => (Array.isArray(g.fund_lines) && g.fund_lines.length
   ? { fund_id: g.fund_id || "", split: true, lines: g.fund_lines.map(l => ({ fundId: l.fundId, amount: String(Number(l.amount)) })) }

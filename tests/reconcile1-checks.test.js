@@ -33,6 +33,7 @@
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, login, api, waitFor } = require("./helpers");
+const { settled } = require("./lib/settledAnswer");   // FIX-90: a stored report is read once it says it is current
 const { testNow, civilYear } = require("./clock");
 
 const ORG = "org_rc1checks";
@@ -153,7 +154,7 @@ async function opensAndFoots(tok, src, cents, kind) {
   const yb = await bring(tok, `giving-summary-${B2}-${B1}.csv`, yearsCsv, "giving_summary", `${B2}-01-01`, `${B1}-12-31`);
   ok("§baseline a two-year summary comes in", yb.kept.status === 201 && yb.kept.body.totals?.count === 2, yb.kept.body);
   const goal = await api("POST", "/goals", tok, { label: `${Y} goal`, goalAmount: 50000, goalType: "total_raised", periodStart: `${Y}-01-01`, periodEnd: `${Y}-12-31` });
-  const summaryCmp = async () => (await api("GET", `/reports/giving-summary?from=${B1}-01-01&to=${B1}-12-31&yearMode=calendar`, tok)).body?.comparison;
+  const summaryCmp = async () => (await settled(() => api("GET", `/reports/giving-summary?from=${B1}-01-01&to=${B1}-12-31&yearMode=calendar`, tok))).body?.comparison;
   const before = { goal: (await api("GET", "/goals/active", tok)).body, cmp: await summaryCmp() };
   ok("§baseline before the click, Goals has no last year to compare against", goal.status === 201 && before.goal && before.goal.lastYear === null, before.goal);
   ok("§baseline before the click, the giving summary does not stand the report in", !!before.cmp && !before.cmp.imported, before.cmp);

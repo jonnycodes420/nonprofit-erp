@@ -162,17 +162,7 @@ function switchSince(org) {
 }
 
 // The one sentence a person reads for each refusal. No raw flags reach a screen.
-const REASON_SENTENCE = {
-  onboarding_sequence_off: "Steward does not send an automated onboarding series.",
-  not_onboarded: "Email turns on once your donor file is in.",
-  org_emails_disabled: "Email is switched off for this organization.",
-  demo_org: "This is a demonstration organization, so it never sends email.",
-  not_a_customer: "This organization is a demo, an internal test or a fixture, so Steward sends it no billing mail.",
-  org_not_found: "This organization could not be found, so nothing was sent.",
-  org_gate_unreadable: "Steward could not check this organization's email setting, so nothing was sent.",
-  staff_mail_off: "Staff mail is switched off for this organization, so Steward sends its staff nothing automatic.",
-  billing_mail_off: "Billing mail is switched off for this organization.",
-};
+const { REASON_SENTENCE } = require("../core/whyNotSent");   // FIX-90: the sentences live where every product can read them
 
 module.exports = { CATEGORY, KIND_CATEGORY, categoryOf, orgMailDecision, mailSwitches, switchSince, TURN_ON_SENTENCE, STAFF_ON_REQUEST, waitsForOnboarding, isDemoOrg, orgSendsSql,
   billingBeforeOnboarding, REASON_SENTENCE, NOT_BILLED_KINDS };

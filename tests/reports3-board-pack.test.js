@@ -357,6 +357,7 @@ const sink = http.createServer((req, res) => {
     sch1.body.recipients);
   const on = await api("PUT", "/board-pack/schedule", tok, { frequency: "quarterly", dayOfMonth: 5, enabled: true });
   ok("§5 the schedule turns on once there is somebody to send it to", on.status === 200 || on.status === 201, on.body);
+  ok("§5 FIX-90: with email on, the page says nothing about it", sch1.body.mail && sch1.body.mail.on === true && !sch1.body.mail.sentence, sch1.body.mail);
   const badDay = await api("PUT", "/board-pack/schedule", tok, { frequency: "quarterly", dayOfMonth: 31, enabled: true });
   ok("§5 a day that does not exist in every month is refused", badDay.status === 400, badDay.body);
   const wrongDay = await api("POST", "/board-pack/schedule/run", tok, { today: `${Y}-04-06` });
@@ -466,6 +467,22 @@ const sink = http.createServer((req, res) => {
   ok("§6 the PDF reader does not find a number that was never printed",
     !text.some(t => t.includes("$99,999.01")) && !text.some(t => t.includes("$777,777.00")),
     text.filter(t => /99,999|777,777/.test(t)).slice(0, 3));
+
+  // FIX-90 item 2 (fleet, 24 Dec): with the org's email off the test said "Steward could not send it just now". It says email
+  // is off, the page knows it before she presses, nothing leaves, and a refusal by the mail service is a different sentence.
+  const mailBefore = mails.length;
+  await q(`UPDATE orgs SET emails_enabled=false, staff_mail_enabled=NULL WHERE id=$1`, [ORG]);
+  await new Promise(r => setTimeout(r, 5200));   // the server keeps an org's switches for five seconds; the console's own route clears that, this doesn't
+  const offPage = await api("GET", "/board-pack/schedule", tok);
+  const offTest = await api("POST", "/board-pack/schedule/test", tok, {});
+  ok("§5 FIX-90: email off is said on the page before anyone presses", offPage.body.mail && offPage.body.mail.on === false && /email is switched off/i.test(offPage.body.mail.sentence || ""), offPage.body.mail);
+  ok("§5 FIX-90: …and the test names that reason, and that nothing was sent",
+    offTest.body.sent === false && offTest.body.off === true && /email is switched off/i.test(offTest.body.sentence) && /not sent/.test(offTest.body.sentence) && !/just now|try again/i.test(offTest.body.sentence), offTest.body);
+  ok("§5 FIX-90: …and nothing left the building", mails.length === mailBefore, mails.length - mailBefore);
+  const W = require("../server/core/whyNotSent");
+  const said = [{ reason: "org_emails_disabled" }, { error: { name: "no_provider" } }, { error: { name: "blocked_address" } }, { reason: "deceased" }, { error: { name: "rate_limit_exceeded", statusCode: 429 } }, { error: { name: "validation_error", statusCode: 422 } }].map(a => W.notSentSentence("It", a));
+  ok("§5 FIX-90: every reason has its own sentence, and only the mail service being busy says to try again",
+    new Set(said).size === said.length && said.filter(s => /Try again/.test(s)).length === 1 && /Try again/.test(said[4]), said);
 
   await reset();
   await closeDb();

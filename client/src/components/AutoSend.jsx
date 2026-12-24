@@ -41,6 +41,7 @@ export function AutoSendSteps({ journeyId, isAdmin, onChanged }) {
   const [err, setErr] = useState("");
   const load = () => apiFetch(`/journeys/${journeyId}/auto`).then(r => setSteps(r.steps || [])).catch(() => setSteps([]));
   useEffect(() => { load(); }, [journeyId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLive("journeys.auto-steps", ["task"], load);   // FIX-90 item 1: a step added or removed elsewhere
   const emailSteps = (steps || []).filter(s => s.email);
   if (!emailSteps.length) return null;
   const set = async (s, on) => {

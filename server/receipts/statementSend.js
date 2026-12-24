@@ -208,7 +208,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
           if (!out.ok) handed = false;
         } catch (e) {
           console.error(`[year-end] ${planId} ${r.id}:`, e.message);
-          out = { ok: false, why: handed ? GONE : "Steward could not send it. Nothing went; try it again." };
+          out = { ok: false, why: handed ? GONE : "Steward stopped on an error of its own while making it, before the email service had it. Nothing went; try it again." };
         }
         if (out.ok) sent++;
         else { notSent.push({ receiptId: r.id, why: out.why }); if (!handed) await run("UPDATE receipts SET send_claim = NULL WHERE id = ? AND send_claim = ? AND sent_at IS NULL", [r.id, planId]); }

@@ -44,7 +44,6 @@ const btn = primary => ({ background: primary ? T.greenDk : T.white, color: prim
 import { methodChoices, methodValue, NOT_SET } from "../../../../shared/giftMethods.js";   // GIFTS-3: one list of methods
 import { giftAmountProblem } from "../../lib/amountCheck";   // INPUT-1
 import { sendAsking } from "../../lib/farOutside";   // IMPORT-11; SAFE-5: far outside the pattern, or already on file, asks first
-import { confirmGiftDate } from "../../lib/giftDateCheck";   // INPUT-1: Jan 1, 1900 asks first
 import { askConfirm } from "../ConfirmDialog";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
@@ -114,7 +113,6 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     if (fundProblem) { setErr(fundProblem); return; }
     if (f.tribType && !f.trib) { setErr("Pick who the tribute honors, or choose Not a tribute gift."); return; }
     if (np && !personName(np)) { setErr("Type the new person's first or last name."); return; }
-    if (!answer && !(await confirmGiftDate(askConfirm, f.date))) return;   // INPUT-1: "Change it" leaves the form as it is
     let p = null;
     if (!np) {
       p = picked && who === picked.name ? picked : await personNamed(who.trim()).catch(() => null);

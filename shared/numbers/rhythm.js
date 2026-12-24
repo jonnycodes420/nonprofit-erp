@@ -113,6 +113,11 @@ function detectSeasonalCluster(events) {
   return best;
 }
 
+// FIX-90 item 6 · A TYPED 1900 IS NOT A RHYTHM. One gift dated 1900 and one this week read "Gives about every 127 years",
+// next expected in 2153. The gap to a date before 1970 (the day the gift form asks about, shared/giftDateOdd.js) is never
+// counted, and gifts more than five years apart have no usual gap to say.
+const BEAT_FROM = "1970-01-01", MAX_GAP_DAYS = 1826;
+
 // How many giving days make their usual year (365 days over their own gap, at
 // least one).
 const usualPerYear = cadenceDays => Math.max(1, Math.round(365.25 / cadenceDays));
@@ -125,16 +130,17 @@ function rhythmFor(gifts, today) {
   const last = n ? events[n - 1].date : null;
   const lapsed = !!last && lapseRule.isLapsed(last, t);
   const base = { events, n, lastGiftDate: last, firstGiftDate: n ? events[0].date : null, lapsed };
-  if (n < 2) {
+  const beat = events.filter(e => e.date >= BEAT_FROM);
+  const intervals = [];
+  for (let i = 1; i < beat.length; i++) intervals.push(orgTime.daysBetween(beat[i - 1].date, beat[i].date));
+  const cadence = intervals.length ? median(intervals) : null;
+  if (cadence == null || cadence > MAX_GAP_DAYS) {
     return { ...base, hasPattern: false, cadenceDays: null, cv: null, seasonal: null, basis: null,
       gapExpected: null, onTimeThrough: null, expectedNext: null, extended: false, late: false, daysPast: 0, onTime: false,
       nextGift: null, dueNow: false };
   }
-  const intervals = [];
-  for (let i = 1; i < n; i++) intervals.push(orgTime.daysBetween(events[i - 1].date, events[i].date));
-  const cadence = median(intervals);
   const cv = intervalCv(intervals);
-  const seasonal = detectSeasonalCluster(events);
+  const seasonal = detectSeasonalCluster(beat);
   let gapExpected;
   if (seasonal) {
     const lastC = orgTime.parseCivil(last);
@@ -155,8 +161,8 @@ function rhythmFor(gifts, today) {
   // (it does not depend on today); expectedNext is the date a sentence says.
   let onTimeThrough = gapExpected;
   const usual = cadenceDays > 0 ? usualPerYear(cadenceDays) : 1;
-  if (usual >= 2 && n >= usual) {
-    const through = orgTime.addDays(events[n - usual].date, 365);
+  if (usual >= 2 && beat.length >= usual) {
+    const through = orgTime.addDays(beat[beat.length - usual].date, 365);
     if (through > onTimeThrough) onTimeThrough = through;
   }
   const extended = onTimeThrough > gapExpected && (!t || t <= onTimeThrough);

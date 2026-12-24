@@ -43,10 +43,24 @@ function firstTooLong(v, key, parentKey, depth) {
   if (typeof v === "object") { for (const k of Object.keys(v)) { const r = firstTooLong(v[k], k, key, depth + 1); if (r) return r; } }
   return null;
 }
+// FIX-90 item 6: a name made only of spaces is no name. Campaigns, funds, grants and volunteers each saved one ("   "), and
+// a list then showed a row with nothing to press. Asked here, once, above every router: a signed-in write is refused in
+// plain words; a public form's blank name is read as not given, so the form's own rule decides (a gift is never lost to it).
+const NAME_KEYS = [["name", "name"], ["funder", "funder's name"]];
+const onlySpaces = v => typeof v === "string" && v !== "" && !v.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, "");
+function blankName(req) {
+  for (const [k, word] of NAME_KEYS) if (onlySpaces(req.body[k])) {
+    if (req.headers.authorization) return `Type a ${word}. Spaces alone can't be saved as one.`;
+    req.body[k] = "";
+  }
+  return null;
+}
 function fieldCaps() {
   return (req, res, next) => {
     if (!["POST", "PUT", "PATCH"].includes(req.method) || !req.body || typeof req.body !== "object") return next();
     if (SKIP_PATHS.test(req.path)) return next();
+    const blank = blankName(req);
+    if (blank) return res.status(400).json({ error: blank, message: blank, sentence: blank, field: "name", code: "blank_name" });
     const hit = firstTooLong(req.body, "", "", 0);
     if (!hit) return next();
     const what = hit.word ? `The ${hit.word}` : "One of the fields";

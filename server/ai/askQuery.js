@@ -18,6 +18,7 @@
 // source "query", which runs the same compiled conditions.
 //
 // House style for the words: no colons, no em dashes.
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { query } = require("../../db");
 const orgTime = require("../../shared/numbers/orgTime");
 
@@ -72,7 +73,7 @@ const ENTITIES = {
     row: { id: "g.id", name: "d.name", date: "LEFT(g.date,10)", amount: GIFT_NET, detail: "COALESCE(NULLIF(c.name,''), NULLIF(g.campaign,''), fu.name, '')" },
     fields: {
       amount: f(GIFT_NET, T.money, "amount"), date: f("LEFT(g.date,10)", T.date, "date"),
-      fund: f("COALESCE(fu.name,'Unrestricted')", T.text, "fund", { values: "fund" }),
+      fund: f(`COALESCE(fu.name,'${NO_FUND}')`, T.text, "fund", { values: "fund" }),
       campaign: f("COALESCE(NULLIF(c.name,''), NULLIF(g.campaign,''), '')", T.text, "campaign", { values: "campaign" }),
       event: f("COALESCE(ev.name,'')", T.text, "event", { values: "event" }),
       payment_method: f("COALESCE(g.payment_method,'')", T.text, "payment method", { values: "payment_method" }),

@@ -15,6 +15,7 @@
 "use strict";
 const express = require("express");
 const MT = require("../mail/morningToday");
+const WNS = require("../core/whyNotSent");   // FIX-90 item 2
 
 const TESTS_A_DAY = 3;
 const routers = { r1: express.Router() };
@@ -90,10 +91,11 @@ function mount(ctx) {
       slot = await S().reserveDigest(t.org.id, "morning_test", `day:${t.today}#${n}`, t.u.id, to, "user", { items: MT.itemCount(t.p) });
     if (!slot) return res.status(429).json({ error: `You've sent ${TESTS_A_DAY} tests today. You can send more tomorrow.`, testsLeft: 0 });
     // A test is hers to ask for from any org, a demo's included: it goes only to her own sign-in address.
-    const sent = await MT.send(t.org, to, `[Test] ${t.mail.subject}`, t.mail.html, t.mail.text);
+    const told = {};
+    const sent = await MT.send(t.org, to, `[Test] ${t.mail.subject}`, t.mail.html, t.mail.text, told);
     if (!sent) {
       await query(`DELETE FROM digest_sends WHERE id=?`, [slot]);   // it never went: the slot is hers again
-      return res.status(502).json({ error: "The test didn't send. Staff email may be switched off for your organization, or the mail service refused it." });
+      return res.status(502).json({ error: WNS.notSentSentence("The test", told), reason: WNS.whyNotSent(told).reason });
     }
     res.json({ sent: true, to, subject: `[Test] ${t.mail.subject}`, testsLeft: Math.max(0, TESTS_A_DAY - await testsUsed(query, t.org.id, t.u.id, t.today)) });
   }));

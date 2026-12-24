@@ -13,6 +13,7 @@
 // campaign progress) is that screen's figure source, computed once.
 //
 // Read only. Org-scoped on every query. Nothing here writes.
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { query } = require("../../db");
 const money = require("../money/cents");
 const GR = require("../groups/groups");
@@ -63,7 +64,7 @@ async function giftSet(orgId, plan, span) {
   }
   return query(
     `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, ${require("../../shared/numbers/giftPerson").PERSON_ERASED("d")} AS erased, g.date::text AS date, ROUND(g.amount::numeric, 2)::text AS amount,
-            COALESCE(fu.name, 'Unrestricted') AS fund, COALESCE(c.name, NULLIF(g.campaign, ''), 'No campaign') AS campaign,
+            COALESCE(fu.name, '${NO_FUND}') AS fund, COALESCE(c.name, NULLIF(g.campaign, ''), 'No campaign') AS campaign,
             COALESCE(e.name, 'No event') AS event, COALESCE(NULLIF(g.payment_method, ''), 'Not recorded') AS payment_method,
             COALESCE(gs.display_name, 'Entered in Steward') AS source,
             COALESCE(NULLIF(trim(d.city), ''), 'No city') AS city, COALESCE(NULLIF(trim(d.state), ''), 'No state') AS state,

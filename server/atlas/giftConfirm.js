@@ -20,6 +20,7 @@
 //     three days of each other) show as one, with "Another suggestion looks like this one" and a choice: record
 //     once (the other is let go) or keep both as two gifts (`separate` on the later card).
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const AMOUNT = require("../../shared/numbers/amount");
 const usd = cents => require("../money/cents").formatCentsPlain(Math.round(cents || 0));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -70,7 +71,7 @@ async function sheet(ctx, orgId, a, today) {
   const chosen = g.card.fundId ? (await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [g.card.fundId, orgId]))[0] : null;
   const fund = chosen || await require("../../shared/numbers/defaultFund").defaultFund(query, orgId);
   return { actionId: a.id, kind: "gift", token, cents: g.card.cents, amount: usd(g.card.cents), date: today, donor: d ? { id: d.id, name: d.name } : null,
-    fund: fund ? { id: fund.id, name: fund.name } : { id: null, name: "Unrestricted" },
+    fund: fund ? { id: fund.id, name: fund.name } : { id: null, name: NO_FUND },
     source: String(g.card.quote || g.memo.text || "").slice(0, 400), sourceWords: `You told Atlas: "${String(g.card.quote || g.memo.text || "").slice(0, 400)}"` };
 }
 

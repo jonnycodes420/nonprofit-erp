@@ -56,14 +56,14 @@ function verifyRecoveryToken(token) {
 // prefs. It is a transactional service message about the donor's own money,
 // not marketing (hence no unsubscribe footer, same rule as receipts). Tested
 // by tests/recurring-surface.test.js with every suppression lever thrown.
-async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null } = {}) {
+async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {} } = {}) {   // FIX-90 item 2: `told` carries why it did not go
   if (!process.env.RESEND_API_KEY) return true;
   if (!donor?.email) return true;
   // W-4: TRANSACTIONAL via the one policy — the suppression list, prefs, and
   // do_not_contact never block it (the unsuppressible rule, unchanged); only
   // the policy's hard block (deceased) refuses.
   const decision = await donorMailDecision("recurring_change", donor.email, org.id, { donorId: donor.id });
-  if (!decision.send) { console.log(`[recurring] donor notification refused (${decision.reason})`); return false; }
+  if (!decision.send) { console.log(`[recurring] donor notification refused (${decision.reason})`); told.reason = decision.reason; return false; }
   const orgName = await donorFacingOrgName(org.id, org.name);
   const psRows = await query("SELECT enabled FROM portal_settings WHERE org_id=?", [org.id]).catch(() => []);
   const ps = psRows[0];
@@ -80,9 +80,9 @@ async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUr
       to: donor.email, subject: `${subject} · ${orgName}`, html,
       _stewardKind: "recurring_change", _stewardWhat: "Recurring gift notice",   // SEND-GATE-2: its own switch
     });
-    if (sendErr) { console.error("[recurring] donor notification error:", sendErr.message); return false; }
+    if (sendErr) { console.error("[recurring] donor notification error:", sendErr.message); told.error = sendErr; return false; }
     return true;
-  } catch (e) { console.error("[recurring] donor notification failed:", e.message); return false; }
+  } catch (e) { console.error("[recurring] donor notification failed:", e.message); told.error = e; return false; }
 }
 
 // Proposal tokens: 256-bit CSPRNG, stored SHA-256 (hash-at-rest — a DB leak
@@ -831,15 +831,16 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
     [hash, expiresAt.toISOString(), p.id]);
   const org = await staffRecurringOrg(orgId);
   const url = `${publicAppUrl()}/recurring/proposal?token=${token}`;
+  const told = {};
   const delivered = await sendRecurringDonorEmail(org, { email: p.donor_email, name: p.donor_name },
     `A reminder from ${displayNameCase(org.name)}`,
     `A reminder about the proposed change to your recurring giving (${PROPOSAL_KIND_LABELS[p.kind]}). Nothing changes unless you complete it, the link below expires in ${PROPOSAL_EXPIRY_DAYS} days.`,
-    { actionUrl: url, actionLabel: "Review and complete" });
+    { actionUrl: url, actionLabel: "Review and complete", told });
   // FIX-15 Part 3: a resend the provider refused does not spend the one
   // allowed resend, and the screen is told it did not go.
   if (!delivered) {
     await run(`UPDATE recurring_proposals SET resend_count=0, updated_at=NOW() WHERE id=?`, [p.id]);
-    return res.status(502).json({ error: "not_delivered", message: "The email provider did not take the reminder, so it was not sent. You can try again." });
+    return res.status(502).json({ error: "not_delivered", message: require("../core/whyNotSent").notSentSentence("The reminder", told) });
   }
   res.json({ ok: true, resendCount: 1, expiresAt: expiresAt.toISOString() });
 }));

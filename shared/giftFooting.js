@@ -87,3 +87,14 @@ export function footsToTheCent(f) {
       && f.intendedCents + f.coveredCents === f.grossCents;
 }
 
+
+// FIX-90 item 4 · THE FEE, SAID ON THE GIFT ITSELF. A monthly gift's row said its fee, and the same person's one-time gift
+// said nothing when Stripe had not told us yet, which reads as "no fee". What was taken and what arrived, or that it isn't
+// known. Null for a gift no processor touched, a refund, and a gift of nothing. Cents in, words out.
+export function feeLine({ amountCents, feeCents, feeSource, online }) {
+  if (!(int(amountCents) > 0)) return null;
+  const f = giftFooting({ grossCents: amountCents, feeCents, feeSource }), usd = c => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  if (f.feeCents > 0) return `Fee ${usd(f.feeCents)}, ${usd(f.netCents)} arrived`;
+  if (!online) return null;
+  return f.feeKnown ? `No fee, ${usd(f.netCents)} arrived` : "The fee isn't known yet";
+}

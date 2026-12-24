@@ -461,11 +461,12 @@ async function issueAndSend(org, person, { who }) {
     </div>`;
   // FIX-15 Part 3: the provider's answer. A refused send is queued for retry
   // by the lifecycle helper, and the record is not stamped as sent.
+  const told = {};   // FIX-90 item 2: why it did not go
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, null, org.id);   // FIX-65: the org's sender, by sendRawEmail
+    html, null, org.id, null, told);   // FIX-65: the org's sender, by sendRawEmail
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
-  return { link, sent };
+  return { link, sent, told };
 }
 
 // ── Spending the link ────────────────────────────────────────────────────
@@ -768,7 +769,7 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
   if (!org || !person) return res.status(404).json({ error: "Not found" });
   if (!person.email) return res.status(400).json({ error: "no_email", message: `${person.name} has no email address on file, so there is nowhere to send the link.` });
   const who = actor(req);
-  const { link, sent } = await issueAndSend(org, person, { who });
+  const { link, sent, told } = await issueAndSend(org, person, { who });
   if (sent) await writeAuditLog(orgId, who.id, who.name, "your_page_link_sent", "donor", person.id, {}).catch(() => {});
   // The link itself comes back ONLY under TEST_MODE. On any real deployment
   // the token reaches one place, the person's own mailbox: a staff member who
@@ -781,7 +782,8 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
     message: demo
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
-        : `The email provider did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
+        : told.reason ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
+        : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
 }));
 }
 

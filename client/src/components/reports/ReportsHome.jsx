@@ -17,8 +17,9 @@ import { rowAnswerWords } from "../../lib/reportSentence";
 import { Glass } from "./ReportSentence";
 
 const CARDS = 3;
-// Answers not yet worked out are asked for again, further apart each time, a few times at most.
-const AGAIN_MS = [1500, 3000, 6000, 12000];
+// Answers not yet worked out are asked for again, further apart each time, seven times at most.
+// FIX-90: sooner at first, since a report deleted elsewhere left every answer blank for four seconds.
+const AGAIN_MS = [500, 1000, 1500, 2500, 4000, 8000, 12000];
 const HOME_CSS = `
 .r7-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .r7-tabs { position: relative; display: flex; gap: 24px; overflow-x: auto; border-bottom: 1px solid ${T.hair}; margin-bottom: 4px; scrollbar-width: none; }
@@ -37,8 +38,10 @@ export function useReportAnswers() {
     let alive = true, timer = null, tries = 0;
     const read = () => apiFetch("/reports/answers").then(d => {
       if (!alive) return;
-      setState({ answers: (d && d.answers) || {}, pending: (d && d.pending) || 0 });
-      if (d && d.pending && tries < AGAIN_MS.length) timer = setTimeout(read, AGAIN_MS[tries++]);
+      const pending = (d && d.pending) || 0, again = pending > 0 && tries < AGAIN_MS.length;
+      // FIX-90: a row whose answer is being counted again says "Updating…", as a profile does; blank read as no answer at all.
+      setState(was => ({ answers: { ...(again ? Object.fromEntries(Object.keys(was.answers).map(id => [id, { updating: true }])) : {}), ...((d && d.answers) || {}) }, pending }));
+      if (again) timer = setTimeout(read, AGAIN_MS[tries++]);
     }).catch(() => { /* a row with no answer says nothing; the page is the same */ });
     read();
     return () => { alive = false; clearTimeout(timer); };
@@ -47,6 +50,7 @@ export function useReportAnswers() {
 }
 
 function Answer({ a, big = false }) {
+  if (a && a.updating) return <span data-testid="report-answer-updating" title="Steward is counting this again after the latest change." style={{ display: "block", textAlign: big ? "left" : "right", whiteSpace: "nowrap", fontSize: 13, color: T.ink3 }}>Updating…</span>;
   const w = rowAnswerWords(a);
   if (!w) return null;
   return <span data-testid="report-answer" style={{ display: "block", textAlign: big ? "left" : "right", whiteSpace: "nowrap" }}>

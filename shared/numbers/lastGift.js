@@ -7,6 +7,7 @@
 // (donors.imported_last_gift_*) stands when nothing on file is as recent.
 // The lapse rule, the tags and the merge fields all read this date.
 "use strict";
+const NO_FUND = require("../giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { GIFT } = require("./money");
 // NUMBERS-4: one import writes every row with one created_at, so two gifts on
 // one day from one file were picked by a random id. Now: the larger, then the
@@ -36,7 +37,7 @@ function lastGiftWords({ cents, refundedCents = 0 }) {
 }
 // SQL (binds org id, person id): the profile's Last gift row, its amount net of refunds, its detail
 // naming the refund ("Less a refund of $15.00 on $50.00") or how it was paid. `order` is LAST_GIFT_ORDER.
-const LAST_GIFT_ROW = (order = LAST_GIFT_ORDER) => `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, 'Unrestricted') AS name, g.date,
+const LAST_GIFT_ROW = (order = LAST_GIFT_ORDER) => `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, '${NO_FUND}') AS name, g.date,
        ROUND(${NET_OF("g")}::numeric, 2) AS amount,
        CASE WHEN ${REFUNDED_ON("g")} > 0
             THEN 'Less a refund of ' || TO_CHAR(${REFUNDED_ON("g")}, 'FM$999,999,990.00') || ' on ' || TO_CHAR(g.amount, 'FM$999,999,990.00')

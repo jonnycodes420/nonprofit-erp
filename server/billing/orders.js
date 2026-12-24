@@ -132,7 +132,7 @@ app.post("/public/checkout-signin/email", passwordResetLimiter, wrap(async (req,
   const mail = await sendSigninLinkEmail(user);
   res.json({ ok: true, sent: mail.sent, to: masked,
     message: mail.sent ? `We emailed a sign-in link to ${masked}.`
-      : `We could not send email just now. Use "Forgot password" on the sign-in page with ${masked}.` });
+      : `The email service did not take it just now. Use "Forgot password" on the sign-in page with ${masked}.` });
 }));
 
 async function sendSigninLinkEmail(user) {

@@ -1175,7 +1175,7 @@ async function computeNoteTalkingPoints(donorId, orgId, meta) {
     points.push(lastLine ? `Most recent gift: ${lastLine}.` : `${F.giftCount} gift(s) total.`);
   } else if (donor.first_gift_date) {
     const first = new Date(donor.first_gift_date);
-    if (!isNaN(first.getTime())) {
+    if (!isNaN(first.getTime()) && String(donor.first_gift_date).slice(0, 10) >= "1970-01-01") {   // FIX-90: a typed 1900 is not 127 years of giving
       const years = Math.floor((Date.now() - first.getTime()) / (365.25 * 86400000));
       points.push(years >= 1
         ? `They've been giving for ${years} year${years === 1 ? "" : "s"}, since ${orgTime.civilLocale(donor.first_gift_date, { month: "long", year: "numeric" })}.`

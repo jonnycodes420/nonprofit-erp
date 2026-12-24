@@ -172,9 +172,9 @@ const BLANK = /(^|\s)(null|undefined|unknown|untitled)(\s|$)/i;
   ok("a person saved with a blank name shows their email", blank && blank.donorName === "blank@thread2.example", blank && JSON.stringify(blank.donorName));
   ok("no Thread item shows a blank, null or Unknown name", list.every(t => t.donorName && !BLANK.test(t.donorName) && (t.refs || []).every(r => L.refLabel(r) && !BLANK.test(L.refLabel(r)))));
   ok("no label is a raw id", allRefs.every(r => L.refLabel(r) !== r.id));
-  for (const bad of ["   ", "null", "undefined"]) {
+  for (const [bad, why] of [["   ", "Type a name. Spaces alone can't be saved as one."], ["null", "Name required"], ["undefined", "Name required"]]) {   // FIX-90 item 6: spaces say why
     const r = await api("POST", "/donors", tok, { name: bad, email: "bad@thread2.example" });
-    ok(`"${bad}" is refused as a name`, r && r.error === "Name required", JSON.stringify(r).slice(0, 80));
+    ok(`"${bad}" is refused as a name`, r && r.error === why, JSON.stringify(r).slice(0, 80));
   }
 
   console.log("§4 staff emails link every name and end with one button");

@@ -51,6 +51,7 @@ import ByYear from "./ByYear";   // HISTORY-1: giving by fiscal year   // FEEL-1
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import FundName from "../FundName";   // FLOWS-15 item 4
 import AmountInput, { amountsOk } from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
+import { feeLine } from "../../../../shared/giftFooting.js";   // FIX-90 item 4
 
 // GIFTS-1: a pledge's schedule as the edit opens it, read from its installments.
 const FREQ_IN={annual:"yearly"};
@@ -417,7 +418,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {/* MONEY-4: a refunded gift says so beside its amount; a refund row names the gift it refunds. */}
                               {(()=>{const rc=-giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
                               {g.refund_of&&<div data-testid="dp-gift-refund-of" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Refund{(()=>{const o=giftsFull.find(x=>x.id===g.refund_of);return o?` of the ${fmtFull(o.amount)} gift of ${o.date?displayDate(o.date):"no date"}`:"";})()}{g.refund_reason?`: ${g.refund_reason}`:""}</div>}
-                              {g.fee>0&&g.amount>0&&<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Fee {fmtFull(g.fee)}, net {fmtFull(Math.round((g.amount-g.fee)*100)/100)}</div>}
+                              {(()=>{const fl=feeLine({amountCents:g.cents,feeCents:Math.round(g.fee*100),feeSource:g.fee_source,online:!!g.stripe_payment_id&&!g.refund_of});return fl?<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{fl}</div>:null;})()}{/* FIX-90 item 4 */}
                               {/* MONEY-5 item 1: the Stripe charge behind the gift, to tie a payout to it without leaving the record */}
                               {g.stripe_payment_id&&!g.refund_of&&<div data-testid="dp-gift-stripe-payment" title="Stripe payment id" style={{fontSize:11,fontWeight:400,color:T.ink3,wordBreak:"break-all"}}>Stripe {g.stripe_payment_id}</div>}</td>
                             <td data-testid="dp-gift-kind" style={{padding:"9px 12px",color:T.ink3}}>{giftKindLabel(g.type)}</td>

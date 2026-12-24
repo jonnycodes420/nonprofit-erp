@@ -15,26 +15,34 @@
 // owns says "Updating…" from its own stale answer rather than show the old
 // number as current.
 //
-// The first answer after a write does not announce again what the write
-// itself already announced (its own rows moved those tables), so a gift costs
-// what it did before plus what the worker actually changed.
-import { noteServerChanges } from "./changes";
+// FIX-90 item 1 · WHAT THE WRITE'S OWN RE-READ ALREADY SHOWS, AND WHAT IT CAN'T. The screens re-read 120 to 250 ms after a
+// write. The marks used to be read first at 300 ms, and whatever had moved by then (and, in changes.js, for the next second
+// and a half) was taken as the write's own and announced to nobody. On a server whose worker takes that long, its rows
+// landed after the screens had read and were marked as heard: Data health's counts, a merge undone, a next step, Last
+// contact stood still until a reload. So the marks are read the moment the write lands, before any screen reads: only what
+// they hold then is covered by the re-read, and every row after it is announced. A first read that leaves late (this file
+// still loading) covers nothing.
+import { beginFollow, endFollow, noteServerChanges, rereadLeavesAt } from "./changes";
 
 const FIRST_MS = 300, BUSY_MS = 500, QUIET_MS = 900, LONGEST_MS = 90000;
-let timer = null, until = 0, quiet = 0, fetcher = null, covered = null;
+let timer = null, until = 0, quiet = 0, fetcher = null;
 let pending = false;
 const subs = new Set();
 const setPending = v => { if (v === pending) return; pending = v; for (const s of subs) { try { s(v); } catch { /* one view never stops another */ } } };
 
-async function tick() {
-  timer = null;
+async function marks(covered) {
   let r = null;
   try { r = await fetcher("/changes/marks"); } catch { r = null; }
-  const busy = !!(r && r.pending > 0);
-  if (r) { noteServerChanges(r, covered, true); covered = null; }   // FIX-87: `true`, it follows this tab's own write
+  if (r) noteServerChanges(r, covered, true);   // FIX-87: `true`, it follows this tab's own write
+  return !!(r && r.pending > 0);
+}
+
+async function tick() {
+  timer = null;
+  const busy = await marks(null);
   setPending(busy);
   quiet = busy ? 0 : quiet + 1;
-  if (Date.now() < until && quiet < 2) timer = setTimeout(tick, busy ? BUSY_MS : QUIET_MS);
+  if (Date.now() < until && quiet < 2) { if (!timer) timer = setTimeout(tick, busy ? BUSY_MS : QUIET_MS); }
   else setPending(false);
 }
 
@@ -44,9 +52,12 @@ export function followWorker(fetch, kinds) {
   fetcher = fetch;
   until = Date.now() + LONGEST_MS;
   quiet = 0;
-  covered = covered ? new Set([...covered, ...(kinds || [])]) : new Set(kinds || []);
   setPending(true);
-  if (!timer) timer = setTimeout(tick, FIRST_MS);
+  beginFollow();
+  marks(Date.now() < rereadLeavesAt() ? new Set(kinds || []) : null).finally(() => {
+    endFollow();
+    if (!timer) timer = setTimeout(tick, FIRST_MS);
+  });
 }
 
 export function workerPending() { return pending; }

@@ -22,6 +22,23 @@ const usd = cents => formatCents(cents || 0);
 // The gift's own reference, for when no receipt is issued yet (or the org does not email receipts).
 const giftRef = id => "G-" + String(id || "").replace(/^g_/, "").slice(0, 8).toUpperCase();
 
+// One gift's facts for a thank-you: its amount, receipt number, fund and (one that repeats) the next charge. Read here for a
+// giving page's gift and, FIX-90 item 3, for the page that thanks somebody for a membership (server/core/paidFacts.js).
+const FACTS_SQL = `SELECT g.id, g.amount, g.recurring_subscription_id,
+            (SELECT r.receipt_number FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL
+              ORDER BY r.created_at LIMIT 1) AS receipt_number,
+            g.fund_id,
+            (SELECT TO_CHAR(COALESCE((rs.current_period_end AT TIME ZONE ?)::date,
+                                     (g.date::date + CASE WHEN rs.interval = 'year' THEN INTERVAL '1 year' ELSE INTERVAL '1 month' END)::date), 'YYYY-MM-DD')
+               FROM recurring_subscriptions rs WHERE rs.id = COALESCE(?::text, g.recurring_subscription_id) AND rs.org_id = g.org_id) AS next_charge
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id`;
+async function factsOfGift(query, { orgId, tz, giftId, subscriptionId = null }) {
+  const [g] = await query(`${FACTS_SQL} WHERE g.id = ? AND g.org_id = ?`, [tz, subscriptionId, giftId, orgId]);
+  return g ? { amountWords: usd(storedCents(g.amount)), reference: g.receipt_number ? String(g.receipt_number) : giftRef(g.id),
+    referenceKind: g.receipt_number ? "receipt" : "gift", nextCharge: g.next_charge || null } : null;
+}
+require("../core/paidFacts").register(factsOfGift);
+
 async function confirmationOf(query, orgSlug, sessionId, stripe = null) {
   const sid = String(sessionId || "").slice(0, 200);
   if (!sid) return null;
@@ -34,18 +51,11 @@ async function confirmationOf(query, orgSlug, sessionId, stripe = null) {
   // matched on equality and never found it, and the donor saw no amount and no receipt number. A gift from this
   // address with no page (or a start that knew no page) is this donor's gift too; one on this very page is taken first.
   const [g] = await query(
-    `SELECT g.id, g.amount, g.recurring_subscription_id,
-            (SELECT r.receipt_number FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL
-              ORDER BY r.created_at LIMIT 1) AS receipt_number,
-            g.fund_id,
-            (SELECT TO_CHAR(COALESCE((rs.current_period_end AT TIME ZONE ?)::date,
-                                     (g.date::date + CASE WHEN rs.interval = 'year' THEN INTERVAL '1 year' ELSE INTERVAL '1 month' END)::date), 'YYYY-MM-DD')
-               FROM recurring_subscriptions rs WHERE rs.id = g.recurring_subscription_id AND rs.org_id = g.org_id) AS next_charge
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+    `${FACTS_SQL}
       WHERE g.org_id = ? AND LOWER(d.email) = LOWER(?) AND (?::text IS NULL OR g.giving_page_id IS NULL OR g.giving_page_id = ?)
         AND g.stripe_payment_id IS NOT NULL AND g.created_at >= ?::timestamptz - INTERVAL '1 minute'
       ORDER BY (g.giving_page_id IS NOT DISTINCT FROM ?) DESC, g.created_at ASC LIMIT 1`,
-    [o.tz, o.id, st.email, st.giving_page_id || null, st.giving_page_id || null, st.started_at, st.giving_page_id || null]);
+    [o.tz, null, o.id, st.email, st.giving_page_id || null, st.giving_page_id || null, st.started_at, st.giving_page_id || null]);
   // The fund the gift went to, or until the gift lands the fund the page gives to (server/shared/publicFacts.js).
   const fundId = (g && g.fund_id) || (st.giving_page_id ? ((await query(`SELECT fund_id FROM giving_pages WHERE id = ? AND org_id = ?`, [st.giving_page_id, o.id]))[0] || {}).fund_id : null);
   const fund = await require("../shared/publicFacts").fundPublicName(o.id, fundId);

@@ -5,6 +5,7 @@
 // to the cent. The status is read against the org's fiscal year (history is
 // an import dated before it). A count opens counted gifts only (giftCount.js).
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { query } = require("../../db");
 const FY = require("../../shared/numbers/fiscalYear");
 const LS = require("../../shared/numbers/ledgerStatus");
@@ -51,7 +52,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
         }
         return {
           sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                       COALESCE(f.name, 'No fund') AS detail
+                       COALESCE(f.name, '${NO_FUND}') AS detail
                   FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                   LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                  WHERE ${LS.STATUS("g")} = ? AND g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")}${p.measure === "count" ? ` AND ${GIFT("g")}` : ""}${p.before ? " AND LEFT(g.date, 10) < ?" : ""}`,
@@ -71,7 +72,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
         if (!LS.OUTSIDE_KINDS.includes(p.kind)) throw new FigureParamError("kind is refunded, scheduled, unconfirmed, erased or trash.");
         return {
           sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                       COALESCE(f.name, 'No fund') AS detail
+                       COALESCE(f.name, '${NO_FUND}') AS detail
                   FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                   LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                  WHERE g.org_id = ? AND ${LS.OUTSIDE[p.kind]("g", "d")}`,
@@ -88,7 +89,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
       sentence: () => AG.SENTENCE + " A gift with no date is in it, and in no year's total.",
       sql: async (orgId, p) => ({
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                     CASE WHEN ${AG.UNDATED("g")} THEN 'No date on the gift' WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, 'Unrestricted') END AS detail
+                     CASE WHEN ${AG.UNDATED("g")} THEN 'No date on the gift' WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, '${NO_FUND}') END AS detail
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND ${AG.ALL("g", "d")}${p.measure === "count" ? ` AND ${GIFT("g")}` : ""}`,
@@ -117,7 +118,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
       sentence: () => AG.ERASED_SENTENCE,
       sql: async orgId => ({
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                     CASE WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, 'Unrestricted') END AS detail
+                     CASE WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, '${NO_FUND}') END AS detail
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND ${AG.ERASED("g", "d")}`,

@@ -1,4 +1,5 @@
 {
+  "components/BulkJourney.jsx#BulkJourneyModal": "own",
   "components/CheckSnapSheet.jsx#CheckSnapSheet": "own",
   "components/DataHealth.jsx#CompareModal": "own",
   "components/DonorImport.jsx#DonorImportFile": "own",
@@ -16,7 +17,6 @@
   "components/PrivacyPanel.jsx#PrivacyPanel": "lookup",
   "components/RoomToGive.jsx#ScreeningFileModal": "lookup",
   "components/RoomToGive.jsx#usePublicFiling": "a foundation's public tax filing, read from the IRS's file; nothing saved in Steward moves it",
-  "components/SavedDashboards.jsx#BoardPackPanel": "own",
   "components/SavedDashboards.jsx#DashboardBuilder": "own",
   "components/SavedDashboards.jsx#useFilterLists": "lookup",
   "components/StartedNotFinished.jsx#NoteModal": "own",

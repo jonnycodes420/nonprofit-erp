@@ -226,8 +226,8 @@ async function run() {
     const fin = (await api("GET", "/finance/overview", a)).body || {};
     const noFund = (fin.needsYou || []).find(n => n.key === "noFund");
     ok("§honest9-2 the fundless gift is in Finance's \"Gifts with no fund\"", !!noFund && noFund.count >= 1, noFund);
-    ok("§honest9-2 Transactions says the same gift has no fund (not General Operating)",
-      tx.length === 1 && !tx[0].fund_name && tx[0].fund_words === "No fund" && /booked to General Operating/.test(tx[0].fund_sentence || ""), tx.map(t => [t.fund_name, t.fund_words]));
+    ok("§honest9-2 Transactions says the same gift has no fund (not General Operating), in the profile's own words (FIX-90 item 4)",
+      tx.length === 1 && !tx[0].fund_name && tx[0].fund_words === require("../shared/giftWords.js").NO_FUND_LABEL && /booked to General Operating/.test(tx[0].fund_sentence || ""), tx.map(t => [t.fund_name, t.fund_words]));
     ok("§honest9-2 and its row stays on the books' fund, so the fund still foots", tx[0] && tx[0].fund_id === `ffg_${ORG_A}`, tx[0] && tx[0].fund_id);
     const chosen = await api("POST", `/donors/d_${ORG_A}/gifts`, a, { amount: 30, date: today, type: "cash", fundId: `ffr_${ORG_A}` });
     const ct = ((await api("GET", "/finance/transactions?year=all", a)).body || []).find(t => t.gift_id === chosen.body?.gift?.id);

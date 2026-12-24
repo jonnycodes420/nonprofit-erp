@@ -160,7 +160,7 @@ function mount(ctx) {
     }
     const sent = await sendSetPassword(ctx, link, user);
     if (req.audit) req.audit.label(`order ${link.order_number}: "Set your Steward password" ${sent ? "sent" : "not sent"} to the signer`);
-    res.json({ ok: true, sent, to: masked, message: sent ? `We emailed a link to set your password to ${masked}.` : `We could not send email just now. Use "Forgot password" on the sign-in page with ${masked}.` });
+    res.json({ ok: true, sent, to: masked, message: sent ? `We emailed a link to set your password to ${masked}.` : `The email service did not take it just now. Use "Forgot password" on the sign-in page with ${masked}.` });
   }));
 }
 

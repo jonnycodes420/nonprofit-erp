@@ -289,8 +289,8 @@ app.get("/org/:orgSlug/giving-page/:pageSlug/team/:teamSlug/public", donateLimit
   });
 }));
 
-async function sendFundraiserManageEmail(org, fundraiser, givingPage, manageUrl, { pending = false } = {}) {
-  if (!process.env.RESEND_API_KEY) return false;
+async function sendFundraiserManageEmail(org, fundraiser, givingPage, manageUrl, { pending = false, told = {} } = {}) {   // FIX-90 item 2: `told` carries why it did not go
+  if (!process.env.RESEND_API_KEY) { told.reason = "no_provider"; return false; }
   try {
     const from = await donorFromAddress(org.id); // BUILD-64: the org's name in the inbox
     // PARITY-2 Part 2: a page that waits for approval says so, rather than
@@ -305,9 +305,10 @@ async function sendFundraiserManageEmail(org, fundraiser, givingPage, manageUrl,
              <p><a href="${manageUrl}" style="background:#c9a84c;color:#0f1a12;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block;margin:16px 0">Manage Your Fundraiser</a></p>
              <p>Use that link any time to update your story, goal, or photo, bookmark it, since there's no password to reset it with.</p>`,
     });
-    if (error) throw new Error(error.message);
+    if (error) { told.error = error; throw new Error(error.message); }
     return true;
   } catch (err) {
+    if (!told.error) told.error = err;
     console.error("Fundraiser manage email send failed:", err.message);
     return false;
   }
@@ -466,13 +467,16 @@ app.post("/org/:orgSlug/giving-page/:pageSlug/fundraisers", donateLimiter, wrap(
   // recourse (no password to reset). Email is the only legitimate channel;
   // the frontend redirects to publicUrl and surfaces emailSent so a failed
   // send is visible instead of silently stranding the supporter.
-  const emailSent = await sendFundraiserManageEmail(org, { name: name.trim(), email: email.trim() }, givingPage, manageUrl, { pending });
+  const told = {};
+  const emailSent = await sendFundraiserManageEmail(org, { name: name.trim(), email: email.trim() }, givingPage, manageUrl, { pending, told });
+  // To a stranger the org's own switches are one fact: it isn't sending email now. The staff's words for them stay with staff.
+  const why = emailSent ? null : require("../core/whyNotSent").whyNotSent(told);
 
   // FIX-7 Part 6.2 — the demonstration org mails nobody. The sign-up still
   // works and the page still exists; the screen says what would have arrived
   // and where, rather than showing a failed send or nothing at all.
   const demoNote = await demoMailNote(org.id, { what: "the link to their fundraiser dashboard", to: cleanEmail });
-  res.status(201).json({ id, slug, publicUrl, emailSent, teamId, pending,
+  res.status(201).json({ id, slug, publicUrl, emailSent, ...(why ? { emailWhy: why.off || why.reason === "no_provider" ? "off" : why.again ? "service" : "address" } : {}), teamId, pending,
     ...(pending ? { pendingSentence: `${displayNameCase(org.name)} looks at every new page before it goes live. Yours is waiting for them now, and the link to manage it is in your email.` } : {}),
     ...(demoNote ? { demoNote } : {}) });
 }));

@@ -16,6 +16,7 @@ import { askConfirm } from "../ConfirmDialog";
 import { sendAsking } from "../../lib/farOutside";   // SAFE-5 item 1: far outside the pattern asks first
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
+import { NO_FUND_LABEL } from "../../../../shared/giftWords.js";   // FIX-90 item 4: one word for it
 
 const field = { width: "100%", boxSizing: "border-box", border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit", color: T.ink, background: T.white };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3),
@@ -71,7 +72,7 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
           {row("Amount", <AmountInput data-testid="gift-confirm-amount" aria-label="Amount" value={amount} onChange={e => setAmount(e.target.value)} style={field} />)}
           {row(pledge ? "Due" : "Date", <DateInput data-testid="gift-confirm-date" aria-label={pledge ? "Due" : "Date"} value={date} max={pledge ? undefined : s.date} onChange={e => setDate(e.target.value)} style={field} />)}
           {row("From", s.donor ? s.donor.name : "Nobody on file", "gift-confirm-donor")}
-          {!pledge && row("Fund", s.fund ? s.fund.name : "Unrestricted", "gift-confirm-fund")}
+          {!pledge && row("Fund", s.fund ? s.fund.name : NO_FUND_LABEL, "gift-confirm-fund")}
           {row("Came from", <i>{s.sourceWords}</i>, "gift-confirm-source")}
           {(s.alike || []).length > 0 && (
             <div data-testid="gift-confirm-alike" style={{ background: T.bg, borderRadius: 8, padding: "10px 12px", fontSize: 13.5, color: T.ink }}>

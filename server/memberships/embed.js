@@ -15,6 +15,8 @@
 //                     Checkout session id on the org's OWN connected account. Writes nothing.
 //   demoPageHtml      a plain host page for the fleet, served by the API only on staging.
 "use strict";
+const { formatCents } = require("../money/cents");
+const { paidFacts } = require("../core/paidFacts");   // FIX-90 item 3
 
 const { orgTakesGifts } = require("../give/takesGifts");
 const { publicAppUrl } = require("../shared/publicUrl");
@@ -76,7 +78,7 @@ function cleanBack(raw) {
 async function joinConfirmation({ query, stripe }, orgSlug, sessionId) {
   const sid = String(sessionId || "").slice(0, 200);
   if (!sid || !stripe) return null;
-  const [o] = await query(`SELECT id, name, stripe_account_id FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
+  const [o] = await query(`SELECT id, name, stripe_account_id, COALESCE(timezone, 'America/New_York') AS tz FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
   if (!o || !o.stripe_account_id) return null;
   let s;
   try { s = await stripe.checkout.sessions.retrieve(sid, {}, { stripeAccount: o.stripe_account_id }); } catch { return null; }
@@ -87,14 +89,21 @@ async function joinConfirmation({ query, stripe }, orgSlug, sessionId) {
   if (!l) return null;
   const since = Number(s.created) > 0 ? new Date(Number(s.created) * 1000 - 60000).toISOString() : "1970-01-01T00:00:00Z";
   const [m] = await query(
-    `SELECT m.id, m.starts_on::text AS starts_on, m.expires_on::text AS expires_on, m.status
+    `SELECT m.id, m.starts_on::text AS starts_on, m.expires_on::text AS expires_on, m.status, m.gift_id, m.auto_renew_subscription_id
        FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
       WHERE m.org_id = ? AND m.level_id = ? AND LOWER(d.email) = LOWER(?) AND m.created_at >= ?::timestamptz
       ORDER BY m.created_at ASC LIMIT 1`, [o.id, l.id, email, since]);
+  // FIX-90 item 3: what was paid, the number to quote and what happens next, as a gift's confirmation says them
+  // (server/give/confirmation.js; drawn by the same giftFactRows). Stripe's own total until the payment's gift is written.
+  const renews = s.mode === "subscription";
+  const paid = m ? await paidFacts(query, { orgId: o.id, tz: o.tz, giftId: m.gift_id, subscriptionId: m.auto_renew_subscription_id }) : null;
   return {
+    amountWords: paid ? paid.amountWords : Number.isInteger(s.amount_total) ? formatCents(s.amount_total) : null,
+    reference: paid ? paid.reference : null, referenceKind: paid ? paid.referenceKind : null,
+    monthly: renews, nextCharge: renews && paid ? paid.nextCharge : null,
     landed: !!m, orgName: o.name, levelName: l.name, term: l.term,
     startsOn: m ? m.starts_on : null, expiresOn: m ? m.expires_on : null,
-    autoRenews: s.mode === "subscription",
+    autoRenews: renews,
   };
 }
 

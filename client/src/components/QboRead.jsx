@@ -20,6 +20,7 @@ import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
 import { askConfirm } from "./ConfirmDialog";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { NO_FUND_LABEL } from "../../../shared/giftWords.js";   // FIX-90 item 4: one word for it
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const sub = { fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 };
@@ -196,7 +197,7 @@ export default function QboRead({ can, demo }) {
             <div key={l.id} data-testid="qbo-read-sample" style={row}>
               <strong style={{ flex: "1 1 160px", minWidth: 0, overflowWrap: "anywhere" }}>{l.donorName || l.customer}</strong>
               <span>{money(l.cents)}</span><span style={{ color: T.ink3 }}>{l.date}</span>
-              <span style={{ color: T.ink3, overflowWrap: "anywhere" }}>{[methodLine(l), l.fund || "Unrestricted", "QuickBooks"].filter(Boolean).join(" · ")}</span>
+              <span style={{ color: T.ink3, overflowWrap: "anywhere" }}>{[methodLine(l), l.fund || NO_FUND_LABEL, "QuickBooks"].filter(Boolean).join(" · ")}</span>
             </div>))}
         </>}
 

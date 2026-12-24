@@ -24,8 +24,9 @@ function register(app, { query, requireAuth, checkWriteAccess, wrap, actor, rese
     if (!donor) return res.status(404).json({ error: "not_found", sentence: "That person is no longer in Steward." });
     const what = `Receipt #${receipt.receipt_number}`;
     if (!donor.email) return res.status(409).json({ error: "no_email", sentence: `${donor.name} has no email on file. Download it and send it another way.` });
-    const sent = await resendReceiptEmail(receipt, org, donor, actor(req));
-    if (!sent) return res.status(409).json({ error: "not_sent", sentence: `${what} was not emailed: ${donor.email} can't be mailed from here. Download it instead.` });
+    const told = {};
+    const sent = await resendReceiptEmail(receipt, org, donor, actor(req), told);
+    if (!sent) return res.status(409).json({ error: "not_sent", sentence: `${what} was not emailed to ${donor.email}. ${require("../core/whyNotSent").whyNotSent(told).why} You can download it instead.` });
     res.json({ ok: true, sentTo: donor.email, sentence: `${what} was emailed to ${donor.email}.` });
   }));
 }

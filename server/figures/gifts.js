@@ -6,6 +6,7 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
 const GIFT_RANGE = require("./giftRange");   // ATLAS-25
 // Each piece is [its place in the original order, its sources].
@@ -72,8 +73,8 @@ module.exports = [
         // refunded in full, marked; its count line says the gifts (giftCount.js), never the rows.
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date,
                      ROUND((${byFund ? "gf.amount" : p.measure === "median" ? require("../../shared/numbers/refunds").NET_AMOUNT("g") : "g.amount"})::numeric, 2) AS amount,   -- FLOWS-9: a median is over each gift at its net; FLOWS-14: an average is the total's rows
-                     CASE WHEN g.amount < 0 THEN 'Refund' WHEN g.refunded_in_full IS TRUE THEN 'Refunded in full · ' || COALESCE(f.name, 'Unrestricted')
-                          ELSE COALESCE(f.name, 'Unrestricted') END AS detail,
+                     CASE WHEN g.amount < 0 THEN 'Refund' WHEN g.refunded_in_full IS TRUE THEN 'Refunded in full · ' || COALESCE(f.name, '${NO_FUND}')
+                          ELSE COALESCE(f.name, '${NO_FUND}') END AS detail,
                      (${require("../../shared/numbers/giftCount").COUNTED("g")}) AS counted, g.refund_of   -- FLOWS-11: a refund is listed under its gift
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 ${byFund ? `JOIN ${FUND_LINES.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : ""}
@@ -303,7 +304,7 @@ module.exports = [
     sentence: () => "Every gift on file with no date. They count in Lifetime and the event or campaign they belong to, and in no figure for a span of time (This year, a goal, retention, lapse), because their year is not known.",
     sql: orgId => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                   COALESCE(f.name, 'Unrestricted') AS detail
+                   COALESCE(f.name, '${NO_FUND}') AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
               LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
              WHERE g.org_id = ? AND ${PERSON_COUNTS("d")} AND ${COUNTS_ROW("g")} AND g.date IS NULL`,
@@ -327,7 +328,7 @@ module.exports = [
       const w = require("../qbo/qboSync").pendingWhere(orgId, p.since);
       return {
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")}::numeric, 2) AS amount,
-                     COALESCE(f.name, 'Unrestricted') AS detail
+                     COALESCE(f.name, '${NO_FUND}') AS detail
                 FROM ${w.from} WHERE ${w.where}`,
         args: w.args,
       };
@@ -401,7 +402,7 @@ module.exports = [
     sentence: () => "This one gift, at its own amount, with the fund it went to.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                   COALESCE(f.name, 'Unrestricted') AS detail
+                   COALESCE(f.name, '${NO_FUND}') AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
               LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
              WHERE g.org_id = ? AND g.id = ?`,

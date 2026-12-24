@@ -150,11 +150,11 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
   const [relErr,setRelErr]=useState("");
   const [broughtIn,setBroughtIn]=useState(null);   // CONNECT-1: "Brought in 4 people · $12,400 given since"
   const [givesThrough,setGivesThrough]=useState(null);   // NUMBERS-8 item 2: the organisations whose gifts credit them
-  const loadRelationships=()=>{
-    setRelLoading(true);
+  const loadRelationships=(quiet=false)=>{   // FIX-90: a re-read after a change keeps the rows it has until the new ones land, or if none do
+    if(!quiet)setRelLoading(true);
     apiFetch(`/donors/${donor.id}/relationships`)
       .then(r=>{setRelationships(r.relationships||[]);setBroughtIn(r.broughtIn||null);setGivesThrough(r.givesThrough&&r.givesThrough.length?{title:"Gives through",rows:r.givesThrough,definition:r.givesThroughDefinition}:r.throughPeople&&r.throughPeople.length?{title:"Given through it",org:true,rows:r.throughPeople,definition:r.givenThroughDefinition||r.givesThroughDefinition}:null);})
-      .catch(()=>{setRelationships([]);setBroughtIn(null);setGivesThrough(null);})
+      .catch(()=>{if(quiet)return;setRelationships([]);setBroughtIn(null);setGivesThrough(null);})
       .finally(()=>setRelLoading(false));
   };
   useEffect(()=>{loadRelationships();},[donor.id]);
@@ -170,7 +170,7 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
     setRelSaving(false);
   };
   const unlinkDonor=async(relId)=>{
-    try{const r=await apiFetch(`/donor-relationships/${relId}`,{method:"DELETE"});loadRelationships();offerUndo(r,"relationship",loadRelationships);}
+    try{const r=await apiFetch(`/donor-relationships/${relId}`,{method:"DELETE"});loadRelationships();offerUndo(r,"relationship",()=>loadRelationships());}
     catch(e){alert(errorMessage(e,"The relationship could not be removed."));}
   };
   // FIX-14 Part 3 — a relationship's kind is edited in place.
@@ -192,7 +192,8 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
   const [cfSaved,setCfSaved]=useState(null);
   const [cfShowAll,setCfShowAll]=useState(false);
   const [cfError,setCfError]=useState("");
-  useEffect(()=>{apiFetch(`/donors/${donor.id}/custom-fields`).then(rows=>setCfData(Array.isArray(rows)?rows:[])).catch(()=>{});},[donor.id]);
+  const loadCustomFields=()=>apiFetch(`/donors/${donor.id}/custom-fields`).then(rows=>setCfData(Array.isArray(rows)?rows:[])).catch(()=>{});
+  useEffect(()=>{loadCustomFields();},[donor.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // BUILD-78 5.2 — gift-entity fields surface on each gift row and edit
   // through the same seam as everything else.
   const [giftCfDefs,setGiftCfDefs]=useState([]);
@@ -205,7 +206,9 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
     return String(v);
   };
   const [donorEvents,setDonorEvents]=useState([]);
-  useEffect(()=>{apiFetch(`/donors/${donor.id}/events`).then(rows=>setDonorEvents(Array.isArray(rows)?rows:[])).catch(()=>{});},[donor.id]);
+  const loadDonorEvents=()=>apiFetch(`/donors/${donor.id}/events`).then(rows=>setDonorEvents(Array.isArray(rows)?rows:[])).catch(()=>{});
+  useEffect(()=>{loadDonorEvents();},[donor.id]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const reloadOnce=()=>{loadCustomFields();loadDonorEvents();loadRelationships(true);};   // FIX-90 item 1: read when the record opened and never again; useProfileFiles' refresh asks
   const [localScore,setLocalScore]=useState(donor.wealthScore??null);
   const [localTier,setLocalTier]=useState(donor.capacityTier??null);
   const [localConf,setLocalConf]=useState(donor.scoreConfidence??null);
@@ -237,5 +240,5 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
   useEffect(()=>{
     // A.4 — the Gmail probe went with the send panel it was for.
   },[]);
-  return { gifts, setGifts, giftLoading, setGiftLoading, giftReadErr, setGiftReadErr, giftReadSeq, localInts, setLocalInts, figs, setFigs, rel, setToldNonce, before, scores, canMajorGifts, publicFiling, setPublicFiling, filingLookupOpen, setFilingLookupOpen, prospectBriefOpen, setProspectBriefOpen, status, logMeeting, setLogMeeting, eraseOpen, setEraseOpen, stepEdit, setStepEdit, stepBusy, setStepBusy, pgOpen, setPgOpen, suggestOpen, setSuggestOpen, briefOpen, setBriefOpen, inboxConnected, eraseWord, setEraseWord, eraseAsked, setEraseAsked, eraseChoices, eraseBusy, eraseMsg, setEraseMsg, exportPersonData, erasePerson, loadRel, loadRailRef, sequences, dpThread, dpItems, convoOpen, setConvoOpen, editingInt, setEditingInt, planOpen, setPlanOpen, dpItemsLoaded, openProposals, proposalsKnown, propData, reloadProps, loadDpThread, relationships, broughtIn, givesThrough, relLoading, relPickerOpen, setRelPickerOpen, relSearch, setRelSearch, relType, setRelType, relSaving, relErr, setRelErr, linkDonor, unlinkDonor, retypeRelationship, relPickerResults, relPickerPending, cfData, setCfData, cfEditing, setCfEditing, cfEditVal, setCfEditVal, cfSaved, setCfSaved, cfShowAll, setCfShowAll, cfError, setCfError, giftCfDefs, giftCfEditStr, donorEvents, localScore, localTier, localConf, localRationale, scoreLoading, recalcScore, showReassign, setShowReassign, reassignId, setReassignId, reassignLoading, setReassignLoading, draftCopied, copyDraftEmail };
+  return { gifts, setGifts, giftLoading, setGiftLoading, giftReadErr, setGiftReadErr, giftReadSeq, localInts, setLocalInts, figs, setFigs, rel, setToldNonce, before, scores, canMajorGifts, publicFiling, setPublicFiling, filingLookupOpen, setFilingLookupOpen, prospectBriefOpen, setProspectBriefOpen, status, logMeeting, setLogMeeting, eraseOpen, setEraseOpen, stepEdit, setStepEdit, stepBusy, setStepBusy, pgOpen, setPgOpen, suggestOpen, setSuggestOpen, briefOpen, setBriefOpen, inboxConnected, eraseWord, setEraseWord, eraseAsked, setEraseAsked, eraseChoices, eraseBusy, eraseMsg, setEraseMsg, exportPersonData, erasePerson, loadRel, loadRailRef, sequences, dpThread, dpItems, convoOpen, setConvoOpen, editingInt, setEditingInt, planOpen, setPlanOpen, dpItemsLoaded, openProposals, proposalsKnown, propData, reloadProps, loadDpThread, relationships, broughtIn, givesThrough, relLoading, relPickerOpen, setRelPickerOpen, relSearch, setRelSearch, relType, setRelType, relSaving, relErr, setRelErr, linkDonor, unlinkDonor, retypeRelationship, relPickerResults, relPickerPending, cfData, setCfData, cfEditing, setCfEditing, cfEditVal, setCfEditVal, cfSaved, setCfSaved, cfShowAll, setCfShowAll, cfError, setCfError, giftCfDefs, giftCfEditStr, donorEvents, reloadOnce, localScore, localTier, localConf, localRationale, scoreLoading, recalcScore, showReassign, setShowReassign, reassignId, setReassignId, reassignLoading, setReassignLoading, draftCopied, copyDraftEmail };
 }

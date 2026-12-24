@@ -1,5 +1,6 @@
 // server/finance/xeroSources.js · CONNECT-5. THE GIFTS WAITING ON XERO'S CARD, the same rows its Pending list is drawn from.
 "use strict";
+const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 module.exports = () => ({
   "xero-pending": {
     label: "Waiting to go to Xero",
@@ -8,7 +9,7 @@ module.exports = () => ({
     sentence: (p, dd) => `Every gift dated on or after ${dd(p.since)} that has not been sent to Xero. Real money only: never a sample, a refund, stock or in-kind.`,
     sql: (orgId, p) => {
       const q = require("./xeroSync").pendingRowsSql(orgId, p.since);
-      return { sql: `SELECT x.id, 'gift' AS type, x.donor_id, x.donor_name AS name, x.date, x.amount, COALESCE(x.fund_name, 'Unrestricted') AS detail FROM (${q.sql}) x`, args: q.args };
+      return { sql: `SELECT x.id, 'gift' AS type, x.donor_id, x.donor_name AS name, x.date, x.amount, COALESCE(x.fund_name, '${NO_FUND}') AS detail FROM (${q.sql}) x`, args: q.args };
     },
   },
 });

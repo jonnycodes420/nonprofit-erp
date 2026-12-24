@@ -821,7 +821,9 @@ app.get("/imports", requireAuth, wrap(async (req, res) => {
         sheetRows: summary.sheetRows || null,   // IMPORT-7
         lostLines: summary.lostLines || null,   // SAFE-3 item 2: lines an unclosed quote swallowed, not imported
       };
-    })),
+    }))
+      // FIX-90 item 6: newest first, as the page says. A run that failed on Monday sat above a file that came in on Thursday.
+      .sort((a, b) => new Date(b.committedAt) - new Date(a.committedAt)),
   });
 }));
 

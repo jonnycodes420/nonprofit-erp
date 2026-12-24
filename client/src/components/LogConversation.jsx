@@ -33,6 +33,7 @@ import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: the mornin
 import { morningEmailSentence } from "../../../shared/morningEmailState.js";
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { NO_FUND_LABEL } from "../../../shared/giftWords.js";   // FIX-90 item 4: one word for it
 // PERF-2: the Thread's row menus live in ThreadMenus.jsx; still importable from here.
 export { ThreadDismissMenu, PutItOnMyCalendar } from "./ThreadMenus";
 
@@ -275,7 +276,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
             <div style={{ flex: "1 1 180px" }}>
               <span style={lbl}>Fund</span>
               <select value={fundId} onChange={e => setFundId(e.target.value)} aria-label="Fund" style={inp}>
-                <option value="">{defaultFund ? defaultFund.name : "Unrestricted"}</option>
+                <option value="">{defaultFund ? defaultFund.name : NO_FUND_LABEL}</option>
                 {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
             </div>

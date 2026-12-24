@@ -403,7 +403,7 @@ async function scoreOrg(q, orgId, today) {
 // so their own score is exactly what a full pass would give them if nobody
 // else had changed. Everyone else keeps their row: when a change would move
 // someone else's percentile (a cut point), that waits for the next full pass.
-async function storedPopulation(q, orgId) {
+async function storedPopulation(q, orgId, live = []) {
   const rows = await q(
     `SELECT s.donor_id,
             (SELECT COALESCE(SUM((e->>'raw')::numeric), 0) FROM jsonb_array_elements(COALESCE(s.parts->'engagement', '[]'::jsonb)) e)::float8 AS eng,
@@ -415,7 +415,8 @@ async function storedPopulation(q, orgId) {
     const g = (typeof r.gen === "string" ? JSON.parse(r.gen) : r.gen) || {};
     return [r.donor_id, { eng: Number(r.eng) || 0, gen: Object.fromEntries(Object.keys(w.GENEROSITY_PARTS).map(k => [k, Number(g[k]) || 0])) }];
   }));
-  return { by, pop: await populationOf(by.values()) };
+  const stood = new Map(live.length ? (await q(`SELECT donor_id, engagement, generosity, band, parts FROM donor_scores WHERE org_id = ? AND donor_id = ANY(?)`, [orgId, live])).map(r => [r.donor_id, r]) : []);
+  return { by, pop: await populationOf(by.values()), stood };
 }
 // Take one value out of a sorted list (the nearest, within half a cent:
 // engagement is summed from its parts) and put one in.
@@ -439,7 +440,7 @@ async function scorePeople(q, orgId, today, donorIds) {
   if (!want.length) return { scores: [], gone: [] };
   const live = (await q(`SELECT id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id = ANY(?)`, [orgId, want])).map(r => r.id);
   const per = await rawsOf(q, orgId, today, live);
-  const { by, pop } = await storedPopulation(q, orgId);
+  const { by, pop, stood } = await storedPopulation(q, orgId, live);
   const w = await weights();
   const keys = Object.keys(w.GENEROSITY_PARTS);
   for (const [id, p] of per) {
@@ -452,7 +453,18 @@ async function scorePeople(q, orgId, today, donorIds) {
     if (now.gen.lifetime > 0) for (const k of keys) putIn(pop.gen[k], now.gen[k]);
   }
   const scores = [];
-  for (const [id, p] of per) scores.push(await scoreAgainst(id, p, pop, today));
+  // FIX-90 item 6: A SCORE MOVES ONLY WHEN SOMETHING IT COUNTS MOVED. An address added and cleared took Giving strength from
+  // 70 to 58: the address is no part of it, but any edit re-ranked that one person against today's population, while everyone
+  // else kept the rank from the last full pass. Someone whose own giving (or touches) is as it was keeps the rank they had,
+  // as everyone else does, until the full pass ranks the whole org at once.
+  const same = (a, b) => Math.abs(Number(a) - Number(b)) < 0.005;
+  for (const [id, p] of per) {
+    const s = await scoreAgainst(id, p, pop, today), old = by.get(id), row = stood.get(id), now = valuesOf(p);
+    const was = row && (typeof row.parts === "string" ? JSON.parse(row.parts) : row.parts);
+    if (old && was && Array.isArray(was.generosity) && was.generosity.length === keys.length && keys.every(k => same(old.gen[k], now.gen[k]))) { s.generosity = Number(row.generosity); s.parts.generosity = was.generosity; }
+    if (old && was && Array.isArray(was.engagement) && was.engagement.length === w.ENGAGEMENT_PARTS.length && w.ENGAGEMENT_PARTS.every((k, i) => was.engagement[i].key === k && same(was.engagement[i].raw, p.byPart[k].raw) && was.engagement[i].count === p.byPart[k].count)) { s.engagement = Number(row.engagement); s.band = row.band; s.parts.engagement = was.engagement; }
+    scores.push(s);
+  }
   return { scores, gone: want.filter(id => !per.has(id)) };
 }
 

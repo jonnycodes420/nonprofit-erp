@@ -25,6 +25,13 @@ export async function askOnFile(askConfirm, e) {
   return !!(await askConfirm({ title: "Already on file", body: q.sentence, yes: "Record it anyway", no: "Go back" }));
 }
 
+// FIX-90 item 6 · A DATE BEFORE 1970, OR MORE THAN A YEAR AHEAD, ASKS ONCE (shared/giftDateOdd.js, a 409 odd_date).
+export const isOddDate = e => !!e && (e.code === "odd_date" || (e.body && e.body.code === "odd_date"));
+export async function askOddDate(askConfirm, e) {
+  const q = (e && e.body) || e || {};
+  return !!(await askConfirm({ title: q.title || "Is this date right?", body: q.sentence, yes: "Yes, keep it", no: "Change it" }));
+}
+
 // SAFE-5 items 1 and 2 · EVERY FORM THAT WRITES A GIFT ASKS THE SAME TWO QUESTIONS.
 // send(answers) posts the gift with her answers so far ({ confirmFarOutside, confirmOnFile }, and for the deposit
 // sheet confirmFarOutsideLines: the lines she said yes to). Each question the server asks is put to her once; "Go
@@ -35,9 +42,10 @@ export async function askOnFile(askConfirm, e) {
 // dropped. tests/real-shaped.test.js §S6 holds the list against the client's code.
 export async function sendAsking(send, askConfirm, answers = {}) {
   const a = { ...answers };
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 5; i++) {
     try { return await send(a); }
     catch (e) {
+      if (isOddDate(e) && !a.confirmDate) { if (!(await askOddDate(askConfirm, e))) return null; a.confirmDate = true; continue; }
       if (isFarOutside(e) && !a.confirmFarOutside) {
         if (!(await askFarOutside(askConfirm, e))) return null;
         a.confirmFarOutside = true;

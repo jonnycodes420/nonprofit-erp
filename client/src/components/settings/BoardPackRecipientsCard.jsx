@@ -2,6 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { T, SectionLabel } from "../shared";
+import { useLive } from "../../lib/liveRead";
 
 // ── REPORTS-3 · WHO GETS THE BOARD PACK ────────────────────────────────────
 // The organisation's OWN staff and board addresses. It is the only list a
@@ -27,12 +28,12 @@ export function BoardPackRecipientsCard({orgId,isAdmin,isReadOnly,focused,onNavi
   const [saving,setSaving]=useState(false);
   const [err,setErr]=useState("");
   const [savedAt,setSavedAt]=useState(0);
-  useEffect(()=>{
-    apiFetch("/org").then(o=>{
-      const v=o?.board_pack_emails??o?.boardPackEmails;
-      setList(Array.isArray(v)?v.map(String):[]);
-    }).catch(()=>setList([]));
-  },[]);
+  const load=()=>apiFetch("/org").then(o=>{
+    const v=o?.board_pack_emails??o?.boardPackEmails;
+    setList(Array.isArray(v)?v.map(String):[]);
+  });
+  useEffect(()=>{ load().catch(()=>setList([])); },[]);
+  useLive("settings.board-pack",["org"],()=>{ load().catch(()=>{}); });   // FIX-90 item 1: saved in another tab, or by another admin
   async function save(next){
     const prev=list; setSaving(true); setErr("");
     try{

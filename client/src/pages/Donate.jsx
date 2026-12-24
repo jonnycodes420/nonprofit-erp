@@ -412,6 +412,7 @@ export default function Donate({ preview = null }) {
   const [showNamePublicly, setShowNamePublicly] = useState(false);
   const [justCreatedEmailSent, setJustCreatedEmailSent] = useState(null);
   const [justCreatedDemoNote, setJustCreatedDemoNote] = useState("");
+  const [justCreatedWhy, setJustCreatedWhy] = useState("");   // FIX-90 item 2: why the manage link was not emailed
   // ── GIVE-2 §4 — EXPRESS GIVING ───────────────────────────────────────────
   // A donor arriving on `?express=<token>` has already saved a card with THIS
   // organisation and asked for a one-tap link. The token is consumed by a POST
@@ -621,7 +622,7 @@ export default function Donate({ preview = null }) {
         .catch(() => { setExpressErr("Steward could not reach the server. Please try the link again."); setExpress(false); });
     }
     if (params.get("fundraiser_created") === "true") {
-      setJustCreatedEmailSent(params.get("email_sent") === "true");
+      setJustCreatedEmailSent(params.get("email_sent") === "true"); setJustCreatedWhy(params.get("email_why") || "");
       // FIX-7 Part 6.2 — the demonstration organisation mails nobody, and the
       // page says what would have arrived instead of showing a failed send.
       setJustCreatedDemoNote(params.get("demo_note") || "");
@@ -1042,7 +1043,7 @@ export default function Donate({ preview = null }) {
       orgSlug={orgSlug} pageSlug={pageSlug} th={th}
       initialTeamId={joinTeam.teamId} joining={joinTeam.joining}
       onClose={() => setShowStartFundraiser(false)}
-      onCreated={d => { window.location.href = `${d.publicUrl}?fundraiser_created=true&email_sent=${d.emailSent}`
+      onCreated={d => { window.location.href = `${d.publicUrl}?fundraiser_created=true&email_sent=${d.emailSent}${d.emailWhy ? `&email_why=${encodeURIComponent(d.emailWhy)}` : ""}`
         + (d.demoNote ? `&demo_note=${encodeURIComponent(d.demoNote)}` : ""); }}
     /></Suspense>
   );
@@ -1564,7 +1565,7 @@ export default function Donate({ preview = null }) {
                 </div>
               ) : (
                 <div style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 12, padding: "10px 14px", fontSize: 12, color: T.terra700, marginBottom: 14 }}>
-                  Your fundraiser is live. We could not send your management email, so contact {org.name} directly if you need to update your page later.
+                  Your fundraiser is live, but the email with your link to manage it was not sent. {({ off: `${org.name} isn't sending email from Steward right now.`, address: "Steward can't send to the address you gave." })[justCreatedWhy] || "The email service did not take it just now."} Ask {org.name} for help when you want to change your page.
                 </div>
               )
             )}

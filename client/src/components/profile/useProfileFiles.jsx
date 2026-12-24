@@ -16,7 +16,7 @@ import { orgTodayPlus } from "../../lib/orgToday";
 import { displayName } from "../../../../shared/displayName.js";
 import { statusTagItems } from "../ProfileStatus";
 
-export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setToldNonce, loadRel, reloadProps, loadDpThread, loadGiftsFull, giftCfDefs, giftsFull, stepEdit, setStepEdit, setStepBusy, localInts, rel, dpTab, setDpTab, pledges, actMode, recurringSub, dpItems, openProposals, aiMap, getAI, dpItemsLoaded, gifts, giftLoading, giftReadErr, figs, status, railData }) {
+export function useProfileFiles({ givingOpen, loadPlannedGifts, reloadOnce, loadMaterials, donor, onInteractionAdded, setToldNonce, loadRel, reloadProps, loadDpThread, loadGiftsFull, giftCfDefs, giftsFull, stepEdit, setStepEdit, setStepBusy, localInts, rel, dpTab, setDpTab, pledges, actMode, recurringSub, dpItems, openProposals, aiMap, getAI, dpItemsLoaded, gifts, giftLoading, giftReadErr, figs, status, railData }) {
 
   const viewMaterial=(m)=>{
     if(m.file_data){
@@ -56,7 +56,8 @@ export function useProfileFiles({ loadMaterials, donor, onInteractionAdded, setT
   // VOICE-4: and everything on it re-reads: the figures and gifts, Average
   // and Largest, the rail's step, the meeting card, the asks.
   useProfileRefresh(donor.id,e=>{   // COUNTS-1: and after any write to this person, its tasks, notes or files
-    setToldNonce(n=>n+1); loadGiftsFull({money:e.money,person:true}); loadRel(); loadDpThread(); loadMaterials(true);   // STALE-2: the Files tally too; LIVE-2: person, the household card too
+    setToldNonce(n=>n+1); loadGiftsFull({money:e.money,person:true}); loadRel(); loadDpThread(); loadMaterials(true); reloadOnce();   // STALE-2: the Files tally too; LIVE-2: person, the household card too
+    if(givingOpen)loadPlannedGifts();   // FIX-90 item 1: planned gifts were read once; reloadOnce is custom fields, events and relationships
     if(reloadProps&&!e.fromWrite)reloadProps();   // proposals reload through their own forms
     if(onInteractionAdded&&(!e.fromWrite||e.money))onInteractionAdded();   // STALE-1: a gift or pledge of theirs, made anywhere, moves the header too
   });

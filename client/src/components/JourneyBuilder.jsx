@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { T, Modal } from "./shared";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";   // FIX-90 item 1
 import { DonorLink, RecordLink, useUrlWriter } from "./RecordLink";
 import { tabHref, urlParam, editTemplateHref } from "../lib/appUrls";
 import { offerUndo } from "./EditHistory";
@@ -621,6 +622,11 @@ function StepEditor({ step, index, total, data, editable, onSet, onAdd, onDuplic
   );
 }
 
+// What the open journey's form starts from: the server's copy, one shape for opening it and for telling whether she changed it.
+const metaOf = j => ({ name: j.name || "", description: j.description || "", trigger: j.trigger || "",
+  amountCents: j.amountCents ?? null, priority: j.priority ?? 50,
+  audience: j.audience || {}, triggerFilters: j.triggerFilters || {}, enabled: !!j.enabled, exclusive: !!j.exclusive });
+
 export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, initialJourneyId = null }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
@@ -667,19 +673,28 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
     } catch (e) { setErr(e?.message || "Could not load journeys."); return null; }
   };
   useEffect(() => { load(); }, []);
-
   const current = useMemo(
     () => (data?.journeys || []).find(j => j.id === openId) || null, [data, openId]);
+  // FIX-90 item 1 (fleet: "1/4" in one place and "4/4" in the other): this screen read once. It listens now, and what
+  // changed elsewhere (a step added, a person started) shows, unless she has an edit of her own here: that is never replaced.
+  useLive("journeys.builder", ["task", "person", "group"], async () => {
+    const was = current, mine = !was || !draft || !meta ? null : metaOf(was);
+    const clean = mine && JSON.stringify(draft) === JSON.stringify(was.steps || []) && Object.keys(mine).every(k => JSON.stringify(mine[k]) === JSON.stringify(meta[k]));
+    const d = await load();
+    const now = clean && ((d && d.journeys) || []).find(j => j.id === was.id);
+    if (!now || openingRef.current !== now.id) return;
+    if (JSON.stringify(now.steps || []) !== JSON.stringify(was.steps || [])) { setDraft((now.steps || []).map(s => ({ ...s }))); setSel(x => Math.min(x, Math.max(0, (now.steps || []).length - 1))); }
+    setMeta(metaOf(now));
+    apiFetch(`/journeys/${now.id}/preview`).then(p => { if (openingRef.current === now.id) setPreview(p); }).catch(() => {});
+    apiFetch(`/journeys/${now.id}/stats`).then(st => { if (openingRef.current === now.id) setStats(st); }).catch(() => {});
+  });
   const editable = isAdmin && !isReadOnly;
 
   // Open one: copy it into a draft, and fetch the live preview + stats.
   async function openJourney(j) {
     setOpenId(j.id); setSel(0);
     setDraft((j.steps || []).map(s => ({ ...s })));
-    setMeta({ name: j.name || "", description: j.description || "", trigger: j.trigger || "",
-              amountCents: j.amountCents ?? null, priority: j.priority ?? 50,
-              audience: j.audience || {}, triggerFilters: j.triggerFilters || {}, enabled: !!j.enabled,
-              exclusive: !!j.exclusive });
+    setMeta(metaOf(j));
     setPreview(null); setStats(null); setErr("");
     // FLOWS-20: only the journey still open takes an answer. Landing opens one; a click on another
     // while the first was loading had its How it is going overwritten by the first's late reply.

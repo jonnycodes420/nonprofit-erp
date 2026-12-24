@@ -13,9 +13,9 @@
 // It also draws no new layout language: the cards, tiles and rows are the ones
 // Dashboards.jsx already uses, imported rather than copied, and a list tile is
 // the ReportTable every report on this screen is drawn by.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
-import { useLiveRev } from "../lib/liveRead";   // FIX-66 item 6
+import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-66 item 6
 import { T, Card, Spin, EmptyState } from "./shared";
 import { offerUndo } from "./EditHistory";
 import { Tile, GivingLine, Def, Eyebrow } from "./Dashboards";
@@ -374,11 +374,14 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
   const [schDash, setSchDash] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [testOff, setTestOff] = useState(false);   // the test did not go because email is off: the refusal carries the link
 
-  useEffect(() => { apiFetch("/saved-dashboards").then(r => setDashboards(r.dashboards || [])).catch(() => {}); }, []);
-  const loadSchedule = () => apiFetch("/board-pack/schedule").then(r => {
+  const loadDashboards = () => apiFetch("/saved-dashboards").then(r => setDashboards(r.dashboards || [])).catch(() => {});
+  useEffect(() => { loadDashboards(); }, []);
+  // `fields`: put the saved day, frequency and switch in the boxes. A re-read after a change elsewhere never does: she may be typing in them.
+  const loadSchedule = (fields = true) => apiFetch("/board-pack/schedule").then(r => {
     setSch(r);
-    if (r.schedule) {
+    if (fields && r.schedule) {
       setSchFreq(r.schedule.frequency); setDay(r.schedule.dayOfMonth);
       setEnabled(!!r.schedule.enabled); setSchDash(r.schedule.dashboardId || "");
     }
@@ -393,6 +396,16 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
       .catch(() => { if (!dead) setLoading(false); });
     return () => { dead = true; };
   }, [frequency, dashboardId]);
+  // FIX-90 item 1 (fleet: addresses saved in Settings showed here only after a reload): who gets it, what was sent, the
+  // dashboards to choose from and the pack's own figures all follow a change. It used to be excused as a form.
+  const packKey = useRef("");
+  packKey.current = `${frequency}|${dashboardId}`;
+  useLive("reports.board-pack", ["org", "report", "gift", "person", "pledge", "totals"], () => {
+    const key = packKey.current, q = packQuery(frequency);
+    if (dashboardId) q.set("dashboard", dashboardId);
+    loadDashboards(); loadSchedule(false);
+    apiFetch(`/board-pack?${q}`).then(d => { if (packKey.current === key) setPack(d); }).catch(() => {});
+  });
 
   const [pdfSaid, setPdfSaid] = useState(null);   // SAFE-5 item 3: what the press did, in words, never an alert
   async function pdf() {
@@ -414,16 +427,18 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
     } catch (e) { setErr(errorMessage(e, "The schedule would not save.")); }
   }
   async function sendTest() {
-    setErr(""); setMsg("");
+    setErr(""); setMsg(""); setTestOff(false);
     try {
       const r = await apiFetch("/board-pack/schedule/test", { method: "POST", body: "{}" });
       // FIX-15 Part 3 — what the provider actually said, never an optimistic
-      // "sent" the person cannot check.
-      setMsg(r.sent ? `Sent to ${r.to}.` : "Steward could not send it just now. Nothing went out.");
-    } catch (e) { setErr(errorMessage(e, "The test would not send.")); }
+      // "sent" the person cannot check. FIX-90 item 2: and why, when it did not go.
+      if (r.sent) setMsg(r.sentence); else { setErr(r.sentence); setTestOff(!!r.off); }
+    } catch (e) { setErr(errorMessage(e, "The test was not sent.")); }
   }
 
   const recipients = (sch && sch.recipients) || [];
+  const mailLink = onNavigate && <button type="button" data-testid="board-pack-mail-link" onClick={() => onNavigate("settings", { section: "automatic" })}
+    style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>See email in Settings</button>;
   return <div><style>{SD_CSS}</style>
     <Card style={{ padding: "20px 24px", marginBottom: 16 }}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -469,6 +484,10 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
         Steward emails the pack to your own staff and board addresses on the day you pick. It never goes to a donor.
         {!enabled && sch && <> {sch.offSentence}</>}
       </div>
+      {/* FIX-90 item 2: said before anyone presses, with where to go */}
+      {sch && sch.mail && !sch.mail.on && <div data-testid="board-pack-mail-off" style={{ fontSize: 12.5, color: T.ink, fontWeight: 600, lineHeight: 1.6, marginBottom: 14 }}>
+        {sch.mail.sentence} {mailLink}
+      </div>}
       {/* REPORTS-6 item 1: to people you name here (a board chair, a funder contact), on your day and hour. */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
         <ScheduleButton target="board-pack" label="Send it to people you name" />
@@ -490,8 +509,11 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
         <button type="button" style={enabled ? quiet : btn(true)} onClick={() => saveSchedule(!enabled)}>
           {enabled ? "Turn the schedule off" : "Turn the schedule on"}
         </button>
-        <button type="button" style={quiet} onClick={sendTest}>Send a test to me</button>
+        <button type="button" data-testid="board-pack-test" style={quiet} onClick={sendTest}>Send a test to me only</button>
       </div>
+      {sch && sch.testTo && <div data-testid="board-pack-test-to" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.6, marginBottom: 8 }}>
+        The test goes to you, at {sch.testTo}, and to nobody on the list.
+      </div>}
       <div style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.7 }}>
         {recipients.length
           ? <>It goes to {recipients.join(", ")}.{" "}</>
@@ -509,7 +531,7 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
         </div>)}
       </div>}
       {msg && <div style={{ fontSize: 12.5, color: T.greenText, marginTop: 10, fontWeight: 700 }}>{msg}</div>}
-      {err && <div style={{ fontSize: 12.5, color: T.terraText, marginTop: 10 }}>{err}</div>}
+      {err && <div data-testid="board-pack-err" style={{ fontSize: 12.5, color: T.terraText, marginTop: 10 }}>{err}{testOff && <> {mailLink}</>}</div>}
     </Card>
   </div>;
 }

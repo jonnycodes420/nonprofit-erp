@@ -188,6 +188,11 @@ export const SURFACES = [
   { name: "profile.volunteer", file: "components/VolunteerPanel.jsx", read: "a profile's Volunteer tab: hours, shifts, can give, status", shows: ["volunteer_shifts", "volunteer_records", "volunteer_signups"] },
   { name: "events.desk-guests", file: "components/EventsDesk.jsx", read: "an event on the desk: guests, the waitlist, seats and Came", shows: ["event_attendees", "events", "donors"] },
   { name: "events.desk-cards", file: "components/EventsDesk.jsx", read: "the desk's event cards: Invited, Going, Came and Raised", shows: ["events", "event_attendees", "gifts"] },
+  // FIX-90 item 1: three that read once when they opened.
+  { name: "journeys.builder", file: "components/JourneyBuilder.jsx", read: "Journeys: each plan, its steps and who is on it", shows: ["cultivation_templates", "cultivation_plans"] },
+  { name: "journeys.auto-steps", file: "components/AutoSend.jsx", read: "Journeys: each email step's switch, sent by itself or not", shows: ["cultivation_plans"] },
+  { name: "settings.board-pack", file: "components/settings/BoardPackRecipientsCard.jsx", read: "Settings: who the board pack goes to", shows: ["orgs"] },
+  { name: "reports.board-pack", file: "components/SavedDashboards.jsx", read: "Reports → Board pack: its schedule and who it goes to", shows: ["orgs", "saved_dashboards"] },
   { name: "trash.list", file: "components/settings/TrashList.jsx", read: "Settings → Trash: the rows", shows: ["donors", "deleted_records"] },
   { name: "trash.count", file: "components/settings/TrashLink.jsx", read: "Settings: Trash (n)", shows: ["donors"] },
   // SALES-5: /ops → Sales. Each reads the customer's one price (server/admin/sales/customerPrice.js).

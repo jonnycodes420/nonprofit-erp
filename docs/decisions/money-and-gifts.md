@@ -49,6 +49,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   the same person, or a record of the same name, amount and day, **however each was paid** (FIX-81, the import's own rule):
   "This looks like a gift you already have: $250 on Nov 18, by check. Is this a second one?", with "It's the same, don't
   save" and "Save as a second gift". It asks; it never blocks.
+  **An odd date is asked about first (FIX-90, `shared/giftDateOdd.js`):** before 1970, or more than a year ahead. "Is January 1,
+  1900 right?", answered by `confirmDate: true`, at every door in the table. It asks; it never refuses, since an old gift can be real.
+  Typed anyway, a date before 1970 is in the totals and in no rhythm, no "giving for N years" and no next-gift date.
   The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
   and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves
   through `lib/farOutside.js` `sendAsking`, and the question draws above every sheet (`ConfirmDialog` `CONFIRM_Z`).
