@@ -178,6 +178,7 @@ async function schema() {
   ok("§C a refund that points at its gift, and an undated gift, are accepted",
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of) VALUES ('t1g_h',$1,'t1d_a',-100,'2026-03-02','refund','t1g_a'), ('t1g_i',$1,'t1d_a',5,NULL,'cash')`, [org]).then(() => true, e => e.message));
   await require("./lib/fix89Checks").dates({ ok });   // FIX-89 item 4
+  await require("./lib/fix91Checks").pledgeDates({ ok, api, q, freshOrg });   // FIX-91 item 2
 }
 
 (async () => {

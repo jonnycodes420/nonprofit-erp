@@ -203,6 +203,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   import day is never a due date. An installment with no set date counts in the event's raised by its place: the first
   is pledged, the later ones later years (`EVENT_PLEDGE_OPEN`). Existing pledges were not changed;
   `scripts/ops/import5-pledges-from-import-day-readonly.sql` counts the ones counted from an import day.
+  FIX-91: `shared/pledgeDates.js` says which column is the due date and which is the day it was promised, for every door. The
+  promised day goes on the note and is never a due date; with no due date given, none is made up and the import isn't held.
   Pledges an older import dated from the event's own day are a Data health Review item ("N pledges have a first
   installment dated the event day · Move to Dec 31", `/data-health/pledge-dates`): before and after per pledge, applied
   on her click, each date it changed kept in `pledge_date_fixes` for Undo. Nothing moves at deploy.

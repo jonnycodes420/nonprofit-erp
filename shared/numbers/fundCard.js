@@ -98,6 +98,7 @@ async function fundCard(query, orgId, { fyFrom, today, month, defaultId = null, 
   ]);
   const out = new Map();
   const row = id => { if (!out.has(id)) out.set(id, EMPTY()); return out.get(id); };
+  if (fundId) row(fundId);   // FIX-91: the fund asked for always has a card, zeros where it has no rows
   for (const [id, l] of ledger) Object.assign(row(id), l);
   for (const r of gifts) {
     if (!r.fund_id || (fundId && r.fund_id !== fundId)) continue;

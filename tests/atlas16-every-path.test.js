@@ -105,7 +105,7 @@ async function seed() {
   // People: LYBUNT is Ansel and Bettina (gave last fiscal year, not this one); Cosima gave both years.
   const P = {};
   for (const nm of ["Ansel Quillfeather", "Bettina Marrowby", "Cosima Thistlewood", "Dorian Hapsworth", "Euphemia Brackwater", "Ferdinand Gloam"]) P[nm.split(" ")[0]] = await person(nm);
-  P.Fenwick = await person("Fenwick Holdings, Inc.", { kind: "organization" });
+  P.Fenwick = await person("Fenwick Holdings, Inc.", { kind: "organization", phone: "555-0100" });
   // The org started with Steward long before these gifts (the walk org's shape), so this year's wait for thanks.
   await q(`UPDATE donors SET created_at = NOW() - INTERVAL '3 years' WHERE org_id=$1`, [ORG]);
   const lastFyDay = (() => { for (let k = 200; k < 560; k += 7) { const d = CLOCK.dayOffset(-k); if (inLastFy(d)) return d; } throw new Error("no day in last FY"); })();

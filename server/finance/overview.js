@@ -491,7 +491,8 @@ app.get("/finance/funds-detail", requireAuth, wrap(async (req, res) => {
 app.get("/finance/funds-detail/rows", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const fundId = String(req.query.fund || "");
-  if (!(await orgOwns("fin_funds", fundId, orgId))) return res.status(404).json({ error: "Not found" });
+  // FIX-91 item 3: orgOwns says yes to a blank id (nothing was named), so a request with no fund went on and found no card: a 500.
+  if (!fundId || !(await orgOwns("fin_funds", fundId, orgId))) return res.status(404).json({ error: "Not found" });
   // NUMBERS-8 item 1 (W-1122-Finance-F7): every figure here is fundCard.js's, the card's own
   // function, so the card and its dialog cannot differ. The lists show the latest rows; when a
   // list is cut, its sentence says how many of how many, and the figures are the whole fund.

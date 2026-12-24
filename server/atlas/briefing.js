@@ -198,7 +198,7 @@ async function facetLine(key, { get, query, orgId, role }) {
       return { label, line: `${label}: no goal is set on Home or running.` };
     }
     if (key === "call") {
-      const o = await require("./todayAsk").run({ kind: "today_plan" }, { get, query, orgId });
+      const o = await require("./todayAsk").run({ kind: "today_plan", words: "Who should I call first today?" }, { get, query, orgId });
       const ppl = o && o.answer && Array.isArray(o.answer.people) ? o.answer.people.slice(0, 3) : [];
       if (!ppl.length) return { label, line: `${label}: no one is waiting on you today (This week's five is done and the Thread has nothing due).`, link: o && o.link };
       return { label, line: `${label}: ${ppl.map((p, i) => `${i + 1}. ${p.name}: ${String(p.reason || "").replace(/\s*\((?:This week's five|The Thread's Today)\)\s*$/, "")}`).join(" ")}`,

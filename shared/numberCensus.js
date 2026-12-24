@@ -345,6 +345,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/largestGift.js": "a person's largest gift",
   "shared/numbers/lastGift.js": "a person's last gift",
   "shared/numbers/atStake.js": "what is at stake on a move (the ask, the gifts waiting for thanks, the year, or a lapsed person's year to their last gift), and the order of This week's five",
+  "shared/numbers/stakes.js": "what is at stake (atStake.js) read for everybody on the deck at once, so the five are picked by it (FIX-91)",
   "shared/numbers/onePerson.js": "which records are one person on a list of people (records sharing an email): This week's five and the Thread",
   "shared/numbers/threshold.js": "reads more than as strictly more, and at least or or more as the amount itself too",
   "shared/numbers/ledgerSpan.js": "the ledger's income and expense in a span",

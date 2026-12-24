@@ -237,7 +237,7 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   }
 
   // pledges → commitments, resolved by external donor id server-side
-  let pledges = { pledges: [], refusals: [], totalPledged: 0 };
+  let pledges = { pledges: [], refusals: [], totalPledged: 0, undated: 0, dateLine: null };
   if (pledgeSheet) {
     pledges = extractWorkbookPledges(pledgeSheet, opts);
   }

@@ -4,6 +4,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 
 ## Rules
 
+- **One pick (FIX-91).** What is at stake is read for the whole deck first (`fiveStake.js stakesFor`), then the five are picked
+  by it (`rankMoves`). `weekFive.js pick` is the week's five: Home draws it, the Call List starts with it, Atlas's "who should I
+  call" reads Home. Don't rank people anywhere else. Where Home and the Call List differ, the sentence names who and why.
 - **Home's five account for everybody (FIX-89).** `server/insights/fiveAccount.js`: five, done, set aside, waiting and the
   rest always add up to everyone, and the rest are named with why (three or fewer) or counted. Somebody waiting for a
   thank-you always has a move. The Call List (`callList.js`) reads the same moves and never lists a do-not-call.

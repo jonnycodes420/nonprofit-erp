@@ -5,7 +5,8 @@
 //
 //   who       the moves on the deck, one per person, as Home's five (weekFive.js rankMoves), so nobody who has died, asked
 //             not to be contacted, or is still waiting for a thank-you is asked. Do not call is left off, and said.
-//   order     atStake.byStake, the order Home shows the five in.
+//   order     FIX-91 item 1: Home's five first, as Home shows them (weekFive.js pick), then the deck in the order Home draws
+//             the next person from. When the two differ, the sentence says who and why.
 //   facts     last gift (lastGift.js), last contact (meetings.js lastContactsFor, the profile's Contact tile), phone.
 //   words     the move's own reason. A model may add one sentence a row, and only words: it is given the row's facts, never a
 //             note, a phone number or anybody who is not on the list, and a sentence that holds a figure, a date, a mark or
@@ -14,7 +15,6 @@
 //   GET  /insights/call-list         the list; reads, never writes, and asks no model
 //   POST /insights/call-list/words   the model's sentences for the same list, checked; {} when AI is off or fails
 "use strict";
-const AT = require("../../shared/numbers/atStake");
 const FA = require("./fiveAccount");
 
 const SHOWN = 25;
@@ -46,27 +46,34 @@ const LINES_TOOL = { name: "call_lines", description: "One sentence for each row
   input_schema: { type: "object", additionalProperties: false, required: ["lines"], properties: { lines: { type: "array",
     items: { type: "object", additionalProperties: false, required: ["row", "sentence"], properties: { row: { type: "integer" }, sentence: { type: "string" } } } } } } };
 
-function mount(app, { query, wrap, requireAuth, context, evidence, doneBy, anthropicFor, recordAiFallback, aiGate, AGENT_MODEL }) {
+function mount(app, { query, wrap, requireAuth, context, evidence, pick, doneBy, anthropicFor, recordAiFallback, aiGate, AGENT_MODEL }) {
   async function listOf(req) {
     const orgId = req.user.orgId, ctx = await context(req);
     if (ctx.preparing) return { preparing: true, sentence: "Insights are being prepared. The list shows once they are in.", rows: [] };
     const idsOf = c => c.m.ids && c.m.ids.length ? c.m.ids : [c.lead];
     const all = [...new Set(ctx.ranked.flatMap(idsOf))];
+    // FIX-91 item 1: Home's five are this list's first five, in Home's order, then whoever Home would bring in next.
+    const home = await pick(req, ctx, ctx.rows);
+    const homeIds = home.five.map(r => r.donorId), leadOf = r => r.donor_id || r.donorId;
     const [ev, people] = await Promise.all([evidence(orgId, ctx, all),
-      require("../../shared/numbers/everyone").mayCall(query, orgId, all)]);
+      require("../../shared/numbers/everyone").mayCall(query, orgId, [...new Set([...all, ...homeIds])])]);
     const by = new Map(people.map(p => [p.id, p]));
-    // Who has been reached this week, as Home's five reads it, except that a gift in is not a thank-you said.
-    const reached = c => !!doneBy({ state: "open", donor_id: c.lead, move: { ids: idsOf(c), kind: c.m.kind, itemKey: c.m.itemKey } }, c.m.kind === "thank" ? { ...ev, gifts: new Map() } : ev);
-    const ranked = ctx.ranked.filter(c => by.has(c.lead)).slice().sort(AT.byStake);
-    const done = [], noCall = [], on = [];
-    for (const c of ranked) (reached(c) ? done : by.get(c.lead).do_not_call ? noCall : on).push(c);
-    // The deck's stake is a guess good enough to pick by; the order shown is by the figure Home reads for each (fiveStake.js).
-    const picked = on.slice(0, SHOWN).map((c, i) => ({ ...c, donorId: c.lead, kind: c.m.kind, itemKey: c.m.itemKey, ids: idsOf(c), ask: c.m.ask || null, rank: i }));
-    await require("./fiveStake").stakeFigures(query, orgId, picked, ctx.asOf);
-    const shown = picked.sort(AT.byStake), leads = shown.map(c => c.lead);
+    // Who has been reached this week, as Home's five reads it (weekFive.js doneBy).
+    const reached = c => !!doneBy({ state: "open", donor_id: c.lead, move: { ids: idsOf(c), kind: c.m.kind, itemKey: c.m.itemKey } }, ev);
+    // Home's five first, as Home shows them; then the deck in the order Home draws from (weekFive.js rankMoves), less whoever
+    // she has already reached or set aside this week.
+    const inWeek = new Set(home.rows.map(leadOf)), out = r => r.state !== "open" && r.state !== "done";
+    const five = home.five.map(r => ({ lead: r.donorId, home: true, m: { ids: r.ids, kind: r.kind, itemKey: r.itemKey, label: r.pill, what: r.what } }));
+    const setAside = home.rows.filter(out).map(r => (r.move && r.move.ids) || [leadOf(r)]).flat();
+    const done = home.done.flatMap(r => r.ids || [r.donorId]), noCall = [], on = [];
+    for (const c of [...five, ...ctx.ranked.filter(x => !inWeek.has(x.lead))]) {
+      if (!by.has(c.lead)) continue;
+      if (!c.home && reached(c)) done.push(...idsOf(c)); else (by.get(c.lead).do_not_call ? noCall : on).push(c);
+    }
+    const shown = on.slice(0, SHOWN), leads = shown.map(c => c.lead);
     const [gifts, talks, DD, account] = await Promise.all([
       require("../../shared/numbers/lastGift").lastGifts(query, orgId, leads), require("../donors/meetings").lastContactsFor(orgId, leads), import("../../shared/displayDate.js"),
-      FA.accountFor(query, orgId, { deck: ctx.deck, asOf: ctx.asOf, five: shown.flatMap(idsOf), done: done.flatMap(idsOf), aside: noCall.flatMap(idsOf) })]);
+      FA.accountFor(query, orgId, { deck: ctx.deck, asOf: ctx.asOf, five: shown.flatMap(idsOf), done, aside: setAside, noCall: noCall.flatMap(idsOf) })]);
     const rows = shown.map((c, i) => {
       const p = by.get(c.lead), g = gifts.get(c.lead) || null, t = talks.get(c.lead) || null, phone = p.phone || p.mobile || null;
       const usd = require("../../shared/numbers/lastGift").lastGiftWords;
@@ -78,11 +85,19 @@ function mount(app, { query, wrap, requireAuth, context, evidence, doneBy, anthr
       };
     });
     const P = account.parts, word = n => `${n0(n)} ${n === 1 ? "person" : "people"}`, is = n => (n === 1 ? "is" : "are");
+    // The order in words, and who is in Home's five and not here, by name (FIX-91 item 1: when the two differ, the screen says which).
+    const inHome = shown.some(c => c.home), later = shown.some(c => !c.home), mine = c => idsOf(c).some(id => ctx.mine.has(id)), own = shown.some(c => !c.home && mine(c));
+    const order = !inHome ? "Largest first by what is at stake." : !later ? "They are in Home's order: this week's five, largest first by what is at stake."
+      : `They are in Home's order: this week's five first, then ${own ? "your own people, then " : ""}everyone else, largest first by what is at stake.`;
+    const missing = home.five.filter(r => !shown.some(c => c.lead === r.donorId)), setAsideN = P.aside - P.noCall;
     const sentence = [
-      rows.length ? `${word(P.five)} on this list, out of ${n0(P.total)}. Largest first by what is at stake.` : `Nobody to call this week, out of ${word(P.total)}.`,
-      P.more ? `${word(P.more)} more ${P.more === 1 ? "has" : "have"} a next move, with less at stake.` : "",
+      rows.length ? `${word(P.five)} on this list, out of ${n0(P.total)}. ${order}` : `Nobody to call this week, out of ${word(P.total)}.`,
+      home.higher,
+      ...missing.map(r => `${r.name} is in Home's five and not here: ${by.has(r.donorId) ? "marked do not call" : "not to be contacted"}.`),
+      P.more ? `${word(P.more)} more ${P.more === 1 ? "has" : "have"} a next move and ${P.more === 1 ? "comes" : "come"} after these.` : "",
       P.done ? `${word(P.done)} ${P.done === 1 ? "was" : "were"} already reached this week.` : "",
-      P.aside ? `${word(P.aside)} ${is(P.aside)} marked do not call.` : "",
+      setAsideN ? `${word(setAsideN)} ${is(setAsideN)} set aside for this week.` : "",
+      P.noCall ? `${word(P.noCall)} ${is(P.noCall)} marked do not call.` : "",
       FA.restWords({ ...P, aside: 0 }, account.notCounted.length ? account.notCounted : null, "Not on the list"),
     ].filter(Boolean).join(" ");
     return { asOf: ctx.asOf, rows, sentence, account: P };

@@ -11,7 +11,7 @@ const ROLE_LABELS = {
   org: "Organization", email: "Email", phone: "Phone", address: "Street address",
   address2: "Address line 2", city: "City", state: "State", zip: "ZIP", country: "Country", amount: "Amount",
   date: "Date given", method: "Payment method", frequency: "How often", paid: "Paid yet? (yes/no)",
-  status: "Status", type: "Transaction type", pledgeTotal: "Pledge total (all years)",
+  status: "Status", type: "Transaction type", pledgeTotal: "Pledge total (all years)", dueDate: "Pledge due date", pledgedOn: "Date pledged",
   fund: "Fund", campaign: "Campaign or appeal", note: "Note", giftNote: "On each gift's note", externalId: "Donor ID (old system)",
   category: "Gift category (an event or appeal becomes the campaign)",
   giftId: "Gift or transaction ID",
